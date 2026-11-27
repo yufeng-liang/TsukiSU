@@ -70,6 +70,11 @@ class AiConfigTest {
     }
 
     @Test
+    fun webAccessIsOnByDefault() {
+        assertTrue(AiConfig().allowWebAccess)
+    }
+
+    @Test
     fun blankImageModelDisablesImages() {
         val config = AiConfig(endpoint = "http://host:1234", model = "chat-model")
         assertFalse(config.isImageConfigured)

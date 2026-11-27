@@ -71,12 +71,12 @@ internal fun AiProviderEditDialogMiuix(
                 )
                 Text(
                     text = stringResource(R.string.ai_provider_name_hint, suggestedName),
-                    style = MiuixTheme.textStyles.body2,
+                    style = MiuixTheme.textStyles.footnote1,
                     color = colorScheme.onSurfaceVariantSummary,
                 )
                 Text(
                     text = stringResource(R.string.ai_format),
-                    style = MiuixTheme.textStyles.body2,
+                    style = MiuixTheme.textStyles.footnote1,
                     color = colorScheme.onSurfaceVariantSummary,
                 )
                 AiProviderFormat.entries.chunked(2).forEach { pair ->
@@ -106,7 +106,7 @@ internal fun AiProviderEditDialogMiuix(
                 if (!endpointValid) {
                     Text(
                         text = stringResource(R.string.ai_endpoint_invalid),
-                        style = MiuixTheme.textStyles.body2,
+                        style = MiuixTheme.textStyles.footnote1,
                         color = colorScheme.error,
                     )
                 }

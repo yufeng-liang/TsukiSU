@@ -155,6 +155,7 @@ object AiWebSearch {
         provider: AiSearchProvider,
         apiKey: String,
         timeoutMs: Long = PROVIDER_TIMEOUT_MS,
+        maxResults: Int = MAX_RESULTS,
     ): ProviderOutcome = withContext(Dispatchers.IO) {
         val cleaned = query.trim()
         if (cleaned.isEmpty()) {
@@ -165,12 +166,13 @@ object AiWebSearch {
             return@withContext ProviderOutcome.Failure("${provider.displayName()} 需要 API Key")
         }
         val effectiveTimeout = timeoutMs.coerceIn(MIN_PROVIDER_TIMEOUT_MS, PROVIDER_TIMEOUT_MS)
+        val limit = maxResults.coerceIn(1, MAX_RESULTS)
         try {
             when (provider) {
-                AiSearchProvider.FIRECRAWL -> searchFirecrawl(cleaned, key, effectiveTimeout)
-                AiSearchProvider.ANYSEARCH -> searchAnySearch(cleaned, key, effectiveTimeout)
-                AiSearchProvider.TAVILY -> searchTavily(cleaned, key, effectiveTimeout)
-                AiSearchProvider.YUANBAO -> searchYuanbao(cleaned, key, effectiveTimeout)
+                AiSearchProvider.FIRECRAWL -> searchFirecrawl(cleaned, key, effectiveTimeout, limit)
+                AiSearchProvider.ANYSEARCH -> searchAnySearch(cleaned, key, effectiveTimeout, limit)
+                AiSearchProvider.TAVILY -> searchTavily(cleaned, key, effectiveTimeout, limit)
+                AiSearchProvider.YUANBAO -> searchYuanbao(cleaned, key, effectiveTimeout, limit)
             }
         } catch (cancelled: CancellationException) {
             // 协程取消必须原样抛出，不能被当成普通搜索失败吞掉。
@@ -203,16 +205,69 @@ object AiWebSearch {
     }
 
     /** Firecrawl：POST /v1/search，解析 data[].title/url/description（或 markdown）。 */
-    private fun searchFirecrawl(query: String, apiKey: String, timeoutMs: Long): ProviderOutcome {
+    private fun searchFirecrawl(query: String, apiKey: String, timeoutMs: Long, maxResults: Int): ProviderOutcome {
         val payload = buildJsonObject {
             put("query", query)
-            put("limit", MAX_RESULTS)
+            put("limit", maxResults)
         }
         val (code, responseBody) = postJson(FIRECRAWL_ENDPOINT, apiKey, payload.toString(), timeoutMs)
         if (code !in 200..299) {
             return ProviderOutcome.Failure(firecrawlError(code, responseBody))
         }
-        val root = responseBody.toJsonObjectOrNull()
+        return parseFirecrawlResponse(responseBody)
+    }
+
+    /**
+     * AnySearch：使用内置官方端点，POST `{query, max_results}`，Key 可选。
+     * 响应是 `{code, message, data: {results: [{title, url, content|snippet}]}}`；
+     * 仍然兼容 `results[]` / `data[]` 等变体。
+     */
+    private fun searchAnySearch(query: String, apiKey: String, timeoutMs: Long, maxResults: Int): ProviderOutcome {
+        val payload = buildJsonObject {
+            put("query", query)
+            put("max_results", maxResults)
+        }
+        val (code, responseBody) = postJson(ANYSEARCH_ENDPOINT, apiKey, payload.toString(), timeoutMs)
+        if (code !in 200..299) {
+            return ProviderOutcome.Failure(httpError(code, responseBody))
+        }
+        return parseAnySearchResponse(responseBody)
+    }
+
+    /** Tavily：POST /search，鉴权走 Bearer；响应 results[].title/url/content。 */
+    private fun searchTavily(query: String, apiKey: String, timeoutMs: Long, maxResults: Int): ProviderOutcome {
+        val payload = buildJsonObject {
+            put("query", query)
+            put("max_results", maxResults)
+            put("search_depth", "basic")
+        }
+        val (code, responseBody) = postJson(TAVILY_ENDPOINT, apiKey, payload.toString(), timeoutMs)
+        if (code !in 200..299) {
+            return ProviderOutcome.Failure(httpError(code, responseBody))
+        }
+        return parseTavilyResponse(responseBody)
+    }
+
+    /**
+     * 元宝搜索：POST /SearchPro，请求体 `{Query, Cnt}`。
+     * 响应 `{Response:{Pages:["{...json 字符串...}", ...]}}`，Pages 元素需要二次解析；
+     * 单条字段 passage / content 都是正文摘录，优先用更短的 passage。
+     */
+    private fun searchYuanbao(query: String, apiKey: String, timeoutMs: Long, maxResults: Int): ProviderOutcome {
+        val payload = buildJsonObject {
+            put("Query", query)
+            put("Cnt", maxResults)
+        }
+        val (code, responseBody) = postJson(YUANBAO_ENDPOINT, apiKey, payload.toString(), timeoutMs)
+        if (code !in 200..299) {
+            return ProviderOutcome.Failure(httpError(code, responseBody))
+        }
+        return parseYuanbaoResponse(responseBody)
+    }
+
+    /** 解析 Firecrawl 搜索响应；抽成纯函数便于单元测试。 */
+    internal fun parseFirecrawlResponse(body: String): ProviderOutcome {
+        val root = body.toJsonObjectOrNull()
             ?: return ProviderOutcome.Failure("响应无法解析为 JSON")
         val data = root["data"] as? JsonArray
             ?: return ProviderOutcome.Failure("响应格式异常：未找到结果列表")
@@ -230,30 +285,15 @@ object AiWebSearch {
         return ProviderOutcome.Success(results)
     }
 
-    /**
-     * AnySearch：使用内置官方端点，POST `{query, max_results}`，Key 可选。
-     * 响应是 `{code, message, data: {results: [{title, url, content|snippet}]}}`；
-     * 仍然兼容 `results[]` / `data[]` 等变体。
-     */
-    private fun searchAnySearch(query: String, apiKey: String, timeoutMs: Long): ProviderOutcome {
-        val payload = buildJsonObject {
-            put("query", query)
-            put("max_results", MAX_RESULTS)
-        }
-        val (code, responseBody) = postJson(ANYSEARCH_ENDPOINT, apiKey, payload.toString(), timeoutMs)
-        if (code !in 200..299) {
-            return ProviderOutcome.Failure(httpError(code, responseBody))
-        }
-        val root = responseBody.toJsonObjectOrNull()
+    /** 解析 AnySearch 搜索响应（含业务错误码）；抽成纯函数便于单元测试。 */
+    internal fun parseAnySearchResponse(body: String): ProviderOutcome {
+        val root = body.toJsonObjectOrNull()
             ?: return ProviderOutcome.Failure("响应无法解析为 JSON")
-
-        // 业务错误码：code 非 0 时 message 是服务端给的原因（额度不足、Key 无效等）。
         val bizCode = (root["code"] as? JsonPrimitive)?.contentOrNull
         if (bizCode != null && bizCode != "0") {
             val message = root.string("message") ?: "错误码 $bizCode"
             return ProviderOutcome.Failure("服务返回错误：$message")
         }
-
         val resultArray: JsonArray? =
             ((root["data"] as? JsonObject)?.get("results") as? JsonArray)
                 ?: (root["results"] as? JsonArray)
@@ -261,7 +301,6 @@ object AiWebSearch {
         if (resultArray == null) {
             return ProviderOutcome.Failure("响应格式异常：未找到结果列表")
         }
-
         val results = resultArray.mapNotNull { element ->
             val item = element as? JsonObject ?: return@mapNotNull null
             val url = item.string("url").orEmpty().ifBlank { item.string("link").orEmpty() }
@@ -277,18 +316,9 @@ object AiWebSearch {
         return ProviderOutcome.Success(results)
     }
 
-    /** Tavily：POST /search，鉴权走 Bearer；响应 results[].title/url/content。 */
-    private fun searchTavily(query: String, apiKey: String, timeoutMs: Long): ProviderOutcome {
-        val payload = buildJsonObject {
-            put("query", query)
-            put("max_results", MAX_RESULTS)
-            put("search_depth", "basic")
-        }
-        val (code, responseBody) = postJson(TAVILY_ENDPOINT, apiKey, payload.toString(), timeoutMs)
-        if (code !in 200..299) {
-            return ProviderOutcome.Failure(httpError(code, responseBody))
-        }
-        val root = responseBody.toJsonObjectOrNull()
+    /** 解析 Tavily 搜索响应；抽成纯函数便于单元测试。 */
+    internal fun parseTavilyResponse(body: String): ProviderOutcome {
+        val root = body.toJsonObjectOrNull()
             ?: return ProviderOutcome.Failure("响应无法解析为 JSON")
         val data = root["results"] as? JsonArray
             ?: return ProviderOutcome.Failure("响应格式异常：未找到结果列表")
@@ -305,21 +335,9 @@ object AiWebSearch {
         return ProviderOutcome.Success(results)
     }
 
-    /**
-     * 元宝搜索：POST /SearchPro，请求体 `{Query, Cnt}`。
-     * 响应 `{Response:{Pages:["{...json 字符串...}", ...]}}`，Pages 元素需要二次解析；
-     * 单条字段 passage / content 都是正文摘录，优先用更短的 passage。
-     */
-    private fun searchYuanbao(query: String, apiKey: String, timeoutMs: Long): ProviderOutcome {
-        val payload = buildJsonObject {
-            put("Query", query)
-            put("Cnt", MAX_RESULTS)
-        }
-        val (code, responseBody) = postJson(YUANBAO_ENDPOINT, apiKey, payload.toString(), timeoutMs)
-        if (code !in 200..299) {
-            return ProviderOutcome.Failure(httpError(code, responseBody))
-        }
-        val root = responseBody.toJsonObjectOrNull()
+    /** 解析元宝搜索响应（Pages 元素可能是二次编码的 JSON 字符串）；抽成纯函数便于单元测试。 */
+    internal fun parseYuanbaoResponse(body: String): ProviderOutcome {
+        val root = body.toJsonObjectOrNull()
             ?: return ProviderOutcome.Failure("响应无法解析为 JSON")
         val response = root["Response"] as? JsonObject
             ?: return ProviderOutcome.Failure("响应格式异常：缺少 Response 字段")
@@ -337,7 +355,6 @@ object AiWebSearch {
                 is JsonPrimitive -> runCatching {
                     json.parseToJsonElement(element.contentOrNull.orEmpty()) as? JsonObject
                 }.getOrNull()
-
                 else -> null
             } ?: return@mapNotNull null
             val url = item.string("url").orEmpty()
@@ -345,7 +362,6 @@ object AiWebSearch {
             SearchResult(
                 title = item.string("title").orEmpty().ifBlank { url },
                 url = url,
-                // content 比 passage 更完整；搜索阶段多带一点正文，模型常常不用再抓页面。
                 snippet = item.string("content").orEmpty()
                     .ifBlank { item.string("passage").orEmpty() }
                     .ifBlank { item.string("snippet").orEmpty() },
@@ -561,7 +577,6 @@ object AiWebSearch {
             }
         }.joinToString("\n\n").take(MAX_OUTPUT_CHARS)
     }
-
     private fun JsonObject.string(key: String): String? =
         (this[key] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
 }

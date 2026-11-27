@@ -1149,11 +1149,18 @@ object AiTools {
                     servers.forEach { server ->
                         appendLine("Server ${server.name} (${server.id}):")
                         // 关掉的工具不列给模型，避免它调用被拒后重试。
-                        val tools = AiMcpClient.listTools(server).filter { it.name !in server.disabledTools }
-                        if (tools.isEmpty()) {
-                            appendLine("  (no tools or unreachable)")
-                        } else {
-                            tools.forEach { tool -> appendLine("  - ${tool.name}: ${tool.description}") }
+                        val result = AiMcpClient.listToolsResult(server)
+                        val tools = result.getOrNull()?.filter { it.name !in server.disabledTools }
+                        when {
+                            result.isFailure -> appendLine(
+                                "  (unreachable: ${result.exceptionOrNull()?.message ?: "unknown error"})",
+                            )
+                            tools.isNullOrEmpty() -> appendLine("  (no tools)")
+                            else -> tools.forEach { tool ->
+                                appendLine("  - ${tool.name}: ${tool.description}")
+                                // 原始 JSON Schema 直接交给模型，参数名、类型和必填项都在里面。
+                                appendLine("    inputSchema: ${tool.inputSchemaJson}")
+                            }
                         }
                     }
                 }.trim()
@@ -1163,9 +1170,13 @@ object AiTools {
                 requirePermission(config.allowWebAccess, AiCapability.WEB)
                 val serverId = args.requiredString("server")
                 val toolName = args.requiredString("tool")
-                val argumentsJson = args.string("arguments")?.trim().orEmpty().ifEmpty { "{}" }
+                // 兼容两种写法：对象（推荐）和 JSON 对象字符串（旧模型习惯）。
+                val argumentsJson = args.jsonObject("arguments")?.toString() ?: "{}"
                 val server = AiMcpSettings.list().firstOrNull { it.id == serverId }
                     ?: throw IllegalArgumentException("Unknown MCP server '$serverId'")
+                if (!server.enabled) {
+                    throw IllegalArgumentException("MCP server '$serverId' is disabled in the assistant settings")
+                }
                 // 设置页关掉的工具直接拒绝，别让它绕过开关。
                 if (toolName in server.disabledTools) {
                     throw IllegalArgumentException("MCP tool '$toolName' is disabled in the assistant settings")
@@ -1888,11 +1899,13 @@ object AiTools {
     private val mcpCallTool = AiToolSpec(
         name = MCP_CALL_TOOL,
         description = "Call a tool exposed by a configured MCP server. Pass the server id, " +
-            "the tool name and an arguments object as a JSON string.",
+            "the tool name and an arguments object.",
         parameters = objectSchema(
             "server" to stringSchema("MCP server id, as returned by mcp_list."),
             "tool" to stringSchema("Tool name to call."),
-            "arguments" to stringSchema("Tool arguments as a JSON object string, e.g. {}."),
+            "arguments" to jsonObjectSchema(
+                "Tool arguments as a JSON object. A JSON object string is also accepted for compatibility.",
+            ),
             required = listOf("server", "tool"),
         ),
     )
@@ -2197,6 +2210,29 @@ object AiTools {
     private fun JsonObject.string(key: String): String? =
         (this[key] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
 
+    /**
+     * 读取对象参数：既接受 JSON 对象，也接受 JSON 对象字符串。
+     *
+     * 模型有时会把 arguments 序列化成字符串，旧实现只认字符串、对象会被静默当成 {}；
+     * 现在两种都接受，真正非法时抛错让模型改正。
+     */
+    private fun JsonObject.jsonObject(key: String): JsonObject? {
+        val element = this[key] ?: return null
+        return when (element) {
+            is JsonObject -> element
+            is JsonPrimitive -> {
+                val text = element.content.trim()
+                if (text.isEmpty()) {
+                    JsonObject(emptyMap())
+                } else {
+                    runCatching { json.parseToJsonElement(text) as? JsonObject }.getOrNull()
+                        ?: throw IllegalArgumentException("$key must be a JSON object or a JSON object string")
+                }
+            }
+            else -> throw IllegalArgumentException("$key must be a JSON object or a JSON object string")
+        }
+    }
+
     private fun JsonObject.int(key: String): Int? =
         (this[key] as? JsonPrimitive)?.contentOrNull?.toIntOrNull()
 
@@ -2237,6 +2273,12 @@ object AiTools {
                 putJsonArray("enum") { enum.forEach { add(it) } }
             }
         }
+
+    private fun jsonObjectSchema(description: String): JsonObject = buildJsonObject {
+        put("type", "object")
+        put("description", description)
+        put("additionalProperties", true)
+    }
 
     private fun enumSchema(description: String, values: List<String>): JsonObject =
         stringSchema(description, values)

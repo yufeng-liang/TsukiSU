@@ -124,7 +124,7 @@ internal fun AiSearchSettingsSection(modifier: Modifier = Modifier) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = stringResource(R.string.ai_search_enable),
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodyLarge,
                     fontWeight = FontWeight.Medium,
                 )
                 Text(
@@ -162,6 +162,7 @@ internal fun AiSearchSettingsSection(modifier: Modifier = Modifier) {
                     provider = provider,
                     checked = config.isEnabled(provider),
                     keyMissing = provider.requiresKey && config.keyOf(provider).isBlank(),
+                    firecrawlNoKeyWarning = provider == AiSearchProvider.FIRECRAWL && config.keyOf(provider).isBlank(),
                     dragging = isDragging,
                     // 排序只改配置，与总闸无关，永远可拖。
                     handleModifier = Modifier.draggableHandle(),
@@ -219,6 +220,7 @@ private fun SearchProviderRow(
     provider: AiSearchProvider,
     checked: Boolean,
     keyMissing: Boolean,
+    firecrawlNoKeyWarning: Boolean,
     dragging: Boolean,
     handleModifier: Modifier,
     onOpen: () -> Unit,
@@ -256,12 +258,19 @@ private fun SearchProviderRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = providerTitle(provider),
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.Medium,
             )
             if (keyMissing) {
                 Text(
                     text = stringResource(R.string.ai_search_missing_key),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (firecrawlNoKeyWarning) {
+                Text(
+                    text = stringResource(R.string.ai_search_firecrawl_no_key_warning),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -387,10 +396,16 @@ private fun SearchProviderDetailDialog(
                         onClick = onTest,
                     ) {
                         if (isTesting) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.dp,
-                            )
+                            Box(
+                                modifier = Modifier.size(24.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
+                                    strokeWidth = 2.dp,
+                                )
+                            }
                         } else {
                             Icon(
                                 imageVector = Icons.Rounded.Search,
@@ -440,7 +455,7 @@ private fun SearchProviderDetailDialog(
                                 )
                                 Text(
                                     text = item.url,
-                                    style = MaterialTheme.typography.labelSmall,
+                                    style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.primary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -468,7 +483,12 @@ private fun SearchProviderDetailDialog(
                 }
                 Text(
                     text = stringResource(R.string.ai_search_test_cost),
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                )
+                Text(
+                    text = stringResource(R.string.ai_search_connectivity_only),
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
                 )
             }

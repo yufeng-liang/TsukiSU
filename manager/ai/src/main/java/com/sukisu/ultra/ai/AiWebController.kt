@@ -91,7 +91,7 @@ object AiWebController {
      * 联网搜索：按设置页的顺序逐个尝试已启用的服务商（单次最多 8 秒、整链 20 秒），
      * 全部失败时返回聚合错误；成功时在末尾标注搜索来源。
      *
-     * 切换条件：只有网络异常 / 非 2xx / 解析失败才换下一家；「0 条结果」算这家服务可用，不切换。
+     * 切换条件：网络异常 / 非 2xx / 解析失败 / 0 条结果都会换下一家；全部为空才返回「没有找到」。
      */
     suspend fun searchWeb(query: String, limit: Int = 8): String = withContext(Dispatchers.IO) {
         val cleaned = query.trim()
@@ -105,7 +105,9 @@ object AiWebController {
 
         val startedAt = System.nanoTime()
         val errors = mutableListOf<String>()
+        val emptyProviders = mutableListOf<AiSearchProvider>()
         var skipped: List<AiSearchProvider> = emptyList()
+        val resultLimit = limit.coerceIn(1, MAX_RESULTS_PER_QUERY)
         // 候选 = 用户启用且已配置的服务商，按拖拽顺序；Firecrawl / AnySearch 匿名访问也算已配置。
         val candidates = config.failoverCandidates()
         for ((index, provider) in candidates.withIndex()) {
@@ -121,13 +123,20 @@ object AiWebController {
                 provider = provider,
                 apiKey = config.keyOf(provider),
                 timeoutMs = timeoutMs,
+                maxResults = resultLimit,
             )
             when (outcome) {
-                // 0 条结果也算成功：说明这家服务可用，没必要再切下一家。
-                is ProviderOutcome.Success -> return@withContext withSearchSource(
-                    AiWebSearch.formatResults(outcome.results, limit.coerceIn(1, MAX_RESULTS_PER_QUERY)),
-                    provider.displayName(),
-                )
+                // 0 条结果不算可用：换下一家继续找，避免默认服务把整个搜索变成空结果。
+                is ProviderOutcome.Success -> {
+                    if (outcome.results.isEmpty()) {
+                        emptyProviders += provider
+                    } else {
+                        return@withContext withSearchSource(
+                            AiWebSearch.formatResults(outcome.results, resultLimit),
+                            provider.displayName(),
+                        )
+                    }
+                }
 
                 is ProviderOutcome.Failure ->
                     errors += "${provider.displayName()}：${outcome.message}"
@@ -139,6 +148,12 @@ object AiWebController {
             return@withContext "联网搜索未配置：请在联网搜索设置中启用并配置至少一个搜索服务。"
         }
 
+        if (errors.isEmpty() && emptyProviders.isNotEmpty()) {
+            return@withContext NO_WEB_RESULT_TEXT
+        }
+        if (emptyProviders.isNotEmpty()) {
+            errors += emptyProviders.joinToString("、") { it.displayName() } + "：没有返回结果"
+        }
         if (skipped.isNotEmpty()) {
             errors += "总耗时接近上限，已跳过：${skipped.joinToString("、") { it.displayName() }}"
         }

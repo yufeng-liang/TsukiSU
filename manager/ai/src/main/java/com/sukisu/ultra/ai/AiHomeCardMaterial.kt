@@ -796,12 +796,6 @@ internal fun AiConfigEditorMaterial(
                 onCheckedChange = { onDraftChange(draft.copy(allowExtensionAccess = it)) },
             )
             AiToggleRow(
-                title = stringResource(R.string.ai_allow_web),
-                summary = stringResource(R.string.ai_allow_web_summary),
-                checked = draft.allowWebAccess,
-                onCheckedChange = { onDraftChange(draft.copy(allowWebAccess = it)) },
-            )
-            AiToggleRow(
                 title = stringResource(R.string.ai_allow_theme_read),
                 summary = stringResource(R.string.ai_allow_theme_read_summary),
                 checked = draft.allowThemeRead,
@@ -1250,7 +1244,7 @@ private fun AiToggleRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(text = title, style = MaterialTheme.typography.bodyMedium)
+            Text(text = title, style = MaterialTheme.typography.bodyLarge)
             Text(
                 text = summary,
                 style = MaterialTheme.typography.bodySmall,

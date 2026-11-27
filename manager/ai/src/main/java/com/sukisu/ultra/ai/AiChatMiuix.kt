@@ -560,6 +560,7 @@ private fun AiFollowUpSuggestionsMiuix(
                 if (loading) {
                     CircularProgressIndicator(
                         modifier = Modifier.size(18.dp),
+                        size = 18.dp,
                         colors = ProgressIndicatorDefaults.progressIndicatorColors(
                             foregroundColor = colorScheme.onSurfaceVariantActions,
                             backgroundColor = Color.Transparent,
@@ -765,7 +766,11 @@ private fun AiMessageBubbleMiuix(
                             onRunCode = onRunCode,
                         )
                         if (message.streaming) {
-                            CircularProgressIndicator(modifier = Modifier.size(14.dp))
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(14.dp),
+                                size = 14.dp,
+                                strokeWidth = 2.dp,
+                            )
                         } else if (message.content.isNotBlank()) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -821,7 +826,11 @@ private fun AiMessageBubbleMiuix(
                             color = colorScheme.onSecondaryContainer,
                         )
                         if (message.streaming) {
-                            CircularProgressIndicator(modifier = Modifier.size(12.dp))
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(12.dp),
+                                size = 12.dp,
+                                strokeWidth = 2.dp,
+                            )
                         }
                         Spacer(Modifier.weight(1f))
                         if (message.content.isNotBlank()) {
@@ -1111,6 +1120,7 @@ private fun AiWelcomeMiuix(
             ) {
                 CircularProgressIndicator(
                     modifier = Modifier.size(14.dp),
+                    size = 14.dp,
                     strokeWidth = 2.dp,
                 )
                 Text(

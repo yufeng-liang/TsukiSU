@@ -91,51 +91,60 @@ object AiMcpClient {
     // ------------------------------------------------------------------
 
     /**
-     * 列出某个服务器提供的工具；失败（地址非法、连不上、协议错误）返回空列表。
+     * 列出某个服务器提供的工具，并保留失败原因。
      *
-     * 需要区分「服务器确实没有工具」和「连接失败」时，先调用 [ping]。
+     * 连接失败返回 [Result.failure]，服务器正常但没有工具返回 [Result.success] 的空列表。
+     * 设置页与 mcp_list 靠这个区分「连不上」和「没有工具」。
      */
-    suspend fun listTools(server: AiMcpServer): List<AiMcpTool> = withContext(Dispatchers.IO) {
+    suspend fun listToolsResult(server: AiMcpServer): Result<List<AiMcpTool>> = withContext(Dispatchers.IO) {
         try {
-            val tools = mutableListOf<AiMcpTool>()
-            withSession(server) { session ->
-                var cursor: String? = null
-                var page = 0
-                do {
-                    val payload = buildJsonObject {
-                        put("jsonrpc", "2.0")
-                        put("id", 2 + page)
-                        put("method", "tools/list")
-                        if (!cursor.isNullOrBlank()) {
-                            putJsonObject("params") { put("cursor", cursor) }
-                        }
-                    }
-                    val result = postRpc(server, session, payload).body.requireResult()
-                    val array = result["tools"] as? JsonArray ?: JsonArray(emptyList())
-                    array.forEach { element ->
-                        val tool = element as? JsonObject ?: return@forEach
-                        val name = tool.string("name")?.takeIf { it.isNotBlank() } ?: return@forEach
-                        tools += AiMcpTool(
-                            serverId = server.id,
-                            serverName = server.name,
-                            name = name,
-                            description = tool.string("description")
-                                ?: tool.string("title")
-                                ?: "",
-                            inputSchemaJson = (tool["inputSchema"] as? JsonObject)?.toString() ?: "{}",
-                        )
-                    }
-                    cursor = result.string("nextCursor")
-                    page++
-                } while (!cursor.isNullOrBlank() && page < MAX_TOOL_PAGES)
-            }
-            tools
+            Result.success(loadTools(server))
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
             Log.w(TAG, "列出 MCP 工具失败：${server.name}", error)
-            emptyList()
+            Result.failure(error)
         }
+    }
+
+    /** 兼容旧调用：失败时返回空列表；需要错误详情时用 [listToolsResult]。 */
+    suspend fun listTools(server: AiMcpServer): List<AiMcpTool> =
+        listToolsResult(server).getOrDefault(emptyList())
+
+    private suspend fun loadTools(server: AiMcpServer): List<AiMcpTool> {
+        val tools = mutableListOf<AiMcpTool>()
+        withSession(server) { session ->
+            var cursor: String? = null
+            var page = 0
+            do {
+                val payload = buildJsonObject {
+                    put("jsonrpc", "2.0")
+                    put("id", 2 + page)
+                    put("method", "tools/list")
+                    if (!cursor.isNullOrBlank()) {
+                        putJsonObject("params") { put("cursor", cursor) }
+                    }
+                }
+                val result = postRpc(server, session, payload).body.requireResult()
+                val array = result["tools"] as? JsonArray ?: JsonArray(emptyList())
+                array.forEach { element ->
+                    val tool = element as? JsonObject ?: return@forEach
+                    val name = tool.string("name")?.takeIf { it.isNotBlank() } ?: return@forEach
+                    tools += AiMcpTool(
+                        serverId = server.id,
+                        serverName = server.name,
+                        name = name,
+                        description = tool.string("description")
+                            ?: tool.string("title")
+                            ?: "",
+                        inputSchemaJson = (tool["inputSchema"] as? JsonObject)?.toString() ?: "{}",
+                    )
+                }
+                cursor = result.string("nextCursor")
+                page++
+            } while (!cursor.isNullOrBlank() && page < MAX_TOOL_PAGES)
+        }
+        return tools
     }
 
     /**
@@ -230,8 +239,13 @@ object AiMcpClient {
         try {
             return block(session)
         } catch (error: McpHttpException) {
-            if (error.sessionExpired) sessions.remove(key)
-            throw error
+            if (!error.sessionExpired) throw error
+            sessions.remove(key)
+            if (!retryOnSessionExpired) throw error
+            // 新会话第一次请求就 404：服务器可能刚重启，允许重新握手一次。
+            val retry = initialize(server)
+            if (retry.id != null) sessions[key] = retry
+            return block(retry)
         }
     }
 
@@ -403,16 +417,32 @@ object AiMcpClient {
             ?: throw IllegalArgumentException("工具参数必须是 JSON 对象")
     }
 
-    /** 只允许 https；本机回环地址额外允许 http，方便本地调试 MCP 服务器。 */
+    /**
+     * 只允许 https；本机回环和 RFC1918 私网地址额外允许 http，
+     * 方便在局域网里调试自建的 MCP 服务器。
+     */
     private fun validUrl(raw: String): HttpUrl {
         val url = raw.trim().toHttpUrlOrNull()
             ?: throw IllegalArgumentException("MCP 服务器地址无效：$raw")
         val host = url.host.lowercase().trim('[', ']')
         val loopback = host == "localhost" || host == "127.0.0.1" || host == "::1"
-        require(url.scheme == "https" || (url.scheme == "http" && loopback)) {
-            "MCP 服务器地址必须是 https://（仅本机调试允许 http://127.0.0.1 或 http://localhost）"
+        val privateLan = isPrivateIpv4(host)
+        require(url.scheme == "https" || (url.scheme == "http" && (loopback || privateLan))) {
+            "MCP 服务器地址必须是 https://（仅本机或局域网调试允许 http://127.0.0.1、http://localhost 或私网 IP）"
         }
         return url
+    }
+
+    /** RFC1918 私网 IPv4：10/8、172.16/12、192.168/16。 */
+    internal fun isPrivateIpv4(host: String): Boolean {
+        val parts = host.split('.').map { it.toIntOrNull() ?: return false }
+        if (parts.size != 4 || parts.any { it !in 0..255 }) return false
+        return when {
+            parts[0] == 10 -> true
+            parts[0] == 172 && parts[1] in 16..31 -> true
+            parts[0] == 192 && parts[1] == 168 -> true
+            else -> false
+        }
     }
 
     private fun JsonObject.requireResult(): JsonObject {

@@ -50,6 +50,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
@@ -68,7 +69,7 @@ internal fun isValidMcpUrl(raw: String): Boolean {
     val scheme = uri.scheme?.lowercase() ?: return false
     val host = uri.host?.lowercase()?.trim('[', ']') ?: return false
     val loopback = host == "localhost" || host == "127.0.0.1" || host == "::1"
-    return scheme == "https" || (scheme == "http" && loopback)
+    return scheme == "https" || (scheme == "http" && (loopback || AiMcpClient.isPrivateIpv4(host)))
 }
 
 /**
@@ -191,7 +192,7 @@ private fun McpAuthChip(
         ) {
             Text(
                 text = text,
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.bodyMedium,
                 maxLines = 1,
             )
         }
@@ -331,7 +332,8 @@ private fun McpAddChoiceRow(title: String, subtitle: String, onClick: () -> Unit
     ) {
         Text(
             text = title,
-            style = MaterialTheme.typography.bodyLarge,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.primary,
         )
         Text(
@@ -439,7 +441,7 @@ private fun McpServerAddDialog(
                     Text(
                         text = stringResource(R.string.ai_mcp_enabled),
                         modifier = Modifier.weight(1f),
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodyLarge,
                     )
                     AiExpressiveSwitch(checked = enabled, onCheckedChange = { enabled = it })
                 }
@@ -539,11 +541,11 @@ private fun McpServerRow(
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(server.name, style = MaterialTheme.typography.titleSmall)
+                Text(server.name, style = MaterialTheme.typography.bodyLarge)
                 if (!server.enabled) {
                     Text(
                         text = stringResource(R.string.ai_mcp_disabled_tag),
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(start = 6.dp),
                     )
@@ -557,7 +559,7 @@ private fun McpServerRow(
             if (server.tools.isNotEmpty()) {
                 Text(
                     text = stringResource(R.string.ai_mcp_tool_count, server.tools.size),
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }

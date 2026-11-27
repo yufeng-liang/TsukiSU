@@ -402,7 +402,7 @@ private fun AiSettingsMiuix(
             if (AiLocalNetwork.isSupported() && AiLocalNetwork.isLanEndpoint(draft)) {
                 MiuixText(
                     text = stringResource(R.string.ai_local_network_hint),
-                    style = MiuixTheme.textStyles.body2,
+                    style = MiuixTheme.textStyles.footnote1,
                     color = colorScheme.onSurfaceVariantSummary,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
                 )

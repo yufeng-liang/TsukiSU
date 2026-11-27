@@ -78,4 +78,18 @@ class AiSearchSettingsTest {
         // Tavily 必须填 Key，缺 Key 应跳过；Firecrawl 允许匿名。
         assertEquals(listOf(AiSearchProvider.FIRECRAWL), config.failoverCandidates())
     }
+
+    @Test
+    fun defaultConfigPrefersAnySearchThenFirecrawl() {
+        // 新安装默认同时启用两家匿名服务，AnySearch 优先，Firecrawl 作为备份。
+        val config = AiSearchConfig()
+        assertEquals(
+            setOf(AiSearchProvider.ANYSEARCH, AiSearchProvider.FIRECRAWL),
+            config.enabled,
+        )
+        assertEquals(
+            listOf(AiSearchProvider.ANYSEARCH, AiSearchProvider.FIRECRAWL),
+            config.failoverCandidates(),
+        )
+    }
 }

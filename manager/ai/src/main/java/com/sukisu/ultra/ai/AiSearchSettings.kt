@@ -1,7 +1,6 @@
 package com.sukisu.ultra.ai
 
 import android.content.Context
-import androidx.core.content.edit
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -13,10 +12,10 @@ import kotlinx.serialization.json.Json
  */
 @Serializable
 enum class AiSearchProvider {
-    /** Firecrawl 官方搜索 API（https://api.firecrawl.dev/v1/search）。默认服务商，允许匿名调用。 */
+    /** Firecrawl 官方搜索 API（https://api.firecrawl.dev/v1/search）；允许匿名调用，但部分网络/IP 会返回 403。 */
     FIRECRAWL,
 
-    /** AnySearch 官方搜索 API（https://api.anysearch.com/v1/search）；端点内置，Key 可选（匿名额度更低）。 */
+    /** AnySearch 官方搜索 API（https://api.anysearch.com/v1/search）；端点内置，Key 可选（匿名额度更低）。默认首选。 */
     ANYSEARCH,
 
     /** Tavily 官方搜索 API（https://api.tavily.com/search），面向 AI Agent，需要 API Key。 */
@@ -38,8 +37,13 @@ enum class AiSearchProvider {
     val requiresKey: Boolean get() = this == TAVILY || this == YUANBAO;
 
     companion object {
-        /** 默认尝试顺序：按枚举声明顺序，首项 [FIRECRAWL] 即默认服务商。 */
-        val orderDefault: List<AiSearchProvider> = entries
+        /** 默认尝试顺序：AnySearch 优先，Firecrawl 作为匿名备份，再往后是必须填 Key 的服务商。 */
+        val orderDefault: List<AiSearchProvider> = listOf(
+            ANYSEARCH,
+            FIRECRAWL,
+            TAVILY,
+            YUANBAO,
+        )
     }
 }
 
@@ -48,7 +52,7 @@ enum class AiSearchProvider {
  *
  * @property searchEnabled 联网搜索总开关；关闭后 AI 不发起任何联网搜索。
  * @property keys 各服务商的独立 Key，key 为 [AiSearchProvider.name]（枚举名做索引，改名不会串味）。
- * @property enabled 参与自动故障转移链的服务商集合；默认只开 [AiSearchProvider.FIRECRAWL]（匿名可用）。
+ * @property enabled 参与自动故障转移链的服务商集合；默认同时开启 [AiSearchProvider.ANYSEARCH] 与 [AiSearchProvider.FIRECRAWL]（两家都可匿名使用，互为备份）。
  * @property order 自动链的尝试顺序（设置页可拖拽排序）。
  * @property provider 仅用于旧配置迁移：旧版单选的服务商；新代码不再读写。
  * @property apiKey 仅用于旧配置迁移：旧版单一 Key；新代码不再读写。
@@ -58,7 +62,7 @@ enum class AiSearchProvider {
 data class AiSearchConfig(
     val searchEnabled: Boolean = true,
     val keys: Map<String, String> = emptyMap(),
-    val enabled: Set<AiSearchProvider> = setOf(AiSearchProvider.FIRECRAWL),
+    val enabled: Set<AiSearchProvider> = setOf(AiSearchProvider.ANYSEARCH, AiSearchProvider.FIRECRAWL),
     val order: List<AiSearchProvider> = AiSearchProvider.orderDefault,
     // 以下三个字段只为兼容旧版 JSON 而保留，写回时会被清空（见 AiSearchSettings#normalizeForWrite）。
     val provider: AiSearchProvider = AiSearchProvider.FIRECRAWL,
@@ -105,13 +109,13 @@ object AiSearchSettings {
     private fun prefs() = aiContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     /**
-     * 读取配置；未配置或数据损坏时返回默认配置（默认启用 Firecrawl）。
+     * 读取配置；未配置或数据损坏时返回默认配置（默认启用 AnySearch 与 Firecrawl）。
      *
      * 旧版只存单个 `provider` + `apiKey`，这里做一次性迁移：迁成新结构后立刻回写，
      * 写回时旧字段被清空，因此不会出现「下次加载又迁移一遍」的循环（也就没有 load→save→load 递归）。
      */
     fun load(): AiSearchConfig {
-        val raw = prefs().getString(KEY_CONFIG, null) ?: return AiSearchConfig()
+        val raw = AiSecureStore.getString(prefs(), KEY_CONFIG) ?: return AiSearchConfig()
         val parsed = runCatching { json.decodeFromString<AiSearchConfig>(raw) }
             .getOrDefault(AiSearchConfig())
         return migrateLegacy(parsed)
@@ -167,6 +171,6 @@ object AiSearchSettings {
 
     /** 只做编码与写盘，不再触发迁移，供 [save] 与迁移回写共用。 */
     private fun writeConfig(config: AiSearchConfig) {
-        prefs().edit { putString(KEY_CONFIG, json.encodeToString(config)) }
+        AiSecureStore.putString(prefs(), KEY_CONFIG, json.encodeToString(config))
     }
 }

@@ -162,7 +162,11 @@ fun AiHomeCardMiuix(onOpenChat: () -> Unit) {
                     )
                 }
                 if (state.isSending) {
-                    CircularProgressIndicator(modifier = Modifier.size(18.dp))
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        size = 18.dp,
+                        strokeWidth = 2.dp,
+                    )
                 } else {
                     // 整行按钮太占地方，右侧小圆箭头表示「进入」，点击整卡即可。
                     Box(
@@ -413,7 +417,7 @@ internal fun AiConfigEditorMiuix(
         )
         Text(
             text = stringResource(R.string.ai_connection_trust),
-            style = MiuixTheme.textStyles.body2,
+            style = MiuixTheme.textStyles.footnote1,
             color = colorScheme.onSurfaceVariantSummary,
         )
         // 提供商平铺在卡片里：点一行切换当前提供商，右侧直接编辑或删除，新增复用同一个编辑弹窗。
@@ -476,7 +480,7 @@ internal fun AiConfigEditorMiuix(
                     stringResource(R.string.ai_model_not_selected)
                 },
             ),
-            style = MiuixTheme.textStyles.body2,
+            style = MiuixTheme.textStyles.footnote1,
             color = colorScheme.onSurfaceVariantSummary,
         )
         // 测试连接是这一组的结束动作，用填充按钮占满一行，比左对齐的文字按钮更像按钮。
@@ -493,12 +497,16 @@ internal fun AiConfigEditorMiuix(
             )
         }
         if (testState.testing) {
-            CircularProgressIndicator(modifier = Modifier.size(18.dp))
+            CircularProgressIndicator(
+                modifier = Modifier.size(18.dp),
+                size = 18.dp,
+                strokeWidth = 2.dp,
+            )
         }
 
         Text(
             text = stringResource(R.string.ai_thinking_mode),
-            style = MiuixTheme.textStyles.body2,
+            style = MiuixTheme.textStyles.footnote1,
             color = colorScheme.onSurfaceVariantSummary,
         )
         FlowRow(
@@ -515,7 +523,7 @@ internal fun AiConfigEditorMiuix(
         }
         Text(
             text = stringResource(R.string.ai_thinking_summary),
-            style = MiuixTheme.textStyles.body2,
+            style = MiuixTheme.textStyles.footnote1,
             color = colorScheme.onSurfaceVariantSummary,
         )
 
@@ -578,7 +586,7 @@ internal fun AiConfigEditorMiuix(
         if (draft.advancedMode) {
             Text(
                 text = stringResource(R.string.ai_advanced_warning),
-                style = MiuixTheme.textStyles.body2,
+                style = MiuixTheme.textStyles.footnote1,
                 color = colorScheme.error,
             )
             TextField(
@@ -602,13 +610,13 @@ internal fun AiConfigEditorMiuix(
                         R.string.ai_advanced_options_invalid,
                         validationError.message ?: validationError.javaClass.simpleName,
                     ),
-                    style = MiuixTheme.textStyles.body2,
+                    style = MiuixTheme.textStyles.footnote1,
                     color = colorScheme.error,
                 )
             }
             Text(
                 text = stringResource(R.string.ai_advanced_options_help),
-                style = MiuixTheme.textStyles.body2,
+                style = MiuixTheme.textStyles.footnote1,
                 color = colorScheme.onSurfaceVariantSummary,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -638,12 +646,12 @@ internal fun AiConfigEditorMiuix(
         )
         Text(
             text = stringResource(R.string.ai_system_prompt_help),
-            style = MiuixTheme.textStyles.body2,
+            style = MiuixTheme.textStyles.footnote1,
             color = colorScheme.onSurfaceVariantSummary,
         )
         Text(
             text = stringResource(R.string.ai_system_prompt_presets),
-            style = MiuixTheme.textStyles.body2,
+            style = MiuixTheme.textStyles.footnote1,
             color = colorScheme.onSurfaceVariantSummary,
         )
         FlowRow(
@@ -708,7 +716,7 @@ internal fun AiConfigEditorMiuix(
         )
         Text(
             text = promptHint,
-            style = MiuixTheme.textStyles.body2,
+            style = MiuixTheme.textStyles.footnote1,
             color = colorScheme.onSurfaceVariantSummary,
         )
         if (promptExpanded) {
@@ -728,7 +736,7 @@ internal fun AiConfigEditorMiuix(
                     )
                     Text(
                         text = promptHint,
-                        style = MiuixTheme.textStyles.body2,
+                        style = MiuixTheme.textStyles.footnote1,
                         color = colorScheme.onSurfaceVariantSummary,
                     )
                     Row(
@@ -761,7 +769,7 @@ internal fun AiConfigEditorMiuix(
         )
         Text(
             text = stringResource(R.string.ai_scope_summary),
-            style = MiuixTheme.textStyles.body2,
+            style = MiuixTheme.textStyles.footnote1,
             color = colorScheme.onSurfaceVariantSummary,
         )
         AiToggleRowMiuix(
@@ -796,12 +804,6 @@ internal fun AiConfigEditorMiuix(
             checked = draft.allowExtensionAccess,
             onCheckedChange = { onDraftChange(draft.copy(allowExtensionAccess = it)) },
         )
-        AiToggleRowMiuix(
-            title = stringResource(R.string.ai_allow_web),
-            summary = stringResource(R.string.ai_allow_web_summary),
-            checked = draft.allowWebAccess,
-            onCheckedChange = { onDraftChange(draft.copy(allowWebAccess = it)) },
-        )
 
         AiToggleRowMiuix(
             title = stringResource(R.string.ai_allow_theme_read),
@@ -818,7 +820,7 @@ internal fun AiConfigEditorMiuix(
         )
         Text(
             text = stringResource(R.string.ai_superuser_section_summary),
-            style = MiuixTheme.textStyles.body2,
+            style = MiuixTheme.textStyles.footnote1,
             color = colorScheme.onSurfaceVariantSummary,
         )
         AiToggleRowMiuix(
@@ -1183,7 +1185,7 @@ private fun AiThemeFeatureChipsMiuix(
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
             text = stringResource(R.string.ai_theme_features),
-            style = MiuixTheme.textStyles.body2,
+            style = MiuixTheme.textStyles.footnote1,
             color = colorScheme.onSurfaceVariantSummary,
         )
         FlowRow(
@@ -1209,7 +1211,7 @@ private fun AiExtensionFeatureChipsMiuix(
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
             text = stringResource(R.string.ai_extension_features),
-            style = MiuixTheme.textStyles.body2,
+            style = MiuixTheme.textStyles.footnote1,
             color = colorScheme.onSurfaceVariantSummary,
         )
         FlowRow(
@@ -1244,7 +1246,7 @@ private fun AiToggleRowMiuix(
             Text(text = title, style = MiuixTheme.textStyles.body1, color = colorScheme.onBackground)
             Text(
                 text = summary,
-                style = MiuixTheme.textStyles.body2,
+                style = MiuixTheme.textStyles.footnote1,
                 color = colorScheme.onSurfaceVariantSummary,
             )
         }
@@ -1284,7 +1286,7 @@ internal fun AiSelectFieldMiuix(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = label,
-                style = MiuixTheme.textStyles.body2,
+                style = MiuixTheme.textStyles.footnote1,
                 color = colorScheme.onSurfaceVariantSummary,
             )
             Text(
@@ -1348,7 +1350,7 @@ private fun AiModelPickerDialogMiuix(
             if (fetching) {
                 Text(
                     text = stringResource(R.string.ai_fetching_models),
-                    style = MiuixTheme.textStyles.body2,
+                    style = MiuixTheme.textStyles.footnote1,
                     color = colorScheme.onSurfaceVariantSummary,
                 )
             }
@@ -1376,7 +1378,7 @@ private fun AiModelPickerDialogMiuix(
                 if (options.isEmpty()) {
                     Text(
                         text = emptyText,
-                        style = MiuixTheme.textStyles.body2,
+                        style = MiuixTheme.textStyles.footnote1,
                         color = colorScheme.onSurfaceVariantSummary,
                     )
                 }
@@ -1467,7 +1469,7 @@ private fun AiProviderRowMiuix(
             Text(
                 text = stringResource(provider.format.labelRes()) + " · " +
                     stringResource(R.string.ai_provider_models_count, provider.models.size),
-                style = MiuixTheme.textStyles.body2,
+                style = MiuixTheme.textStyles.footnote1,
                 color = if (isCurrent) {
                     colorScheme.onPrimaryContainer
                 } else {

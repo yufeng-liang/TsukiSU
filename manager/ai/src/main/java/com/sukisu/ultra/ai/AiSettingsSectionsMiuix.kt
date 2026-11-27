@@ -182,7 +182,7 @@ internal fun AiSearchSettingsSectionMiuix(modifier: Modifier = Modifier) {
                 )
                 Text(
                     text = stringResource(R.string.ai_search_enable_desc),
-                    style = MiuixTheme.textStyles.body2,
+                    style = MiuixTheme.textStyles.footnote1,
                     color = colorScheme.onSurfaceVariantSummary,
                 )
             }
@@ -196,7 +196,7 @@ internal fun AiSearchSettingsSectionMiuix(modifier: Modifier = Modifier) {
         if (!config.searchEnabled) {
             Text(
                 text = stringResource(R.string.ai_search_paused),
-                style = MiuixTheme.textStyles.body2,
+                style = MiuixTheme.textStyles.footnote1,
                 color = colorScheme.onSurfaceVariantSummary,
             )
         }
@@ -229,6 +229,7 @@ internal fun AiSearchSettingsSectionMiuix(modifier: Modifier = Modifier) {
                 checked = config.isEnabled(provider),
                 sectionEnabled = config.searchEnabled,
                 keyMissing = provider.requiresKey && config.keyOf(provider).isBlank(),
+                firecrawlNoKeyWarning = provider == AiSearchProvider.FIRECRAWL && config.keyOf(provider).isBlank(),
                 dragging = isDragging,
                 // 排序只是配置，与总闸是否打开无关，永远可拖。
                 handleModifier = Modifier.draggableHandle(),
@@ -253,7 +254,7 @@ internal fun AiSearchSettingsSectionMiuix(modifier: Modifier = Modifier) {
         if (config.enabled.isEmpty()) {
             Text(
                 text = stringResource(R.string.ai_search_none_enabled),
-                style = MiuixTheme.textStyles.body2,
+                style = MiuixTheme.textStyles.footnote1,
                 color = colorScheme.onSurfaceVariantSummary,
             )
         } else {
@@ -261,7 +262,7 @@ internal fun AiSearchSettingsSectionMiuix(modifier: Modifier = Modifier) {
             if (missingKeys > 0) {
                 Text(
                     text = stringResource(R.string.ai_search_missing_key_summary, missingKeys),
-                    style = MiuixTheme.textStyles.body2,
+                    style = MiuixTheme.textStyles.footnote1,
                     color = colorScheme.onSurfaceVariantSummary,
                 )
             }
@@ -292,6 +293,7 @@ private fun SearchProviderRowMiuix(
     checked: Boolean,
     sectionEnabled: Boolean,
     keyMissing: Boolean,
+    firecrawlNoKeyWarning: Boolean,
     dragging: Boolean,
     handleModifier: Modifier,
     onOpen: () -> Unit,
@@ -332,6 +334,13 @@ private fun SearchProviderRowMiuix(
                     text = stringResource(R.string.ai_search_missing_key),
                     style = MiuixTheme.textStyles.footnote1,
                     color = colorScheme.error,
+                )
+            }
+            if (firecrawlNoKeyWarning) {
+                Text(
+                    text = stringResource(R.string.ai_search_firecrawl_no_key_warning),
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = colorScheme.onSurfaceVariantSummary,
                 )
             }
         }
@@ -406,7 +415,7 @@ private fun SearchProviderDetailDialogMiuix(
                     // 走浏览器领 Key；填完回来接着写，不打断弹窗。这里只做文字链，不要块状按钮抢主次。
                     Text(
                         text = stringResource(R.string.ai_search_get_key),
-                        style = MiuixTheme.textStyles.body2,
+                        style = MiuixTheme.textStyles.footnote1,
                         color = colorScheme.primary,
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
@@ -416,7 +425,7 @@ private fun SearchProviderDetailDialogMiuix(
                 }
                 Text(
                     text = stringResource(R.string.ai_search_test_query),
-                    style = MiuixTheme.textStyles.body2,
+                    style = MiuixTheme.textStyles.footnote1,
                 )
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -432,10 +441,16 @@ private fun SearchProviderDetailDialogMiuix(
                     )
                     IconButton(onClick = onTest) {
                         if (isTesting) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.dp,
-                            )
+                            Box(
+                                modifier = Modifier.size(24.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    size = 16.dp,
+                                    strokeWidth = 2.dp,
+                                )
+                            }
                         } else {
                             Icon(
                                 imageVector = Icons.Rounded.Search,
@@ -503,6 +518,11 @@ private fun SearchProviderDetailDialogMiuix(
                     style = MiuixTheme.textStyles.footnote1,
                     color = colorScheme.onSurfaceVariantSummary,
                 )
+                Text(
+                    text = stringResource(R.string.ai_search_connectivity_only),
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = colorScheme.onSurfaceVariantSummary,
+                )
             }
             TextButton(
                 text = stringResource(R.string.ai_close),
@@ -535,7 +555,7 @@ internal fun AiMcpSettingsSectionMiuix(modifier: Modifier = Modifier) {
         if (servers.isEmpty()) {
             Text(
                 text = stringResource(R.string.ai_mcp_empty),
-                style = MiuixTheme.textStyles.body2,
+                style = MiuixTheme.textStyles.footnote1,
                 color = colorScheme.onSurfaceVariantSummary,
             )
         } else {
@@ -667,7 +687,7 @@ internal fun McpAuthFieldsMiuix(
     Text(
         // 有的 MCP 服务器不校验凭据，认证方式和密钥都不标必填。
         text = stringResource(R.string.ai_mcp_auth),
-        style = MiuixTheme.textStyles.body1,
+        style = MiuixTheme.textStyles.footnote1,
     )
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -869,7 +889,7 @@ private fun McpAddChoiceRowMiuix(title: String, subtitle: String, onClick: () ->
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Text(text = title, style = MiuixTheme.textStyles.body2, color = colorScheme.primary)
+        Text(text = title, style = MiuixTheme.textStyles.body1, color = colorScheme.primary)
         Text(
             text = subtitle,
             style = MiuixTheme.textStyles.footnote1,

@@ -79,10 +79,14 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
  * 成功时把工具名和描述存进 [AiMcpServer.tools]，下次离线打开详情页也能先画一份。
  */
 internal suspend fun refreshMcpTools(server: AiMcpServer): List<AiMcpToolInfo>? =
-    runCatching { AiMcpClient.listTools(server) }
-        .getOrNull()
-        ?.map { AiMcpToolInfo(name = it.name, description = it.description) }
-        ?.also { AiMcpSettings.updateTools(server.id, it) }
+    AiMcpClient.listToolsResult(server).fold(
+        onSuccess = { list ->
+            list.map { AiMcpToolInfo(name = it.name, description = it.description) }
+                .also { AiMcpSettings.updateTools(server.id, it) }
+        },
+        // 网络失败时保留旧缓存，不能拿空表覆盖上一次成功的工具清单。
+        onFailure = { null },
+    )
 
 /**
  * MCP 服务器详情页：全屏弹出，带自己的顶栏（返回 + 删除），
@@ -238,7 +242,7 @@ private fun McpConfirmOverlay(
                 )
                 MiuixText(
                     text = message,
-                    style = MiuixTheme.textStyles.footnote1,
+                    style = MiuixTheme.textStyles.body2,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     modifier = Modifier.padding(top = 10.dp),
                 )
@@ -302,6 +306,9 @@ private fun McpServerDetailPageMaterial(serverId: String, onDismiss: () -> Unit)
     var disabled by remember(serverId) { mutableStateOf(loaded.disabledTools) }
     var loading by remember(serverId) { mutableStateOf(false) }
     var error by remember(serverId) { mutableStateOf<String?>(null) }
+    var testing by remember(serverId) { mutableStateOf(false) }
+    var testOk by remember(serverId) { mutableStateOf<Boolean?>(null) }
+    var testError by remember(serverId) { mutableStateOf<String?>(null) }
     var showRemove by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
@@ -316,19 +323,35 @@ private fun McpServerDetailPageMaterial(serverId: String, onDismiss: () -> Unit)
                 url = url.trim().ifBlank { loaded.url },
                 headers = buildMcpHeaders(authMode, apiKey, extraHeaders),
             )
-            val result = runCatching { AiMcpClient.listTools(target) }
+            val result = AiMcpClient.listToolsResult(target)
             loading = false
             result.fold(
                 onSuccess = { list ->
                     val infos = list.map { AiMcpToolInfo(name = it.name, description = it.description) }
-                    // 拉不到（离线、超时）时 listTools 会返回空表，这时保留上一次的缓存，别把清单清空。
-                    if (infos.isNotEmpty()) {
-                        AiMcpSettings.updateTools(serverId, infos)
-                        tools = infos
-                    }
+                    // 成功返回空表说明服务器确实没有工具，可以清空；网络失败在 onFailure 处理。
+                    AiMcpSettings.updateTools(serverId, infos)
+                    tools = infos
                 },
                 onFailure = { error = it.message },
             )
+        }
+    }
+
+    fun testConnection() {
+        if (testing || loading) return
+        testing = true
+        testOk = null
+        testError = null
+        scope.launch {
+            val target = loaded.copy(
+                name = name.trim().ifBlank { loaded.name },
+                url = url.trim().ifBlank { loaded.url },
+                headers = buildMcpHeaders(authMode, apiKey, extraHeaders),
+            )
+            val result = AiMcpClient.ping(target)
+            testing = false
+            testOk = result.isSuccess
+            testError = result.exceptionOrNull()?.message
         }
     }
 
@@ -422,6 +445,8 @@ private fun McpServerDetailPageMaterial(serverId: String, onDismiss: () -> Unit)
                     supportingText = {
                         if (url.isNotBlank() && !isValidMcpUrl(url)) {
                             Text(stringResource(R.string.ai_mcp_url_invalid))
+                        } else if (url.trim().startsWith("http://")) {
+                            Text(stringResource(R.string.ai_mcp_lan_hint))
                         }
                     },
                     shape = MaterialTheme.shapes.large,
@@ -442,14 +467,27 @@ private fun McpServerDetailPageMaterial(serverId: String, onDismiss: () -> Unit)
                 title = stringResource(R.string.ai_mcp_tools_title),
                 subtitle = if (tools.isEmpty()) null else stringResource(R.string.ai_mcp_tool_count, tools.size),
                 action = {
-                    TextButton(
-                        enabled = !loading && isValidMcpUrl(url),
-                        onClick = { refresh() },
-                    ) {
-                        Text(
-                            text = stringResource(if (loading) R.string.ai_mcp_loading else R.string.ai_mcp_refresh),
-                            style = MaterialTheme.typography.labelLarge,
-                        )
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        TextButton(
+                            enabled = !testing && !loading && isValidMcpUrl(url),
+                            onClick = { testConnection() },
+                        ) {
+                            Text(
+                                text = stringResource(
+                                    if (testing) R.string.ai_mcp_testing else R.string.ai_mcp_test_connection,
+                                ),
+                                style = MaterialTheme.typography.labelLarge,
+                            )
+                        }
+                        TextButton(
+                            enabled = !loading && isValidMcpUrl(url),
+                            onClick = { refresh() },
+                        ) {
+                            Text(
+                                text = stringResource(if (loading) R.string.ai_mcp_loading else R.string.ai_mcp_refresh),
+                                style = MaterialTheme.typography.labelLarge,
+                            )
+                        }
                     }
                 },
                 contentSpacing = 12.dp,
@@ -468,7 +506,7 @@ private fun McpServerDetailPageMaterial(serverId: String, onDismiss: () -> Unit)
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(tool.name, style = MaterialTheme.typography.bodyMedium)
+                                Text(tool.name, style = MaterialTheme.typography.bodyLarge)
                                 if (tool.description.isNotBlank()) {
                                     Text(
                                         text = tool.description,
@@ -493,6 +531,18 @@ private fun McpServerDetailPageMaterial(serverId: String, onDismiss: () -> Unit)
                     text = it,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(horizontal = 4.dp),
+                )
+            }
+            testOk?.let { ok ->
+                Text(
+                    text = if (ok) {
+                        stringResource(R.string.ai_mcp_test_success)
+                    } else {
+                        stringResource(R.string.ai_mcp_test_failed, testError.orEmpty())
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (ok) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
                     modifier = Modifier.padding(horizontal = 4.dp),
                 )
             }
@@ -534,6 +584,9 @@ private fun McpServerDetailPageMiuix(serverId: String, onDismiss: () -> Unit) {
     var disabled by remember(serverId) { mutableStateOf(loaded.disabledTools) }
     var loading by remember(serverId) { mutableStateOf(false) }
     var error by remember(serverId) { mutableStateOf<String?>(null) }
+    var testing by remember(serverId) { mutableStateOf(false) }
+    var testOk by remember(serverId) { mutableStateOf<Boolean?>(null) }
+    var testError by remember(serverId) { mutableStateOf<String?>(null) }
     var showRemove by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val scrollBehavior = MiuixScrollBehavior()
@@ -548,19 +601,35 @@ private fun McpServerDetailPageMiuix(serverId: String, onDismiss: () -> Unit) {
                 url = url.trim().ifBlank { loaded.url },
                 headers = buildMcpHeaders(authMode, apiKey, extraHeaders),
             )
-            val result = runCatching { AiMcpClient.listTools(target) }
+            val result = AiMcpClient.listToolsResult(target)
             loading = false
             result.fold(
                 onSuccess = { list ->
                     val infos = list.map { AiMcpToolInfo(name = it.name, description = it.description) }
-                    // 拉不到（离线、超时）时 listTools 会返回空表，这时保留上一次的缓存，别把清单清空。
-                    if (infos.isNotEmpty()) {
-                        AiMcpSettings.updateTools(serverId, infos)
-                        tools = infos
-                    }
+                    // 成功返回空表说明服务器确实没有工具，可以清空；网络失败在 onFailure 处理。
+                    AiMcpSettings.updateTools(serverId, infos)
+                    tools = infos
                 },
                 onFailure = { error = it.message },
             )
+        }
+    }
+
+    fun testConnection() {
+        if (testing || loading) return
+        testing = true
+        testOk = null
+        testError = null
+        scope.launch {
+            val target = loaded.copy(
+                name = name.trim().ifBlank { loaded.name },
+                url = url.trim().ifBlank { loaded.url },
+                headers = buildMcpHeaders(authMode, apiKey, extraHeaders),
+            )
+            val result = AiMcpClient.ping(target)
+            testing = false
+            testOk = result.isSuccess
+            testError = result.exceptionOrNull()?.message
         }
     }
 
@@ -661,6 +730,12 @@ private fun McpServerDetailPageMiuix(serverId: String, onDismiss: () -> Unit) {
                         style = MiuixTheme.textStyles.footnote1,
                         color = colorScheme.error,
                     )
+                } else if (url.trim().startsWith("http://")) {
+                    MiuixText(
+                        text = stringResource(R.string.ai_mcp_lan_hint),
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = colorScheme.onSurfaceVariantSummary,
+                    )
                 }
             }
             AiSettingsSectionMiuix {
@@ -685,6 +760,13 @@ private fun McpServerDetailPageMiuix(serverId: String, onDismiss: () -> Unit) {
                         modifier = Modifier.weight(1f),
                     )
                     MiuixTextButton(
+                        text = stringResource(
+                            if (testing) R.string.ai_mcp_testing else R.string.ai_mcp_test_connection,
+                        ),
+                        onClick = { testConnection() },
+                        enabled = !testing && !loading && isValidMcpUrl(url),
+                    )
+                    MiuixTextButton(
                         text = stringResource(if (loading) R.string.ai_mcp_loading else R.string.ai_mcp_refresh),
                         onClick = { refresh() },
                         enabled = !loading && isValidMcpUrl(url),
@@ -704,7 +786,7 @@ private fun McpServerDetailPageMiuix(serverId: String, onDismiss: () -> Unit) {
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                MiuixText(tool.name, style = MiuixTheme.textStyles.body2)
+                                MiuixText(tool.name, style = MiuixTheme.textStyles.body1)
                                 if (tool.description.isNotBlank()) {
                                     MiuixText(
                                         text = tool.description,
@@ -729,6 +811,18 @@ private fun McpServerDetailPageMiuix(serverId: String, onDismiss: () -> Unit) {
                     text = it,
                     style = MiuixTheme.textStyles.footnote1,
                     color = colorScheme.error,
+                    modifier = Modifier.padding(horizontal = 4.dp),
+                )
+            }
+            testOk?.let { ok ->
+                MiuixText(
+                    text = if (ok) {
+                        stringResource(R.string.ai_mcp_test_success)
+                    } else {
+                        stringResource(R.string.ai_mcp_test_failed, testError.orEmpty())
+                    },
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = if (ok) colorScheme.primary else colorScheme.error,
                     modifier = Modifier.padding(horizontal = 4.dp),
                 )
             }

@@ -146,7 +146,6 @@
     <string name="ai_allow_extension_data">Allow extension data</string>
     <string name="ai_allow_extension_data_summary">Read extension, KPM, SuSFS and version-spoof state.</string>
     <string name="ai_allow_web">Allow web/GitHub search</string>
-    <string name="ai_allow_web_summary">Search the public web and GitHub for modules and guides.</string>
     <string name="ai_write_section">Write permissions</string>
     <string name="ai_behavior_section">Behaviour</string>
     <string name="ai_setup_required">The assistant is not configured. Open settings to add an API address and model.</string>
@@ -354,7 +353,8 @@
     <string name="ai_mcp_name">Name</string>
     <string name="ai_mcp_url">URL (https://...)</string>
     <string name="ai_mcp_url_label">URL</string>
-    <string name="ai_mcp_url_invalid">Must be https:// (http:// is only allowed for localhost debugging)</string>
+    <string name="ai_mcp_url_invalid">Must be https:// (http:// is only allowed for localhost or LAN debugging)</string>
+    <string name="ai_mcp_lan_hint">LAN debugging may temporarily use http:// with a private IP; use https:// in production.</string>
     <string name="ai_mcp_save">Save</string>
     <string name="ai_mcp_cancel">Cancel</string>
     <string name="ai_mcp_detail_title">Server details</string>
@@ -390,6 +390,12 @@
     <string name="ai_state_disabled">Disabled</string>
     <string name="ai_search_enable">Enable web search</string>
     <string name="ai_search_enable_desc">Let the assistant search the live web with the providers below.</string>
+    <string name="ai_search_connectivity_only">This only tests provider connectivity. Actual searches depend on your network and the provider’s status.</string>
+    <string name="ai_search_firecrawl_no_key_warning">Firecrawl without a key may be blocked by network or IP. It will fail over to other enabled providers.</string>
+    <string name="ai_mcp_test_connection">Test connection</string>
+    <string name="ai_mcp_testing">Testing connection…</string>
+    <string name="ai_mcp_test_success">Connection OK</string>
+    <string name="ai_mcp_test_failed">Connection failed: %1$s</string>
     <string name="ai_search_paused">Paused. Turning it back on restores the enabled services and the order below.</string>
     <string name="ai_search_none_enabled">No service is enabled, so no search will run.</string>
     <string name="ai_search_missing_key">No API key</string>

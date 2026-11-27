@@ -145,7 +145,6 @@
     <string name="ai_allow_extension_data">允许访问拓展数据</string>
     <string name="ai_allow_extension_data_summary">读取拓展、KPM、SuSFS 和版本伪装状态。</string>
     <string name="ai_allow_web">允许网页/GitHub 搜索</string>
-    <string name="ai_allow_web_summary">在网页和 GitHub 中搜索模块与使用说明。</string>
     <string name="ai_write_section">写入权限</string>
     <string name="ai_behavior_section">行为</string>
     <string name="ai_setup_required">AI 助手尚未配置。进入设置填写 API 地址和模型。</string>
@@ -353,7 +352,8 @@
     <string name="ai_mcp_name">名称</string>
     <string name="ai_mcp_url">地址（https://...）</string>
     <string name="ai_mcp_url_label">地址</string>
-    <string name="ai_mcp_url_invalid">必须是 https://（仅本机调试允许 http://localhost）</string>
+    <string name="ai_mcp_url_invalid">必须是 https://（仅本机或局域网调试允许 http://localhost、127.0.0.1 或私网 IP）</string>
+    <string name="ai_mcp_lan_hint">局域网调试可临时使用 http://私网 IP，正式环境请使用 https://。</string>
     <string name="ai_mcp_save">保存</string>
     <string name="ai_mcp_cancel">取消</string>
     <string name="ai_mcp_detail_title">服务器详情</string>
@@ -389,6 +389,12 @@
     <string name="ai_state_disabled">未启用</string>
     <string name="ai_search_enable">启用联网搜索</string>
     <string name="ai_search_enable_desc">让助手用下面的服务搜索实时网页。</string>
+    <string name="ai_search_connectivity_only">这里只测试服务连通性；实际搜索会受网络和服务状态影响。</string>
+    <string name="ai_search_firecrawl_no_key_warning">Firecrawl 匿名访问可能受网络或 IP 限制；失败时会自动切换到其他已启用服务。</string>
+    <string name="ai_mcp_test_connection">测试连接</string>
+    <string name="ai_mcp_testing">连接测试中…</string>
+    <string name="ai_mcp_test_success">连接成功</string>
+    <string name="ai_mcp_test_failed">连接失败：%1$s</string>
     <string name="ai_search_paused">已暂停：打开后恢复当前启用的服务与顺序。</string>
     <string name="ai_search_none_enabled">当前没有启用任何服务，搜索不会发生。</string>
     <string name="ai_search_missing_key">未配置 Key</string>

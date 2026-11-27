@@ -185,8 +185,8 @@ data class AiConfig(
     val allowModuleAccess: Boolean = false,
     /** Read extension/KPM/SuSFS/version-spoof state. */
     val allowExtensionAccess: Boolean = false,
-    /** Search the public web and GitHub. */
-    val allowWebAccess: Boolean = false,
+    /** Search the public web and GitHub. On by default; the switch is hidden in settings. */
+    val allowWebAccess: Boolean = true,
     /** Read appearance/theme settings. On by default because it is read-only. */
     val allowThemeRead: Boolean = true,
     /** Master switch for appearance/theme writes. */
@@ -369,7 +369,7 @@ object AiSettings {
             allowSuperuserAccess = p.getBoolean(KEY_ALLOW_SUPERUSER, false),
             allowModuleAccess = p.getBoolean(KEY_ALLOW_MODULE, false),
             allowExtensionAccess = p.getBoolean(KEY_ALLOW_EXTENSION, false),
-            allowWebAccess = p.getBoolean(KEY_ALLOW_WEB, false),
+            allowWebAccess = p.getBoolean(KEY_ALLOW_WEB, true),
             allowThemeRead = p.getBoolean(KEY_ALLOW_THEME_READ, true),
             allowThemeWrite = p.getBoolean(KEY_ALLOW_THEME_WRITE, false),
             themeWriteFeatures = readFeatureSet(

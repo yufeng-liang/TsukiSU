@@ -1,7 +1,6 @@
 package com.sukisu.ultra.ai
 
 import android.content.Context
-import androidx.core.content.edit
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -58,7 +57,7 @@ object AiMcpSettings {
 
     /** 读取全部服务器；数据损坏时返回空列表，不让设置页崩溃。 */
     fun list(): List<AiMcpServer> {
-        val stored = prefs().getString(KEY_SERVERS, null) ?: return emptyList()
+        val stored = AiSecureStore.getString(prefs(), KEY_SERVERS) ?: return emptyList()
         val decoded = runCatching {
             json.decodeFromString<List<AiMcpServer>>(stored)
         }.getOrDefault(emptyList())
@@ -76,7 +75,7 @@ object AiMcpSettings {
             if (id.isEmpty()) return@forEach
             unique[id] = server.copy(id = id)
         }
-        prefs().edit { putString(KEY_SERVERS, json.encodeToString(unique.values.toList())) }
+        AiSecureStore.putString(prefs(), KEY_SERVERS, json.encodeToString(unique.values.toList()))
     }
 
     /** 新增服务器；同 id 已存在时替换，避免出现重复项。 */
