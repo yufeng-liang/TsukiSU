@@ -1,10 +1,13 @@
 package com.sukisu.ultra.ui.component
 
+import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.util.CheckStatus
 import com.sukisu.ultra.ui.util.ModulePropInfo
 import com.sukisu.ultra.ui.util.PLEDGE_VERSION
 import com.sukisu.ultra.ui.util.makeNonce
 import com.sukisu.ultra.ui.util.proofPrefixFor
+import com.sukisu.ultra.ui.util.rawText
+import com.sukisu.ultra.ui.util.text
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -163,13 +166,13 @@ class ModuleContributionRulesTest {
         val ready = verifiedForm()
         assertTrue(ready.canSubmit)
 
-        val submitting = ready.copy(submitState = ContributionSubmitState.Submitting("…"))
+        val submitting = ready.copy(submitState = ContributionSubmitState.Submitting(rawText("…")))
         assertFalse("连点会把同一个 zip 传两遍，审核队列里出现两条重复条目", submitting.canSubmit)
         assertTrue(submitting.isSubmitting)
 
         // 结束之后成功不该还能再点一次：那一次已经进审核队列了，再点是重复条目。
         val done = ready.copy(
-            submitState = ContributionSubmitState.Success("ok", "https://example.invalid/pr/1")
+            submitState = ContributionSubmitState.Success(rawText("ok"), "https://example.invalid/pr/1")
         )
         assertFalse(done.canSubmit)
         assertFalse(done.isSubmitting)
@@ -180,14 +183,14 @@ class ModuleContributionRulesTest {
         // 失败后必须还能再点一次：网络抖一下就把提交入口永久关死，
         // 等于让用户重新打包 zip、重填必填项——而这次失败服务端很可能根本没收到。
         val failed = verifiedForm(
-            submitState = ContributionSubmitState.Failed("网络不可用，投稿未完成"),
+            submitState = ContributionSubmitState.Failed(rawText("网络不可用，投稿未完成")),
         )
         assertTrue("失败之后必须能重试", failed.canSubmit)
         assertTrue(failed.isFailed)
         assertFalse(failed.isSubmitting)
         // 成功那一次不能重试：它已经进队列了。
         assertFalse(
-            verifiedForm(submitState = ContributionSubmitState.Success("ok", null)).isFailed
+            verifiedForm(submitState = ContributionSubmitState.Success(rawText("ok"), null)).isFailed
         )
     }
 
@@ -195,8 +198,8 @@ class ModuleContributionRulesTest {
     fun `a retry is still blocked while the new attempt is in flight`() {
         // 重试不等于放过连点：重新提交之后照样锁住。
         val retrying = verifiedForm(
-            submitState = ContributionSubmitState.Failed("投稿超时（20 秒），请稍后再试"),
-        ).copy(submitState = ContributionSubmitState.Submitting("正在提交…"))
+            submitState = ContributionSubmitState.Failed(rawText("投稿超时（20 秒），请稍后再试")),
+        ).copy(submitState = ContributionSubmitState.Submitting(rawText("正在提交…")))
         assertFalse(retrying.canSubmit)
         assertTrue(retrying.isSubmitting)
     }
@@ -216,10 +219,10 @@ class ModuleContributionRulesTest {
 
         // 提交中/已提交都不再提示。
         assertFalse(
-            filled.copy(submitState = ContributionSubmitState.Submitting("…")).consentMissing
+            filled.copy(submitState = ContributionSubmitState.Submitting(rawText("…"))).consentMissing
         )
         assertFalse(
-            filled.copy(submitState = ContributionSubmitState.Success("ok", null)).consentMissing
+            filled.copy(submitState = ContributionSubmitState.Success(rawText("ok"), null)).consentMissing
         )
     }
 
@@ -227,20 +230,24 @@ class ModuleContributionRulesTest {
     fun `the failed flag is only set on a failure`() {
         assertFalse(ContributionForm().isFailed)
         assertFalse(ContributionForm(submitState = ContributionSubmitState.Idle).isFailed)
-        assertFalse(ContributionForm(submitState = ContributionSubmitState.Submitting("…")).isFailed)
-        assertFalse(ContributionForm(submitState = ContributionSubmitState.Success("ok", null)).isFailed)
-        assertTrue(ContributionForm(submitState = ContributionSubmitState.Failed("网络不可用，投稿未完成")).isFailed)
+        assertFalse(ContributionForm(submitState = ContributionSubmitState.Submitting(rawText("…"))).isFailed)
+        assertFalse(ContributionForm(submitState = ContributionSubmitState.Success(rawText("ok"), null)).isFailed)
+        assertTrue(
+            ContributionForm(
+                submitState = ContributionSubmitState.Failed(rawText("网络不可用，投稿未完成")),
+            ).isFailed,
+        )
     }
 
     @Test
     fun `a failure carries the reason and never a pr url`() {
         val failed = verifiedForm(
-            submitState = ContributionSubmitState.Failed("网络不可用，投稿未完成"),
+            submitState = ContributionSubmitState.Failed(rawText("网络不可用，投稿未完成")),
         )
         // 失败之后 canSubmit 重新为真：这一条锁的就是"失败不能把提交入口永久关死"。
         assertTrue(failed.canSubmit)
         val state = failed.submitState as ContributionSubmitState.Failed
-        assertTrue(state.message.isNotBlank())
+        assertFalse(state.message.isBlank())
     }
 
     // ── 预填 ────────────────────────────────────────────────────────────────
@@ -326,8 +333,8 @@ class ModuleContributionRulesTest {
     @Test
     fun `承诺版本与 Worker 同值`() {
         // 归档里的 pledge.version 就是这句话：版本号漂了，pending JSON 里那句"他接受过承诺"就开始说谎。
-        // v2 = 身份页三条 + 单勾选（账号级），App 与 Worker 的 PLEDGE_VERSIONS 必须同时认得它。
-        assertEquals("pledge-v2", PLEDGE_VERSION)
+        // v3 = 身份页三条 + 单勾选（账号级），文案与网页端逐字统一；App 与 Worker 的 PLEDGE_VERSIONS 必须同时认得它。
+        assertEquals("pledge-v3", PLEDGE_VERSION)
     }
 
     @Test
@@ -390,22 +397,27 @@ class ModuleContributionRulesTest {
     @Test
     fun `only the used-passphrase failure rolls a new nonce`() {
         // 重掷口令的唯一条件：服务端明确说这串用过了（Worker 的 used-nonce 分支）。
+        // 文案不再是一串裸中文（那是 util 层的事），这里包成 Raw 模拟「服务端原话」。
         assertTrue(
-            ModuleContributionRules.proofWasAlreadyUsed("这个口令已经用过，请重新生成后再提交"),
+            ModuleContributionRules.proofWasAlreadyUsed(rawText("这个口令已经用过，请重新生成后再提交")),
         )
         // 端到端的形状：网络层把原因和 HTTP 码拼成一句（ModuleContribution.readSubmitResult），
         // 判定读的就是这一句 —— 少了这条，"原因被 HTTP 码盖掉"那种回归只会红在网络层测试里，
         // 而这里这条重掷规则会静默地永不触发。
         assertTrue(
             ModuleContributionRules.proofWasAlreadyUsed(
-                "这个口令已经用过，请重新生成后再提交（服务端返回 HTTP 403）",
+                rawText("这个口令已经用过，请重新生成后再提交（服务端返回 HTTP 403）"),
             ),
+        )
+        // 资源键那一支：本地自己写的那句「已换了一串新的」与码同义，界面拿到的可能是它。
+        assertTrue(
+            ModuleContributionRules.proofWasAlreadyUsed(text(R.string.module_upload_proof_rotated)),
         )
         // 其余失败必须保持同一串：用户是照当前显示的口令去改签名的，
         // 随手换一串会让他的签名永远追不上口令，而换出来的新串他压根还没填进公开字段。
         assertFalse(
             ModuleContributionRules.proofWasAlreadyUsed(
-                "这个 UID 的酷安个性签名里没有本次口令（4f91ceb8-abc123）—— 请到「编辑资料 → 签名」填入后重新提交",
+                rawText("这个 UID 的酷安个性签名里没有本次口令（4f91ceb8-abc123）—— 请到「编辑资料 → 签名」填入后重新提交"),
             ),
         )
         // 文案与 Worker 现句逐字对齐（index.ts 的 KV 读失败分支，平台侧 403）：
@@ -413,28 +425,30 @@ class ModuleContributionRulesTest {
         // 等于用一句后端不会再说的话当负样本。
         assertFalse(
             ModuleContributionRules.proofWasAlreadyUsed(
-                "服务端读不出本次投稿的口令记录（自家记账的 KV 没有应答），本次未提交 —— 请稍后重试",
+                rawText("服务端读不出本次投稿的口令记录（自家记账的 KV 没有应答），本次未提交 —— 请稍后重试"),
             ),
         )
-        assertFalse(ModuleContributionRules.proofWasAlreadyUsed("投稿超时（20 秒），请稍后再试"))
-        assertFalse(ModuleContributionRules.proofWasAlreadyUsed("网络不可用，投稿未完成"))
-        assertFalse(ModuleContributionRules.proofWasAlreadyUsed("读不出模块信息（module.prop 缺失或 id/name 为空）"))
-        assertFalse(ModuleContributionRules.proofWasAlreadyUsed(""))
+        assertFalse(ModuleContributionRules.proofWasAlreadyUsed(rawText("投稿超时（20 秒），请稍后再试")))
+        assertFalse(ModuleContributionRules.proofWasAlreadyUsed(rawText("网络不可用，投稿未完成")))
+        assertFalse(
+            ModuleContributionRules.proofWasAlreadyUsed(rawText("读不出模块信息（module.prop 缺失或 id/name 为空）")),
+        )
+        assertFalse(ModuleContributionRules.proofWasAlreadyUsed(rawText("")))
     }
 
     @Test
     fun `used-passphrase rotation is code-first with the copy only as fallback`() {
         // 首选机器可读码：Worker 在 used-nonce 那条 403 的 body 里回 `code: 'proof_used'`。
         // 后端改文案不再能悄悄关掉旋转 —— 这正是网页端 app.js 换成码优先的理由。
-        assertTrue(ModuleContributionRules.proofWasAlreadyUsed("任何与口令无关的文案", "proof_used"))
+        assertTrue(ModuleContributionRules.proofWasAlreadyUsed(rawText("任何与口令无关的文案"), "proof_used"))
         // 码缺席（旧版线上 Worker / 网关吃掉了 body）：文案兜底照旧生效。
         assertTrue(
-            ModuleContributionRules.proofWasAlreadyUsed("这个口令已经用过，请重新生成后再提交", null),
+            ModuleContributionRules.proofWasAlreadyUsed(rawText("这个口令已经用过，请重新生成后再提交"), null),
         )
         // 码缺席且文案对不上：不重掷。
-        assertFalse(ModuleContributionRules.proofWasAlreadyUsed("投稿需要酷安等级 Lv2 及以上", null))
+        assertFalse(ModuleContributionRules.proofWasAlreadyUsed(rawText("投稿需要酷安等级 Lv2 及以上"), null))
         // 别的码不算「用过」：码是判据，不是「一切 403」。
-        assertFalse(ModuleContributionRules.proofWasAlreadyUsed("任何与口令无关的文案", "level_too_low"))
-        assertFalse(ModuleContributionRules.proofWasAlreadyUsed("", ""))
+        assertFalse(ModuleContributionRules.proofWasAlreadyUsed(rawText("任何与口令无关的文案"), "level_too_low"))
+        assertFalse(ModuleContributionRules.proofWasAlreadyUsed(rawText(""), ""))
     }
 }

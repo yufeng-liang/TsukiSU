@@ -5,6 +5,7 @@ import com.sukisu.ultra.ui.component.CoolapkUidState
 import com.sukisu.ultra.ui.component.SearchStatus
 import com.sukisu.ultra.ui.util.BatchLimits
 import com.sukisu.ultra.ui.util.CheckStatus
+import com.sukisu.ultra.ui.util.ContributionText
 import com.sukisu.ultra.ui.util.ProgressItem
 import com.sukisu.ultra.ui.util.UpdateEligibility
 import com.sukisu.ultra.ui.util.UploadSession
@@ -277,13 +278,13 @@ sealed interface UploadOutcome {
      */
     @Immutable
     data class Success(
-        val message: String,
+        val message: ContributionText,
         val prUrl: String?,
         val progress: List<ProgressItem> = emptyList(),
     ) : UploadOutcome
 
     @Immutable
-    data class Failure(val message: String, val proofUsed: Boolean = false) : UploadOutcome
+    data class Failure(val message: ContributionText, val proofUsed: Boolean = false) : UploadOutcome
 }
 
 @Immutable
@@ -349,7 +350,7 @@ data class ModuleUploadFormState(
      * 与 [notice] 分开：那条是 Toast，3.5 秒就没；核验失败的文案（「口令没在签名里找到」
      * 「这个口令已经用过」）必须留在原地让用户对着改，所以单独一个字段。
      */
-    val verifyError: String? = null,
+    val verifyError: ContributionText? = null,
     /**
      * 冷却到期时刻（毫秒），0 表示没有冷却。
      *

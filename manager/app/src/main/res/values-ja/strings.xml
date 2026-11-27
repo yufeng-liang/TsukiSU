@@ -217,10 +217,10 @@
     <string name="module_upload_progress_session_expired">セッションの有効期限が切れました。再度認証してからご確認ください。</string>
     <string name="module_upload_preparing_submit">デバイスを確認しています…</string>
     <string name="module_upload_submit_cancel">このアップロードをキャンセル</string>
-    <string name="module_upload_submit_cancelled">キャンセルしました。サーバー側で既に受理されている可能性があるため、投稿記録で確認してください。アップロードコードが消費済みの可能性もあります。</string>
+    <string name="module_upload_submit_cancelled">キャンセルしました。サーバー側で既にこのアップロードを受理している可能性があります。「マイアップロード」で確認してください。署名文字列が消費済みの可能性もあります。</string>
     <!-- 模块页悬浮按钮扇形菜单的两枚动作 -->
     <string name="module_fab_install">モジュールをインストール</string>
-    <string name="module_fab_upload">モジュールを投稿</string>
+    <string name="module_fab_upload">モジュールをアップロード</string>
 
     <!-- 模块商店评论区 -->
     <string name="module_comments_tab">コメント</string>
@@ -239,7 +239,7 @@
     <string name="module_comments_delete_confirm_body">下の返信は残ります。</string>
     <string name="module_comments_deleted">削除済み</string>
     <string name="module_comments_deleted_user">削除済みユーザー</string>
-    <string name="module_comments_need_verify">いいねするには、まずモジュール投稿ページで Coolapk アカウントを認証してください</string>
+    <string name="module_comments_need_verify">いいねするには、先にモジュールアップロードページで Coolapk アカウントを認証してください</string>
     <string name="module_comments_like_failed">いいねを更新できませんでした。しばらくしてから再試行してください</string>
     <string name="module_comments_like">いいね</string>
     <string name="module_comments_unlike">いいねを取り消す</string>

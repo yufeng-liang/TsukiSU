@@ -135,7 +135,7 @@ fun AboutScreenMaterial(
                                 text = stringResource(R.string.about_build_time, state.buildTime),
                                 style = MaterialTheme.typography.bodySmall,
                                 fontFamily = FontFamily.Monospace,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.82f),
                             )
                         }
                     }

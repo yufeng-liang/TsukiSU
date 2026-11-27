@@ -113,6 +113,7 @@ import com.sukisu.ultra.data.model.RepoColumn
 import com.sukisu.ultra.data.model.RepoModule
 import com.sukisu.ultra.data.repository.RepoSource
 import top.yukonga.miuix.kmp.utils.PagerNavigationSpringSpec
+import com.sukisu.ultra.ui.component.ProgressFillCapsule
 import com.sukisu.ultra.ui.component.ScrollToTopOnChange
 import com.sukisu.ultra.ui.component.dialog.ConfirmDialogHandle
 import com.sukisu.ultra.ui.component.dialog.rememberConfirmDialog
@@ -169,6 +170,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -1604,17 +1606,13 @@ private fun ReleaseAssetSegmentedItem(
                     )
                 }
             } else {
-                FilledTonalButton(
-                    onClick = onClickDownload,
-                    enabled = !download.isDownloading,
-                    contentPadding = ButtonDefaults.TextButtonContentPadding
-                ) {
-                    if (download.isDownloading) {
-                        CircularWavyProgressIndicator(
-                            progress = { download.progress / 100f },
-                            modifier = Modifier.size(20.dp),
-                        )
-                    } else {
+                Box {
+                    FilledTonalButton(
+                        modifier = Modifier.alpha(if (download.isDownloading) 0f else 1f),
+                        onClick = onClickDownload,
+                        enabled = !download.isDownloading,
+                        contentPadding = ButtonDefaults.TextButtonContentPadding
+                    ) {
                         Icon(
                             modifier = Modifier.size(20.dp),
                             imageVector = Icons.Outlined.Download,
@@ -1625,6 +1623,33 @@ private fun ReleaseAssetSegmentedItem(
                             text = stringResource(R.string.download),
                             style = MaterialTheme.typography.labelMedium,
                         )
+                    }
+                    if (download.isDownloading) {
+                        // 进度胶囊按内容自适应大小，只显示下载图标和进度百分比；填充色更明显。
+                        ProgressFillCapsule(
+                            progress = download.progress / 100f,
+                            trackColor = MaterialTheme.colorScheme.secondaryContainer,
+                            fillColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        ) { pillContentColor ->
+                            Row(
+                                modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    modifier = Modifier.size(16.dp),
+                                    imageVector = Icons.Outlined.Download,
+                                    contentDescription = null,
+                                    tint = pillContentColor,
+                                )
+                                Text(
+                                    modifier = Modifier.padding(start = 6.dp),
+                                    text = stringResource(R.string.module_update_progress_percent, download.progress),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = pillContentColor,
+                                )
+                            }
+                        }
                     }
                 }
             }

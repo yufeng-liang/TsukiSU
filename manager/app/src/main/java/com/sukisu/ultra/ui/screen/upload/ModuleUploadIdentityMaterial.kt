@@ -67,6 +67,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sukisu.ultra.R
+import com.sukisu.ultra.ui.component.rendered
 import com.sukisu.ultra.ui.component.CoolapkUidState
 import com.sukisu.ultra.ui.component.material.ExpressiveScaffold
 import com.sukisu.ultra.ui.component.material.TonalCard
@@ -454,7 +455,7 @@ private fun IdentityBarMaterial(
         if (commentMode) true else state.consent,
     ).count { !it }
     val verifying = state.verifying
-    val error = state.verifyError
+    val error = state.verifyError?.rendered()
     // 「等级不够」和「刚失败过」都不是用户的错，但都是「这一枪现在打不出去」的原因。
     // 按钮灰着而不说为什么，用户只会一直点；所以把它们做成 hint 的最高优先级，
     // 并且冷却要给秒数 —— 秒数在走，才看得懂「等一会儿」不是搪塞。
@@ -474,7 +475,7 @@ private fun IdentityBarMaterial(
             if (error != null) {
                 Text(
                     modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp),
-                    text = if (error == VERIFY_NETWORK_ERROR_CODE) stringResource(R.string.identity_verify_failed) else error,
+                    text = error,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
                     // 不截断：失败原因里带着承诺串与「去哪改签名」，截掉尾巴等于把

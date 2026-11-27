@@ -1,10 +1,12 @@
 package com.sukisu.ultra.ui.util
 
+import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.component.ModuleContributionRules
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -58,8 +60,8 @@ class ModuleContributionTest {
     private fun submitOf(code: Int, bodyText: String): SubmitResult =
         readSubmitResult.invoke(ModuleContribution, response(code, bodyText)) as SubmitResult
 
-    private fun described(error: Throwable): String =
-        describe.invoke(ModuleContribution, error) as String
+    private fun described(error: Throwable): ContributionText =
+        describe.invoke(ModuleContribution, error) as ContributionText
 
     private fun uidOf(code: Int, bodyText: String): CoolapkUidLookup =
         readUidLookup.invoke(ModuleContribution, response(code, bodyText)) as CoolapkUidLookup
@@ -99,7 +101,7 @@ class ModuleContributionTest {
         val result = submitOf(200, """{"ok":true,"pr":"https://github.com/o/r/pull/7"}""")
         assertTrue(result.ok)
         assertEquals("https://github.com/o/r/pull/7", result.prUrl)
-        assertTrue(result.message.isNotBlank())
+        assertEquals(text(R.string.module_upload_submit_success), result.message)
     }
 
     @Test
@@ -108,9 +110,11 @@ class ModuleContributionTest {
         assertFalse(result.ok)
         assertNull(result.prUrl)
         // 400 时 body 里的原因不该被丢掉——那是唯一能告诉用户"哪里不合格"的信息。
-        assertTrue(result.message, result.message.contains("缺少 module.prop"))
-        // HTTP 码一起留着：body 不是 JSON 或没有 error 时，它是用户仅有的一句。
-        assertTrue(result.message, result.message.contains("400"))
+        // 资源句自带 HTTP 码占位：原因与码都在参数里，换语言不会丢任何一半。
+        assertEquals(
+            text(R.string.module_upload_submit_failed_reason, "缺少 module.prop", 400),
+            result.message,
+        )
     }
 
     @Test
@@ -123,11 +127,16 @@ class ModuleContributionTest {
             """{"ok":false,"error":"这个口令已经用过，请重新生成后再提交"}""",
         )
         assertFalse(result.ok)
-        assertTrue(result.message, result.message.contains("口令已经用过"))
-        assertTrue(result.message, result.message.contains("403"))
+        assertEquals(
+            text(R.string.module_upload_submit_failed_reason, "这个口令已经用过，请重新生成后再提交", 403),
+            result.message,
+        )
         // 同一个 403 的另一种原因（等级不够）不该被混成一句话：两种失败用户要做的事相反。
         val level = submitOf(403, """{"ok":false,"error":"投稿需要酷安等级 Lv2 及以上"}""")
-        assertTrue(level.message, level.message.contains("Lv2"))
+        assertEquals(
+            text(R.string.module_upload_submit_failed_reason, "投稿需要酷安等级 Lv2 及以上", 403),
+            level.message,
+        )
     }
 
     @Test
@@ -161,7 +170,9 @@ class ModuleContributionTest {
         val giant = "E".repeat(5_000)
         val result = submitOf(503, """{"ok":false,"error":"$giant","code":"proof_used"}""")
         assertEquals("proof_used", result.code)
-        assertFalse(result.message.contains("proof_used")) // 文案被截得面目全非
+        // 文案被截得面目全非：机器码不在任何用户可见的一半里（资源键与参数都不含它）。
+        val copy = result.message as ContributionText.Res
+        assertFalse(copy.args.joinToString().contains("proof_used"))
         assertTrue(
             "旋转判据必须靠码也成立",
             ModuleContributionRules.proofWasAlreadyUsed(result.message, result.code),
@@ -177,10 +188,13 @@ class ModuleContributionTest {
         val result = submitOf(503, """{"ok":false,"error":"$giant"}""")
         assertFalse(result.ok)
         // 钉住上限本身：谁把 200 改成别的数（或把这层 take 删掉），这条就红。
-        assertEquals("E".repeat(200) + "（服务端返回 HTTP 503）", result.message)
+        assertEquals(
+            text(R.string.module_upload_submit_failed_reason, "E".repeat(200), 503),
+            result.message,
+        )
         // 非 JSON 的错误页压根进不了 error 字段，落到那句短兜底，同样撑不出屏幕。
         val html = submitOf(503, "<html><body>" + "x".repeat(4_000) + "</body></html>")
-        assertEquals("投稿失败（服务端返回 HTTP 503）", html.message)
+        assertEquals(text(R.string.module_upload_submit_failed_http, 503), html.message)
         // 上限不能把重掷判据要吃的那半句切掉：文案兜底（proofWasAlreadyUsed 无码可用时）
         // 认的是句首的「口令已经用过」。
         val used = "这个口令已经用过，请重新生成后再提交"
@@ -200,7 +214,7 @@ class ModuleContributionTest {
         )) {
             assertFalse(result.ok)
             assertNull(result.prUrl)
-            assertTrue("message 不能为空：$result", result.message.isNotBlank())
+            assertFalse("message 不能为空：$result", result.message.isBlank())
         }
     }
 
@@ -248,13 +262,17 @@ class ModuleContributionTest {
 
     @Test
     fun `timeouts and io failures are described in words not class names`() {
-        val timeout = described(java.net.SocketTimeoutException("timeout"))
-        assertTrue(timeout, timeout.contains("超时"))
-        val io = described(java.io.IOException("no network"))
-        assertTrue(io, io.contains("网络"))
+        // 文案在资源里，纯 JVM 不能渲染：断言比对的是键（哪一句）而不是中文（长什么样）。
+        val timeout = described(java.net.SocketTimeoutException("timeout")) as ContributionText.Res
+        assertEquals(R.string.module_upload_submit_timeout_seconds, timeout.id)
+        val io = described(java.io.IOException("no network")) as ContributionText.Res
+        assertEquals(R.string.module_upload_network_failed, io.id)
         // 兜底：不留空消息，也不把异常类名甩给用户。
-        assertTrue(described(RuntimeException()).isNotBlank())
-        assertEquals("boom", described(RuntimeException("boom")))
+        assertEquals(
+            text(R.string.module_upload_failed),
+            described(RuntimeException()),
+        )
+        assertEquals(rawText("boom"), described(RuntimeException("boom")))
     }
 
     @Test
@@ -483,7 +501,8 @@ class ModuleContributionTest {
         val elapsedMs = (System.nanoTime() - started) / 1_000_000L
         assertFalse(result.ok)
         assertNull(result.prUrl)
-        assertTrue("要说清是文件变了：${result.message}", result.message.contains("改动"))
+        // 「文件在对话框打开后被改动」有专属资源键：断言比键，不 grep 中文。
+        assertEquals(text(R.string.module_upload_zip_changed), result.message)
         // 本地就该拦下：走网络（pages.dev 是真地址）不可能瞬时返回。
         assertTrue("不该发起网络请求（耗时 ${elapsedMs}ms）", elapsedMs < 5_000L)
     }
@@ -499,8 +518,8 @@ class ModuleContributionTest {
         val meta = ModulePropInfo("demo", "Demo", "1.0", 1L, "someone", "desc")
         val result = invokeSubmitModule(gone, meta, "0".repeat(64))
         assertFalse(result.ok)
-        assertTrue("该说文件不存在：${result.message}", result.message.contains("不存在"))
-        assertFalse(result.message, result.message.contains("改动"))
+        assertEquals(text(R.string.module_upload_zip_missing), result.message)
+        assertNotEquals(text(R.string.module_upload_zip_changed), result.message)
     }
 
     /** 反射调用私有的 suspend [ModuleContribution.submitModule]（本文件既有的测试手法）。 */

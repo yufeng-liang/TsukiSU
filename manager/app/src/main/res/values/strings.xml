@@ -210,6 +210,7 @@
     <string name="recently_installed">Recently installed</string>
     <string name="module_update">Update</string>
     <string name="module_update_progress">Downloading %1$d%%</string>
+    <string name="module_update_progress_percent" translatable="false">%1$d%%</string>
     <string name="module_downloading">Downloading module: %s</string>
     <string name="module_start_downloading">Start downloading: %s</string>
     <string name="module_action_success">Module action executed successfully.</string>
@@ -1521,17 +1522,17 @@
     <string name="backup_result_note">"Up to date" means the content matches a backup you already have, so nothing was written again</string>
     <string name="backup_result_average_speed">Average %1$s/s</string>
     <string name="backup_done">Done</string>
-    <string name="module_contribution_submit">Share this module</string>
-    <string name="module_contribution_snackbar">Share this module with everyone?</string>
-    <string name="module_contribution_action">Share</string>
-    <string name="module_contribution_dialog_title">Contribute module</string>
+    <string name="module_contribution_submit">Upload this module</string>
+    <string name="module_contribution_snackbar">This module isn\'t listed yet. Upload it to the module library?</string>
+    <string name="module_contribution_action">Upload</string>
+    <string name="module_contribution_dialog_title">Upload module</string>
     <string name="module_contribution_id">Module ID</string>
     <string name="module_contribution_name">Module name</string>
     <string name="module_contribution_version">Version</string>
     <string name="module_contribution_author">Author</string>
     <string name="module_contribution_description">Description</string>
     <string name="module_contribution_source">Source link or origin</string>
-    <string name="module_contribution_uploader">Your name, shown publicly</string>
+    <string name="module_contribution_uploader">Uploader nickname (shown publicly)</string>
     <string name="module_contribution_uid">Coolapk UID</string>
     <string name="module_contribution_uid_hint">The number at the end of your Coolapk profile link (coolapk.com/u/…)</string>
     <string name="module_contribution_uid_checking">Checking…</string>
@@ -1540,22 +1541,22 @@
     <string name="module_contribution_uid_invalid">Must be 4–12 digits</string>
     <string name="module_contribution_uid_unavailable">Couldn\'t verify right now (Coolapk unreachable)</string>
     <string name="module_contribution_uid_self_reported">Verification is disabled on the server</string>
-    <string name="module_contribution_uid_required">Verify your Coolapk UID to enable sharing</string>
+    <string name="module_contribution_uid_required">Verify your Coolapk UID before uploading</string>
     <string name="module_contribution_section_info">Module info</string>
     <string name="module_contribution_section_identity">Source &amp; identity</string>
     <string name="module_contribution_proof_title">Coolapk signature</string>
     <string name="module_contribution_proof_copy">Copy</string>
-    <string name="module_contribution_proof_hint">Open Coolapk (Me > Edit profile > Signature), paste this string there and save, then come back to submit. It proves the account is yours, and it only binds the package you are about to upload: a different module ID, a different zip or a new attempt all give a different string, so if it doesn\'t match your signature, copy the string currently shown.</string>
+    <string name="module_contribution_proof_hint">Open Coolapk (Me → Edit profile → Signature), paste this string and save, then come back to upload. Restore your original signature once verified.</string>
     <string name="module_contribution_consent_1">This archive will be stored publicly: anyone can download it, it is kept indefinitely, and the submission cannot be withdrawn.</string>
-    <string name="module_contribution_consent_2">It must pass automated checks before entering the public index; modules that declare their own update source accept new versions only from the original author.</string>
+    <string name="module_contribution_consent_2">Uploads must pass automated checks before being listed; modules that declare their own update source accept new versions only from the original author.</string>
     <string name="module_contribution_consent">I understand both points and want to continue.</string>
     <string name="module_contribution_consent_required">Please check the confirmation box first</string>
     <string name="module_contribution_submitting">Submitting…</string>
-    <string name="module_contribution_success">Submitted — it enters the index automatically once the checks pass</string>
+    <string name="module_contribution_success">Uploaded — it is listed once the automated checks pass</string>
     <string name="module_contribution_failed">Submission failed</string>
     <string name="module_contribution_unknown">Unable to confirm whether it was accepted</string>
-    <string name="module_contribution_settings_title">Module contributions</string>
-    <string name="module_contribution_settings_summary">When installing a local module, offer to share modules that are not yet listed</string>
+    <string name="module_contribution_settings_title">Module upload</string>
+    <string name="module_contribution_settings_summary">Offer to upload modules that are not listed yet when a local module is installed</string>
     <string name="module_eco_badge">Module Store</string>
 
     <!-- Retention quotas. Each has its own range (modules 1–20, boot 1–10),
@@ -1659,10 +1660,10 @@
     <string name="susfs_android_data_path_label">Android Data Path</string>
     <string name="susfs_sdcard_path_label">SD Card Path</string>
     <string name="module_upload_title">Module upload</string>
-    <string name="module_upload_entry_title">Module submissions</string>
+    <string name="module_upload_entry_title">Module upload</string>
     <string name="module_upload_entry_summary">Upload good modules to help build the module ecosystem</string>
-    <string name="module_upload_after_install_title">Prompt to share after install</string>
-    <string name="module_upload_after_install_summary">After installing a local module, offer to share modules that are not listed yet</string>
+    <string name="module_upload_after_install_title">Prompt to upload after install</string>
+    <string name="module_upload_after_install_summary">After installing a local module, offer to upload modules that are not listed yet</string>
     <string name="module_upload_filter_all">All</string>
     <string name="module_upload_filter_not_recorded">Not listed</string>
     <string name="module_upload_filter_recorded">Listed</string>
@@ -1719,7 +1720,7 @@
     <string name="module_upload_unreadable_prop_count">%1$d zips have no readable module.prop and were skipped</string>
     <string name="module_upload_stage_failed">Could not copy the file, please try again</string>
     <string name="module_upload_status_recorded">Listed</string>
-    <string name="module_upload_status_recorded_summary">This version is already in the index. No need to upload it.</string>
+    <string name="module_upload_status_recorded_summary">This version is already listed. No need to upload it again.</string>
     <string name="module_upload_status_version_update">New version</string>
     <string name="module_upload_status_version_update_summary">The index has another version of this module, but not this one.</string>
     <string name="module_upload_status_new">Not listed</string>
@@ -1730,14 +1731,14 @@
     <string name="module_upload_status_not_checked_summary">Not checked yet. Tap \"Check more\" or refresh.</string>
     <string name="module_upload_checking">Checking…</string>
     <string name="module_upload_ownership_mine">Your module</string>
-    <string name="module_upload_ownership_mine_summary">You uploaded this module, so you can publish a new version.</string>
+    <string name="module_upload_ownership_mine_summary">You are this module\'s owner and can publish a new version.</string>
     <string name="module_upload_ownership_not_mine">Another uploader</string>
-    <string name="module_upload_ownership_not_mine_summary">This module is already listed by another uploader and carries its own update source. Only the original author can publish an update.</string>
+    <string name="module_upload_ownership_not_mine_summary">This module already has another owner (assigned by the first upload); modules that declare their own update source accept new versions only from the original author.</string>
     <string name="module_upload_mine_entry_title">Upload history</string>
-    <string name="module_upload_mine_entry_summary">Your submitted versions, grouped by module</string>
+    <string name="module_upload_mine_entry_summary">Your uploaded versions, grouped by module</string>
     <string name="module_upload_mine_empty">No upload recorded yet</string>
     <string name="module_upload_mine_empty_summary">Once you install a module and upload a zip for it, every version you sent shows up here, grouped by module</string>
-    <string name="module_upload_mine_degraded">The index cannot be read right now. Only the submissions already recorded are listed.</string>
+    <string name="module_upload_mine_degraded">The module library cannot be read right now; only uploads recorded on this device are listed.</string>
     <string name="module_upload_mine_need_verify">Verify your Coolapk account first; upload records appear after that</string>
     <string name="module_upload_mine_failed">Could not load the list. Please try again.</string>
     <string name="module_upload_mine_loading">Loading…</string>
@@ -1746,7 +1747,7 @@
     <string name="module_upload_store_open">Open module store</string>
     <string name="module_upload_progress_title">Contribution progress</string>
     <string name="module_upload_progress_step_submitted">Submitted</string>
-    <string name="module_upload_progress_step_reviewing">In review</string>
+    <string name="module_upload_progress_step_reviewing">Pending checks</string>
     <string name="module_upload_progress_step_merged">Merged</string>
     <string name="module_upload_progress_step_published">Published</string>
     <string name="module_upload_progress_step_rejected">Not accepted</string>
@@ -1769,7 +1770,7 @@
     <string name="module_upload_detail_package">Package</string>
     <string name="module_upload_section_info">Module info</string>
     <string name="module_upload_section_source">Source</string>
-    <string name="module_upload_section_identity">Uploader</string>
+    <string name="module_upload_section_identity">Uploader\'s Coolapk UID</string>
     <string name="module_upload_source">Coolapk post link</string>
     <string name="module_upload_source_hint">Paste this module\'s Coolapk post link. The source section accepts a Coolapk post, a source repo, or both — at least one is required.</string>
     <string name="module_upload_source_empty">Required</string>
@@ -1786,7 +1787,7 @@
     <string name="module_upload_author_coolapk_hint">For example https://www.coolapk.com/u/123456 — shown as filled in by the uploader, not verified.</string>
     <string name="module_upload_author_coolapk_invalid">Must be https://www.coolapk.com/u/&lt;4-12 digits&gt;</string>
     <string name="module_upload_author_github">Author\'s GitHub profile (optional)</string>
-    <string name="module_upload_author_github_hint">For example https://github.com/octocat — shown as filled in by the uploader, not verified.</string>
+    <string name="module_upload_author_github_hint">For example https://github.com/username — shown as filled in by the uploader, not verified.</string>
     <string name="module_upload_author_github_invalid">Must be https://github.com/&lt;username&gt;</string>
     <string name="module_upload_author_inherit_hint">This module already has author profile links; leave them empty to keep the existing ones.</string>
     <string name="module_upload_origin_required">Fill at least one: Coolapk post or source repo</string>
@@ -1798,13 +1799,13 @@
     <string name="module_upload_uid_checking">Checking…</string>
     <string name="module_upload_uid_verified">Verified: %1$s</string>
     <string name="module_upload_session_checking">Checking the saved verification…</string>
-    <string name="module_upload_session_hint">No signature change needed for 90 days. Switching accounts? Sign out.</string>
+    <string name="module_upload_session_hint">No repeated verification within 90 days. Switching accounts? Tap the button on the right.</string>
     <string name="module_upload_session_signout">Sign out</string>
     <string name="module_upload_uid_not_found">No such Coolapk user — please check the UID</string>
     <string name="module_upload_uid_invalid">Must be 4–12 digits</string>
     <string name="module_upload_uid_unavailable">Couldn\'t verify right now (Coolapk unreachable)</string>
     <string name="module_upload_uid_self_reported">Verification is disabled on the server</string>
-    <string name="module_upload_uid_note">To keep malicious modules out we record the uploader\'s UID, and require a Coolapk account of level 2 or higher</string>
+    <string name="module_upload_uid_note">To keep malicious modules out we record the uploader\'s UID and require a Coolapk account of level 2 or higher.</string>
     <string name="module_upload_consent_required">Please check the confirmation box first</string>
     <string name="module_upload_proof_confirm">I have saved it in my Coolapk signature</string>
     <string name="module_upload_proof_changed">The batch changed, so the signature string must be copied again</string>
@@ -1813,8 +1814,8 @@
     <string name="module_upload_submitting">Uploading…</string>
     <string name="module_upload_submitting_bytes">Uploading %1$d module(s), %2$s in total</string>
     <string name="module_upload_submit_timeout">Upload timed out. The signature string was not consumed, so you can retry with the same one; if it says it was already used, the app will generate a new one.</string>
-    <string name="module_upload_submit_success">Uploaded — it enters the index automatically once the checks pass</string>
-    <string name="module_upload_submit_success_count">Uploaded %1$d module(s) — they enter the index automatically once the checks pass</string>
+    <string name="module_upload_submit_success">Uploaded — it is listed once the automated checks pass</string>
+    <string name="module_upload_submit_success_count">Uploaded %1$d module(s) — listed once the automated checks pass</string>
     <string name="module_upload_result_pr">Pull request: %1$s</string>
     <string name="module_upload_limit_too_many">At most %1$d modules can be uploaded at once</string>
     <string name="module_upload_limit_single_too_big">One of the zips is larger than the server allows (%1$s)</string>
@@ -1916,8 +1917,8 @@
     <string name="update_progress_completed">Download complete. The manager will restart automatically to finish the update.</string>
     <string name="update_progress_awaiting_user">Download complete. Confirm the installation in the system installer.</string>
     <string name="update_progress_failed">Update failed</string>
-    <string name="update_progress_detail">%1$d%% · %2$s / %3$s · %4$s</string>
-    <string name="update_progress_detail_unknown">%1$s · %2$s</string>
+    <string name="update_progress_detail">%1$s / %2$s · %3$s/s</string>
+    <string name="update_progress_detail_unknown">%1$s · %2$s/s</string>
     <string name="settings_custom_background">Custom Background</string>
     <string name="settings_custom_background_summary">Pick an image, then adjust its crop for main pages</string>
     <string name="settings_use_system_wallpaper">Use System Wallpaper</string>
@@ -2176,11 +2177,11 @@
     <string name="module_verify_why_body">Link your Coolapk account once and you can like and comment in the module store — no signature paste, no pledge. Comment verification only grants a comment-level session; uploading still requires the full verification.</string>
     <string name="module_verify_level_hint">Verified at Lv%1$d — reach Lv2 and accept the pledge to unlock uploads too</string>
     <string name="module_upload_identity_pledge_title">Commitment</string>
-    <string name="module_upload_identity_pledge_lead">These three apply to every module I submit with this account from now on, and are recorded with the account.</string>
-    <string name="module_upload_identity_pledge_1">The modules I submit contain no malicious code: no credential theft, no silent callbacks, no damage to the system or data.</string>
-    <string name="module_upload_identity_pledge_2">I am the author of what I submit or have authorization to upload it, and the stated source is real and verifiable.</string>
-    <string name="module_upload_identity_pledge_3">The archives I submit contain no personal data, account details, or keys.</string>
-    <string name="module_upload_identity_pledge">I confirm all three, and accept public takedown and legal liability if I violate them.</string>
+    <string name="module_upload_identity_pledge_lead">These three commitments apply to every module you upload with this account from now on; they are stored with the account.</string>
+    <string name="module_upload_identity_pledge_1">The modules you upload contain no malicious code: no account theft, no unsolicited data transmission, no damage to the system or data.</string>
+    <string name="module_upload_identity_pledge_2">I am the author, or the module itself is publicly shared, or I have the author\'s authorization; the stated source is real and verifiable.</string>
+    <string name="module_upload_identity_pledge_3">The module packages you upload contain no personal data, account details, or keys.</string>
+    <string name="module_upload_identity_pledge">I have read and confirmed the three items above; violations will be handled under the takedown and rejection rules.</string>
     <string name="module_upload_identity_verify">Verify and continue</string>
     <string name="module_upload_identity_verifying">Verifying…</string>
     <string name="module_upload_identity_expired">Your verification has expired. Verify again to keep uploading.</string>
@@ -2491,10 +2492,10 @@
     <string name="theme_store_device_reauthorize">Reset device authorization (request again on next connection)</string>
     <string name="module_upload_preparing_submit">Checking your device…</string>
     <string name="module_upload_submit_cancel">Cancel this upload</string>
-    <string name="module_upload_submit_cancelled">Cancelled. The server may already have accepted this submission — check the submission records; the upload code may already be used.</string>
+    <string name="module_upload_submit_cancelled">Cancelled. The server may already have accepted this upload — check My uploads; the signature string may already be used.</string>
     <!-- 模块页悬浮按钮扇形菜单的两枚动作 -->
     <string name="module_fab_install">Install module</string>
-    <string name="module_fab_upload">Submit module</string>
+    <string name="module_fab_upload">Upload module</string>
 
     <!-- 模块商店评论区 -->
     <string name="module_comments_tab">Comments</string>
@@ -2513,7 +2514,7 @@
     <string name="module_comments_delete_confirm_body">Replies under it will be kept.</string>
     <string name="module_comments_deleted">Deleted</string>
     <string name="module_comments_deleted_user">Deleted user</string>
-    <string name="module_comments_need_verify">Verify your Coolapk account first to like modules</string>
+    <string name="module_comments_need_verify">Verify your Coolapk account on the module upload page before liking</string>
     <string name="module_comments_like_failed">Could not update the like. Try again later.</string>
     <string name="module_comments_like">Like</string>
     <string name="module_comments_unlike">Unlike</string>
@@ -2765,4 +2766,58 @@
     <string name="ai_page_page_scale">Display scale</string>
     <string name="ai_page_details">Details</string>
     <string name="ai_page_icon_text">App icon &amp; text</string>
+    <!-- 投稿上传：util 层文案（ContributionText 渲染） -->
+    <string name="module_upload_uid_unverified_no_name">Coolapk UID is not verified, so there is no nickname to show</string>
+    <string name="module_upload_nonce_invalid">The random part of the signature string is malformed (6 lowercase letters or digits expected)</string>
+    <string name="module_upload_request_failed">Could not start the upload request</string>
+    <string name="module_upload_bad_json">Upload failed (the server response is not valid JSON)</string>
+    <string name="module_upload_network_failed">Network unavailable; the upload did not finish. The signature string was not consumed.</string>
+    <string name="module_upload_failed">Upload failed</string>
+    <string name="module_upload_prop_unreadable">Cannot read the module info (module.prop missing, or id/name empty)</string>
+    <string name="module_upload_origin_missing">Fill in the source link or a note about where it came from</string>
+    <string name="module_upload_zip_missing">The module file is missing or is not a regular file</string>
+    <string name="module_upload_zip_read_failed">Could not read the module file, so its checksum cannot be computed</string>
+    <string name="module_upload_zip_changed">The module file changed after the dialog opened. The signature string you copied is bound to the earlier bytes, which no longer match, so the upload was stopped. Rebuild the zip, open the dialog again and submit.</string>
+    <string name="module_upload_proof_not_ready">The signature string is not ready yet; try again in a moment</string>
+    <string name="module_upload_verify_network_failed">Network unavailable; verification did not finish</string>
+    <string name="module_upload_verify_timeout">Verification timed out; try again in a moment</string>
+    <string name="module_upload_verify_interrupted">The connection dropped during verification; try again in a moment</string>
+    <string name="module_upload_verify_failed">Verification did not pass; try again in a moment</string>
+    <string name="module_upload_verify_bad_response">The server sent something unexpected; try again in a moment</string>
+    <string name="module_upload_verify_no_token">The server did not return a usable token; try again in a moment</string>
+    <string name="module_upload_verify_no_identity">The server did not return your identity; try again in a moment</string>
+    <string name="module_upload_http_suffix"> (server returned HTTP %1$d)</string>
+    <string name="module_upload_submit_failed_reason">%1$s (server returned HTTP %2$d)</string>
+    <string name="module_upload_submit_failed_http">Upload failed (server returned HTTP %1$d)</string>
+    <string name="module_upload_no_response">Upload failed (no response from the server)</string>
+    <string name="module_upload_server_rejected">The server rejected this upload</string>
+    <string name="module_upload_submit_timeout_seconds">Upload timed out after %1$d seconds; try again later</string>
+    <string name="module_upload_connection_lost">The connection dropped during the upload; try again in a moment</string>
+    <string name="module_upload_empty_batch">There is nothing to upload</string>
+    <string name="module_upload_zip_missing_named">One zip is no longer on this device: %1$s. Pick it again.</string>
+    <string name="module_upload_id_unreadable">Cannot read the module id; pick this zip again</string>
+    <string name="module_upload_sha_pending">One zip\'s sha256 is still being computed; try again in a moment</string>
+    <string name="module_upload_duplicate_id">The same module id appears twice in this batch: %1$s</string>
+    <string name="module_upload_limit_too_many_generic">The batch has more modules than the server currently allows; split it into two</string>
+    <string name="module_upload_manifest_invalid">The upload manifest is malformed (client bug); update the app and try again</string>
+    <string name="module_upload_manifest_late">The manifest was not the first part (client bug); update the app and try again</string>
+    <string name="module_upload_batch_incomplete">The zips the server received do not match the manifest (missing, extra or duplicated); pick the zips again</string>
+    <string name="module_upload_sha_mismatch">One zip changed after it was read, so the declared and actual hashes differ; pick it again and resubmit</string>
+    <string name="module_upload_not_owner">Only the original author can publish an update for this module; the verified Coolapk account is not its uploader</string>
+    <string name="module_upload_author_locked">Author links can only be set or changed by the module owner; leave them empty to keep the existing links</string>
+    <string name="module_upload_index_unavailable">The module library cannot be read right now, so nothing was uploaded. This is not about your zip; try again later.</string>
+    <string name="module_upload_owner_unknown">The server cannot tell who owns this module right now, so nothing was uploaded. This is not about your zip; try again later or contact the site maintainers.</string>
+    <string name="module_upload_rate_limited">Too many uploads in a short time; try again later</string>
+    <string name="module_upload_server_error_retry">The server could not handle this upload — the batch may be too large, or the service is having trouble; split it and try again</string>
+    <string name="module_upload_rejected_reason">The server rejected this upload: %1$s</string>
+    <string name="module_upload_rejected_check_identity">The server rejected this upload; check the signature and account level, then try again</string>
+    <string name="module_upload_rejected_too_big">The server rejected this upload: the zip is too large; pick a smaller one</string>
+    <string name="module_upload_rejected_check_form">The server rejected this upload; check the form and try again</string>
+    <string name="module_upload_incomplete_retry">The upload did not finish; try again</string>
+    <string name="module_upload_rejected_later">The server rejected this upload; try again later or report it</string>
+    <string name="module_upload_failed_http">Upload failed (HTTP %1$d)</string>
+
+    <!-- 投稿上传：批量上限话术（%1$s 是（12 MiB）这样的尺寸括注，未知时为空串） -->
+    <string name="module_upload_zip_too_large">One zip exceeds the current per-module limit%1$s. Choose a smaller zip and try again.</string>
+    <string name="module_upload_batch_too_large">This batch exceeds the server\'s total size limit%1$s. Upload fewer modules or smaller zips and try again.</string>
 </resources>

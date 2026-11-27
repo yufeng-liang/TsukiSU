@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ui.util
 
+import com.sukisu.ultra.R
 import com.sukisu.ultra.data.backup.sha256Hex
 import com.sukisu.ultra.ksuApp
 import kotlinx.coroutines.CancellationException
@@ -72,9 +73,13 @@ fun makeNonce(): String =
  * 点过的那版文本，所以文本一改，版本号必须跟着改 —— 否则那句「他接受过 pledge-v1」
  * 对新人来说就是假话，而且没有任何一处会报错。
  *
- * `pledge-v1` 仍在 Worker 的白名单里：旧版本 App 与历史 pending 都写着它。
+ * v3 的改动：身份页三条承诺与网页端逐字统一（「已公开分享」→「本身为公开分享」，
+ * 「提交」→「上传」）。语义没变，但文本变了 —— 归档里那句「他接受过 pledge-v3」指的
+ * 就是用户点过的那段新话，版本号照旧才是假话。
+ *
+ * `pledge-v1` / `pledge-v2` 仍在 Worker 的白名单里：旧版本 App 与历史 pending 都写着它。
  */
-internal const val PLEDGE_VERSION = "pledge-v2"
+internal const val PLEDGE_VERSION = "pledge-v3"
 
 /**
  * 模块索引是否已收录这一版。
@@ -196,13 +201,13 @@ data class CheckAnswer(
 /**
  * 投稿结果。
  *
- * [ok] 为 false 时 [message] 一定非空且是人类可读的中文原因，供界面直接显示；
+ * [ok] 为 false 时 [message] 一定非空；它是资源键 + 参数，由界面按当前语言渲染；
  * [prUrl] 只在 [ok] 为 true 时有值（服务端成功但没回 PR 链接时也可能为 null）。
  */
 data class SubmitResult(
     val ok: Boolean,
     val prUrl: String?,
-    val message: String,
+    val message: ContributionText = ContributionText.empty,
     /**
      * 服务端非 2xx 应答体里的机器可读失败码（`code` 字段），没有则为 null。
      *
@@ -239,7 +244,7 @@ data class IdentityInfo(
 /**
  * 「用一次签名核验换一张长期令牌」的结果。
  *
- * [ok] 为 false 时 [message] 一定非空且可直出界面；[code] 是服务端给的机器可读码
+ * [ok] 为 false 时 [message] 一定非空、可直接渲染；[code] 是服务端给的机器可读码
  * （`proof_used` / `not_owner` / `owner_unknown` / `index_unavailable` / `identity_required`），
  * 没有就是空串 —— 与 [SubmitResult.code] 同一条约定：认码，不认文案。
  */
@@ -247,7 +252,7 @@ data class IssueOutcome(
     val ok: Boolean = false,
     val session: SessionGrant? = null,
     val identity: IdentityInfo? = null,
-    val message: String = "",
+    val message: ContributionText = ContributionText.empty,
     val code: String = "",
 )
 
@@ -684,16 +689,16 @@ object ModuleContribution {
         // 白白让用户以为「我已经验证过了」，而界面那一侧已经按令牌把签名格收起来了。
         val safeSession = sessionToken?.trim()?.takeIf { SESSION_TOKEN_RE.matches(it) }.orEmpty()
         if (!isValidUid(safeUid)) {
-            return BatchSubmitResult(false, null, emptyList(), "酷安 UID 必须是 4~12 位数字")
+            return BatchSubmitResult(false, null, emptyList(), text(R.string.module_upload_uid_invalid))
         }
         if (safeNickname.isEmpty()) {
-            return BatchSubmitResult(false, null, emptyList(), "酷安 UID 未核实，拿不到署名")
+            return BatchSubmitResult(false, null, emptyList(), text(R.string.module_upload_uid_unverified_no_name))
         }
         // 带令牌时 nonce 可以不在形状内：服务端同一处判据是
         // `if (!PROOF_NONCE_RE.test(nonce) && sessionToken === '')` —— 令牌这条路不比对签名，
         // 也就没有 nonce 可比。空串仍然要过形状（那是签名路的判据）。
         if (safeSession.isEmpty() && !PROOF_NONCE_RE.matches(safeNonce)) {
-            return BatchSubmitResult(false, null, emptyList(), "口令随机段格式不对（应为 6 位小写字母数字）")
+            return BatchSubmitResult(false, null, emptyList(), text(R.string.module_upload_nonce_invalid))
         }
         // 本地四闸与形状检查只留一份实现：界面上的 canSubmit 只是提前拦，
         // 真正发请求前再用同一条规则核对一次（文件可能在这期间被删/被改）。
@@ -726,7 +731,7 @@ object ModuleContribution {
                     .build()
                     .newCall(builder.build())
             }.getOrNull()
-                ?: return@withContext BatchSubmitResult(false, null, emptyList(), "无法发起上传请求")
+                ?: return@withContext BatchSubmitResult(false, null, emptyList(), text(R.string.module_upload_request_failed))
             try {
                 withTimeout(BATCH_SUBMIT_TIMEOUT_MS) {
                     // 不再用阻塞的 execute()：协程取消（离开路由、取消提交）要能真的
@@ -741,7 +746,7 @@ object ModuleContribution {
                     false,
                     null,
                     emptyList(),
-                    message = "",
+                    message = ContributionText.empty,
                     code = CLIENT_TIMEOUT_CODE,
                 )
             } catch (e: CancellationException) {
@@ -755,7 +760,7 @@ object ModuleContribution {
                         false,
                         null,
                         emptyList(),
-                        message = "",
+                        message = ContributionText.empty,
                         code = CLIENT_TIMEOUT_CODE,
                     )
                 } else {
@@ -818,12 +823,13 @@ object ModuleContribution {
                 false,
                 null,
                 emptyList(),
-                ContributionBatch.errorCopy(response.code, code, serverError, limits),
+                ContributionBatch.errorCopy(response.code, code, serverError, limits)
+                    ?: ContributionText.empty,
                 code,
             )
         }
         if (json == null) {
-            return BatchSubmitResult(false, null, emptyList(), "上传失败（服务端响应不是合法 JSON）")
+            return BatchSubmitResult(false, null, emptyList(), text(R.string.module_upload_bad_json))
         }
         if (!json.optBoolean("ok", false)) {
             val serverError = json.optString("error").takeIf { it.isNotBlank() }
@@ -833,7 +839,8 @@ object ModuleContribution {
                 false,
                 null,
                 emptyList(),
-                ContributionBatch.errorCopy(response.code, code, serverError, limits),
+                ContributionBatch.errorCopy(response.code, code, serverError, limits)
+                    ?: ContributionText.empty,
                 code,
             )
         }
@@ -854,7 +861,7 @@ object ModuleContribution {
             ok = true,
             prUrl = json.optString("pr").takeIf { it.isNotBlank() },
             modules = submitted,
-            message = "",
+            message = ContributionText.empty,
             session = readSessionGrant(json.optJSONObject("session")),
         )
     }
@@ -875,13 +882,13 @@ object ModuleContribution {
         return SessionGrant(token = token, expiresAt = expiresAt, level = level)
     }
 
-    private fun describeUpload(error: Throwable): String = when (error) {
+    private fun describeUpload(error: Throwable): ContributionText = when (error) {
         // OkHttp 的 `call.timeout` 到点抛的是 InterruptedIOException("timeout")，
         // 不是 SocketTimeoutException；先认父类，别把超时误报成「网络不可用」。
-        is InterruptedIOException ->
-            "上传超时；口令没有消耗，可以用同一串重试。若提示口令已用过，App 会换一串。"
-        is IOException -> "网络不可用，上传未完成；口令没有消耗。"
-        else -> error.message?.takeIf { it.isNotBlank() } ?: "上传失败"
+        is InterruptedIOException -> text(R.string.module_upload_submit_timeout)
+        is IOException -> text(R.string.module_upload_network_failed)
+        else -> error.message?.takeIf { it.isNotBlank() }?.let { rawText(it) }
+            ?: text(R.string.module_upload_failed)
     }
 
     /**
@@ -939,26 +946,23 @@ object ModuleContribution {
         displayedZipSha256: String? = null,
         sessionToken: String = "",
     ): SubmitResult {
-        val resolved = meta ?: return failure("读不出模块信息（module.prop 缺失或 id/name 为空）")
+        val resolved = meta ?: return failure(text(R.string.module_upload_prop_unreadable))
         val safeSource = source.trim()
         val safeUid = uid.trim()
         val safeNickname = nickname.trim()
-        if (safeSource.isEmpty()) return failure("请填写出处链接或来源说明")
-        if (!isValidUid(safeUid)) return failure("酷安 UID 必须是 4~12 位数字")
-        if (safeNickname.isEmpty()) return failure("酷安 UID 未核实，拿不到署名")
+        if (safeSource.isEmpty()) return failure(text(R.string.module_upload_origin_missing))
+        if (!isValidUid(safeUid)) return failure(text(R.string.module_upload_uid_invalid))
+        if (safeNickname.isEmpty()) return failure(text(R.string.module_upload_uid_unverified_no_name))
 
         // isFile 必须在哈希之前查：对不存在/是目录的路径做哈希只会得到一句
         // 「读取模块文件失败」，把「文件没了」误报成「读不动」，用户不知道去哪找原因。
-        if (!zip.isFile) return failure("模块文件不存在或不是普通文件")
+        if (!zip.isFile) return failure(text(R.string.module_upload_zip_missing))
 
         val sha256 = ModuleProp.zipSha256(zip)
-            ?: return failure("读取模块文件失败，无法计算校验值")
+            ?: return failure(text(R.string.module_upload_zip_read_failed))
 
         if (!displayedZipSha256.isNullOrEmpty() && displayedZipSha256 != sha256) {
-            return failure(
-                "模块文件在打开对话框之后被改动了——你复制的口令绑的是改动前那份字节，" +
-                    "现在这份对不上，已停止上传。请重新打包、重新打开对话框再提交。"
-            )
+            return failure(text(R.string.module_upload_zip_changed))
         }
 
         // 令牌只在形状对时才发出去：形状不对的一串服务端会当没带（回落签名路）。
@@ -992,7 +996,7 @@ object ModuleContribution {
         val url = BASE_URL.trimEnd('/') + "/submit"
         return withContext(Dispatchers.IO) {
             val call = runCatching { client().newCall(Request.Builder().url(url).post(body).build()) }
-                .getOrNull() ?: return@withContext failure("无法发起投稿请求")
+                .getOrNull() ?: return@withContext failure(text(R.string.module_upload_request_failed))
             try {
                 withTimeout(SUBMIT_TIMEOUT_MS) { execute(call, SUBMIT_TIMEOUT_MS) }.use { response -> readSubmitResult(response) }
             } catch (e: CancellationException) {
@@ -1105,10 +1109,10 @@ object ModuleContribution {
         val safeSecret = secret.trim()
         // 形状不对的请求不发出去：服务端同样会 400，先在本地说清楚是哪一项不对。
         if (!isValidUid(uid)) {
-            return IssueOutcome(message = "酷安 UID 要填 4~12 位数字", code = "identity_required")
+            return IssueOutcome(message = text(R.string.module_upload_uid_invalid), code = "identity_required")
         }
         if (!IDENTITY_SECRET_RE.matches(safeSecret)) {
-            return IssueOutcome(message = "验证串还没生成好，请稍后重试", code = "identity_required")
+            return IssueOutcome(message = text(R.string.module_upload_proof_not_ready), code = "identity_required")
         }
         val payload = JSONObject()
             .put("coolapkUid", uid)
@@ -1122,27 +1126,32 @@ object ModuleContribution {
         return withContext(Dispatchers.IO) {
             val call = runCatching {
                 client().newCall(Request.Builder().url(url).post(payload).build())
-            }.getOrNull() ?: return@withContext IssueOutcome(message = "网络不可用，验证没有完成")
+            }.getOrNull() ?: return@withContext IssueOutcome(
+                message = text(R.string.module_upload_verify_network_failed),
+            )
             try {
                 withTimeout(SUBMIT_TIMEOUT_MS) { execute(call, SUBMIT_TIMEOUT_MS) }.use { response ->
                     readIssueOutcome(response)
                 }
             } catch (e: CancellationException) {
                 if (e is TimeoutCancellationException) {
-                    IssueOutcome(message = "验证超时了，请稍后重试")
+                    IssueOutcome(message = text(R.string.module_upload_verify_timeout))
                 } else {
                     throw e
                 }
             } catch (e: SocketTimeoutException) {
-                IssueOutcome(message = "验证超时了，请稍后重试")
+                IssueOutcome(message = text(R.string.module_upload_verify_timeout))
             } catch (e: InterruptedIOException) {
                 // 连接被重置、写一半断流：它也是 IOException 的子类，不单独分支就会落到
                 // 下面那句「网络不可用」，用户明明连着网却被告知没网。
-                IssueOutcome(message = "验证过程中连接中断了，请稍后重试")
+                IssueOutcome(message = text(R.string.module_upload_verify_interrupted))
             } catch (e: IOException) {
-                IssueOutcome(message = "网络不可用，验证没有完成")
+                IssueOutcome(message = text(R.string.module_upload_verify_network_failed))
             } catch (e: Throwable) {
-                IssueOutcome(message = e.message?.takeIf { it.isNotBlank() } ?: "验证没有通过，请稍后重试")
+                IssueOutcome(
+                    message = e.message?.takeIf { it.isNotBlank() }?.let { rawText(it) }
+                        ?: text(R.string.module_upload_verify_failed),
+                )
             }
         }
     }
@@ -1156,15 +1165,19 @@ object ModuleContribution {
     private fun readIssueOutcome(response: Response): IssueOutcome {
         val text = runCatching { response.body.string() }.getOrNull().orEmpty()
         val json = runCatching { JSONObject(text) }.getOrNull()
-            ?: return IssueOutcome(message = "服务端回了看不懂的内容，请稍后重试")
+            ?: return IssueOutcome(message = text(R.string.module_upload_verify_bad_response))
         if (!json.optBoolean("ok", false)) {
-            val message = json.optString("error").trim().ifEmpty { "验证没有通过，请稍后重试" }
-            return IssueOutcome(message = message, code = json.optString("code").trim())
+            val serverError = json.optString("error").trim().takeIf { it.isNotEmpty() }
+            return IssueOutcome(
+                message = serverError?.let { rawText(it) }
+                    ?: text(R.string.module_upload_verify_failed),
+                code = json.optString("code").trim(),
+            )
         }
         val grant = readSessionGrant(json.optJSONObject("session"))
-            ?: return IssueOutcome(message = "服务端没有给出可用的令牌，请稍后重试")
+            ?: return IssueOutcome(message = text(R.string.module_upload_verify_no_token))
         val info = readIdentityInfo(json.optJSONObject("identity"))
-            ?: return IssueOutcome(message = "服务端没有给出身份信息，请稍后重试")
+            ?: return IssueOutcome(message = text(R.string.module_upload_verify_no_identity))
         return IssueOutcome(ok = true, session = grant, identity = info)
     }
 
@@ -1339,48 +1352,51 @@ object ModuleContribution {
      */
     private fun readSubmitResult(response: Response): SubmitResult {
         if (!response.isSuccessful) {
-            val withCode = "（服务端返回 HTTP ${response.code}）"
             val json = runCatching { response.body.string() }.getOrNull()
-                ?.let { text -> runCatching { JSONObject(text) }.getOrNull() }
+                ?.let { body -> runCatching { JSONObject(body) }.getOrNull() }
             val reason = json?.optString("error")
                 ?.takeIf { it.isNotBlank() }
                 ?.take(MAX_ERROR_REASON_CHARS)
             val machineCode = json?.optString("code")?.trim()?.takeIf { it.isNotEmpty() }
-            return SubmitResult(false, null, reason?.let { "$it$withCode" } ?: "投稿失败$withCode", machineCode)
+            val message = reason?.let { text(R.string.module_upload_submit_failed_reason, it, response.code) }
+                ?: text(R.string.module_upload_submit_failed_http, response.code)
+            return SubmitResult(false, null, message, machineCode)
         }
         val body = runCatching { response.body.string() }.getOrNull()
-            ?: return SubmitResult(false, null, "投稿失败（读不到服务端响应）")
+            ?: return SubmitResult(false, null, text(R.string.module_upload_no_response))
         val json = runCatching { JSONObject(body) }.getOrNull()
-            ?: return SubmitResult(false, null, "投稿失败（服务端响应不是合法 JSON）")
+            ?: return SubmitResult(false, null, text(R.string.module_upload_bad_json))
         if (!json.optBoolean("ok", false)) {
             val reason = json.optString("error").takeIf { it.isNotBlank() }
-                ?: "服务端拒绝了这次投稿"
             val machineCode = json.optString("code").trim().takeIf { it.isNotEmpty() }
-            return SubmitResult(false, null, reason, machineCode)
+            val message = reason?.let { rawText(it) } ?: text(R.string.module_upload_server_rejected)
+            return SubmitResult(false, null, message, machineCode)
         }
         return SubmitResult(
             ok = true,
             prUrl = json.optString("pr").takeIf { it.isNotBlank() },
-            message = "投稿已提交",
+            message = text(R.string.module_upload_submit_success),
             session = readSessionGrant(json.optJSONObject("session")),
         )
     }
 
     /** 把失败原因说成人话，而不是把一个 IOException 的类名甩给用户。 */
-    private fun describe(error: Throwable): String = when (error) {
-        is kotlinx.coroutines.TimeoutCancellationException ->
-            "投稿超时（${SUBMIT_TIMEOUT_MS / 1000} 秒），请稍后再试"
-        is SocketTimeoutException ->
-            "投稿超时（${SUBMIT_TIMEOUT_MS / 1000} 秒），请稍后再试"
+    private fun describe(error: Throwable): ContributionText = when (error) {
+        is kotlinx.coroutines.TimeoutCancellationException -> timeoutCopy()
+        is SocketTimeoutException -> timeoutCopy()
         // 连接被重置、写一半断流这类都是 InterruptedIOException，而它是 IOException 的
         // 子类：不单独分支就会落到下面那句「网络不可用」，用户明明连着网却被告知没网。
-        is java.io.InterruptedIOException ->
-            "上传过程中连接中断了，请稍后重试"
-        is IOException -> "网络不可用，投稿未完成"
-        else -> error.message?.takeIf { it.isNotBlank() } ?: "投稿失败"
+        is java.io.InterruptedIOException -> text(R.string.module_upload_connection_lost)
+        is IOException -> text(R.string.module_upload_network_failed)
+        else -> error.message?.takeIf { it.isNotBlank() }?.let { rawText(it) }
+            ?: text(R.string.module_upload_failed)
     }
 
-    private fun failure(message: String): SubmitResult = SubmitResult(false, null, message)
+    private fun timeoutCopy(): ContributionText =
+        text(R.string.module_upload_submit_timeout_seconds, SUBMIT_TIMEOUT_MS / 1000)
+
+    private fun failure(message: ContributionText): SubmitResult =
+        SubmitResult(false, null, message)
 
     /**
      * 构造 URL 时的占位主机名。

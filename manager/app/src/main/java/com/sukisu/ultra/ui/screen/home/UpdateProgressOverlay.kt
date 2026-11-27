@@ -1,0 +1,232 @@
+package com.sukisu.ultra.ui.screen.home
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.sukisu.ultra.ui.LocalUiMode
+import com.sukisu.ultra.ui.UiMode
+import com.sukisu.ultra.ui.component.miuix.AppCard
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
+import top.yukonga.miuix.kmp.basic.LinearProgressIndicator as MiuixLinearProgressIndicator
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+
+/**
+ * 管理器自更新的全局进度源。
+ *
+ * 首页进度卡仍从 HomeViewModel 的 UiState 读取；这里额外保留一份运行时状态，
+ * 让 MainActivity 根布局可以在任意页面、任意 tab 上显示同一个下载进度。
+ */
+object UpdateProgressStore {
+    private val _progress = MutableStateFlow<UpdateProgress?>(null)
+    val progress: StateFlow<UpdateProgress?> = _progress.asStateFlow()
+
+    fun publish(value: UpdateProgress?) {
+        _progress.value = value
+    }
+}
+
+/**
+ * 顶栏悬浮进度胶囊。只在下载、校验、安装阶段显示，完成后由系统安装器接管。
+ */
+@Composable
+fun UpdateProgressOverlay(modifier: Modifier = Modifier) {
+    val progress by UpdateProgressStore.progress.collectAsStateWithLifecycle()
+    AnimatedVisibility(
+        visible = progress?.isRunning == true,
+        enter = fadeIn() + slideInVertically { -it },
+        exit = fadeOut() + slideOutVertically { -it },
+        modifier = modifier,
+    ) {
+        val current = progress ?: return@AnimatedVisibility
+        when (LocalUiMode.current) {
+            UiMode.Material -> MaterialUpdateProgressPill(current)
+            UiMode.Miuix -> MiuixUpdateProgressPill(current)
+        }
+    }
+}
+
+@Composable
+private fun MaterialUpdateProgressPill(progress: UpdateProgress) {
+    val percent = progress.percent
+    val animatedProgress by animateFloatAsState(
+        targetValue = (percent ?: 0) / 100f,
+        label = "ManagerUpdateOverlayProgress",
+    )
+    Surface(
+        modifier = Modifier
+            .widthIn(max = 560.dp)
+            .fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceBright,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        shadowElevation = 10.dp,
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Default.Download,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp),
+                )
+                Spacer(Modifier.width(10.dp))
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = updateProgressTitle(progress),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    updateProgressDetail(progress)?.let { detail ->
+                        Text(
+                            text = detail,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontFamily = FontFamily.Monospace,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                if (percent != null) {
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        text = "$percent%",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+            if (percent != null) {
+                LinearWavyProgressIndicator(
+                    progress = { animatedProgress },
+                    modifier = Modifier.fillMaxWidth().height(8.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                )
+            } else {
+                LinearWavyProgressIndicator(
+                    modifier = Modifier.fillMaxWidth().height(8.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MiuixUpdateProgressPill(progress: UpdateProgress) {
+    val percent = progress.percent
+    val animatedProgress by animateFloatAsState(
+        targetValue = (percent ?: 0) / 100f,
+        label = "ManagerUpdateOverlayProgressMiuix",
+    )
+    val colors = MiuixTheme.colorScheme
+    AppCard(
+        modifier = Modifier
+            .widthIn(max = 560.dp)
+            .fillMaxWidth()
+            .shadow(10.dp, RoundedCornerShape(24.dp)),
+        cornerRadius = 24.dp,
+        insideMargin = PaddingValues(0.dp),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                MiuixIcon(
+                    imageVector = Icons.Default.Download,
+                    contentDescription = null,
+                    tint = colors.primary,
+                    modifier = Modifier.size(20.dp),
+                )
+                Spacer(Modifier.width(10.dp))
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    MiuixText(
+                        text = updateProgressTitle(progress),
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.onSurfaceContainer,
+                    )
+                    updateProgressDetail(progress)?.let { detail ->
+                        MiuixText(
+                            text = detail,
+                            fontSize = 12.sp,
+                            fontFamily = FontFamily.Monospace,
+                            color = colors.onSurfaceVariantSummary,
+                        )
+                    }
+                }
+                if (percent != null) {
+                    Spacer(Modifier.width(10.dp))
+                    MiuixText(
+                        text = "$percent%",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.primary,
+                    )
+                }
+            }
+            if (percent != null) {
+                MiuixLinearProgressIndicator(
+                    progress = animatedProgress,
+                    modifier = Modifier.fillMaxWidth().height(8.dp),
+                )
+            } else {
+                MiuixLinearProgressIndicator(
+                    modifier = Modifier.fillMaxWidth().height(8.dp),
+                )
+            }
+        }
+    }
+}

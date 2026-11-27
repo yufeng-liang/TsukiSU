@@ -44,6 +44,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import com.sukisu.ultra.R
+import com.sukisu.ultra.ui.component.rendered
+import com.sukisu.ultra.ui.util.text
 import com.sukisu.ultra.ui.component.ContributionForm
 import com.sukisu.ultra.ui.component.ContributionSubmitState
 import com.sukisu.ultra.ui.component.CoolapkUidState
@@ -411,8 +413,8 @@ private fun SubmitStateBlock(state: ContributionSubmitState) {
             // 服务端/网络层给的原因优先——那是唯一能告诉用户"哪里不合格"的信息。
             Text(
                 text = state.message.ifBlank {
-                    stringResource(R.string.module_contribution_failed)
-                },
+                    text(R.string.module_contribution_failed)
+                }.rendered(),
                 color = MaterialTheme.colorScheme.error,
                 style = MaterialTheme.typography.bodyMedium,
             )
@@ -423,8 +425,8 @@ private fun SubmitStateBlock(state: ContributionSubmitState) {
                 Text(
                     // 服务端给了原因/说明就用它的，没有就落到我们自己的那句。
                     text = state.message.ifBlank {
-                        stringResource(R.string.module_contribution_success)
-                    },
+                        text(R.string.module_contribution_success)
+                    }.rendered(),
                     color = MaterialTheme.colorScheme.primary,
                     style = MaterialTheme.typography.bodyMedium,
                 )

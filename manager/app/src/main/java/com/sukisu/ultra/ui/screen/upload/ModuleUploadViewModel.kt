@@ -26,6 +26,7 @@ import com.sukisu.ultra.ui.util.BatchSubmitResult
 import com.sukisu.ultra.ui.util.BatchZip
 import com.sukisu.ultra.ui.util.CheckStatus
 import com.sukisu.ultra.ui.util.ContributionBatch
+import com.sukisu.ultra.ui.util.ContributionText
 import com.sukisu.ultra.ui.util.CoolapkUidLookup
 import com.sukisu.ultra.ui.util.IssueOutcome
 import com.sukisu.ultra.ui.util.MineModule
@@ -43,6 +44,7 @@ import com.sukisu.ultra.ui.util.fetchProgress
 import com.sukisu.ultra.ui.util.formatFileSize
 import com.sukisu.ultra.ui.util.makeNonce
 import com.sukisu.ultra.ui.util.progressKey
+import com.sukisu.ultra.ui.util.text
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -1742,7 +1744,10 @@ class ModuleUploadViewModel(
                 // 原文（"timeout"、"Unable to resolve host" 之类）不进界面：只留稳定错误码，
                 // 界面按码映射成 string 资源文案；原始异常进日志，便于排查。
                 Log.w(TAG, "verifyIdentity failed", e)
-                IssueOutcome(message = VERIFY_NETWORK_ERROR_CODE, code = VERIFY_NETWORK_ERROR_CODE)
+                IssueOutcome(
+                    message = text(R.string.module_upload_verify_network_failed),
+                    code = VERIFY_NETWORK_ERROR_CODE,
+                )
             }
             _formState.update { it.copy(verifying = false) }
             if (!outcome.ok) {
@@ -1855,7 +1860,10 @@ class ModuleUploadViewModel(
                 throw e
             } catch (e: Throwable) {
                 Log.w(TAG, "verifyForComment failed", e)
-                IssueOutcome(message = VERIFY_NETWORK_ERROR_CODE, code = VERIFY_NETWORK_ERROR_CODE)
+                IssueOutcome(
+                    message = text(R.string.module_upload_verify_network_failed),
+                    code = VERIFY_NETWORK_ERROR_CODE,
+                )
             }
             _formState.update { it.copy(verifying = false) }
             if (!outcome.ok) {
@@ -2369,9 +2377,9 @@ class ModuleUploadViewModel(
                     outcome = UploadOutcome.Success(
                         message = result.message.ifBlank {
                             if (count > 0) {
-                                res.getString(R.string.module_upload_submit_success_count, count)
+                                text(R.string.module_upload_submit_success_count, count)
                             } else {
-                                res.getString(R.string.module_upload_submit_success)
+                                text(R.string.module_upload_submit_success)
                             }
                         },
                         prUrl = result.prUrl,
@@ -2393,22 +2401,22 @@ class ModuleUploadViewModel(
         // 整包上传，还会把用户刚写进签名的那串作废，而真正该做的是换一个自己的模块
         // 或换 UID。同理 `restricted`、等级不足之类的码也不该触发轮换。
         val proofUsed = result.code == PROOF_USED_CODE
-        val message = when {
+        val message: ContributionText = when {
             result.code == ModuleContribution.CLIENT_TIMEOUT_CODE ->
-                res.getString(R.string.module_upload_submit_timeout)
+                text(R.string.module_upload_submit_timeout)
 
             // 服务端也有一道「包里没有安装脚本」的闸（网页端与旧客户端绕得过本地那道），
             // 它回的是机器码。把机器码换成本地那份同样详细的解释，别把一句英文丢给用户。
             result.code == ModuleContribution.INSTALL_SCRIPT_MISSING_CODE ->
-                res.getString(R.string.module_upload_no_installer_body)
+                text(R.string.module_upload_no_installer_body)
 
-            result.message.isNotBlank() -> result.message
+            !result.message.isBlank() -> result.message
             else -> ContributionBatch.errorCopy(
                 status = if (proofUsed) 403 else 0,
                 code = result.code,
                 serverError = null,
                 limits = _listState.value.limits,
-            )
+            ) ?: ContributionText.empty
         }
         _formState.update { state ->
             state.copy(

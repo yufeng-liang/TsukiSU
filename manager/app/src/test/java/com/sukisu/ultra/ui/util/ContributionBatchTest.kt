@@ -1,8 +1,10 @@
 package com.sukisu.ultra.ui.util
 
+import com.sukisu.ultra.R
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -176,7 +178,7 @@ class ContributionBatchTest {
     @Test
     fun `local gate blocks when limits are unknown`() {
         assertEquals(
-            "暂时拿不到服务端上限，先不能提交",
+            text(R.string.module_upload_limit_unknown),
             ContributionBatch.localRejection(listOf(batchZip("demo", "a.zip", shaA, "https://www.coolapk.com/feed/1")), null),
         )
     }
@@ -191,7 +193,7 @@ class ContributionBatchTest {
             BatchLimits(maxModules = 0, maxBytes = 100, maxTotalBytes = 1000),
         )) {
             assertEquals(
-                "暂时拿不到服务端上限，先不能提交",
+                text(R.string.module_upload_limit_unknown),
                 ContributionBatch.localRejection(modules, limits),
             )
         }
@@ -204,7 +206,7 @@ class ContributionBatchTest {
         }
         val limits = BatchLimits(maxModules = 2, maxBytes = 100, maxTotalBytes = 1000)
         assertEquals(
-            "一次最多选 2 枚；请拆成两批",
+            text(R.string.module_upload_limit_too_many, 2),
             ContributionBatch.localRejection(modules, limits),
         )
     }
@@ -213,7 +215,9 @@ class ContributionBatchTest {
     fun `local gate blocks a single oversized zip`() {
         val big = batchZip("demo", "big.zip", shaA, "https://www.coolapk.com/feed/1", size = 20)
         val limits = BatchLimits(maxModules = 8, maxBytes = 10, maxTotalBytes = 1000)
-        assertTrue(ContributionBatch.localRejection(listOf(big), limits)!!.contains("单枚上限"))
+        val tooBig = ContributionBatch.localRejection(listOf(big), limits) as ContributionText.Res
+        assertEquals(R.string.module_upload_zip_too_large, tooBig.id)
+        assertEquals(listOf("（10 B）"), tooBig.args)
     }
 
     @Test
@@ -221,7 +225,9 @@ class ContributionBatchTest {
         val a = batchZip("a", "a.zip", shaA, "https://www.coolapk.com/feed/1", size = 10)
         val b = batchZip("b", "b.zip", shaB, "https://www.coolapk.com/feed/2", size = 10)
         val limits = BatchLimits(maxModules = 8, maxBytes = 100, maxTotalBytes = 15)
-        assertTrue(ContributionBatch.localRejection(listOf(a, b), limits)!!.contains("合计超过"))
+        val overTotal = ContributionBatch.localRejection(listOf(a, b), limits) as ContributionText.Res
+        assertEquals(R.string.module_upload_batch_too_large, overTotal.id)
+        assertEquals(listOf("（15 B）"), overTotal.args)
     }
 
     @Test
@@ -231,9 +237,11 @@ class ContributionBatchTest {
             batchZip("same", "a.zip", shaA, "https://www.coolapk.com/feed/1"),
             batchZip("same", "b.zip", shaB, "https://www.coolapk.com/feed/2"),
         )
-        assertTrue(ContributionBatch.localRejection(dup, limits)!!.contains("同一个模块 id"))
+        val duplicate = ContributionBatch.localRejection(dup, limits) as ContributionText.Res
+        assertEquals(R.string.module_upload_duplicate_id, duplicate.id)
+        assertEquals(listOf("same"), duplicate.args)
         val blank = listOf(batchZip("demo", "a.zip", shaA, " "))
-        assertEquals("请至少填写「来源」或「源码仓库」之一", ContributionBatch.localRejection(blank, limits))
+        assertEquals(text(R.string.module_upload_origin_required), ContributionBatch.localRejection(blank, limits))
     }
 
     @Test
@@ -249,14 +257,21 @@ class ContributionBatchTest {
         // 而同一屏里其它文案（module_upload_proof_*）一律说「签名」，两种叫法并存会让
         // 用户以为要改的是两个地方。断言跟着改，语义（哪个 code 映射到哪句）不变。
         assertEquals(
-            "这串酷安签名已经被用过；已换了一串新的，请把新的写进酷安签名后提交。",
+            text(R.string.module_upload_proof_rotated),
             ContributionBatch.errorCopy(403, "proof_used", null),
         )
-        assertTrue(ContributionBatch.errorCopy(413, "zip_too_large", null).contains("单枚上限"))
-        assertTrue(ContributionBatch.errorCopy(429, null, null).contains("太频繁"))
-        assertTrue(ContributionBatch.errorCopy(502, null, null).contains("服务端没能处理"))
+        // 上限未知时只给「超过上限」，绝不在本地编一个数字出来。
         assertEquals(
-            "服务端拒绝了这次上传：签名里没有这次口令",
+            text(R.string.module_upload_zip_too_large, ""),
+            ContributionBatch.errorCopy(413, "zip_too_large", null),
+        )
+        assertEquals(text(R.string.module_upload_rate_limited), ContributionBatch.errorCopy(429, null, null))
+        assertEquals(
+            text(R.string.module_upload_server_error_retry),
+            ContributionBatch.errorCopy(502, null, null),
+        )
+        assertEquals(
+            text(R.string.module_upload_rejected_reason, "签名里没有这次口令"),
             ContributionBatch.errorCopy(403, null, "签名里没有这次口令"),
         )
     }
@@ -265,15 +280,19 @@ class ContributionBatchTest {
     fun `a not owner rejection is not blamed on the signature`() {
         // 403 的通用兜底句是「请核对签名 / 等级后重试」，而归属拒绝跟签名和等级都无关。
         // 这条钉住：有码就必须走专属那一支，不能落进 403 兜底去误导用户反复改签名。
-        assertFalse(
-            ContributionBatch.errorCopy(403, "not_owner", null).contains("签名"),
+        // 文案全进资源之后，「有没有提签名」由资源键本身决定：专属键是一条专属句，
+        // 通用 403 兜底是另一个键 —— 断言直接比键，比 grep 中文更硬。
+        assertEquals(
+            text(R.string.module_upload_not_owner),
+            ContributionBatch.errorCopy(403, "not_owner", null),
         )
-        assertTrue(
-            ContributionBatch.errorCopy(403, "not_owner", null).contains("原作者"),
+        assertNotEquals(
+            text(R.string.module_upload_rejected_check_identity),
+            ContributionBatch.errorCopy(403, "not_owner", null),
         )
         // 服务端给了原话就原样用（它会指出是哪个 id），本地不覆盖。
         assertEquals(
-            "模块 `demo` 已由其他上传者收录，只有原作者能发更新版本。",
+            rawText("模块 `demo` 已由其他上传者收录，只有原作者能发更新版本。"),
             ContributionBatch.errorCopy(
                 403,
                 "not_owner",
@@ -289,27 +308,30 @@ class ContributionBatchTest {
             maxBytes = 8L * 1024 * 1024,
             maxTotalBytes = 64L * 1024 * 1024,
         )
-        assertTrue(
-            ContributionBatch.errorCopy(413, "zip_too_large", null, limits).contains("8 MiB"),
+        assertEquals(
+            text(R.string.module_upload_zip_too_large, "（8 MiB）"),
+            ContributionBatch.errorCopy(413, "zip_too_large", null, limits),
         )
-        assertTrue(
-            ContributionBatch.errorCopy(413, "batch_too_large", null, limits).contains("64 MiB"),
+        assertEquals(
+            text(R.string.module_upload_batch_too_large, "（64 MiB）"),
+            ContributionBatch.errorCopy(413, "batch_too_large", null, limits),
         )
-        assertTrue(
-            ContributionBatch.errorCopy(400, "too_many_modules", null, limits).contains("8 枚"),
+        assertEquals(
+            text(R.string.module_upload_limit_too_many, 8),
+            ContributionBatch.errorCopy(400, "too_many_modules", null, limits),
         )
-        // 拿不到上限时不编数字：只说超过上限。
-        assertTrue(
-            ContributionBatch.errorCopy(413, "zip_too_large", null, null)
-                .let { it.contains("上限") && !it.contains("MiB") },
+        // 拿不到上限时不编数字：提示位留空，句子里只说「超过上限」。
+        assertEquals(
+            text(R.string.module_upload_zip_too_large, ""),
+            ContributionBatch.errorCopy(413, "zip_too_large", null, null),
         )
     }
 
     @Test
     fun `a rejected 2xx without a reason is not reported as HTTP 200`() {
         val copy = ContributionBatch.errorCopy(200, null, null)
-        assertTrue(copy.contains("服务端拒绝了这次上传"))
-        assertTrue(!copy.contains("HTTP 200"))
+        // 说「被拒绝、稍后再试」，绝不把 200 当成失败码念给用户。
+        assertEquals(text(R.string.module_upload_rejected_later), copy)
     }
 
 
@@ -337,7 +359,7 @@ class ContributionBatchTest {
         val limits = BatchLimits(maxModules = 8, maxBytes = 100, maxTotalBytes = 1000)
         val modules = listOf(batchZip("demo", "a.zip", shaA, "", repoUrl = "https://gitlab.com/o/r"))
         assertEquals(
-            "源码仓库必须是 https://github.com/<owner>/<repo> 形式",
+            text(R.string.module_upload_repo_invalid),
             ContributionBatch.localRejection(modules, limits),
         )
     }

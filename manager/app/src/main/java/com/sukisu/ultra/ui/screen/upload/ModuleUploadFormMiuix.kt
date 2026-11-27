@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sukisu.ultra.R
+import com.sukisu.ultra.ui.component.rendered
 import com.sukisu.ultra.ui.component.CoolapkUidState
 import com.sukisu.ultra.ui.theme.LocalEnableBlur
 import com.sukisu.ultra.ui.util.BatchLimits
@@ -499,7 +500,7 @@ private fun OutcomeMiuix(
                     )
                     Text(
                         modifier = Modifier.weight(1f),
-                        text = outcome.message,
+                        text = outcome.message.rendered(),
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Medium,
                         color = colorScheme.onErrorContainer,
@@ -532,7 +533,7 @@ private fun OutcomeMiuix(
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Text(
-                            text = outcome.message,
+                            text = outcome.message.rendered(),
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Medium,
                             color = colorScheme.onPrimaryContainer,

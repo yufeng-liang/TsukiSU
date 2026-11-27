@@ -27,6 +27,8 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sukisu.ultra.R
+import com.sukisu.ultra.ui.component.rendered
+import com.sukisu.ultra.ui.util.text
 import com.sukisu.ultra.ui.component.ContributionForm
 import com.sukisu.ultra.ui.component.ContributionSubmitState
 import com.sukisu.ultra.ui.component.CoolapkUidState
@@ -185,8 +187,8 @@ fun ModuleContributionDialogMiuix(
                         // 服务端/网络层给的原因优先——那是唯一能告诉用户"哪里不合格"的信息。
                         Text(
                             text = state.message.ifBlank {
-                                stringResource(R.string.module_contribution_failed)
-                            },
+                                text(R.string.module_contribution_failed)
+                            }.rendered(),
                             fontSize = 14.sp,
                             color = colorScheme.error,
                         )
@@ -196,8 +198,8 @@ fun ModuleContributionDialogMiuix(
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(
                                 text = state.message.ifBlank {
-                                    stringResource(R.string.module_contribution_success)
-                                },
+                                    text(R.string.module_contribution_success)
+                                }.rendered(),
                                 fontSize = 14.sp,
                                 color = colorScheme.primary,
                             )

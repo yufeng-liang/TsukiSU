@@ -43,7 +43,7 @@ fun getVersionTag(): String {
 
 /**
  * 版本名，即装完之后系统「应用信息」里显示的那一串 —— 所以带上版本号，
- * 写成 `mod (41284)`。它只进 AndroidManifest 的 versionName，别拿它去拼
+ * app 模块按 variant 覆盖成 `mod-debug (41284)` / `mod-release (41284)`；这里的返回值只是兜底。
  * 文件名字或 KSU_VER：那两处用 [getVersionTag]，否则 APK 会变成
  * `SukiSU_mod (41284)_41284-release.apk`，同一个数字出现两遍。
  *

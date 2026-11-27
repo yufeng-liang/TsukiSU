@@ -116,6 +116,7 @@ import com.sukisu.ultra.data.model.ModuleUpdateInfo
 import com.sukisu.ultra.data.repository.isSoftRebootPreferred
 import com.sukisu.ultra.ui.component.ListPopupDefaults
 import com.sukisu.ultra.ui.component.ObserveAsEvents
+import com.sukisu.ultra.ui.component.ProgressFillCapsule
 import com.sukisu.ultra.ui.component.ScrollToTopOnChange
 import com.sukisu.ultra.ui.component.SearchStatus
 import com.sukisu.ultra.ui.component.dialog.rememberConfirmDialog
@@ -163,7 +164,7 @@ import top.yukonga.miuix.kmp.icon.extended.Delete
 import top.yukonga.miuix.kmp.icon.extended.Store
 import top.yukonga.miuix.kmp.icon.extended.Sort
 import top.yukonga.miuix.kmp.icon.extended.Undo
-import top.yukonga.miuix.kmp.icon.extended.UploadCloud
+import top.yukonga.miuix.kmp.icon.extended.FileDownloads
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.overlay.OverlayListPopup
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
@@ -1223,28 +1224,11 @@ fun ModuleItem(
                     enter = fadeIn(),
                     exit = fadeOut()
                 ) {
-                    if (updating) {
-                        // 下载中显示不可点的百分比胶囊，避免重复触发同一次下载。
-                        Box(
-                            modifier = Modifier
-                                .padding(end = 8.dp)
-                                .clip(RoundedCornerShape(50))
-                                .background(updateBg)
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = stringResource(R.string.module_update_progress, updateProgress),
-                                color = updateTint,
-                                fontWeight = FontWeight.Medium,
-                                fontSize = 15.sp,
-                            )
-                        }
-                    } else {
+                    Box(modifier = Modifier.padding(end = 8.dp)) {
                         IconButton(
-                            modifier = Modifier.padding(end = 8.dp),
+                            modifier = Modifier.alpha(if (updating) 0f else 1f),
                             backgroundColor = updateBg,
-                            enabled = !module.remove,
+                            enabled = !updating && !module.remove,
                             minHeight = 35.dp,
                             minWidth = 35.dp,
                             onClick = onUpdate,
@@ -1256,7 +1240,7 @@ fun ModuleItem(
                             ) {
                                 Icon(
                                     modifier = Modifier.size(20.dp),
-                                    imageVector = MiuixIcons.UploadCloud,
+                                    imageVector = MiuixIcons.FileDownloads,
                                     tint = updateTint,
                                     contentDescription = stringResource(R.string.module_update),
                                 )
@@ -1267,6 +1251,34 @@ fun ModuleItem(
                                     fontWeight = FontWeight.Medium,
                                     fontSize = 15.sp
                                 )
+                            }
+                        }
+                        if (updating) {
+                            // 进度胶囊按内容自适应大小，只显示下载图标和进度百分比；填充色更明显。
+                            ProgressFillCapsule(
+                                progress = updateProgress / 100f,
+                                trackColor = updateBg,
+                                fillColor = updateTint,
+                                contentColor = updateTint,
+                            ) { pillContentColor ->
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Icon(
+                                        modifier = Modifier.size(16.dp),
+                                        imageVector = MiuixIcons.FileDownloads,
+                                        tint = pillContentColor,
+                                        contentDescription = null,
+                                    )
+                                    Text(
+                                        modifier = Modifier.padding(start = 6.dp),
+                                        text = stringResource(R.string.module_update_progress_percent, updateProgress),
+                                        color = pillContentColor,
+                                        fontWeight = FontWeight.Medium,
+                                        fontSize = 14.sp,
+                                    )
+                                }
                             }
                         }
                     }

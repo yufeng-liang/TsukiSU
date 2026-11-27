@@ -71,6 +71,7 @@ import com.sukisu.ultra.ui.util.module.LatestVersionInfo
 import com.sukisu.ultra.ui.util.resolveDeviceName
 import com.sukisu.ultra.ui.util.rootAvailable
 import com.sukisu.ultra.ui.screen.home.UpdateProgress
+import com.sukisu.ultra.ui.screen.home.UpdateProgressStore
 import com.sukisu.ultra.ui.screen.home.UpdateStage
 import com.sukisu.ultra.ui.component.background.DynamicWallpaperFit
 import com.sukisu.ultra.ui.component.background.DynamicWallpaperTransform
@@ -198,6 +199,7 @@ class HomeViewModel(
 
     override fun onCleared() {
         settingsPrefs.unregisterOnSharedPreferenceChangeListener(settingsListener)
+        UpdateProgressStore.publish(null)
     }
 
     fun onResume(isCurrentPage: Boolean) {
@@ -207,6 +209,7 @@ class HomeViewModel(
             // cancelled; drop the "confirm installation" card so prompts can retry.
             if (_uiState.value.content?.updateProgress?.stage == UpdateStage.AWAITING_USER) {
                 updateContent { it.copy(updateProgress = null) }
+                UpdateProgressStore.publish(null)
             }
             refresh()
         }
@@ -226,7 +229,12 @@ class HomeViewModel(
                 try {
                     val baseState = withContext(Dispatchers.IO) { buildState() }
                     _uiState.update { current ->
-                        current.copy(content = baseState, isRefreshing = false)
+                        // 刷新期间保留下载中的进度，否则用户切回首页会看到进度卡消失。
+                        val runningProgress = current.content?.updateProgress?.takeIf { it.isRunning }
+                        current.copy(
+                            content = baseState.copy(updateProgress = runningProgress),
+                            isRefreshing = false,
+                        )
                     }
                     if (baseState.checkUpdateEnabled) {
                         val latestVersionInfo = withContext(Dispatchers.IO) { checkNewVersion() }
@@ -257,6 +265,11 @@ class HomeViewModel(
         val info = content.latestVersionInfo
         if (info.versionCode <= content.currentManagerVersionCode || info.downloadUrl.isBlank()) return
         if (!settingsRepo.checkUpdate) return
+        // 已有进行中的更新时不要重复启动下载。
+        if (content.updateProgress?.isBlocking == true) return
+        val initialProgress = UpdateProgress(isCi = false, stage = UpdateStage.DOWNLOADING)
+        updateContent { it.copy(updateProgress = initialProgress) }
+        UpdateProgressStore.publish(initialProgress)
         viewModelScope.launch {
             try {
                 val installed = withContext(Dispatchers.IO) {
@@ -310,9 +323,16 @@ class HomeViewModel(
     }
 
     private fun updateProgress(transform: (UpdateProgress) -> UpdateProgress) {
+        var updated: UpdateProgress? = null
         updateContent { state ->
-            state.updateProgress?.let { state.copy(updateProgress = transform(it)) } ?: state
+            state.updateProgress?.let {
+                val next = transform(it)
+                updated = next
+                state.copy(updateProgress = next)
+            } ?: state
         }
+        // 同步一份给全局悬浮进度；首页卡片仍读取 UiState。
+        updated?.let { UpdateProgressStore.publish(it) }
     }
 
     private fun loadCounts(lkmMode: Boolean?, preview: Boolean, modulesJson: String?): Triple<Int?, Int?, Int?> {

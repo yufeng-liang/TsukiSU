@@ -9,12 +9,16 @@ import com.sukisu.ultra.ui.LocalUiMode
 import com.sukisu.ultra.ui.UiMode
 import com.sukisu.ultra.ui.component.material.ModuleContributionDialogMaterial
 import com.sukisu.ultra.ui.component.miuix.ModuleContributionDialogMiuix
+import com.sukisu.ultra.R
+import com.sukisu.ultra.ui.util.ContributionText
 import com.sukisu.ultra.ui.util.CoolapkUidLookup
 import com.sukisu.ultra.ui.util.ModuleContribution
 import com.sukisu.ultra.ui.util.ModuleProp
 import com.sukisu.ultra.ui.util.ModulePropInfo
 import com.sukisu.ultra.ui.util.SubmitResult
 import com.sukisu.ultra.ui.util.makeNonce
+import com.sukisu.ultra.ui.util.rawText
+import com.sukisu.ultra.ui.util.text
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -161,7 +165,7 @@ class ModuleContributionDialogState internal constructor(
         if (!snapshot.canSubmit) return
         scope.launch {
             form = snapshot.copy(
-                submitState = ContributionSubmitState.Submitting(submittingText()),
+                submitState = ContributionSubmitState.Submitting(ContributionText.Raw(submittingText())),
             )
             val result = runCatching {
                 // 署名用核实出来的昵称，不用输入框里的原文：那是酷安反查的结果，
@@ -174,7 +178,12 @@ class ModuleContributionDialogState internal constructor(
                     snapshot.nonce, snapshot.zipSha256,
                 )
             }.getOrElse { error ->
-                SubmitResult(false, null, error.message?.takeIf { it.isNotBlank() } ?: "投稿失败")
+                SubmitResult(
+                    false,
+                    null,
+                    error.message?.takeIf { it.isNotBlank() }?.let(::rawText)
+                        ?: text(R.string.module_contribution_failed),
+                )
             }
             form = form.copy(
                 submitState = if (result.ok) {

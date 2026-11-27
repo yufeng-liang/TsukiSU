@@ -43,7 +43,9 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerDefaults.flingBehavior
@@ -130,6 +132,7 @@ import com.sukisu.ultra.ui.screen.extensions.VersionSpoofScreen
 import com.sukisu.ultra.ui.screen.executemoduleaction.ExecuteModuleActionScreen
 import com.sukisu.ultra.ui.screen.flash.FlashScreen
 import com.sukisu.ultra.ui.screen.home.HomePager
+import com.sukisu.ultra.ui.screen.home.UpdateProgressOverlay
 import com.sukisu.ultra.ui.screen.install.InstallScreen
 import com.sukisu.ultra.ui.screen.kernelmodules.KernelModulesScreen
 import com.sukisu.ultra.ui.screen.kpm.KpmScreen
@@ -912,6 +915,17 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                         }
+
+                        // 自更新悬浮进度：固定在状态栏下方，跨首页/模块/设置页始终可见。
+                        UpdateProgressOverlay(
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .zIndex(10f)
+                                .windowInsetsPadding(
+                                    WindowInsets.systemBars.only(WindowInsetsSides.Top)
+                                )
+                                .padding(top = 8.dp, start = 16.dp, end = 16.dp),
+                        )
 
                         if (!splashDismissed) {
                             SplashScreen(

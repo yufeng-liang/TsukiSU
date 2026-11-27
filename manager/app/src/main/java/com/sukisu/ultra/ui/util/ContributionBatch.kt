@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ui.util
 
+import com.sukisu.ultra.R
 import com.sukisu.ultra.data.backup.sha256Hex
 import com.sukisu.ultra.data.model.AuthorLinks
 import com.sukisu.ultra.data.model.GitHubRepoAddress
@@ -167,13 +168,13 @@ data class UploadSession(
  * 批量提交结果。
  *
  * [message] 在成功时留空：成功文案由界面按 locale 取，不在这里写死中文；
- * 失败时由 [ContributionBatch.errorCopy] 翻成一句人话。
+ * 失败时由 [ContributionBatch.errorCopy] 给一个资源键 + 参数，界面渲染成一句人话。
  */
 data class BatchSubmitResult(
     val ok: Boolean,
     val prUrl: String?,
     val modules: List<SubmittedModule>,
-    val message: String,
+    val message: ContributionText = ContributionText.empty,
     val code: String? = null,
     /**
      * 服务端在这一次真的过了一遍签名核对之后签发的长期令牌。
@@ -258,50 +259,54 @@ object ContributionBatch {
     }
 
     /**
-     * 本地四闸 + 形状检查。返回 null 表示放行，否则是一句可直接显示的原因。
+     * 本地四闸 + 形状检查。返回 null 表示放行，否则是一条可直接渲染的文案。
      *
      * 上限只从服务端自报的 [BatchLimits] 取；`limits == null` 时**不放行**：
      * 拿不到上限就等于不知道边界，不能拿一个猜出来的 8 / 8 MiB 把用户放过去，
      * 也不能让用户白传一整批再被服务端拒。
      */
-    fun localRejection(modules: List<BatchZip>, limits: BatchLimits?): String? {
-        if (modules.isEmpty()) return "本次要上传的整套是空的"
-        val safeLimits = limits ?: return "暂时拿不到服务端上限，先不能提交"
-        if (!safeLimits.usable) return "暂时拿不到服务端上限，先不能提交"
+    fun localRejection(modules: List<BatchZip>, limits: BatchLimits?): ContributionText? {
+        if (modules.isEmpty()) return text(R.string.module_upload_empty_batch)
+        val safeLimits = limits?.takeIf { it.usable }
+            ?: return text(R.string.module_upload_limit_unknown)
         if (modules.size > safeLimits.maxModules) {
-            return "一次最多选 ${safeLimits.maxModules} 枚；请拆成两批"
+            return text(R.string.module_upload_limit_too_many, safeLimits.maxModules)
         }
         val seen = mutableSetOf<String>()
         for (module in modules) {
-            if (!module.file.isFile) return "有一个包不在本地了：${module.file.name}；请重新选择"
-            if (module.meta.id.isBlank()) return "读不出模块 id；请重新选择这个包"
+            if (!module.file.isFile) {
+                return text(R.string.module_upload_zip_missing_named, module.file.name)
+            }
+            if (module.meta.id.isBlank()) return text(R.string.module_upload_id_unreadable)
             if (!SHA256_RE.matches(module.sha256.trim().lowercase(Locale.ROOT))) {
-                return "有一个包的 sha256 还没算完；请稍后再试"
+                return text(R.string.module_upload_sha_pending)
             }
             if (module.source.isBlank() && module.repoUrl.isBlank() && !module.boundRepo) {
-                return "请至少填写「来源」或「源码仓库」之一"
+                return text(R.string.module_upload_origin_required)
             }
             if (module.repoUrl.isNotBlank() && GitHubRepoAddress.normalize(module.repoUrl) == null) {
-                return "源码仓库必须是 https://github.com/<owner>/<repo> 形式"
+                return text(R.string.module_upload_repo_invalid)
             }
             if (module.authorCoolapkUrl.isNotBlank() &&
                 AuthorLinks.normalizeCoolapk(module.authorCoolapkUrl) == null
             ) {
-                return "作者酷安主页必须是 https://www.coolapk.com/u/<4-12 位数字>"
+                return text(R.string.module_upload_author_coolapk_invalid)
             }
             if (module.authorGithubUrl.isNotBlank() &&
                 AuthorLinks.normalizeGithub(module.authorGithubUrl) == null
             ) {
-                return "作者 GitHub 主页必须是 https://github.com/<用户名>"
+                return text(R.string.module_upload_author_github_invalid)
             }
-            if (!seen.add(module.meta.id)) return "同一套里同一个模块 id 出现两次：${module.meta.id}"
+            if (!seen.add(module.meta.id)) {
+                return text(R.string.module_upload_duplicate_id, module.meta.id)
+            }
             if (module.file.length() > safeLimits.maxBytes) {
-                return "这个包超过单枚上限（${humanBytes(safeLimits.maxBytes)}）；请换小包"
+                return text(R.string.module_upload_zip_too_large, sizeHint(safeLimits.maxBytes))
             }
         }
         val total = modules.sumOf { it.file.length() }
         if (total > safeLimits.maxTotalBytes) {
-            return "这一套合计超过 ${humanBytes(safeLimits.maxTotalBytes)}；请减少枚数或换小包"
+            return text(R.string.module_upload_batch_too_large, sizeHint(safeLimits.maxTotalBytes))
         }
         return null
     }
@@ -318,71 +323,72 @@ object ContributionBatch {
         code: String?,
         serverError: String?,
         limits: BatchLimits? = null,
-    ): String = when (code) {
-        "zip_too_large" ->
-            "有一个包超过服务端当前的单枚上限${sizeHint(limits?.maxBytes)}；请换小包后重试。"
+    ): ContributionText? {
+        val server = serverError?.takeIf { it.isNotBlank() }
+        return when (code) {
+            "zip_too_large" -> text(R.string.module_upload_zip_too_large, sizeHint(limits?.maxBytes))
+            "batch_too_large" ->
+                text(R.string.module_upload_batch_too_large, sizeHint(limits?.maxTotalBytes))
 
-        "batch_too_large" ->
-            "这一套总大小超过服务端上限${sizeHint(limits?.maxTotalBytes)}；请减少枚数或换小包后重试。"
-
-        "too_many_modules" -> {
-            val max = limits?.maxModules?.takeIf { it > 0 }
-            if (max != null) {
-                "一次最多上传 $max 枚（服务端当前上限）；请拆成两批。"
-            } else {
-                "一次上传的枚数超过服务端当前上限；请拆成两批。"
+            "too_many_modules" -> {
+                val max = limits?.maxModules?.takeIf { it > 0 }
+                if (max != null) {
+                    text(R.string.module_upload_limit_too_many, max)
+                } else {
+                    text(R.string.module_upload_limit_too_many_generic)
+                }
             }
-        }
 
-        "manifest_invalid" -> "上传清单格式不对（客户端问题）；请更新 App 后重试。"
-        "manifest_late" -> "上传清单没有排在最前面（客户端问题）；请更新 App 后重试。"
-        "batch_incomplete" -> "服务端收到的包与清单对不上（少递、多递或重复）；请重新选择 zip 后重试。"
-        "sha_mismatch" -> "有一个包在读取后变了，声明哈希与实算不一致；请重新选择这个包再提交。"
-        "proof_used" ->
-            "这串酷安签名已经被用过；已换了一串新的，请把新的写进酷安签名后提交。"
+            "manifest_invalid" -> text(R.string.module_upload_manifest_invalid)
+            "manifest_late" -> text(R.string.module_upload_manifest_late)
+            "batch_incomplete" -> text(R.string.module_upload_batch_incomplete)
+            "sha_mismatch" -> text(R.string.module_upload_sha_mismatch)
+            "proof_used" -> text(R.string.module_upload_proof_rotated)
 
-        // 归属拒绝：`not_owner` 是 Worker 在「这一版更新权在别人手里」时回的唯一码。
-        // 单独立一支，是因为 403 的通用兜底句是「请核对签名 / 等级后重试」——
-        // 对这条拒绝来说那句是**误导**：签名和等级都没问题，换谁去重试都不会通过，
-        // 只有原作者能发。服务端给了原话就用原话（它会指出是哪个 id），没给才说这句。
-        "not_owner" -> serverError?.takeIf { it.isNotBlank() }
-            ?: "这个模块的更新版本只有原作者能发；当前验证的酷安账号不是它的上传者。"
+            // 归属拒绝：`not_owner` 是 Worker 在「这一版更新权在别人手里」时回的唯一码。
+            // 单独立一支，是因为 403 的通用兜底句是「请核对签名 / 等级后重试」——
+            // 对这条拒绝来说那句是**误导**：签名和等级都没问题，换谁去重试都不会通过，
+            // 只有原作者能发。服务端给了原话就用原话（它会指出是哪个 id），没给才说这句。
+            "not_owner" -> server?.let { rawText(it) }
+                ?: text(R.string.module_upload_not_owner)
 
-        // 作者主页三条：形状不对的两条本地已经拦过，走到这里说明是服务端按同一规则
-        // 又判了一次（客户端版本旧、或批量里另一枚）；能走到 author_locked 说明这次
-        // 请求想把已收录模块的作者链接改掉，而那只能由台账里的归属人做。
-        "bad_author_coolapk_url" -> serverError?.takeIf { it.isNotBlank() }
-            ?: "作者酷安主页必须是 https://www.coolapk.com/u/<4-12 位数字>。"
+            // 作者主页三条：形状不对的两条本地已经拦过，走到这里说明是服务端按同一规则
+            // 又判了一次（客户端版本旧、或批量里另一枚）；能走到 author_locked 说明这次
+            // 请求想把已收录模块的作者链接改掉，而那只能由台账里的归属人做。
+            "bad_author_coolapk_url" -> server?.let { rawText(it) }
+                ?: text(R.string.module_upload_author_coolapk_invalid)
 
-        "bad_author_github_url" -> serverError?.takeIf { it.isNotBlank() }
-            ?: "作者 GitHub 主页必须是 https://github.com/<用户名>。"
+            "bad_author_github_url" -> server?.let { rawText(it) }
+                ?: text(R.string.module_upload_author_github_invalid)
 
-        "author_locked" -> serverError?.takeIf { it.isNotBlank() }
-            ?: "作者主页只能由模块归属人设置或修改；留空则沿用已有链接。"
+            "author_locked" -> server?.let { rawText(it) }
+                ?: text(R.string.module_upload_author_locked)
 
-        // 下面两条同为 403，但语义是「我们这边查不了」，服务端文案里已经明写
-        // 「与你的包无关」。落到通用 403 兜底会被冠上「服务端拒绝了这次上传」，
-        // 等于把我们的故障说成用户的错 —— 原话照搬，只在没原话时补一句真话。
-        "index_unavailable" -> serverError?.takeIf { it.isNotBlank() }
-            ?: "服务端的模块索引暂时读不到，本次没有提交；与你的包无关，请稍后重试。"
+            // 下面两条同为 403，但语义是「我们这边查不了」，服务端文案里已经明写
+            // 「与你的包无关」。落到通用 403 兜底会被冠上「服务端拒绝了这次上传」，
+            // 等于把我们的故障说成用户的错 —— 原话照搬，只在没原话时补一句真话。
+            "index_unavailable" -> server?.let { rawText(it) }
+                ?: text(R.string.module_upload_index_unavailable)
 
-        "owner_unknown" -> serverError?.takeIf { it.isNotBlank() }
-            ?: "服务端暂时查不出这个模块的归属，本次没有提交；与你的包无关，请稍后联系站点维护者。"
+            "owner_unknown" -> server?.let { rawText(it) }
+                ?: text(R.string.module_upload_owner_unknown)
 
-        else -> when {
-            status == 429 -> "上传太频繁了，请稍后再试。"
-            status >= 500 -> "服务端没能处理这次上传，可能是批量太大或临时故障；请拆小后重试。"
-            status == 403 -> serverError?.takeIf { it.isNotBlank() }
-                ?.let { "服务端拒绝了这次上传：$it" }
-                ?: "服务端拒绝了这次上传；请核对签名 / 等级后重试。"
-            status == 413 -> "服务端拒绝了这次上传：包太大；请换小包后重试。"
-            status == 400 -> serverError?.takeIf { it.isNotBlank() }
-                ?: "服务端拒绝了这次上传；请检查表单后重试。"
-            status == 0 -> serverError?.takeIf { it.isNotBlank() } ?: "上传未完成；请重试。"
-            // 2xx 但 ok:false：服务端明确拒绝，却没有给原因。别把它说成「HTTP 200」。
-            status in 200..299 -> serverError?.takeIf { it.isNotBlank() }
-                ?: "服务端拒绝了这次上传；请稍后重试或反馈。"
-            else -> serverError?.takeIf { it.isNotBlank() } ?: "上传失败（HTTP $status）"
+            else -> when {
+                status == 429 -> text(R.string.module_upload_rate_limited)
+                status >= 500 -> text(R.string.module_upload_server_error_retry)
+                status == 403 -> server?.let { text(R.string.module_upload_rejected_reason, it) }
+                    ?: text(R.string.module_upload_rejected_check_identity)
+                status == 413 -> text(R.string.module_upload_rejected_too_big)
+                status == 400 -> server?.let { rawText(it) }
+                    ?: text(R.string.module_upload_rejected_check_form)
+                status == 0 -> server?.let { rawText(it) }
+                    ?: text(R.string.module_upload_incomplete_retry)
+                // 2xx 但 ok:false：服务端明确拒绝，却没有给原因。别把它说成「HTTP 200」。
+                status in 200..299 -> server?.let { rawText(it) }
+                    ?: text(R.string.module_upload_rejected_later)
+                else -> server?.let { rawText(it) }
+                    ?: text(R.string.module_upload_failed_http, status)
+            }
         }
     }
 

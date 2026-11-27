@@ -136,6 +136,7 @@ import com.sukisu.ultra.data.model.Module
 import com.sukisu.ultra.data.model.ModuleUpdateInfo
 import com.sukisu.ultra.data.repository.isSoftRebootPreferred
 import com.sukisu.ultra.ui.component.ObserveAsEvents
+import com.sukisu.ultra.ui.component.ProgressFillCapsule
 import com.sukisu.ultra.ui.component.ScrollToTopOnChange
 import com.sukisu.ultra.ui.component.dialog.rememberConfirmDialog
 import com.sukisu.ultra.ui.component.dialog.rememberLoadingDialog
@@ -1198,27 +1199,12 @@ private fun ModuleItem(
                     exit = fadeOut()
                 ) {
                     Row {
-                        if (updating) {
-                            // 下载中显示不可点的百分比胶囊，避免重复触发同一次下载。
-                            Surface(
-                                modifier = Modifier.defaultMinSize(52.dp, 32.dp),
-                                shape = RoundedCornerShape(50),
-                                color = MaterialTheme.colorScheme.secondaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Text(
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                        text = stringResource(R.string.module_update_progress, updateProgress),
-                                        fontFamily = MaterialTheme.typography.labelMedium.fontFamily,
-                                        fontSize = MaterialTheme.typography.labelMedium.fontSize,
-                                    )
-                                }
-                            }
-                        } else {
+                        Box {
                             Button(
-                                modifier = Modifier.defaultMinSize(52.dp, 32.dp),
-                                enabled = !module.remove,
+                                modifier = Modifier
+                                    .defaultMinSize(52.dp, 32.dp)
+                                    .alpha(if (updating) 0f else 1f),
+                                enabled = !updating && !module.remove,
                                 onClick = onUpdate,
                                 shape = ButtonDefaults.textShape,
                                 contentPadding = ButtonDefaults.TextButtonContentPadding
@@ -1235,6 +1221,33 @@ private fun ModuleItem(
                                         fontSize = MaterialTheme.typography.labelMedium.fontSize,
                                         text = stringResource(R.string.module_update)
                                     )
+                                }
+                            }
+                            if (updating) {
+                                // 进度胶囊按内容自适应大小，只显示下载图标和进度百分比；填充色更明显。
+                                ProgressFillCapsule(
+                                    progress = updateProgress / 100f,
+                                    trackColor = MaterialTheme.colorScheme.secondaryContainer,
+                                    fillColor = MaterialTheme.colorScheme.primary,
+                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                ) { pillContentColor ->
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Icon(
+                                            modifier = Modifier.size(16.dp),
+                                            imageVector = Icons.Outlined.Download,
+                                            contentDescription = null,
+                                            tint = pillContentColor,
+                                        )
+                                        Text(
+                                            modifier = Modifier.padding(start = 6.dp),
+                                            text = stringResource(R.string.module_update_progress_percent, updateProgress),
+                                            color = pillContentColor,
+                                            style = MaterialTheme.typography.labelMedium,
+                                        )
+                                    }
                                 }
                             }
                         }

@@ -1,6 +1,8 @@
 package com.sukisu.ultra.ui.component
 
+import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.util.CheckStatus
+import com.sukisu.ultra.ui.util.ContributionText
 import com.sukisu.ultra.ui.util.CoolapkUidLookup
 import com.sukisu.ultra.ui.util.ModulePropInfo
 import com.sukisu.ultra.ui.util.SubmitResult
@@ -75,8 +77,19 @@ object ModuleContributionRules {
      * 与网页端 app.js 的行为同一条（设计文档 §14.3：只有真拿到"可能已提交成功"的信号才换一串）。
      * 两个判据都认不出一律当作"不换"：漏重掷只是让用户再点一次重试，错重掷会把用户填进签名的那串作废。
      */
-    fun proofWasAlreadyUsed(message: String, code: String? = null): Boolean =
-        code == PROOF_USED_CODE || PROOF_USED_MARKERS.any(message::contains)
+    fun proofWasAlreadyUsed(message: ContributionText, code: String? = null): Boolean =
+        code == PROOF_USED_CODE || when (message) {
+            // 本地那份「口令已被用过」的资源键：与码同义，且它不可能被别的文案冒名顶替。
+            is ContributionText.Res ->
+                message.id == R.string.module_upload_proof_rotated ||
+                    // 「原因 + HTTP 码」那类通用句把服务端原文放在参数里：旧版 Worker 回
+                    // 「口令已经用过」时没有码，重掷依据只剩参数里这一句，也得认得出。
+                    message.args.filterIsInstance<String>().any { arg ->
+                        PROOF_USED_MARKERS.any(arg::contains)
+                    }
+            // 服务端原话或旧版 Worker 的兜底：只能按措辞认。
+            is ContributionText.Raw -> PROOF_USED_MARKERS.any(message.value::contains)
+        }
 
     /** Worker used-nonce 分支的机器可读码（index.ts 里 `code: 'proof_used'` 的字面量）。 */
     private const val PROOF_USED_CODE = "proof_used"
@@ -99,13 +112,13 @@ sealed interface ContributionSubmitState {
     object Idle : ContributionSubmitState
 
     /** 上传中。zip 可能几十 MB，[message] 用 `module_contribution_submitting` 的文案。 */
-    data class Submitting(val message: String) : ContributionSubmitState
+    data class Submitting(val message: ContributionText) : ContributionSubmitState
 
     /** 成功。[prUrl] 可能为 null（服务端成功但没回 PR 链接），此时只显示 [message]。 */
-    data class Success(val message: String, val prUrl: String?) : ContributionSubmitState
+    data class Success(val message: ContributionText, val prUrl: String?) : ContributionSubmitState
 
     /** 失败。[message] 来自 [SubmitResult.message]，一定非空且是人类可读的原因。 */
-    data class Failed(val message: String) : ContributionSubmitState
+    data class Failed(val message: ContributionText) : ContributionSubmitState
 }
 
 /**

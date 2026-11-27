@@ -91,6 +91,7 @@ import com.sukisu.ultra.data.model.RepoColumn
 import com.sukisu.ultra.data.repository.RepoSource
 import com.sukisu.ultra.ui.component.ListPopupDefaults
 import top.yukonga.miuix.kmp.utils.PagerNavigationSpringSpec
+import com.sukisu.ultra.ui.component.ProgressFillCapsule
 import com.sukisu.ultra.ui.component.ScrollToTopOnChange
 import com.sukisu.ultra.ui.component.SearchStatus
 import com.sukisu.ultra.ui.component.dialog.ConfirmDialogHandle
@@ -1355,19 +1356,15 @@ fun ReleasesPage(
                                                     }
                                                 }
                                             } else {
-                                                IconButton(
-                                                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = bottomPadding),
-                                                    backgroundColor = secondaryContainer,
-                                                    minHeight = 35.dp,
-                                                    minWidth = 35.dp,
-                                                    enabled = !isDownloading,
-                                                    onClick = onClickDownload,
-                                                ) {
-                                                    if (isDownloading) {
-                                                        CircularProgressIndicator(
-                                                            progress = progress / 100f, size = 20.dp, strokeWidth = 2.dp
-                                                        )
-                                                    } else {
+                                                Box(modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = bottomPadding)) {
+                                                    IconButton(
+                                                        modifier = Modifier.alpha(if (isDownloading) 0f else 1f),
+                                                        backgroundColor = secondaryContainer,
+                                                        minHeight = 35.dp,
+                                                        minWidth = 35.dp,
+                                                        enabled = !isDownloading,
+                                                        onClick = onClickDownload,
+                                                    ) {
                                                         Row(
                                                             modifier = Modifier.padding(horizontal = 10.dp),
                                                             verticalAlignment = Alignment.CenterVertically,
@@ -1385,6 +1382,34 @@ fun ReleasesPage(
                                                                 fontWeight = FontWeight.Medium,
                                                                 fontSize = 15.sp
                                                             )
+                                                        }
+                                                    }
+                                                    if (isDownloading) {
+                                                        // 进度胶囊按内容自适应大小，只显示下载图标和进度百分比；填充色更明显。
+                                                        ProgressFillCapsule(
+                                                            progress = progress / 100f,
+                                                            trackColor = secondaryContainer,
+                                                            fillColor = actionIconTint,
+                                                            contentColor = actionIconTint,
+                                                        ) { pillContentColor ->
+                                                            Row(
+                                                                modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
+                                                                verticalAlignment = Alignment.CenterVertically,
+                                                            ) {
+                                                                Icon(
+                                                                    modifier = Modifier.size(16.dp),
+                                                                    imageVector = MiuixIcons.FileDownloads,
+                                                                    tint = pillContentColor,
+                                                                    contentDescription = null,
+                                                                )
+                                                                Text(
+                                                                    modifier = Modifier.padding(start = 6.dp),
+                                                                    text = stringResource(R.string.module_update_progress_percent, progress),
+                                                                    color = pillContentColor,
+                                                                    fontWeight = FontWeight.Medium,
+                                                                    fontSize = 14.sp,
+                                                                )
+                                                            }
                                                         }
                                                     }
                                                 }

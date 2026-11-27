@@ -245,6 +245,14 @@ android {
 }
 
 androidComponents {
+    // versionName 的构建类型后缀必须跟着 variant 走：debug 包显示 mod-debug (xx)，
+    // release 包显示 mod-release (xx)。不能只在 defaultConfig 里写死，否则两者相同。
+    onVariants { variant ->
+        variant.outputs.forEach { output ->
+            output.versionName.set("${managerVersionTag}-${variant.buildType} (${managerVersionCode})")
+        }
+    }
+
     onVariants(selector().withBuildType("release")) {
         it.packaging.resources.excludes.addAll(listOf(
             "META-INF/**",

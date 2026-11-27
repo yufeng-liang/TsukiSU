@@ -83,7 +83,7 @@ object ScriptRepository {
 
     fun hostInfo(): ScriptHostInfo = ScriptHostInfo(
         // 干净的品牌标签（"mod"），与 ksud 侧口径一致；不能取 VERSION_NAME——
-        // 那个现在带版本号后缀（"mod (41284)"），会污染脚本环境变量。
+        // 那个现在带构建类型和版本号后缀（"mod-debug (41284)" / "mod-release (41284)"），会污染脚本环境变量。
         ksuVersion = BuildConfig.MANAGER_VERSION_TAG,
         ksuVersionCode = BuildConfig.VERSION_CODE,
         kernelVersionCode = Natives.version,

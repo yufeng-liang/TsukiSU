@@ -79,6 +79,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sukisu.ultra.R
+import com.sukisu.ultra.ui.component.rendered
 import com.sukisu.ultra.ui.component.CoolapkUidState
 import com.sukisu.ultra.ui.component.material.ExpressiveScaffold
 import com.sukisu.ultra.ui.component.material.TonalCard
@@ -482,14 +483,14 @@ private fun OutcomeMaterial(
                 container = MaterialTheme.colorScheme.errorContainer,
                 content = MaterialTheme.colorScheme.onErrorContainer,
                 icon = Icons.Rounded.Warning,
-                title = outcome.message,
+                title = outcome.message.rendered(),
             )
 
             is UploadOutcome.Success -> OutcomeCardMaterial(
                 container = MaterialTheme.colorScheme.primaryContainer,
                 content = MaterialTheme.colorScheme.onPrimaryContainer,
                 icon = Icons.Rounded.CheckCircle,
-                title = outcome.message,
+                title = outcome.message.rendered(),
                 prUrl = outcome.prUrl,
                 // 提交成功之后顺手问到的那几条进度；拿不到就是空列表，卡片照常显示。
                 progress = outcome.progress,

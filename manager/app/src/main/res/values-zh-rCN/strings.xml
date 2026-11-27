@@ -1513,17 +1513,17 @@
     <string name="backup_result_note">「已是最新」＝与已有备份内容相同，没有重复备份</string>
     <string name="backup_result_average_speed">平均 %1$s/s</string>
     <string name="backup_done">完成</string>
-    <string name="module_contribution_submit">分享此模块</string>
-    <string name="module_contribution_snackbar">向大家分享这个模块吗？</string>
-    <string name="module_contribution_action">分享</string>
-    <string name="module_contribution_dialog_title">投稿模块</string>
+    <string name="module_contribution_submit">上传此模块</string>
+    <string name="module_contribution_snackbar">这个模块尚未收录，要上传到模块库吗？</string>
+    <string name="module_contribution_action">上传</string>
+    <string name="module_contribution_dialog_title">上传模块</string>
     <string name="module_contribution_id">模块 ID</string>
     <string name="module_contribution_name">模块名称</string>
     <string name="module_contribution_version">版本</string>
     <string name="module_contribution_author">作者</string>
     <string name="module_contribution_description">描述</string>
     <string name="module_contribution_source">来源链接或说明</string>
-    <string name="module_contribution_uploader">你的署名，会公开展示</string>
+    <string name="module_contribution_uploader">上传者昵称（公开展示）</string>
     <string name="module_contribution_uid">酷安 UID</string>
     <string name="module_contribution_uid_hint">个人主页链接末尾那串数字（coolapk.com/u/…）</string>
     <string name="module_contribution_uid_checking">正在核实…</string>
@@ -1532,22 +1532,22 @@
     <string name="module_contribution_uid_invalid">需要 4~12 位数字</string>
     <string name="module_contribution_uid_unavailable">暂时无法核实（酷安不可达）</string>
     <string name="module_contribution_uid_self_reported">服务端未开启核实</string>
-    <string name="module_contribution_uid_required">核实酷安 UID 后才能分享</string>
+    <string name="module_contribution_uid_required">核实酷安 UID 后才能上传</string>
     <string name="module_contribution_section_info">模块信息</string>
     <string name="module_contribution_section_identity">来源与身份</string>
     <string name="module_contribution_proof_title">酷安签名</string>
     <string name="module_contribution_proof_copy">复制</string>
-    <string name="module_contribution_proof_hint">打开酷安「我的 → 编辑资料 → 签名」，填入这串后保存，再回来提交。这是为了证明账号归你，且它只绑你此刻要上传的这个包：换模块 ID、换包或重新发起投稿都会换一串——签名里对不上就照当前这串再填一次。</string>
+    <string name="module_contribution_proof_hint">打开酷安「我 → 编辑资料 → 个性签名」，粘贴这串并保存，再回来上传；核实通过后恢复原签名。</string>
     <string name="module_contribution_consent_1">这个压缩包会被公开存储：任何人都能下载、长期保留，提交后无法撤回。</string>
-    <string name="module_contribution_consent_2">提交后需通过机器判据才会进入公开索引；已收录且自带更新源的模块，只接受原作者发版。</string>
+    <string name="module_contribution_consent_2">上传后需通过自动检查才会收录；已收录且自带更新源的模块，只接受原作者发布新版本。</string>
     <string name="module_contribution_consent">我已知晓以上两条，确认继续上传。</string>
     <string name="module_contribution_consent_required">请先勾选确认</string>
     <string name="module_contribution_submitting">正在提交…</string>
-    <string name="module_contribution_success">已提交，自动审核通过后进索引</string>
+    <string name="module_contribution_success">已上传，自动检查通过后收录</string>
     <string name="module_contribution_failed">提交失败</string>
     <string name="module_contribution_unknown">无法确认是否已收录</string>
-    <string name="module_contribution_settings_title">模块投稿</string>
-    <string name="module_contribution_settings_summary">安装本地模块时，提示分享尚未收录的模块</string>
+    <string name="module_contribution_settings_title">模块上传</string>
+    <string name="module_contribution_settings_summary">安装本地模块后，提示上传尚未收录的模块</string>
     <string name="module_eco_badge">模块生态版</string>
 
     <!-- 保留额度。两档上下限不同（模块 1–20、boot 1–10），说明里不写死数字，
@@ -1643,10 +1643,10 @@
     <string name="susfs_android_data_path_label">Android Data 路径</string>
     <string name="susfs_sdcard_path_label">SDCard 路径</string>
     <string name="module_upload_title">模块上传</string>
-    <string name="module_upload_entry_title">模块投稿</string>
-    <string name="module_upload_entry_summary">将好模块上传，共建模块生态</string>
-    <string name="module_upload_after_install_title">安装后提示分享</string>
-    <string name="module_upload_after_install_summary">安装本地模块后，提示分享尚未收录的模块</string>
+    <string name="module_upload_entry_title">模块上传</string>
+    <string name="module_upload_entry_summary">上传好模块，共建模块生态</string>
+    <string name="module_upload_after_install_title">安装后提示上传</string>
+    <string name="module_upload_after_install_summary">安装本地模块后，提示上传尚未收录的模块</string>
     <string name="module_upload_filter_all">全部</string>
     <string name="module_upload_filter_not_recorded">未收录</string>
     <string name="module_upload_filter_recorded">已收录</string>
@@ -1703,7 +1703,7 @@
     <string name="module_upload_unreadable_prop_count">有 %1$d 个 zip 读不出 module.prop，已跳过</string>
     <string name="module_upload_stage_failed">复制文件失败，请重试</string>
     <string name="module_upload_status_recorded">已收录</string>
-    <string name="module_upload_status_recorded_summary">这一版已经在索引里，不用再上传。</string>
+    <string name="module_upload_status_recorded_summary">这一版已收录，无需重复上传。</string>
     <string name="module_upload_status_version_update">有新版本</string>
     <string name="module_upload_status_version_update_summary">索引里有这个模块的其他版本，但还没有这一版。</string>
     <string name="module_upload_status_new">未收录</string>
@@ -1714,15 +1714,15 @@
     <string name="module_upload_status_not_checked_summary">还没查过，点「继续查」或刷新。</string>
     <string name="module_upload_checking">正在查询…</string>
     <string name="module_upload_ownership_mine">你的模块</string>
-    <string name="module_upload_ownership_mine_summary">这个模块是你投的，可以发新版本。</string>
+    <string name="module_upload_ownership_mine_summary">你是这个模块的归属人，可以发布新版本。</string>
     <string name="module_upload_ownership_not_mine">别人的模块</string>
-    <string name="module_upload_ownership_not_mine_summary">该模块已由其他上传者收录，且自带更新源，更新版本只接受原作者发布。</string>
+    <string name="module_upload_ownership_not_mine_summary">该模块已有其他归属人（按首发记录判定）；自带更新源的模块，新版本只接受原作者发布。</string>
     <string name="module_upload_mine_entry_title">上传记录</string>
-    <string name="module_upload_mine_entry_summary">按模块汇总你投稿过的版本，点开看每一版</string>
+    <string name="module_upload_mine_entry_summary">按模块汇总你上传过的版本，点开查看</string>
     <string name="module_upload_mine_empty">还没有上传记录</string>
     <string name="module_upload_mine_empty_summary">装过模块、挑一枚 zip 上传之后，这里会按模块列出你投过的每一版</string>
-    <string name="module_upload_mine_degraded">索引暂时读不到，这里只列已记下的投稿。</string>
-    <string name="module_upload_mine_need_verify">还没验证酷安账号，验证之后才能看到上传记录</string>
+    <string name="module_upload_mine_degraded">模块库暂时读取失败，这里只列出本机记录的上传。</string>
+    <string name="module_upload_mine_need_verify">先核实酷安账号，之后才能查看上传记录</string>
     <string name="module_upload_mine_failed">列表拉不下来，请重试。</string>
     <string name="module_upload_mine_loading">正在加载…</string>
     <string name="module_upload_mine_update">发新版本</string>
@@ -1730,7 +1730,7 @@
     <string name="module_upload_store_open">打开模块商店</string>
     <string name="module_upload_progress_title">收录进度</string>
     <string name="module_upload_progress_step_submitted">已提交</string>
-    <string name="module_upload_progress_step_reviewing">待审核</string>
+    <string name="module_upload_progress_step_reviewing">待检查</string>
     <string name="module_upload_progress_step_merged">已合并</string>
     <string name="module_upload_progress_step_published">已收录</string>
     <string name="module_upload_progress_step_rejected">未通过收录</string>
@@ -1753,7 +1753,7 @@
     <string name="module_upload_detail_package">安装包</string>
     <string name="module_upload_section_info">模块信息</string>
     <string name="module_upload_section_source">来源</string>
-    <string name="module_upload_section_identity">上传者</string>
+    <string name="module_upload_section_identity">上传者酷安UID</string>
     <string name="module_upload_source">酷安帖子链接</string>
     <string name="module_upload_source_hint">贴这个模块的酷安帖子链接。「来源」也可以填源码仓库，两者至少填一项，也可以都填。没有帖子的话可以顺手发一个存档，也顺便宣传一下。</string>
     <string name="module_upload_source_empty">必填</string>
@@ -1771,7 +1771,7 @@
     <string name="module_upload_author_coolapk_hint">例如 https://www.coolapk.com/u/123456；详情页会标注「由上传者填写，未验证」。</string>
     <string name="module_upload_author_coolapk_invalid">作者酷安主页必须是 https://www.coolapk.com/u/&lt;4-12 位数字&gt;</string>
     <string name="module_upload_author_github">作者 GitHub 主页（选填）</string>
-    <string name="module_upload_author_github_hint">例如 https://github.com/octocat；详情页会标注「由上传者填写，未验证」。</string>
+    <string name="module_upload_author_github_hint">例如 https://github.com/username；详情页会标注「由上传者填写，未验证」。</string>
     <string name="module_upload_author_github_invalid">作者 GitHub 主页必须是 https://github.com/&lt;用户名&gt;</string>
     <string name="module_upload_author_inherit_hint">该模块已记录作者主页，留空将沿用。</string>
     <string name="module_upload_origin_required">请至少填写「酷安帖子」或「源码仓库」之一</string>
@@ -1783,7 +1783,7 @@
     <string name="module_upload_uid_checking">正在核实…</string>
     <string name="module_upload_uid_verified">已验证：%1$s</string>
     <string name="module_upload_session_checking">正在确认上次的验证…</string>
-    <string name="module_upload_session_hint">90 天内再投稿不用改签名。换账号请点右边。</string>
+    <string name="module_upload_session_hint">90 天内再次上传无需重复核实；换账号请点右侧。</string>
     <string name="module_upload_session_signout">登出</string>
     <string name="module_upload_uid_not_found">酷安查无此人，请核对 UID</string>
     <string name="module_upload_uid_invalid">需要 4~12 位数字</string>
@@ -1791,7 +1791,7 @@
     <string name="module_upload_uid_self_reported">服务端未开启核实</string>
     <!-- 原来分成「UID 会随上传公开」和「等级需达到 Lv2」两行，读起来是两条无关的规矩；
          合并成一句把「为什么要 UID」也说了。 -->
-    <string name="module_upload_uid_note">为了防止上传恶意模块，需要记录上传者的UID，并要求上传者酷安等级达到Lv2 及以上</string>
+    <string name="module_upload_uid_note">为避免上传恶意模块，需记录上传者 UID，并要求酷安账号达到 Lv2 及以上。</string>
     <string name="module_upload_consent_required">请先勾选确认</string>
     <!-- 三段分开：怎么做 / 为什么可信 / 之后怎么办。挤成一段时三件事糊成一团，
          而「之后可以改回来」恰恰是最需要被看见的一句。 -->
@@ -1801,9 +1801,9 @@
     <string name="module_upload_submit">上传</string>
     <string name="module_upload_submitting">正在上传…</string>
     <string name="module_upload_submitting_bytes">正在上传 %1$d 个模块，共 %2$s</string>
-    <string name="module_upload_submit_timeout">上传超时。这串签名没有消耗，可以用同一串重试；若提示已经用过，App 会换一串。</string>
-    <string name="module_upload_submit_success">已上传，自动审核通过后进索引</string>
-    <string name="module_upload_submit_success_count">已上传 %1$d 枚，自动审核通过后进索引</string>
+    <string name="module_upload_submit_timeout">上传超时。签名串未被消耗，可用同一串重试；若提示已被使用，App 会生成新的签名串。</string>
+    <string name="module_upload_submit_success">已上传，自动检查通过后收录</string>
+    <string name="module_upload_submit_success_count">已上传 %1$d 个模块，自动检查通过后收录</string>
     <string name="module_upload_result_pr">PR：%1$s</string>
     <string name="module_upload_limit_too_many">一次最多上传 %1$d 个模块</string>
     <string name="module_upload_limit_single_too_big">其中一个 zip 超过服务端允许的大小（%1$s）</string>
@@ -1905,8 +1905,8 @@
     <string name="update_progress_completed">下载完成，管理器即将自动重启以完成更新</string>
     <string name="update_progress_awaiting_user">下载完成，请在系统安装器中确认安装</string>
     <string name="update_progress_failed">更新失败</string>
-    <string name="update_progress_detail">%1$d%% · %2$s / %3$s · %4$s</string>
-    <string name="update_progress_detail_unknown">%1$s · %2$s</string>
+    <string name="update_progress_detail">%1$s / %2$s · %3$s/s</string>
+    <string name="update_progress_detail_unknown">%1$s · %2$s/s</string>
     <string name="settings_custom_background">自定义背景</string>
     <string name="settings_custom_background_summary">选择图片后可调整剪裁区域</string>
     <string name="settings_use_system_wallpaper">使用系统桌面壁纸</string>
@@ -2164,11 +2164,11 @@
     <string name="module_verify_why_body">绑定酷安账号即可在模块商店点赞与评论，无需粘贴签名或作出承诺。评论验证只授予评论级会话，上传仍需完成完整验证。</string>
     <string name="module_verify_level_hint">已验证 Lv%1$d：等级达到 Lv2 并作出承诺后即可上传</string>
     <string name="module_upload_identity_pledge_title">承诺</string>
-    <string name="module_upload_identity_pledge_lead">此后以该账号提交的每一份模块，都适用以下三条；本次承诺随账号存档。</string>
-    <string name="module_upload_identity_pledge_1">我提交的模块不含恶意代码：不窃取凭据、不静默回传、不破坏系统与数据。</string>
-    <string name="module_upload_identity_pledge_2">我是所提交模块的作者或已获授权，标注的来源真实可查。</string>
-    <string name="module_upload_identity_pledge_3">我提交的压缩包不含个人隐私、账号信息与密钥。</string>
-    <string name="module_upload_identity_pledge">我确认以上三条，并接受违反时的公开处置与追责。</string>
+    <string name="module_upload_identity_pledge_lead">此后使用该账号上传的每个模块都适用这三项承诺；承诺与账号一并存档。</string>
+    <string name="module_upload_identity_pledge_1">我上传的模块不包含恶意代码：不窃取账号、不擅自回传数据、不破坏系统与数据。</string>
+    <string name="module_upload_identity_pledge_2">我是作者，或该模块本身为公开分享，或已获得作者授权；所填来源真实可查。</string>
+    <string name="module_upload_identity_pledge_3">我上传的模块包中不包含个人隐私、账号信息与密钥。</string>
+    <string name="module_upload_identity_pledge">我已阅读并确认以上三项；违反将按下架与拒收规则处置。</string>
     <string name="module_upload_identity_verify">验证并继续</string>
     <string name="module_upload_identity_verifying">正在验证…</string>
     <string name="module_upload_identity_expired">身份验证已过期，重新验证后可以继续上传。</string>
@@ -2483,10 +2483,10 @@
     <string name="zip_file_unknown">unknown.zip</string>
     <string name="module_upload_preparing_submit">正在校验设备…</string>
     <string name="module_upload_submit_cancel">取消本次上传</string>
-    <string name="module_upload_submit_cancelled">已取消。服务端可能已受理本次投稿，请在投稿记录里核对；上传口令可能已被消耗。</string>
+    <string name="module_upload_submit_cancelled">已取消。服务端可能已受理本次上传，请在「我的上传」中核对；签名串可能已被消耗。</string>
     <!-- 模块页悬浮按钮扇形菜单的两枚动作 -->
     <string name="module_fab_install">模块刷入</string>
-    <string name="module_fab_upload">投稿模块</string>
+    <string name="module_fab_upload">上传模块</string>
 
     <!-- 模块商店评论区 -->
     <string name="module_comments_tab">评论</string>
@@ -2505,7 +2505,7 @@
     <string name="module_comments_delete_confirm_body">它下面的回复会保留。</string>
     <string name="module_comments_deleted">已删除</string>
     <string name="module_comments_deleted_user">已删除用户</string>
-    <string name="module_comments_need_verify">先在模块投稿页验证酷安账号，才能点赞</string>
+    <string name="module_comments_need_verify">先在模块上传页核实酷安账号，才能点赞</string>
     <string name="module_comments_like_failed">点赞失败，请稍后重试</string>
     <string name="module_comments_like">点赞</string>
     <string name="module_comments_unlike">取消点赞</string>
@@ -2757,4 +2757,58 @@
     <string name="ai_page_page_scale">界面缩放</string>
     <string name="ai_page_details">界面细节</string>
     <string name="ai_page_icon_text">应用图标与文字</string>
+    <!-- 投稿上传：util 层文案（ContributionText 渲染） -->
+    <string name="module_upload_uid_unverified_no_name">酷安 UID 未核实，拿不到署名</string>
+    <string name="module_upload_nonce_invalid">签名串的随机段格式不对（应为 6 位小写字母数字）</string>
+    <string name="module_upload_request_failed">无法发起上传请求</string>
+    <string name="module_upload_bad_json">上传失败（服务端响应不是合法 JSON）</string>
+    <string name="module_upload_network_failed">网络不可用，上传未完成；签名串没有被消耗。</string>
+    <string name="module_upload_failed">上传失败</string>
+    <string name="module_upload_prop_unreadable">读不出模块信息（module.prop 缺失，或 id/name 为空）</string>
+    <string name="module_upload_origin_missing">请填写出处链接或来源说明</string>
+    <string name="module_upload_zip_missing">模块文件不存在或不是普通文件</string>
+    <string name="module_upload_zip_read_failed">读取模块文件失败，无法计算校验值</string>
+    <string name="module_upload_zip_changed">模块文件在打开对话框之后被改动了。你复制的签名串绑的是改动前那份字节，现在已经对不上，上传已停止。请重新打包、重新打开对话框再提交。</string>
+    <string name="module_upload_proof_not_ready">签名串还没生成好，请稍后重试</string>
+    <string name="module_upload_verify_network_failed">网络不可用，核实没有完成</string>
+    <string name="module_upload_verify_timeout">核实超时了，请稍后重试</string>
+    <string name="module_upload_verify_interrupted">核实过程中连接中断了，请稍后重试</string>
+    <string name="module_upload_verify_failed">核实没有通过，请稍后重试</string>
+    <string name="module_upload_verify_bad_response">服务端回了看不懂的内容，请稍后重试</string>
+    <string name="module_upload_verify_no_token">服务端没有给出可用的令牌，请稍后重试</string>
+    <string name="module_upload_verify_no_identity">服务端没有给出身份信息，请稍后重试</string>
+    <string name="module_upload_http_suffix">（服务端返回 HTTP %1$d）</string>
+    <string name="module_upload_submit_failed_reason">%1$s（服务端返回 HTTP %2$d）</string>
+    <string name="module_upload_submit_failed_http">上传失败（服务端返回 HTTP %1$d）</string>
+    <string name="module_upload_no_response">上传失败（读不到服务端响应）</string>
+    <string name="module_upload_server_rejected">服务端拒绝了这次上传</string>
+    <string name="module_upload_submit_timeout_seconds">上传超时（%1$d 秒），请稍后重试</string>
+    <string name="module_upload_connection_lost">上传过程中连接中断了，请稍后重试</string>
+    <string name="module_upload_empty_batch">本次要上传的整套是空的</string>
+    <string name="module_upload_zip_missing_named">有一个包不在本地了：%1$s；请重新选择</string>
+    <string name="module_upload_id_unreadable">读不出模块 id；请重新选择这个包</string>
+    <string name="module_upload_sha_pending">有一个包的 sha256 还没算完；请稍后再试</string>
+    <string name="module_upload_duplicate_id">同一套里同一个模块 id 出现两次：%1$s</string>
+    <string name="module_upload_limit_too_many_generic">一次上传的枚数超过服务端当前上限；请拆成两批</string>
+    <string name="module_upload_manifest_invalid">上传清单格式不对（客户端问题）；请更新 App 后重试</string>
+    <string name="module_upload_manifest_late">上传清单没有排在最前面（客户端问题）；请更新 App 后重试</string>
+    <string name="module_upload_batch_incomplete">服务端收到的包与清单对不上（少递、多递或重复）；请重新选择 zip 后重试</string>
+    <string name="module_upload_sha_mismatch">有一个包在读取后变了，声明哈希与实算不一致；请重新选择这个包再提交</string>
+    <string name="module_upload_not_owner">这个模块的更新版本只有原作者能发；当前核实的酷安账号不是它的上传者</string>
+    <string name="module_upload_author_locked">作者主页只能由模块归属人设置或修改；留空则沿用已有链接</string>
+    <string name="module_upload_index_unavailable">模块库暂时读不到，本次没有提交；与你的包无关，请稍后重试。</string>
+    <string name="module_upload_owner_unknown">服务端暂时查不出这个模块的归属，本次没有提交；与你的包无关，请稍后重试或联系站点维护者。</string>
+    <string name="module_upload_rate_limited">上传太频繁了，请稍后重试</string>
+    <string name="module_upload_server_error_retry">服务端没能处理这次上传，可能是批量太大或临时故障；请拆小后重试</string>
+    <string name="module_upload_rejected_reason">服务端拒绝了这次上传：%1$s</string>
+    <string name="module_upload_rejected_check_identity">服务端拒绝了这次上传；请核对签名与账号等级后重试</string>
+    <string name="module_upload_rejected_too_big">服务端拒绝了这次上传：包太大；请换小包后重试</string>
+    <string name="module_upload_rejected_check_form">服务端拒绝了这次上传；请检查表单后重试</string>
+    <string name="module_upload_incomplete_retry">上传未完成；请重试</string>
+    <string name="module_upload_rejected_later">服务端拒绝了这次上传；请稍后重试或反馈</string>
+    <string name="module_upload_failed_http">上传失败（HTTP %1$d）</string>
+
+    <!-- 投稿上传：批量上限话术（%1$s 是（12 MiB）这样的尺寸括注，未知时为空串） -->
+    <string name="module_upload_zip_too_large">有一个包超过服务端当前的单枚上限%1$s；请换小包后重试。</string>
+    <string name="module_upload_batch_too_large">这一套总大小超过服务端上限%1$s；请减少枚数或换小包后重试。</string>
 </resources>

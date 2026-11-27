@@ -79,25 +79,30 @@ class CiManagerUpdater(private val context: Context) {
                 saveToDownloads(apk, originalUrl)
             }
             onStage(Stage.INSTALLING)
+            // 优先 root 静默安装：成功就结束；失败（无 root、pm 报错、命令异常）继续走系统安装器。
             if (getRootShell().isRoot) {
-                val result = withNewRootShell {
-                    if (!isRoot) throw IOException(context.getString(R.string.ci_update_install_failed))
-                    // Stream via stdin: system_server cannot open an app-private cache path on SELinux devices.
-                    newJob().add("cat ${apk.absolutePath.shellQuote()} | pm install -r -S ${apk.length()}").exec()
-                }
-                if (!result.isSuccess) {
-                    throw IOException((result.err + result.out).joinToString("\n").ifBlank {
+                val rootFailure = try {
+                    val result = withNewRootShell {
+                        if (!isRoot) throw IOException(context.getString(R.string.ci_update_install_failed))
+                        // Stream via stdin: system_server cannot open an app-private cache path on SELinux devices.
+                        newJob().add("cat ${apk.absolutePath.shellQuote()} | pm install -r -S ${apk.length()}").exec()
+                    }
+                    if (result.isSuccess) {
+                        return true
+                    }
+                    (result.err + result.out).joinToString("\n").ifBlank {
                         context.getString(R.string.ci_update_install_failed)
-                    })
+                    }
+                } catch (e: Exception) {
+                    e.message ?: e.javaClass.simpleName
                 }
-                return true
-            } else {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
-                    throw IOException(context.getString(R.string.ci_update_install_permission))
-                }
-                submitInstall(apk)
-                return false
+                Log.w(TAG, "Root silent install failed; falling back to system installer: $rootFailure")
             }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
+                throw IOException(context.getString(R.string.ci_update_install_permission))
+            }
+            submitInstall(apk)
+            return false
         } finally {
             apk.delete()
         }

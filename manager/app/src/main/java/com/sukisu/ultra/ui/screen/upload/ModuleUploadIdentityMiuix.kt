@@ -58,6 +58,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sukisu.ultra.R
+import com.sukisu.ultra.ui.component.rendered
 import com.sukisu.ultra.ui.component.CoolapkUidState
 import com.sukisu.ultra.ui.theme.LocalEnableBlur
 import com.sukisu.ultra.ui.util.BlurredBar
@@ -509,7 +510,7 @@ private fun IdentityBarMiuix(
         if (commentMode) true else state.consent,
     ).count { !it }
     val verifying = state.verifying
-    val error = state.verifyError
+    val error = state.verifyError?.rendered()
 
     // 冷却剩余秒数随时间走：只在真的处于冷却时起一个每秒一次的 ticker，
     // now 越过截止时间就停（不常驻轮询）。key 用截止时间，换号或被清掉时自动重启。
@@ -550,7 +551,7 @@ private fun IdentityBarMiuix(
             if (error != null) {
                 Text(
                     modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp),
-                    text = if (error == VERIFY_NETWORK_ERROR_CODE) stringResource(R.string.identity_verify_failed) else error,
+                    text = error,
                     fontSize = 12.sp,
                     color = colorScheme.error,
                     // 不截断：失败原因里带着承诺串与「去哪改签名」，截掉尾巴等于把

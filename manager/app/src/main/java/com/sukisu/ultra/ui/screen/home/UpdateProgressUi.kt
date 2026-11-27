@@ -27,11 +27,9 @@ fun updateProgressDetail(progress: UpdateProgress): String? = when (progress.sta
     UpdateStage.DOWNLOADING -> {
         val downloaded = formatBytes(progress.downloadedBytes)
         val speed = formatBytes(progress.bytesPerSecond)
-        val percent = progress.percent
-        if (percent != null && progress.totalBytes > 0L) {
+        if (progress.percent != null && progress.totalBytes > 0L) {
             stringResource(
                 R.string.update_progress_detail,
-                percent,
                 downloaded,
                 formatBytes(progress.totalBytes),
                 speed,

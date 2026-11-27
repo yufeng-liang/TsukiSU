@@ -4,6 +4,7 @@ import com.sukisu.ultra.ui.util.CoolapkUidLookup
 import com.sukisu.ultra.ui.util.ModulePropInfo
 import com.sukisu.ultra.ui.util.SubmitResult
 import com.sukisu.ultra.ui.util.proofPrefixFor
+import com.sukisu.ultra.ui.util.rawText
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
@@ -62,7 +63,7 @@ class ModuleContributionDialogStateTest {
     @Test
     fun `open writes the hash of the file it was given into the form`() {
         val zip = zipNamed("a.zip", "SUkISU-WIRING-A")
-        val harness = Harness(submit = { _, _, _, _, _, _, _ -> SubmitResult(true, null, "投稿已提交") })
+        val harness = Harness(submit = { _, _, _, _, _, _, _ -> SubmitResult(true, null, rawText("投稿已提交")) })
         val state = harness.state
 
         // 打开之前还没有包体哈希：口令行不显示（判据本身在规则测试里钉着）。
@@ -88,7 +89,7 @@ class ModuleContributionDialogStateTest {
     fun `a second open discards the hash computed for the previous package`() {
         val zipA = zipNamed("a.zip", "SUkISU-WIRING-A")
         val zipB = zipNamed("b.zip", "SUkISU-WIRING-B")
-        val harness = Harness(submit = { _, _, _, _, _, _, _ -> SubmitResult(true, null, "投稿已提交") })
+        val harness = Harness(submit = { _, _, _, _, _, _, _ -> SubmitResult(true, null, rawText("投稿已提交")) })
         val state = harness.state
 
         // 第 1 次 open：协程开跑 → 哈希任务排进队列 → 手动跑掉它，于是"A 的写回"这枚续体
@@ -122,7 +123,7 @@ class ModuleContributionDialogStateTest {
         val seenNonces = ArrayList<String>()
         val harness = Harness(submit = { _, _, _, _, _, nonce, _ ->
             seenNonces += nonce
-            SubmitResult(false, null, proofUsedMessage)
+            SubmitResult(false, null, rawText(proofUsedMessage))
         })
         val state = harness.state
         harness.fillIn(zipNamed("a.zip", "SUkISU-WIRING-A"))
@@ -136,14 +137,14 @@ class ModuleContributionDialogStateTest {
         val after = state.form.nonce
         assertNotEquals("服务端明说这串已经用过了还不重掷，用户就永远卡在同一个作废口令上", before, after)
         assertTrue("重掷出来的必须还是合法形状：$after", Regex("^[a-z0-9]{6}$").matches(after))
-        assertEquals(ContributionSubmitState.Failed(proofUsedMessage), state.form.submitState)
+        assertEquals(ContributionSubmitState.Failed(rawText(proofUsedMessage)), state.form.submitState)
         harness.close()
     }
 
     @Test
     fun `a timeout keeps the nonce the user already copied`() {
         val harness = Harness(submit = { _, _, _, _, _, _, _ ->
-            SubmitResult(false, null, "投稿超时（20 秒），请稍后再试")
+            SubmitResult(false, null, rawText("投稿超时（20 秒），请稍后再试"))
         })
         val state = harness.state
         harness.fillIn(zipNamed("a.zip", "SUkISU-WIRING-A"))
@@ -155,7 +156,10 @@ class ModuleContributionDialogStateTest {
         // 超时不该作废用户的口令：他照旧串改好了签名，换一串等于让他永远追不上口令。
         // 删掉 submit() 里那行 nonce 判据、或把它写成"失败就重掷"，这里红。
         assertEquals(before, state.form.nonce)
-        assertEquals(ContributionSubmitState.Failed("投稿超时（20 秒），请稍后再试"), state.form.submitState)
+        assertEquals(
+            ContributionSubmitState.Failed(rawText("投稿超时（20 秒），请稍后再试")),
+            state.form.submitState,
+        )
         harness.close()
     }
 
@@ -166,7 +170,7 @@ class ModuleContributionDialogStateTest {
         // ModuleContributionTest 的那两条网络层测试里，两边合起来才是完整的一条管道。）
         val reason = "这个 UID 的酷安个性签名里没有本次口令（788ef91b-abc123）—— 填好后再提交"
         val harness = Harness(submit = { _, _, _, _, _, _, _ ->
-            SubmitResult(false, null, "$reason（服务端返回 HTTP 403）")
+            SubmitResult(false, null, rawText("$reason（服务端返回 HTTP 403）"))
         })
         val state = harness.state
         harness.fillIn(zipNamed("a.zip", "SUkISU-WIRING-A"))
@@ -185,7 +189,12 @@ class ModuleContributionDialogStateTest {
         // 光有 RulesTest 的纯函数断言不够 —— 把 submit() 里传 result.code 的那半个实参删掉，
         // 这条红而纯函数测试全绿（正是"接线"测试要堵的那类洞）。
         val harness = Harness(submit = { _, _, _, _, _, _, _ ->
-            SubmitResult(false, null, "后端把那句话改得亲妈都不认识了（服务端返回 HTTP 403）", "proof_used")
+            SubmitResult(
+                false,
+                null,
+                rawText("后端把那句话改得亲妈都不认识了（服务端返回 HTTP 403）"),
+                "proof_used",
+            )
         })
         val state = harness.state
         harness.fillIn(zipNamed("a.zip", "SUkISU-WIRING-A"))
@@ -205,7 +214,7 @@ class ModuleContributionDialogStateTest {
         var seenZipSha: String? = null
         val harness = Harness(submit = { _, _, _, _, _, _, formZipSha ->
             seenZipSha = formZipSha
-            SubmitResult(true, null, "投稿已提交")
+            SubmitResult(true, null, rawText("投稿已提交"))
         })
         val state = harness.state
         harness.fillIn(zipNamed("a.zip", "SUkISU-WIRING-A"))
