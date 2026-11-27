@@ -270,7 +270,7 @@ private fun AboutContent(
         end = innerPadding.calculateEndPadding(layoutDirection),
     )
     val logoPadding = PaddingValues(
-        top = innerPadding.calculateTopPadding() + 40.dp,
+        top = innerPadding.calculateTopPadding() + 12.dp,
         start = innerPadding.calculateStartPadding(layoutDirection),
         end = innerPadding.calculateEndPadding(layoutDirection),
     )
@@ -291,7 +291,7 @@ private fun AboutContent(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(
-                    top = logoPadding.calculateTopPadding() + 52.dp,
+                    top = logoPadding.calculateTopPadding() + 20.dp,
                     start = logoPadding.calculateStartPadding(layoutDirection),
                     end = logoPadding.calculateEndPadding(layoutDirection),
                 )
@@ -336,17 +336,9 @@ private fun AboutContent(
                     contentDescription = null,
                 )
             }
-            Row(
-                modifier = Modifier
-                    .padding(top = 12.dp, bottom = 8.dp)
-                    .onGloballyPositioned { coordinates ->
-                        if (projectNameY != 0f) return@onGloballyPositioned
-                        val y = coordinates.positionInWindow().y
-                        val size = coordinates.size
-                        projectNameY = y + size.height
-                    },
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            Column(
+                modifier = Modifier.padding(top = 12.dp, bottom = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
                     modifier = Modifier
@@ -354,6 +346,12 @@ private fun AboutContent(
                             alpha = 1 - projectNameProgress
                             scaleX = 1 - (projectNameProgress * 0.05f)
                             scaleY = 1 - (projectNameProgress * 0.05f)
+                        }
+                        .onGloballyPositioned { coordinates ->
+                            if (projectNameY != 0f) return@onGloballyPositioned
+                            val y = coordinates.positionInWindow().y
+                            val size = coordinates.size
+                            projectNameY = y + size.height
                         }
                         .then(
                             if (enableBlur) {
@@ -373,10 +371,12 @@ private fun AboutContent(
                     fontSize = 35.sp,
                 )
                 ModuleEcoBadge(
-                    modifier = Modifier.graphicsLayer {
-                        // 和名字、版本号一样随滚动淡出，避免折叠时徽标孤零零留在原地。
-                        alpha = 1 - projectNameProgress
-                    },
+                    modifier = Modifier
+                        .padding(top = 4.dp)
+                        .graphicsLayer {
+                            // 和名字、版本号一样随滚动淡出，避免折叠时徽标孤零零留在原地。
+                            alpha = 1 - projectNameProgress
+                        },
                 )
             }
             Text(
@@ -436,7 +436,7 @@ private fun AboutContent(
                     Modifier
                         .fillMaxWidth()
                         .height(
-                            logoHeightDp + 52.dp + logoPadding.calculateTopPadding() - scrollPadding.calculateTopPadding() + 126.dp,
+                            logoHeightDp + 20.dp + logoPadding.calculateTopPadding() - scrollPadding.calculateTopPadding() + 44.dp,
                         )
                         .onSizeChanged { size ->
                             onLogoHeightChanged(size.height)
