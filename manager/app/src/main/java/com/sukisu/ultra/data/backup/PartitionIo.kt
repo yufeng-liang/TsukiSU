@@ -51,7 +51,12 @@ interface PartitionIo {
      */
     suspend fun snapshots(): List<PartitionInfo>
 
-    /** 把 [info] 整块读进 [target]；[compress] 为真时写成 gzip。 */
+    /**
+     * 把 [info] 整块读进 [target]；[compress] 为真时写成 gzip。
+     *
+     * [target] 必须由调用方（app 进程）预先创建；实现不得用 root 创建的文件替换它，
+     * 否则后续 app 读取 staging 文件时可能因 inode 属主变化而 EACCES。
+     */
     suspend fun dump(info: PartitionInfo, target: File, compress: Boolean): Result<Unit>
 
     /** 把 [source] 原样写回 [info]；[compressed] 为真时先解压。 */
@@ -93,11 +98,15 @@ class ShellPartitionIo(private val shell: () -> Shell = { getRootShell() }) : Pa
 
     override suspend fun dump(info: PartitionInfo, target: File, compress: Boolean): Result<Unit> =
         withContext(Dispatchers.IO) {
-            // 一律先 dd 成未压缩的镜像再压：`{ dd; } | gzip` 这条管道里，dd 读失败会被 gzip 的
+            // 压缩路径先 dd 成未压缩的 raw 再压：`{ dd; } | gzip` 这条管道里，dd 读失败会被 gzip 的
             // 成功盖掉（真机实测：dd 读不存在的分区，管道退出码 0，还生成了一个 20 字节的
             // 非空 .gz）。多写一份临时文件的代价是 96MB，换来"长度必须严格等于分区大小"这条
             // 能真正验证的判据——快照宁可慢，也不能存下一份假的备份。
-            val raw = File(target.absolutePath + ".raw")
+            //
+            // 未压缩路径必须直接写 target：target 是 staging.newFile 由 app 进程创建的空文件，
+            // 属主是 app。若先写 root 创建的 .raw 再 rename，target 的 inode 会变成 root 的，
+            // 随后 app 读 staged 算 sha256 时就是 EACCES（issue #1）。
+            val raw = dumpOutputTarget(target, compress)
             try {
                 // 不吞 stderr：dd 的真实原因（I/O error、No space left）是分区写失败时唯一
                 // 的线索，丢掉它用户只看到一句通用文案，日志里也查不到。
@@ -114,16 +123,8 @@ class ShellPartitionIo(private val shell: () -> Shell = { getRootShell() }) : Pa
                     )
                 }
                 if (!compress) {
-                    // target 是 staging.newFile 建的空文件，先删掉再改名：File.renameTo 在目标
-                    // 已存在时的行为依赖平台，不赌。
-                    target.delete()
-                    if (!raw.renameTo(target)) {
-                        return@withContext Result.failure(
-                            BackupReasonException(
-                                BackupReason.PartitionDumpFailed(info.name, "rename to ${target.name} failed"),
-                            ),
-                        )
-                    }
+                    // 未压缩路径已经由 root 的 dd 直接写进 app 创建的 target，
+                    // 不再 rename root 创建的 raw，避免 target 属主变成 root。
                     return@withContext Result.success(Unit)
                 }
                 // gzip -1 是速度优先：96MB 的 boot 全量压一遍要几秒，-9 要多花好几倍时间换几个百分点。
@@ -138,7 +139,8 @@ class ShellPartitionIo(private val shell: () -> Shell = { getRootShell() }) : Pa
                 }
                 Result.success(Unit)
             } finally {
-                raw.delete()
+                // 压缩路径才需要清理临时 raw；未压缩时 raw == target，留给上层消费/清理。
+                if (compress) raw.delete()
             }
         }
 
@@ -230,6 +232,15 @@ class ShellPartitionIo(private val shell: () -> Shell = { getRootShell() }) : Pa
 
     companion object {
         private const val BY_NAME_DIR = "/dev/block/by-name"
+
+        /**
+         * dd 的输出文件。
+         *
+         * 压缩路径用 target + ".raw" 做中间文件；未压缩路径直接写 target，保证最终文件的
+         * inode 始终是 app 创建的，不会被 root 创建的 raw 通过 rename 替换掉属主。
+         */
+        internal fun dumpOutputTarget(target: File, compress: Boolean): File =
+            if (compress) File(target.absolutePath + ".raw") else target
 
         /** 只认这三个：A/B 设备的 root 在 init_boot，内核在 boot，vendor_boot 少数设备才需要。 */
         val BASE_NAMES = listOf("boot", "init_boot", "vendor_boot")

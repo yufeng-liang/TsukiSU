@@ -22,6 +22,9 @@ use rustix::{
 
 pub fn grant_root(global_mnt: bool) -> Result<()> {
     crate::ksucalls::grant_root()?;
+    // `ksud debug su` 从 app 进程启动，会继承 app 的 umask（常见是 0077）；
+    // 与 root_shell 保持一致，避免 root 创建的文件变成仅 root 可读（issue #1 的上游隐患）。
+    umask(0o22);
 
     let mut command = Command::new("sh");
     let command = unsafe {
