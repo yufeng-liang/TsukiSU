@@ -26,6 +26,10 @@ object BackupLabels {
         // 旧的 BOOT（原厂 boot 镜像）不再有源，也不会出现在列表里，走到这里只是兜底。
         BackupKind.PARTITION -> R.string.backup_kind_partition
         BackupKind.REPO_CONFIG -> R.string.backup_kind_repo
+        // 管理器自身的设置（位置、主题、代理、一键脚本…）与 AI 助手的两份数据。
+        BackupKind.APP_SETTINGS -> R.string.backup_kind_app_settings
+        BackupKind.AI_SETTINGS -> R.string.backup_kind_ai_settings
+        BackupKind.AI_CHAT -> R.string.backup_kind_ai_chat
         else -> R.string.backup_kind_module
     }
 

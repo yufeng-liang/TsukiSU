@@ -71,16 +71,23 @@ class BackupManifestTest {
     }
 
     @Test
-    fun `an entry kind this build does not know is refused`() {
+    fun `an entry kind this build does not know is kept aside instead of breaking the index`() {
+        // 认不出的 kind 属于更新版本的管理器写的索引：读不懂，但更没有资格在回写时删掉。
+        // 以前这里整份抛 IndexUnreadable，降级到旧版本时用户的历史备份会全部从列表里消失。
         val json = """
             {"schema":"${ArchiveNaming.MANIFEST_SCHEMA}","version":${ArchiveNaming.MANIFEST_VERSION},"entries":[
               {"kind":"firmware","entryId":"a","fileName":"firmware_a.bin","sizeBytes":1,"sha256":"s","createdAt":"2026-10-08T12:00:00Z"}
             ]}
         """.trimIndent()
 
-        val error = assertThrows(BackupReasonException::class.java) { BackupManifest.parseEntriesOrThrow(json) }
+        val parsed = BackupManifest.parseIndexOrThrow(json)
 
-        assertTrue("expected IndexUnreadable but got ${error.reason}", error.reason is BackupReason.IndexUnreadable)
+        assertEquals(emptyList<BackupEntry>(), parsed.entries)
+        assertEquals(1, parsed.foreign.size)
+        // 回写时必须原样带着它走，否则下一次整体覆盖就把这条记录抹掉了。
+        val rewritten = BackupManifest.renderEntries(parsed.entries, parsed.foreign)
+        assertTrue(rewritten.contains("firmware_a.bin"))
+        assertEquals(1, BackupManifest.parseIndexOrThrow(rewritten).foreign.size)
     }
 
     @Test

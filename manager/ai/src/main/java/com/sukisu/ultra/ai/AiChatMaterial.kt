@@ -11,11 +11,14 @@ import com.sukisu.ultra.ai.api.AiSettingsTarget
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.material3.CardDefaults
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -58,8 +61,10 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Terminal
@@ -94,7 +99,9 @@ import androidx.compose.runtime.setValue
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
@@ -587,17 +594,11 @@ private fun AiMessageBubbleMaterial(
     when (message.role) {
         AiMessageRole.USER -> {
             var editing by remember(message.id) { mutableStateOf(false) }
-            Row(
+            // 气泡靠右，编辑/复制改成气泡下面一行的纯图标
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically,
+                horizontalAlignment = Alignment.End,
             ) {
-                TextButton(onClick = { editing = true }) {
-                    Text(
-                        text = stringResource(R.string.ai_edit_message),
-                        style = MaterialTheme.typography.labelSmall,
-                    )
-                }
                 Surface(
                     shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 24.dp, bottomEnd = 8.dp),
                     color = MaterialTheme.colorScheme.primary,
@@ -608,6 +609,34 @@ private fun AiMessageBubbleMaterial(
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
                         style = MaterialTheme.typography.bodyLarge,
                     )
+                }
+                Row(
+                    modifier = Modifier.padding(top = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(
+                        onClick = { editing = true },
+                        modifier = Modifier.size(28.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Edit,
+                            contentDescription = stringResource(R.string.ai_edit_message),
+                            modifier = Modifier.size(15.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    IconButton(
+                        onClick = { copy(message.content) },
+                        modifier = Modifier.size(28.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.ContentCopy,
+                            contentDescription = stringResource(R.string.ai_copy),
+                            modifier = Modifier.size(15.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
             if (editing) {
@@ -647,49 +676,59 @@ private fun AiMessageBubbleMaterial(
                     modifier = Modifier.padding(end = 8.dp),
                     size = 34.dp,
                 )
-                Surface(
-                    shape = RoundedCornerShape(topStart = 8.dp, topEnd = 24.dp, bottomStart = 24.dp, bottomEnd = 24.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    modifier = Modifier.weight(1f, fill = false),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                // weight 挪到外层 Column：气泡不再撑满，操作图标才能贴着气泡左对齐
+                Column(modifier = Modifier.weight(1f, fill = false)) {
+                    Surface(
+                        shape = RoundedCornerShape(topStart = 8.dp, topEnd = 24.dp, bottomStart = 24.dp, bottomEnd = 24.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     ) {
-                        AiMarkdownMaterial(
-                            content = message.content,
-                            allowCodeExecution = config.allowCodeExecution,
-                            onRunCode = onRunCode,
-                        )
-                        if (message.streaming) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(14.dp),
-                                strokeWidth = 2.dp,
+                        Column(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            AiMarkdownMaterial(
+                                content = message.content,
+                                allowCodeExecution = config.allowCodeExecution,
+                                onRunCode = onRunCode,
                             )
-                        } else if (message.content.isNotBlank()) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.End,
-                            ) {
-                                if (isLastAssistant) {
-                                    TextButton(onClick = onRegenerate) {
-                                        Text(
-                                            text = stringResource(R.string.ai_regenerate),
-                                            style = MaterialTheme.typography.labelSmall,
-                                        )
-                                    }
-                                }
+                            if (message.streaming) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(14.dp),
+                                    strokeWidth = 2.dp,
+                                )
+                            }
+                        }
+                    }
+                    // 生成结束且有内容时，操作图标单独占气泡下面一行（纯图标）
+                    if (!message.streaming && message.content.isNotBlank()) {
+                        Row(
+                            modifier = Modifier.padding(top = 2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (isLastAssistant) {
                                 IconButton(
-                                    onClick = { copy(message.content) },
+                                    onClick = onRegenerate,
                                     modifier = Modifier.size(28.dp),
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Rounded.ContentCopy,
-                                        contentDescription = stringResource(R.string.ai_copy),
+                                        imageVector = Icons.Rounded.Refresh,
+                                        contentDescription = stringResource(R.string.ai_regenerate),
                                         modifier = Modifier.size(15.dp),
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
+                            }
+                            IconButton(
+                                onClick = { copy(message.content) },
+                                modifier = Modifier.size(28.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.ContentCopy,
+                                    contentDescription = stringResource(R.string.ai_copy),
+                                    modifier = Modifier.size(15.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                             }
                         }
                     }
@@ -699,16 +738,27 @@ private fun AiMessageBubbleMaterial(
 
         AiMessageRole.TOOL -> {
             var toolExpanded by remember(message.id) { mutableStateOf(false) }
+            // 卡片圆角与点击态共用同一个 shape：水波纹会被裁到这个形状里，四角不会溢出卡片
+            val cardShape = RoundedCornerShape(18.dp)
             Surface(
-                shape = RoundedCornerShape(18.dp),
+                shape = cardShape,
                 color = MaterialTheme.colorScheme.secondaryContainer,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
-                    modifier = Modifier.padding(14.dp),
+                    // 上下 10dp、左右 14dp：配合表头最小高度，让卡片上下留白视觉一致
+                    // animateContentSize：展开/收起时卡片高度平滑过渡，不靠插入空节点占位
+                    // 整张卡片可点：点标题或卡片空白处都能展开/收起；clip 在 clickable 之前，水波纹按卡片圆角裁剪
+                    modifier = Modifier
+                        .animateContentSize(animationSpec = tween(durationMillis = 220))
+                        .clip(cardShape)
+                        .clickable { toolExpanded = !toolExpanded }
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Row(
+                        // 表头给个最小高度，纯图标按钮不会再把它顶开
+                        modifier = Modifier.heightIn(min = 22.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
@@ -728,14 +778,7 @@ private fun AiMessageBubbleMaterial(
                         }
                         Spacer(Modifier.weight(1f))
                         if (message.content.isNotBlank()) {
-                            TextButton(onClick = { toolExpanded = !toolExpanded }) {
-                                Text(
-                                    text = stringResource(
-                                        if (toolExpanded) R.string.ai_tool_collapse else R.string.ai_tool_expand
-                                    ),
-                                    style = MaterialTheme.typography.labelSmall,
-                                )
-                            }
+                            // 复制在左、展开/收在右：文字只留在 contentDescription 里
                             IconButton(
                                 onClick = { copy(message.content) },
                                 modifier = Modifier.size(28.dp),
@@ -747,13 +790,42 @@ private fun AiMessageBubbleMaterial(
                                     tint = MaterialTheme.colorScheme.onSecondaryContainer,
                                 )
                             }
+                            // 箭头用一个图标旋转 180° 表示展开/收起，切换时有旋转动画
+                            val arrowRotation by animateFloatAsState(
+                                targetValue = if (toolExpanded) 0f else 180f,
+                                animationSpec = tween(durationMillis = 200),
+                                label = "toolArrowRotation",
+                            )
+                            IconButton(
+                                onClick = { toolExpanded = !toolExpanded },
+                                modifier = Modifier.size(28.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.KeyboardArrowUp,
+                                    contentDescription = stringResource(
+                                        if (toolExpanded) R.string.ai_tool_collapse else R.string.ai_tool_expand
+                                    ),
+                                    modifier = Modifier
+                                        .size(15.dp)
+                                        .rotate(arrowRotation),
+                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                )
+                            }
                         }
                     }
+                    // 正文淡入：与 animateContentSize 的高度过渡同时进行，收起时直接消失由高度收缩承接
+                    val contentAlpha by animateFloatAsState(
+                        targetValue = if (toolExpanded) 1f else 0f,
+                        animationSpec = tween(durationMillis = 200),
+                        label = "toolContentAlpha",
+                    )
                     if (toolExpanded) {
                         SelectionContainer {
                             Text(
                                 text = linkifyAiText(message.content, MaterialTheme.colorScheme.primary),
                                 modifier = Modifier
+                                    .alpha(contentAlpha)
+                                    .padding(top = 2.dp)
                                     .heightIn(max = 260.dp)
                                     .verticalScroll(rememberScrollState()),
                                 style = MaterialTheme.typography.bodySmall,
@@ -1150,62 +1222,68 @@ private fun AiComposerMaterial(
             }
         }
         PendingImagesRow(images = pendingImages, onRemove = onRemoveImage)
-        // 快捷控制条：当前模型、推理强度、联网搜索，都直接改配置不跳设置页。
-        AiComposerQuickBarMaterial(
-            config = config,
-            search = searchConfig,
-            onSelectModel = onSelectModel,
-            onSetThinkingMode = onSetThinkingMode,
-            onSetSearchEnabled = onSetSearchEnabled,
-            onOpenSettings = onOpenSettings,
-        )
-        Surface(
-            shape = RoundedCornerShape(28.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            tonalElevation = 2.dp,
+        // 快捷条与输入框包成一组，间距只有 3dp：快捷条紧贴输入框，不再被 8dp 撑开。
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
-            // 加号统一相对输入框垂直居中，多行时也不贴底。
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            // 快捷控制条：当前模型、推理强度、联网搜索，都直接改配置不跳设置页。
+            AiComposerQuickBarMaterial(
+                config = config,
+                search = searchConfig,
+                onSelectModel = onSelectModel,
+                onSetThinkingMode = onSetThinkingMode,
+                onSetSearchEnabled = onSetSearchEnabled,
+                onOpenSettings = onOpenSettings,
+            )
+            Surface(
+                shape = RoundedCornerShape(28.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                tonalElevation = 2.dp,
             ) {
-                IconButton(
-                    onClick = onAttachImage,
-                    enabled = !isSending,
+                // 加号统一相对输入框垂直居中，多行时也不贴底。
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    // 加号用 headlineMedium(28sp) 撑起来：22sp 时在 48dp 按钮里显得又小又飘，
-                    // 28sp 刚好填住按钮视觉重心，但没有大到抢输入框的注意力。
-                    Text(
-                        text = "+",
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                OutlinedTextField(
-                    value = value,
-                    onValueChange = onValueChange,
-                    placeholder = { Text(stringResource(R.string.ai_chat_input_hint)) },
-                    maxLines = 5,
-                    shape = RoundedCornerShape(22.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = Color.Transparent,
-                        unfocusedContainerColor = Color.Transparent,
-                        focusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
-                        unfocusedBorderColor = Color.Transparent,
-                    ),
-                    modifier = Modifier.weight(1f),
-                )
-                FilledIconButton(
-                    onClick = if (isSending) onStop else onSend,
-                    enabled = isSending || value.isNotBlank(),
-                    modifier = Modifier.padding(6.dp).size(48.dp),
-                ) {
-                    Icon(
-                        imageVector = if (isSending) Icons.Rounded.Stop else Icons.AutoMirrored.Rounded.Send,
-                        contentDescription = stringResource(
-                            if (isSending) R.string.ai_stop else R.string.ai_send
+                    IconButton(
+                        onClick = onAttachImage,
+                        enabled = !isSending,
+                    ) {
+                        // 加号用 headlineMedium(28sp) 撑起来：22sp 时在 48dp 按钮里显得又小又飘，
+                        // 28sp 刚好填住按钮视觉重心，但没有大到抢输入框的注意力。
+                        Text(
+                            text = "+",
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    OutlinedTextField(
+                        value = value,
+                        onValueChange = onValueChange,
+                        placeholder = { Text(stringResource(R.string.ai_chat_input_hint)) },
+                        maxLines = 5,
+                        shape = RoundedCornerShape(22.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = Color.Transparent,
+                            unfocusedContainerColor = Color.Transparent,
+                            focusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                            unfocusedBorderColor = Color.Transparent,
                         ),
+                        modifier = Modifier.weight(1f),
                     )
+                    FilledIconButton(
+                        onClick = if (isSending) onStop else onSend,
+                        enabled = isSending || value.isNotBlank(),
+                        modifier = Modifier.padding(6.dp).size(48.dp),
+                    ) {
+                        Icon(
+                            imageVector = if (isSending) Icons.Rounded.Stop else Icons.AutoMirrored.Rounded.Send,
+                            contentDescription = stringResource(
+                                if (isSending) R.string.ai_stop else R.string.ai_send
+                            ),
+                        )
+                    }
                 }
             }
         }

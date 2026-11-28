@@ -75,35 +75,12 @@ internal fun AiThinkingMode.labelRes(): Int = when (this) {
     AiThinkingMode.HIGH -> R.string.ai_thinking_high
 }
 
-internal fun AiCapability.labelRes(): Int = when (this) {
-    AiCapability.ROOT -> R.string.ai_capability_root
-    AiCapability.SUPERUSER -> R.string.ai_capability_superuser
-    AiCapability.SUPERUSER_ROOT -> R.string.ai_capability_superuser_root
-    AiCapability.SUPERUSER_TEMP_ROOT -> R.string.ai_capability_superuser_temp_root
-    AiCapability.SUPERUSER_SWITCH -> R.string.ai_capability_superuser_switch
-    AiCapability.MODULE_DATA -> R.string.ai_capability_module_data
-    AiCapability.EXTENSION_DATA -> R.string.ai_capability_extension_data
-    AiCapability.WEB -> R.string.ai_capability_web
-    AiCapability.THEME_READ -> R.string.ai_capability_theme_read
-    AiCapability.THEME -> R.string.ai_capability_theme
-    AiCapability.EXTENSIONS -> R.string.ai_capability_extensions
-    AiCapability.MODULES -> R.string.ai_capability_modules
-}
+/** 对话里权限卡片的短能力名，取值来自能力登记表。 */
+internal fun AiCapability.labelRes(): Int = AiCapabilityRegistry.capabilityLabelRes(this)
 
-internal fun AiConfig.capabilityEnabled(capability: AiCapability): Boolean = when (capability) {
-    AiCapability.ROOT -> allowRootAccess
-    AiCapability.SUPERUSER -> allowSuperuserAccess
-    AiCapability.SUPERUSER_ROOT -> allowSuperuserRootControl
-    AiCapability.SUPERUSER_TEMP_ROOT -> allowSuperuserTemporaryRoot
-    AiCapability.SUPERUSER_SWITCH -> allowSuperuserSwitch
-    AiCapability.MODULE_DATA -> allowModuleAccess
-    AiCapability.EXTENSION_DATA -> allowExtensionAccess
-    AiCapability.WEB -> allowWebAccess
-    AiCapability.THEME_READ -> allowThemeRead
-    AiCapability.THEME -> allowThemeWrite
-    AiCapability.EXTENSIONS -> allowExtensionWrite
-    AiCapability.MODULES -> allowModuleInstall
-}
+/** 当前配置下这个能力是否已开启，取值来自能力登记表。 */
+internal fun AiConfig.capabilityEnabled(capability: AiCapability): Boolean =
+    AiCapabilityRegistry.of(capability).read(this)
 
 internal fun AiProviderFormat.labelRes(): Int = when (this) {
     AiProviderFormat.AUTO -> R.string.ai_format_auto

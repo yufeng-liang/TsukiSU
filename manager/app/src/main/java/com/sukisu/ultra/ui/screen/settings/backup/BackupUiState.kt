@@ -47,7 +47,7 @@ data class BackupUiState(
      * 仓库源配置默认勾上：它就几 KB，去重规则保证源没变时重复备份不产生新条目——而"卸载
      * 重装管理器后仓库源全没了"恰恰是用户最常吃的一次亏，默认兜住比让人记得勾划算。
      */
-    val kinds: Set<BackupKind> = setOf(BackupKind.MODULE, BackupKind.REPO_CONFIG),
+    val kinds: Set<BackupKind> = setOf(BackupKind.MODULE, BackupKind.REPO_CONFIG, BackupKind.APP_SETTINGS),
     val rows: List<BackupRow> = emptyList(),
     /**
      * [rows] 按"哪一次备份"分好的组，新的在前。
@@ -203,6 +203,26 @@ data class BackupUiState(
     val partitionCompressed: Boolean = BackupDefaults.PARTITION_COMPRESSED,
     /** 保留额度那一块是否展开。它是"设一次就不管"的设置，摊开会把备份选项挤下去。 */
     val retentionExpanded: Boolean = false,
+
+    /**
+     * 这台设备上真正能备份的内容类型（见 BackupRepository.availableKinds）。
+     *
+     * AI 的两类只有装了 AI 库才在里面：不带 AI 库的构建里也摆出两个勾了没用的复选框，
+     * 等于骗用户说这些内容备得上。界面据此决定这张卡上有哪几行。
+     */
+    // 默认值故意不含 AI 两类：真正的取值来自 BackupRepository.availableKinds()（见
+    // BackupViewModel.refresh），这里只是给预览/测试一个保守的兜底——漏传时宁可少画两行，
+    // 也不要画出两个勾了却没源、一点就失败的复选框。
+    val availableKinds: Set<BackupKind> =
+        BackupKind.LIVE_KINDS - setOf(BackupKind.AI_SETTINGS, BackupKind.AI_CHAT),
+    /**
+     * AI 备份里是否连密钥一起写（提供商 API Key、MCP 请求头、搜索服务密钥）。
+     *
+     * 默认关：一份备份可能被分享出去、传上云端网盘、留在别人的分享面板里，而密钥是唯一
+     * 一旦泄露就得立刻换掉的东西。关着时密钥写空，恢复时保留本机现值——换个手机用同一份
+     * 备份，模型配置都在，只是要重新填一次 Key。
+     */
+    val includeAiSecrets: Boolean = false,
 ) {
     /**
      * 现在按「立即备份」有没有意义。
@@ -516,6 +536,8 @@ data class BackupActions(
     /** 整批指定写到哪几处（下拉框那三项：本地 / 云端 / 本地+云端）。 */
     val onSelectOrigins: (Set<BackupOrigin>) -> Unit,
     val onToggleKind: (BackupKind) -> Unit,
+    /** 「备份里带上 AI 密钥」那个开关。 */
+    val onToggleAiSecrets: (Boolean) -> Unit,
     val onBackup: () -> Unit,
     /** 点开一次备份看详情。**不在这里恢复任何东西**——列表行点一下就恢复等于给误触点了个火。 */
     val onOpenGroup: (BackupGroup) -> Unit,

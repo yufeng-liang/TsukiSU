@@ -1,5 +1,9 @@
 package com.sukisu.ultra.ai.host
 
+import com.sukisu.ultra.ai.AiCapability
+import com.sukisu.ultra.ai.AiCapabilityRegistry
+import com.sukisu.ultra.ai.AiConfig
+import com.sukisu.ultra.ai.AiSettings
 import com.sukisu.ultra.ai.api.*
 
 import android.os.SystemClock
@@ -69,6 +73,12 @@ data class AiFeatureEntry(
     val solution: String = "",
     val target: AiNavigationTarget? = null,
     
+    /**
+     * 能力登记表里对应的能力。非空时 supported 由 AiCapabilityRegistry 派生（读权限），
+     * 不再由调用方手写的布尔值单独决定；null 表示这一页不属于任何能力域。
+     */
+    val capability: AiCapability? = null,
+
     val requires: List<String> = emptyList(),
 )
 
@@ -397,6 +407,8 @@ object AiFeatureCatalog : AiFeatureService {
     }
 
     private fun entries(a: AiFeatureAvailability): List<AiFeatureEntry> {
+        // 每次重建目录都重新读一次配置，避免缓存里的开关值过期。
+        cachedConfig = null
         val manager = a.isManager
         val root = a.rootAvailable
         val kernelReady = manager && root
@@ -409,6 +421,7 @@ object AiFeatureCatalog : AiFeatureService {
             ),
             entry(
                 id = "superuser",
+                capability = AiCapability.SUPERUSER,
                 title = "Superuser",
                 summary = "Root permission manager: app list, grant/deny root, per-app profiles, temporary root and multi-user apps.",
                 target = ManagerAiTarget.Tab(BottomBarDestination.SuperUser),
@@ -418,6 +431,7 @@ object AiFeatureCatalog : AiFeatureService {
             ),
             entry(
                 id = "app_profile",
+                capability = AiCapability.SUPERUSER_ROOT,
                 title = "App root profile",
                 summary = "Per-app root profile, permanent/temporary root, mount/SELinux/capability settings.",
                 supported = kernelReady,
@@ -428,6 +442,7 @@ object AiFeatureCatalog : AiFeatureService {
             ),
             entry(
                 id = "modules",
+                capability = AiCapability.MODULE_DATA,
                 title = "Modules",
                 summary = "Installed modules: enable/disable, uninstall or undo, action scripts, WebUI, update checks and zygisk/metamodule flags.",
                 target = ManagerAiTarget.Tab(BottomBarDestination.Module),
@@ -437,6 +452,7 @@ object AiFeatureCatalog : AiFeatureService {
             ),
             entry(
                 id = "module_detail",
+                capability = AiCapability.MODULE_DATA,
                 title = "Module actions",
                 summary = "Run a module action script, open its WebUI or uninstall it.",
                 supported = kernelReady,
@@ -446,6 +462,7 @@ object AiFeatureCatalog : AiFeatureService {
             ),
             entry(
                 id = "module_repo",
+                capability = AiCapability.MODULE_DATA,
                 title = "Module repository",
                 summary = "Browse the KernelSU module registry, search/sort modules, install verified releases and check updates.",
                 target = ManagerAiTarget.Push(Route.ModuleRepo()),
@@ -455,6 +472,7 @@ object AiFeatureCatalog : AiFeatureService {
             ),
             entry(
                 id = "module_repo_detail",
+                capability = AiCapability.MODULE_DATA,
                 title = "Repository module detail",
                 summary = "Release notes, screenshots and version selection for a registry module.",
                 supported = a.networkAvailable,
@@ -465,6 +483,7 @@ object AiFeatureCatalog : AiFeatureService {
             ),
             entry(
                 id = "module_column",
+                capability = AiCapability.MODULE_DATA,
                 title = "Hide-environment column",
                 summary = "Store column about hiding root: daily banking, Play Integrity triple green and an " +
                     "environment self-check, each topic with a step-by-step wizard.",
@@ -486,6 +505,7 @@ object AiFeatureCatalog : AiFeatureService {
             ),
             entry(
                 id = "install",
+                capability = AiCapability.MODULES,
                 title = "Install / update",
                 summary = "Install or update SukiSU, LKM, patch boot/init_boot images, and configure optional KPM or shell policy.",
                 target = ManagerAiTarget.Push(Route.Install()),
@@ -501,6 +521,7 @@ object AiFeatureCatalog : AiFeatureService {
             ),
             entry(
                 id = "extensions",
+                capability = AiCapability.EXTENSION_DATA,
                 title = "Extensions",
                 summary = "Extension overview: KPM, CPU spoof, umount paths, dynamic manager, SuSFS and version spoof.",
                 target = ManagerAiTarget.Push(Route.Extensions),
@@ -510,6 +531,7 @@ object AiFeatureCatalog : AiFeatureService {
             ),
             entry(
                 id = "kpm",
+                capability = AiCapability.EXTENSION_DATA,
                 title = "KPM",
                 summary = "Kernel module manager: list/load/unload modules, read module info and run control commands.",
                 target = ManagerAiTarget.Push(Route.Kpm),
@@ -519,6 +541,7 @@ object AiFeatureCatalog : AiFeatureService {
             ),
             entry(
                 id = "cpu_spoof",
+                capability = AiCapability.EXTENSION_DATA,
                 title = "CPU spoof",
                 summary = "Spoof per-core CPU identity: MIDR, bogomips, hwcap and hwcap2.",
                 target = ManagerAiTarget.Push(Route.CpuSpoof),
@@ -528,6 +551,7 @@ object AiFeatureCatalog : AiFeatureService {
             ),
             entry(
                 id = "umount_manager",
+                capability = AiCapability.EXTENSION_DATA,
                 title = "Umount paths",
                 summary = "Manage paths hidden from selected apps' mount namespace.",
                 target = ManagerAiTarget.Push(Route.UmountManager),
@@ -537,6 +561,7 @@ object AiFeatureCatalog : AiFeatureService {
             ),
             entry(
                 id = "dynamic_managers",
+                capability = AiCapability.EXTENSION_DATA,
                 title = "Dynamic manager",
                 summary = "Allow additional manager packages/signatures to use the kernel interface.",
                 target = ManagerAiTarget.Push(Route.DynamicManagers),
@@ -546,6 +571,7 @@ object AiFeatureCatalog : AiFeatureService {
             ),
             entry(
                 id = "susfs",
+                capability = AiCapability.EXTENSION_DATA,
                 title = "SuSFS",
                 summary = "Kernel-level hiding/spoofing: paths, maps, kstat, uname, logs and auto-start configuration.",
                 target = ManagerAiTarget.Push(Route.SuSFS()),
@@ -555,6 +581,7 @@ object AiFeatureCatalog : AiFeatureService {
             ),
             entry(
                 id = "susfs_basic",
+                capability = AiCapability.EXTENSION_DATA,
                 title = "SuSFS basic settings",
                 summary = "Uname, build time, post-fs-data execution, cmdline/bootconfig and slot info.",
                 target = ManagerAiTarget.Push(Route.SuSFS("basic")),
@@ -564,6 +591,7 @@ object AiFeatureCatalog : AiFeatureService {
             ),
             entry(
                 id = "susfs_features",
+                capability = AiCapability.EXTENSION_DATA,
                 title = "SuSFS feature toggles",
                 summary = "Enable log, AVC log spoofing, hide SUS mounts, hide bootloader status, cleanup residue and auto-start.",
                 target = ManagerAiTarget.Push(Route.SuSFS("features")),
@@ -573,6 +601,7 @@ object AiFeatureCatalog : AiFeatureService {
             ),
             entry(
                 id = "susfs_sus_paths",
+                capability = AiCapability.EXTENSION_DATA,
                 title = "SuSFS paths",
                 summary = "Manage paths hidden by SuSFS, including paths for an installed app.",
                 target = ManagerAiTarget.Push(Route.SuSFS("sus_paths")),
@@ -582,6 +611,7 @@ object AiFeatureCatalog : AiFeatureService {
             ),
             entry(
                 id = "susfs_sus_loop_paths",
+                capability = AiCapability.EXTENSION_DATA,
                 title = "SuSFS loop paths",
                 summary = "Manage loop-device paths hidden by SuSFS.",
                 target = ManagerAiTarget.Push(Route.SuSFS("sus_loop_paths")),
@@ -591,6 +621,7 @@ object AiFeatureCatalog : AiFeatureService {
             ),
             entry(
                 id = "susfs_sus_maps",
+                capability = AiCapability.EXTENSION_DATA,
                 title = "SuSFS maps",
                 summary = "Manage memory maps hidden by SuSFS.",
                 target = ManagerAiTarget.Push(Route.SuSFS("sus_maps")),
@@ -600,6 +631,7 @@ object AiFeatureCatalog : AiFeatureService {
             ),
             entry(
                 id = "susfs_kstat",
+                capability = AiCapability.EXTENSION_DATA,
                 title = "SuSFS kstat",
                 summary = "Static and dynamic kstat spoofing configurations.",
                 target = ManagerAiTarget.Push(Route.SuSFS("kstat")),
@@ -609,6 +641,7 @@ object AiFeatureCatalog : AiFeatureService {
             ),
             entry(
                 id = "susfs_priority_uid",
+                capability = AiCapability.EXTENSION_DATA,
                 title = "SuSFS priority UID filter",
                 summary = "Select apps whose UIDs are filtered by SuSFS.",
                 target = ManagerAiTarget.Push(Route.SuSFS("priority_uid")),
@@ -618,6 +651,7 @@ object AiFeatureCatalog : AiFeatureService {
             ),
             entry(
                 id = "susfs_enabled_features",
+                capability = AiCapability.EXTENSION_DATA,
                 title = "SuSFS enabled features",
                 summary = "Read-only list of SuSFS features enabled by the running kernel.",
                 target = ManagerAiTarget.Push(Route.SuSFS("enabled_features")),
@@ -627,6 +661,7 @@ object AiFeatureCatalog : AiFeatureService {
             ),
             entry(
                 id = "version_spoof",
+                capability = AiCapability.EXTENSION_DATA,
                 title = "Version spoof",
                 summary = "Override the kernel-reported version, full version and UAPI.",
                 target = ManagerAiTarget.Push(Route.VersionSpoof),
@@ -636,6 +671,7 @@ object AiFeatureCatalog : AiFeatureService {
             ),
             entry(
                 id = "kernel_modules",
+                capability = AiCapability.EXTENSION_DATA,
                 title = "Kernel module blocklist",
                 summary = "Read the active block_modules list, boot config, loaded modules and dependency chains.",
                 target = ManagerAiTarget.Push(Route.KernelModules),
@@ -660,6 +696,18 @@ object AiFeatureCatalog : AiFeatureService {
                 supported = kernelReady,
                 reason = rootReason(a, manager),
                 solution = rootSolution(a, manager),
+            ),
+            entry(
+                id = "backup",
+                capability = AiCapability.BACKUP,
+                title = "Backup",
+                summary = "Backup and restore page covering three kinds of content: installed module backups, " +
+                    "partition snapshots and repository source configurations. On this device every operation runs " +
+                    "through the root shell, so local backups and restores need root (module packing, partition dd, " +
+                    "writing repository sources under /data/adb). A cloud WebDAV side has to be configured in " +
+                    "settings first, and that side simply fails while it is unconfigured. Entries can be listed, " +
+                    "inspected, restored and deleted.",
+                target = ManagerAiTarget.Push(Route.Backup),
             ),
             entry(
                 id = "app_profile_template",
@@ -704,13 +752,14 @@ object AiFeatureCatalog : AiFeatureService {
                 id = "settings_general",
                 title = "Settings · General",
                 summary = "UI mode, language and the appearance entry.",
-                target = ManagerAiTarget.Tab(BottomBarDestination.Setting, "general"),
+                target = ManagerAiTarget.Tab(BottomBarDestination.Setting, SettingsSection.GENERAL),
             ),
             entry(
                 id = "settings_security",
+                capability = AiCapability.SUPERUSER_SWITCH,
                 title = "Settings · Security",
                 summary = "SU compatibility, kernel umount, SELinux/AVC/mount hiding, SU log, ADB root and shell su policy.",
-                target = ManagerAiTarget.Tab(BottomBarDestination.Setting, "security"),
+                target = ManagerAiTarget.Tab(BottomBarDestination.Setting, SettingsSection.SECURITY),
                 supported = kernelReady,
                 reason = rootReason(a, manager),
                 solution = rootSolution(a, manager),
@@ -719,7 +768,7 @@ object AiFeatureCatalog : AiFeatureService {
                 id = "settings_su_compat",
                 title = "Settings · SU compatibility",
                 summary = "Enable su by default, disable until reboot, or disable always.",
-                target = ManagerAiTarget.Tab(BottomBarDestination.Setting, "su_compat"),
+                target = ManagerAiTarget.Tab(BottomBarDestination.Setting, SettingsSection.SU_COMPAT),
                 supported = kernelReady,
                 reason = rootReason(a, manager),
                 solution = rootSolution(a, manager),
@@ -728,7 +777,7 @@ object AiFeatureCatalog : AiFeatureService {
                 id = "settings_kernel_umount",
                 title = "Settings · Kernel umount",
                 summary = "Enable or disable kernel umount.",
-                target = ManagerAiTarget.Tab(BottomBarDestination.Setting, "kernel_umount"),
+                target = ManagerAiTarget.Tab(BottomBarDestination.Setting, SettingsSection.KERNEL_UMOUNT),
                 supported = kernelReady,
                 reason = rootReason(a, manager),
                 solution = rootSolution(a, manager),
@@ -737,7 +786,7 @@ object AiFeatureCatalog : AiFeatureService {
                 id = "settings_selinux_hide",
                 title = "Settings · SELinux hide",
                 summary = "Hide the manager's SELinux modifications.",
-                target = ManagerAiTarget.Tab(BottomBarDestination.Setting, "selinux_hide"),
+                target = ManagerAiTarget.Tab(BottomBarDestination.Setting, SettingsSection.SELINUX_HIDE),
                 supported = kernelReady,
                 reason = rootReason(a, manager),
                 solution = rootSolution(a, manager),
@@ -746,7 +795,7 @@ object AiFeatureCatalog : AiFeatureService {
                 id = "settings_avc_spoof",
                 title = "Settings · AVC log spoofing",
                 summary = "Spoof AVC denial logs.",
-                target = ManagerAiTarget.Tab(BottomBarDestination.Setting, "avc_spoof"),
+                target = ManagerAiTarget.Tab(BottomBarDestination.Setting, SettingsSection.AVC_SPOOF),
                 supported = kernelReady,
                 reason = rootReason(a, manager),
                 solution = rootSolution(a, manager),
@@ -755,7 +804,7 @@ object AiFeatureCatalog : AiFeatureService {
                 id = "settings_mount_hide",
                 title = "Settings · Mount hide",
                 summary = "Hide mount information from selected processes.",
-                target = ManagerAiTarget.Tab(BottomBarDestination.Setting, "mount_hide"),
+                target = ManagerAiTarget.Tab(BottomBarDestination.Setting, SettingsSection.MOUNT_HIDE),
                 supported = kernelReady,
                 reason = rootReason(a, manager),
                 solution = rootSolution(a, manager),
@@ -764,7 +813,7 @@ object AiFeatureCatalog : AiFeatureService {
                 id = "settings_sulog",
                 title = "Settings · SU log",
                 summary = "Enable superuser grant/deny logging.",
-                target = ManagerAiTarget.Tab(BottomBarDestination.Setting, "sulog"),
+                target = ManagerAiTarget.Tab(BottomBarDestination.Setting, SettingsSection.SULOG),
                 supported = kernelReady,
                 reason = rootReason(a, manager),
                 solution = rootSolution(a, manager),
@@ -773,7 +822,7 @@ object AiFeatureCatalog : AiFeatureService {
                 id = "settings_adb_root",
                 title = "Settings · ADB root",
                 summary = "Allow adb root.",
-                target = ManagerAiTarget.Tab(BottomBarDestination.Setting, "adb_root"),
+                target = ManagerAiTarget.Tab(BottomBarDestination.Setting, SettingsSection.ADB_ROOT),
                 supported = kernelReady,
                 reason = rootReason(a, manager),
                 solution = rootSolution(a, manager),
@@ -782,7 +831,7 @@ object AiFeatureCatalog : AiFeatureService {
                 id = "settings_shell_su_adb_only",
                 title = "Settings · Shell su ADB only",
                 summary = "Restrict shell su to ADB.",
-                target = ManagerAiTarget.Tab(BottomBarDestination.Setting, "shell_su_adb_only"),
+                target = ManagerAiTarget.Tab(BottomBarDestination.Setting, SettingsSection.SHELL_SU_ADB_ONLY),
                 supported = kernelReady,
                 reason = rootReason(a, manager),
                 solution = rootSolution(a, manager),
@@ -791,7 +840,7 @@ object AiFeatureCatalog : AiFeatureService {
                 id = "settings_soft_reboot",
                 title = "Settings · Soft reboot",
                 summary = "Use a soft reboot for late-load changes.",
-                target = ManagerAiTarget.Tab(BottomBarDestination.Setting, "soft_reboot"),
+                target = ManagerAiTarget.Tab(BottomBarDestination.Setting, SettingsSection.SOFT_REBOOT),
                 supported = kernelReady,
                 reason = rootReason(a, manager),
                 solution = rootSolution(a, manager),
@@ -800,7 +849,7 @@ object AiFeatureCatalog : AiFeatureService {
                 id = "settings_default_umount_modules",
                 title = "Settings · Default umount modules",
                 summary = "Apply umount modules to apps by default.",
-                target = ManagerAiTarget.Tab(BottomBarDestination.Setting, "default_umount_modules"),
+                target = ManagerAiTarget.Tab(BottomBarDestination.Setting, SettingsSection.DEFAULT_UMOUNT_MODULES),
                 supported = kernelReady,
                 reason = rootReason(a, manager),
                 solution = rootSolution(a, manager),
@@ -809,7 +858,7 @@ object AiFeatureCatalog : AiFeatureService {
                 id = "settings_auto_delete_module_zip",
                 title = "Settings · Auto-delete module ZIP",
                 summary = "Delete the module ZIP after installation.",
-                target = ManagerAiTarget.Tab(BottomBarDestination.Setting, "auto_delete_module_zip"),
+                target = ManagerAiTarget.Tab(BottomBarDestination.Setting, SettingsSection.AUTO_DELETE_MODULE_ZIP),
                 supported = kernelReady,
                 reason = rootReason(a, manager),
                 solution = rootSolution(a, manager),
@@ -818,7 +867,7 @@ object AiFeatureCatalog : AiFeatureService {
                 id = "settings_web_debugging",
                 title = "Settings · Web debugging",
                 summary = "Enable WebView debugging.",
-                target = ManagerAiTarget.Tab(BottomBarDestination.Setting, "web_debugging"),
+                target = ManagerAiTarget.Tab(BottomBarDestination.Setting, SettingsSection.WEB_DEBUGGING),
                 supported = kernelReady,
                 reason = rootReason(a, manager),
                 solution = rootSolution(a, manager),
@@ -827,16 +876,17 @@ object AiFeatureCatalog : AiFeatureService {
                 id = "settings_auto_jailbreak",
                 title = "Settings · Auto jailbreak",
                 summary = "Automatically apply late-load jailbreak.",
-                target = ManagerAiTarget.Tab(BottomBarDestination.Setting, "auto_jailbreak"),
+                target = ManagerAiTarget.Tab(BottomBarDestination.Setting, SettingsSection.AUTO_JAILBREAK),
                 supported = kernelReady,
                 reason = rootReason(a, manager),
                 solution = rootSolution(a, manager),
             ),
             entry(
                 id = "settings_temporary_root",
+                capability = AiCapability.SUPERUSER_TEMP_ROOT,
                 title = "Settings · Temporary root default",
                 summary = "Default duration used when granting temporary root.",
-                target = ManagerAiTarget.Tab(BottomBarDestination.Setting, "temporary_root"),
+                target = ManagerAiTarget.Tab(BottomBarDestination.Setting, SettingsSection.TEMPORARY_ROOT),
                 supported = kernelReady,
                 reason = rootReason(a, manager),
                 solution = rootSolution(a, manager),
@@ -845,7 +895,7 @@ object AiFeatureCatalog : AiFeatureService {
                 id = "settings_module_behaviour",
                 title = "Settings · Module behaviour",
                 summary = "Default umount modules, auto-delete module ZIP, web debugging and auto-jailbreak.",
-                target = ManagerAiTarget.Tab(BottomBarDestination.Setting, "module_behaviour"),
+                target = ManagerAiTarget.Tab(BottomBarDestination.Setting, SettingsSection.MODULE_SETTINGS_ENTRY),
                 supported = kernelReady,
                 reason = rootReason(a, manager),
                 solution = rootSolution(a, manager),
@@ -854,7 +904,7 @@ object AiFeatureCatalog : AiFeatureService {
                 id = "settings_uninstall",
                 title = "Settings · Uninstall",
                 summary = "Uninstall the LKM installation.",
-                target = ManagerAiTarget.Tab(BottomBarDestination.Setting, "uninstall"),
+                target = ManagerAiTarget.Tab(BottomBarDestination.Setting, SettingsSection.UNINSTALL),
                 supported = kernelReady && a.lkmMode == true,
                 reason = if (!kernelReady) rootReason(a, manager) else "This is not an LKM installation.",
                 solution = if (!kernelReady) rootSolution(a, manager) else "Uninstall is only shown for LKM installs.",
@@ -863,7 +913,7 @@ object AiFeatureCatalog : AiFeatureService {
                 id = "settings_diagnostics",
                 title = "Settings · Diagnostics",
                 summary = "Send log and About entry.",
-                target = ManagerAiTarget.Tab(BottomBarDestination.Setting, "diagnostics"),
+                target = ManagerAiTarget.Tab(BottomBarDestination.Setting, SettingsSection.SEND_LOG),
             ),
             entry(
                 id = "settings_profile_templates",
@@ -894,57 +944,115 @@ object AiFeatureCatalog : AiFeatureService {
             ),
             entry(
                 id = "appearance",
+                capability = AiCapability.THEME_READ,
                 title = "Appearance",
                 summary = "Theme mode, key color, palette style/spec, background image, blur/scrim, card opacity, custom texts, app icon, and theme package import/export.",
                 target = ManagerAiTarget.Push(Route.ColorPalette()),
             ),
             entry(
                 id = "appearance_background",
+                capability = AiCapability.THEME_READ,
                 title = "Appearance · Background",
                 summary = "System wallpaper, custom background image, crop, alpha, blur and scrim.",
                 target = ManagerAiTarget.Push(Route.ColorPalette("background")),
             ),
             entry(
                 id = "appearance_colors",
+                capability = AiCapability.THEME_READ,
                 title = "Appearance · Colors",
                 summary = "Key color, theme mode, palette style and color spec.",
                 target = ManagerAiTarget.Push(Route.ColorPalette("colors")),
             ),
             entry(
                 id = "appearance_theme_package",
+                capability = AiCapability.THEME_READ,
                 title = "Appearance · Theme package",
                 summary = "Export, import and reset theme packages.",
                 target = ManagerAiTarget.Push(Route.ColorPalette("theme_package")),
             ),
             entry(
                 id = "appearance_behavior",
+                capability = AiCapability.THEME_READ,
                 title = "Appearance · Behavior",
                 summary = "Swipe dismiss, pager gesture mode, page scale and module description lines.",
                 target = ManagerAiTarget.Push(Route.ColorPalette("behavior")),
             ),
             entry(
                 id = "color_palette",
+                capability = AiCapability.THEME_READ,
                 title = "Color palette",
                 summary = "Pick the key color, Material palette style, color spec and preview the result.",
                 target = ManagerAiTarget.Push(Route.ColorPalette()),
             ),
             entry(
                 id = "custom_texts",
+                capability = AiCapability.THEME_READ,
                 title = "Custom texts",
                 summary = "Override labels and messages across the home and feature pages.",
                 target = ManagerAiTarget.Push(Route.CustomTexts),
             ),
             entry(
                 id = "app_icon",
+                capability = AiCapability.THEME_READ,
                 title = "App icon",
                 summary = "Choose a built-in launcher icon, dynamic color or icon pack. Arbitrary image replacement is not supported; custom pack icons can be pinned as shortcuts.",
                 target = ManagerAiTarget.Push(Route.AppIcon),
             ),
             entry(
                 id = "background",
+                capability = AiCapability.THEME_READ,
                 title = "Background",
                 summary = "Custom background image, crop, blur, scrim, system wallpaper and color extraction. AI image import/generation and share/export use the same slot.",
                 target = ManagerAiTarget.Push(Route.ColorPalette("background")),
+            ),
+            entry(
+                id = "theme_store",
+                title = "Theme store",
+                summary = "Browse the theme store: featured themes, categories, search, theme details and source list.",
+                target = ManagerAiTarget.Push(Route.ThemeStore()),
+                capability = AiCapability.THEME_STORE_READ,
+            ),
+            entry(
+                id = "theme_store_upload",
+                title = "Theme store · Upload",
+                summary = "Upload the current theme to the theme store, adaptive upload and source management.",
+                target = ManagerAiTarget.Push(Route.ThemeStoreCurrentUpload),
+                capability = AiCapability.THEME_STORE_WRITE,
+            ),
+            entry(
+                id = "proxy_settings",
+                title = "Settings · GitHub proxy",
+                summary = "GitHub proxy mode, availability check and proxy resolution used by downloads.",
+                target = ManagerAiTarget.Tab(BottomBarDestination.Setting, SettingsSection.GITHUB_PROXY),
+                capability = AiCapability.PROXY,
+            ),
+            entry(
+                id = "module_settings",
+                title = "Settings · Module settings entry",
+                summary = "Module actions: enable, disable, uninstall, run a module action and check for updates.",
+                target = ManagerAiTarget.Tab(BottomBarDestination.Setting, SettingsSection.MODULE_SETTINGS_ENTRY),
+                capability = AiCapability.MODULE_OPS,
+            ),
+            entry(
+                id = "maintenance",
+                title = "Settings · Maintenance entry",
+                summary = "Maintenance actions: clear caches, clean leftovers and repair local state.",
+                target = ManagerAiTarget.Tab(BottomBarDestination.Setting, SettingsSection.MAINTENANCE_ENTRY),
+                capability = AiCapability.MAINTENANCE,
+            ),
+            entry(
+                id = "package_rename",
+                title = "Settings · Package rename",
+                summary = "Rename the installed package name so detectors that only match the package name stop matching.",
+                target = ManagerAiTarget.Tab(BottomBarDestination.Setting, SettingsSection.PACKAGE_RENAME),
+                capability = AiCapability.PACKAGE_RENAME,
+            ),
+            entry(
+                id = "ai_settings_write_scope",
+                title = "Assistant settings · Write scope",
+                summary = "Write scope switches of the assistant: theme, extensions, modules, superuser and the newer write scopes.",
+                target = ManagerAiTarget.Push(Route.AiSettings, AiSettingsTarget.WriteScope),
+                capability = AiCapability.SETTINGS,
             ),
             entry(
                 id = "ai_assistant",
@@ -961,6 +1069,74 @@ object AiFeatureCatalog : AiFeatureService {
         )
     }
 
+    /**
+     * 契约测试用：登记表里已登记、但页面目录里没有任何条目引用的能力。
+     * entries() 是纯函数（不探测设备），所以这里用一份全部可用的合成环境求差集。
+     */
+    internal fun capabilitiesWithoutPage(): List<AiCapability> {
+        val referenced = pageCapabilities().toSet()
+        return AiCapabilityRegistry.entries.map { it.capability }.filter { it !in referenced }
+    }
+
+    /** 测试用：目录里出现过的全部能力，保持条目顺序、允许重复。 */
+    internal fun pageCapabilities(): List<AiCapability> = pageEntries().mapNotNull { it.capability }
+
+    /**
+     * 测试用：用一份全部可用的合成环境构建整份目录，不探测设备。
+     * [configOverride] 非空时用它代替真实配置，用来验证能力开关关闭后的降级文案。
+     */
+    internal fun pageEntries(configOverride: AiConfig? = null): List<AiFeatureEntry> =
+        withConfigOverride(configOverride) {
+            pageEntriesWithoutOverride()
+        }
+
+    private fun pageEntriesWithoutOverride(): List<AiFeatureEntry> = entries(
+        AiFeatureAvailability(
+            isManager = true,
+            rootAvailable = true,
+            isPreviewMode = false,
+            lkmMode = true,
+            safeMode = false,
+            lateLoadMode = false,
+            networkAvailable = true,
+            kpmAvailable = true,
+            susfsAvailable = true,
+        ),
+    )
+
+    /** 目录构建期间复用的配置快照；单测里没有 AiAssistant host，AiSettings.load() 会抛，兜底成默认配置。 */
+    private var cachedConfig: AiConfig? = null
+
+    /** 测试注入的配置；非空时优先于真实配置，用完即恢复。 */
+    private var configOverride: AiConfig? = null
+
+    private fun capabilityConfig(): AiConfig =
+        configOverride
+            ?: cachedConfig
+            ?: runCatching { AiSettings.load() }.getOrDefault(AiConfig()).also { cachedConfig = it }
+
+    /** 临时替换配置来源，退出时恢复，避免影响同一进程里后续的调用。 */
+    private inline fun <T> withConfigOverride(config: AiConfig?, block: () -> T): T {
+        if (config == null) return block()
+        val previous = configOverride
+        configOverride = config
+        return try {
+            block()
+        } finally {
+            configOverride = previous
+        }
+    }
+
+    private fun capabilityReason(capability: AiCapability?): String {
+        val key = capability?.let { AiCapabilityRegistry.of(it).configKey } ?: return GENERIC_REASON
+        return "The assistant scope '$key' is disabled in the assistant settings."
+    }
+
+    private fun capabilitySolution(capability: AiCapability?): String {
+        val key = capability?.let { AiCapabilityRegistry.of(it).configKey } ?: return GENERIC_REASON
+        return "Enable '$key' in the assistant settings so the assistant can open this page."
+    }
+
     private fun entry(
         id: String,
         title: String,
@@ -971,18 +1147,27 @@ object AiFeatureCatalog : AiFeatureService {
         reason: String = "",
         solution: String = "",
         requires: List<String> = emptyList(),
+        capability: AiCapability? = null,
     ): AiFeatureEntry {
-        val effectiveOpenable = supported && openable && target != null
+        // 有 capability 的条目：supported = 设备/内核前置条件 && 登记表里的读权限。
+        val capabilityAllowed = capability?.let { AiCapabilityRegistry.of(it).read(capabilityConfig()) } ?: true
+        val effectiveSupported = supported && capabilityAllowed
+        val effectiveOpenable = effectiveSupported && openable && target != null
         return AiFeatureEntry(
             id = id,
             title = title,
             summary = summary,
-            supported = supported,
+            supported = effectiveSupported,
             openable = effectiveOpenable,
-            reason = if (supported) "" else reason.ifBlank { GENERIC_REASON },
-            solution = if (effectiveOpenable) "" else solution,
+            reason = if (effectiveSupported) "" else reason.ifBlank { capabilityReason(capability) },
+            solution = when {
+                effectiveOpenable -> ""
+                !capabilityAllowed -> capabilitySolution(capability)
+                else -> solution
+            },
             target = if (effectiveOpenable) target else null,
             requires = requires,
+            capability = capability,
         )
     }
 

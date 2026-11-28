@@ -4,11 +4,18 @@ import android.content.Context
 import android.content.SharedPreferences
 import com.sukisu.ultra.KernelSUApplication
 import com.sukisu.ultra.ai.api.AiAvatarDrawables
+import com.sukisu.ultra.ai.api.AiBackupService
 import com.sukisu.ultra.ai.api.AiColumnService
 import com.sukisu.ultra.ai.api.AiExtensionsService
 import com.sukisu.ultra.ai.api.AiFeatureService
 import com.sukisu.ultra.ai.api.AiHost
+import com.sukisu.ultra.ai.api.AiModuleOpsService
+import com.sukisu.ultra.ai.api.AiMaintenanceService
+import com.sukisu.ultra.ai.api.AiProxyService
+import com.sukisu.ultra.ai.api.AiSettingsService
+import com.sukisu.ultra.ai.api.AiThemeStoreService
 import com.sukisu.ultra.ai.api.AiModuleService
+import com.sukisu.ultra.ai.api.AiPackageRenameService
 import com.sukisu.ultra.ai.api.AiShellOutput
 import com.sukisu.ultra.ai.api.AiSuperuserService
 import com.sukisu.ultra.ai.api.AiThemeImageService
@@ -107,6 +114,15 @@ class ManagerAiHost(
     override val features: AiFeatureService = AiFeatureCatalog
     override val themeImages: AiThemeImageService = AiThemeImageStore
     override val column: AiColumnService by lazy { AiColumnController }
+    override val backup: AiBackupService = AiBackupController
+
+    override val packageRename: AiPackageRenameService? get() = AiPackageRenameController
+
+    override val moduleOps: AiModuleOpsService? get() = AiModuleOpsController
+    override val proxy: AiProxyService? get() = AiProxyController
+    override val maintenance: AiMaintenanceService? get() = AiMaintenanceController
+    override val settings: AiSettingsService? get() = AiSettingsController
+    override val themeStore: AiThemeStoreService? get() = AiThemeStoreController
 
     private companion object {
         const val ROOT_TIMEOUT_MS = 60_000L

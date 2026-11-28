@@ -47,6 +47,31 @@ interface AiHost {
      * 宿主没接入专栏时返回 null（旧版本宿主），助手侧工具会直接回答「这个宿主版本不支持」。
      */
     val column: AiColumnService? get() = null
+
+    /**
+     * 备份与恢复服务。
+     *
+     * 和专栏一样：宿主没接入时返回 null（旧版本宿主），助手侧工具直接回答「这个宿主版本不支持」。
+     */
+    val backup: AiBackupService? get() = null
+
+    /** 主题商店（目录、下载、评论、关注、我的主题）。宿主没接入时为 null。 */
+    val themeStore: AiThemeStoreService? get() = null
+
+    /** GitHub 代理。宿主没接入时为 null。 */
+    val proxy: AiProxyService? get() = null
+
+    /** 外观之外的管理器设置。宿主没接入时为 null。 */
+    val settings: AiSettingsService? get() = null
+
+    /** 维护与诊断（SU 日志、SELinux、诊断报告、内核模块黑名单）。宿主没接入时为 null。 */
+    val maintenance: AiMaintenanceService? get() = null
+
+    /** 模块写操作（启用/禁用/卸载/action/检查更新）。宿主没接入时为 null。 */
+    val moduleOps: AiModuleOpsService? get() = null
+
+    /** 换包名。宿主没接入时为 null。 */
+    val packageRename: AiPackageRenameService? get() = null
 }
 
 data class AiAvatarDrawables(
@@ -322,3 +347,86 @@ data class AiColumnOutcome(
     /** 已经发出重启命令，进程随时会死。 */
     val rebooting: Boolean = false,
 )
+
+/**
+ * 备份与恢复服务：模块归档、分区快照、仓库配置三种类别，本机与云端两个来源。
+ *
+ * 约定与专栏一致：只返回模型可读文本，宿主的备份模型类型不出现在这个接口里；
+ * 审批（确认卡、能力开关）在助手侧的 AiTools 里做，这一层只负责「把闸门事实说清楚」和「真的执行」。
+ */
+interface AiBackupService {
+    /** 备份页概览：云端是否已配置、各来源各类别的条目数、当前内核版本。 */
+    suspend fun overview(): String
+
+    /** 列出某个来源下某一类归档。origin 取 local/cloud，kind 取 module/partition/repo。 */
+    suspend fun list(origin: String, kind: String): String
+
+    /**
+     * 恢复前的闸门事实：条目名、大小、sha256、分区尺寸与内核版本比对。
+     *
+     * 分区条目必须把 partitionSizeBytes 与当前 blockdev 尺寸、kernelRelease 与 uname -r 都摆出来；
+     * KMI 不一致也要照实写出两个版本号——由用户在确认卡上自己决定，不在这里硬拒。
+     */
+    suspend fun inspect(origin: String, kind: String, entryId: String): String
+
+    /**
+     * 执行备份。origins 为 local/cloud 的子集，selected 为空表示该类别的全部条目。
+     *
+     * [onProgress] 在每个阶段回调一句面向用户的中文进度（收集清单 → 打包 → 写本机 → 写云端 → 收尾），
+     * 助手侧把它转成工具执行中的可见提示；实现方按需调用，不调用也不影响结果。
+     */
+    suspend fun backup(
+        kinds: List<String>,
+        origins: List<String>,
+        selected: List<String> = emptyList(),
+        onProgress: (String) -> Unit = {},
+    ): String
+
+    /** 执行恢复；[onProgress] 语义同 [backup]。 */
+    suspend fun restore(
+        origin: String,
+        kind: String,
+        entryId: String,
+        onProgress: (String) -> Unit = {},
+    ): String
+
+    /** 删除归档；[onProgress] 语义同 [backup]。 */
+    suspend fun delete(
+        origin: String,
+        kind: String,
+        entryIds: List<String>,
+        onProgress: (String) -> Unit = {},
+    ): String
+
+    /**
+     * 从用户选中的文件导入归档，返回识别出的类别（归档名里带身份，可能与传入的 kind 不同）；
+     * [onProgress] 语义同 [backup]。
+     */
+    suspend fun importSaf(
+        uri: Uri,
+        kind: String,
+        onProgress: (String) -> Unit = {},
+    ): String
+
+    /** 自动备份现状：三个开关与最近一次自动备份记录（只读，不产生副作用）。 */
+    suspend fun autoStatus(): String
+
+    /**
+     * 修改自动备份开关，[afterInstall]/[local]/[cloud] 为 null 表示该项保持原样。
+     *
+     * 改完必须回读一遍并返回新的状态，让模型看到的是真实生效值而不是请求值。
+     */
+    suspend fun autoConfigure(
+        afterInstall: Boolean?,
+        local: Boolean?,
+        cloud: Boolean?,
+    ): String
+
+    /**
+     * 云端备份配置现状（只读）：是否启用、WebDAV 地址、远端目录、是否已存凭据。
+     *
+     * 地址必须脱敏到只剩 scheme + host，绝不输出账号、密码或令牌；这一层不提供写入，
+     * 凭据只能由用户在设置页填写。
+     */
+    suspend fun cloudStatus(): String
+}

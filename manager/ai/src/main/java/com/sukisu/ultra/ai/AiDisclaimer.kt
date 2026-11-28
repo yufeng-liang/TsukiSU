@@ -20,24 +20,17 @@ enum class AiRiskKind(@StringRes val bodyRes: Int) {
     THEME_WRITE(R.string.ai_risk_body_theme_write),
     CODE_EXECUTION(R.string.ai_risk_body_code_execution),
     ADVANCED_API(R.string.ai_risk_body_advanced_api),
+    BACKUP(R.string.ai_risk_body_backup),
+    THEME_STORE_WRITE(R.string.ai_risk_body_theme_store_write),
+    PROXY_WRITE(R.string.ai_risk_body_proxy_write),
+    MODULE_OPS(R.string.ai_risk_body_module_ops),
+    SETTINGS_WRITE(R.string.ai_risk_body_settings_write),
+    MAINTENANCE_WRITE(R.string.ai_risk_body_maintenance_write),
+    PACKAGE_RENAME(R.string.ai_risk_body_package_rename),
 }
 
 /** Risk acknowledgement required when this capability is switched on, if any. */
-fun AiCapability.riskKind(): AiRiskKind? = when (this) {
-    AiCapability.ROOT -> AiRiskKind.ROOT
-    AiCapability.SUPERUSER_ROOT -> AiRiskKind.PERMANENT_ROOT
-    AiCapability.SUPERUSER_TEMP_ROOT -> AiRiskKind.TEMPORARY_ROOT
-    AiCapability.SUPERUSER_SWITCH -> AiRiskKind.GLOBAL_SU
-    AiCapability.EXTENSIONS -> AiRiskKind.EXTENSION_WRITE
-    AiCapability.MODULES -> AiRiskKind.MODULE_INSTALL
-    AiCapability.THEME -> AiRiskKind.THEME_WRITE
-    AiCapability.SUPERUSER,
-    AiCapability.MODULE_DATA,
-    AiCapability.EXTENSION_DATA,
-    AiCapability.WEB,
-    AiCapability.THEME_READ,
-    -> null
-}
+fun AiCapability.riskKind(): AiRiskKind? = AiCapabilityRegistry.of(this).risk
 
 /**
  * Persisted acknowledgement for the assistant disclaimer. Bump [VERSION] when
@@ -45,7 +38,7 @@ fun AiCapability.riskKind(): AiRiskKind? = when (this) {
  */
 object AiDisclaimer {
 
-    const val VERSION = 1
+    const val VERSION = 2
 
     private const val PREFS = "ai_assistant"
     private const val KEY_ACCEPTED_VERSION = "disclaimer_accepted_version"

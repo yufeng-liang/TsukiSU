@@ -15,24 +15,31 @@ import kotlinx.serialization.json.putJsonObject
 
 object AiManagerData {
 
+    // 这份清单是回给模型的工具名，必须是 AiTools 里真实注册的名字，否则模型会去调不存在的工具。
+    // AiManagerDataActionTest 会逐个核对它们在 AiTools.specsFor 里存在。
     private val aiModuleActions = listOf(
-        "search_registry", "search_web", "search_github",
-        "list_installed", "install_registry", "install_github",
+        "module_search", "web_search", "github_search",
+        "installed_modules", "module_install", "module_install_github",
+        "module_ops_detail", "module_ops_set_enabled", "module_ops_uninstall",
+        "module_ops_run_action", "module_ops_check_updates",
     )
+    // 只剩真正只能在界面上做的事：撤销卸载、打开 WebUI、上传模块、管理仓库源。
     private val manualModuleActions = listOf(
-        "enable", "disable", "uninstall", "undo_uninstall",
-        "run_action", "open_webui", "check_update",
+        "undo_uninstall", "open_webui", "upload_module", "manage_repo_sources",
     )
 
-    
     fun moduleCapabilities(): String = buildJsonObject {
         put("ai_actions", buildJsonArray { aiModuleActions.forEach { add(it) } })
         put("manual_ui_actions", buildJsonArray { manualModuleActions.forEach { add(it) } })
         put(
             "note",
-            "Only search, list and install are executable by the assistant. Enable/disable, " +
-                "uninstall/undo, action scripts, WebUI and update checks are manual actions on the " +
-                "Modules page; never claim to have performed them.",
+            "The ai_actions above are the real tool names: call them exactly as written. Search, " +
+                "listing, installing, module detail and update checks work with the module data " +
+                "permission alone. Enable/disable, uninstall and running a module action script " +
+                "need the module actions permission toggle as well: those three run ksud as root " +
+                "and ask the user for confirmation first. Undo uninstall, opening a WebUI, " +
+                "uploading a module and managing repository sources still have to be done by the " +
+                "user on the Modules page; never claim to have performed them.",
         )
     }.toString()
 
@@ -88,13 +95,18 @@ object AiManagerData {
                         put("webui", module.hasWebUi)
                         put("action", module.hasActionScript)
                         put("description", module.description.take(280))
+                        // 这三条与 AiModuleOpsController 的前置门槛保持一致：
+                        // action 要求已启用、没有待更新、没有待移除；更新检查要求有 updateJson 且不在待移除。
                         putJsonObject("capabilities") {
                             put("enable", true)
                             put("disable", true)
                             put("uninstall", true)
-                            put("run_action", module.hasActionScript)
+                            put(
+                                "run_action",
+                                module.hasActionScript && module.enabled && !module.update && !module.remove,
+                            )
                             put("open_webui", module.hasWebUi)
-                            put("update_check", !module.remove)
+                            put("update_check", !module.remove && module.updateJson.isNotEmpty())
                         }
                     })
                 }

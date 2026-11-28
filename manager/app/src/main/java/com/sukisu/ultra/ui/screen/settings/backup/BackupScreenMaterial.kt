@@ -801,6 +801,54 @@ private fun LazyListScope.backupTabItems(
                         onCheckedChange = { actions.onToggleKind(BackupKind.REPO_CONFIG) },
                     )
                 }
+                if (BackupKind.APP_SETTINGS in state.availableKinds) {
+                    item {
+                        // 管理器自己的偏好：换手机、刷机、卸载重装之后最想找回来的就是这些。
+                        SegmentedCheckboxItem(
+                            title = stringResource(R.string.backup_kind_app_settings),
+                            summary = stringResource(R.string.backup_app_settings_explain),
+                            checked = BackupKind.APP_SETTINGS in state.kinds,
+                            onCheckedChange = { actions.onToggleKind(BackupKind.APP_SETTINGS) },
+                        )
+                    }
+                }
+                // AI 那两行只在装了 AI 库的构建里出现（见 BackupUiState.availableKinds）：
+                // 没有源的时候画出来，勾上只会得到一条永远失败的记录。
+                if (BackupKind.AI_SETTINGS in state.availableKinds) {
+                    item {
+                        SegmentedCheckboxItem(
+                            title = stringResource(R.string.backup_kind_ai_settings),
+                            summary = stringResource(R.string.backup_ai_settings_explain),
+                            checked = BackupKind.AI_SETTINGS in state.kinds,
+                            onCheckedChange = { actions.onToggleKind(BackupKind.AI_SETTINGS) },
+                        )
+                    }
+                    item {
+                        // 密钥是唯一"泄露就得马上去换"的东西，所以默认不写进备份；这个开关
+                        // 紧跟在 AI 设置下面，因为它只影响那一份归档。
+                        // 未勾选 AI 设置时禁用：它只影响那一份归档，勾选框没勾时拨它没有着落
+                        // （值会存下来，但用户看不出为什么界面毫无变化）。与上面分区压缩开关同一约定。
+                        SegmentedSwitchItem(
+                            title = stringResource(R.string.backup_ai_secrets_title),
+                            summary = stringResource(R.string.backup_ai_secrets_summary),
+                            checked = state.includeAiSecrets,
+                            enabled = BackupKind.AI_SETTINGS in state.kinds,
+                            onCheckedChange = actions.onToggleAiSecrets,
+                        )
+                    }
+                }
+                // 聊天记录按自己的源判定可见性：今天它与 AI 设置同进同出，但把两行绑在同一个
+                // 条件上，将来只提供其一时勾选框就会和源脱钩。
+                if (BackupKind.AI_CHAT in state.availableKinds) {
+                    item {
+                        SegmentedCheckboxItem(
+                            title = stringResource(R.string.backup_kind_ai_chat),
+                            summary = stringResource(R.string.backup_ai_chat_explain),
+                            checked = BackupKind.AI_CHAT in state.kinds,
+                            onCheckedChange = { actions.onToggleKind(BackupKind.AI_CHAT) },
+                        )
+                    }
+                }
             }
         }
     }

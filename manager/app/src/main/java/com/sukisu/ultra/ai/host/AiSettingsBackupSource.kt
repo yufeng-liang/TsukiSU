@@ -1,0 +1,101 @@
+package com.sukisu.ultra.ai.host
+
+import com.sukisu.ultra.ai.AiMcpSettings
+import com.sukisu.ultra.ai.AiSearchSettings
+import com.sukisu.ultra.ai.AiSettings
+import com.sukisu.ultra.data.backup.ArchiveNaming
+import com.sukisu.ultra.data.backup.BackupArtifact
+import com.sukisu.ultra.data.backup.BackupEntry
+import com.sukisu.ultra.data.backup.BackupKind
+import com.sukisu.ultra.data.backup.BackupReason
+import com.sukisu.ultra.data.backup.BackupSource
+import com.sukisu.ultra.data.backup.ExportOutcome
+import com.sukisu.ultra.data.backup.PackingProgress
+import com.sukisu.ultra.data.backup.RestoreOutcome
+import com.sukisu.ultra.data.backup.runCatchingCancellable
+import com.sukisu.ultra.data.backup.sha256Hex
+import java.io.ByteArrayInputStream
+import java.io.InputStream
+import java.time.Instant
+
+/**
+ * AI 助手设置的备份源：模型与供应商、能力开关、MCP 服务器、联网搜索配置。
+ *
+ * 这些数据存在 `ai_assistant` / `ai_mcp` / `ai_search` 三个 prefs 里，而后两个是加密的，
+ * 直接拷 prefs 没有意义——只能走 [AiSettings] / [AiMcpSettings] / [AiSearchSettings] 的读写
+ * 接口。也正因为走了接口，这份归档与 AI 库的内部实现解耦：prefs 名字变了、密文换了算法，
+ * 备份照样能读能写。
+ *
+ * 密钥默认不进归档（见 [AiBackupSecrets]）；恢复时归档里的空值一律用本机现值回填，
+ * 免得从另一台设备恢复设置时把本机填好的 key 清掉。
+ */
+class AiSettingsBackupSource(
+    private val read: () -> AiBackupCodec.SettingsBundle = { readLocal() },
+    private val write: (AiBackupCodec.SettingsBundle) -> Unit = { writeLocal(it) },
+    private val includeSecrets: () -> Boolean = { AiBackupSecrets.includeSecrets() },
+    private val clock: () -> Instant = { Instant.now() },
+) : BackupSource {
+
+    override val kind: BackupKind = BackupKind.AI_SETTINGS
+
+    override suspend fun export(
+        selected: Set<String>?,
+        onPacking: (PackingProgress) -> Unit,
+    ): Result<ExportOutcome> = runCatchingCancellable {
+        // selected 对这份源没有意义（没有可勾的条目），忽略——与 repo/设置源同一约定。
+        val bundle = read()
+        onPacking(PackingProgress(1, 1))
+        val json = AiBackupCodec.renderSettings(bundle, includeSecrets()).toByteArray(Charsets.UTF_8)
+        ExportOutcome(
+            listOf(
+                BackupArtifact(
+                    kind = kind,
+                    entryId = ENTRY_ID,
+                    fileName = ArchiveNaming.aiSettingsArchiveName(ArchiveNaming.timestamp(clock())),
+                    metaFileName = null,
+                    sizeBytes = json.size.toLong(),
+                    sha256 = ByteArrayInputStream(json).use { it.sha256Hex() },
+                    metaJson = null,
+                    openContent = { ByteArrayInputStream(json) },
+                ),
+            ),
+        )
+    }
+
+    override suspend fun restore(
+        entry: BackupEntry,
+        metaJson: String?,
+        content: InputStream,
+    ): Result<RestoreOutcome> = runCatchingCancellable {
+        val text = content.use { it.readBytes().toString(Charsets.UTF_8) }
+        val archived = runCatching { AiBackupCodec.parseSettings(text) }.getOrElse { error ->
+            return@runCatchingCancellable RestoreOutcome(false, BackupReason.AiSettingsInvalid(error.message))
+        }
+        // 归档里被脱敏掉的密钥用本机现值回填：恢复设置的目的是换设备继续用，
+        // 不是让用户重新填一遍 key。
+        write(AiBackupCodec.mergeSettings(archive = archived, local = read()))
+        RestoreOutcome(true)
+    }
+
+    companion object {
+        const val ENTRY_ID = "ai-settings"
+
+        fun readLocal(): AiBackupCodec.SettingsBundle = AiBackupCodec.SettingsBundle(
+            config = AiSettings.load(),
+            servers = AiMcpSettings.list(),
+            search = AiSearchSettings.load(),
+        )
+
+        /**
+         * 写回本机。顺序有意：先模型/供应商，再 MCP，最后搜索。
+         *
+         * 三者互不依赖，但 [AiSettings.save] 会触发配置迁移（把旧的单供应商字段折进
+         * `providers`），所以它必须先把 config 落定，后面两个接口读到的才是同一次恢复的状态。
+         */
+        fun writeLocal(bundle: AiBackupCodec.SettingsBundle) {
+            AiSettings.save(bundle.config)
+            AiMcpSettings.save(bundle.servers)
+            AiSearchSettings.save(bundle.search)
+        }
+    }
+}

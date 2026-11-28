@@ -103,6 +103,11 @@ fun BackupScreen(viewModel: BackupViewModel = viewModel()) {
     val restoreManyConfirmBody = stringResource(R.string.backup_restore_many_confirm_body)
     val repoRestoreConfirmTitle = stringResource(R.string.backup_repo_restore_confirm_title)
     val repoRestoreConfirmBody = stringResource(R.string.backup_repo_restore_confirm_body)
+    // 设置类也是整批覆盖，所以单条也要问一次（见 RestoreConfirm）。
+    val appRestoreConfirmTitle = stringResource(R.string.backup_app_settings_restore_confirm_title)
+    val appRestoreConfirmBody = stringResource(R.string.backup_app_settings_restore_confirm_body)
+    val aiRestoreConfirmTitle = stringResource(R.string.backup_ai_settings_restore_confirm_title)
+    val aiRestoreConfirmBody = stringResource(R.string.backup_ai_settings_restore_confirm_body)
 
     val actions = BackupActions(
         onBack = { navigator.pop() },
@@ -110,6 +115,7 @@ fun BackupScreen(viewModel: BackupViewModel = viewModel()) {
         onToggleOrigin = viewModel::toggleOrigin,
         onSelectOrigins = viewModel::setOrigins,
         onToggleKind = viewModel::toggleKind,
+        onToggleAiSecrets = viewModel::setAiSecrets,
         onBackup = viewModel::backupNow,
         onOpenGroup = viewModel::openGroup,
         onCloseGroup = viewModel::closeGroup,
@@ -230,6 +236,33 @@ fun BackupScreen(viewModel: BackupViewModel = viewModel()) {
                         val confirmed = confirmDialog.awaitConfirm(
                             title = repoRestoreConfirmTitle,
                             content = repoRestoreConfirmBody,
+                            destructive = true,
+                        ) == ConfirmResult.Confirmed
+                        if (confirmed) {
+                            viewModel.restoreSelected(chosen, deduped = chosen.size < selection.size)
+                        }
+                    }
+
+                    // 管理器设置整批覆盖：一次恢复会把界面、主题、代理、一键脚本全换一遍，
+                    // 单条也不例外——它不是"只动那一个模块"。
+                    RestoreConfirm.APP_SETTINGS -> confirmScope.launch {
+                        val chosen = oneCopyPerContent(selection)
+                        val confirmed = confirmDialog.awaitConfirm(
+                            title = appRestoreConfirmTitle,
+                            content = appRestoreConfirmBody,
+                            destructive = true,
+                        ) == ConfirmResult.Confirmed
+                        if (confirmed) {
+                            viewModel.restoreSelected(chosen, deduped = chosen.size < selection.size)
+                        }
+                    }
+
+                    // AI 设置同样整批替换（密钥按"本机有的保留"合并，见 AiBackupCodec）。
+                    RestoreConfirm.AI_SETTINGS -> confirmScope.launch {
+                        val chosen = oneCopyPerContent(selection)
+                        val confirmed = confirmDialog.awaitConfirm(
+                            title = aiRestoreConfirmTitle,
+                            content = aiRestoreConfirmBody,
                             destructive = true,
                         ) == ConfirmResult.Confirmed
                         if (confirmed) {

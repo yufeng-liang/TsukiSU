@@ -167,6 +167,36 @@ sealed interface BackupReason {
     /** 打不开用户选的文件。 */
     data object FileUnreadable : BackupReason
 
+    /**
+     * 管理器设置的归档解析不出来，或字段类型不认识。
+     *
+     * 与仓库源那次一样走"要么整批、要么不动"：设置恢复是逐键覆盖，半截 JSON 会让用户
+     * 一部分设置变了、一部分没变，事后根本说不清哪些是恢复来的。
+     */
+    data class AppDataInvalid(val external: String?) : BackupReason
+
+    /** AI 助手设置的归档解析不出来（字段缺失、枚举不认识、版本不符）。 */
+    data class AiSettingsInvalid(val external: String?) : BackupReason
+
+    /** AI 聊天记录的归档解析不出来。 */
+    data class AiChatInvalid(val external: String?) : BackupReason
+
+    /**
+     * 当前安装没有 AI 助手（`:ai` 模块未打进包里）。
+     *
+     * AI 数据只存在于装了助手的版本里；在没有助手的版本上恢复这类归档，必须明确告诉
+     * 用户"这个版本没有 AI 助手"，而不是默默写进几个没人读的 pref 键。
+     */
+    data object AiUnavailable : BackupReason
+
+    /**
+     * 归档解析得出来，但里面没有一条需要写回本机的内容。
+     *
+     * 典型是恢复一份「AI 聊天记录」而所有会话本机都更新：报成功会让用户以为记录合并进来了，
+     * 打开助手却什么都没变。设置类同理（键全被排除规则拦掉）。
+     */
+    data object NothingToRestore : BackupReason
+
     /** 用户选择的导入归档超过允许大小。 */
     data class ImportTooLarge(val path: String, val limitBytes: Long) : BackupReason
 

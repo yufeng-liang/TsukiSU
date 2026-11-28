@@ -64,13 +64,13 @@ class AssistantGuideTest {
         .map { it.name }
         .toSet()
 
-    // 1. 资产能解析、version == 2、条目数 ≥ 26、id 唯一、topic ∈ 五类、双语齐备。
+    // 1. 资产能解析、version == 2、条目数 ≥ 33、id 唯一、topic ∈ 五类、双语齐备。
     @Test
     fun assetParsesAndStaysWellFormed() {
         val root = Json.parseToJsonElement(assetPath.readText()).jsonObject
         assertEquals(AssistantGuide.VERSION, root["version"]?.jsonPrimitive?.int ?: -1)
 
-        assertTrue("expected at least 26 entries, got " + entries.size, entries.size >= 26)
+        assertTrue("expected at least 33 entries, got " + entries.size, entries.size >= 33)
         assertEquals("duplicate ids", entries.size, entries.map { it.id }.toSet().size)
 
         val allowedTopics = AssistantGuide.TOPICS
@@ -239,5 +239,25 @@ class AssistantGuideTest {
             "top-1 " + top1 + "/" + questions.size + ", misses: " + top1Misses,
             top1 * 100 >= questions.size * 90,
         )
+    }
+
+    // 9. 能力登记表里的每个配置键都必须在指南某条 covers.settings 里出现，
+    //    否则模型根本不知道该建议用户去开哪个开关。
+    @Test
+    fun everyCapabilityIsCoveredByTheGuide() {
+        val covered = entries.flatMap { it.coversSettings }.toSet()
+        val missing = AiCapabilityRegistry.entries
+            .map { it.configKey }
+            .filter { it !in covered }
+        assertEquals("capabilities missing from the guide: " + missing, emptyList<String>(), missing)
+
+        // 每个能力名都要能在指南正文里检索到，否则 search_assistant_guide 定位不到对应条目。
+        val unmentioned = AiCapabilityRegistry.entries
+            .map { it.capability }
+            .filter { capability ->
+                val key = AiCapabilityRegistry.of(capability).configKey
+                entries.none { entry -> entry.body.en.contains(key) || entry.body.zh.contains(key) }
+            }
+        assertEquals("capability keys never explained: " + unmentioned, emptyList<AiCapability>(), unmentioned)
     }
 }

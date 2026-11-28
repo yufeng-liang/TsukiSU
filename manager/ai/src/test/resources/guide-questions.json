@@ -34,6 +34,10 @@
       "expect": "capabilities-modules"
     },
     {
+      "query": "怎么备份分区快照",
+      "expect": "capabilities-backup"
+    },
+    {
       "query": "susfs 是做什么的",
       "expect": "capabilities-kernel-hiding"
     },

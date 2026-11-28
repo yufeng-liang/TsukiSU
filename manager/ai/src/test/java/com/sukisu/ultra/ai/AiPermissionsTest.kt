@@ -120,9 +120,18 @@ class AiPermissionsTest {
         assertEquals(AiRiskKind.GLOBAL_SU, AiCapability.SUPERUSER_SWITCH.riskKind())
         assertEquals(AiRiskKind.EXTENSION_WRITE, AiCapability.EXTENSIONS.riskKind())
         assertEquals(AiRiskKind.MODULE_INSTALL, AiCapability.MODULES.riskKind())
+        assertEquals(AiRiskKind.BACKUP, AiCapability.BACKUP.riskKind())
         assertEquals(null, AiCapability.SUPERUSER.riskKind())
         assertEquals(AiRiskKind.THEME_WRITE, AiCapability.THEME.riskKind())
         assertEquals(null, AiCapability.WEB.riskKind())
+    }
+
+    @Test
+    fun backupIsOffByDefault() {
+        // 备份与恢复会写共享目录甚至块设备，默认必须关闭，只能由用户在写权限页显式打开。
+        assertFalse(AiConfig().capabilityEnabled(AiCapability.BACKUP))
+        assertFalse(AiConfig().allowBackupWrite)
+        assertTrue(AiConfig(allowBackupWrite = true).capabilityEnabled(AiCapability.BACKUP))
     }
 
     @Test

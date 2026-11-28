@@ -6,6 +6,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.sukisu.ultra.R
 import com.sukisu.ultra.data.backup.BackupEntry
+import com.sukisu.ultra.ai.host.AiBackupSecrets
 import com.sukisu.ultra.data.backup.BackupKind
 import com.sukisu.ultra.data.backup.BackupOrigin
 import com.sukisu.ultra.data.backup.BackupRepository
@@ -123,6 +124,10 @@ class BackupViewModel(application: Application) : AndroidViewModel(application) 
                 moduleRetention = settings.backupRetention,
                 partitionRetention = settings.backupPartitionRetention,
                 partitionCompressed = settings.backupPartitionCompressed,
+                // 这台设备真能备哪几类：AI 的两类只在装了 AI 库时存在，界面据此决定画不画
+                // 那几行（见 BackupUiState.availableKinds）。
+                availableKinds = repository.availableKinds(),
+                includeAiSecrets = AiBackupSecrets.includeSecrets(),
             )
         }
     )
@@ -401,6 +406,9 @@ class BackupViewModel(application: Application) : AndroidViewModel(application) 
      * 所以这里不刷新。
      */
     fun toggleKind(kind: BackupKind) {
+        // 不带 AI 库的构建里没有这两类的源：界面已经不画它们的行，这里再兜一次——
+        // 勾上一个没有源的 kind 会让「立即备份」多出一条永远失败的记录。
+        if (kind !in _uiState.value.availableKinds) return
         _uiState.update { state ->
             state.copy(
                 kinds = if (kind in state.kinds) state.kinds - kind else state.kinds + kind,
@@ -409,6 +417,17 @@ class BackupViewModel(application: Application) : AndroidViewModel(application) 
         // 上次读模块列表失败（当时没 root、ksud 没起来）就再试一次：勾上模块时用户马上要看
         // 的就是那份列表，不能一直停在"读不到"。
         if (kind == BackupKind.MODULE && _uiState.value.modules.isEmpty()) loadModules()
+    }
+
+    /**
+     * 「备份里带上 AI 密钥」开关。
+     *
+     * 写回偏好而不是只改状态：真正读它的是备份源（AiBackupSecrets），那份代码在下一次
+     * 备份时才跑，拿不到这一页的内存状态。
+     */
+    fun setAiSecrets(enabled: Boolean) {
+        AiBackupSecrets.setIncludeSecrets(enabled)
+        _uiState.update { it.copy(includeAiSecrets = enabled) }
     }
 
     /**
@@ -479,7 +498,9 @@ class BackupViewModel(application: Application) : AndroidViewModel(application) 
             add(BackupOrigin.LOCAL)
             if (repository.cloudConfigured()) add(BackupOrigin.CLOUD)
         }
-        val kinds = BackupKind.LIVE_KINDS
+        // 只列这台设备真能恢复的类型：AI 那两类在不带 AI 库的构建里没有源，列它们只会
+        // 得到一串"没有源"的失败。
+        val kinds = repository.availableKinds()
         // 顺带把自动备份记录重新读一遍：装完模块的自动备份是在别的界面跑完的，
         // 用户回到这一页时才看得到它。
         _uiState.update { it.copy(loading = true, autoBackupRecord = repository.lastAutoBackup()) }
@@ -524,6 +545,10 @@ class BackupViewModel(application: Application) : AndroidViewModel(application) 
                 rows = rows,
                 groups = groups,
                 selectedGroupIds = stillSelected,
+                availableKinds = kinds,
+                // 本机没有的类（换了构建、AI 库被去掉）从勾选里剪掉：留着它会让
+                // 「立即备份」白跑一趟。
+                kinds = current.kinds intersect kinds,
                 // 空列表只有一种原因：哪儿都没有备份，空状态一句话说完。读取失败时不给空状态
                 // 文案——那句"还没有备份"会把"没读到"说成"没有"。
                 emptyText = if (collected.isEmpty() && !listingFailed) {
@@ -756,7 +781,8 @@ class BackupViewModel(application: Application) : AndroidViewModel(application) 
                     cancelled = cancelled,
                     result = restoreCountMessage(restored, failures.size),
                     failures = failures.distinct(),
-                    needsReboot = restored > 0 && restoredKinds.any { it != BackupKind.REPO_CONFIG },
+                    // 只有模块和分区快照要重启设备才生效；设置类写回偏好即可（见下面那条提示）。
+                    needsReboot = restored > 0 && restoredKinds.any { it == BackupKind.MODULE || it == BackupKind.PARTITION },
                 ),
                 message = buildList {
                     if (cancelled) add(string(R.string.backup_restore_cancelled))
@@ -766,8 +792,17 @@ class BackupViewModel(application: Application) : AndroidViewModel(application) 
                     if (deduped) add(string(R.string.backup_restore_deduped))
                     // 恢复"成功"只是文件到位：模块要重启才加载，刷回去的分区也要重启才真正
                     // 离开 KSU。只说"N 项已恢复"会让用户以为已经在跑了。
-                    if (restored > 0 && restoredKinds.any { it != BackupKind.REPO_CONFIG }) {
-                        add(string(R.string.reboot_to_apply))
+                    when {
+                        // 模块要重启设备才加载，刷回去的分区要重启才真正离开 KSU。
+                        restored > 0 && restoredKinds.any { it == BackupKind.MODULE || it == BackupKind.PARTITION } ->
+                            add(string(R.string.reboot_to_apply))
+                        // 聊天记录不是设置：说成「设置将在下次打开管理器时生效」会让人去找
+                        // 哪个设置被改了。它按会话合并，重新打开助手就能看到。
+                        restored > 0 && restoredKinds.contains(BackupKind.AI_CHAT) ->
+                            add(string(R.string.backup_restore_ai_chat_merged))
+                        // 设置类只写回偏好：管理器下次启动读到新值就是全部效果，重启设备是多余的。
+                        restored > 0 && restoredKinds.any { it == BackupKind.APP_SETTINGS || it == BackupKind.AI_SETTINGS } ->
+                            add(string(R.string.backup_restore_app_restart))
                     }
                     addAll(failures.distinct())
                 }.joinToString(BackupListFormatter.SEPARATOR),
@@ -1198,6 +1233,9 @@ class BackupViewModel(application: Application) : AndroidViewModel(application) 
         compressed = string(R.string.backup_partition_compressed_tag),
         uncompressed = string(R.string.backup_partition_uncompressed_tag),
         repoConfigTitle = string(R.string.backup_kind_repo),
+        appSettingsTitle = string(R.string.backup_kind_app_settings),
+        aiSettingsTitle = string(R.string.backup_kind_ai_settings),
+        aiChatTitle = string(R.string.backup_kind_ai_chat),
         disabled = string(R.string.backup_row_disabled),
         originLabel = { origin -> originLabel(origin) },
     )

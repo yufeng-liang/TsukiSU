@@ -6,7 +6,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -80,7 +79,8 @@ internal fun AiComposerQuickBarMaterial(
             modifier = Modifier
                 .weight(1f)
                 .clickable { showModels = true }
-                .padding(horizontal = 10.dp, vertical = 6.dp),
+                // 纵向只留 2dp：整条要矮下来，贴近输入框
+                .padding(horizontal = 10.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
@@ -98,12 +98,15 @@ internal fun AiComposerQuickBarMaterial(
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Spacer(Modifier.size(2.dp))
-        IconButton(onClick = { showThinking = true }) {
+        // 按钮固定 32dp、图标 18dp：比默认 48dp IconButton 明显更矮
+        IconButton(
+            onClick = { showThinking = true },
+            modifier = Modifier.size(32.dp),
+        ) {
             Icon(
                 imageVector = Icons.Rounded.Speed,
                 contentDescription = stringResource(R.string.ai_quick_thinking_title),
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(18.dp),
                 tint = if (thinkingOn) {
                     MaterialTheme.colorScheme.primary
                 } else {
@@ -111,11 +114,14 @@ internal fun AiComposerQuickBarMaterial(
                 },
             )
         }
-        IconButton(onClick = { showSearch = true }) {
+        IconButton(
+            onClick = { showSearch = true },
+            modifier = Modifier.size(32.dp),
+        ) {
             Icon(
                 imageVector = Icons.Rounded.Language,
                 contentDescription = stringResource(R.string.ai_quick_search_title),
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(18.dp),
                 tint = if (searchOn) {
                     MaterialTheme.colorScheme.primary
                 } else {

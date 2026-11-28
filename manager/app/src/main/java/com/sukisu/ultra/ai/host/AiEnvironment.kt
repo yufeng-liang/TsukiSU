@@ -6,6 +6,8 @@ import android.os.Build
 import android.os.SystemClock
 import android.system.Os
 import com.sukisu.ultra.Natives
+import com.sukisu.ultra.data.backup.BackupRepository
+import com.sukisu.ultra.data.repository.SettingsRepositoryImpl
 import com.sukisu.ultra.ksuApp
 import com.sukisu.ultra.ui.screen.home.getManagerVersion
 import com.sukisu.ultra.ui.util.getKpmModuleCount
@@ -157,6 +159,26 @@ object AiEnvironment : AiEnvironmentService {
                     put("loaded_count", runCatching { getKpmModuleCount() }.getOrDefault(0))
                 })
             }
+            // 备份配置与最近一次自动备份记录。
+            //
+            // 只读设置，不遍历备份目录：快照有 15s 缓存、每轮对话都可能取一次，
+            // 而遍历目录在云端不可达时会卡住整段快照。模型真正需要的只是「开没开、上次成没成」，
+            // 条目清单交给 backup_overview / backup_list 两个工具按需去取。
+            put("backup", buildJsonObject {
+                val settings = SettingsRepositoryImpl()
+                val repository = BackupRepository()
+                val cloudConfigured = runCatching { repository.cloudConfigured() }
+                    .getOrDefault(false)
+                val record = runCatching { repository.lastAutoBackup() }.getOrNull()
+                put("auto_after_install", settings.backupAutoAfterInstall)
+                put("auto_local", settings.backupAutoLocal)
+                put("auto_cloud", settings.backupAutoCloud)
+                put("cloud_configured", cloudConfigured)
+                put("last_auto_outcome", record?.outcome?.name?.lowercase() ?: "none")
+                put("last_auto_at_epoch_ms", record?.atEpochMs ?: 0L)
+                put("last_auto_written", record?.writtenCount ?: 0)
+                put("last_auto_skipped", record?.skippedCount ?: 0)
+            })
         }.toString()
     }
 }

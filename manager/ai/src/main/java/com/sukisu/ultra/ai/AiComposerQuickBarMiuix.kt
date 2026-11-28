@@ -6,7 +6,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -78,7 +77,8 @@ internal fun AiComposerQuickBarMiuix(
             modifier = Modifier
                 .weight(1f)
                 .clickable { showModels = true }
-                .padding(horizontal = 10.dp, vertical = 6.dp),
+                // 纵向内边距压到 2.dp，整条更矮、更贴近输入框
+                .padding(horizontal = 10.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
@@ -96,20 +96,25 @@ internal fun AiComposerQuickBarMiuix(
                 tint = colorScheme.onSurfaceVariantActions,
             )
         }
-        Spacer(Modifier.size(2.dp))
-        IconButton(onClick = { showThinking = true }) {
+        IconButton(
+            onClick = { showThinking = true },
+            modifier = Modifier.size(32.dp),
+        ) {
             Icon(
                 imageVector = Icons.Rounded.Speed,
                 contentDescription = stringResource(R.string.ai_quick_thinking_title),
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(18.dp),
                 tint = if (thinkingOn) colorScheme.primary else colorScheme.onSurfaceVariantActions,
             )
         }
-        IconButton(onClick = { showSearch = true }) {
+        IconButton(
+            onClick = { showSearch = true },
+            modifier = Modifier.size(32.dp),
+        ) {
             Icon(
                 imageVector = Icons.Rounded.Language,
                 contentDescription = stringResource(R.string.ai_quick_search_title),
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(18.dp),
                 tint = if (searchOn) colorScheme.primary else colorScheme.onSurfaceVariantActions,
             )
         }

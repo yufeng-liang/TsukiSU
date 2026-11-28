@@ -58,11 +58,18 @@ enum class AiThemeFeature(
             "extract_color_from_background", "use_system_wallpaper", "blur",
             "floating_bottom_bar", "floating_bottom_bar_blur", "navigation_badge", "page_scale",
             "predictive_back", "swipe_dismiss", "pager_mode", "module_description_max_lines",
+            // 以下 4 个控制器早就能写，只是没进这张表，等于被静默拒绝：补上。
+            "progressive_blur", "top_bar_style", "top_bar_pill_fade",
             -> APPEARANCE
 
             "custom_home_title" -> CUSTOM_TEXTS
             "app_icon", "app_icon_dynamic_color" -> APP_ICON
-            "show_full_status", "hide_home_warnings" -> HOME_DISPLAY
+            "show_full_status", "hide_home_warnings",
+            // 首页卡片的排布与状态条样式，同样早就实现、只是没登记。
+            "home_layout", "home_status_alignment", "home_status_scale",
+            "home_pill_scale", "home_status_width",
+            "home_card_image_style", "home_card_image_without_background",
+            -> HOME_DISPLAY
             else -> null
         }
     }

@@ -763,44 +763,15 @@ internal fun AiConfigEditorMaterial(
             modifier = focusReadScope,
             highlighted = highlight == AiSettingsTarget.ReadScope,
         ) {
-            AiToggleRow(
-                title = stringResource(R.string.ai_allow_root),
-                summary = stringResource(R.string.ai_allow_root_summary),
-                checked = draft.allowRootAccess,
-                onCheckedChange = { enabled ->
-                    if (!enabled) {
-                        onDraftChange(draft.copy(allowRootAccess = false))
-                    } else {
-                        requestRisk(AiRiskKind.ROOT) {
-                            onDraftChange(draft.copy(allowRootAccess = true))
-                        }
-                    }
-                },
-            )
-            AiToggleRow(
-                title = stringResource(R.string.ai_allow_superuser),
-                summary = stringResource(R.string.ai_allow_superuser_summary),
-                checked = draft.allowSuperuserAccess,
-                onCheckedChange = { onDraftChange(draft.copy(allowSuperuserAccess = it)) },
-            )
-            AiToggleRow(
-                title = stringResource(R.string.ai_allow_module_data),
-                summary = stringResource(R.string.ai_allow_module_data_summary),
-                checked = draft.allowModuleAccess,
-                onCheckedChange = { onDraftChange(draft.copy(allowModuleAccess = it)) },
-            )
-            AiToggleRow(
-                title = stringResource(R.string.ai_allow_extension_data),
-                summary = stringResource(R.string.ai_allow_extension_data_summary),
-                checked = draft.allowExtensionAccess,
-                onCheckedChange = { onDraftChange(draft.copy(allowExtensionAccess = it)) },
-            )
-            AiToggleRow(
-                title = stringResource(R.string.ai_allow_theme_read),
-                summary = stringResource(R.string.ai_allow_theme_read_summary),
-                checked = draft.allowThemeRead,
-                onCheckedChange = { onDraftChange(draft.copy(allowThemeRead = it)) },
-            )
+            // 开关列表与顺序全部来自能力登记表，新增能力不用再改这里。
+            AiCapabilityRegistry.section(AiCapabilitySection.SCOPE).forEach { spec ->
+                AiCapabilityToggleRow(
+                    spec = spec,
+                    draft = draft,
+                    onDraftChange = onDraftChange,
+                    requestRisk = ::requestRisk,
+                )
+            }
         }
 
 
@@ -809,65 +780,14 @@ internal fun AiConfigEditorMaterial(
             title = stringResource(R.string.ai_superuser_section),
             subtitle = stringResource(R.string.ai_superuser_section_summary),
         ) {
-            AiToggleRow(
-                title = stringResource(R.string.ai_allow_superuser_root),
-                summary = stringResource(R.string.ai_allow_superuser_root_summary),
-                checked = draft.allowSuperuserRootControl,
-                onCheckedChange = { enabled ->
-                    if (!enabled) {
-                        onDraftChange(draft.copy(allowSuperuserRootControl = false))
-                    } else {
-                        requestRisk(AiRiskKind.PERMANENT_ROOT) {
-                            onDraftChange(
-                                draft.copy(
-                                    allowSuperuserRootControl = true,
-                                    allowSuperuserAccess = true,
-                                    allowRootAccess = true,
-                                )
-                            )
-                        }
-                    }
-                },
-            )
-            AiToggleRow(
-                title = stringResource(R.string.ai_allow_superuser_temp_root),
-                summary = stringResource(R.string.ai_allow_superuser_temp_root_summary),
-                checked = draft.allowSuperuserTemporaryRoot,
-                onCheckedChange = { enabled ->
-                    if (!enabled) {
-                        onDraftChange(draft.copy(allowSuperuserTemporaryRoot = false))
-                    } else {
-                        requestRisk(AiRiskKind.TEMPORARY_ROOT) {
-                            onDraftChange(
-                                draft.copy(
-                                    allowSuperuserTemporaryRoot = true,
-                                    allowSuperuserAccess = true,
-                                    allowRootAccess = true,
-                                )
-                            )
-                        }
-                    }
-                },
-            )
-            AiToggleRow(
-                title = stringResource(R.string.ai_allow_superuser_switch),
-                summary = stringResource(R.string.ai_allow_superuser_switch_summary),
-                checked = draft.allowSuperuserSwitch,
-                onCheckedChange = { enabled ->
-                    if (!enabled) {
-                        onDraftChange(draft.copy(allowSuperuserSwitch = false))
-                    } else {
-                        requestRisk(AiRiskKind.GLOBAL_SU) {
-                            onDraftChange(
-                                draft.copy(
-                                    allowSuperuserSwitch = true,
-                                    allowRootAccess = true,
-                                )
-                            )
-                        }
-                    }
-                },
-            )
+            AiCapabilityRegistry.section(AiCapabilitySection.SUPERUSER).forEach { spec ->
+                AiCapabilityToggleRow(
+                    spec = spec,
+                    draft = draft,
+                    onDraftChange = onDraftChange,
+                    requestRisk = ::requestRisk,
+                )
+            }
         }
 
 
@@ -877,85 +797,38 @@ internal fun AiConfigEditorMaterial(
             modifier = focusWriteScope,
             highlighted = highlight == AiSettingsTarget.WriteScope,
         ) {
-            AiToggleRow(
-                title = stringResource(R.string.ai_allow_theme),
-                summary = stringResource(R.string.ai_allow_theme_summary),
-                checked = draft.allowThemeWrite,
-                onCheckedChange = { enabled ->
-                    if (!enabled) {
-                        onDraftChange(draft.copy(allowThemeWrite = false))
-                    } else {
-                        requestRisk(AiRiskKind.THEME_WRITE) {
-                            onDraftChange(
-                                draft.copy(
-                                    allowThemeWrite = true,
-                                    allowThemeRead = true,
-                                    themeWriteFeatures = AiThemeFeature.ALL_IDS,
-                                )
-                            )
-                        }
-                    }
-                },
-            )
-            if (draft.allowThemeWrite) {
-                AiThemeFeatureChips(
-                    selected = draft.themeWriteFeatures,
-                    onToggle = { feature, enabled ->
-                        val updated = draft.themeWriteFeatures.toMutableSet()
-                        if (enabled) updated += feature.id else updated -= feature.id
-                        onDraftChange(draft.copy(themeWriteFeatures = updated))
-                    },
+            AiCapabilityRegistry.section(AiCapabilitySection.WRITE).forEach { spec ->
+                AiCapabilityToggleRow(
+                    spec = spec,
+                    draft = draft,
+                    onDraftChange = onDraftChange,
+                    requestRisk = ::requestRisk,
                 )
-            }
-            AiToggleRow(
-                title = stringResource(R.string.ai_allow_extensions),
-                summary = stringResource(R.string.ai_allow_extensions_summary),
-                checked = draft.allowExtensionWrite,
-                onCheckedChange = { enabled ->
-                    if (!enabled) {
-                        onDraftChange(draft.copy(allowExtensionWrite = false))
-                    } else {
-                        requestRisk(AiRiskKind.EXTENSION_WRITE) {
-                            onDraftChange(
-                                draft.copy(
-                                    allowExtensionWrite = true,
-                                    allowExtensionAccess = true,
-                                    extensionWriteFeatures = AiExtensionFeature.ALL_IDS,
-                                )
-                            )
-                        }
+                // 主题写入与扩展写入各有特性子集，开关打开后就地展开。
+                when (spec.capability) {
+                    AiCapability.THEME -> if (draft.allowThemeWrite) {
+                        AiThemeFeatureChips(
+                            selected = draft.themeWriteFeatures,
+                            onToggle = { feature, enabled ->
+                                val updated = draft.themeWriteFeatures.toMutableSet()
+                                if (enabled) updated += feature.id else updated -= feature.id
+                                onDraftChange(draft.copy(themeWriteFeatures = updated))
+                            },
+                        )
                     }
-                },
-            )
-            if (draft.allowExtensionWrite) {
-                AiExtensionFeatureChips(
-                    selected = draft.extensionWriteFeatures,
-                    onToggle = { feature, enabled ->
-                        val updated = draft.extensionWriteFeatures.toMutableSet()
-                        if (enabled) updated += feature.id else updated -= feature.id
-                        onDraftChange(draft.copy(extensionWriteFeatures = updated))
-                    },
-                )
-            }
-            AiToggleRow(
-                title = stringResource(R.string.ai_allow_modules),
-                summary = stringResource(R.string.ai_allow_modules_summary),
-                checked = draft.allowModuleInstall,
-                onCheckedChange = { enabled ->
-                    if (!enabled) {
-                        onDraftChange(draft.copy(allowModuleInstall = false))
-                    } else {
-                        requestRisk(AiRiskKind.MODULE_INSTALL) {
-                            onDraftChange(
-                                draft.copy(
-                                    allowModuleInstall = true,
-                                    allowModuleAccess = true,
-                                )
-                            )
-                        }
+                    AiCapability.EXTENSIONS -> if (draft.allowExtensionWrite) {
+                        AiExtensionFeatureChips(
+                            selected = draft.extensionWriteFeatures,
+                            onToggle = { feature, enabled ->
+                                val updated = draft.extensionWriteFeatures.toMutableSet()
+                                if (enabled) updated += feature.id else updated -= feature.id
+                                onDraftChange(draft.copy(extensionWriteFeatures = updated))
+                            },
+                        )
                     }
-                },
-            )
+                    else -> Unit
+                }
+            }
             AiToggleRow(
                 title = stringResource(R.string.ai_confirm_actions),
                 summary = stringResource(R.string.ai_confirm_actions_summary),
@@ -1229,6 +1102,31 @@ private fun AiExtensionFeatureChips(
             }
         }
     }
+}
+
+@Composable
+/**
+ * 登记表驱动的一行开关：标题、副标题、当前值、风险确认、级联写入全部来自
+ * [AiCapabilityRegistry]。主页卡不再逐个手写开关，新增能力只需登记一次。
+ */
+private fun AiCapabilityToggleRow(
+    spec: AiCapabilitySpec,
+    draft: AiConfig,
+    onDraftChange: (AiConfig) -> Unit,
+    requestRisk: (AiRiskKind, String?, () -> Unit) -> Unit,
+) {
+    val checked = spec.read(draft)
+    AiToggleRow(
+        title = stringResource(spec.labelRes),
+        summary = stringResource(spec.summaryRes),
+        checked = checked,
+        onCheckedChange = { enabled ->
+            val apply = { onDraftChange(spec.write(draft, enabled)) }
+            val risk = spec.risk
+            // 关闭一律直接生效（撤回不需要再确认）；开启时高风险能力先让用户看风险正文。
+            if (!enabled || risk == null) apply() else requestRisk(risk, null, apply)
+        },
+    )
 }
 
 @Composable

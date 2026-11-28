@@ -58,6 +58,10 @@ object RetentionPolicy {
      *
      * 仓库源配置固定只留 1 份：它是整批替换的小 JSON，历史版本没有回退价值——要回退
      * 仓库源，用户改回来就是了。写死在这里而不是塞进设置页，避免额度卡片多一行没人动的滑块。
+     *
+     * 管理器设置、AI 设置、AI 聊天历史落在 else 分支，即**跟随模块额度**：它们都是小 JSON，
+     * 一份也就几十 KB，没必要再给设置页加滑块；但这句话必须写在这里——用户把「模块保留份数」
+     * 调到 1 时，这三类也只剩 1 份。
      */
     fun keepFor(kind: BackupKind, moduleKeep: Int, partitionKeep: Int): Int = when (kind) {
         BackupKind.PARTITION -> RetentionLimit.clampPartition(partitionKeep)

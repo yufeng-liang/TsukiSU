@@ -78,10 +78,11 @@ class BackupEngine(
                 val storageFailures = mutableListOf<BackupFailure>()
                 withIndexLock(storage.id) {
                     // 索引读不出来就不回写：把"读失败"当成"空索引"会把已有 manifest 整体清掉。
-                    val index = readIndex(storage).getOrElse { error ->
+                    val manifest = readIndex(storage).getOrElse { error ->
                         storageFailures += BackupFailure(ArchiveNaming.INDEX_FILE, storage.id, reasonOf(error))
                         return@withIndexLock
                     }
+                    val index = manifest.entries
                     val pending = mutableListOf<BackupEntry>()
                     val usedNames = index.mapTo(mutableSetOf()) { it.fileName }
 
@@ -179,7 +180,10 @@ class BackupEngine(
                         }
                     }
                     val remaining = updated - deleted
-                    storage.writeText(ArchiveNaming.INDEX_FILE, BackupManifest.renderEntries(remaining))
+                    storage.writeText(
+                        ArchiveNaming.INDEX_FILE,
+                        BackupManifest.renderEntries(remaining, manifest.foreign),
+                    )
                         .onFailure { storageFailures += BackupFailure(ArchiveNaming.INDEX_FILE, storage.id, reasonOf(it)) }
                 }
                 written += storageWritten
@@ -200,8 +204,21 @@ class BackupEngine(
         )
     }
 
+    /**
+     * 读一份归档的文本内容。
+     *
+     * 只给「小 JSON」类归档的巡检用（AI 设置、AI 聊天、仓库源）：模块与分区是几十上百 MB 的
+     * 二进制，走 [exportTo] 流式读，不能整份读进内存。
+     */
+    suspend fun readEntryText(storage: BackupStorage, entry: BackupEntry): Result<String> =
+        runCatchingCancellable {
+            storage.get(entry.fileName).getOrThrow().use { it.readBytes().toString(Charsets.UTF_8) }
+        }
+
     suspend fun list(storage: BackupStorage, kind: BackupKind): Result<List<BackupEntry>> =
-        readIndex(storage).map { entries -> entries.filter { it.kind == kind }.sortedByDescending { it.createdAt } }
+        readIndex(storage).map { manifest ->
+            manifest.entries.filter { it.kind == kind }.sortedByDescending { it.createdAt }
+        }
 
     /**
      * 删掉 [entries] 这几条备份。
@@ -214,10 +231,14 @@ class BackupEngine(
     suspend fun delete(storage: BackupStorage, entries: List<BackupEntry>): Result<Unit> = runCatchingCancellable {
         if (entries.isEmpty()) return@runCatchingCancellable
         withIndexLock(storage.id) {
-            val index = readIndex(storage).getOrThrow()
+            val manifest = readIndex(storage).getOrThrow()
+            val index = manifest.entries
             val targets = index.filter { candidate -> entries.any { it.fileName == candidate.fileName } }
             if (targets.isEmpty()) return@withIndexLock
-            storage.writeText(ArchiveNaming.INDEX_FILE, BackupManifest.renderEntries(index - targets.toSet()))
+            storage.writeText(
+                ArchiveNaming.INDEX_FILE,
+                BackupManifest.renderEntries(index - targets.toSet(), manifest.foreign),
+            )
                 .getOrThrow()
 
             // 真的从盘上消失了的那些。归档删掉了、边车 meta 没删掉也算：索引指向归档，
@@ -245,7 +266,7 @@ class BackupEngine(
                 try {
                     storage.writeText(
                         ArchiveNaming.INDEX_FILE,
-                        BackupManifest.renderEntries(index - deleted.toSet()),
+                        BackupManifest.renderEntries(index - deleted.toSet(), manifest.foreign),
                     ).getOrThrow()
                 } catch (rollback: Throwable) {
                     if (rollback is kotlinx.coroutines.CancellationException) throw rollback
@@ -368,7 +389,8 @@ class BackupEngine(
         if (actualSize != size) throw BackupReasonException(BackupReason.FileUnreadable)
         val sha256 = digest.digest().joinToString("") { "%02x".format(it) }
         withIndexLock(storage.id) {
-            val index = readIndex(storage).getOrThrow()
+            val manifest = readIndex(storage).getOrThrow()
+            val index = manifest.entries
             DuplicatePolicy.findDuplicate(index, kind, sha256)?.let { existing ->
                 throw BackupReasonException(BackupReason.DuplicateContent(existing.fileName))
             }
@@ -395,7 +417,10 @@ class BackupEngine(
                 )
                 storage.writeText(
                     ArchiveNaming.INDEX_FILE,
-                    BackupManifest.renderEntries(index.filterNot { it.fileName == finalName } + entry),
+                    BackupManifest.renderEntries(
+                        index.filterNot { it.fileName == finalName } + entry,
+                        manifest.foreign,
+                    ),
                 ).getOrElse { error ->
                     throw BackupReasonException(BackupReason.ImportIndexWriteFailed(externalTextOrNull(error)))
                 }
@@ -415,13 +440,13 @@ class BackupEngine(
      * 读索引。文件不存在（后端约定返回空文本）等于空索引；**读不到或解析不了**则返回失败，
      * 调用方必须据此拒绝回写——[readIndex] 的结果会被整体写回去，把失败当空表就是清空 manifest。
      */
-    private suspend fun readIndex(storage: BackupStorage): Result<List<BackupEntry>> {
+    private suspend fun readIndex(storage: BackupStorage): Result<BackupManifest.ParsedIndex> {
         val text = storage.readText(ArchiveNaming.INDEX_FILE)
             .getOrElse { error -> return Result.failure(error) }
-        if (text.isBlank()) return Result.success(emptyList())
+        if (text.isBlank()) return Result.success(BackupManifest.ParsedIndex(emptyList()))
         // 解析本身是纯同步的，仍走 runCatchingCancellable：mapCatching/runCatching 会把取消也收成
         // "索引读失败"，而取消必须原样上抛（理由见 runCatchingCancellable）。
-        return runCatchingCancellable { BackupManifest.parseEntriesOrThrow(text) }
+        return runCatchingCancellable { BackupManifest.parseIndexOrThrow(text) }
     }
 
     private suspend fun <T> withIndexLock(storageId: String, block: suspend () -> T): T =

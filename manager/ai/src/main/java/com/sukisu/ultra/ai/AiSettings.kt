@@ -205,6 +205,22 @@ data class AiConfig(
     val allowSuperuserSwitch: Boolean = false,
     /** Permit the assistant to download and install modules from the module registry. */
     val allowModuleInstall: Boolean = false,
+    /** Permit the assistant to create, restore and delete backups (module archives, partition snapshots, repo config). */
+    val allowBackupWrite: Boolean = false,
+    /** Read the theme store catalog, downloads, history and account state. On by default because it is read-only. */
+    val allowThemeStoreRead: Boolean = true,
+    /** Publish to the theme store: download packages, comment, follow, withdraw. Off by default. */
+    val allowThemeStoreWrite: Boolean = false,
+    /** Change the GitHub proxy mode and pinned node. Off by default. */
+    val allowProxyWrite: Boolean = false,
+    /** Enable/disable, uninstall and run action scripts on installed modules, and check module updates. */
+    val allowModuleOps: Boolean = false,
+    /** Change manager settings beyond appearance (language, behaviour toggles, retention, wallpaper). */
+    val allowSettingsWrite: Boolean = false,
+    /** SU log clean/delete, bugreport export, SELinux mode, kernel module blocklist. */
+    val allowMaintenanceWrite: Boolean = false,
+    /** Rename the manager package. The riskiest switch here: a wrong name can orphan the install. */
+    val allowPackageRename: Boolean = false,
     val requireConfirmation: Boolean = true,
     /** Show a Run action on shell code blocks (manual, confirmed). */
     val allowCodeExecution: Boolean = false,
@@ -300,6 +316,37 @@ object AiSettings {
     private const val KEY_ALLOW_SUPERUSER_TEMP_ROOT = "allow_superuser_temp_root"
     private const val KEY_ALLOW_SUPERUSER_SWITCH = "allow_superuser_switch"
     private const val KEY_ALLOW_MODULE_INSTALL = "allow_module_install"
+    private const val KEY_ALLOW_BACKUP_WRITE = "allow_backup_write"
+    private const val KEY_ALLOW_THEME_STORE_READ = "allow_theme_store_read"
+    private const val KEY_ALLOW_THEME_STORE_WRITE = "allow_theme_store_write"
+    private const val KEY_ALLOW_PROXY_WRITE = "allow_proxy_write"
+    private const val KEY_ALLOW_MODULE_OPS = "allow_module_ops"
+    private const val KEY_ALLOW_SETTINGS_WRITE = "allow_settings_write"
+    private const val KEY_ALLOW_MAINTENANCE_WRITE = "allow_maintenance_write"
+    private const val KEY_ALLOW_PACKAGE_RENAME = "allow_package_rename"
+
+    // 能力登记表 AiCapabilityRegistry 按名字引用这些偏好键。对外只暴露只读别名，
+    // 写入仍然只走 load()/save()，避免别处绕过整套配置的读写。
+    const val PREF_ALLOW_ROOT = KEY_ALLOW_ROOT
+    const val PREF_ALLOW_SUPERUSER = KEY_ALLOW_SUPERUSER
+    const val PREF_ALLOW_MODULE = KEY_ALLOW_MODULE
+    const val PREF_ALLOW_EXTENSION = KEY_ALLOW_EXTENSION
+    const val PREF_ALLOW_WEB = KEY_ALLOW_WEB
+    const val PREF_ALLOW_THEME_READ = KEY_ALLOW_THEME_READ
+    const val PREF_ALLOW_THEME_WRITE = KEY_ALLOW_THEME_WRITE
+    const val PREF_ALLOW_EXTENSION_WRITE = KEY_ALLOW_EXTENSION_WRITE
+    const val PREF_ALLOW_SUPERUSER_ROOT = KEY_ALLOW_SUPERUSER_ROOT
+    const val PREF_ALLOW_SUPERUSER_TEMP_ROOT = KEY_ALLOW_SUPERUSER_TEMP_ROOT
+    const val PREF_ALLOW_SUPERUSER_SWITCH = KEY_ALLOW_SUPERUSER_SWITCH
+    const val PREF_ALLOW_MODULE_INSTALL = KEY_ALLOW_MODULE_INSTALL
+    const val PREF_ALLOW_BACKUP_WRITE = KEY_ALLOW_BACKUP_WRITE
+    const val PREF_ALLOW_THEME_STORE_READ = KEY_ALLOW_THEME_STORE_READ
+    const val PREF_ALLOW_THEME_STORE_WRITE = KEY_ALLOW_THEME_STORE_WRITE
+    const val PREF_ALLOW_PROXY_WRITE = KEY_ALLOW_PROXY_WRITE
+    const val PREF_ALLOW_MODULE_OPS = KEY_ALLOW_MODULE_OPS
+    const val PREF_ALLOW_SETTINGS_WRITE = KEY_ALLOW_SETTINGS_WRITE
+    const val PREF_ALLOW_MAINTENANCE_WRITE = KEY_ALLOW_MAINTENANCE_WRITE
+    const val PREF_ALLOW_PACKAGE_RENAME = KEY_ALLOW_PACKAGE_RENAME
     private const val KEY_REQUIRE_CONFIRMATION = "require_confirmation"
     private const val KEY_ALLOW_CODE_EXECUTION = "allow_code_execution"
     private const val KEY_INCLUDE_CONTEXT = "include_context"
@@ -321,13 +368,12 @@ object AiSettings {
     fun prefs(): SharedPreferences =
         aiContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-    /** suggest_setting 只允许修改的低风险布尔键：模型键名 -> SharedPreferences 键名。 */
-    private val BOOLEAN_SETTING_KEYS = mapOf(
-        "allowWebAccess" to KEY_ALLOW_WEB,
-        "allowThemeRead" to KEY_ALLOW_THEME_READ,
-        "allowModuleAccess" to KEY_ALLOW_MODULE,
-        "allowExtensionAccess" to KEY_ALLOW_EXTENSION,
-    )
+    /**
+     * suggest_setting 只允许修改的低风险布尔键：模型键名 -> SharedPreferences 键名。
+     * 名单来自能力登记表，避免和 [AiTools.SETTING_TOGGLES] 各维护一份。
+     */
+    private val BOOLEAN_SETTING_KEYS: Map<String, String> =
+        AiCapabilityRegistry.suggestWhitelist.associate { spec -> spec.configKey to spec.prefKey }
 
     fun isBooleanSetting(key: String): Boolean = BOOLEAN_SETTING_KEYS.containsKey(key)
 
@@ -387,6 +433,14 @@ object AiSettings {
             allowSuperuserTemporaryRoot = p.getBoolean(KEY_ALLOW_SUPERUSER_TEMP_ROOT, false),
             allowSuperuserSwitch = p.getBoolean(KEY_ALLOW_SUPERUSER_SWITCH, false),
             allowModuleInstall = p.getBoolean(KEY_ALLOW_MODULE_INSTALL, false),
+            allowBackupWrite = p.getBoolean(KEY_ALLOW_BACKUP_WRITE, false),
+            allowThemeStoreRead = p.getBoolean(KEY_ALLOW_THEME_STORE_READ, true),
+            allowThemeStoreWrite = p.getBoolean(KEY_ALLOW_THEME_STORE_WRITE, false),
+            allowProxyWrite = p.getBoolean(KEY_ALLOW_PROXY_WRITE, false),
+            allowModuleOps = p.getBoolean(KEY_ALLOW_MODULE_OPS, false),
+            allowSettingsWrite = p.getBoolean(KEY_ALLOW_SETTINGS_WRITE, false),
+            allowMaintenanceWrite = p.getBoolean(KEY_ALLOW_MAINTENANCE_WRITE, false),
+            allowPackageRename = p.getBoolean(KEY_ALLOW_PACKAGE_RENAME, false),
             requireConfirmation = p.getBoolean(KEY_REQUIRE_CONFIRMATION, true),
             allowCodeExecution = p.getBoolean(KEY_ALLOW_CODE_EXECUTION, false),
             includeContext = p.getBoolean(KEY_INCLUDE_CONTEXT, true),
@@ -437,6 +491,14 @@ object AiSettings {
             putBoolean(KEY_ALLOW_SUPERUSER_TEMP_ROOT, config.allowSuperuserTemporaryRoot)
             putBoolean(KEY_ALLOW_SUPERUSER_SWITCH, config.allowSuperuserSwitch)
             putBoolean(KEY_ALLOW_MODULE_INSTALL, config.allowModuleInstall)
+            putBoolean(KEY_ALLOW_BACKUP_WRITE, config.allowBackupWrite)
+            putBoolean(KEY_ALLOW_THEME_STORE_READ, config.allowThemeStoreRead)
+            putBoolean(KEY_ALLOW_THEME_STORE_WRITE, config.allowThemeStoreWrite)
+            putBoolean(KEY_ALLOW_PROXY_WRITE, config.allowProxyWrite)
+            putBoolean(KEY_ALLOW_MODULE_OPS, config.allowModuleOps)
+            putBoolean(KEY_ALLOW_SETTINGS_WRITE, config.allowSettingsWrite)
+            putBoolean(KEY_ALLOW_MAINTENANCE_WRITE, config.allowMaintenanceWrite)
+            putBoolean(KEY_ALLOW_PACKAGE_RENAME, config.allowPackageRename)
             putBoolean(KEY_REQUIRE_CONFIRMATION, config.requireConfirmation)
             putBoolean(KEY_ALLOW_CODE_EXECUTION, config.allowCodeExecution)
             putBoolean(KEY_INCLUDE_CONTEXT, config.includeContext)

@@ -69,6 +69,12 @@ data class BackupRowLabels(
     val partitionTitle: String,
     /** 仓库源配置行的标题（这一行没有 meta，标题就是全部说明）。 */
     val repoConfigTitle: String,
+    /** 管理器设置那一行的标题（整个 APP 的偏好，一份 JSON 全装下）。 */
+    val appSettingsTitle: String,
+    /** AI 助手设置那一行的标题。 */
+    val aiSettingsTitle: String,
+    /** AI 聊天记录那一行的标题。 */
+    val aiChatTitle: String,
     /** 模块处于禁用状态时缀在副标题里的词。 */
     val disabled: String,
     /** 分区快照是 gzip 压缩过的（从文件名后缀认出来，不需要读 meta）。 */
@@ -122,6 +128,12 @@ internal enum class RestoreConfirm {
 
     /** 单条仓库源也是整批替换：那条"只动一个模块"的豁免理由对它不成立。 */
     REPO_CONFIG,
+
+    /** 管理器设置同样是一整批：恢复就是把这一份里的键按原样写回偏好，没有逐条挑的余地。 */
+    APP_SETTINGS,
+
+    /** AI 设置会覆盖提供商、模型与开关，恢复完界面上的模型列表就换了一套。 */
+    AI_SETTINGS,
 }
 
 /**
@@ -139,6 +151,10 @@ internal fun restoreConfirmFor(selection: List<BackupRow>): RestoreConfirm {
         selection.any { it.kind == BackupKind.PARTITION } -> RestoreConfirm.PARTITION
         contents.size > 1 -> RestoreConfirm.MANY
         contents.singleOrNull()?.kind == BackupKind.REPO_CONFIG -> RestoreConfirm.REPO_CONFIG
+        // 设置类一次性覆盖一大片，单条也要问：它不像模块那样只是动那一个东西。
+        contents.singleOrNull()?.kind == BackupKind.APP_SETTINGS -> RestoreConfirm.APP_SETTINGS
+        contents.singleOrNull()?.kind == BackupKind.AI_SETTINGS -> RestoreConfirm.AI_SETTINGS
+        // 聊天记录是按 id 合并（只补本机没有的、或归档更新的那些），不动已有对话，不必问。
         else -> RestoreConfirm.NONE
     }
 }
@@ -190,6 +206,9 @@ object BackupListFormatter {
         when (entry.kind) {
             BackupKind.PARTITION -> partitionRow(origin, entry, labels)
             BackupKind.REPO_CONFIG -> repoConfigRow(origin, entry, labels)
+            BackupKind.APP_SETTINGS -> settingsRow(origin, entry, BackupKind.APP_SETTINGS, labels.appSettingsTitle, labels)
+            BackupKind.AI_SETTINGS -> settingsRow(origin, entry, BackupKind.AI_SETTINGS, labels.aiSettingsTitle, labels)
+            BackupKind.AI_CHAT -> settingsRow(origin, entry, BackupKind.AI_CHAT, labels.aiChatTitle, labels)
             else -> moduleRow(origin, entry, metas, labels)
         }
     }
@@ -220,6 +239,23 @@ object BackupListFormatter {
      * 这里刻意**不查** [metas]：那份 map 是模块 meta（名称/版本），分区快照的边车是另一套
      * 结构（见 [PartitionSnapshotMeta]）。压缩与否从文件名后缀就能看出来，不必读 meta。
      */
+    private fun settingsRow(
+        origin: BackupOrigin,
+        entry: BackupEntry,
+        kind: BackupKind,
+        title: String,
+        labels: BackupRowLabels,
+    ) = BackupRow(
+        id = rowId(origin, entry),
+        title = title,
+        subtitle = humanSize(entry.sizeBytes),
+        fileName = entry.fileName,
+        origin = origin,
+        originLabel = labels.originLabel(origin),
+        kind = kind,
+        createdAt = entry.createdAt,
+    )
+
     private fun partitionRow(
         origin: BackupOrigin,
         entry: BackupEntry,

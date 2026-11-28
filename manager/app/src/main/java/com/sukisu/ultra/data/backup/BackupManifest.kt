@@ -5,7 +5,7 @@ import org.json.JSONObject
 
 object BackupManifest {
 
-    fun renderEntries(entries: List<BackupEntry>): String {
+    fun renderEntries(entries: List<BackupEntry>, foreign: List<String> = emptyList()): String {
         val root = JSONObject()
         root.put("schema", ArchiveNaming.MANIFEST_SCHEMA)
         root.put("version", ArchiveNaming.MANIFEST_VERSION)
@@ -23,13 +23,19 @@ object BackupManifest {
                 }
             )
         }
+        // 认不出的条目按原文追加：它们属于更新版本的管理器写的索引，我们读不懂，
+        // 但更没有资格在回写时把它们删掉。
+        foreign.forEach { raw -> runCatching { JSONObject(raw) }.getOrNull()?.let { array.put(it) } }
         root.put("entries", array)
         return root.toString(2)
     }
 
     /** 任何解析失败都返回空列表：坏掉的 manifest 不应让备份列表整页崩掉。 */
     fun parseEntries(json: String): List<BackupEntry> =
-        runCatching { parseEntriesOrThrow(json) }.getOrDefault(emptyList())
+        runCatching { parseIndexOrThrow(json).entries }.getOrDefault(emptyList())
+
+    /** 索引的解析结果：认得的条目 + 认不出但必须原样留着的条目（JSON 原文）。 */
+    data class ParsedIndex(val entries: List<BackupEntry>, val foreign: List<String> = emptyList())
 
     /**
      * 严格版本：结构不对就抛。
@@ -37,7 +43,16 @@ object BackupManifest {
      * 引擎必须能把"解析不了"和"还没有索引"分开——把坏掉的索引当成空索引整体写回去，
      * 等于把用户的备份列表清空（归档还在盘上，但列表、去重、保留策略都看不到它们）。
      */
-    fun parseEntriesOrThrow(json: String): List<BackupEntry> {
+    fun parseEntriesOrThrow(json: String): List<BackupEntry> = parseIndexOrThrow(json).entries
+
+    /**
+     * 严格解析，但对**认不出的 kind** 宽容：那几条按原文留在 [ParsedIndex.foreign] 里。
+     *
+     * 以前这里遇到未知 kind 直接抛，整份索引被判为损坏——降级到旧版本、或旧版设备指向同一个
+     * 网盘目录时，用户的历史备份会**全部**从列表里消失（不是少两条，是全没了）。新版本自己
+     * 就是第一个往枚举里加 kind 的人，所以这条必须改成「跳过并保留」。
+     */
+    fun parseIndexOrThrow(json: String): ParsedIndex {
         val root = runCatching { JSONObject(json) }
             .getOrElse { error -> throw BackupReasonException(BackupReason.IndexUnreadable(error.message)) }
         // 版本认不出就整个拒绝，不做"尽力解析"：这个索引是"读全量 → 改 → 整体回写"的，版本不认识
@@ -53,19 +68,25 @@ object BackupManifest {
         }
         val array = root.optJSONArray("entries")
             ?: throw BackupReasonException(BackupReason.IndexUnreadable(null))
-        return (0 until array.length()).map { index -> parseEntryOrThrow(array, index) }
+        val entries = mutableListOf<BackupEntry>()
+        val foreign = mutableListOf<String>()
+        for (index in 0 until array.length()) {
+            val item = array.optJSONObject(index)
+                ?: throw BackupReasonException(BackupReason.IndexUnreadable("entry $index is not an object"))
+            val entry = parseEntryOrNull(item, index)
+            if (entry == null) foreign += item.toString() else entries += entry
+        }
+        return ParsedIndex(entries = entries, foreign = foreign)
     }
 
     /**
      * 单条也严格：老写法用 `mapNotNull` 把认不出的条目静默跳过，整体回写时那几条就被从索引里
      * 抹掉了。宁可整次拒绝，让用户看到"索引读不出来"，也不要看起来一切正常地少掉几条记录。
      */
-    private fun parseEntryOrThrow(array: JSONArray, index: Int): BackupEntry {
-        val item = array.optJSONObject(index)
-            ?: throw BackupReasonException(BackupReason.IndexUnreadable("entry $index is not an object"))
+    private fun parseEntryOrNull(item: JSONObject, index: Int): BackupEntry? {
         val rawKind = item.optString("kind")
-        val kind = BackupKind.entries.firstOrNull { it.wireName == rawKind }
-            ?: throw BackupReasonException(BackupReason.IndexUnreadable("entry $index has unknown kind '$rawKind'"))
+        // 认不出的 kind 返回 null，交给调用方留原文；文件名缺失仍是硬错误。
+        val kind = BackupKind.entries.firstOrNull { it.wireName == rawKind } ?: return null
         val fileName = item.optString("fileName")
         if (fileName.isBlank()) {
             throw BackupReasonException(BackupReason.IndexUnreadable("entry $index has no fileName"))

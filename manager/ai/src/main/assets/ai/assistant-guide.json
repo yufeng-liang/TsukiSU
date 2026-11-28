@@ -337,6 +337,55 @@
       }
     },
     {
+      "id": "capabilities-backup",
+      "topic": "capabilities",
+      "title": {
+        "en": "Backup and restore",
+        "zh": "备份与恢复"
+      },
+      "aliases": {
+        "en": [
+          "backup and restore",
+          "restore backup",
+          "backup modules",
+          "partition snapshot",
+          "repo source backup",
+          "webdav backup"
+        ],
+        "zh": [
+          "备份",
+          "恢复",
+          "备份模块",
+          "分区快照",
+          "仓库源备份",
+          "云端备份"
+        ]
+      },
+      "body": {
+        "en": "Backup and restore. Three kinds can be saved: installed modules, partition snapshots (the block device is read directly with dd) and the repository source configuration; each kind lives either on this device under /sdcard/Download/SukiSU-Backup or on a configured WebDAV server. Reads show no card: backup_overview reports whether the cloud side is configured, the running kernel and how many entries each kind has per side; backup_list lists one side and one kind; backup_auto with no arguments only reports the three automatic-backup switches and the last run; backup_cloud reports the cloud switch, the address masked to scheme and host, the remote directory and whether credentials are stored. Writes always show a card: backup_run packs and writes, backup_import takes an archive the user picks, backup_restore shows the gate facts first (partition size, kernel release) so the user decides on a mismatch, backup_delete removes entries for good, and backup_auto changes the switches when any argument is passed. The local side runs through the root shell, the cloud side does not. Credentials are never changed from the conversation: point the user to Settings. Everything here needs allowBackupWrite.",
+        "zh": "备份与恢复。三类：已装模块、分区快照（dd 直读块设备）、仓库源配置，存本机 Download/SukiSU-Backup 或配好的 WebDAV 云端。只读不弹卡：backup_overview 报云端是否配置、内核版本与两侧条目数；backup_list 列一侧一类的条目；backup_auto 不带参数只报三个开关与上次结果；backup_cloud 报开关、脱敏地址、远端目录与凭据存否。写操作都弹卡：backup_run 打包写入，backup_import 导入归档，backup_restore 先摆闸门事实（分区大小、内核版本）再让用户决定，backup_delete 永久删除，backup_auto 带参数改开关。本机走 root shell，云端不用 root。凭据不在对话里改。受 allowBackupWrite 控制。"
+      },
+      "related": [
+        "capabilities-modules",
+        "settings-modules"
+      ],
+      "covers": {
+        "tools": [
+          "backup_run",
+          "backup_restore",
+          "backup_delete",
+          "backup_import",
+          "backup_overview",
+          "backup_list",
+          "backup_auto",
+          "backup_cloud"
+        ],
+        "settings": [
+          "allowBackupWrite"
+        ]
+      }
+    },
+    {
       "id": "capabilities-kernel-hiding",
       "topic": "capabilities",
       "title": {
@@ -1243,6 +1292,90 @@
         "tools": [],
         "settings": [
           "enabled"
+        ]
+      }
+    },
+    {
+      "id": "capabilities-write-scopes",
+      "topic": "capabilities",
+      "title": {
+        "en": "Write scopes and newer switches",
+        "zh": "写入权限与新增开关"
+      },
+      "aliases": {
+        "en": [
+          "write scope",
+          "theme store",
+          "proxy",
+          "module actions",
+          "maintenance",
+          "package rename"
+        ],
+        "zh": [
+          "写入权限",
+          "主题商店",
+          "代理",
+          "模块操作",
+          "维护操作",
+          "改包名"
+        ]
+      },
+      "body": {
+        "en": "Write scopes and the newer switches. allowThemeStoreRead decides whether the assistant may browse the theme store and read theme details, allowThemeStoreWrite whether it may download or upload a theme, and turning write on also turns read on. allowProxyWrite covers the GitHub proxy, used when a direct download fails or is slow. allowModuleOps covers module actions: enable, disable, uninstall, run a module action, check updates. allowMaintenanceWrite covers maintenance actions such as clearing caches and repairing local state. allowPackageRename covers renaming the installed package to dodge name-based detection. allowSettingsWrite covers writing settings. Each switch is independent and every write still shows a confirmation card. The same switches gate the tool names behind them. Theme store browsing is theme_store_overview, theme_store_search, theme_store_history, theme_store_follow, theme_store_comments, theme_store_post_comment, theme_store_my_themes, theme_store_downloads and theme_store_download, while theme_store_delete_download and theme_store_withdraw count as writes. Proxy mode is proxy_status, proxy_set_mode, proxy_refresh and proxy_resolve. Module actions are module_ops_detail, module_ops_set_enabled, module_ops_uninstall, module_ops_run_action and module_ops_check_updates. Maintenance is maintenance_status, maintenance_clean_sulog, maintenance_read_sulog, maintenance_export_bugreport, maintenance_set_selinux, maintenance_set_kernel_blocklist, maintenance_kernel_blocklist, maintenance_set_sulog_enabled and maintenance_delete_sulog. Package rename is package_rename_status and package_rename. Settings writes are settings_keys, settings_read, settings_write, settings_set_dynamic_wallpaper and settings_clear_dynamic_wallpaper.",
+        "zh": "写入权限与新增开关。allowThemeStoreRead 决定助手能否浏览主题商店、读取商店里的主题详情，allowThemeStoreWrite 决定能否下载或上传主题，打开写入会连带打开读取。allowProxyWrite 管 GitHub 代理，直连失败或下载很慢时用。allowModuleOps 管模块操作：启用、停用、卸载、执行模块动作、检查更新。allowMaintenanceWrite 管维护动作，例如清理缓存、修复本地状态。allowPackageRename 管改安装包名，用来避开只认包名的检测。allowSettingsWrite 管助手写设置。这些开关互相独立，写入类调用仍会弹确认卡。"
+      },
+      "related": [
+        "capabilities-appearance",
+        "capabilities-modules",
+        "settings-permissions-overview"
+      ],
+      "covers": {
+        "tools": [
+          "theme_store_overview",
+          "theme_store_search",
+          "theme_store_history",
+          "theme_store_follow",
+          "theme_store_comments",
+          "theme_store_post_comment",
+          "theme_store_my_themes",
+          "theme_store_downloads",
+          "theme_store_download",
+          "theme_store_delete_download",
+          "theme_store_withdraw",
+          "proxy_status",
+          "proxy_set_mode",
+          "proxy_refresh",
+          "proxy_resolve",
+          "module_ops_detail",
+          "module_ops_set_enabled",
+          "module_ops_uninstall",
+          "module_ops_run_action",
+          "module_ops_check_updates",
+          "maintenance_status",
+          "maintenance_clean_sulog",
+          "maintenance_read_sulog",
+          "maintenance_export_bugreport",
+          "maintenance_set_selinux",
+          "maintenance_set_kernel_blocklist",
+          "maintenance_kernel_blocklist",
+          "maintenance_set_sulog_enabled",
+          "maintenance_delete_sulog",
+          "package_rename_status",
+          "package_rename",
+          "settings_keys",
+          "settings_read",
+          "settings_write",
+          "settings_set_dynamic_wallpaper",
+          "settings_clear_dynamic_wallpaper"
+        ],
+        "settings": [
+          "allowThemeStoreRead",
+          "allowThemeStoreWrite",
+          "allowProxyWrite",
+          "allowModuleOps",
+          "allowMaintenanceWrite",
+          "allowPackageRename",
+          "allowSettingsWrite"
         ]
       }
     }

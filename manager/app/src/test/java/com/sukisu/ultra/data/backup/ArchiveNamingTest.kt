@@ -56,6 +56,17 @@ class ArchiveNamingTest {
         // 旧版原厂镜像归档仍然认得出来（好告诉用户这个功能换了），但不再产出。
         assertEquals(BackupKind.BOOT, ArchiveNaming.kindOf("boot_9f2c8a1b4e6d_20261008_120000.img"))
         assertNull(ArchiveNaming.kindOf("index.json"))
+        // 三类设置/聊天归档共用 .json 后缀，只能靠前缀区分。
+        assertEquals(BackupKind.APP_SETTINGS, ArchiveNaming.kindOf("settings_20261128_120000.json"))
+        assertEquals(BackupKind.AI_SETTINGS, ArchiveNaming.kindOf("ai_settings_20261128_120000.json"))
+        assertEquals(BackupKind.AI_CHAT, ArchiveNaming.kindOf("ai_chat_20261128_120000.json"))
+    }
+
+    @Test
+    fun `settings archive names carry their kind prefix and a json suffix`() {
+        assertEquals("settings_20261128_120000.json", ArchiveNaming.appSettingsArchiveName("20261128_120000"))
+        assertEquals("ai_settings_20261128_120000.json", ArchiveNaming.aiSettingsArchiveName("20261128_120000"))
+        assertEquals("ai_chat_20261128_120000.json", ArchiveNaming.aiChatArchiveName("20261128_120000"))
     }
 
     @Test

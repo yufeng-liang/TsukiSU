@@ -45,10 +45,10 @@ object AiCommandGate {
 
     /** 把一条命令行拆成若干子命令后分别判定；`|` 也算拆，因为管道右侧同样会执行。 */
     fun classify(command: String): AiCommandVerdict {
-        if (command.isBlank()) return blocked("命令为空")
+        if (command.isBlank()) return blocked("the command is empty")
 
         val segments = splitSegments(tokenize(command))
-        if (segments.isEmpty()) return blocked("命令为空")
+        if (segments.isEmpty()) return blocked("the command is empty")
 
         // 1) 危险模式优先：命中就直接硬拦截，理由要指向具体风险，
         //    这样模型才知道「不是权限不够，而是这条路本来就不允许」。
@@ -69,24 +69,26 @@ object AiCommandGate {
         // 3) 长度上限：即使内容只读也不放行（见 MAX_COMMAND_LENGTH 注释）。
         if (command.length > MAX_COMMAND_LENGTH) {
             return blocked(
-                "命令长度 ${command.length} 超过 $MAX_COMMAND_LENGTH 字符上限，请拆成更小的步骤"
+                "the command is ${command.length} characters long, above the $MAX_COMMAND_LENGTH" +
+                    " character limit; split it into smaller steps"
             )
         }
 
         // 4) 只读白名单：必须每个子命令都只读，只要有一条不是就降级。
         //    出现动态展开时白名单整体失效：展开以后真正执行的命令没有经过分级。
         if (!expansion.found && segments.all { segmentIsReadOnly(it) }) {
-            return AiCommandVerdict(AiCommandDecision.READ_ONLY, "只读探测")
+            return AiCommandVerdict(AiCommandDecision.READ_ONLY, "read-only probe")
         }
 
         // 5) 其余一律需要用户确认。
         if (expansion.found) {
             return AiCommandVerdict(
                 AiCommandDecision.NEEDS_APPROVAL,
-                "命令包含 shell 动态展开（${'$'}()、${'$'}{}、反引号或进程替换），需要确认",
+                "the command uses shell expansion (${'$'}()、${'$'}{}、backticks or process substitution)," +
+                    " which needs confirmation",
             )
         }
-        return AiCommandVerdict(AiCommandDecision.NEEDS_APPROVAL, "会修改设备状态，需要确认")
+        return AiCommandVerdict(AiCommandDecision.NEEDS_APPROVAL, "this changes device state and needs confirmation")
     }
 
     // ---------------------------------------------------------------------
@@ -129,19 +131,19 @@ object AiCommandGate {
         // ---- 分区 / 磁盘级：执行完就是丢数据或者变砖 ----
 
         // mkfs、format、wipe 会重建文件系统，没有「撤销」这个选项。
-        if (name == "mkfs" || name.startsWith("mkfs.")) return "禁止格式化分区（mkfs）"
-        if (name == "format") return "禁止格式化分区（format）"
-        if (name == "wipe") return "禁止擦除数据（wipe）"
+        if (name == "mkfs" || name.startsWith("mkfs.")) return "formatting a partition is not allowed (mkfs)"
+        if (name == "format") return "formatting a partition is not allowed (format)"
+        if (name == "wipe") return "wiping data is not allowed (wipe)"
 
         // fastboot erase 直接擦分区，刷机流程里最容易把设备刷成砖的一步。
-        if (name == "fastboot" && args.contains("erase")) return "禁止 fastboot erase 擦除分区"
+        if (name == "fastboot" && args.contains("erase")) return "fastboot erase wipes a partition and is not allowed"
 
         // dd 写到块设备 = 直接覆盖分区内容（写错就开不了机）。
         // 只拦块设备：`of=/dev/null`、`of=/dev/stdout` 这类是正常的丢弃输出。
         if (name == "dd") {
             val target = args.firstOrNull { it.startsWith("of=") }?.removePrefix("of=")
             if (target != null && isBlockDeviceWrite(target)) {
-                return "禁止 dd 覆写块设备（$target），会破坏 boot 或分区"
+                return "dd must not overwrite a block device ($target); it would destroy boot or a partition"
             }
         }
 
@@ -153,7 +155,9 @@ object AiCommandGate {
             val recursive = args.contains("--recursive") || args.hasShortFlag('r')
             if (recursive) {
                 val target = args.filterNot { it.startsWith("-") }.firstOrNull { isCriticalPath(it) }
-                if (target != null) return "禁止递归删除根目录或关键分区（$target）"
+                if (target != null) {
+                    return "recursively deleting the root directory or a critical partition is not allowed ($target)"
+                }
             }
         }
 
@@ -162,13 +166,14 @@ object AiCommandGate {
             val start = args.firstOrNull { !it.startsWith("-") } ?: "."
             val criticalStart = isCriticalPath(start)
             if (criticalStart && args.contains("-delete")) {
-                return "禁止从根目录或关键分区递归删除（find -delete）"
+                return "recursive delete from the root directory or a critical partition is not allowed (find -delete)"
             }
             val execIndex = args.indexOfFirst { it in FIND_EXECUTORS }
             if (criticalStart && execIndex >= 0) {
                 val executed = args.getOrNull(execIndex + 1)?.let(::commandName)
                 if (executed != null && isDestructiveCommand(executed)) {
-                    return "禁止在根目录上用 find -exec 执行破坏性命令（$executed）"
+                    return "running a destructive command through find -exec from the root directory is not" +
+                        " allowed ($executed)"
                 }
             }
         }
@@ -179,7 +184,7 @@ object AiCommandGate {
             val mode = operands.firstOrNull()
             val target = operands.getOrNull(1)
             if (mode != null && mode in WORLD_WRITABLE_MODES && target != null && isCriticalPath(target)) {
-                return "禁止把根目录改成 $mode（任何应用都能改写系统文件）"
+                return "making the root directory $mode is not allowed; any app could rewrite system files"
             }
         }
 
@@ -187,21 +192,25 @@ object AiCommandGate {
         if (name == "setenforce") {
             val value = args.firstOrNull()?.lowercase(Locale.ROOT)
             if (value == "0" || value == "permissive") {
-                return "禁止关闭 SELinux（setenforce 0 会让全局强制访问控制失效）"
+                return "disabling SELinux is not allowed (setenforce 0 removes mandatory access control" +
+                    " for the whole device)"
             }
         }
 
         // 卸载系统包会让设备功能缺失，pm 和 cmd 两条路径都拦。
         if ((name == "pm" || name == "cmd") && args.contains("uninstall")) {
             val pkg = args.firstOrNull { it.startsWith("com.android") || it.startsWith("com.google") }
-            if (pkg != null) return "禁止卸载系统应用（$pkg），会导致设备功能缺失"
+            if (pkg != null) {
+                return "uninstalling a system app is not allowed ($pkg); the device would lose functionality"
+            }
         }
 
         // ---- 强制重启 / 断电 ----
         // -f 跳过正常卸载与同步，有丢数据、坏文件系统的风险。
         if (name == "reboot" || name == "poweroff" || name == "halt") {
             if (args.contains("--force") || args.hasShortFlag('f')) {
-                return "禁止强制重启或断电（$name -f），可能丢数据并损坏文件系统"
+                return "a forced reboot or power off is not allowed ($name -f); it can lose data and" +
+                    " damage the file system"
             }
         }
 
@@ -215,10 +224,11 @@ object AiCommandGate {
             if (token != ">" && token != ">>") continue
             val target = tokens.getOrNull(index + 1) ?: continue
             if (isBlockDeviceWrite(target)) {
-                return "禁止把输出重定向写入块设备（$target），会覆盖分区"
+                return "writing output to a block device is not allowed ($target); it overwrites a partition"
             }
             if (isSystemRootWrite(target)) {
-                return "禁止写入系统分区或 /init（$target），需要重新打包系统镜像"
+                return "writing to a system partition or /init is not allowed ($target); the system image" +
+                    " would have to be repacked"
             }
             // 目标由命令替换生成时（`> "$(echo /system/x)"`）最终路径静态看不出来，
             // 但展开内容里出现的路径同样要过黑名单，不然换个引号写法就绕过。
@@ -227,7 +237,8 @@ object AiCommandGate {
                     .flatten()
                     .any { isBlockDeviceWrite(it) || isSystemRootWrite(it) }
                 if (dangerous) {
-                    return "禁止把输出重定向写入系统分区或块设备（目标由命令替换生成：$target）"
+                    return "writing output to a system partition or block device is not allowed" +
+                        " (the target comes from command substitution: $target)"
                 }
             }
         }

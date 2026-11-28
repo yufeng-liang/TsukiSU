@@ -115,6 +115,12 @@ class BackupPoliciesTest {
         assertEquals(5, RetentionPolicy.keepFor(BackupKind.MODULE, moduleKeep = 5, partitionKeep = 2))
         assertEquals(2, RetentionPolicy.keepFor(BackupKind.PARTITION, moduleKeep = 5, partitionKeep = 2))
         // 仓库源配置写死 1 份：整批替换的小 JSON，历史没有回退价值，也不进设置页的额度滑块。
+        // 三类设置/聊天归档沿用模块的保留额度：一次只写一条，额度就是「留几次」。
+        assertEquals(5, RetentionPolicy.keepFor(BackupKind.APP_SETTINGS, moduleKeep = 5, partitionKeep = 2))
+        assertEquals(5, RetentionPolicy.keepFor(BackupKind.AI_SETTINGS, moduleKeep = 5, partitionKeep = 2))
+        assertEquals(5, RetentionPolicy.keepFor(BackupKind.AI_CHAT, moduleKeep = 5, partitionKeep = 2))
+        assertEquals(1, RetentionPolicy.keepFor(BackupKind.APP_SETTINGS, moduleKeep = 0, partitionKeep = 2))
+        assertEquals(RetentionLimit.MAX, RetentionPolicy.keepFor(BackupKind.AI_CHAT, moduleKeep = 999, partitionKeep = 2))
         assertEquals(1, RetentionPolicy.keepFor(BackupKind.REPO_CONFIG, moduleKeep = 5, partitionKeep = 2))
         assertEquals(1, RetentionPolicy.keepFor(BackupKind.REPO_CONFIG, moduleKeep = 0, partitionKeep = 0))
     }

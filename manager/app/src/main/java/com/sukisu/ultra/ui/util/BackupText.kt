@@ -96,6 +96,14 @@ object BackupText {
         BackupReason.FileNameUnresolved -> ReasonText(R.string.backup_reason_file_name)
         is BackupReason.DuplicateContent -> ReasonText(R.string.backup_reason_duplicate_content, listOf(reason.existing))
         is BackupReason.External -> ReasonText(R.string.backup_reason_external, listOf(Redaction.redactMessage(reason.text)))
+        // 管理器自身设置与 AI 数据：认不出的归档一律拒绝，本机现值保持原样。
+        is BackupReason.AppDataInvalid -> ReasonText(R.string.backup_reason_app_data_invalid)
+        is BackupReason.AiSettingsInvalid -> ReasonText(R.string.backup_reason_ai_settings_invalid)
+        is BackupReason.AiChatInvalid -> ReasonText(R.string.backup_reason_ai_chat_invalid)
+        // 不带 AI 库的构建里没有恢复这些内容的代码，只能老实说一句。
+        BackupReason.AiUnavailable -> ReasonText(R.string.backup_reason_ai_unavailable)
+        // 归档没坏，只是里面没有一条需要写回本机的内容（会话都比本机旧、设置键全被排除）。
+        BackupReason.NothingToRestore -> ReasonText(R.string.backup_reason_nothing_to_restore)
     }
 
     /** 原因自带的第三方细节（ksud 输出、IO 异常原文）。没有就返回 null，别渲染空括号。 */
@@ -113,6 +121,9 @@ object BackupText {
         // 解析器抛的具体原因（不认识的 schema/version、缺哪个字段），正文只有一句
         // "读不出来或格式不对"，细节走这里。
         is BackupReason.RepoConfigInvalid -> reason.external
+        is BackupReason.AppDataInvalid -> reason.external
+        is BackupReason.AiSettingsInvalid -> reason.external
+        is BackupReason.AiChatInvalid -> reason.external
         else -> null
     }?.takeIf { it.isNotBlank() }?.let { Redaction.redactMessage(it) }
 

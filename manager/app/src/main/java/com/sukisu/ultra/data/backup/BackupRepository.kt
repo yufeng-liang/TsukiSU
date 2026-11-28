@@ -6,6 +6,9 @@ import com.sukisu.ultra.data.repository.ModuleRepositoryImpl
 import com.sukisu.ultra.data.repository.RepoSourceRepositoryImpl
 import com.sukisu.ultra.data.repository.SettingsRepository
 import com.sukisu.ultra.data.repository.SettingsRepositoryImpl
+import com.sukisu.ultra.ai.api.AiFeatureBridge
+import com.sukisu.ultra.ai.host.AiChatBackupSource
+import com.sukisu.ultra.ai.host.AiSettingsBackupSource
 import com.sukisu.ultra.ksuApp
 import com.sukisu.ultra.ui.util.getFileName
 import kotlinx.coroutines.Dispatchers
@@ -63,6 +66,9 @@ class BackupRepository(private val context: Context = ksuApp) {
     private companion object {
         /** 分享文件的落点：FileProvider 只暴露了 cache 目录，所以它必须在 cache 里。 */
         const val SHARE_DIR = "backup-share"
+
+        /** 与 [BackupEngine] 里同名常量一致：源/引擎自身的失败不挂在任何存储后端上。 */
+        const val ENGINE_STORAGE = "engine"
     }
 
     /** 打包、恢复、导入共用的临时区。 */
@@ -102,7 +108,23 @@ class BackupRepository(private val context: Context = ksuApp) {
             reader = { RepoSourceRepositoryImpl().loadSources() },
             writer = { RepoSourceRepositoryImpl().replaceSources(it) },
         ),
-    )
+    ) + mapOf(
+        BackupKind.APP_SETTINGS to AppSettingsBackupSource(
+            reader = AppSettingsBackupSource.reader(context),
+            writer = AppSettingsBackupSource.writer(context),
+        ),
+    ) + if (AiFeatureBridge.isAvailable) mapOf(
+        BackupKind.AI_SETTINGS to AiSettingsBackupSource(),
+        BackupKind.AI_CHAT to AiChatBackupSource(),
+    ) else emptyMap<BackupKind, BackupSource>()
+
+    /**
+     * 这台设备上真正能备份的内容类型。
+     *
+     * AI 的两类只有装了 AI 库才在 [engineSources] 里：管理器允许不带 AI 库构建（`:ai` 可选），
+     * 界面不该在这种构建里摆出两个勾了也没用的复选框。勾选、SAF 导入、工具组统一以它为准。
+     */
+    fun availableKinds(): Set<BackupKind> = engineSources.keys
 
     /** 云端是否已配置：开关打开且地址非空。 */
     fun cloudConfigured(): Boolean = settings.backupCloudEnabled && settings.webDavUrl.isNotBlank()
@@ -179,6 +201,17 @@ class BackupRepository(private val context: Context = ksuApp) {
         } else {
             engineFor(writable).backup(kind, selected, onProgress, onPacking)
         }
+        // 这个 kind 在本构建里根本没有源（AI 两类只在装了助手的版本里注册）：与其让引擎
+        // 报「这一类没有来源」，不如直接说清楚原因。
+        val unavailable = unavailableReason(kind)
+        if (unavailable != null) {
+            return@withContext origins.associateWith { origin ->
+                BackupRunResult(
+                    kind,
+                    failures = listOf(BackupFailure(path = "", storage = ENGINE_STORAGE, reason = unavailable)),
+                )
+            }
+        }
         buildMap {
             writable.forEach { origin -> put(origin, result.forStorage(storageIdOf(origin))) }
             unwritable.forEach { origin ->
@@ -202,12 +235,32 @@ class BackupRepository(private val context: Context = ksuApp) {
     private fun storageIdOf(origin: BackupOrigin): String =
         if (origin == BackupOrigin.CLOUD) WebDavBackupStorage.ID else LocalBackupStorage.ID
 
+    /**
+     * 这个 kind 在本构建里没有源时给出的原因；有源返回 null。
+     *
+     * AI 两类与「模块/分区没有源」不是一回事：前者是**这个版本没装助手**，后者是引擎装配
+     * 出了问题。文案分开，用户才知道该去升级还是该来反馈。
+     */
+    private fun unavailableReason(kind: BackupKind): BackupReason? = when {
+        kind in engineSources -> null
+        kind == BackupKind.AI_SETTINGS || kind == BackupKind.AI_CHAT -> BackupReason.AiUnavailable
+        else -> BackupReason.NoSource(kind)
+    }
+
     suspend fun list(origin: BackupOrigin, kind: BackupKind): Result<List<BackupEntry>> =
         withContext(Dispatchers.IO) { engineFor(listOf(origin)).list(storageFor(origin), kind) }
+
+    /** 读一份小 JSON 归档的文本内容（巡检用）；读不出来返回 null。 */
+    suspend fun readEntryText(origin: BackupOrigin, entry: BackupEntry): String? = withContext(Dispatchers.IO) {
+        engineFor(listOf(origin)).readEntryText(storageFor(origin), entry).getOrNull()
+    }
 
     /** 恢复 [entry]：从它所属的后端读归档，交给对应的源装回设备。 */
     suspend fun restore(origin: BackupOrigin, entry: BackupEntry): Result<RestoreOutcome> =
         withContext(Dispatchers.IO) {
+            unavailableReason(entry.kind)?.let { reason ->
+                return@withContext Result.failure(BackupReasonException(reason))
+            }
             engineFor(listOf(origin)).restore(storageFor(origin), entry)
         }
 
@@ -241,8 +294,17 @@ class BackupRepository(private val context: Context = ksuApp) {
                 }
                 val target = File(dir, shareZipName(items.map { it.entry }))
                 ZipOutputStream(target.outputStream().buffered()).use { zip ->
+                    // 同名 entry 会让 ZipOutputStream 抛 `duplicate entry`，整次分享失败。
+                    // 两侧索引里的同一份备份文件名是一样的（本机与云端各一份时必然撞上），
+                    // 而且恢复路径按内容去重、分享路径不按内容去重，所以这里必须自己改名。
+                    val usedNames = mutableSetOf<String>()
                     items.forEach { item ->
-                        zip.putNextEntry(ZipEntry(item.entry.fileName.substringAfterLast('/')))
+                        val entryName = ArchiveNaming.uniqueName(
+                            item.entry.fileName.substringAfterLast('/'),
+                            usedNames,
+                        )
+                        usedNames += entryName
+                        zip.putNextEntry(ZipEntry(entryName))
                         // 走 engine.copyTo 而不是直接 storage.get().copyTo：这条路径以前完全不过
                         // sha256 校验（exportTo 有、这里没有），分享出去的多选包同样可能带截断内容。
                         engineFor(listOf(item.origin))
@@ -260,7 +322,11 @@ class BackupRepository(private val context: Context = ksuApp) {
         val kind = when {
             entries.all { it.kind == BackupKind.PARTITION } -> "partition"
             entries.all { it.kind == BackupKind.REPO_CONFIG } -> "repo-config"
-            else -> "modules"
+            entries.all { it.kind == BackupKind.APP_SETTINGS } -> "app-settings"
+            entries.all { it.kind == BackupKind.AI_SETTINGS } -> "ai-settings"
+            entries.all { it.kind == BackupKind.AI_CHAT } -> "ai-chat"
+            // 混合选择：不能落到 "modules"（名字会骗人，用户以为里面只有模块）。
+            else -> "mixed"
         }
         return "SukiSU-Backup-$kind-${ArchiveNaming.timestamp(Instant.now())}.zip"
     }

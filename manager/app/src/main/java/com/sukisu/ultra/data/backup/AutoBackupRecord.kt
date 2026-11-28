@@ -38,9 +38,14 @@ object AutoBackupRecordJson {
 
     private const val SCHEMA = "sukisu.backup.auto"
 
+    /** 自动备份记录自己的格式版本，与索引的 MANIFEST_VERSION 无关。 */
+    private const val RECORD_VERSION = 1
+
     fun render(record: AutoBackupRecord): String = JSONObject().apply {
         put("schema", SCHEMA)
-        put("version", ArchiveNaming.MANIFEST_VERSION)
+        // 这条记录有自己的版本号：它和索引是两套格式，共用 MANIFEST_VERSION 会让索引
+        // 升版时看起来像「旧记录失效」，实际字段完全能读。
+        put("version", RECORD_VERSION)
         put("atEpochMs", record.atEpochMs)
         put("outcome", record.outcome.name)
         put("writtenCount", record.writtenCount)
@@ -66,6 +71,7 @@ object AutoBackupRecordJson {
         return runCatching {
             val root = JSONObject(json)
             if (root.optString("schema") != SCHEMA) return null
+            if (root.optInt("version", RECORD_VERSION) != RECORD_VERSION) return null
             val outcome = AutoBackupOutcome.entries.firstOrNull { it.name == root.optString("outcome") }
                 ?: return null
             val array = root.optJSONArray("failures")
@@ -138,6 +144,11 @@ object AutoBackupRecordJson {
             BackupReason.FileNameUnresolved -> put("type", "file_name_unresolved")
             is BackupReason.DuplicateContent -> put("type", "duplicate_content").put("existing", reason.existing)
             is BackupReason.External -> put("type", "external").put("text", reason.text)
+            is BackupReason.AppDataInvalid -> put("type", "app_data_invalid").putExternal(reason.external)
+            is BackupReason.AiSettingsInvalid -> put("type", "ai_settings_invalid").putExternal(reason.external)
+            is BackupReason.AiChatInvalid -> put("type", "ai_chat_invalid").putExternal(reason.external)
+            BackupReason.AiUnavailable -> put("type", "ai_unavailable")
+            BackupReason.NothingToRestore -> put("type", "nothing_to_restore")
         }
     }
 
@@ -205,6 +216,11 @@ object AutoBackupRecordJson {
             "file_name_unresolved" -> BackupReason.FileNameUnresolved
             "duplicate_content" -> BackupReason.DuplicateContent(json.optString("existing"))
             "external" -> BackupReason.External(json.optString("text"))
+            "app_data_invalid" -> BackupReason.AppDataInvalid(json.externalOrNull())
+            "ai_settings_invalid" -> BackupReason.AiSettingsInvalid(json.externalOrNull())
+            "ai_chat_invalid" -> BackupReason.AiChatInvalid(json.externalOrNull())
+            "ai_unavailable" -> BackupReason.AiUnavailable
+            "nothing_to_restore" -> BackupReason.NothingToRestore
             // 认不出来的类型（更旧的记录、或将来加了新原因又回退版本）：退化成原文，
             // 至少让用户看到"有这么一条"，而不是让整页解析失败。
             else -> BackupReason.External(type)

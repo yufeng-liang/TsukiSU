@@ -38,6 +38,9 @@ class BackupListFormatterTest {
         compressed = "compressed",
         uncompressed = "uncompressed",
         repoConfigTitle = "Repo sources",
+        appSettingsTitle = "Manager settings",
+        aiSettingsTitle = "AI assistant settings",
+        aiChatTitle = "AI chat history",
         disabled = "Disabled",
         originLabel = { origin -> if (origin == BackupOrigin.CLOUD) "Cloud" else "This device" },
     )
@@ -231,6 +234,42 @@ class BackupListFormatterTest {
         )
 
         assertEquals(listOf("Xiaomi 14"), restoreSourceDevices(rows, "Redmi K60 Ultra"))
+    }
+
+    private fun settingsEntry(kind: BackupKind, entryId: String, fileName: String) =
+        BackupEntry(kind, entryId, fileName, null, 2048L, "sha-$entryId", "2026-11-28T12:00:00Z")
+
+    @Test
+    fun `settings rows are titled by kind and carry only the size`() {
+        val rows = rowsOf(
+            settingsEntry(BackupKind.APP_SETTINGS, "app-settings", "settings_20261128_120000.json"),
+            settingsEntry(BackupKind.AI_SETTINGS, "ai-settings", "ai_settings_20261128_120000.json"),
+            settingsEntry(BackupKind.AI_CHAT, "ai-chat", "ai_chat_20261128_120000.json"),
+        )
+
+        // 设置类归档没有分区名也没有模块版本：标题由类型决定，副标题只说大小。
+        assertEquals(
+            listOf("Manager settings", "AI assistant settings", "AI chat history"),
+            rows.map { it.title },
+        )
+        assertTrue(rows.all { it.subtitle == "2.0 KB" })
+    }
+
+    @Test
+    fun `only the settings restoring without merge ask for confirmation`() {
+        // 聊天记录按会话 id 合并、只补本机没有的会话，所以不弹确认框。
+        assertEquals(
+            RestoreConfirm.APP_SETTINGS,
+            restoreConfirmFor(rowsOf(settingsEntry(BackupKind.APP_SETTINGS, "app-settings", "settings_20261128_120000.json"))),
+        )
+        assertEquals(
+            RestoreConfirm.AI_SETTINGS,
+            restoreConfirmFor(rowsOf(settingsEntry(BackupKind.AI_SETTINGS, "ai-settings", "ai_settings_20261128_120000.json"))),
+        )
+        assertEquals(
+            RestoreConfirm.NONE,
+            restoreConfirmFor(rowsOf(settingsEntry(BackupKind.AI_CHAT, "ai-chat", "ai_chat_20261128_120000.json"))),
+        )
     }
 
     private companion object {

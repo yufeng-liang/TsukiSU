@@ -336,43 +336,8 @@ class AiChatViewModel : ViewModel() {
     /** Enable a capability from the inline agent-style permission card. */
     fun setCapability(capability: AiCapability, enabled: Boolean) {
         val config = AiSettings.load()
-        val updated = when (capability) {
-            AiCapability.ROOT -> config.copy(allowRootAccess = enabled)
-            AiCapability.SUPERUSER -> config.copy(allowSuperuserAccess = enabled)
-            AiCapability.SUPERUSER_ROOT -> config.copy(
-                allowSuperuserRootControl = enabled,
-                allowSuperuserAccess = enabled || config.allowSuperuserAccess,
-                allowRootAccess = enabled || config.allowRootAccess,
-            )
-            AiCapability.SUPERUSER_TEMP_ROOT -> config.copy(
-                allowSuperuserTemporaryRoot = enabled,
-                allowSuperuserAccess = enabled || config.allowSuperuserAccess,
-                allowRootAccess = enabled || config.allowRootAccess,
-            )
-            AiCapability.SUPERUSER_SWITCH -> config.copy(
-                allowSuperuserSwitch = enabled,
-                allowSuperuserAccess = enabled || config.allowSuperuserAccess,
-                allowRootAccess = enabled || config.allowRootAccess,
-            )
-            AiCapability.MODULE_DATA -> config.copy(allowModuleAccess = enabled)
-            AiCapability.EXTENSION_DATA -> config.copy(allowExtensionAccess = enabled)
-            AiCapability.WEB -> config.copy(allowWebAccess = enabled)
-            AiCapability.THEME_READ -> config.copy(allowThemeRead = enabled)
-            AiCapability.THEME -> config.copy(
-                allowThemeWrite = enabled,
-                allowThemeRead = enabled || config.allowThemeRead,
-                themeWriteFeatures = if (enabled) AiThemeFeature.ALL_IDS else config.themeWriteFeatures,
-            )
-            AiCapability.EXTENSIONS -> config.copy(
-                allowExtensionWrite = enabled,
-                allowExtensionAccess = enabled || config.allowExtensionAccess,
-                extensionWriteFeatures = if (enabled) AiExtensionFeature.ALL_IDS else config.extensionWriteFeatures,
-            )
-            AiCapability.MODULES -> config.copy(
-                allowModuleInstall = enabled,
-                allowModuleAccess = enabled || config.allowModuleAccess,
-            )
-        }
+        // 级联依赖（开常驻 root 同时开超级用户数据、开主题写入同时开主题读取等）写在登记表的 write 里。
+        val updated = AiCapabilityRegistry.of(capability).write(config, enabled)
         saveConfig(updated)
         if (capability == AiCapability.ROOT && enabled) grantRootForRequest()
     }
@@ -520,6 +485,13 @@ class AiChatViewModel : ViewModel() {
             if (config.allowSuperuserSwitch) add("global su mode")
             if (config.allowModuleInstall) add("module installation")
             if (config.allowWebAccess) add("web/GitHub module discovery")
+            if (config.allowBackupWrite) add("module, partition and repo-config backups (create, restore, delete, import; local and cloud)")
+            if (config.allowThemeStoreRead || config.allowThemeStoreWrite) add("theme store browsing and downloads")
+            if (config.allowProxyWrite) add("GitHub proxy status and mode")
+            if (config.allowModuleOps) add("module enable, uninstall, action scripts and update checks")
+            if (config.allowSettingsWrite) add("manager settings and the live wallpaper")
+            if (config.allowMaintenanceWrite) add("SU logs, SELinux, the kernel module blocklist and bug reports")
+            if (config.allowPackageRename) add("the manager package name")
         }.joinToString(", ")
         return """
             You generate four short suggestion chips for the built-in assistant of SukiSU Ultra Manager,
@@ -530,7 +502,7 @@ class AiChatViewModel : ViewModel() {
             - status and diagnostics: root, kernel/LKM, safe or jailbreak mode, KPM, SuSFS, module updates
             - exact app areas: Appearance, Extensions, Superuser app profile, Module repository, Settings
             - inspections and, only when allowed, changes within: $capabilities
-            Never suggest arbitrary shell, flashing, uninstalling, disabling the AI home entry, or actions
+            Never suggest arbitrary shell, raw firmware flashing, uninstalling, disabling the AI home entry, or actions
             outside the allowed capabilities. Do not promise features or pages the device does not support.
             $context
             $avoid
@@ -1007,10 +979,15 @@ class AiChatViewModel : ViewModel() {
                         }
                         if (required.capability == AiCapability.ROOT) capability = null
                         val toggle = required.toggleKey
-                        val missing = if (toggle != null) {
-                            "The missing setting is $toggle. If the user agrees, call suggest_setting with key=\"$toggle\" and value=true after explaining what it enables."
-                        } else {
-                            "This scope is a feature set with no single switch: ask the user to open Assistant settings > Write permissions and enable the specific feature."
+                        // 只有 suggest_setting 白名单里的低风险键才让模型去调；allowBackupWrite 这类高风险开关不在表内，
+                        // 模型照做只会拿到 "Unknown setting"，所以改成指引用户自己去写权限页打开。
+                        val missing = when {
+                            toggle != null && toggle in AiTools.supportedSettingKeys() ->
+                                "The missing setting is $toggle. If the user agrees, call suggest_setting with key=\"$toggle\" and value=true after explaining what it enables."
+                            toggle != null ->
+                                "The missing setting is $toggle, and you cannot change it: ask the user to open Assistant settings > Write permissions and turn that switch on."
+                            else ->
+                                "This scope is a feature set with no single switch: ask the user to open Assistant settings > Write permissions and enable the specific feature."
                         }
                         resultText = "${required.message ?: "Permission required for ${required.capability.modelLabel}."} $missing " +
                             "The user has also been shown an inline switch; do not retry until they confirm."

@@ -218,12 +218,12 @@ class AiCommandGateTest {
         // 理由要能告诉模型「不是权限不够，而是这条路本来就不允许」，
         // 所以每条都该带上具体危险点，不能只是一句 "blocked"。
         val reasons = mapOf(
-            "rm -rf /" to "递归删除",
-            "dd if=/dev/zero of=/dev/block/by-name/boot" to "块设备",
-            "reboot -f" to "强制重启",
+            "rm -rf /" to "recursively deleting",
+            "dd if=/dev/zero of=/dev/block/by-name/boot" to "block device",
+            "reboot -f" to "forced reboot",
             "setenforce 0" to "SELinux",
             "find / -name '*.sh' -delete" to "find -delete",
-            "pm uninstall --user 0 com.android.chrome" to "系统应用",
+            "pm uninstall --user 0 com.android.chrome" to "system app",
         )
         for ((command, keyword) in reasons) {
             val verdict = AiCommandGate.classify(command)
@@ -241,7 +241,7 @@ class AiCommandGateTest {
         for (command in listOf("", "   ", "\n\t ")) {
             val verdict = AiCommandGate.classify(command)
             assertEquals(AiCommandDecision.BLOCKED, verdict.decision)
-            assertTrue("空命令的理由应当说明为空：${verdict.reason}", verdict.reason.contains("空"))
+            assertTrue("空命令的理由应当说明为空：${verdict.reason}", verdict.reason.contains("empty"))
         }
     }
 
@@ -256,7 +256,7 @@ class AiCommandGateTest {
 
         val verdict = AiCommandGate.classify(overLimit)
         assertEquals(AiCommandDecision.BLOCKED, verdict.decision)
-        assertTrue("超长命令的理由应当提到长度：${verdict.reason}", verdict.reason.contains("长度"))
+        assertTrue("超长命令的理由应当提到长度：${verdict.reason}", verdict.reason.contains("character limit"))
     }
 
     // ---------------------------------------------------------------------

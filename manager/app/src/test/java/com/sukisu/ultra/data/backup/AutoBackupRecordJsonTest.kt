@@ -13,6 +13,12 @@ class AutoBackupRecordJsonTest {
      * 这条用例是 [AutoBackupRecordJson] 的覆盖性保证：加了新的 [BackupReason] 却忘了
      * 在编解码里处理，它会在这里挂掉，而不是等到用户看到一条读不出来的历史记录。
      */
+    @Test
+    fun `a record written by a future version is ignored`() {
+        // 版本号是「这份记录还认不认得」的唯一开关：不认识就当没有，别拿半懂的字段去填 UI。
+        val future = """{"schema":"sukisu.backup.auto","version":2,"atEpochMs":1,"outcome":"OK","writtenCount":1,"skippedCount":0,"failures":[]}"""
+        assertNull(AutoBackupRecordJson.parse(future))
+    }
     private val everyReason = listOf(
         BackupReason.CloudNotConfigured,
         BackupReason.CloudCredentialsRejected(401),
@@ -46,6 +52,7 @@ class AutoBackupRecordJsonTest {
         BackupReason.FileNameUnresolved,
         BackupReason.DuplicateContent("module_x_1_20261008_130000.zip"),
         BackupReason.External("unexpected"),
+        BackupReason.NothingToRestore,
     )
 
     @Test
@@ -53,7 +60,7 @@ class AutoBackupRecordJsonTest {
         // 上面那份列表的全部价值在于"必须穷尽"。手工维护的列表迟早会漏（这次就漏了四个），
         // 而漏掉的那几个等于完全没有覆盖性保证。这里用已知成员数兜底：加了新原因就挂，
         // 逼着人来补一行。
-        assertEquals(32, everyReason.size)
+        assertEquals(33, everyReason.size)
     }
 
     @Test
