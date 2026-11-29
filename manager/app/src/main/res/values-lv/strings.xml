@@ -143,4 +143,13 @@
     <string name="install_force_backup">Dublēt kā sākotnējo attēlu</string>
     <string name="install_force_backup_summary">Lūdzu, pārliecinieties, ka izvēlētais boot attēls ir sākotnējais attēls</string>
     <string name="settings_module_check_update">Pārbaudīt moduļu atjauninājumus</string>
+    <string name="module_repo_download_missing">Fails neeksistē, lūdzu, lejupielādējiet vēlreiz</string>
+    <string name="module_repo_asset_downloads">%1$d lejupielādes</string>
+    <string name="module_repo_stars_cd">GitHub zvaigznes</string>
+    <string name="module_repo_readme_empty">README nav pieejams</string>
+    <string name="module_repo_download_failed">Lejupielāde neizdevās</string>
+    <string name="module_repo_comment_failed">Komentāra iesniegšana neizdevās</string>
+    <string name="module_repo_comment_rate_limited">Pārāk daudz komentāru, mēģiniet vēlāk</string>
+    <string name="module_repo_comment_sensitive">Komentārā ir neatļauti vārdi, lūdzu, rediģējiet to</string>
+    <string name="module_repo_coolapk_source_name">Coolapk kopienas moduļi</string>
 </resources>

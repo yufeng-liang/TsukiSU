@@ -9,4 +9,13 @@
     <string name="require_kernel_version">Kailangang i-update ang kernel. I-tap para i-install.</string>
     <string name="require_kernel_version_gki">Kailangang i-update ang kernel.</string>
     <string name="home_manager_package">Pakete ng manager</string>
+    <string name="module_repo_download_missing">Walang file, i-download muli</string>
+    <string name="module_repo_asset_downloads">%1$d na pag-download</string>
+    <string name="module_repo_stars_cd">Mga bituin ng GitHub</string>
+    <string name="module_repo_readme_empty">Walang available na README</string>
+    <string name="module_repo_download_failed">Nabigo ang pag-download</string>
+    <string name="module_repo_comment_failed">Nabigo ang pag-submit ng komento</string>
+    <string name="module_repo_comment_rate_limited">Masyadong maraming komento, subukan muli mamaya</string>
+    <string name="module_repo_comment_sensitive">May mga salita ang komento na hindi pinapayagan, baguhin ito</string>
+    <string name="module_repo_coolapk_source_name">Mga module ng Coolapk community</string>
 </resources>

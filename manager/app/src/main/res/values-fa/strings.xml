@@ -72,4 +72,13 @@
     <string name="require_manager_version">به‌روزرسانی مدیر لازم است.</string>
     <string name="require_kernel_version">به‌روزرسانی هسته لازم است. برای نصب ضربه بزنید.</string>
     <string name="require_kernel_version_gki">به‌روزرسانی هسته لازم است.</string>
+    <string name="module_repo_download_missing">فایل وجود ندارد، لطفاً دوباره دانلود کنید</string>
+    <string name="module_repo_asset_downloads">%1$d دانلود</string>
+    <string name="module_repo_stars_cd">ستاره‌های GitHub</string>
+    <string name="module_repo_readme_empty">README موجود نیست</string>
+    <string name="module_repo_download_failed">دانلود ناموفق بود</string>
+    <string name="module_repo_comment_failed">ارسال نظر ناموفق بود</string>
+    <string name="module_repo_comment_rate_limited">نظرات بیش از حد است، بعداً دوباره تلاش کنید</string>
+    <string name="module_repo_comment_sensitive">نظر شامل کلمات مجاز نیست، لطفاً آن را ویرایش کنید</string>
+    <string name="module_repo_coolapk_source_name">ماژول‌های جامعه Coolapk</string>
 </resources>

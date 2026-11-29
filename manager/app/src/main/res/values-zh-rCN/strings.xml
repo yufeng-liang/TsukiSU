@@ -119,6 +119,16 @@
     <string name="module_repo_integrity_desc">仅从不可变的 GitHub Release 下载，安装前会校验记录的文件大小和 SHA-256</string>
     <string name="module_repo_download_verify_failed">%s 未通过完整性校验（大小或 SHA-256 不一致），已删除</string>
     <string name="module_repo_download_url_blocked">已阻止下载：仅允许从 GitHub Release 下载</string>
+
+    <string name="module_repo_download_missing">文件已不存在，请重新下载</string>
+    <string name="module_repo_asset_downloads">%1$d 次下载</string>
+    <string name="module_repo_stars_cd">GitHub 星标</string>
+    <string name="module_repo_readme_empty">暂无 README</string>
+    <string name="module_repo_download_failed">下载失败</string>
+    <string name="module_repo_comment_failed">评论提交失败</string>
+    <string name="module_repo_comment_rate_limited">评论过于频繁，请稍后再试</string>
+    <string name="module_repo_comment_sensitive">评论包含不允许的词语，请修改后重试</string>
+    <string name="module_repo_coolapk_source_name">酷安社区模块</string>
     <string name="module_repo_readme_failed">说明文档加载失败</string>
     <string name="module_repo_tags">标签</string>
     <string name="module_repo_stars">GitHub 星标</string>
@@ -1372,6 +1382,10 @@
     <string name="backup_preset_hint_synology">先在套件中心启用 WebDAV Server，把 your-nas 换成你的 NAS 地址。</string>
     <string name="backup_preset_hint_nextcloud">把 USERNAME 换成你的用户名，密码填新建的应用密码。</string>
     <string name="backup_preset_hint_alist">先通过 Alist 挂载阿里云盘/夸克/百度，再填写 Alist 的地址。</string>
+    <string name="backup_preset_label_nutstore">坚果云</string>
+    <string name="backup_preset_label_synology">群晖 NAS</string>
+    <string name="backup_preset_label_nextcloud">Nextcloud</string>
+    <string name="backup_preset_label_alist">Alist / OpenList</string>
     <string name="backup_cloud_url">服务器地址</string>
     <string name="backup_cloud_user">账号</string>
     <string name="backup_cloud_password">应用密码</string>
@@ -1482,6 +1496,7 @@
     <string name="backup_restore_done">已恢复 %1$d 项</string>
     <string name="backup_restore_partial">已恢复 %1$d 项 · %2$d 项失败</string>
     <string name="backup_restore_all_failed">%1$d 项都没恢复成功</string>
+    <string name="backup_entry_missing">备份条目已不存在</string>
     <string name="backup_restore_deduped">本机与云端各有一份的，只恢复本机那份</string>
     <string name="backup_deleted">已删除 %1$d 项备份</string>
     <string name="backup_delete_confirm_title">删除勾选的条目？</string>

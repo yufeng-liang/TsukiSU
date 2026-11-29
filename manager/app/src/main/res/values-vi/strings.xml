@@ -195,6 +195,15 @@
     <string name="module_repos_sort_name">Tên</string>
     <string name="module_repos_sort_stars">Sao</string>
     <string name="module_repos_source_code">Mã nguồn</string>
+    <string name="module_repo_download_missing">Tệp không tồn tại, vui lòng tải xuống lại</string>
+    <string name="module_repo_asset_downloads">%1$d lượt tải xuống</string>
+    <string name="module_repo_stars_cd">Sao GitHub</string>
+    <string name="module_repo_readme_empty">Không có README</string>
+    <string name="module_repo_download_failed">Tải xuống thất bại</string>
+    <string name="module_repo_comment_failed">Gửi bình luận thất bại</string>
+    <string name="module_repo_comment_rate_limited">Quá nhiều bình luận, vui lòng thử lại sau</string>
+    <string name="module_repo_comment_sensitive">Bình luận chứa từ không được phép, vui lòng chỉnh sửa</string>
+    <string name="module_repo_coolapk_source_name">Mô-đun cộng đồng Coolapk</string>
     <string name="network_offline">Không có kết nối Internet!</string>
     <string name="network_retry">Thử lại</string>
     <string name="tab_readme">README</string>

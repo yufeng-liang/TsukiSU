@@ -140,4 +140,13 @@
     <string name="install_force_backup">Salvează ca imagine originală</string>
     <string name="install_force_backup_summary">Asigură-te că imaginea boot selectată este imaginea originală</string>
     <string name="settings_module_check_update">Verifică actualizările modulelor</string>
+    <string name="module_repo_download_missing">Fișierul nu există, descărcați-l din nou</string>
+    <string name="module_repo_asset_downloads">%1$d descărcări</string>
+    <string name="module_repo_stars_cd">Steauze GitHub</string>
+    <string name="module_repo_readme_empty">Niciun README disponibil</string>
+    <string name="module_repo_download_failed">Descărcarea a eșuat</string>
+    <string name="module_repo_comment_failed">Trimiterea comentariului a eșuat</string>
+    <string name="module_repo_comment_rate_limited">Prea multe comentarii, încercați din nou mai târziu</string>
+    <string name="module_repo_comment_sensitive">Comentariul conține cuvinte nepermise, vă rugăm să îl modificați</string>
+    <string name="module_repo_coolapk_source_name">Module ale comunității Coolapk</string>
 </resources>

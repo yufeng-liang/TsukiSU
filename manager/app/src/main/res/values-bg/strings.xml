@@ -176,6 +176,15 @@
     <string name="module_repos">Репота</string>
     <string name="module_repos_sort_name">По име (А → Я)</string>
     <string name="module_repos_source_code">Изходен код</string>
+    <string name="module_repo_download_missing">Файлът липсва, моля, изтеглете отново</string>
+    <string name="module_repo_asset_downloads">%1$d изтегляния</string>
+    <string name="module_repo_stars_cd">Звезди в GitHub</string>
+    <string name="module_repo_readme_empty">Няма наличен README</string>
+    <string name="module_repo_download_failed">Неуспешно изтегляне</string>
+    <string name="module_repo_comment_failed">Неуспешно изпращане на коментара</string>
+    <string name="module_repo_comment_rate_limited">Твърде много коментари, опитайте отново по-късно</string>
+    <string name="module_repo_comment_sensitive">Коментарът съдържа забранени думи, моля редактирайте го</string>
+    <string name="module_repo_coolapk_source_name">Модули на Coolapk общността</string>
     <string name="network_offline">Не е свързан с интернет</string>
     <string name="network_retry">Пробвай отново</string>
     <string name="tab_readme">ПРОЧЕТИ МЕ</string>

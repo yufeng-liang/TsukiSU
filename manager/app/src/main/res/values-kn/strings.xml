@@ -75,4 +75,13 @@
     <string name="profile_flags_desc_no_new_privs">ಈ ರೂಟ್ ಪ್ರೊಫೈಲ್‌ನ ಸಂದರ್ಭದೊಳಗೆ SukiSU ಮುಖಾಂತರ ಹೆಚ್ಚಿನ ಹಕ್ಕು ಏರಿಕೆಯನ್ನು ತಡೆಯುತ್ತದೆ.</string>
     <string name="install_force_backup">ಮೂಲ ಇಮೇಜ್ ಆಗಿ ಬ್ಯಾಕಪ್ ಮಾಡಿ</string>
     <string name="install_force_backup_summary">ದಯವಿಟ್ಟು ನೀವು ಆಯ್ಕೆ ಮಾಡಿದ boot ಇಮೇಜ್ ಮೂಲ ಇಮೇಜ್ ಆಗಿದೆ ಎಂದು ಖಚಿತಪಡಿಸಿಕೊಳ್ಳಿ</string>
+    <string name="module_repo_download_missing">ಫೈಲ್ ಇಲ್ಲ, ದಯವಿಟ್ಟು ಮತ್ತೆ ಡೌನ್‌ಲೋಡ್ ಮಾಡಿ</string>
+    <string name="module_repo_asset_downloads">%1$d ಡೌನ್‌ಲೋಡ್‌ಗಳು</string>
+    <string name="module_repo_stars_cd">GitHub ಸ್ಟಾರ್‌ಗಳು</string>
+    <string name="module_repo_readme_empty">README ಲಭ್ಯವಿಲ್ಲ</string>
+    <string name="module_repo_download_failed">ಡೌನ್‌ಲೋಡ್ ವಿಫಲವಾಗಿದೆ</string>
+    <string name="module_repo_comment_failed">ಕಾಮೆಂಟ್ ಸಲ್ಲಿಸಲು ವಿಫಲವಾಗಿದೆ</string>
+    <string name="module_repo_comment_rate_limited">ತುಂಬಾ ಕಾಮೆಂಟ್‌ಗಳಿವೆ, ನಂತರ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ</string>
+    <string name="module_repo_comment_sensitive">ಕಾಮೆಂಟ್‌ನಲ್ಲಿ ಅನುಮತಿಸದ ಪದಗಳಿವೆ, ದಯವಿಟ್ಟು ಅದನ್ನು ಸಂಪಾದಿಸಿ</string>
+    <string name="module_repo_coolapk_source_name">Coolapk ಸಮುದಾಯ ಮಾಡ್ಯೂಲ್‌ಗಳು</string>
 </resources>

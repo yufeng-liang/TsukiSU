@@ -155,6 +155,15 @@
     <string name="module_repos">Rest</string>
     <string name="module_repos_sort_name">Naam (A → Z)</string>
     <string name="module_repos_source_code">Broncode</string>
+    <string name="module_repo_download_missing">Bestand ontbreekt, download het opnieuw</string>
+    <string name="module_repo_asset_downloads">%1$d downloads</string>
+    <string name="module_repo_stars_cd">GitHub-sterren</string>
+    <string name="module_repo_readme_empty">Geen README beschikbaar</string>
+    <string name="module_repo_download_failed">Download mislukt</string>
+    <string name="module_repo_comment_failed">Kan de reactie niet verzenden</string>
+    <string name="module_repo_comment_rate_limited">Te veel reacties, probeer het later opnieuw</string>
+    <string name="module_repo_comment_sensitive">De reactie bevat woorden die niet zijn toegestaan, bewerk deze</string>
+    <string name="module_repo_coolapk_source_name">Coolapk-communitymodules</string>
     <string name="metamodule_uninstall_confirm">Weet je zeker dat je module %s wilt verwijderen? Deze actie heeft gevolgen voor alle modules en bepaalde functies van de metamodule (zoals mounten) zullen niet meer werken.</string>
     <string name="safe_mode_module_disabled">Module-installatie is uitgeschakeld in de veilige modus</string>
     <string name="module_action_success">Moduleactie succesvol uitgevoerd.</string>

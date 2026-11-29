@@ -176,6 +176,15 @@
     <string name="module_repos">Dépôts</string>
     <string name="module_repos_sort_name">Nom (A → Z)</string>
     <string name="module_repos_source_code">Code source</string>
+    <string name="module_repo_download_missing">Le fichier est introuvable, veuillez le retélécharger</string>
+    <string name="module_repo_asset_downloads">%1$d téléchargements</string>
+    <string name="module_repo_stars_cd">Étoiles GitHub</string>
+    <string name="module_repo_readme_empty">Aucun README disponible</string>
+    <string name="module_repo_download_failed">Échec du téléchargement</string>
+    <string name="module_repo_comment_failed">Échec de l\'envoi du commentaire</string>
+    <string name="module_repo_comment_rate_limited">Trop de commentaires, veuillez réessayer plus tard</string>
+    <string name="module_repo_comment_sensitive">Le commentaire contient des mots non autorisés, veuillez le modifier</string>
+    <string name="module_repo_coolapk_source_name">Modules de la communauté Coolapk</string>
     <string name="network_offline">Non connecté au réseau</string>
     <string name="network_retry">Réessayer</string>
     <string name="tab_readme">README</string>

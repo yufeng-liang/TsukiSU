@@ -140,4 +140,13 @@
     <string name="install_force_backup">Biztonsági mentés gyári képként</string>
     <string name="install_force_backup_summary">Kérjük, győződj meg róla, hogy a kiválasztott boot lemezkép a gyári lemezkép</string>
     <string name="settings_module_check_update">Modulfrissítések keresése</string>
+    <string name="module_repo_download_missing">A fájl nem létezik, kérjük, töltse le újra</string>
+    <string name="module_repo_asset_downloads">%1$d letöltés</string>
+    <string name="module_repo_stars_cd">GitHub csillagok</string>
+    <string name="module_repo_readme_empty">Nem érhető el README</string>
+    <string name="module_repo_download_failed">A letöltés nem sikerült</string>
+    <string name="module_repo_comment_failed">A hozzászólás elküldése nem sikerült</string>
+    <string name="module_repo_comment_rate_limited">Túl sok hozzászólás, próbáld újra később</string>
+    <string name="module_repo_comment_sensitive">A hozzászólás nem engedélyezett szavakat tartalmaz, módosítsd</string>
+    <string name="module_repo_coolapk_source_name">Coolapk közösségi modulok</string>
 </resources>

@@ -47,6 +47,15 @@
     <string name="module_repos_sort_name">名稱</string>
     <string name="module_repos_sort_stars">星標數</string>
     <string name="module_repos_source_code">原始碼</string>
+    <string name="module_repo_download_missing">檔案已不存在，請重新下載</string>
+    <string name="module_repo_asset_downloads">%1$d 次下載</string>
+    <string name="module_repo_stars_cd">GitHub 星標</string>
+    <string name="module_repo_readme_empty">暫無 README</string>
+    <string name="module_repo_download_failed">下載失敗</string>
+    <string name="module_repo_comment_failed">留言提交失敗</string>
+    <string name="module_repo_comment_rate_limited">留言過於頻繁，請稍後再試</string>
+    <string name="module_repo_comment_sensitive">留言包含不允許的字詞，請修改後重試</string>
+    <string name="module_repo_coolapk_source_name">Coolapk 社區模組</string>
     <string name="confirm">確認</string>
     <string name="uninstall">解除安裝</string>
     <string name="module_install">安裝</string>

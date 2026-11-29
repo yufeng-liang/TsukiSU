@@ -154,6 +154,15 @@
     <string name="module_repos">リポジトリ</string>
     <string name="module_repos_sort_name">名前（A→Z）</string>
     <string name="module_repos_source_code">ソースコード</string>
+    <string name="module_repo_download_missing">ファイルが存在しません。もう一度ダウンロードしてください</string>
+    <string name="module_repo_asset_downloads">%1$d 回ダウンロード</string>
+    <string name="module_repo_stars_cd">GitHub スター</string>
+    <string name="module_repo_readme_empty">README はありません</string>
+    <string name="module_repo_download_failed">ダウンロードに失敗しました</string>
+    <string name="module_repo_comment_failed">コメントの送信に失敗しました</string>
+    <string name="module_repo_comment_rate_limited">コメントが多すぎます。しばらくしてから再試行してください</string>
+    <string name="module_repo_comment_sensitive">コメントに許可されていない語が含まれています。修正してください</string>
+    <string name="module_repo_coolapk_source_name">Coolapk コミュニティモジュール</string>
     <string name="metamodule_uninstall_confirm">モジュール %s をアンインストールしてもよろしいですか? この操作はすべてのモジュールに影響し、メタモジュールによって提供される特定の機能 (マウントなど) は動作しなくなります。</string>
     <string name="app_profile_affects_following_apps">以下のアプリに影響します</string>
     <string name="install_select_partition">パーティションを選択</string>

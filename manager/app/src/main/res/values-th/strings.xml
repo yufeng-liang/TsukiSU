@@ -178,6 +178,15 @@
     <string name="module_repos">พื้นที่จัดเก็บโมดูล</string>
     <string name="module_repos_sort_name">เรียงตามชื่อ (A → Z)</string>
     <string name="module_repos_source_code">ซอร์สโค้ด</string>
+    <string name="module_repo_download_missing">ไม่พบไฟล์ โปรดดาวน์โหลดอีกครั้ง</string>
+    <string name="module_repo_asset_downloads">ดาวน์โหลด %1$d ครั้ง</string>
+    <string name="module_repo_stars_cd">ดาว GitHub</string>
+    <string name="module_repo_readme_empty">ไม่มี README พร้อมใช้งาน</string>
+    <string name="module_repo_download_failed">ดาวน์โหลดไม่สำเร็จ</string>
+    <string name="module_repo_comment_failed">ส่งความคิดเห็นไม่สำเร็จ</string>
+    <string name="module_repo_comment_rate_limited">ความคิดเห็นมากเกินไป โปรดลองอีกครั้งในภายหลัง</string>
+    <string name="module_repo_comment_sensitive">ความคิดเห็นมีคำที่ไม่อนุญาต โปรดแก้ไข</string>
+    <string name="module_repo_coolapk_source_name">โมดูลชุมชน Coolapk</string>
     <string name="network_offline">ไม่ได้เชื่อมต่อกับเครือข่าย</string>
     <string name="network_retry">ลองอีกครั้ง</string>
     <string name="tab_readme">โปรดอ่าน</string>

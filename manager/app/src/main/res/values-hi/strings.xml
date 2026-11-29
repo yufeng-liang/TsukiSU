@@ -89,4 +89,13 @@
     <string name="profile_flags_desc_no_new_privs">इस रूट प्रोफाइल के संदर्भ में SukiSU के माध्यम से आगे विशेषाधिकार बढ़ाने से रोकता है।</string>
     <string name="install_force_backup">स्टॉक इमेज के रूप में बैकअप करें</string>
     <string name="install_force_backup_summary">कृपया सुनिश्चित करें कि आपने जो boot इमेज चुनी है वह स्टॉक इमेज है</string>
+    <string name="module_repo_download_missing">फ़ाइल मौजूद नहीं है, कृपया फिर से डाउनलोड करें</string>
+    <string name="module_repo_asset_downloads">%1$d डाउनलोड</string>
+    <string name="module_repo_stars_cd">GitHub स्टार</string>
+    <string name="module_repo_readme_empty">कोई README उपलब्ध नहीं</string>
+    <string name="module_repo_download_failed">डाउनलोड विफल रहा</string>
+    <string name="module_repo_comment_failed">टिप्पणी भेजने में विफल</string>
+    <string name="module_repo_comment_rate_limited">बहुत अधिक टिप्पणियाँ, बाद में फिर से प्रयास करें</string>
+    <string name="module_repo_comment_sensitive">टिप्पणी में अनुमति नहीं वाले शब्द हैं, कृपया इसे संपादित करें</string>
+    <string name="module_repo_coolapk_source_name">Coolapk कम्युनिटी मॉड्यूल</string>
 </resources>

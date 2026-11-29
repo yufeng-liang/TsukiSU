@@ -142,6 +142,15 @@
     <string name="module_repos">Mga Repo</string>
     <string name="module_repos_sort_name">Pangalan (A → Z)</string>
     <string name="module_repos_source_code">Source code</string>
+    <string name="module_repo_download_missing">Hindi matatagpuan ang file, pakidownload muli</string>
+    <string name="module_repo_asset_downloads">%1$d na pag-download</string>
+    <string name="module_repo_stars_cd">Mga bituin ng GitHub</string>
+    <string name="module_repo_readme_empty">Walang available na README</string>
+    <string name="module_repo_download_failed">Nabigo ang pag-download</string>
+    <string name="module_repo_comment_failed">Nabigo ang pag-submit ng komento</string>
+    <string name="module_repo_comment_rate_limited">Masyadong maraming komento, subukan muli mamaya</string>
+    <string name="module_repo_comment_sensitive">May mga salita ang komento na hindi pinapayagan, baguhin ito</string>
+    <string name="module_repo_coolapk_source_name">Mga module ng Coolapk community</string>
     <string name="metamodule_uninstall_confirm">Sigurado ka ba gusto mong i-uninstall ang module na %s? Aapektuhan ng aksyon na ito ang lahat ng mga module, at hindi na gagana ang mga feature na ibinigay ng metamodule (tulad ng pag-mount).</string>
     <string name="safe_mode_module_disabled">Naka-disable sa safe mode ang pag-install ng mga module</string>
     <string name="profile_flags_desc_no_new_privs">Pinipigilan ang karagdagang pagtaas ng pribilehiyo sa pamamagitan ng SukiSU mula sa loob ng konteksto ng root profile na ito.</string>

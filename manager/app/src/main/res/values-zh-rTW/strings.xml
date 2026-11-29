@@ -1212,6 +1212,16 @@
     <string name="module_repo_integrity_desc">僅從不可變的 GitHub Release 下載，安裝前會校驗記錄的檔案大小與 SHA-256</string>
     <string name="module_repo_download_verify_failed">%s 未通過完整性校驗（大小或 SHA-256 不一致），已刪除</string>
     <string name="module_repo_download_url_blocked">已封鎖下載：僅允許從 GitHub Release 下載</string>
+
+    <string name="module_repo_download_missing">檔案已不存在，請重新下載</string>
+    <string name="module_repo_asset_downloads">%1$d 次下載</string>
+    <string name="module_repo_stars_cd">GitHub 星級</string>
+    <string name="module_repo_readme_empty">暫無 README</string>
+    <string name="module_repo_download_failed">下載失敗</string>
+    <string name="module_repo_comment_failed">留言送出失敗</string>
+    <string name="module_repo_comment_rate_limited">留言過於頻繁，請稍後再試</string>
+    <string name="module_repo_comment_sensitive">留言包含不允許的字詞，請修改後重試</string>
+    <string name="module_repo_coolapk_source_name">Coolapk 社群模組</string>
     <string name="module_repo_readme_failed">說明文件載入失敗</string>
     <string name="module_repo_tags">標籤</string>
     <string name="module_repo_stars">GitHub 星標</string>

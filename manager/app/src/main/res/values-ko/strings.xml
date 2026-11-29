@@ -149,6 +149,15 @@
     <string name="module_repos">리포지토리</string>
     <string name="module_repos_sort_name">이름 (A → Z)</string>
     <string name="module_repos_source_code">소스 코드</string>
+    <string name="module_repo_download_missing">파일이 없습니다. 다시 다운로드해 주세요</string>
+    <string name="module_repo_asset_downloads">다운로드 %1$d회</string>
+    <string name="module_repo_stars_cd">GitHub 스타</string>
+    <string name="module_repo_readme_empty">사용 가능한 README 없음</string>
+    <string name="module_repo_download_failed">다운로드 실패</string>
+    <string name="module_repo_comment_failed">댓글 제출 실패</string>
+    <string name="module_repo_comment_rate_limited">댓글이 너무 많습니다. 잠시 후 다시 시도해 주세요</string>
+    <string name="module_repo_comment_sensitive">댓글에 허용되지 않는 단어가 포함되어 있습니다. 수정해 주세요</string>
+    <string name="module_repo_coolapk_source_name">Coolapk 커뮤니티 모듈</string>
     <string name="metamodule_uninstall_confirm">정말 %s 모듈을 제거할까요? 이 동작은 모든 모듈에 영향을 미치며, 메타모듈에서 제공하는 일부 기능(마운트 등)은 더 이상 작동하지 않습니다.</string>
     <string name="app_profile_affects_following_apps">다음 앱에 영향</string>
     <string name="feature_status_unsupported_summary">커널이 이 기능을 지원하지 않습니다.</string>

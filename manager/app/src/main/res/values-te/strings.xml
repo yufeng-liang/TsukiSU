@@ -29,4 +29,13 @@
     <string name="require_kernel_version">కెర్నల్‌ను అప్‌డేట్ చేయడం అవసరం. ఇన్‌స్టాల్ చేయడానికి నొక్కండి.</string>
     <string name="require_kernel_version_gki">కెర్నల్‌ను అప్‌డేట్ చేయడం అవసరం.</string>
     <string name="home_manager_package">మేనేజర్ ప్యాకేజీ</string>
+    <string name="module_repo_download_missing">ఫైల్ లేదు, దయచేసి మళ్లీ డౌన్‌లోడ్ చేయండి</string>
+    <string name="module_repo_asset_downloads">%1$d డౌన్‌లోడ్‌లు</string>
+    <string name="module_repo_stars_cd">GitHub స్టార్లు</string>
+    <string name="module_repo_readme_empty">README అందుబాటులో లేదు</string>
+    <string name="module_repo_download_failed">డౌన్‌లోడ్ విఫలమైంది</string>
+    <string name="module_repo_comment_failed">వ్యాఖ్యను సమర్పించడం విఫలమైంది</string>
+    <string name="module_repo_comment_rate_limited">చాలా ఎక్కువ వ్యాఖ్యలు ఉన్నాయి, తర్వాత మళ్లీ ప్రయత్నించండి</string>
+    <string name="module_repo_comment_sensitive">వ్యాఖ్యలో అనుమతించని పదాలు ఉన్నాయి, దయచేసి దాన్ని సవరించండి</string>
+    <string name="module_repo_coolapk_source_name">Coolapk కమ్యూనిటీ మాడ్యూల్స్</string>
 </resources>

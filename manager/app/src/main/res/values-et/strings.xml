@@ -138,4 +138,13 @@
     <string name="install_force_backup">Varunda kui tehasepilt</string>
     <string name="install_force_backup_summary">Veendu, et valitud boot-tõmmis on tehasepilt</string>
     <string name="settings_module_check_update">Kontrolli moodulite uuendusi</string>
+    <string name="module_repo_download_missing">Fail puudub, palun laadige uuesti alla</string>
+    <string name="module_repo_asset_downloads">%1$d allalaadimist</string>
+    <string name="module_repo_stars_cd">GitHubi tärnid</string>
+    <string name="module_repo_readme_empty">README pole saadaval</string>
+    <string name="module_repo_download_failed">Allalaadimine ebaõnnestus</string>
+    <string name="module_repo_comment_failed">Kommentaari esitamine ei õnnestunud</string>
+    <string name="module_repo_comment_rate_limited">Liiga palju kommentaare, proovige hiljem uuesti</string>
+    <string name="module_repo_comment_sensitive">Kommentaar sisaldab lubamata sõnu, palun parandage seda</string>
+    <string name="module_repo_coolapk_source_name">Coolapki kogukonna moodulid</string>
 </resources>

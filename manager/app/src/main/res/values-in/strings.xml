@@ -48,6 +48,15 @@
     <string name="module_repos_sort_name">Nama</string>
     <string name="module_repos_sort_stars">Bintang</string>
     <string name="module_repos_source_code">Kode sumber</string>
+    <string name="module_repo_download_missing">File tidak ada, silakan unduh lagi</string>
+    <string name="module_repo_asset_downloads">%1$d unduhan</string>
+    <string name="module_repo_stars_cd">Bintang GitHub</string>
+    <string name="module_repo_readme_empty">Tidak ada README tersedia</string>
+    <string name="module_repo_download_failed">Unduhan gagal</string>
+    <string name="module_repo_comment_failed">Gagal mengirim komentar</string>
+    <string name="module_repo_comment_rate_limited">Terlalu banyak komentar, coba lagi nanti</string>
+    <string name="module_repo_comment_sensitive">Komentar berisi kata yang tidak diizinkan, silakan ubah</string>
+    <string name="module_repo_coolapk_source_name">Modul komunitas Coolapk</string>
     <string name="confirm">Ya</string>
     <string name="uninstall">Copot</string>
     <string name="module_install">Pasang</string>

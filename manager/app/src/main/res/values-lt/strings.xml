@@ -89,4 +89,13 @@
     <string name="profile_flags_desc_no_new_privs">Neleidžia toliau didinti privilegijų per SukiSU šio root profilio kontekste.</string>
     <string name="install_force_backup">Kurti atsarginę kopiją kaip gamyklinį atvaizdą</string>
     <string name="install_force_backup_summary">Įsitikinkite, kad pasirinktas boot atvaizdas yra gamyklinis atvaizdas</string>
+    <string name="module_repo_download_missing">Failas neegzistuoja, atsisiųskite dar kartą</string>
+    <string name="module_repo_asset_downloads">%1$d atsiuntimų</string>
+    <string name="module_repo_stars_cd">GitHub žvaigždutės</string>
+    <string name="module_repo_readme_empty">Nėra prieinamo README</string>
+    <string name="module_repo_download_failed">Atsiuntimas nepavyko</string>
+    <string name="module_repo_comment_failed">Nepavyko pateikti komentaro</string>
+    <string name="module_repo_comment_rate_limited">Per daug komentarų, bandykite vėliau</string>
+    <string name="module_repo_comment_sensitive">Komentare yra neleidžiamų žodžių, redaguokite jį</string>
+    <string name="module_repo_coolapk_source_name">Coolapk bendruomenės moduliai</string>
 </resources>

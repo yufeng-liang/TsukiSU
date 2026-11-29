@@ -91,4 +91,13 @@
     <string name="profile_flags_desc_no_new_privs">Sprječava daljnju eskalaciju privilegija putem SukiSU-a unutar konteksta ovog root profila.</string>
     <string name="install_force_backup">Napravi sigurnosnu kopiju kao fabričku sliku</string>
     <string name="install_force_backup_summary">Uvjerite se da je odabrana boot slika fabrička slika</string>
+    <string name="module_repo_download_missing">Datoteka ne postoji, preuzmite je ponovo</string>
+    <string name="module_repo_asset_downloads">%1$d preuzimanja</string>
+    <string name="module_repo_stars_cd">GitHub zvjezdice</string>
+    <string name="module_repo_readme_empty">README nije dostupan</string>
+    <string name="module_repo_download_failed">Preuzimanje nije uspjelo</string>
+    <string name="module_repo_comment_failed">Slanje komentara nije uspjelo</string>
+    <string name="module_repo_comment_rate_limited">Previše komentara, pokušajte kasnije</string>
+    <string name="module_repo_comment_sensitive">Komentar sadrži nedozvoljene riječi, molimo izmijenite ga</string>
+    <string name="module_repo_coolapk_source_name">Moduli Coolapk zajednice</string>
 </resources>

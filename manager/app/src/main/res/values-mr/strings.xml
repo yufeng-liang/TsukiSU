@@ -88,4 +88,13 @@
     <string name="require_manager_version">व्यवस्थापक अपडेट करणे आवश्यक आहे.</string>
     <string name="require_kernel_version">कर्नल अपडेट करणे आवश्यक आहे. इंस्टॉल करण्यासाठी टॅप करा.</string>
     <string name="require_kernel_version_gki">कर्नल अपडेट करणे आवश्यक आहे.</string>
+    <string name="module_repo_download_missing">फाईल उपलब्ध नाही, कृपया पुन्हा डाउनलोड करा</string>
+    <string name="module_repo_asset_downloads">%1$d डाउनलोड</string>
+    <string name="module_repo_stars_cd">GitHub स्टार</string>
+    <string name="module_repo_readme_empty">कोणताही README उपलब्ध नाही</string>
+    <string name="module_repo_download_failed">डाउनलोड अयशस्वी</string>
+    <string name="module_repo_comment_failed">टिप्पणी सबमिट करण्यात अयशस्वी</string>
+    <string name="module_repo_comment_rate_limited">खूप जास्त टिप्पण्या, नंतर पुन्हा प्रयत्न करा</string>
+    <string name="module_repo_comment_sensitive">टिप्पणीत अनुमती नसलेले शब्द आहेत, कृपया ते संपादित करा</string>
+    <string name="module_repo_coolapk_source_name">Coolapk कम्युनिटी मॉड्यूल</string>
 </resources>

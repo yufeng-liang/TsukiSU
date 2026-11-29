@@ -91,4 +91,13 @@
     <string name="settings_check_update">Verificar por atualizações</string>
     <string name="settings_check_update_summary">Verifique automaticamente se há atualizações ao abrir o app</string>
     <string name="settings_module_check_update">Verificar atualizações de módulos</string>
+    <string name="module_repo_download_missing">O ficheiro não existe, transfira-o novamente</string>
+    <string name="module_repo_asset_downloads">%1$d downloads</string>
+    <string name="module_repo_stars_cd">Estrelas do GitHub</string>
+    <string name="module_repo_readme_empty">Sem README disponível</string>
+    <string name="module_repo_download_failed">Falha ao transferir</string>
+    <string name="module_repo_comment_failed">Falha ao enviar o comentário</string>
+    <string name="module_repo_comment_rate_limited">Comentários demais, tente novamente mais tarde</string>
+    <string name="module_repo_comment_sensitive">O comentário contém palavras não permitidas, edite-o</string>
+    <string name="module_repo_coolapk_source_name">Módulos da comunidade Coolapk</string>
 </resources>

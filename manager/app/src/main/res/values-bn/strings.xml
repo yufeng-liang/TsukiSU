@@ -69,6 +69,15 @@
     <string name="module_install_prompt_with_name">এই মডিউলগুলো ইনস্টল করা হবেঃ %1$s</string>
     <string name="module_sort_enabled_first">চালুগুলো আগে</string>
     <string name="module_repos_source_code">সোর্স কোড</string>
+    <string name="module_repo_download_missing">ফাইলটি নেই, অনুগ্রহ করে আবার ডাউনলোড করুন</string>
+    <string name="module_repo_asset_downloads">%1$d বার ডাউনলোড</string>
+    <string name="module_repo_stars_cd">GitHub স্টার</string>
+    <string name="module_repo_readme_empty">কোনো README নেই</string>
+    <string name="module_repo_download_failed">ডাউনলোড ব্যর্থ হয়েছে</string>
+    <string name="module_repo_comment_failed">মন্তব্য জমা দিতে ব্যর্থ</string>
+    <string name="module_repo_comment_rate_limited">অনেক বেশি মন্তব্য, পরে আবার চেষ্টা করুন</string>
+    <string name="module_repo_comment_sensitive">মন্তব্যে অনুমোদিত নয় এমন শব্দ আছে, সম্পাদনা করুন</string>
+    <string name="module_repo_coolapk_source_name">Coolapk কমিউনিটি মডিউল</string>
     <string name="confirm">নিশ্চিত</string>
     <string name="metamodule_uninstall_confirm">আপনি কি নিশ্চিত আপনি মডিউল %s আনইনস্টল করতে চান? এটি সকল মডিউলকে প্রভাবিত করবে, এবং মেটামডিউল দ্বারা প্রদত্ত কিছু বৈশিষ্ট্য (যেমন মাউন্ট করা) আর কাজ করবে না।</string>
     <string name="failed_to_update_app_profile">%s এর জন্য অ্যাপ প্রোফাইল আপডেট করতে ব্যর্থ হয়েছে</string>

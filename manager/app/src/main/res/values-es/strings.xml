@@ -138,4 +138,13 @@
     <string name="install_force_backup">Respaldar como imagen original</string>
     <string name="install_force_backup_summary">Asegúrate de que la imagen de arranque seleccionada sea la imagen original</string>
     <string name="settings_module_check_update">Comprobar actualizaciones de módulos</string>
+    <string name="module_repo_download_missing">El archivo no existe, por favor descárguelo de nuevo</string>
+    <string name="module_repo_asset_downloads">%1$d descargas</string>
+    <string name="module_repo_stars_cd">Estrellas de GitHub</string>
+    <string name="module_repo_readme_empty">No hay README disponible</string>
+    <string name="module_repo_download_failed">Error de descarga</string>
+    <string name="module_repo_comment_failed">No se pudo enviar el comentario</string>
+    <string name="module_repo_comment_rate_limited">Demasiados comentarios, inténtalo de nuevo más tarde</string>
+    <string name="module_repo_comment_sensitive">El comentario contiene palabras no permitidas, revísalo</string>
+    <string name="module_repo_coolapk_source_name">Módulos de la comunidad de Coolapk</string>
 </resources>

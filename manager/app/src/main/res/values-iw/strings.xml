@@ -89,4 +89,13 @@
     <string name="profile_flags_desc_no_new_privs">מונע הסלמת הרשאות נוספת דרך SukiSU מתוך ההקשר של פרופיל root זה.</string>
     <string name="install_force_backup">גבה כתמונת מקור</string>
     <string name="install_force_backup_summary">אנא ודא שתמונת האתחול שבחרת היא תמונת המקור</string>
+    <string name="module_repo_download_missing">הקובץ חסר, נא להוריד שוב</string>
+    <string name="module_repo_asset_downloads">%1$d הורדות</string>
+    <string name="module_repo_stars_cd">כוכבי GitHub</string>
+    <string name="module_repo_readme_empty">אין README זמין</string>
+    <string name="module_repo_download_failed">ההורדה נכשלה</string>
+    <string name="module_repo_comment_failed">שליחת התגובה נכשלה</string>
+    <string name="module_repo_comment_rate_limited">יותר מדי תגובות, נסה שוב מאוחר יותר</string>
+    <string name="module_repo_comment_sensitive">התגובה מכילה מילים אסורות, נא לערוך אותה</string>
+    <string name="module_repo_coolapk_source_name">מודולים של קהילת Coolapk</string>
 </resources>

@@ -46,4 +46,13 @@
     <string name="require_manager_version">Pengurus perlu dikemas kini.</string>
     <string name="require_kernel_version">Kernel perlu dikemas kini. Ketik untuk memasang.</string>
     <string name="require_kernel_version_gki">Kernel perlu dikemas kini.</string>
+    <string name="module_repo_download_missing">Fail tidak wujud, sila muat turun semula</string>
+    <string name="module_repo_asset_downloads">%1$d muat turun</string>
+    <string name="module_repo_stars_cd">Bintang GitHub</string>
+    <string name="module_repo_readme_empty">Tiada README tersedia</string>
+    <string name="module_repo_download_failed">Muat turun gagal</string>
+    <string name="module_repo_comment_failed">Gagal menghantar komen</string>
+    <string name="module_repo_comment_rate_limited">Terlalu banyak komen, cuba lagi kemudian</string>
+    <string name="module_repo_comment_sensitive">Komen mengandungi perkataan yang tidak dibenarkan, sila ubah suai</string>
+    <string name="module_repo_coolapk_source_name">Modul komuniti Coolapk</string>
 </resources>

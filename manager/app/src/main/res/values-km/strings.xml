@@ -16,4 +16,13 @@
     <string name="require_kernel_version">តម្រូវឱ្យធ្វើបច្ចុប្បន្នភាពខឺណែល។ ប៉ះដើម្បីដំឡើង។</string>
     <string name="require_kernel_version_gki">តម្រូវឱ្យធ្វើបច្ចុប្បន្នភាពខឺណែល។</string>
     <string name="home_manager_package">កញ្ចប់អ្នកគ្រប់គ្រង</string>
+    <string name="module_repo_download_missing">ឯកសារមិនមានទេ សូមទាញយកឡើងវិញ</string>
+    <string name="module_repo_asset_downloads">ការទាញយក %1$d ដង</string>
+    <string name="module_repo_stars_cd">ផ្កាយ GitHub</string>
+    <string name="module_repo_readme_empty">គ្មាន README ទេ</string>
+    <string name="module_repo_download_failed">ការទាញយកបរាជ័យ</string>
+    <string name="module_repo_comment_failed">បរាជ័យក្នុងការផ្ញើមតិ</string>
+    <string name="module_repo_comment_rate_limited">មតិច្រើនពេក សូមព្យាយាមម្តងទៀតពេលក្រោយ</string>
+    <string name="module_repo_comment_sensitive">មតិមានពាក្យដែលមិនអនុញ្ញាត សូមកែសម្រួលវា</string>
+    <string name="module_repo_coolapk_source_name">ម៉ូឌុលសហគមន៍ Coolapk</string>
 </resources>

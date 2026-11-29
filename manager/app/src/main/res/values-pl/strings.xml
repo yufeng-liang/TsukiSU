@@ -179,6 +179,15 @@
     <string name="module_repos">Repozytoria</string>
     <string name="module_repos_sort_name">Nazwa (A → Z)</string>
     <string name="module_repos_source_code">Kod źródłowy</string>
+    <string name="module_repo_download_missing">Plik nie istnieje, pobierz go ponownie</string>
+    <string name="module_repo_asset_downloads">%1$d pobrań</string>
+    <string name="module_repo_stars_cd">Gwiazdki GitHub</string>
+    <string name="module_repo_readme_empty">Brak dostępnego README</string>
+    <string name="module_repo_download_failed">Nie udało się pobrać</string>
+    <string name="module_repo_comment_failed">Nie udało się wysłać komentarza</string>
+    <string name="module_repo_comment_rate_limited">Zbyt wiele komentarzy, spróbuj ponownie później</string>
+    <string name="module_repo_comment_sensitive">Komentarz zawiera niedozwolone słowa, popraw go</string>
+    <string name="module_repo_coolapk_source_name">Moduły społeczności Coolapk</string>
     <string name="network_offline">Brak połączenia z siecią</string>
     <string name="network_retry">Ponów</string>
     <string name="tab_readme">README</string>

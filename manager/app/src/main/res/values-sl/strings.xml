@@ -108,4 +108,13 @@
     <string name="profile_flags_desc_no_new_privs">Prepreči nadaljnje stopnjevanje privilegijev prek SukiSU znotraj konteksta tega root profila.</string>
     <string name="install_force_backup">Varnostno kopiraj kot izvorno sliko</string>
     <string name="install_force_backup_summary">Prepričajte se, da je izbrana boot slika izvorna slika</string>
+    <string name="module_repo_download_missing">Datoteka ne obstaja, prenesite jo znova</string>
+    <string name="module_repo_asset_downloads">%1$d prenosov</string>
+    <string name="module_repo_stars_cd">GitHub zvezdice</string>
+    <string name="module_repo_readme_empty">README ni na voljo</string>
+    <string name="module_repo_download_failed">Prenos ni uspel</string>
+    <string name="module_repo_comment_failed">Pošiljanje komentarja ni uspelo</string>
+    <string name="module_repo_comment_rate_limited">Preveč komentarjev, poskusite pozneje</string>
+    <string name="module_repo_comment_sensitive">Komentar vsebuje nedovoljene besede, uredite ga</string>
+    <string name="module_repo_coolapk_source_name">Moduli skupnosti Coolapk</string>
 </resources>

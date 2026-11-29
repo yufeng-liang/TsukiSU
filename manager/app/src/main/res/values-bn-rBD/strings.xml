@@ -60,4 +60,13 @@
     <string name="require_manager_version">ম্যানেজার আপডেট করা প্রয়োজন।</string>
     <string name="require_kernel_version">কার্নেল আপডেট করা প্রয়োজন। ইনস্টল করতে চাপুন।</string>
     <string name="require_kernel_version_gki">কার্নেল আপডেট করা প্রয়োজন।</string>
+    <string name="module_repo_download_missing">ফাইলটি নেই, অনুগ্রহ করে আবার ডাউনলোড করুন</string>
+    <string name="module_repo_asset_downloads">%1$d বার ডাউনলোড</string>
+    <string name="module_repo_stars_cd">GitHub স্টার</string>
+    <string name="module_repo_readme_empty">কোনো README নেই</string>
+    <string name="module_repo_download_failed">ডাউনলোড ব্যর্থ হয়েছে</string>
+    <string name="module_repo_comment_failed">মন্তব্য জমা দিতে ব্যর্থ</string>
+    <string name="module_repo_comment_rate_limited">অনেক বেশি মন্তব্য, পরে আবার চেষ্টা করুন</string>
+    <string name="module_repo_comment_sensitive">মন্তব্যে অনুমোদিত নয় এমন শব্দ আছে, সম্পাদনা করুন</string>
+    <string name="module_repo_coolapk_source_name">Coolapk কমিউনিটি মডিউল</string>
 </resources>

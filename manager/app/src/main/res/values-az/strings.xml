@@ -106,4 +106,13 @@
     <string name="profile_flags_desc_no_new_privs">Bu root profili kontekstində SukiSU vasitəsilə əlavə səlahiyyət yüksəltməsinin qarşısını alır.</string>
     <string name="install_force_backup">Orijinal imic kimi yedəklə</string>
     <string name="install_force_backup_summary">Zəhmət olmasa seçdiyiniz boot imicinin orijinal imic olduğuna əmin olun</string>
+    <string name="module_repo_download_missing">Fayl yoxdur, yenidən yükləyin</string>
+    <string name="module_repo_asset_downloads">%1$d dəfə yüklənmə</string>
+    <string name="module_repo_stars_cd">GitHub ulduzları</string>
+    <string name="module_repo_readme_empty">README mövcud deyil</string>
+    <string name="module_repo_download_failed">Yükləmə alınmadı</string>
+    <string name="module_repo_comment_failed">Şərh göndərilmədi</string>
+    <string name="module_repo_comment_rate_limited">Çox sayda şərh göndərildi, bir az sonra yenidən cəhd edin</string>
+    <string name="module_repo_comment_sensitive">Şərhde qadağan olunmuş sözlər var, redaktə edin</string>
+    <string name="module_repo_coolapk_source_name">Coolapk icma modulları</string>
 </resources>

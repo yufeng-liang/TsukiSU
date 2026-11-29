@@ -176,6 +176,15 @@
     <string name="module_repos">Репозиторій модулів</string>
     <string name="module_repos_sort_name">Ім\'я (А → Я)</string>
     <string name="module_repos_source_code">Вихідний код</string>
+    <string name="module_repo_download_missing">Файл відсутній, завантажте його знову</string>
+    <string name="module_repo_asset_downloads">%1$d завантажень</string>
+    <string name="module_repo_stars_cd">Зірки GitHub</string>
+    <string name="module_repo_readme_empty">README недоступний</string>
+    <string name="module_repo_download_failed">Не вдалося завантажити</string>
+    <string name="module_repo_comment_failed">Не вдалося надіслати коментар</string>
+    <string name="module_repo_comment_rate_limited">Забагато коментарів, спробуйте пізніше</string>
+    <string name="module_repo_comment_sensitive">Коментар містить заборонені слова, відредагуйте його</string>
+    <string name="module_repo_coolapk_source_name">Модулі спільноти Coolapk</string>
     <string name="undo">Відмінити</string>
     <string name="module_undo_uninstall_success">Видалення %s успішно скасовано</string>
     <string name="module_undo_uninstall_failed">Не вдалося відмінити видалення: %s</string>

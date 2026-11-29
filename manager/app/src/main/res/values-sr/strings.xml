@@ -19,4 +19,13 @@
     <string name="require_kernel_version">Потребно је ажурирати кернел. Додирните за инсталирање.</string>
     <string name="require_kernel_version_gki">Потребно је ажурирати кернел.</string>
     <string name="home_manager_package">Пакет управника</string>
+    <string name="module_repo_download_missing">Датотека не постоји, преузмите је поново</string>
+    <string name="module_repo_asset_downloads">%1$d преузимања</string>
+    <string name="module_repo_stars_cd">GitHub звездице</string>
+    <string name="module_repo_readme_empty">README није доступан</string>
+    <string name="module_repo_download_failed">Преузимање није успело</string>
+    <string name="module_repo_comment_failed">Слање коментара није успело</string>
+    <string name="module_repo_comment_rate_limited">Превише коментара, покушајте касније</string>
+    <string name="module_repo_comment_sensitive">Коментар садржи недозвољене речи, молимо измените га</string>
+    <string name="module_repo_coolapk_source_name">Модули Coolapk заједнице</string>
 </resources>

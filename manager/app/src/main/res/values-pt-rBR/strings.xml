@@ -74,6 +74,16 @@
     <string name="module_repo_integrity_desc">Os downloads vêm apenas de releases imutáveis do GitHub e são verificados contra o tamanho e o SHA-256 registrados antes da instalação.</string>
     <string name="module_repo_download_verify_failed">%s falhou na verificação de integridade (tamanho ou SHA-256 divergente) e foi excluído</string>
     <string name="module_repo_download_url_blocked">Download bloqueado: apenas downloads de releases do GitHub são permitidos</string>
+
+    <string name="module_repo_download_missing">O arquivo não existe, baixe-o novamente</string>
+    <string name="module_repo_asset_downloads">%1$d downloads</string>
+    <string name="module_repo_stars_cd">Estrelas do GitHub</string>
+    <string name="module_repo_readme_empty">Sem README disponível</string>
+    <string name="module_repo_download_failed">Falha ao baixar</string>
+    <string name="module_repo_comment_failed">Falha ao enviar o comentário</string>
+    <string name="module_repo_comment_rate_limited">Comentários demais, tente novamente mais tarde</string>
+    <string name="module_repo_comment_sensitive">O comentário contém palavras não permitidas, edite-o</string>
+    <string name="module_repo_coolapk_source_name">Módulos da comunidade Coolapk</string>
     <string name="module_repo_readme_failed">Não foi possível carregar o README</string>
     <string name="module_repo_tags">Tags</string>
     <string name="module_repo_stars">Estrelas no GitHub</string>

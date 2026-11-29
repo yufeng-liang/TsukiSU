@@ -147,4 +147,13 @@
     <string name="install_force_backup">نسخ احتياطي كصورة أصلية</string>
     <string name="install_force_backup_summary">يرجى التأكد من أن صورة boot التي اخترتها هي الصورة الأصلية</string>
     <string name="settings_module_check_update">التحقق من تحديثات الوحدات</string>
+    <string name="module_repo_download_missing">الملف غير موجود، يرجى التنزيل مرة أخرى</string>
+    <string name="module_repo_asset_downloads">%1$d من التنزيلات</string>
+    <string name="module_repo_stars_cd">نجوم GitHub</string>
+    <string name="module_repo_readme_empty">لا يوجد README متاح</string>
+    <string name="module_repo_download_failed">فشل التنزيل</string>
+    <string name="module_repo_comment_failed">فشل إرسال التعليق</string>
+    <string name="module_repo_comment_rate_limited">عدد التعليقات كبير جدًا، يرجى المحاولة لاحقًا</string>
+    <string name="module_repo_comment_sensitive">التعليق يحتوي على كلمات غير مسموح بها، يرجى تعديله</string>
+    <string name="module_repo_coolapk_source_name">وحدات مجتمع Coolapk</string>
 </resources>

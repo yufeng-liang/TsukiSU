@@ -14,4 +14,13 @@
     <string name="require_kernel_version">É necesario actualizar o núcleo. Toca para instalar.</string>
     <string name="require_kernel_version_gki">É necesario actualizar o núcleo.</string>
     <string name="home_manager_package">Paquete do xestor</string>
+    <string name="module_repo_download_missing">O ficheiro non existe, vólveo descargar</string>
+    <string name="module_repo_asset_downloads">%1$d descargas</string>
+    <string name="module_repo_stars_cd">Estrelas de GitHub</string>
+    <string name="module_repo_readme_empty">Non hai README dispoñible</string>
+    <string name="module_repo_download_failed">Produciuse un erro ao descargar</string>
+    <string name="module_repo_comment_failed">Non se puido enviar o comentario</string>
+    <string name="module_repo_comment_rate_limited">Demasiados comentarios, téntao de novo máis tarde</string>
+    <string name="module_repo_comment_sensitive">O comentario contén palabras non permitidas, revíseo</string>
+    <string name="module_repo_coolapk_source_name">Módulos da comunidade Coolapk</string>
 </resources>

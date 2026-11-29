@@ -152,4 +152,13 @@
     <string name="profile_flags_desc_no_new_privs">Forhindrer yderligere priviligeringseskalering via SukiSU inden for konteksten af denne root-profil.</string>
     <string name="install_force_backup">Sikkerhedskopiér som originalt image</string>
     <string name="install_force_backup_summary">Sørg for, at det valgte boot-image er det originale image</string>
+    <string name="module_repo_download_missing">Filen mangler, download den venligst igen</string>
+    <string name="module_repo_asset_downloads">%1$d downloads</string>
+    <string name="module_repo_stars_cd">GitHub-stjerner</string>
+    <string name="module_repo_readme_empty">Ingen README tilgængelig</string>
+    <string name="module_repo_download_failed">Download mislykkedes</string>
+    <string name="module_repo_comment_failed">Kunne ikke indsende kommentaren</string>
+    <string name="module_repo_comment_rate_limited">For mange kommentarer, prøv igen senere</string>
+    <string name="module_repo_comment_sensitive">Kommentaren indeholder ord, der ikke er tilladt, rediger den venligst</string>
+    <string name="module_repo_coolapk_source_name">Coolapk-fællesskabsmoduler</string>
 </resources>

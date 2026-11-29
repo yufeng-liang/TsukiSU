@@ -13,4 +13,13 @@
     <string name="require_kernel_version">Kernel ကို အပ်ဒိတ်လုပ်ရန် လိုအပ်သည်။ ထည့်သွင်းရန် တို့ပါ။</string>
     <string name="require_kernel_version_gki">Kernel ကို အပ်ဒိတ်လုပ်ရန် လိုအပ်သည်။</string>
     <string name="home_manager_package">မန်နေဂျာ ပက်ကေ့ချ်</string>
+    <string name="module_repo_download_missing">ဖိုင်မရှိပါ၊ ထပ်မံဒေါင်းလုဒ်လုပ်ပါ</string>
+    <string name="module_repo_asset_downloads">ဒေါင်းလုဒ် %1$d ကြိမ်</string>
+    <string name="module_repo_stars_cd">GitHub ကျားကစားခွက်</string>
+    <string name="module_repo_readme_empty">README မရှိပါ</string>
+    <string name="module_repo_download_failed">ဒေါင်းလုဒ် မအောင်မြင်ပါ</string>
+    <string name="module_repo_comment_failed">မှတ်ချက် ပေးပို့ရန် မအောင်မြင်ပါ</string>
+    <string name="module_repo_comment_rate_limited">မှတ်ချက် များနေသဖြင့် နောက်မှ ပြန်ကြိုးစားပါ</string>
+    <string name="module_repo_comment_sensitive">မှတ်ချက်တွင် ခွင့်မပြုသော စကားလုံးများ ပါဝင်သည်၊ ပြင်ဆင်ပါ</string>
+    <string name="module_repo_coolapk_source_name">Coolapk အသိုင်းအဝိုင်း မော်ဒျူများ</string>
 </resources>
