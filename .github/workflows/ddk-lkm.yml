@@ -141,6 +141,7 @@ jobs:
 
     - name: Upload kernelsu.ko artifact
       uses: actions/upload-artifact@v7
+        retention-days: 7
       with:
         name: aarch64-${{ inputs.kmi }}-lkm
         path: /github/workspace/out/aarch64/${{ inputs.kmi }}_kernelsu.ko
@@ -252,6 +253,7 @@ jobs:
         
     - name: Upload x64 kernelsu.ko artifact
       uses: actions/upload-artifact@v7
+        retention-days: 7
       with:
         name: x86_64-${{ inputs.kmi }}-lkm
         path: /github/workspace/out/x86_64/${{ inputs.kmi }}_kernelsu.ko
