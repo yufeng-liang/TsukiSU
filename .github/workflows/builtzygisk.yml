@@ -131,21 +131,25 @@ jobs:
 
       - name: Upload aarch64
         uses: actions/upload-artifact@v7
+          retention-days: 7
         with:
           name: builtzygisk-aarch64
           path: builtzygisk/aarch64/*
       - name: Upload arm
         uses: actions/upload-artifact@v7
+          retention-days: 7
         with:
           name: builtzygisk-arm
           path: builtzygisk/arm/*
       - name: Upload x86_64
         uses: actions/upload-artifact@v7
+          retention-days: 7
         with:
           name: builtzygisk-x86_64
           path: builtzygisk/x86_64/*
       - name: Upload riscv64
         uses: actions/upload-artifact@v7
+          retention-days: 7
         with:
           name: builtzygisk-riscv64
           path: builtzygisk/riscv64/*
