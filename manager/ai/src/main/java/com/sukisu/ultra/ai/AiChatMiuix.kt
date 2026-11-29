@@ -951,31 +951,10 @@ private fun AiMessageBubbleMiuix(
                             )
                         }
                     }
-                    val imagePath = message.imagePath
-                    if (imagePath != null) {
-                        AsyncImage(
-                            model = File(imagePath),
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(max = 240.dp)
-                                .clip(RoundedCornerShape(12.dp)),
-                        )
-                    }
-                    val shotPaths = message.imagePaths
-                    // 工具返回的图（MCP 读图等）：与 AI 生图一样按张竖排，点开可看原图。
-                    shotPaths.forEach { path ->
-                        AsyncImage(
-                            model = File(path),
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(max = 240.dp)
-                                .clip(RoundedCornerShape(12.dp)),
-                        )
-                    }
+                    val shotPaths = listOfNotNull(message.imagePath) + message.imagePaths
+                    var previewIndex by remember(message.id) { mutableStateOf<Int?>(null) }
+                    AiImageStrip(paths = shotPaths, onPreview = { previewIndex = it })
+                    AiImagePreviewHost(paths = shotPaths, initialIndex = previewIndex, onDismiss = { previewIndex = null })
                     val navigation = message.navigation
                     if (navigation != null) {
                         Button(
