@@ -896,7 +896,7 @@ internal fun AiConfigEditorMaterial(
             provider = editingProvider,
             suggestedName = nextProviderName(
                 draft.providers,
-                context.getString(R.string.ai_provider_default_name),
+                stringResource(R.string.ai_provider_default_name),
             ),
             onDismiss = { showProviderEditor = false },
             onConfirm = { provider ->

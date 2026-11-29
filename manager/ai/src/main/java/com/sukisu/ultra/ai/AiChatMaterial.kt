@@ -990,9 +990,6 @@ private fun AiCapabilityCards(
             Triple(R.string.ai_cap_beginner, R.string.ai_suggestion_beginner, "\uD83C\uDF31"),
         ),
     )
-    val cards = pages[generation.mod(pages.size)].map { (title, prompt, emoji) ->
-        Triple(stringResource(title), stringResource(prompt), emoji)
-    }
 
     // 两列错落排列：左列「高+矮」，右列「矮+高」。
     // 滚动容器里高度无界，卡片用 weight 会塌成 0，所以用 heightIn(min) 给不同起跳高度，长文案再自己撑开。
@@ -1004,7 +1001,11 @@ private fun AiCapabilityCards(
         },
         label = "capability-cards",
         modifier = modifier.fillMaxWidth(),
-    ) {
+    ) { gen ->
+        // 卡片必须跟着 AnimatedContent 的入参重算，否则两页内容一样、动画等于没做。
+        val cards = pages[gen.mod(pages.size)].map { (title, prompt, emoji) ->
+            Triple(stringResource(title), stringResource(prompt), emoji)
+        }
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),

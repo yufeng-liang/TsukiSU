@@ -4,6 +4,7 @@ import com.sukisu.ultra.ai.local.crypto.CoolapkAuth
 import com.sukisu.ultra.ai.local.crypto.LibauthBlob
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
@@ -14,6 +15,8 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.FormBody
 import okhttp3.Headers
 import okhttp3.HttpUrl
@@ -22,6 +25,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.URLEncoder
@@ -30,6 +34,8 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 import kotlin.math.max
 import kotlin.math.min
 
@@ -84,11 +90,18 @@ internal class CoolapkHttpClient {
         /** 验证码命中后的端点冷却时长（秒） */
         private const val CAPTCHA_COOLDOWN_SECONDS = 300f
 
-        /** 403/401 响应体里出现这些词，说明是风控而不是登录失效 */
+        /**
+         * 401/403 响应体里只有这些强特征才算风控。
+         *
+         * 「验证」「限制」「稍后」这类弱词在登录失效提示里同样会出现，命中它们只会把
+         * 「登录态过期」误报成风控并让端点白冷却 120 秒，所以弱词单独放进 WEAK_HINTS 降级处理。
+         */
         private val RISK_HINTS = listOf(
-            "频繁", "风控", "验证", "稍后", "限制", "拦截", "禁止",
-            "captcha", "forbidden", "rate limit", "too many", "blocked",
+            "频繁", "风控", "captchaRequired", "captcha", "rate limit", "too many", "blocked",
         )
+
+        /** 401/403 里的弱特征：命中只按普通 HTTP 失败处理，不冷却端点 */
+        private val WEAK_HINTS = listOf("验证", "限制", "稍后", "拦截", "禁止", "forbidden")
 
         private const val IMAGE_MAX_BYTES = 15L * 1024L * 1024L
 
@@ -171,6 +184,15 @@ internal class CoolapkHttpClient {
     @Volatile
     private var tokenUnavailableUntil = 0L
 
+    /**
+     * 冷却对应的令牌代际。
+     *
+     * 在途的 appToken() 可能晚于 invalidate() 才失败返回；没有代际比对时它会把刚被清掉的
+     * 冷却重新写回，用户补好登录态之后仍要匿名到冷却结束。
+     */
+    @Volatile
+    private var tokenUnavailableGeneration = 0L
+
     /** 最近一次令牌生成失败的原因，供设置页与 login_status 展示 */
     @Volatile
     var lastTokenError: String? = null
@@ -192,22 +214,18 @@ internal class CoolapkHttpClient {
     /**
      * 凭据或登录态变化后调用，丢弃缓存的登录态与 X-App-Token。
      *
-     * 令牌字段的写入都在 tokenMutex 内完成，裸清会和在途的 appToken() 互相覆盖；
-     * 但本方法是同步的公开 API，不能直接 withLock，所以两步走：锁空闲时取锁清空（与 appToken() 严格互斥），
-     * 锁被占用时靠 tokenGeneration 自增让在途计算的结果写不回去，效果等同「在锁内清空」。
+     * 不再用 tryLock「取到锁才清、取不到也照清」：清空动作对任何读方都安全，真正的风险是
+     * 会话外的在途计算把旧令牌或旧冷却写回来。所以改成自增代际后无条件清空，所有写入方
+     * （令牌缓存、冷却）都先比对代际，代际不等的结果直接丢弃 —— 效果等同「在锁内清空」，且不必持锁。
      */
     fun invalidate() {
         tokenGeneration += 1
-        val locked = tokenMutex.tryLock()
-        try {
-            tokenValue = null
-            tokenAtMillis = 0L
-            tokenKey = null
-            tokenUnavailableUntil = 0L
-            lastTokenError = null
-        } finally {
-            if (locked) tokenMutex.unlock()
-        }
+        tokenValue = null
+        tokenAtMillis = 0L
+        tokenKey = null
+        tokenUnavailableUntil = 0L
+        tokenUnavailableGeneration = 0L
+        lastTokenError = null
     }
 
     /** 清掉 GET 响应缓存 */
@@ -228,6 +246,10 @@ internal class CoolapkHttpClient {
         form: Map<String, String>? = null,
     ): String {
         val upper = method.uppercase(Locale.ROOT)
+        // 只接受相对路径：绝对 URL 会把 X-App-Device 与完整 Cookie 一起发到任意 host
+        if (path.startsWith("http", ignoreCase = true) || path.startsWith("//")) {
+            throw CoolapkException("请求路径必须是相对路径，不接受绝对 URL", CoolapkException.KIND_CONFIG)
+        }
         val credentials = credentials()
         val basePath = basePathOf(path)
         val identity = identityOf(credentials)
@@ -315,7 +337,8 @@ internal class CoolapkHttpClient {
             var code = 0
             var nextTarget: String? = null
             try {
-                val response = imageClient.newCall(request).execute()
+                // 图片下载同样走可取消的 enqueue：取消时立刻断开，不再让请求跑满超时
+                val response = awaitResponse(imageClient, request)
                 code = response.code
                 try {
                     if (code in REDIRECT_CODES) {
@@ -388,6 +411,34 @@ internal class CoolapkHttpClient {
 
     // ------------------------------------------------------------ 请求执行
 
+    /**
+     * 可取消地等待一个 OkHttp 响应：enqueue + suspendCancellableCoroutine，
+     * 协程取消时调用 call.cancel() 真正断开连接。
+     *
+     * 同步 execute() 不响应线程中断：工具层 future.cancel(true) 之后客户端已经报超时，
+     * 后台请求仍会跑满 read/call 超时并占住线程。返回的 Response 由调用方关闭，
+     * 与 execute() 的用法一致。
+     */
+    private suspend fun awaitResponse(client: OkHttpClient, request: Request): Response =
+        suspendCancellableCoroutine<Response> { continuation ->
+            val call = client.newCall(request)
+            continuation.invokeOnCancellation { runCatching { call.cancel() } }
+            call.enqueue(object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    if (continuation.isActive) continuation.resumeWithException(e)
+                }
+
+                override fun onResponse(call: Call, response: Response) {
+                    if (continuation.isActive) {
+                        continuation.resume(response)
+                    } else {
+                        // 取消之后迟到的响应必须自己关掉，否则连接与 body 泄漏
+                        runCatching { response.close() }
+                    }
+                }
+            })
+        }
+
     private suspend fun execute(
         method: String,
         path: String,
@@ -405,15 +456,33 @@ internal class CoolapkHttpClient {
             "POST" -> builder.post(formBody(form)).build()
             else -> builder.method(method, if (form == null) EMPTY_BODY else formBody(form)).build()
         }
-        val result = withContext(Dispatchers.IO) {
-            val response = sharedClient.newCall(request).execute()
-            response.use { resp ->
-                Triple<Int, String?, String>(
-                    resp.code,
-                    resp.header("Retry-After"),
-                    resp.body.string(),
-                )
-            }
+        // 用 enqueue + suspendCancellableCoroutine 而不是同步 execute()：
+        // 同步 execute() 不响应线程中断，工具层 future.cancel(true) 之后客户端已经报超时，
+        // 后台请求仍会跑满 read/call 超时并占住工具线程；enqueue 的 Call 可以随时 cancel，
+        // 取消会真正断开连接。超时（READ 30s / CALL 60s）、重试、限流、错误分类都不变。
+        val result = suspendCancellableCoroutine<Triple<Int, String?, String>> { continuation ->
+            val call = sharedClient.newCall(request)
+            continuation.invokeOnCancellation { runCatching { call.cancel() } }
+            call.enqueue(object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    // 已经取消的协程不再恢复，否则会撞上「已经 resume 过」
+                    if (continuation.isActive) continuation.resumeWithException(e)
+                }
+
+                override fun onResponse(call: Call, response: Response) {
+                    val loaded = runCatching {
+                        response.use { resp ->
+                            Triple(resp.code, resp.header("Retry-After"), resp.body.string())
+                        }
+                    }
+                    loaded.fold(
+                        onSuccess = { triple -> if (continuation.isActive) continuation.resume(triple) },
+                        onFailure = { error ->
+                            if (continuation.isActive) continuation.resumeWithException(error)
+                        },
+                    )
+                }
+            })
         }
         val code = result.first
         val retryAfterHeader = result.second
@@ -432,7 +501,7 @@ internal class CoolapkHttpClient {
             .add("X-App-Mode", "universal")
             .add("X-App-Channel", "coolapk")
             .add("X-App-Id", CoolapkAuth.PACKAGE_NAME)
-            .add("X-App-Device", deviceCode(credentials))
+            .add("X-App-Device", headerValue("X-App-Device", deviceCode(credentials)))
             .add("X-App-Version", CoolapkAuth.APP_VERSION)
             .add("X-App-Code", CoolapkAuth.VERSION_CODE.toString())
             .add("X-Api-Version", "16")
@@ -442,28 +511,62 @@ internal class CoolapkHttpClient {
             .add("User-Agent", APP_USER_AGENT)
         // 令牌能算就带上（匿名请求带上同样能过风控），算不出来就退化为不带，
         // 而不是把 config 类异常抛给每个工具调用者。Cookie 仍然只在登录时带。
-        tokenOrNull(credentials)?.let { builder.add("X-App-Token", it) }
+        // 三个身份头都先过 headerValue：OkHttp 对非法头值抛 IllegalArgumentException，
+        // 会绕开 CoolapkException 的分类，工具层只能看到一句 Unexpected char。
+        tokenOrNull(credentials)?.let { token -> builder.add("X-App-Token", headerValue("X-App-Token", token)) }
         // 登录判定必须和解析侧一致：只贴整串 Cookie 时 uid+token 可能为空，
         // 但仍带有效 SESSID，用 CoolapkCredentialsStore.isLoggedIn 才不会再出现「判已登录却不带 Cookie」
         if (CoolapkCredentialsStore.isLoggedIn(credentials)) {
-            cookieHeader(credentials)?.let { builder.add("Cookie", it) }
+            cookieHeader(credentials)?.let { cookie -> builder.add("Cookie", headerValue("Cookie", cookie)) }
         }
         return builder.build()
     }
 
-    private fun deviceCode(credentials: CoolapkCredentials): String {
-        if (credentials.deviceCode.isNotEmpty()) return credentials.deviceCode
-        return CoolapkRuntime.deviceCodeOrThrow(CoolapkRuntime.requireContext())
+    /**
+     * 校验请求头值。
+     *
+     * OkHttp 的 Headers.Builder 只接受可见 ASCII 与制表符，遇到换行或 NUL 直接抛
+     * IllegalArgumentException —— 它绕过 CoolapkException / IOException 的分类，调用方拿到的是
+     * 「Unexpected char 10 at 0 in Cookie」这种既不是配置错也不是网络错的原始报错。
+     */
+    private fun headerValue(name: String, raw: String): String {
+        for (index in raw.indices) {
+            val c = raw[index]
+            if (c == '\t' || (c >= ' ' && c <= '~')) continue
+            throw CoolapkException(
+                "本机酷安凭据里的 " + name + " 含非法字符（第 " + (index + 1) +
+                    " 个），已拒绝发送；请到设置页重新填写",
+                CoolapkException.KIND_CONFIG,
+            )
+        }
+        return raw
+    }
+
+    /**
+     * 取设备码：手动码优先，为空时现场生成。
+     *
+     * 生成要 spawn su 读酷安偏好（最多等 25 秒），必须放在 IO 上；老实现是非 suspend 的同步调用，
+     * 一路堵在调用方线程里，连限流之后的请求头组装都跟着卡。
+     */
+    private suspend fun deviceCode(credentials: CoolapkCredentials): String {
+        val manual = credentials.deviceCode.trim()
+        if (manual.isNotEmpty()) return manual
+        return withContext(Dispatchers.IO) {
+            CoolapkRuntime.deviceCodeOrThrow(CoolapkRuntime.requireContext()).trim()
+        }
     }
 
     /**
      * 尽力取 X-App-Token，取不到就返回 null（调用方改发匿名请求）。
      *
-     * 失败会按 TOKEN_TTL_MILLIS 负缓存，避免每个请求都重跑 blob 提取与 bcrypt；
-     * 用户在设置页补上设备码或登录态后，[invalidate] 会清掉这份冷却。
+     * 失败会按 TOKEN_TTL_MILLIS 负缓存，避免每个请求都重跑 blob 提取与 bcrypt。
+     * 冷却挂在代际上：用户在设置页补上设备码或登录态后 [invalidate] 自增代际，这份冷却立即失效，
+     * 在途的旧计算也写不回来。
      */
     private suspend fun tokenOrNull(credentials: CoolapkCredentials): String? {
-        if (System.currentTimeMillis() < tokenUnavailableUntil) return null
+        if (tokenCooldownActive()) return null
+        // 失败写冷却时要带上进入时的代际，写入前再比对一次
+        val generationAtStart = tokenGeneration
         return try {
             val token = appToken(credentials)
             lastTokenError = null
@@ -471,10 +574,41 @@ internal class CoolapkHttpClient {
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
-            tokenUnavailableUntil = System.currentTimeMillis() + TOKEN_TTL_MILLIS
-            lastTokenError = e.message ?: e.javaClass.simpleName
+            markTokenUnavailable(generationAtStart, tokenFailureReason(e))
             null
         }
+    }
+
+    /** 冷却是否仍然生效：代际变过（期间 invalidate() 过）就当这份冷却作废 */
+    private fun tokenCooldownActive(): Boolean {
+        if (tokenUnavailableUntil <= System.currentTimeMillis()) return false
+        return tokenUnavailableGeneration == tokenGeneration
+    }
+
+    /**
+     * 写入令牌冷却。
+     *
+     * 必须在 tokenMutex 内并先比对代际：在途计算可能晚于 invalidate() 才失败返回，
+     * 不比对就会把旧冷却写回去，用户补好登录态后仍要匿名到冷却结束。
+     */
+    private suspend fun markTokenUnavailable(generationAtStart: Long, reason: String) {
+        tokenMutex.withLock {
+            if (tokenGeneration != generationAtStart) return@withLock
+            tokenUnavailableUntil = System.currentTimeMillis() + TOKEN_TTL_MILLIS
+            tokenUnavailableGeneration = tokenGeneration
+            lastTokenError = reason
+        }
+    }
+
+    /**
+     * 失败原因只给「错误分类 + 一句可操作原因」。
+     *
+     * 原始异常 message 里常带偏好文件路径、长度、su 的 stderr 原文，属于内部实现细节；
+     * 这些留在设置页的诊断字段里，login_status 这类工具结果只需要能指导用户动作。
+     */
+    private fun tokenFailureReason(e: Exception): String {
+        val kind = (e as? CoolapkException)?.kind ?: e.javaClass.simpleName
+        return "令牌生成失败（" + kind + "）：请到设置页确认设备码与酷安登录态是否可用"
     }
 
     // ------------------------------------------------------------ 令牌降级状态
@@ -482,11 +616,12 @@ internal class CoolapkHttpClient {
     /** 最近一次 X-App-Token 生成失败的原因；成功或未尝试时为 null（供 login_status 类工具表面化降级原因） */
     fun lastTokenFailure(): String? = lastTokenError
 
-    /** 令牌负缓存的剩余毫秒数；没有负缓存时为 0 */
-    fun tokenCooldownMillis(): Long = max(0L, tokenUnavailableUntil - System.currentTimeMillis())
+    /** 令牌负缓存的剩余毫秒数；没有负缓存、或期间 invalidate() 过（代际已变）时为 0 */
+    fun tokenCooldownMillis(): Long =
+        if (!tokenCooldownActive()) 0L else max(0L, tokenUnavailableUntil - System.currentTimeMillis())
 
     /**
-     * X-App-Token：60 秒 TTL 缓存，Mutex 单飞，bcrypt 计算放 Dispatchers.Default。
+     * X-App-Token：60 秒 TTL 缓存；tokenMutex 只保护缓存读写，设备码读取与 bcrypt 计算都在锁外。
      * 生成失败统一包成 config 类错误，提示缺 libauth blob 或设备码。
      */
     private suspend fun appToken(credentials: CoolapkCredentials): String {
@@ -499,50 +634,63 @@ internal class CoolapkHttpClient {
         ) {
             return cached
         }
+        // 设备码、blob 读取与 bcrypt 计算全在锁外：deviceCode() 在未装 su / 未授权时会 spawn su
+        // 并等满 25 秒，持锁做这些事会让所有并发请求排在 tokenMutex 后面一起卡住。
+        // 锁内只做缓存读写；并发时最多重复算一次 bcrypt，代价远小于让整条请求链排队。
+        val context = CoolapkRuntime.requireContext()
+        val code = deviceCode(credentials)
+        val generated = withContext(Dispatchers.Default) {
+            try {
+                CoolapkAuth.generateTokenV3(code, blobProvider = { LibauthBlob.load(context) }).first
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // 对外只留分类与可操作原因：原始 message 里带 blob 路径与解析细节，属于内部实现
+                throw CoolapkException(
+                    "无法生成 X-App-Token（" + e.javaClass.simpleName +
+                        "）：请到设置页确认设备码与 libauth 数据是否可用",
+                    CoolapkException.KIND_CONFIG,
+                )
+            }
+        }
         return tokenMutex.withLock {
+            // 期间 invalidate() 过：算出来的令牌不再写回缓存，直接交给本次调用
+            if (tokenGeneration != generationAtStart) return@withLock generated
             val again = tokenValue
             if (again != null && tokenKey == fingerprint &&
                 System.currentTimeMillis() - tokenAtMillis < TOKEN_TTL_MILLIS
             ) {
                 return@withLock again
             }
-            val context = CoolapkRuntime.requireContext()
-            val code = deviceCode(credentials)
-            val generated = withContext(Dispatchers.Default) {
-                try {
-                    CoolapkAuth.generateTokenV3(code, blobProvider = { LibauthBlob.load(context) }).first
-                } catch (e: kotlinx.coroutines.CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    throw CoolapkException(
-                        "无法生成 X-App-Token（" + e.javaClass.simpleName + "）：" + e.message,
-                        CoolapkException.KIND_CONFIG,
-                    )
-                }
-            }
-            if (tokenGeneration == generationAtStart) {
-                tokenValue = generated
-                tokenAtMillis = System.currentTimeMillis()
-                tokenKey = fingerprint
-            }
+            tokenValue = generated
+            tokenAtMillis = System.currentTimeMillis()
+            tokenKey = fingerprint
             generated
         }
     }
 
     /** 完整 Cookie 串且 SESSID 有效就用整串，否则回退到三键拼接 */
     private fun cookieHeader(credentials: CoolapkCredentials): String? {
-        if (credentials.cookie.isNotEmpty() && CoolapkCredentialsStore.hasValidSessid(credentials.cookie)) {
-            return credentials.cookie
+        val cookie = if (credentials.cookie.isNotEmpty() && CoolapkCredentialsStore.hasValidSessid(credentials.cookie)) {
+            credentials.cookie
+        } else {
+            if (credentials.uid.isEmpty() || credentials.token.isEmpty()) return null
+            "uid=" + credentials.uid +
+                "; username=" + encode(credentials.username) +
+                "; token=" + credentials.token
         }
-        if (credentials.uid.isEmpty() || credentials.token.isEmpty()) return null
-        return "uid=" + credentials.uid +
-            "; username=" + encode(credentials.username) +
-            "; token=" + credentials.token
+        // 按分号逐段 trim 再重组，落到 OkHttp 的头值是干净的 k=v 序列
+        return cookie
+            .split(";")
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .joinToString("; ")
     }
 
     /** 每个请求都重新解析凭据：UI 改完手动 Cookie 后立刻生效，不必等进程重启 */
-    private fun credentials(): CoolapkCredentials =
+    private suspend fun credentials(): CoolapkCredentials = withContext(Dispatchers.IO) {
         CoolapkCredentialsStore.resolve(CoolapkRuntime.requireContext())
+    }
 
     // ------------------------------------------------------------ 限流与退避
 
@@ -603,7 +751,7 @@ internal class CoolapkHttpClient {
             val lower = body.lowercase(Locale.ROOT)
             val hit = RISK_HINTS.firstOrNull { lower.contains(it) }
             if (hit != null) {
-                // 401/403 命中风控关键字也是「端点被盯上」：上冷却，别让调用方立刻重放
+                // 只有强特征才上端点冷却：它明确指向限流或验证码拦截
                 val cooldown = retryAfter ?: RISK_COOLDOWN_SECONDS
                 markBlocked(basePath, cooldown)
                 return CoolapkException(
@@ -611,6 +759,17 @@ internal class CoolapkHttpClient {
                     CoolapkException.KIND_RISK,
                     code,
                     cooldown,
+                )
+            }
+            val weak = WEAK_HINTS.firstOrNull { lower.contains(it) }
+            if (weak != null) {
+                // 弱词（验证/稍后/限制…）在登录失效的提示里也会出现，命中它们只算普通 HTTP 失败：
+                // 既不冷却端点，也不改错误分类，原响应只带一句去敏后的提示。
+                return CoolapkException(
+                    "HTTP " + code + " 请求失败：" + oneLine(body),
+                    CoolapkException.KIND_HTTP,
+                    code,
+                    retryAfter,
                 )
             }
             return CoolapkException(
@@ -630,6 +789,13 @@ internal class CoolapkHttpClient {
         }
         val kind = if (code >= 500) CoolapkException.KIND_TRANSIENT else CoolapkException.KIND_HTTP
         return CoolapkException("HTTP " + code + " 请求失败", kind, code, retryAfter)
+    }
+
+    /** 把响应体压成单行短摘要：只取一句，避免把整段 HTML 塞进工具结果 */
+    private fun oneLine(body: String): String {
+        val flat = body.replace("\r", " ").replace("\n", " ").trim()
+        if (flat.isEmpty()) return "响应体为空"
+        return if (flat.length > 120) flat.take(120) + "…" else flat
     }
 
     /** Retry-After 支持秒数与 HTTP-date 两种形态，解析不出就返回 null */
@@ -723,11 +889,10 @@ internal class CoolapkHttpClient {
     // ------------------------------------------------------------ 小工具
 
     private fun buildUrl(path: String, query: Map<String, String>): HttpUrl? {
-        val raw = if (path.startsWith("http")) {
-            path
-        } else {
-            BASE_URL + if (path.startsWith("/")) path else "/" + path
-        }
+        // 只拼相对路径：绝对 URL 会把 X-App-Device 与完整 Cookie 一起发到任意 host，
+        // 这里再挡一次（request() 入口已拦），避免以后新增调用点时漏掉
+        if (path.startsWith("http", ignoreCase = true) || path.startsWith("//")) return null
+        val raw = BASE_URL + if (path.startsWith("/")) path else "/" + path
         val parsed = raw.toHttpUrlOrNull() ?: return null
         if (query.isEmpty()) return parsed
         val builder = parsed.newBuilder()

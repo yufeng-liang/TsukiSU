@@ -9,6 +9,7 @@ import com.sukisu.ultra.ai.local.CoolapkRuntime
 import com.sukisu.ultra.ai.local.LocalMcpImage
 import com.sukisu.ultra.ai.local.LocalMcpTool
 import com.sukisu.ultra.ai.local.LocalMcpToolResult
+import java.io.ByteArrayOutputStream
 import java.net.URI
 import java.nio.charset.Charset
 import java.text.SimpleDateFormat
@@ -50,6 +51,12 @@ private const val READ_IMAGE_TOTAL_RAW_BYTES = 3L * 1024 * 1024
 private const val MAX_TEXT_CHARS = 4000
 private const val MAX_PAGE_BYTES = 2 * 1024 * 1024
 private const val MAX_LINKS = 20
+// 手写重定向的最大跳数：OkHttp 默认跟 20 跳，且每跳都不校验白名单，等于把“只校验第一跳”的检查架空
+private const val WEB_MAX_REDIRECTS = 3
+// 标题、单条链接、链接总量的字符上限：长度完全由对方页面决定，不封顶会把上下文撑满
+private const val TITLE_MAX_CHARS = 200
+private const val MAX_LINK_CHARS = 500
+private const val LINKS_TOTAL_CHARS = 4000
 
 // 抓网页用的普通浏览器 UA；酷安图片 CDN 只认客户端 UA（在 downloadImage 内部已处理）
 private const val WEB_UA =
@@ -82,8 +89,9 @@ private val webClient: OkHttpClient by lazy {
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
         .callTimeout(30, TimeUnit.SECONDS)
-        .followRedirects(true)
-        .followSslRedirects(true)
+        // 关闭自动重定向：跳转目标必须逐跳过白名单校验，见 fetchWebPage 的手写循环
+        .followRedirects(false)
+        .followSslRedirects(false)
         .build()
 }
 
@@ -284,7 +292,8 @@ private fun notifyBlock(index: Int, item: JsonObject): String {
     if (read == true) sb.append(" · 已读")
     sb.append('\n')
     val title = primText(item, "title")
-    if (title.isNotEmpty()) sb.append("  标题 ").append(CoolapkFormat.oneLine(title)).append('\n')
+    // 通知标题同样来自接口字符串，可能带 HTML 标签或实体，先清洗再压成一行
+    if (title.isNotEmpty()) sb.append("  标题 ").append(CoolapkFormat.oneLine(stripHtml(title))).append('\n')
     val body = primText(item, "content").ifEmpty { primText(item, "message") }
     if (body.isNotEmpty()) {
         sb.append("  正文 ").append(CoolapkFormat.oneLine(stripHtml(body))).append('\n')
@@ -436,28 +445,104 @@ private fun feedIdOf(text: String): String? {
 
 // ---- 网页抓取（coolapk_get_url 用）：直连，不走酷安开放接口 ----
 
-private data class WebPage(val finalUrl: String, val body: String)
+private data class WebPage(val finalUrl: String, val body: String, val truncated: Boolean)
 
+// 抓取时手写重定向：每一跳的 Location 都重新过白名单，跨站跳转直接拒绝。
+// 之前依赖 OkHttp 自动跟跳（最多 20 跳）且只校验用户输入那一次，302 到本机或内网即可绕过白名单。
 private suspend fun fetchWebPage(url: String): WebPage {
     return withContext(Dispatchers.IO) {
-        val request = Request.Builder()
-            .url(url)
-            .header("User-Agent", WEB_UA)
-            .header("Accept", "text/html,application/xhtml+xml,application/json;q=0.9")
-            .header("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8")
-            .get()
-            .build()
-        webClient.newCall(request).execute().use { resp ->
-            val code = resp.code
-            if (code < 200 || code > 299) {
-                throw CoolapkException("目标站点返回 HTTP " + code, "network")
+        var current = url
+        var hops = 0
+        var page: WebPage? = null
+        while (page == null) {
+            val request = Request.Builder()
+                .url(current)
+                .header("User-Agent", WEB_UA)
+                .header("Accept", "text/html,application/xhtml+xml,application/json;q=0.9")
+                .header("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8")
+                .get()
+                .build()
+            webClient.newCall(request).execute().use { resp ->
+                val code = resp.code
+                if (code in 300..399) {
+                    val location = resp.header("Location")
+                    if (location.isNullOrEmpty()) {
+                        throw CoolapkException("目标站点返回 " + code + " 但没有 Location，无法继续", "network")
+                    }
+                    if (hops >= WEB_MAX_REDIRECTS) {
+                        throw CoolapkException("重定向超过 " + WEB_MAX_REDIRECTS + " 次，已停止抓取", "network")
+                    }
+                    val next = resolveUrl(current, location.trim())
+                        ?: throw CoolapkException("无法解析重定向地址：" + location, "network")
+                    // 每一跳都重新过白名单：只校验第一跳的话，这里就是绕过点
+                    val reason = rejectReasonOf(next)
+                    if (reason != null) {
+                        throw CoolapkException("重定向被拒绝：" + reason, "policy")
+                    }
+                    // 只允许 https，且只允许同站点（apex 与 www 视为同站），跨站一律拒绝
+                    if (!next.startsWith("https://", ignoreCase = true)) {
+                        throw CoolapkException("重定向到非 https 地址，已停止抓取：" + next, "policy")
+                    }
+                    if (canonicalHost(hostOf(current)) != canonicalHost(hostOf(next))) {
+                        throw CoolapkException(
+                            "重定向跨站（" + hostOf(current) + " → " + hostOf(next) + "），已停止抓取",
+                            "policy"
+                        )
+                    }
+                    current = next
+                    hops++
+                } else {
+                    if (code < 200 || code > 299) {
+                        throw CoolapkException("目标站点返回 HTTP " + code, "network")
+                    }
+                    val finalUrl = resp.request.url.toString()
+                    // 读 body 之前再校验一次最终地址：手写跟跳后 OkHttp 不会再替我们检查任何东西
+                    if (!finalUrl.startsWith("https://", ignoreCase = true)) {
+                        throw CoolapkException("只允许抓取 https 页面，已停止抓取：" + finalUrl, "policy")
+                    }
+                    val finalReason = rejectReasonOf(finalUrl)
+                    if (finalReason != null) {
+                        throw CoolapkException("抓取被拒绝：" + finalReason, "policy")
+                    }
+                    val contentType = resp.header("Content-Type") ?: ""
+                    if (!isTextContentType(contentType)) {
+                        throw CoolapkException(
+                            "目标返回的不是文本内容（Content-Type: " + contentType.ifEmpty { "未声明" } + "），已停止抓取",
+                            "network"
+                        )
+                    }
+                    val charset = charsetOf(contentType)
+                    // Content-Length 能提前拦掉大包；OkHttp 会透明解 gzip，压缩炸弹解压后可能远超声明体积
+                    val declared = resp.body.contentLength()
+                    if (declared > MAX_PAGE_BYTES) {
+                        throw CoolapkException(
+                            "页面体积 " + kbOf(declared.toInt()) + "KB 超过上限 " + kbOf(MAX_PAGE_BYTES) + "KB，已停止抓取",
+                            "network"
+                        )
+                    }
+                    // 流式读取并封顶：没有 Content-Length 的分块响应也必须能中止，bytes() 会先整包进内存
+                    val buffer = ByteArrayOutputStream(minOf(MAX_PAGE_BYTES, 256 * 1024))
+                    val chunk = ByteArray(16 * 1024)
+                    var total = 0
+                    var truncated = false
+                    resp.body.byteStream().use { input ->
+                        while (true) {
+                            val read = input.read(chunk)
+                            if (read <= 0) break
+                            if (total + read > MAX_PAGE_BYTES) {
+                                // 多读一个字节就足以判定超限，剩余内容不再进内存
+                                truncated = true
+                                break
+                            }
+                            total += read
+                            buffer.write(chunk, 0, read)
+                        }
+                    }
+                    page = WebPage(finalUrl, String(buffer.toByteArray(), charset), truncated)
+                }
             }
-            val contentType = resp.header("Content-Type") ?: ""
-            val charset = charsetOf(contentType)
-            val bytes = resp.body.bytes()
-            val limited = if (bytes.size > MAX_PAGE_BYTES) bytes.copyOf(MAX_PAGE_BYTES) else bytes
-            WebPage(resp.request.url.toString(), String(limited, charset))
         }
+        page ?: throw CoolapkException("抓取没有拿到任何内容：" + url, "network")
     }
 }
 
@@ -504,13 +589,22 @@ private fun extractHtmlText(html: String): String {
 
 private fun extractHtmlLinks(html: String, baseUrl: String, limit: Int): List<String> {
     val out = ArrayList<String>()
+    var totalChars = 0
     for (match in HREF_RE.findAll(html)) {
         val raw = unescapeHtml(match.groupValues[2]).trim()
         if (raw.isEmpty()) continue
         val lowered = raw.lowercase(Locale.US)
         if (lowered.startsWith("#") || lowered.startsWith("javascript:") || lowered.startsWith("mailto:")) continue
         val resolved = resolveUrl(baseUrl, raw) ?: continue
-        if (!out.contains(resolved)) out.add(resolved)
+        // 只留 http(s)：data:/file: 拼上站内前缀后只会得到无意义地址
+        if (!resolved.startsWith("http://", ignoreCase = true) && !resolved.startsWith("https://", ignoreCase = true)) continue
+        // 单条封顶 500 字符、总量封顶 4k：一页目录的链接长度完全由对方决定
+        val clipped = if (resolved.length > MAX_LINK_CHARS) resolved.take(MAX_LINK_CHARS) + "…" else resolved
+        if (totalChars + clipped.length > LINKS_TOTAL_CHARS) break
+        if (!out.contains(clipped)) {
+            out.add(clipped)
+            totalChars += clipped.length
+        }
         if (out.size >= limit) break
     }
     return out
@@ -567,6 +661,25 @@ private fun rejectReasonOf(url: String): String? {
     return null
 }
 
+// 只解文本类响应：图片/压缩包硬按 charset 解码出来是乱码，还白白占内存
+private fun isTextContentType(contentType: String): Boolean {
+    val lower = contentType.lowercase(Locale.US)
+    // 未声明类型的按文本试一次：HTTP/1.0 的老站点常见
+    if (lower.isEmpty()) return true
+    return lower.startsWith("text/") ||
+        lower.contains("json") ||
+        lower.contains("xml") ||
+        lower.contains("javascript") ||
+        lower.contains("x-www-form-urlencoded")
+}
+
+// 重定向判重用的规范化 host：apex 与 www 视为同一站点（coolapk.com ↔ www.coolapk.com 很常见），
+// 其余任何 host 变化（含子域）都按跨站处理
+private fun canonicalHost(host: String): String {
+    val h = host.lowercase(Locale.US)
+    return if (h.startsWith("www.")) h.substring(4) else h
+}
+
 private fun isCoolapkWebHost(host: String): Boolean {
     val h = host.lowercase(Locale.US)
     if (h.isEmpty()) return false
@@ -593,12 +706,12 @@ internal class CoolapkSecondhandTool(private val client: CoolapkHttpClient) : Lo
         "酷安二手市场行情：按品牌和页码拉取二手交易动态列表，只读。brand 传 0 表示不限品牌，page 从 1 开始。"
 
     override val inputSchemaJson: String = """
-        {"type":"object","properties":{"brand":{"type":"integer","description":"品牌 ID，0 表示不限品牌","default":0},"page":{"type":"integer","description":"页码，从 1 开始","default":1}},"required":[]}
+        {"type":"object","properties":{"brand":{"type":"integer","description":"品牌 ID，0 表示不限品牌","default":0},"page":{"type":"integer","description":"页码，从 1 开始","default":1,"minimum":1,"maximum":1000}},"required":[]}
     """.trimIndent()
 
     override suspend fun call(arguments: JsonObject): LocalMcpToolResult = guarded {
         val brand = primInt(arguments, "brand") ?: 0
-        val page = (primInt(arguments, "page") ?: 1).coerceAtLeast(1)
+        val page = (primInt(arguments, "page") ?: 1).coerceIn(1, COOLAPK_PAGE_MAX)
         val feedUrl = if (brand > 0) {
             "#/feed/ershouList?brand=" + brand + "&dataListType=staggered"
         } else {
@@ -639,7 +752,7 @@ internal class CoolapkTopicTool(private val client: CoolapkHttpClient) : LocalMc
         "酷安话题详情与话题下的动态列表，只读。hot_first 为 true 时按 赞 + 评论×3 + 转发×2 在本地重排（服务端不支持这个话题排序）。"
 
     override val inputSchemaJson: String = """
-        {"type":"object","properties":{"tag":{"type":"string","description":"话题标签，例如 鸿蒙"},"with_feeds":{"type":"boolean","description":"是否同时拉取话题下的动态","default":false},"page":{"type":"integer","description":"动态页码，从 1 开始","default":1},"hot_first":{"type":"boolean","description":"按热度本地排序","default":true}},"required":["tag"]}
+        {"type":"object","properties":{"tag":{"type":"string","description":"话题标签，例如 鸿蒙"},"with_feeds":{"type":"boolean","description":"是否同时拉取话题下的动态","default":false},"page":{"type":"integer","description":"动态页码，从 1 开始","default":1,"minimum":1,"maximum":1000},"hot_first":{"type":"boolean","description":"按热度本地排序","default":true}},"required":["tag"]}
     """.trimIndent()
 
     override suspend fun call(arguments: JsonObject): LocalMcpToolResult = guarded {
@@ -648,7 +761,7 @@ internal class CoolapkTopicTool(private val client: CoolapkHttpClient) : LocalMc
             return@guarded LocalMcpToolResult.fail("tag 不能为空：请传入话题标签，例如 鸿蒙")
         }
         val withFeeds = primBool(arguments, "with_feeds") ?: false
-        val page = (primInt(arguments, "page") ?: 1).coerceAtLeast(1)
+        val page = (primInt(arguments, "page") ?: 1).coerceIn(1, COOLAPK_PAGE_MAX)
         val hotFirst = primBool(arguments, "hot_first") ?: true
 
         // 详情与动态分开取：任一侧失败只降级说明，不影响另一侧输出
@@ -763,7 +876,7 @@ internal class CoolapkNotifyTool(private val client: CoolapkHttpClient) : LocalM
         "读取酷安消息通知列表（只读，不会把消息标记为已读）。ntype 可选 atMe（@我的，默认）/ comment（收到的评论）/ atComment（回复与@）/ feedLike（收到的点赞）/ system（系统通知）/ message（私信会话）。"
 
     override val inputSchemaJson: String = """
-        {"type":"object","properties":{"ntype":{"type":"string","description":"通知类型，默认 atMe（@我的）","default":"atMe"},"page":{"type":"integer","description":"页码，从 1 开始","default":1},"with_count":{"type":"boolean","description":"是否附带各类型未读数统计","default":false}},"required":[]}
+        {"type":"object","properties":{"ntype":{"type":"string","description":"通知类型，默认 atMe（@我的）","default":"atMe"},"page":{"type":"integer","description":"页码，从 1 开始","default":1,"minimum":1,"maximum":1000},"with_count":{"type":"boolean","description":"是否附带各类型未读数统计","default":false}},"required":[]}
     """.trimIndent()
 
     override suspend fun call(arguments: JsonObject): LocalMcpToolResult = guarded {
@@ -774,7 +887,7 @@ internal class CoolapkNotifyTool(private val client: CoolapkHttpClient) : LocalM
                 "未知通知类型：" + ntype + "（可用：" + NOTIFY_TYPES.joinToString("、") + "）"
             )
         }
-        val page = (primInt(arguments, "page") ?: 1).coerceAtLeast(1)
+        val page = (primInt(arguments, "page") ?: 1).coerceIn(1, COOLAPK_PAGE_MAX)
         val withCount = primBool(arguments, "with_count") ?: false
         val raw = client.request(
             method = "GET",
@@ -1099,7 +1212,8 @@ internal class CoolapkGetUrlTool : LocalMcpTool {
             return@guarded LocalMcpToolResult.fail(text.toString())
         }
 
-        val title = extractHtmlTitle(page.body)
+        // 页面标题完全由对方决定：先按正文同一套规则清洗（解实体、剥标签、转义尖括号），再截到 200 字
+        val title = truncateText(stripHtml(extractHtmlTitle(page.body)), TITLE_MAX_CHARS).first
         val bodyText = extractHtmlText(page.body)
         val truncated = truncateText(bodyText, MAX_TEXT_CHARS)
         val links = extractHtmlLinks(page.body, page.finalUrl, MAX_LINKS)
@@ -1117,10 +1231,22 @@ internal class CoolapkGetUrlTool : LocalMcpTool {
             lines.add("")
             lines.add("（正文已按 " + MAX_TEXT_CHARS + " 字符截断）")
         }
+        if (page.truncated) {
+            lines.add("")
+            lines.add("（页面超过 " + kbOf(MAX_PAGE_BYTES) + "KB，只解析了前部）")
+        }
         if (links.isNotEmpty()) {
             lines.add("")
-            lines.add("页面链接：" + links.size + " 条")
-            for (link in links) lines.add("- " + link)
+            lines.add("页面链接：" + links.size + " 条（单条上限 " + MAX_LINK_CHARS + " 字符）")
+            for (link in links) {
+                // 站外链接标一下来源 host：拼在站内文案里容易被误读成酷安页面
+                val linkHost = hostOf(link)
+                if (isCoolapkWebHost(linkHost)) {
+                    lines.add("- " + link)
+                } else {
+                    lines.add("- " + link + "（外链 " + linkHost + "）")
+                }
+            }
         }
         LocalMcpToolResult(textLines(lines))
     }

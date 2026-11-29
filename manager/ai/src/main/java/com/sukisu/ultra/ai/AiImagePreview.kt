@@ -54,6 +54,8 @@ internal fun AiImagePreviewHost(paths: List<String>, initialIndex: Int?, onDismi
     if (initialIndex == null || paths.isEmpty()) return
     val context = LocalContext.current
     val saveLabel = stringResource(R.string.ai_image_save_to_gallery)
+    val savedText = stringResource(R.string.ai_image_saved)
+    val failedText = stringResource(R.string.ai_image_save_failed)
     AiFullscreenPagerDialog(
         show = true,
         pageCount = paths.size,
@@ -79,7 +81,7 @@ internal fun AiImagePreviewHost(paths: List<String>, initialIndex: Int?, onDismi
                         val ok = saveImageToGallery(context, paths[page.coerceIn(0, paths.lastIndex)])
                         Toast.makeText(
                             context,
-                            context.getString(if (ok) R.string.ai_image_saved else R.string.ai_image_save_failed),
+                            if (ok) savedText else failedText,
                             Toast.LENGTH_SHORT,
                         ).show()
                     }

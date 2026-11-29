@@ -78,7 +78,7 @@ fun AiSettingsScreen(
     // 这里把 config 单独抽成一条去重的流，其余状态与设置页无关。
     val config by remember(model) {
         model.uiState.map { it.config }.distinctUntilChanged()
-    }.collectAsStateWithLifecycle(initialValue = model.uiState.value.config)
+    }.collectAsStateWithLifecycle(initialValue = model.currentConfig())
     val context = LocalContext.current
     val localNetworkPermissionDenied = stringResource(R.string.ai_local_network_permission_denied)
     val scope = rememberCoroutineScope()

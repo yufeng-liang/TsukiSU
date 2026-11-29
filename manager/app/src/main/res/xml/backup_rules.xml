@@ -23,7 +23,7 @@
     <!-- "My downloads" packages are large and re-downloadable; keep them out of backups. -->
     <exclude domain="file" path="theme_downloads/"/>
     <!--
-   SukiSU：只排除**会话令牌**那一份 sharedpref（ModuleUploadPrefs.PREFS_NAME =
+   SukiSU：会话令牌必须单独放一份 sharedpref 并排除（ModuleUploadPrefs.PREFS_NAME =
    "module_upload_session"）。它存的是九十天有效的凭据 —— 服务端 KV 里只有它的
    sha256，拿到原文就能冒充这个酷安 UID 投稿；而自动备份会把它拷进云端/换机传输，
    等于让「这台设备已验证」变成「任何恢复过这份备份的设备都验证过」。
@@ -44,6 +44,16 @@
     -->
     <exclude domain="sharedpref" path="coolapk_mcp.xml"/>
     <exclude domain="sharedpref" path="ai_mcp_local.xml"/>
+    <!--
+    SukiSU：AI 配置里的三份密钥文件同样不备份。
+    · ai_secrets.xml 存模型 API Key 与供应商列表（每个 provider 的 apiKey 都在里面）；
+    · ai_mcp.xml 存 MCP 服务器地址与 Bearer/apiKey 请求头；
+    · ai_search.xml 存搜索服务商 Key。
+    这些都是账号凭据，换机应重新填写，不能跟着云端备份/换机传输走。
+    -->
+    <exclude domain="sharedpref" path="ai_secrets.xml"/>
+    <exclude domain="sharedpref" path="ai_mcp.xml"/>
+    <exclude domain="sharedpref" path="ai_search.xml"/>
     <exclude domain="file" path="coolapk_auth_blob.bin"/>
     <exclude domain="file" path="coolapk_auth_blob.bin.meta"/>
     <exclude domain="file" path="coolapk_auth_blob.bin.tmp"/>

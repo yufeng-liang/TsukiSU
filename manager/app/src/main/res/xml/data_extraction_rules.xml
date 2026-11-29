@@ -9,6 +9,9 @@
    Android 12+ 只认本文件（backup_rules.xml 在这台版本上被忽略），所以两条规则
    少写一条就等于少堵一个出口：云备份堵了、换机传输照样把凭据拷到新设备。
 
+   AI 配置里的密钥文件同理，下面两段都排除了 ai_secrets.xml（模型 API Key 与供应商
+   列表）、ai_mcp.xml（MCP 地址与 Bearer/apiKey）和 ai_search.xml（搜索服务商 Key）。
+
    path 用相对 sharedpref 目录的文件名，与 ModuleUploadPrefs.PREFS_NAME 对应：
    "module_upload_session" → module_upload_session.xml。
 -->
@@ -23,6 +26,12 @@
         <!-- 酷安 MCP 凭据（手动登录信息、内置端点令牌、APK 签名材料）不随备份外流。 -->
         <exclude domain="sharedpref" path="coolapk_mcp.xml"/>
         <exclude domain="sharedpref" path="ai_mcp_local.xml"/>
+        <!-- AI 配置里的三份密钥文件：ai_secrets.xml 存模型 API Key 与供应商列表，
+             ai_mcp.xml 存 MCP 服务器地址与 Bearer/apiKey 请求头，ai_search.xml 存
+             搜索服务商 Key；都是账号凭据，不能随云备份或换机传输离开本机。 -->
+        <exclude domain="sharedpref" path="ai_secrets.xml"/>
+        <exclude domain="sharedpref" path="ai_mcp.xml"/>
+        <exclude domain="sharedpref" path="ai_search.xml"/>
         <exclude domain="file" path="coolapk_auth_blob.bin"/>
         <exclude domain="file" path="coolapk_auth_blob.bin.meta"/>
         <exclude domain="file" path="coolapk_auth_blob.bin.tmp"/>
@@ -62,6 +71,12 @@
         <!-- 酷安 MCP 凭据（手动登录信息、内置端点令牌、APK 签名材料）不随备份外流。 -->
         <exclude domain="sharedpref" path="coolapk_mcp.xml"/>
         <exclude domain="sharedpref" path="ai_mcp_local.xml"/>
+        <!-- AI 配置里的三份密钥文件：ai_secrets.xml 存模型 API Key 与供应商列表，
+             ai_mcp.xml 存 MCP 服务器地址与 Bearer/apiKey 请求头，ai_search.xml 存
+             搜索服务商 Key；都是账号凭据，不能随云备份或换机传输离开本机。 -->
+        <exclude domain="sharedpref" path="ai_secrets.xml"/>
+        <exclude domain="sharedpref" path="ai_mcp.xml"/>
+        <exclude domain="sharedpref" path="ai_search.xml"/>
         <exclude domain="file" path="coolapk_auth_blob.bin"/>
         <exclude domain="file" path="coolapk_auth_blob.bin.meta"/>
         <exclude domain="file" path="coolapk_auth_blob.bin.tmp"/>

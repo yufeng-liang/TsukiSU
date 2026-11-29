@@ -97,6 +97,18 @@ object AiSearchSettings {
     private const val PREFS_NAME = "ai_search"
     private const val KEY_CONFIG = "config"
 
+    /**
+     * 解密失败时原始密文的留证位置。
+     *
+     * 换机恢复后 Keystore 密钥不随备份，旧密文注定解不开；不先抄一份就走 [save]，
+     * 用户填过的 Key 会被默认配置直接抹掉，之后也没法再尝试恢复。
+     */
+    private const val KEY_CONFIG_RECOVERY_STASH = "config_unreadable"
+
+    /** 上一次 [load] 是否碰到「prefs 里有密文但解不开」。 */
+    @Volatile
+    private var undecryptable = false
+
     private val json = Json {
         ignoreUnknownKeys = true
         isLenient = true
@@ -108,6 +120,9 @@ object AiSearchSettings {
 
     private fun prefs() = aiContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
+    /** 是否出现过「有密文但解不开」的情况（典型是换机恢复后 Keystore 密钥缺失）。 */
+    fun isUndecryptable(): Boolean = undecryptable
+
     /**
      * 读取配置；未配置或数据损坏时返回默认配置（默认启用 AnySearch 与 Firecrawl）。
      *
@@ -115,7 +130,14 @@ object AiSearchSettings {
      * 写回时旧字段被清空，因此不会出现「下次加载又迁移一遍」的循环（也就没有 load→save→load 递归）。
      */
     fun load(): AiSearchConfig {
-        val raw = AiSecureStore.getString(prefs(), KEY_CONFIG) ?: return AiSearchConfig()
+        val raw = AiSecureStore.getString(prefs(), KEY_CONFIG)
+        if (raw == null) {
+            // 有 key 却读不出来 = 密文解不开，不是「没有配置」。换机恢复后 Keystore 密钥
+            // 不在，旧密文必然解不开；不能默默当默认配置，否则下一次 save() 会把它覆盖掉。
+            undecryptable = prefs().contains(KEY_CONFIG)
+            return AiSearchConfig()
+        }
+        undecryptable = false
         val parsed = runCatching { json.decodeFromString<AiSearchConfig>(raw) }
             .getOrDefault(AiSearchConfig())
         return migrateLegacy(parsed)
@@ -171,6 +193,14 @@ object AiSearchSettings {
 
     /** 只做编码与写盘，不再触发迁移，供 [save] 与迁移回写共用。 */
     private fun writeConfig(config: AiSearchConfig) {
-        AiSecureStore.putString(prefs(), KEY_CONFIG, json.encodeToString(config))
+        val p = prefs()
+        if (undecryptable) {
+            // 先留证再覆盖，理由见 [KEY_CONFIG_RECOVERY_STASH]。
+            p.getString(KEY_CONFIG, null)?.let { raw ->
+                p.edit().putString(KEY_CONFIG_RECOVERY_STASH, raw).apply()
+            }
+        }
+        AiSecureStore.putString(p, KEY_CONFIG, json.encodeToString(config))
+        undecryptable = false
     }
 }

@@ -1,5 +1,7 @@
 package com.sukisu.ultra.ai.local.crypto
 
+import com.sukisu.ultra.ai.local.destroyCompat
+import com.sukisu.ultra.ai.local.waitForCompat
 import java.io.InputStream
 import java.util.concurrent.TimeUnit
 
@@ -85,16 +87,16 @@ internal object RootShell {
         val outPump = pump(process.inputStream, stdout)
         val errPump = pump(process.errorStream, stderr)
         val finished = try {
-            process.waitFor(TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            process.waitForCompat(TIMEOUT_SECONDS * 1000L)
         } catch (e: InterruptedException) {
             Thread.currentThread().interrupt()
             false
         }
         if (!finished) {
             // 超时：先强杀，再等它真的退出，然后关流、丢掉已读到的半截内容，返回 null
-            process.destroyForcibly()
+            process.destroyCompat()
             try {
-                process.waitFor(KILL_WAIT_MILLIS, TimeUnit.MILLISECONDS)
+                process.waitForCompat(KILL_WAIT_MILLIS)
             } catch (e: InterruptedException) {
                 Thread.currentThread().interrupt()
             }

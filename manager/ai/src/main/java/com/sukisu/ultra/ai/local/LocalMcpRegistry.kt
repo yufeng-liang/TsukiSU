@@ -186,7 +186,12 @@ internal object LocalMcpRegistry {
      *
      * 只影响列表，不影响 tools/call：知道名字仍然能调 echo / local_status 排障。
      */
-    fun exposed(): List<LocalMcpTool> = all().filterNot { it.internalOnly }
+    fun exposed(): List<LocalMcpTool> {
+        val list = all().filterNot { it.internalOnly }
+        // 酷安工具懒加载失败时这里会是空列表，下发给客户端等于「这个服务器没有工具」，
+        // 模型连失败原因都看不到。临时把 local_status 放出去，至少能自检查到原因。
+        return list.ifEmpty { builtinTools.filter { it.name == "local_status" } }
+    }
 
     /** 按名字查工具，tools/call 用 */
     fun find(name: String): LocalMcpTool? = all().firstOrNull { it.name == name }

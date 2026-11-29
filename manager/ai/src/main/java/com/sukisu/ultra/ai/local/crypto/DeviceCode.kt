@@ -142,8 +142,20 @@ internal object DeviceCode {
     /** 「su 不可用」结论的进程内缓存时长：一次取设备码要读偏好文件加最多四个属性，每条都等 25s 会叠成两分钟 */
     private const val ROOT_FAIL_TTL_MILLIS = 60_000L
 
-    /** su 不可用时命令输出里的特征串（没装 su / 被拒绝 / 打不开） */
-    private val ROOT_FAIL_MARKERS = listOf("not found", "inaccessible", "Permission denied")
+    /** 只有「su 本身不可用」的输出特征才做负缓存：没装 su（not found）或被策略挡掉（inaccessible） */
+    private val ROOT_UNAVAILABLE_MARKERS = listOf("not found", "inaccessible")
+
+    /**
+     * 单条命令读不到东西的特征（文件不存在、Permission denied 等）。
+     *
+     * 这类失败只代表「这个文件读不到」，不能拿来判定 su 不可用：
+     * 之前只要有一条命令输出 Permission denied，就会把全局 root 判定按 60 秒负缓存，
+     * 结果是所有 runRoot 立即返回 null，fromDevice() 抛 device_missing，
+     * 再被 CoolapkRuntime 吞成 null，最后所有酷安工具都报 config 错误。
+     */
+    private val COMMAND_FAIL_MARKERS = listOf(
+        "permission denied", "no such file", "not a directory", "is a directory",
+    )
 
     /** 上次判定 su 不可用的时刻，0 表示还没失败过 */
     @Volatile
@@ -154,17 +166,29 @@ internal object DeviceCode {
         return at != 0L && System.currentTimeMillis() - at < ROOT_FAIL_TTL_MILLIS
     }
 
-    /** 走 su 执行一条命令：读输出放在守护线程里，等不到结果就杀进程返回 null（避免无授权时永久挂住） */
+    /**
+     * 走 su 执行一条命令：读输出放在守护线程里，等不到结果就杀进程返回 null（避免无授权时永久挂住）。
+     *
+     * 调用方（CoolapkHttpClient.deviceCode）已经在 Dispatchers.IO 上调它；这里只负责区分
+     * 「su 不可用」与「这条命令读不到」，前者才写 60 秒负缓存。
+     */
     private fun runRoot(command: String): String? {
         // 60s 内刚判定过不可用就直接失败，不再为每条命令各等一次超时
         if (rootUnavailable()) return null
         val out = RootShell.run(command)
-        // null 是超时或进程根本起不来；输出里出现「没装 su / 被拒绝」也算不可用，
-        // 否则上层会把 su 的报错文本当内容去解析
-        if (out == null || ROOT_FAIL_MARKERS.any { out.contains(it) }) {
+        if (out == null) {
+            // null 只表示进程起不来或超时，这才是 su 不可用
             rootUnavailableAt = System.currentTimeMillis()
             return null
         }
+        val lowered = out.lowercase()
+        if (ROOT_UNAVAILABLE_MARKERS.any { lowered.contains(it) }) {
+            rootUnavailableAt = System.currentTimeMillis()
+            return null
+        }
+        // 单条命令读不到（Permission denied / 文件不存在）只让本次失败，
+        // 继续让调用方尝试其它来源（build.prop、getprop、其它偏好文件）
+        if (COMMAND_FAIL_MARKERS.any { lowered.contains(it) }) return null
         return out
     }
 

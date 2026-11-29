@@ -296,6 +296,15 @@ object AiSettings {
 
     const val PREFS_NAME = "ai_assistant"
 
+    /**
+     * 敏感字段专用的第二份 prefs。
+     *
+     * ai_assistant.xml 会随系统云备份/换机传输走，而模型 API Key 和供应商列表（每个
+     * provider 都带 apiKey）不能进备份；这份文件在备份规则里整份排除，内容再由
+     * [AiSecureStore] 用 Android Keystore 加密。
+     */
+    private const val SECURE_PREFS_NAME = "ai_secrets"
+
     private const val KEY_ENDPOINT = "endpoint"
     private const val KEY_API_KEY = "api_key"
     private const val KEY_MODEL = "model"
@@ -371,6 +380,10 @@ object AiSettings {
     fun prefs(): SharedPreferences =
         aiContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
+    /** 密钥专用 prefs：只存 [KEY_API_KEY] 与 [KEY_PROVIDERS]，内容由 [AiSecureStore] 加密。 */
+    private fun secretPrefs(): SharedPreferences =
+        aiContext.getSharedPreferences(SECURE_PREFS_NAME, Context.MODE_PRIVATE)
+
     /**
      * suggest_setting 只允许修改的低风险布尔键：模型键名 -> SharedPreferences 键名。
      * 名单来自能力登记表，避免和 [AiTools.SETTING_TOGGLES] 各维护一份。
@@ -405,7 +418,7 @@ object AiSettings {
         val p = prefs()
         val stored = AiConfig(
             endpoint = p.getString(KEY_ENDPOINT, "").orEmpty(),
-            apiKey = p.getString(KEY_API_KEY, "").orEmpty(),
+            apiKey = loadSecretString(KEY_API_KEY).orEmpty(),
             model = p.getString(KEY_MODEL, "").orEmpty(),
             titleModel = p.getString(KEY_TITLE_MODEL, "").orEmpty(),
             // 标题生成固定关闭推理：档位不再对用户开放，旧配置里残留的值也不再读。
@@ -463,10 +476,33 @@ object AiSettings {
         return stored.copy(providers = providers, currentProviderId = currentProviderId)
     }
 
+    /**
+     * 读取密钥字段：先看加密的 ai_secrets，读不到再回退旧版 ai_assistant 里的明文。
+     *
+     * 老用户升级后第一次 load() 会走回退分支：把老明文迁进加密文件后立刻从可备份的
+     * ai_assistant.xml 删掉，返回值不变，界面无感。即使之后没有 save()，密钥也已经
+     * 落在新的加密文件里，不会因为进程被杀而丢失。
+     */
+    private fun loadSecretString(key: String): String? {
+        val secret = secretPrefs()
+        val legacy = prefs()
+        AiSecureStore.getString(secret, key)?.let { value ->
+            // 加密文件里已经有值，但旧明文可能因上次迁移中断而残留，一并清掉。
+            if (legacy.contains(key)) legacy.edit().remove(key).apply()
+            return value
+        }
+        val old = legacy.getString(key, null) ?: return null
+        AiSecureStore.putString(secret, key, old)
+        legacy.edit().remove(key).apply()
+        return old
+    }
+
     fun save(config: AiConfig) {
+        // 敏感字段先写加密的 ai_secrets，再更新 ai_assistant：中途失败时旧明文还在，不会两头都没有。
+        AiSecureStore.putString(secretPrefs(), KEY_API_KEY, config.apiKey.trim())
+        AiSecureStore.putString(secretPrefs(), KEY_PROVIDERS, json.encodeToString(config.providers))
         prefs().edit {
             putString(KEY_ENDPOINT, config.endpoint.trim())
-            putString(KEY_API_KEY, config.apiKey.trim())
             putString(KEY_MODEL, config.model.trim())
             putString(KEY_TITLE_MODEL, config.titleModel.trim())
             putString(KEY_TITLE_EFFORT, config.titleEffort.name)
@@ -512,19 +548,23 @@ object AiSettings {
             putString(KEY_SYSTEM_PROMPT, config.systemPrompt)
             putBoolean(KEY_ADVANCED_MODE, config.advancedMode)
             putString(KEY_ADVANCED_OPTIONS, config.advancedOptionsJson)
-            putString(KEY_PROVIDERS, json.encodeToString(config.providers))
             putString(KEY_CURRENT_PROVIDER, config.currentProviderId.trim())
             putString(KEY_CURRENT_MODEL, config.currentModelId.trim())
+            // 密钥字段已迁到 ai_secrets；这里顺手清掉旧版留在可备份文件里的明文。
+            remove(KEY_API_KEY)
+            remove(KEY_PROVIDERS)
         }
     }
 
     fun loadProviders(): List<AiProvider> {
-        val stored = prefs().getString(KEY_PROVIDERS, null) ?: return emptyList()
+        val stored = loadSecretString(KEY_PROVIDERS) ?: return emptyList()
         return runCatching { json.decodeFromString<List<AiProvider>>(stored) }.getOrDefault(emptyList())
     }
 
     fun saveProviders(list: List<AiProvider>) {
-        prefs().edit { putString(KEY_PROVIDERS, json.encodeToString(list)) }
+        AiSecureStore.putString(secretPrefs(), KEY_PROVIDERS, json.encodeToString(list))
+        // 旧版明文键必须一起清掉，否则它仍留在会被备份的 ai_assistant.xml 里。
+        prefs().edit { remove(KEY_PROVIDERS) }
     }
 
     fun loadCurrentProviderId(): String = prefs().getString(KEY_CURRENT_PROVIDER, "").orEmpty()

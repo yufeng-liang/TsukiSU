@@ -49,9 +49,27 @@ object AiMcpSettings {
     private const val PREFS_NAME = "ai_mcp"
     private const val KEY_SERVERS = "servers"
 
+    /**
+     * 解不开的旧密文暂存键（明文存放，只作为恢复线索）。
+     *
+     * 换机恢复后 Keystore 密钥不会跟着备份过来，旧密文注定解不开；save() 覆盖新配置前
+     * 先把原始密文抄到这里，避免证据被直接抹掉。
+     */
+    private const val KEY_SERVERS_RECOVERY_STASH = "servers_unreadable"
+
+    /** 上一次 [list] 是否碰到「prefs 里有密文但解不开」。 */
+    @Volatile
+    private var undecryptable = false
+
     // 详情页改成宿主导航路由后，设置页列表不会再因为「关掉详情页」而重组，
     // 增删改与工具刷新只能靠这条订阅回灌；回调在改配置的那条线程上触发，订阅方自己切主线程。
     private val listeners = CopyOnWriteArraySet<() -> Unit>()
+
+    // 读一次配置要过 prefs + Keystore 解密（几毫秒到几十毫秒）。列表页、详情页、每次
+    // 开关工具都会调 list()，全都落在主线程会白吃帧预算；这里把解析结果缓存在内存里，
+    // 写路径统一失效（save() 里刷新），读路径不再重复解密。
+    @Volatile
+    private var cache: List<AiMcpServer>? = null
 
     private val json = Json {
         ignoreUnknownKeys = true
@@ -60,16 +78,31 @@ object AiMcpSettings {
 
     private fun prefs() = aiContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
+    /** 是否出现过「有密文但解不开」的情况（典型是换机恢复后 Keystore 密钥缺失）。 */
+    fun isUndecryptable(): Boolean = undecryptable
+
     /** 读取全部服务器；数据损坏时返回空列表，不让设置页崩溃。 */
     fun list(): List<AiMcpServer> {
-        val stored = AiSecureStore.getString(prefs(), KEY_SERVERS) ?: return emptyList()
+        // 命中所见即最新：本进程是唯一写者，save() 会同步刷新这份缓存。
+        cache?.let { return it }
+        val p = prefs()
+        val stored = AiSecureStore.getString(p, KEY_SERVERS)
+        if (stored == null) {
+            // 有 key 却读不出来 = 密文解不开，不是「没有数据」。换机恢复后 Keystore 密钥
+            // 不在，旧密文必然解不开；不能默默当空列表，否则下一次 save() 会把它覆盖掉。
+            undecryptable = p.contains(KEY_SERVERS)
+            return emptyList()
+        }
+        undecryptable = false
         val decoded = runCatching {
             json.decodeFromString<List<AiMcpServer>>(stored)
         }.getOrDefault(emptyList())
-        return decoded.mapNotNull { server ->
+        val result = decoded.mapNotNull { server ->
             val id = server.id.trim()
             if (id.isEmpty()) null else server.copy(id = id)
         }
+        cache = result
+        return result
     }
 
     /** 覆盖保存整个列表，按 id 去重（后出现的覆盖先出现的）。 */
@@ -80,7 +113,19 @@ object AiMcpSettings {
             if (id.isEmpty()) return@forEach
             unique[id] = server.copy(id = id)
         }
-        AiSecureStore.putString(prefs(), KEY_SERVERS, json.encodeToString(unique.values.toList()))
+        val p = prefs()
+        if (undecryptable) {
+            // 换机恢复后 Keystore 密钥不随备份，旧密文注定解不开。先把原始密文抄到
+            // servers_unreadable 留证，再写入用户的新配置；stash 不参与正常读取，
+            // 也不会覆盖用户刚保存的列表，只是给后续恢复尝试留一份原始数据。
+            p.getString(KEY_SERVERS, null)?.let { raw ->
+                p.edit().putString(KEY_SERVERS_RECOVERY_STASH, raw).apply()
+            }
+        }
+        val next = unique.values.toList()
+        AiSecureStore.putString(p, KEY_SERVERS, json.encodeToString(next))
+        cache = next
+        undecryptable = false
         listeners.forEach { runCatching { it() } }
     }
 

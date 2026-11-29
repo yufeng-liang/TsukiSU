@@ -3,6 +3,7 @@ package com.sukisu.ultra.ai.local.tools
 import com.sukisu.ultra.ai.local.CoolapkException
 import com.sukisu.ultra.ai.local.CoolapkJson
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -35,6 +36,19 @@ internal const val COOLAPK_SEARCH_PAGE_SIZE = 20
  * 一次工具调用就能吃掉模型的上下文；列表只保留能判断相关性的前几行。
  */
 internal const val COOLAPK_LIST_CONTENT_MAX = 400
+// 页码硬上限：手机端翻不到这么深；但参数被写成 1e20 时 Int 会饱和成 Int.MAX_VALUE，
+// 下一页 page+1 立刻溢出成负数，统一在这里封顶。
+internal const val COOLAPK_PAGE_MAX = 1000
+// 列表类工具单次输出的累计字符上限（coolapk_user_feeds 一次能收 10 页、100 条）。
+// 单条 400 字 × 100 条约 5 万字符，一次调用就能把模型上下文吃光。
+internal const val COOLAPK_LIST_TOTAL_MAX = 12_000
+// 评论输出的累计字符上限：60 条评论 + 每条最多 3 条楼中楼，最坏能到 50 万字符。
+internal const val COOLAPK_REPLY_TOTAL_MAX = 16_000
+// 楼中楼内联条数与单条字符上限：只用来判断“有没有人接话”，不需要全文。
+internal const val COOLAPK_SUB_REPLY_MAX_ITEMS = 3
+internal const val COOLAPK_SUB_REPLY_CONTENT_MAX = 200
+// 标题类字段的输出上限：接口里的 messageTitle 偶尔塞整段正文或长 HTML。
+internal const val COOLAPK_TITLE_MAX = 200
 
 // 一条动态（列表项或详情主体）。字段名对齐 Python 版 FeedModel，便于对照排查。
 internal data class CoolapkFeedItem(
@@ -68,7 +82,9 @@ internal data class CoolapkFeedItem(
             val like = CoolapkFormat.int(o, "likenum")
             val reply = CoolapkFormat.int(o, "replynum")
             val forward = CoolapkFormat.int(o, "forwardnum")
-            val title = CoolapkFormat.str(o, "messageTitle").ifEmpty { CoolapkFormat.str(o, "title") }
+            // 标题同样来自接口字符串，可能带 HTML 甚至整段正文：先清洗再按上限截断
+            val rawTitle = CoolapkFormat.str(o, "messageTitle").ifEmpty { CoolapkFormat.str(o, "title") }
+            val title = CoolapkFormat.truncate(CoolapkFormat.stripHtml(rawTitle), COOLAPK_TITLE_MAX).first
             return CoolapkFeedItem(
                 id = CoolapkFormat.long(o, "id"),
                 title = title,
@@ -158,7 +174,7 @@ internal data class CoolapkUserItem(
         fun fromApi(o: JsonObject): CoolapkUserItem = CoolapkUserItem(
             uid = CoolapkFormat.long(o, "uid"),
             username = CoolapkFormat.field(CoolapkFormat.str(o, "username")),
-            bio = CoolapkFormat.str(o, "bio"),
+            bio = CoolapkFormat.stripHtml(CoolapkFormat.str(o, "bio")),
             level = CoolapkFormat.int(o, "level"),
             fansNum = CoolapkFormat.int(o, "fans"),
             followNum = CoolapkFormat.int(o, "follow"),
@@ -191,7 +207,7 @@ internal data class CoolapkTopicItem(
             tag = CoolapkFormat.field(CoolapkFormat.str(o, "tag")).ifEmpty { CoolapkFormat.field(CoolapkFormat.str(o, "title")) },
             followNum = CoolapkFormat.int(o, "follownum"),
             commentNum = if (CoolapkFormat.int(o, "commentnum") != 0) CoolapkFormat.int(o, "commentnum") else CoolapkFormat.int(o, "newsnum"),
-            description = CoolapkFormat.str(o, "description"),
+            description = CoolapkFormat.stripHtml(CoolapkFormat.str(o, "description")),
         )
     }
 }
@@ -214,9 +230,12 @@ internal data class CoolapkAppItem(
             packageName = CoolapkFormat.str(o, "pkgname")
                 .ifEmpty { CoolapkFormat.str(o, "apkname") }
                 .ifEmpty { CoolapkFormat.str(o, "apkname2") },
-            description = CoolapkFormat.str(o, "description")
-                .ifEmpty { CoolapkFormat.str(o, "keywords") }
-                .ifEmpty { CoolapkFormat.str(o, "subtitle") },
+            // 简介同样是 HTML 片段：详情页会把整段富文本塞进 description
+            description = CoolapkFormat.stripHtml(
+                CoolapkFormat.str(o, "description")
+                    .ifEmpty { CoolapkFormat.str(o, "keywords") }
+                    .ifEmpty { CoolapkFormat.str(o, "subtitle") }
+            ),
             followNum = CoolapkFormat.int(o, "followNum")
                 .let { if (it != 0) it else CoolapkFormat.int(o, "follownum") },
             downloadNum = if (CoolapkFormat.int(o, "downloadCount") != 0) CoolapkFormat.int(o, "downloadCount") else CoolapkFormat.int(o, "downloadnum"),
@@ -291,16 +310,42 @@ internal object CoolapkFormat {
 
     // ---- 文本清洗 ----
 
-    // 评论与正文都是 HTML。先把换行标签换成空格再剥标签，否则段落会粘成一行。
+    // 评论与正文都是 HTML。清洗顺序很关键：必须先把实体还原，再剥标签。
+    // 反过来（先剥标签、后解实体）时 &lt;script&gt; 会被还原成真标签，
+    // 工具输出里就出现可执行 HTML，模型也会把它当结构而不是正文。
+    // 做法：换行标签先换行 → 解实体 → 循环剥标签直到稳定（实体可能套多层）→ 过滤控制字符 → 输出前转义尖括号。
     fun stripHtml(html: String): String {
         if (html.isEmpty()) return ""
         var text = html.replace(Regex("<br[^>]*>", RegexOption.IGNORE_CASE), "\n")
         text = text.replace(Regex("</p[^>]*>", RegexOption.IGNORE_CASE), "\n")
-        text = text.replace(Regex("<[^>]+>"), " ")
+        // 先解实体：&amp;lt; 这类两层写法还原一次还可能留下标签，所以下面要循环剥
         text = unescapeEntities(text)
+        var previous: String
+        do {
+            previous = text
+            text = text.replace(Regex("<[^>]+>"), " ")
+        } while (text != previous)
         text = text.replace(Regex("[ \t\u00A0]+"), " ")
+        // 控制字符（保留换行与制表）会让输出变成不可见乱码，统一去掉
+        text = text.filter { ch -> ch == '\n' || ch == '\t' || ch.code >= 0x20 }
         val lines = text.split('\n').map { it.trim() }.filter { it.isNotEmpty() }
-        return lines.joinToString("\n")
+        // 输出前转义，残留的 < > & 只会作为正文出现，不再被下游当成标签
+        return escapeAngles(lines.joinToString("\n"))
+    }
+
+    // 只转义尖括号与 &，不动中文与 emoji：工具输出进入模型上下文，安全性比可读性优先
+    private fun escapeAngles(text: String): String {
+        if (text.isEmpty()) return text
+        val sb = StringBuilder(text.length + 16)
+        for (ch in text) {
+            when (ch) {
+                '<' -> sb.append("&lt;")
+                '>' -> sb.append("&gt;")
+                '&' -> sb.append("&amp;")
+                else -> sb.append(ch)
+            }
+        }
+        return sb.toString()
     }
 
     private fun unescapeEntities(input: String): String {
@@ -521,11 +566,32 @@ internal object CoolapkFormat {
         return sb.toString()
     }
 
-    fun feedListText(items: List<CoolapkFeedItem>, contentLimit: Int): String {
-        if (items.isEmpty()) return ""
+    fun feedListText(items: List<CoolapkFeedItem>, contentLimit: Int): String =
+        feedListTextLimited(items, contentLimit, 0).first
+
+    /**
+     * 列表渲染 + 累计字符预算，返回（文本，实际输出条数）。
+     *
+     * 列表类工具一次最多收 10 页、100 条，单条 400 字就是 5 万字符；
+     * 这里累计到 [totalLimit]（<=0 表示不限制）就停，并把剩余条数写进输出。
+     * 调用方拿到实际输出条数，可以在分页脚注里同步说明被截断的事实。
+     */
+    fun feedListTextLimited(items: List<CoolapkFeedItem>, contentLimit: Int, totalLimit: Int): Pair<String, Int> {
+        if (items.isEmpty()) return "" to 0
         val sb = StringBuilder()
-        items.forEachIndexed { i, item -> sb.append(feedBlock(i + 1, item, contentLimit)) }
-        return sb.toString()
+        var shown = 0
+        for ((i, item) in items.withIndex()) {
+            val block = feedBlock(i + 1, item, contentLimit)
+            // 首条永远输出（否则会返回空列表）；之后累计超预算就停，不切半条
+            if (shown > 0 && totalLimit > 0 && sb.length + block.length > totalLimit) break
+            sb.append(block)
+            shown++
+        }
+        if (shown < items.size) {
+            sb.append("  …已按 ").append(totalLimit).append(" 字符预算输出前 ").append(shown)
+            sb.append(" 条，另有 ").append(items.size - shown).append(" 条未输出（可用 page 翻页或减小 pages 再取）。\n")
+        }
+        return sb.toString() to shown
     }
 
     // ---- 渲染：评论 ----
@@ -550,13 +616,19 @@ internal object CoolapkFormat {
             sb.append("      楼中楼 ").append(reply.subReplies.size).append(" 条")
             if (reply.replyCount > reply.subReplies.size) sb.append("（共 ").append(reply.replyCount).append(" 条，未取全）")
             sb.append('\n')
-            for (sub in reply.subReplies) {
+            // 楼中楼只用来判断“有没有人接话”，不需要全文：
+            // 每条只留前 3 条、每条 200 字。否则 60 条评论、每条 10 层楼中楼能写出 50 万字符。
+            val inlineSubs = reply.subReplies.take(COOLAPK_SUB_REPLY_MAX_ITEMS)
+            for (sub in inlineSubs) {
                 sb.append("      - ").append(sub.username.ifEmpty { "匿名" })
                 if (sub.isAuthor) sb.append(" 【楼主】")
                 if (sub.likeNum > 0) sb.append(" 赞 ").append(sub.likeNum)
                 if (sub.replyTo.isNotEmpty()) sb.append(" 回复 @").append(sub.replyTo)
-                sb.append("：").append(oneLine(sub.content)).append('\n')
+                sb.append("：").append(truncate(oneLine(sub.content), COOLAPK_SUB_REPLY_CONTENT_MAX).first).append('\n')
                 if (sub.links.isNotEmpty()) sb.append("        链接 ").append(sub.links.joinToString(" ")).append('\n')
+            }
+            if (reply.subReplies.size > inlineSubs.size) {
+                sb.append("      …（其余 ").append(reply.subReplies.size - inlineSubs.size).append(" 条楼中楼未内联）\n")
             }
         } else if (reply.replyCount > 0) {
             sb.append("      楼中楼 ").append(reply.replyCount).append(" 条（未内联，可开 expand_sub_replies）\n")
@@ -564,10 +636,28 @@ internal object CoolapkFormat {
         return sb.toString()
     }
 
-    fun replyListText(items: List<CoolapkReplyItem>): String {
+    /**
+     * 评论列表渲染 + 累计字符预算（[charLimit]，<=0 表示不限制）。
+     *
+     * 单条评论 800 字、最多 60 条，加上楼中楼最坏能到 50 万字符，
+     * 一次 feed_detail 就能把模型上下文顶爆。这里边拼边算，超预算就停，
+     * 并在末尾说明“输出了多少条、还有多少条没输出”。
+     */
+    fun replyListText(items: List<CoolapkReplyItem>, charLimit: Int = COOLAPK_REPLY_TOTAL_MAX): String {
         if (items.isEmpty()) return ""
         val sb = StringBuilder()
-        items.forEachIndexed { i, item -> sb.append(replyBlock(i + 1, item)) }
+        var shown = 0
+        for ((i, item) in items.withIndex()) {
+            val block = replyBlock(i + 1, item)
+            // 预算按“整条”判断：半条评论比没有评论更容易误导模型；首条永远输出
+            if (shown > 0 && charLimit > 0 && sb.length + block.length > charLimit) break
+            sb.append(block)
+            shown++
+        }
+        if (shown < items.size) {
+            sb.append("  …已按 ").append(charLimit).append(" 字符预算输出前 ").append(shown)
+            sb.append(" 条评论，另有 ").append(items.size - shown).append(" 条未输出（可缩小 reply_page 或用关键词过滤）。\n")
+        }
         return sb.toString()
     }
 
@@ -632,11 +722,16 @@ internal object CoolapkFormat {
         argName: String = "page",
     ): String {
         if (size <= 0) return "分页提示：本服务已关闭分页建议。"
-        val next = argName + "=" + (page + 1)
+        // page 是 Int，page=Int.MAX_VALUE 时 page+1 会溢出成负数；
+        // 页码也有硬上限 COOLAPK_PAGE_MAX，到顶就明确提示换检索条件，别再给假页码。
+        val capped = page >= COOLAPK_PAGE_MAX
+        val capNote = "已到页码上限 " + COOLAPK_PAGE_MAX + "，请改用关键词或其它筛选条件。"
         return when (hasMore) {
-            true -> "分页：本页 " + filled + " 条，接口标记还有下一页，下一页用 " + next + "。"
+            true -> if (capped) { "分页：本页 " + filled + " 条，接口标记还有下一页；" + capNote }
+                else { "分页：本页 " + filled + " 条，接口标记还有下一页，下一页用 " + argName + "=" + (page + 1) + "。" }
             false -> "分页：本页 " + filled + " 条，接口标记已无下一页。"
-            null -> "分页：本页 " + filled + " 条；接口没给是否到底的标记，可继续用 " + next + " 翻页确认是否到底。"
+            null -> if (capped) { "分页：本页 " + filled + " 条；" + capNote }
+                else { "分页：本页 " + filled + " 条；接口没给是否到底的标记，可继续用 " + argName + "=" + (page + 1) + " 翻页确认是否到底。" }
         }
     }
 
@@ -689,45 +784,77 @@ internal object CoolapkFormat {
     }
 
     // 解析动态列表：只收真实动态。酷安列表会混入 entityType=card 的运营卡片
-    // （“优质图文”等），直接渲染会得到只有图片、id 为 0 的幽灵条目。
+    // （“优质图文”等），也会混进 product / topic / user / ad 这类非动态实体，
+    // 它们的 id 常为 0，直接渲染会得到 id=0、链接 /feed/0 的幽灵条目。
     // 卡片里内嵌的 feed 子项照常展开，与 Python 版同口径。
-    // 返回（动态数组，接口本页原始条数）：原始条数用来判 has_more。
-    fun parseFeedList(el: JsonElement?): Pair<List<JsonObject>, Int> {
-        val array = el as? JsonArray ?: return emptyList<JsonObject>() to 0
+    // 返回（动态数组，接口本页原始条数，被过滤掉的条数）：
+    // 原始条数用来判 has_more；过滤条数单独带出去，接口一改版就能从差额里发现。
+    fun parseFeedList(el: JsonElement?): Triple<List<JsonObject>, Int, Int> {
+        val array = el as? JsonArray ?: return Triple(emptyList(), 0, 0)
         val fill = array.size
         val items = ArrayList<JsonObject>(fill)
+        var dropped = 0
         for (node in array) {
             val o = node as? JsonObject ?: continue
             if (str(o, "entityType") == "card") {
                 arr(o["entities"])?.forEach { sub ->
                     val so = sub as? JsonObject
-                    if (so != null && str(so, "entityType") == "feed") items.add(so)
+                    if (so != null && isFeedEntity(so)) items.add(so) else dropped++
                 }
+                continue
+            }
+            if (!isFeedEntity(o)) {
+                dropped++
                 continue
             }
             items.add(o)
         }
-        return items to fill
+        return Triple(items, fill, dropped)
+    }
+
+    // 已知的非动态实体：商品、话题、用户、广告位、应用条目。即便带 id 也不是动态。
+    private val NON_FEED_TYPES = setOf("product", "topic", "user", "ad", "app", "apk")
+
+    // 真实动态判定：entityType=feed 且 id>0 才算；没给类型的老接口按 id>0 判；
+    // 具名非动态实体直接拒绝；id<=0 一律拒绝（拼不出有效链接，就是假动态）。
+    private fun isFeedEntity(o: JsonObject): Boolean {
+        val type = str(o, "entityType").lowercase(Locale.US)
+        if (type.isNotEmpty()) {
+            if (type == "feed") return long(o, "id") > 0L
+            if (NON_FEED_TYPES.contains(type)) return false
+        }
+        return long(o, "id") > 0L
     }
 }
 
 // 工具参数读取：MCP 客户端可能把数字参数发成字符串，这里统一宽松解析。
+// JsonNull 也是 JsonPrimitive（content 恒为字符串 "null"），必须单独判掉：
+// 否则客户端显式传 "page": null 会被读成字符串 "null"，再被解析成 0 或默认值。
 internal object CoolapkArgs {
     fun str(o: JsonObject, key: String, def: String = ""): String {
         val p = o[key] as? JsonPrimitive ?: return def
+        if (p is JsonNull) return def
         val text = p.content
         return if (text.isEmpty()) def else text
     }
 
     fun int(o: JsonObject, key: String, def: Int): Int {
         val p = o[key] as? JsonPrimitive ?: return def
+        if (p is JsonNull) return def
         val text = p.content.trim()
         if (text.isEmpty()) return def
-        return text.toIntOrNull() ?: text.toDoubleOrNull()?.toInt() ?: def
+        text.toIntOrNull()?.let { return it }
+        // 1e20 这类超大数字直接 toInt() 会饱和成 Int.MAX_VALUE，翻页时 page+1 立刻溢出成负数；
+        // 超出 Int 范围就当作非法参数退回默认值，让调用方用默认页码重来
+        val asDouble = text.toDoubleOrNull() ?: return def
+        if (asDouble.isNaN()) return def
+        if (asDouble > Int.MAX_VALUE.toDouble() || asDouble < Int.MIN_VALUE.toDouble()) return def
+        return asDouble.toInt()
     }
 
     fun bool(o: JsonObject, key: String, def: Boolean): Boolean {
         val p = o[key] as? JsonPrimitive ?: return def
+        if (p is JsonNull) return def
         return when (p.content.trim().lowercase()) {
             "true", "1" -> true
             "false", "0" -> false
@@ -823,7 +950,9 @@ internal object CoolapkSearchFilter {
         return Outcome(kept, meta)
     }
 
-    // 关键词判定用的“全文”：标题 + 正文 + 作者名，标签先剥掉再归一化。
+    // 关键词判定用的“全文”：标题 + 正文 + 作者名。
+    // 必须走 stripHtml（解实体 + 剥标签 + 转义）再归一化：原始 HTML 里的标签名与 &lt; 这类实体
+    // 会干扰关键词，出现“明明有却搜不到”的假阴性。
     private fun feedFullText(item: JsonObject): String {
         val user = CoolapkFormat.obj(item["userInfo"])
         val parts = ArrayList<String>(5)
@@ -834,7 +963,7 @@ internal object CoolapkSearchFilter {
             CoolapkFormat.str(user, "username"),
             CoolapkFormat.str(item, "username"),
         )
-        for (c in candidates) if (c.isNotEmpty()) parts.add(c)
-        return parts.joinToString(" ").replace(Regex("<[^>]+>"), " ")
+        for (c in candidates) if (c.isNotEmpty()) parts.add(CoolapkFormat.stripHtml(c))
+        return parts.joinToString(" ")
     }
 }

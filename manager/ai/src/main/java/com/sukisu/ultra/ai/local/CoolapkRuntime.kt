@@ -54,7 +54,8 @@ internal object CoolapkRuntime {
      * 两者都拿不到时抛 config 类异常，由上层提示用户去设置里填写。
      */
     fun deviceCodeOrThrow(context: Context): String {
-        val manual = prefs(context).getString(KEY_MANUAL_DEVICE_CODE, null)?.trim().orEmpty()
+        // 统一走凭据层的读取入口：内部走安全存储解密，并兼容老版本留在偏好里的明文
+        val manual = CoolapkCredentialsStore.manualDeviceCode(context)
         if (manual.isNotEmpty()) return manual
         generatedDeviceCode?.let { return it }
         val generated = runCatching { DeviceCode.fromDevice() }.getOrNull()?.trim().orEmpty()

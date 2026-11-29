@@ -263,11 +263,17 @@ fun McpServerDetailScreen(
 private fun rememberMcpServer(serverId: String): AiMcpServer? =
     remember(serverId) { AiMcpSettings.list().firstOrNull { it.id == serverId } }
 
-/** 工具开关只改本机记录里的禁用名单，不动其它字段（先读一遍最新值，避免覆盖刚刷新的工具）。 */
-private fun setMcpToolEnabled(serverId: String, toolName: String, enabled: Boolean) {
-    val current = AiMcpSettings.list().firstOrNull { it.id == serverId } ?: return
-    val next = if (enabled) current.disabledTools - toolName else current.disabledTools + toolName
-    AiMcpSettings.update(current.copy(disabledTools = next))
+/**
+ * 工具开关只改本机记录里的禁用名单，不动其它字段（先读一遍最新值，避免覆盖刚刷新的工具）。
+ *
+ * 写配置要加密并落 prefs，不能压在主线程的点击回调里，统一挂起到 IO。
+ */
+private suspend fun setMcpToolEnabled(serverId: String, toolName: String, enabled: Boolean) {
+    withContext(Dispatchers.IO) {
+        val current = AiMcpSettings.list().firstOrNull { it.id == serverId } ?: return@withContext
+        val next = if (enabled) current.disabledTools - toolName else current.disabledTools + toolName
+        AiMcpSettings.update(current.copy(disabledTools = next))
+    }
 }
 
 /** 详情页三组卡片共用的圆角，和设置页一致。 */
@@ -530,8 +536,6 @@ private fun McpReadyBannerMaterial(
     val ok = state.ready && failure == null
     val tone = if (ok) McpOkColor else McpWarnColor
     val shape = RoundedCornerShape(18.dp)
-    // 图标 32dp + 间距 12dp：下面几行文字统一按这个量缩进，左边缘与标题对齐
-    val textIndent = 44.dp
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -607,7 +611,8 @@ private fun McpReadyBannerMaterial(
                     failure != null -> stringResource(R.string.ai_mcp_ready_failed, failure)
                     else -> stringResource(mcpReadyDescRes(state))
                 },
-                modifier = Modifier.padding(start = textIndent, top = 6.dp),
+                // 说明文字与图标左对齐、不再缩进到标题下方：长句一行到底更好读
+                modifier = Modifier.padding(top = 6.dp),
                 style = MaterialTheme.typography.bodySmall.copy(lineHeight = 18.sp),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -616,7 +621,7 @@ private fun McpReadyBannerMaterial(
             Text(
                 text = stringResource(R.string.ai_mcp_ready_tech),
                 modifier = Modifier
-                    .padding(start = textIndent, top = 8.dp)
+                    .padding(top = 8.dp)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
@@ -633,7 +638,7 @@ private fun McpReadyBannerMaterial(
             ) {
                 Text(
                     text = mcpReadyTechText(state, failure),
-                    modifier = Modifier.padding(start = textIndent, top = 4.dp),
+                    modifier = Modifier.padding(top = 4.dp),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -658,7 +663,6 @@ private fun McpReadyBannerMiuix(
     val ok = state.ready && failure == null
     val tone = if (ok) McpOkColor else McpWarnColor
     val shape = RoundedCornerShape(18.dp)
-    val textIndent = 44.dp
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -731,7 +735,8 @@ private fun McpReadyBannerMiuix(
                     failure != null -> stringResource(R.string.ai_mcp_ready_failed, failure)
                     else -> stringResource(mcpReadyDescRes(state))
                 },
-                modifier = Modifier.padding(start = textIndent, top = 6.dp),
+                // 与 Material3 版一致：说明文字与图标左对齐，不再缩进到标题下方
+                modifier = Modifier.padding(top = 6.dp),
                 style = MiuixTheme.textStyles.footnote1.copy(fontSize = 12.sp, lineHeight = 18.sp),
                 color = colorScheme.onSurfaceVariantSummary,
             )
@@ -740,7 +745,7 @@ private fun McpReadyBannerMiuix(
             MiuixText(
                 text = stringResource(R.string.ai_mcp_ready_tech),
                 modifier = Modifier
-                    .padding(start = textIndent, top = 8.dp)
+                    .padding(top = 8.dp)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
@@ -757,7 +762,7 @@ private fun McpReadyBannerMiuix(
             ) {
                 MiuixText(
                     text = mcpReadyTechText(state, failure),
-                    modifier = Modifier.padding(start = textIndent, top = 4.dp),
+                    modifier = Modifier.padding(top = 4.dp),
                     style = MiuixTheme.textStyles.footnote1,
                     color = colorScheme.onSurfaceVariantSummary,
                 )
@@ -861,23 +866,29 @@ private fun McpServerDetailPageMaterial(
         // 连服务与探状态互不依赖：probe 只读快照、秒回；refresh 要握手。串行会让状态条等到握手结束才亮。
         if (builtin) launch {
             mcpAttempt { CoolapkReady.probe(context) }.getOrNull()?.let { readyState = it }
-            // 纯快照读不到本机酷安的登录态时再异步读一次（走 su，最坏几十秒），回来后再覆盖
-            val deep = mcpAttempt { CoolapkReady.probeDeep(context) }.getOrNull()
-            if (deep != null && !readyState.ready) readyState = deep
+            // 深读要走 su（未登录时最坏几十秒）：进页面不能自动弹 root 授权，
+            // 只在点「一键就绪 / 重新检测」走 ensureReady() 时才读。
         }
         refresh()
     }
 
     // 保存即改配置并关页；两套外壳共用同一份写法。
     val save = {
-        AiMcpSettings.update(
-            loaded.copy(
-                name = name.trim(),
-                url = url.trim(),
-                headers = buildMcpHeaders(authMode, apiKey, extraHeaders),
-            ),
-        )
-        onDismiss()
+        // 存储里的条目可能刚被「刷新工具」「切换工具开关」改过：先重读最新值再合并，
+        // 否则拿进页面时的快照整条覆盖，会把刚拉到的工具清单和禁用名单一起回滚。
+        scope.launch {
+            withContext(Dispatchers.IO) {
+                val latest = AiMcpSettings.list().firstOrNull { it.id == loaded.id } ?: loaded
+                AiMcpSettings.update(
+                    latest.copy(
+                        name = name.trim(),
+                        url = url.trim(),
+                        headers = buildMcpHeaders(authMode, apiKey, extraHeaders),
+                    ),
+                )
+            }
+            onDismiss()
+        }
     }
 
     val titleText = name.trim().ifBlank { stringResource(R.string.ai_mcp_detail_title) }
@@ -1130,7 +1141,7 @@ private fun McpServerDetailPageMaterial(
                                 checked = tool.name !in disabled,
                                 onCheckedChange = { checked ->
                                     disabled = if (checked) disabled - tool.name else disabled + tool.name
-                                    setMcpToolEnabled(serverId, tool.name, checked)
+                                    scope.launch { setMcpToolEnabled(serverId, tool.name, checked) }
                                 },
                             )
                         }
@@ -1157,9 +1168,12 @@ private fun McpServerDetailPageMaterial(
                 confirmText = stringResource(R.string.ai_mcp_remove),
                 onDismiss = { showRemove = false },
                 onConfirm = {
-                    AiMcpSettings.remove(serverId)
                     showRemove = false
-                    onDismiss()
+                    // 删配置同样要加密写盘，挂起到 IO 再关页
+                    scope.launch {
+                        withContext(Dispatchers.IO) { AiMcpSettings.remove(serverId) }
+                        onDismiss()
+                    }
                 },
             )
         }
@@ -1262,23 +1276,29 @@ private fun McpServerDetailPageMiuix(
         // 连服务与探状态互不依赖：probe 只读快照、秒回；refresh 要握手。串行会让状态条等到握手结束才亮。
         if (builtin) launch {
             mcpAttempt { CoolapkReady.probe(context) }.getOrNull()?.let { readyState = it }
-            // 纯快照读不到本机酷安的登录态时再异步读一次（走 su，最坏几十秒），回来后再覆盖
-            val deep = mcpAttempt { CoolapkReady.probeDeep(context) }.getOrNull()
-            if (deep != null && !readyState.ready) readyState = deep
+            // 深读要走 su（未登录时最坏几十秒）：进页面不能自动弹 root 授权，
+            // 只在点「一键就绪 / 重新检测」走 ensureReady() 时才读。
         }
         refresh()
     }
 
     // 保存即改配置并关页；两套外壳共用同一份写法。
     val save = {
-        AiMcpSettings.update(
-            loaded.copy(
-                name = name.trim(),
-                url = url.trim(),
-                headers = buildMcpHeaders(authMode, apiKey, extraHeaders),
-            ),
-        )
-        onDismiss()
+        // 存储里的条目可能刚被「刷新工具」「切换工具开关」改过：先重读最新值再合并，
+        // 否则拿进页面时的快照整条覆盖，会把刚拉到的工具清单和禁用名单一起回滚。
+        scope.launch {
+            withContext(Dispatchers.IO) {
+                val latest = AiMcpSettings.list().firstOrNull { it.id == loaded.id } ?: loaded
+                AiMcpSettings.update(
+                    latest.copy(
+                        name = name.trim(),
+                        url = url.trim(),
+                        headers = buildMcpHeaders(authMode, apiKey, extraHeaders),
+                    ),
+                )
+            }
+            onDismiss()
+        }
     }
 
     val titleText = name.trim().ifBlank { stringResource(R.string.ai_mcp_detail_title) }
@@ -1531,7 +1551,7 @@ private fun McpServerDetailPageMiuix(
                                 checked = tool.name !in disabled,
                                 onCheckedChange = { checked ->
                                     disabled = if (checked) disabled - tool.name else disabled + tool.name
-                                    setMcpToolEnabled(serverId, tool.name, checked)
+                                    scope.launch { setMcpToolEnabled(serverId, tool.name, checked) }
                                 },
                             )
                         }
@@ -1558,9 +1578,12 @@ private fun McpServerDetailPageMiuix(
                 confirmText = stringResource(R.string.ai_mcp_remove),
                 onDismiss = { showRemove = false },
                 onConfirm = {
-                    AiMcpSettings.remove(serverId)
                     showRemove = false
-                    onDismiss()
+                    // 删配置同样要加密写盘，挂起到 IO 再关页
+                    scope.launch {
+                        withContext(Dispatchers.IO) { AiMcpSettings.remove(serverId) }
+                        onDismiss()
+                    }
                 },
             )
         }

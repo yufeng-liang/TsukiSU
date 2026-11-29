@@ -103,7 +103,8 @@ internal fun AiMcpSettingsSection(
     }
 
     fun refresh() {
-        servers = AiMcpSettings.list()
+        // 读配置要过 Keystore 解密，交给 IO；数据回来再切回主线程写 state
+        scope.launch { servers = withContext(Dispatchers.IO) { AiMcpSettings.list() } }
     }
 
     // 详情页是独立路由，pop 回来这一段不会重建：删服务器、刷新工具后靠订阅把列表同步过来。
@@ -125,12 +126,18 @@ internal fun AiMcpSettingsSection(
                     McpServerRow(
                         server = server,
                         onToggle = { checked ->
-                            AiMcpSettings.update(server.copy(enabled = checked))
-                            servers = AiMcpSettings.list()
+                            scope.launch {
+                                withContext(Dispatchers.IO) {
+                                    AiMcpSettings.update(server.copy(enabled = checked))
+                                }
+                                refresh()
+                            }
                         },
                         onRemove = {
-                            AiMcpSettings.remove(server.id)
-                            servers = AiMcpSettings.list()
+                            scope.launch {
+                                withContext(Dispatchers.IO) { AiMcpSettings.remove(server.id) }
+                                refresh()
+                            }
                         },
                         onOpen = { onOpenDetail(server.id) },
                     )
@@ -161,11 +168,13 @@ internal fun AiMcpSettingsSection(
         McpAddServerFlow(
             onDismiss = { showAddServer = false },
             onSave = { server ->
-                AiMcpSettings.add(server)
-                refresh()
                 showAddServer = false
-                // 刚加完就把工具清单拉一遍，点进详情页时不用再等一次网络。
-                scope.launch { refreshMcpTools(server) }
+                scope.launch {
+                    withContext(Dispatchers.IO) { AiMcpSettings.add(server) }
+                    refresh()
+                    // 刚加完就把工具清单拉一遍，点进详情页时不用再等一次网络。
+                    refreshMcpTools(server)
+                }
             },
         )
     }
@@ -364,6 +373,8 @@ private fun McpAddChoiceRow(title: String, subtitle: String, onClick: () -> Unit
  *
  * 导入只命中一台服务器时回到表单并预填，用户还能改名、补密钥；命中多台直接落库。
  */
+// 跳过条数要到点击时才拿到，Toast 只活 2 秒；配置变化导致这一句话落后可忽略。
+@android.annotation.SuppressLint("LocalContextGetResourceValueCall")
 @Composable
 private fun McpAddServerFlow(onDismiss: () -> Unit, onSave: (AiMcpServer) -> Unit) {
     var mode by remember { mutableStateOf(McpAddServerMode.Choose) }

@@ -65,9 +65,14 @@ object LocalMcpServer {
     private const val AUTH_SCHEME: String = "Bearer"
     private const val MAX_BODY_BYTES: Int = 1 shl 20
     private const val MAX_LINE_BYTES: Int = 8 * 1024
+    /** 请求头总字节预算：单行有上限，行数不设上限照样能被慢慢拖死 */
+    private const val MAX_HEADER_BYTES: Int = 64 * 1024
+    /** 从连上到读完请求头的总时长预算；比 soTimeout 短，专治每 29 秒发一个字节 */
+    private const val HEADER_DEADLINE_MS: Long = 5_000L
     private const val SOCKET_TIMEOUT_MS: Int = 30_000
-    // HTTP 工作线程只做收发，工具在协议层自己的线程池里跑，所以这里可以开得比工具数多
-    private const val WORKER_THREADS: Int = 8
+    // HTTP 工作线程只做收发，工具在协议层自己的线程池里跑；这里开到 16 是因为协议层
+    // 等工具结果时会占住一个 worker（future.get），8 个并发工具调用就能把 ping 一起排队。
+    private const val WORKER_THREADS: Int = 16
 
     /** 同时打开的连接上限；本机客户端只会有一条长连接，超出的直接断开，避免耗尽文件句柄 */
     private const val MAX_CONNECTIONS: Int = 24
@@ -173,13 +178,16 @@ object LocalMcpServer {
      * 显示名也一起刷新，是为了让老版本装过的「酷安（本机）」升级后自动变成新名字。
      */
     fun ensureRegistered() {
-        runCatching { ensureStarted() }
+        // 启动失败时不要往设置里写 :0 端点：条目一旦写成 http://127.0.0.1:0/mcp 就永远连不上，
+        // 而 registered_once 落盘后本进程不再重试，用户只能手动删掉重加。失败就留给下次。
+        val started = runCatching { ensureStarted() }.isSuccess
         synchronized(lock) {
             val existing = runCatching { AiMcpSettings.list() }.getOrNull() ?: return@synchronized
             if (existing.any { it.id == BUILTIN_SERVER_ID }) {
-                syncRegisteredEntry()
+                if (started) syncRegisteredEntry()
                 return@synchronized
             }
+            if (!started) return@synchronized
             if (registeredOnce()) return@synchronized
             runCatching {
                 AiMcpSettings.add(serverEntry())
@@ -201,23 +209,48 @@ object LocalMcpServer {
     }
 
     private fun acceptLoop(server: ServerSocket) {
+        var backoffMillis = 20L
         while (!server.isClosed) {
             val client = try {
                 server.accept()
             } catch (e: IOException) {
-                // 关服务时 accept 会抛异常，这里正常退出；其它错误短暂退避后继续
+                // 关服务时 accept 会抛异常，这里正常退出；其它错误指数退避后继续，
+                // 以前固定 sleep 20ms，在 fd 打满时会变成实打实的忙等。
                 if (server.isClosed) return
-                runCatching { Thread.sleep(20L) }
+                runCatching { Thread.sleep(backoffMillis) }
+                backoffMillis = (backoffMillis * 2).coerceAtMost(1_000L)
                 continue
             } catch (e: SecurityException) {
+                // 回环地址也绑不了（被策略拦截）：把服务标记成不可用，下次 ensureStarted 重新绑定
+                markDead(server)
                 return
+            }
+            backoffMillis = 20L
+            // 限流必须在这里做：放进 worker 会在无界队列里先堆起几千个连接再被拒，
+            // 本机任意进程连着建 socket 就能把进程顶到 EMFILE。
+            if (inFlight.incrementAndGet() > MAX_CONNECTIONS) {
+                inFlight.decrementAndGet()
+                closeQuietly(client)
+                continue
             }
             try {
                 workerPool().execute { handleConnection(client) }
             } catch (e: Exception) {
+                inFlight.decrementAndGet()
                 closeQuietly(client)
             }
         }
+    }
+
+    /** 把一个坏掉的监听套接字从状态里摘掉；下次 [ensureStarted] 会重新 bind 并更新设置里的端点 */
+    private fun markDead(server: ServerSocket) {
+        synchronized(lock) {
+            if (serverSocket === server) {
+                serverSocket = null
+                port = 0
+            }
+        }
+        runCatching { server.close() }
     }
 
     private fun workerPool(): ExecutorService = synchronized(lock) {
@@ -232,11 +265,7 @@ object LocalMcpServer {
     // ---------------------------------------------------------------- 单连接处理
 
     private fun handleConnection(client: Socket) {
-        if (inFlight.incrementAndGet() > MAX_CONNECTIONS) {
-            inFlight.decrementAndGet()
-            closeQuietly(client)
-            return
-        }
+        // 在途计数由 acceptLoop 管：超限的连接根本没进到这里，这里只负责跑完再减回去
         try {
             client.soTimeout = SOCKET_TIMEOUT_MS
             BufferedInputStream(client.getInputStream()).use { input ->
@@ -255,7 +284,13 @@ object LocalMcpServer {
     }
 
     private fun serveOne(input: InputStream, output: OutputStream) {
-        val requestLine = readLine(input) ?: return
+        val headerDeadline = System.currentTimeMillis() + HEADER_DEADLINE_MS
+        val requestLine = try {
+            readLine(input, headerDeadline)
+        } catch (e: IOException) {
+            writeResponse(output, 408, errorPayload(-32600, "请求行读取超时"))
+            return
+        } ?: return
         val parts = requestLine.split(' ')
         if (parts.size < 3) {
             writeResponse(output, 400, errorPayload(-32600, "请求行不合法"))
@@ -263,7 +298,12 @@ object LocalMcpServer {
         }
         val method = parts[0].uppercase(Locale.ROOT)
         val path = parts[1].substringBefore('?')
-        val headers = readHeaders(input)
+        val headers = try {
+            readHeaders(input, headerDeadline)
+        } catch (e: IOException) {
+            writeResponse(output, 408, errorPayload(-32600, "请求头读取超时"))
+            return
+        }
 
         // 鉴权必须在读请求体之前：以前先读完整个 body 才校验 Authorization，
         // 未鉴权的请求也能消耗读带宽与工具线程，等于给本机任意进程留了个便宜的放大器。
@@ -363,23 +403,38 @@ object LocalMcpServer {
 
     // ---------------------------------------------------------------- HTTP 读写小工具
 
-    private fun readLine(input: InputStream): String? {
+    /**
+     * 读一行请求头。
+     *
+     * [deadline] 是这里的总时长预算：soTimeout 只管「单次 read」，攻击者每 29 秒丢一个字节
+     * 就能一直占着这条连接不超时，所以每 256 字节校验一次系统时间。
+     */
+    private fun readLine(input: InputStream, deadline: Long = Long.MAX_VALUE): String? {
         val buffer = ByteArrayOutputStream()
         var read = input.read()
         if (read == -1) return null
+        var count = 0
         while (read != -1) {
             if (read == '\n'.code) break
             if (read != '\r'.code) buffer.write(read)
             if (buffer.size() > MAX_LINE_BYTES) return null
+            if (++count and 0xFF == 0 && System.currentTimeMillis() > deadline) {
+                throw IOException("请求头读取超时")
+            }
             read = input.read()
         }
         return buffer.toString("UTF-8")
     }
 
-    private fun readHeaders(input: InputStream): Map<String, String> {
+    private fun readHeaders(input: InputStream, deadline: Long): Map<String, String> {
         val headers = LinkedHashMap<String, String>()
+        var totalBytes = 0
         while (true) {
-            val line = readLine(input) ?: break
+            if (System.currentTimeMillis() > deadline || totalBytes > MAX_HEADER_BYTES) {
+                throw IOException("请求头超出预算")
+            }
+            val line = readLine(input, deadline) ?: break
+            totalBytes += line.length + 2
             if (line.isEmpty()) break
             val index = line.indexOf(':')
             if (index <= 0) continue

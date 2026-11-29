@@ -140,6 +140,9 @@ class AiChatViewModel : ViewModel() {
     private val _uiState = MutableStateFlow(initialState())
     val uiState: StateFlow<AiChatUiState> = _uiState.asStateFlow()
 
+    /** 给设置页取初值用：在组合外用，避免在 Composable 里直接读 StateFlow.value。 */
+    fun currentConfig(): AiConfig = uiState.value.config
+
     private var chatJob: Job? = null
 
     // 流式增量的中转站：攒够 50ms 才写一次 UI，避免每个 chunk 都触发全列表重排。

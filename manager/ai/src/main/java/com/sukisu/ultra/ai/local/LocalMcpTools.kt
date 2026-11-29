@@ -64,6 +64,8 @@ internal class LocalStatusTool : LocalMcpTool {
             append(if (LocalMcpServer.isRegisteredInSettings()) "已写入 MCP 服务器设置" else "未写入 MCP 服务器设置")
             if (loadError != null) append("\n酷安工具加载失败：").append(loadError)
         }
-        return LocalMcpToolResult(text = text, isError = loadError != null)
+        // 子项失败不该把整条自检升级成 isError：真正没结果的只有「服务没跑」，
+        // 酷安工具加载失败写进正文即可，模型仍能看到版本与端口。
+        return LocalMcpToolResult(text = text, isError = !LocalMcpServer.isRunning)
     }
 }

@@ -122,10 +122,14 @@ private object CoolapkKeyword {
 
     fun matches(row: JsonObject, terms: List<String>, requireAll: Boolean): Boolean {
         if (terms.isEmpty()) return true
+        // 匹配前先清洗：原始 HTML 里的标签名、&lt; 这类实体会让关键词命中判定失真
+        // （正文里明明写了关键词，却因为夹了 <b> 标签而搜不到）
         val text = CoolapkFormat.normalizeKey(
-            CoolapkFormat.str(row, "messageTitle") + " " +
-                CoolapkFormat.str(row, "title") + " " +
-                CoolapkFormat.str(row, "message"),
+            CoolapkFormat.stripHtml(
+                CoolapkFormat.str(row, "messageTitle") + " " +
+                    CoolapkFormat.str(row, "title") + " " +
+                    CoolapkFormat.str(row, "message"),
+            ),
         )
         return if (requireAll) terms.all { text.contains(it) } else terms.any { text.contains(it) }
     }
@@ -244,6 +248,7 @@ internal class CoolapkSearchTool(private val client: CoolapkHttpClient) : LocalM
               "type": "integer",
               "default": 1,
               "minimum": 1,
+              "maximum": 1000,
               "description": "页码，从 1 开始"
             },
             "strict": {
@@ -282,7 +287,7 @@ internal class CoolapkSearchTool(private val client: CoolapkHttpClient) : LocalM
         } else {
             ""
         }
-        val page = CoolapkArgs.int(arguments, "page", 1).coerceAtLeast(1)
+        val page = CoolapkArgs.int(arguments, "page", 1).coerceIn(1, COOLAPK_PAGE_MAX)
         val strict = CoolapkArgs.bool(arguments, "strict", true)
         val sortRaw = CoolapkArgs.str(arguments, "sort", "hot").trim().lowercase()
         val sort = if (sortRaw == "reply" || sortRaw == "default") sortRaw else "hot"
@@ -392,6 +397,19 @@ private const val MAX_SCAN_PAGES = 12
 // 不能等客户端把整次调用判超时，连已经拿到的评论一起丢掉。
 private const val REPLY_SCAN_BUDGET_MS = 45_000L
 
+// 单次工具调用的总预算：客户端整体超时 90 秒，这里只给 60 秒，
+// 留 30 秒余量给网络往返与结果渲染——被客户端判超时的话，已拼好的内容全都拿不到。
+private const val TOOL_BUDGET_MS = 60_000L
+
+// 剩余预算低于这个值时跳过“锦上添花”的附加请求（楼中楼展开、修改历史）：
+// 它们只补充细节，抢走时间会导致主体内容都来不及拼。
+private const val EXTRA_BUDGET_MS = 12_000L
+
+// 进工具时算一次截止时间；所有循环与附加请求前都用 remainingMs 检查
+private fun deadlineFromNow(): Long = System.currentTimeMillis() + TOOL_BUDGET_MS
+
+private fun remainingMs(deadline: Long): Long = deadline - System.currentTimeMillis()
+
 // 一次批量翻页的结果：取到的评论 + 实际翻了几页 + 提前结束的原因（null 表示正常到底）
 private data class ReplyScan(
     val rows: List<JsonObject>,
@@ -424,6 +442,7 @@ internal class CoolapkFeedDetailTool(private val client: CoolapkHttpClient) : Lo
               "type": "integer",
               "default": 1,
               "minimum": 1,
+              "maximum": 1000,
               "description": "评论页码，从 1 开始（默认只取这一页）"
             },
             "all_replies": {
@@ -455,6 +474,7 @@ internal class CoolapkFeedDetailTool(private val client: CoolapkHttpClient) : Lo
               "type": "integer",
               "default": 1,
               "minimum": 1,
+              "maximum": 1000,
               "description": "focus 模式下起始页码"
             }
           },
@@ -509,6 +529,7 @@ internal class CoolapkFeedDetailTool(private val client: CoolapkHttpClient) : Lo
         maxPages: Int,
         authorOnly: Boolean,
         popular: Boolean,
+        deadline: Long,
     ): ReplyScan {
         val out = ArrayList<JsonObject>()
         val budgetPages = maxPages.coerceIn(1, MAX_SCAN_PAGES)
@@ -519,8 +540,10 @@ internal class CoolapkFeedDetailTool(private val client: CoolapkHttpClient) : Lo
         // 记最后一次 hasMore：翻满页数上限时要能说清「不是没有了，是到上限了」
         var lastHasMore: Boolean? = null
         while (fetched < budgetPages) {
-            if (System.currentTimeMillis() - startedAt > REPLY_SCAN_BUDGET_MS) {
-                stopReason = "本地时间预算 " + (REPLY_SCAN_BUDGET_MS / 1000) + " 秒用尽"
+            // 两级预算：翻页自己的 45 秒上限，以及整个工具调用的 60 秒总预算，先到先用
+            val left = minOf(startedAt + REPLY_SCAN_BUDGET_MS, deadline) - System.currentTimeMillis()
+            if (left <= 0) {
+                stopReason = "本地时间预算用尽（本次调用上限 " + (TOOL_BUDGET_MS / 1000) + " 秒）"
                 break
             }
             val batch = try {
@@ -568,8 +591,8 @@ internal class CoolapkFeedDetailTool(private val client: CoolapkHttpClient) : Lo
 
         val withReplies = CoolapkArgs.bool(arguments, "with_replies", true)
         val allReplies = CoolapkArgs.bool(arguments, "all_replies", false)
-        val replyPageArg = CoolapkArgs.int(arguments, "reply_page", 1).coerceAtLeast(1)
-        val focusPage = CoolapkArgs.int(arguments, "focus_page", 1).coerceAtLeast(1)
+        val replyPageArg = CoolapkArgs.int(arguments, "reply_page", 1).coerceIn(1, COOLAPK_PAGE_MAX)
+        val focusPage = CoolapkArgs.int(arguments, "focus_page", 1).coerceIn(1, COOLAPK_PAGE_MAX)
         val commentKeyword = CoolapkArgs.str(arguments, "comment_keyword").trim()
         val focusRaw = CoolapkArgs.str(arguments, "comments_focus", "default").trim().lowercase()
         val focus = when (focusRaw) {
@@ -579,6 +602,8 @@ internal class CoolapkFeedDetailTool(private val client: CoolapkHttpClient) : Lo
         val withHistory = CoolapkArgs.bool(arguments, "with_history", false)
         val expandSub = CoolapkArgs.bool(arguments, "expand_sub_replies", false)
         val needScan = allReplies || focus == "all" || commentKeyword.isNotEmpty()
+        // 整个调用共用一个截止时间：翻页、楼中楼、修改历史都从这里扣
+        val deadline = deadlineFromNow()
 
         val detailRaw = client.request("GET", "/v6/feed/detail", mapOf("id" to feedId.toString()))
         val detailEl = CoolapkFormat.dataOf(detailRaw)
@@ -626,14 +651,19 @@ internal class CoolapkFeedDetailTool(private val client: CoolapkHttpClient) : Lo
         if (withReplies) {
             val scans = ArrayList<ReplyScan>()
             when (focus) {
-                "all" -> scans.add(collectReplies(feedId, 1, MAX_SCAN_PAGES, false, false))
-                "author" -> scans.add(collectReplies(feedId, focusPage, if (needScan) MAX_SCAN_PAGES else 1, true, false))
-                "hot" -> scans.add(collectReplies(feedId, focusPage, if (needScan) MAX_SCAN_PAGES else 1, false, true))
+                "all" -> scans.add(collectReplies(feedId, 1, MAX_SCAN_PAGES, false, false, deadline))
+                "author" -> scans.add(collectReplies(feedId, focusPage, if (needScan) MAX_SCAN_PAGES else 1, true, false, deadline))
+                "hot" -> scans.add(collectReplies(feedId, focusPage, if (needScan) MAX_SCAN_PAGES else 1, false, true, deadline))
                 "smart" -> {
-                    val authorScan = collectReplies(feedId, 1, 5, true, false)
-                    val hotScan = collectReplies(feedId, 1, 5, false, true)
+                    val authorScan = collectReplies(feedId, 1, 5, true, false, deadline)
+                    // smart 的第二轮只在还有余量时发：两轮各 5 页很容易吃满 60 秒
+                    val hotScan = if (remainingMs(deadline) > 0) {
+                        collectReplies(feedId, 1, 5, false, true, deadline)
+                    } else {
+                        ReplyScan(emptyList(), 0, "时间预算用完，已跳过热门口径")
+                    }
                     if (authorScan.rows.isEmpty() && hotScan.rows.isEmpty()) {
-                        scans.add(collectReplies(feedId, 1, 1, false, false))
+                        scans.add(collectReplies(feedId, 1, 1, false, false, deadline))
                     } else {
                         scans.add(authorScan)
                         scans.add(hotScan)
@@ -641,9 +671,9 @@ internal class CoolapkFeedDetailTool(private val client: CoolapkHttpClient) : Lo
                 }
                 else -> {
                     if (needScan) {
-                        scans.add(collectReplies(feedId, 1, MAX_SCAN_PAGES, false, false))
+                        scans.add(collectReplies(feedId, 1, MAX_SCAN_PAGES, false, false, deadline))
                     } else {
-                        scans.add(collectReplies(feedId, replyPageArg, 1, false, false))
+                        scans.add(collectReplies(feedId, replyPageArg, 1, false, false, deadline))
                     }
                 }
             }
@@ -688,17 +718,37 @@ internal class CoolapkFeedDetailTool(private val client: CoolapkHttpClient) : Lo
                 merged.addAll(filtered)
             }
 
+            // 楼中楼是附加信息：单条失败只记一行，预算不够就跳过，不能拖死整次调用
+            val subFailures = ArrayList<String>()
+            var subNote: String? = null
             if (expandSub) {
-                var budget = 5
-                for (i in merged.indices) {
-                    if (budget <= 0) break
-                    val item = merged[i]
-                    if (item.subReplies.isNotEmpty()) continue
-                    if (item.replyCount <= 0) continue
-                    val subRows = subReplyPage(item.id)
-                    if (subRows.isEmpty()) continue
-                    budget--
-                    merged[i] = item.copy(subReplies = subRows.map { CoolapkReplyItem.fromApi(it) })
+                if (remainingMs(deadline) < EXTRA_BUDGET_MS) {
+                    subNote = "时间预算不足，已跳过楼中楼展开（可单独再调一次）。"
+                } else {
+                    var budget = 5
+                    for (i in merged.indices) {
+                        if (budget <= 0) break
+                        if (remainingMs(deadline) <= 0) {
+                            subNote = "时间预算用完，楼中楼只展开了部分（其余未展开）。"
+                            break
+                        }
+                        val item = merged[i]
+                        if (item.subReplies.isNotEmpty()) continue
+                        if (item.replyCount <= 0) continue
+                        val subRows = try {
+                            subReplyPage(item.id)
+                        } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            subFailures.add("第 " + (i + 1) + " 条楼中楼获取失败：" +
+                                (e.message ?: e.javaClass.simpleName))
+                            budget--
+                            continue
+                        }
+                        if (subRows.isEmpty()) continue
+                        budget--
+                        merged[i] = item.copy(subReplies = subRows.map { CoolapkReplyItem.fromApi(it) })
+                    }
                 }
             }
 
@@ -717,36 +767,50 @@ internal class CoolapkFeedDetailTool(private val client: CoolapkHttpClient) : Lo
             if (shown.isEmpty()) {
                 sb.append("  （没有符合条件的评论）\n")
             } else {
-                sb.append(CoolapkFormat.replyListText(shown))
+                sb.append(CoolapkFormat.replyListText(shown, COOLAPK_REPLY_TOTAL_MAX))
             }
             if (merged.size > shown.size) {
                 sb.append("  …其余 ").append(merged.size - shown.size)
                 sb.append(" 条未输出（单次上限 ").append(COOLAPK_REPLY_MAX_ITEMS)
                 sb.append(" 条）；可关掉 all_replies 或换 reply_page 分页看。\n")
             }
+            for (note in subFailures) sb.append("  ").append(note).append('\n')
+            if (subNote != null) sb.append("  ").append(subNote).append('\n')
         }
 
         if (withHistory) {
-            val histRaw = client.request(
-                "GET",
-                "/v6/feed/changeHistoryList",
-                mapOf("id" to feedId.toString(), "page" to "1"),
-            )
-            val hist = CoolapkFormat.arr(CoolapkFormat.dataOf(histRaw))
-                ?.mapNotNull { it as? JsonObject }
-                ?: emptyList()
-            sb.append("\n【修改历史】").append(hist.size).append(" 条\n")
-            if (hist.isEmpty()) {
-                sb.append("  （没有修改记录）\n")
+            // 修改历史只是补充信息：请求失败只掉这一段，不连累正文与评论
+            if (remainingMs(deadline) < EXTRA_BUDGET_MS) {
+                sb.append("\n【修改历史】时间预算不足，已跳过（可去掉其它附加项后再试）。\n")
             } else {
-                hist.take(10).forEachIndexed { index, row ->
-                    sb.append("  ").append(index + 1).append(". ")
-                    sb.append(CoolapkFormat.formatTime(CoolapkFormat.long(row, "dateline")))
-                    val message = CoolapkFormat.oneLine(
-                        CoolapkFormat.stripHtml(CoolapkFormat.str(row, "message")),
+                try {
+                    val histRaw = client.request(
+                        "GET",
+                        "/v6/feed/changeHistoryList",
+                        mapOf("id" to feedId.toString(), "page" to "1"),
                     )
-                    if (message.isNotEmpty()) sb.append(" · ").append(message.take(120))
-                    sb.append('\n')
+                    val hist = CoolapkFormat.arr(CoolapkFormat.dataOf(histRaw))
+                        ?.mapNotNull { it as? JsonObject }
+                        ?: emptyList()
+                    sb.append("\n【修改历史】").append(hist.size).append(" 条\n")
+                    if (hist.isEmpty()) {
+                        sb.append("  （没有修改记录）\n")
+                    } else {
+                        hist.take(10).forEachIndexed { index, row ->
+                            sb.append("  ").append(index + 1).append(". ")
+                            sb.append(CoolapkFormat.formatTime(CoolapkFormat.long(row, "dateline")))
+                            val message = CoolapkFormat.oneLine(
+                                CoolapkFormat.stripHtml(CoolapkFormat.str(row, "message")),
+                            )
+                            if (message.isNotEmpty()) sb.append(" · ").append(message.take(120))
+                            sb.append('\n')
+                        }
+                    }
+                } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    sb.append("\n【修改历史】获取失败：")
+                    sb.append(e.message ?: e.javaClass.simpleName).append('\n')
                 }
             }
         }
@@ -808,6 +872,7 @@ internal class CoolapkUserFeedsTool(private val client: CoolapkHttpClient) : Loc
               "type": "integer",
               "default": 1,
               "minimum": 1,
+              "maximum": 1000,
               "description": "起始页码，从 1 开始"
             },
             "pages": {
@@ -843,7 +908,7 @@ internal class CoolapkUserFeedsTool(private val client: CoolapkHttpClient) : Loc
         val rawUid = CoolapkArgs.str(arguments, "uid").trim()
         val uid = parseUid(rawUid)
             ?: throw ToolFailure("coolapk_user_feeds 需要 uid：纯数字或主页链接。收到的是「" + rawUid + "」。")
-        val startPage = CoolapkArgs.int(arguments, "page", 1).coerceAtLeast(1)
+        val startPage = CoolapkArgs.int(arguments, "page", 1).coerceIn(1, COOLAPK_PAGE_MAX)
         val pages = CoolapkArgs.int(arguments, "pages", 1).coerceIn(1, 10)
         val keyword = CoolapkArgs.str(arguments, "keyword").trim()
         val sortRaw = CoolapkArgs.str(arguments, "sort", "default").trim().lowercase()
@@ -863,7 +928,14 @@ internal class CoolapkUserFeedsTool(private val client: CoolapkHttpClient) : Loc
         var lastFill = 0
         var lastPage = startPage
         var lastHasMore: Boolean? = null
+        // 整个调用共用一个截止时间：首屏至少取一页，之后每页发请求前先看预算
+        val deadline = deadlineFromNow()
+        var stopNote: String? = null
         while (fetched < pages) {
+            if (fetched > 0 && remainingMs(deadline) <= 0) {
+                stopNote = "时间预算 " + (TOOL_BUDGET_MS / 1000) + " 秒用尽，只抓了 " + fetched + " 页"
+                break
+            }
             val result = fetchUserFeeds(client, uid, page)
             lastPage = page
             lastFill = result.filled
@@ -899,7 +971,9 @@ internal class CoolapkUserFeedsTool(private val client: CoolapkHttpClient) : Loc
             sb.append(if (requireAll) "全部命中" else "任一命中").append("）")
         }
         if (sort != "default") sb.append("，按 ").append(sort).append(" 排序")
-        sb.append("\n\n")
+        sb.append('\n')
+        if (stopNote != null) sb.append("注意：").append(stopNote).append("。\n")
+        sb.append("\n")
         if (sorted.isEmpty()) {
             if (keyword.isNotEmpty() && rawSeen > 0) {
                 sb.append("这些页里没有命中「").append(keyword).append("」的动态：把 keyword_mode 设成 any、")
@@ -909,7 +983,13 @@ internal class CoolapkUserFeedsTool(private val client: CoolapkHttpClient) : Loc
             }
         } else {
             sb.append(listTrimHint()).append('\n')
-            sb.append(CoolapkFormat.feedListText(sorted, COOLAPK_LIST_CONTENT_MAX))
+            // 累计字符上限：10 页 × 10 条 × 400 字能到 5 万字符，超了就停并明说还有多少条
+            val rendered = CoolapkFormat.feedListTextLimited(sorted, COOLAPK_LIST_CONTENT_MAX, COOLAPK_LIST_TOTAL_MAX)
+            sb.append(rendered.first)
+            // 条数与“未输出”已在 feedListTextLimited 里写明，这里只补翻页动作
+            if (rendered.second < sorted.size) {
+                sb.append("分页说明：可用 page 翻页或减小 pages 再取剩余条目。\n")
+            }
         }
         sb.append(listPagingFooter(lastPage, lastFill, COOLAPK_PAGE_SIZE, lastHasMore))
         sb.toString()
@@ -1027,7 +1107,14 @@ internal class CoolapkAuthorDigestTool(private val client: CoolapkHttpClient) : 
         var rawSeen = 0
         var page = 1
         var fetched = 0
+        // 与 user_feeds 同口径：首屏至少取一页，之后每页前检查总预算
+        val deadline = deadlineFromNow()
+        var stopNote: String? = null
         while (fetched < pages) {
+            if (fetched > 0 && remainingMs(deadline) <= 0) {
+                stopNote = "时间预算 " + (TOOL_BUDGET_MS / 1000) + " 秒用尽，只抓了 " + fetched + " 页"
+                break
+            }
             val result = fetchUserFeeds(client, uid, page)
             rawSeen += result.filled
             for (row in result.rows) {
@@ -1048,7 +1135,20 @@ internal class CoolapkAuthorDigestTool(private val client: CoolapkHttpClient) : 
             .sortedByDescending { it.postScore }
         val picked = all.take(top)
 
-        val user = fetchUser(client, uid)
+        // 作者资料是补充信息：预算不足或请求失败都不能拖垮摘要，退化成只有 uid 的空壳继续
+        var user = CoolapkUserItem(uid = uid)
+        var userNote: String? = null
+        if (remainingMs(deadline) < EXTRA_BUDGET_MS) {
+            userNote = "时间预算不足，未取作者资料（等级/粉丝/认证缺失）"
+        } else {
+            try {
+                user = fetchUser(client, uid)
+            } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                userNote = "作者资料获取失败（" + (e.message ?: e.javaClass.simpleName) + "）"
+            }
+        }
         val sb = StringBuilder()
         sb.append(CoolapkFormat.authorTierText(user, all.map { it.title + " " + it.content }))
         sb.append('\n')
@@ -1059,6 +1159,8 @@ internal class CoolapkAuthorDigestTool(private val client: CoolapkHttpClient) : 
             sb.append(if (requireAll) "全部命中" else "任一命中").append("）")
         }
         sb.append('\n')
+        if (stopNote != null) sb.append("注意：").append(stopNote).append("。\n")
+        if (userNote != null) sb.append("注意：").append(userNote).append("\n")
 
         if (all.isEmpty()) {
             sb.append("没有可用动态：这个作者在抓取范围内没有相关内容。可以加大 pages，")
@@ -1082,7 +1184,8 @@ internal class CoolapkAuthorDigestTool(private val client: CoolapkHttpClient) : 
 
         sb.append("\n【代表动态 top ").append(picked.size).append("】\n")
         sb.append(listTrimHint()).append('\n')
-        sb.append(CoolapkFormat.feedListText(picked, COOLAPK_LIST_CONTENT_MAX))
+        val rendered = CoolapkFormat.feedListTextLimited(picked, COOLAPK_LIST_CONTENT_MAX, COOLAPK_LIST_TOTAL_MAX)
+        sb.append(rendered.first)
         if (all.size > picked.size) {
             sb.append("另有 ").append(all.size - picked.size).append(" 条命中未列出，可调大 top 或用 coolapk_user_feeds 翻页。\n")
         }
@@ -1111,6 +1214,7 @@ internal class CoolapkHomeTool(private val client: CoolapkHttpClient) : LocalMcp
               "type": "integer",
               "default": 1,
               "minimum": 1,
+              "maximum": 1000,
               "description": "页码，从 1 开始"
             }
           },
@@ -1120,7 +1224,7 @@ internal class CoolapkHomeTool(private val client: CoolapkHttpClient) : LocalMcp
 
     override suspend fun call(arguments: JsonObject): LocalMcpToolResult = runTool {
         val tabRaw = CoolapkArgs.str(arguments, "tab", "recommend").trim()
-        val page = CoolapkArgs.int(arguments, "page", 1).coerceAtLeast(1)
+        val page = CoolapkArgs.int(arguments, "page", 1).coerceIn(1, COOLAPK_PAGE_MAX)
         val lower = tabRaw.lowercase()
         val tab = when (lower) {
             "recommend", "推荐" -> "recommend"
@@ -1197,6 +1301,7 @@ internal class CoolapkBoardTool(private val client: CoolapkHttpClient) : LocalMc
               "type": "integer",
               "default": 1,
               "minimum": 1,
+              "maximum": 1000,
               "description": "页码，从 1 开始"
             }
           },
@@ -1213,7 +1318,7 @@ internal class CoolapkBoardTool(private val client: CoolapkHttpClient) : LocalMc
         val entry = CoolapkBoards.resolve(rawBoard)
             ?: throw ToolFailure("未知板块「" + rawBoard + "」：可用 id 有 " + CoolapkBoards.idList() +
                 "；也可以直接传中文名，或传带 / 或 # 的 dataList url。")
-        val page = CoolapkArgs.int(arguments, "page", 1).coerceAtLeast(1)
+        val page = CoolapkArgs.int(arguments, "page", 1).coerceIn(1, COOLAPK_PAGE_MAX)
         val raw = client.request(
             "GET",
             "/v6/page/dataList",

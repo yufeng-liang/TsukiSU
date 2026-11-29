@@ -556,7 +556,8 @@ internal fun AiMcpSettingsSectionMiuix(
     // 首帧先给空列表：读 prefs + Keystore 解密都要 IO，别让它在主线程上等。
     var servers by remember { mutableStateOf(emptyList<AiMcpServer>()) }
     LaunchedEffect(Unit) {
-        withContext(Dispatchers.IO) { LocalMcpServer.ensureRegistered() }
+        // 内置服务注册失败不该让整段崩掉：同 Material 皮肤一样吞掉异常，列表照常读
+        withContext(Dispatchers.IO) { runCatching { LocalMcpServer.ensureRegistered() } }
         servers = withContext(Dispatchers.IO) { AiMcpSettings.list() }
     }
     // 列表数据见下方声明：先注册内置服务再读，首次进设置页就能看到它。
@@ -564,7 +565,8 @@ internal fun AiMcpSettingsSectionMiuix(
     val scope = rememberCoroutineScope()
 
     fun refresh() {
-        servers = AiMcpSettings.list()
+        // 读配置要过 Keystore 解密，交给 IO；数据回来再切回主线程写 state
+        scope.launch { servers = withContext(Dispatchers.IO) { AiMcpSettings.list() } }
     }
 
     // 详情页是独立路由，pop 回来这一段不会重建：删服务器、刷新工具后靠订阅把列表同步过来。
@@ -592,8 +594,12 @@ internal fun AiMcpSettingsSectionMiuix(
                 McpServerRowMiuix(
                     server = server,
                     onToggle = { checked ->
-                        AiMcpSettings.update(server.copy(enabled = checked))
-                        refresh()
+                        scope.launch {
+                            withContext(Dispatchers.IO) {
+                                AiMcpSettings.update(server.copy(enabled = checked))
+                            }
+                            refresh()
+                        }
                     },
                     onOpen = { onOpenDetail(server.id) },
                 )
@@ -613,11 +619,13 @@ internal fun AiMcpSettingsSectionMiuix(
         McpAddServerFlowMiuix(
             onDismiss = { showAddServer = false },
             onSave = { server ->
-                AiMcpSettings.add(server)
-                refresh()
                 showAddServer = false
-                // 刚加完就把工具清单拉一遍，点进详情页时不用再等一次网络。
-                scope.launch { refreshMcpTools(server) }
+                scope.launch {
+                    withContext(Dispatchers.IO) { AiMcpSettings.add(server) }
+                    refresh()
+                    // 刚加完就把工具清单拉一遍，点进详情页时不用再等一次网络。
+                    refreshMcpTools(server)
+                }
             },
         )
     }
@@ -919,6 +927,8 @@ private fun McpAddChoiceRowMiuix(title: String, subtitle: String, onClick: () ->
  *
  * 导入只命中一台服务器时回到表单并预填，用户还能改名、补密钥；命中多台直接落库。
  */
+// 跳过条数要到点击时才拿到，Toast 只活 2 秒；配置变化导致这一句话落后可忽略。
+@android.annotation.SuppressLint("LocalContextGetResourceValueCall")
 @Composable
 private fun McpAddServerFlowMiuix(onDismiss: () -> Unit, onSave: (AiMcpServer) -> Unit) {
     var mode by remember { mutableStateOf(McpAddServerMode.Choose) }

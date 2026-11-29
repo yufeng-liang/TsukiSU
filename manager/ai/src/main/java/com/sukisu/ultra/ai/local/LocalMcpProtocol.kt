@@ -35,7 +35,13 @@ internal object LocalMcpProtocol {
     const val CONTENT_TYPE_JSON: String = "application/json; charset=utf-8"
 
     /** 单个工具调用的最长执行时间，超时后取消并回 isError 结果 */
-    const val TOOL_TIMEOUT_SECONDS: Long = 90L
+    /**
+     * 单个工具调用的最长执行时间。
+     *
+     * 必须比客户端的 90 秒短：两边相等时总是客户端先超时，用户看到的是通用网络错误，
+     * 而服务端这里本来能回一句「哪个工具超时了」。
+     */
+    const val TOOL_TIMEOUT_SECONDS: Long = 60L
 
     /** 同时执行的工具数上限；酷安接口会占 root 与网络，不宜开太大 */
     private const val TOOL_THREADS = 4
@@ -96,17 +102,10 @@ internal object LocalMcpProtocol {
             ?: return HttpResult(400, errorBody(request["id"], CODE_INVALID_REQUEST, "缺少 method 字段"))
 
         val rawId: JsonElement? = request["id"]
-        // 没有 id 的是通知：已知通知按协议回 202 空正文，未知方法也要回错误，不能静默 202
+        // 没有 id 的一律当通知：JSON-RPC 2.0 规定通知不得回响应体，客户端只看 HTTP 状态码。
+        // 以前对未知通知回 error，有的客户端会把它当成「服务端坏了」。
         if (rawId == null || rawId is JsonNull) {
-            return if (method.startsWith("notifications/")) {
-                HttpResult(202, null)
-            } else {
-                HttpResult(
-                    200,
-                    errorBody(null, CODE_METHOD_NOT_FOUND, "不支持的通知：$method"),
-                    mapOf(SESSION_HEADER to sessionId),
-                )
-            }
+            return HttpResult(202, null)
         }
 
         val params = request["params"] as? JsonObject
@@ -173,7 +172,15 @@ internal object LocalMcpProtocol {
             ?: return CallOutcome.Err(CODE_INVALID_PARAMS, "tools/call 缺少参数 name")
         val tool = LocalMcpRegistry.find(name)
             ?: return CallOutcome.Err(CODE_INVALID_PARAMS, "未知工具：$name")
-        val arguments = params.get("arguments") as? JsonObject ?: buildJsonObject { }
+        // 模型偶尔把 arguments 传成字符串化的 JSON；以前直接当空对象，静默按默认参数执行，
+        // 结果看起来「工具正常返回但数据不对」。这里显式解析，解析不出来就报参数错误。
+        val arguments = when (val raw = params.get("arguments")) {
+            null, is JsonNull -> buildJsonObject { }
+            is JsonObject -> raw
+            is JsonPrimitive -> runCatching { json.parseToJsonElement(raw.content) }.getOrNull() as? JsonObject
+                ?: return CallOutcome.Err(CODE_INVALID_PARAMS, "arguments 必须是 JSON 对象")
+            else -> return CallOutcome.Err(CODE_INVALID_PARAMS, "arguments 必须是 JSON 对象")
+        }
         validateArguments(tool, arguments)?.let { reason ->
             return CallOutcome.Err(CODE_INVALID_PARAMS, reason)
         }

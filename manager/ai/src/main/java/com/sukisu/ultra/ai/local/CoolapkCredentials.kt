@@ -1,6 +1,7 @@
 package com.sukisu.ultra.ai.local
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.os.Build
 import android.util.Xml
 import com.sukisu.ultra.ai.AiSecureStore
@@ -43,6 +44,9 @@ internal object CoolapkCredentialsStore {
 
     private const val KEY_MANUAL_COOKIE = "manual_cookie"
 
+    /** 安全存储密文的前缀，与 AiSecureStore.PREFIX 保持一致；只用于区分明文与解不开的密文 */
+    private const val SECURE_PREFIX = "enc1:"
+
     /** 已装酷安 App 的偏好文件（xml 布局与酷安 16.x 一致） */
     private const val COOLAPK_PREFS_PATH =
         "/data/data/com.coolapk.market/shared_prefs/coolapk_preferences_v7.xml"
@@ -63,7 +67,7 @@ internal object CoolapkCredentialsStore {
         val cookie = runCatching {
             AiSecureStore.getString(prefs, KEY_MANUAL_COOKIE).orEmpty()
         }.getOrDefault("")
-        val deviceCode = prefs.getString(CoolapkRuntime.KEY_MANUAL_DEVICE_CODE, null).orEmpty()
+        val deviceCode = manualDeviceCode(prefs)
         if (cookie.isEmpty() && deviceCode.isEmpty()) {
             return CoolapkCredentials(source = SOURCE_NONE)
         }
@@ -136,30 +140,72 @@ internal object CoolapkCredentialsStore {
         return resolve(context) to manual
     }
 
-    /** 保存手动 Cookie；空串等价于清掉该键 */
+    /**
+     * 保存手动 Cookie；空串等价于清掉该键。
+     *
+     * 落库前先按请求头值的规则规范化并校验：粘贴来的 Cookie 常带换行缩进，原样存进去之后
+     * 只会在 OkHttp 的 Headers.Builder 里炸成 IllegalArgumentException，工具层根本分不清是配置错还是网络错。
+     */
     fun saveManualCookie(context: Context, cookie: String) {
         val prefs = CoolapkRuntime.prefs(context)
         val trimmed = cookie.trim()
         if (trimmed.isEmpty()) {
             prefs.edit().remove(KEY_MANUAL_COOKIE).apply()
         } else {
-            AiSecureStore.putString(prefs, KEY_MANUAL_COOKIE, trimmed)
+            AiSecureStore.putString(prefs, KEY_MANUAL_COOKIE, normalizeCookieHeader(trimmed))
         }
         invalidateClientCaches()
     }
 
-    /** 保存手动设备码；空串等价于清掉该键 */
+    /**
+     * 保存手动设备码；空串等价于清掉该键。
+     *
+     * 保存前按请求头值的规则校验：设备码会原样进 X-App-Device，含换行同样是没法发送的值。
+     * 落盘一律走 [AiSecureStore]（AndroidKeyStore 里的 AES-GCM 密钥）：设备码与登录态等价，
+     * 明文放在 SharedPreferences 里，能读到这个偏好文件的进程就等于拿到了账号。
+     * 读取统一走 [manualDeviceCode]，老版本留下的明文由它兜底迁移，这里不再写明文。
+     */
     fun saveManualDeviceCode(context: Context, code: String) {
         val prefs = CoolapkRuntime.prefs(context)
         val trimmed = code.trim()
         if (trimmed.isEmpty()) {
             prefs.edit().remove(CoolapkRuntime.KEY_MANUAL_DEVICE_CODE).apply()
         } else {
-            prefs.edit().putString(CoolapkRuntime.KEY_MANUAL_DEVICE_CODE, trimmed).apply()
+            val safe = normalizeHeaderValue("X-App-Device", trimmed)
+            AiSecureStore.putString(prefs, CoolapkRuntime.KEY_MANUAL_DEVICE_CODE, safe)
         }
         // 手动设备码变了，自动设备码缓存立刻作废
         CoolapkRuntime.invalidateDeviceCodeCache()
         invalidateClientCaches()
+    }
+
+    /**
+     * 读手动设备码的唯一入口：其它地方不要再直接 prefs.getString 这个键。
+     *
+     * 正常路径是 [AiSecureStore] 解密。解不出来时分两种：值还是明文（老版本写的）就按明文用，
+     * 并顺手加密回写一次，用户不用重新填；值已经是密文却解密失败，说明 Keystore 被重置，
+     * 返回空串让上层回落到自动生成的设备码，绝不能把密文当明文交出去。
+     */
+    fun manualDeviceCode(context: Context): String =
+        manualDeviceCode(CoolapkRuntime.prefs(context))
+
+    /** [manualDeviceCode] 的实现：复用调用方已经取到的 prefs，省一次实例查找 */
+    private fun manualDeviceCode(prefs: SharedPreferences): String {
+        val decrypted = runCatching {
+            AiSecureStore.getString(prefs, CoolapkRuntime.KEY_MANUAL_DEVICE_CODE)
+        }.getOrNull()
+        if (!decrypted.isNullOrEmpty()) return decrypted.trim()
+        // 安全存储这次没给出值：兼容老版本直接存的明文，读到明文就补一次加密回写
+        val raw = runCatching {
+            prefs.getString(CoolapkRuntime.KEY_MANUAL_DEVICE_CODE, null)
+        }.getOrNull().orEmpty()
+        if (raw.isEmpty() || raw.startsWith(SECURE_PREFIX)) return ""
+        val plain = raw.trim()
+        if (plain.isEmpty()) return ""
+        runCatching {
+            AiSecureStore.putString(prefs, CoolapkRuntime.KEY_MANUAL_DEVICE_CODE, plain)
+        }
+        return plain
     }
 
     /** 清空手动登录态（不动已装 App 里的数据） */
@@ -199,6 +245,36 @@ internal object CoolapkCredentialsStore {
      */
     fun isLoggedIn(credentials: CoolapkCredentials): Boolean =
         credentials.isLoggedIn || hasValidSessid(credentials.cookie)
+
+    /** 请求头值允许的字符与 OkHttp 的校验一致：可见 ASCII 与制表符 */
+    private fun isHeaderSafeChar(c: Char): Boolean = c == '\t' || (c >= ' ' && c <= '~')
+
+    /**
+     * 规范化并校验一个请求头值。
+     *
+     * 换行、NUL 或非 ASCII 会让 OkHttp 的 Headers.Builder 抛 IllegalArgumentException，
+     * 绕过 CoolapkException 的分类（工具层只能看到 Unexpected char 10 at 0 in Cookie 这种原始报错），
+     * 所以保存入口与发送入口都先拦下来，统一归到 config 类错误。
+     */
+    fun normalizeHeaderValue(name: String, raw: String): String {
+        val trimmed = raw.trim()
+        for (index in trimmed.indices) {
+            if (isHeaderSafeChar(trimmed[index])) continue
+            throw CoolapkException(
+                "本机酷安凭据里的 " + name + " 含非法字符（第 " + (index + 1) +
+                    " 个），已拒绝使用；请到设置页重新填写单行内容",
+                CoolapkException.KIND_CONFIG,
+            )
+        }
+        return trimmed
+    }
+
+    /** Cookie 头值：先按分号切段、各自 trim 并丢掉空段，再逐字符校验 */
+    fun normalizeCookieHeader(cookie: String): String {
+        val parts = cookie.split(";").map { it.trim() }.filter { it.isNotEmpty() }
+        if (parts.isEmpty()) return ""
+        return normalizeHeaderValue("Cookie", parts.joinToString("; "))
+    }
 
     // ------------------------------------------------------------ 内部实现
 
@@ -491,9 +567,9 @@ internal object CoolapkCredentialsStore {
         }
         reader.isDaemon = true
         reader.start()
-        val finished = process.waitFor(ROOT_TIMEOUT_SECONDS, java.util.concurrent.TimeUnit.SECONDS)
+        val finished = process.waitForCompat(ROOT_TIMEOUT_SECONDS * 1000L)
         if (!finished) {
-            process.destroyForcibly()
+            process.destroyCompat()
             setDiag("su_timeout", "args=" + args.size)
             null
         } else {
