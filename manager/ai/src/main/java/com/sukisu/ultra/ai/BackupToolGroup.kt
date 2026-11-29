@@ -47,10 +47,14 @@ internal object BackupToolGroup : AiToolGroup {
         AiToolSpec(
             name = "backup_restore",
             description = "Restore one existing backup entry. The confirmation card always shows the gate " +
-                "facts first: the entry name and size, the snapshot partition size against the current " +
-                "partition and the snapshot kernel release against the running kernel. A KMI mismatch is " +
-                "shown, not refused, so the user decides. Without entry_id this returns that side's entry " +
-                "list and shows no card; ask the user which entry to restore first.",
+                "facts for that kind first: the entry name, size and sha256, then for a partition snapshot " +
+                "the snapshot partition size against the current partition and the snapshot kernel release " +
+                "against the running kernel, for a module archive the module identity and whether it was " +
+                "disabled at backup time, and for the other four kinds the merge rule that applies (the repo " +
+                "config is replaced whole, the manager and AI settings merge key by key, the chat history " +
+                "merges by session id with the newer one winning). A KMI mismatch is shown, not refused, so " +
+                "the user decides. Without entry_id this returns that side's entry list and shows no card; " +
+                "ask the user which entry to restore first.",
             parameters = AiTools.objectSchema(
                 "origin" to AiTools.enumSchema("Where the entry lives.", origins),
                 "kind" to AiTools.enumSchema("Which kind the entry belongs to.", kinds),
@@ -89,7 +93,10 @@ internal object BackupToolGroup : AiToolGroup {
             name = "backup_overview",
             description = "Read-only overview of backup and restore: whether the cloud side is " +
                 "configured, the running kernel release and how many entries each kind has on each " +
-                "side. Call it before backup_run when you need to know what already exists. " +
+                "side. The six kinds are module, partition, repo, settings, ai_settings and ai_chat, but " +
+                "a build without the assistant has no source for the last two, so they are left out of the " +
+                "output entirely instead of reporting an error; the '- Kinds:' line says which kinds this " +
+                "build actually has. Call it before backup_run when you need to know what already exists. " +
                 "Shows no confirmation card.",
             parameters = AiTools.objectSchema(),
         ),
@@ -108,7 +115,9 @@ internal object BackupToolGroup : AiToolGroup {
             description = "Read or change the automatic backup switches: back up after a module " +
                 "install, write to this device, write to the cloud. Omit all three arguments to only " +
                 "read the switches and the last automatic run; that shows no confirmation card. " +
-                "Passing any of them changes the settings and always shows a confirmation card.",
+                "Passing any of them changes the settings and always shows a confirmation card. " +
+                "These switches only ever cover module archives and the repository source config: " +
+                "partitions, the manager settings and the AI data are never backed up automatically.",
             parameters = AiTools.objectSchema(
                 "after_install" to AiTools.boolSchema("Back up automatically after a module install."),
                 "local" to AiTools.boolSchema("Let the automatic backup write to this device."),

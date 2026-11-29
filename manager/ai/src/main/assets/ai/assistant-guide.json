@@ -350,6 +350,8 @@
           "backup modules",
           "partition snapshot",
           "repo source backup",
+          "manager settings backup",
+          "ai chat history backup",
           "webdav backup"
         ],
         "zh": [
@@ -358,12 +360,14 @@
           "备份模块",
           "分区快照",
           "仓库源备份",
+          "管理器设置备份",
+          "AI 聊天记录备份",
           "云端备份"
         ]
       },
       "body": {
-        "en": "Backup and restore. Three kinds can be saved: installed modules, partition snapshots (the block device is read directly with dd) and the repository source configuration; each kind lives either on this device under /sdcard/Download/SukiSU-Backup or on a configured WebDAV server. Reads show no card: backup_overview reports whether the cloud side is configured, the running kernel and how many entries each kind has per side; backup_list lists one side and one kind; backup_auto with no arguments only reports the three automatic-backup switches and the last run; backup_cloud reports the cloud switch, the address masked to scheme and host, the remote directory and whether credentials are stored. Writes always show a card: backup_run packs and writes, backup_import takes an archive the user picks, backup_restore shows the gate facts first (partition size, kernel release) so the user decides on a mismatch, backup_delete removes entries for good, and backup_auto changes the switches when any argument is passed. The local side runs through the root shell, the cloud side does not. Credentials are never changed from the conversation: point the user to Settings. Everything here needs allowBackupWrite.",
-        "zh": "备份与恢复。三类：已装模块、分区快照（dd 直读块设备）、仓库源配置，存本机 Download/SukiSU-Backup 或配好的 WebDAV 云端。只读不弹卡：backup_overview 报云端是否配置、内核版本与两侧条目数；backup_list 列一侧一类的条目；backup_auto 不带参数只报三个开关与上次结果；backup_cloud 报开关、脱敏地址、远端目录与凭据存否。写操作都弹卡：backup_run 打包写入，backup_import 导入归档，backup_restore 先摆闸门事实（分区大小、内核版本）再让用户决定，backup_delete 永久删除，backup_auto 带参数改开关。本机走 root shell，云端不用 root。凭据不在对话里改。受 allowBackupWrite 控制。"
+        "en": "Backup and restore. Six kinds can be saved: installed modules, partition snapshots (the block device is read directly with dd), the repository source configuration, the manager settings, the AI assistant settings and the AI chat history; each kind lives either on this device under /sdcard/Download/SukiSU-Backup or on a configured WebDAV server, and the last two only exist in builds that ship the assistant. Reads show no card: backup_overview reports whether the cloud side is configured, the running kernel and how many entries each kind has per side; backup_list lists one side and one kind; backup_auto with no arguments only reports the three automatic-backup switches and the last run; backup_cloud reports the cloud switch, the address masked to scheme and host, the remote directory and whether credentials are stored. Automatic backup covers modules and the repo config only, never partitions or settings. Writes always show a card: backup_run packs and writes, backup_import takes an archive the user picks, backup_restore shows the gate facts first (partition size, kernel release) so the user decides on a mismatch, backup_delete removes entries for good, and backup_auto changes the switches when any argument is passed. AI settings leave the API keys out by default and a restore keeps this device's keys when the archive carries none; chat history merges by session id with the newer one winning. The local side runs through the root shell, the cloud side does not. Credentials are never changed from the conversation: point the user to Settings. Everything here needs allowBackupWrite.",
+        "zh": "备份与恢复。六类：模块、分区快照（dd 直读块设备）、仓库源配置、管理器设置、AI 设置、AI 聊天记录，存本机 Download/SukiSU-Backup 或 WebDAV 云端，后两类只在装了助手的版本有。只读不弹卡：backup_overview 报云端配置、内核与各类条目数；backup_list 列一侧一类；backup_auto 空参只报三个开关与上次结果；backup_cloud 报脱敏地址与凭据存否。自动备份只覆盖模块与仓库源。写操作都弹卡：backup_run、backup_import、backup_restore（先摆闸门事实）、backup_delete、backup_auto。AI 设置默认不含密钥，归档无密钥时保留本机现值；聊天按会话 id 合并、新者胜。本机走 root shell。受 allowBackupWrite 控制。"
       },
       "related": [
         "capabilities-modules",

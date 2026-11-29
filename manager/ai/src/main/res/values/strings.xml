@@ -43,7 +43,7 @@
     <string name="ai_allow_modules">Allow module installation</string>
     <string name="ai_allow_modules_summary">Search the module registry, download a verified ZIP and install it.</string>
     <string name="ai_allow_backup">Allow backup and restore</string>
-    <string name="ai_allow_backup_summary">Create, restore and delete backups of modules, partition snapshots and repo sources. Keep them locally or on a cloud WebDAV server, or import an archive from a file.</string>
+    <string name="ai_allow_backup_summary">Create, restore and delete backups of modules, partition snapshots, repo sources, the manager settings and the AI data. Keep them locally or on a cloud WebDAV server, or import an archive from a file.</string>
     <string name="ai_confirm_actions">Confirm every change</string>
     <string name="ai_confirm_actions_summary">Show the exact operation and wait for your approval.</string>
     <string name="ai_include_context">Attach environment snapshot</string>
@@ -277,7 +277,7 @@
     <string name="ai_risk_body_global_su">The assistant can switch su globally. disable_always breaks su for every app until you re-enable it.</string>
     <string name="ai_risk_body_extension_write">The assistant can change kernel-level extensions, including KPM, CPU/version spoof, umount paths, dynamic manager and SuSFS. Incorrect changes can hide mounts, break modules or affect stability.</string>
     <string name="ai_risk_body_module_install">The assistant can download and install modules. A malicious or incompatible module can break boot or compromise the device.</string>
-    <string name="ai_risk_body_backup">Restoring a partition snapshot writes the block device directly. A wrong or mismatched image can make the device unbootable. Only restore snapshots taken from this device and this kernel.</string>
+    <string name="ai_risk_body_backup">Restoring a partition snapshot writes the block device directly. A wrong or mismatched image can make the device unbootable. Only restore snapshots taken from this device and this kernel. The other five kinds only write files and key-value entries.</string>
     <string name="ai_risk_body_code_execution">The assistant can propose shell code blocks and run them with the root shell provided by the manager after your confirmation. Commands can change any file or setting.</string>
     <string name="ai_risk_body_advanced_api">Advanced API mode exposes request timeouts, retries, generation parameters, custom HTTP headers and raw request-body overrides. Incorrect values can break every request, send data to the wrong endpoint, or expose your API key. Only enable this if you understand the provider API;</string>
     <string name="ai_risk_body_theme_write">Enabling this lets the assistant change appearance, colors, custom texts and icons. It covers every theme-write feature by default, so the assistant can edit the look of the whole app. Turn it on only if you want the assistant to manage appearance.</string>

@@ -349,7 +349,7 @@ data class AiColumnOutcome(
 )
 
 /**
- * 备份与恢复服务：模块归档、分区快照、仓库配置三种类别，本机与云端两个来源。
+ * 备份与恢复服务：模块归档、分区快照、仓库配置、管理器设置、AI 设置、AI 聊天六种类别，本机与云端两个来源。
  *
  * 约定与专栏一致：只返回模型可读文本，宿主的备份模型类型不出现在这个接口里；
  * 审批（确认卡、能力开关）在助手侧的 AiTools 里做，这一层只负责「把闸门事实说清楚」和「真的执行」。
@@ -358,7 +358,7 @@ interface AiBackupService {
     /** 备份页概览：云端是否已配置、各来源各类别的条目数、当前内核版本。 */
     suspend fun overview(): String
 
-    /** 列出某个来源下某一类归档。origin 取 local/cloud，kind 取 module/partition/repo。 */
+    /** 列出某个来源下某一类归档。origin 取 local/cloud，kind 取 module/partition/repo/settings/ai_settings/ai_chat。 */
     suspend fun list(origin: String, kind: String): String
 
     /**

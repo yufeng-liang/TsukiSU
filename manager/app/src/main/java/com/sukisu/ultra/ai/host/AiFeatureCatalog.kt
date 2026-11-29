@@ -701,12 +701,14 @@ object AiFeatureCatalog : AiFeatureService {
                 id = "backup",
                 capability = AiCapability.BACKUP,
                 title = "Backup",
-                summary = "Backup and restore page covering three kinds of content: installed module backups, " +
-                    "partition snapshots and repository source configurations. On this device every operation runs " +
-                    "through the root shell, so local backups and restores need root (module packing, partition dd, " +
-                    "writing repository sources under /data/adb). A cloud WebDAV side has to be configured in " +
-                    "settings first, and that side simply fails while it is unconfigured. Entries can be listed, " +
-                    "inspected, restored and deleted.",
+                summary = "Backup and restore page covering six kinds of content: installed module backups, " +
+                    "partition snapshots, repository source configurations, the manager's own settings, the AI " +
+                    "assistant settings and the AI chat history (the last two only in builds that ship the " +
+                    "assistant). On this device the local side runs through the root shell, so local backups and " +
+                    "restores need root (module packing, partition dd, writing repository sources under /data/adb); " +
+                    "the manager settings and AI data kinds are small JSON archives. A cloud WebDAV side has to be " +
+                    "configured in settings first, and that side simply fails while it is unconfigured. Entries can " +
+                    "be listed, inspected, restored and deleted.",
                 target = ManagerAiTarget.Push(Route.Backup),
             ),
             entry(

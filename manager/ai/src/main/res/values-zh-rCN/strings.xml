@@ -42,7 +42,7 @@
     <string name="ai_allow_modules">允许安装模块</string>
     <string name="ai_allow_modules_summary">搜索模块仓库、下载并校验 ZIP 后安装。</string>
     <string name="ai_allow_backup">允许备份与恢复</string>
-    <string name="ai_allow_backup_summary">创建、恢复、删除模块、分区快照与仓库源的备份，可存本地或云端 WebDAV，也支持从文件导入归档。</string>
+    <string name="ai_allow_backup_summary">创建、恢复、删除模块、分区快照、仓库源、管理器设置与 AI 数据的备份，可存本地或云端 WebDAV，也支持从文件导入归档。</string>
     <string name="ai_confirm_actions">每次修改前确认</string>
     <string name="ai_confirm_actions_summary">显示具体操作并等待你批准。</string>
     <string name="ai_include_context">附带环境快照</string>
@@ -276,7 +276,7 @@
     <string name="ai_risk_body_global_su">允许助手切换全局 su。选择“永久禁用”会让所有应用都无法使用 su，直到你重新启用。</string>
     <string name="ai_risk_body_extension_write">允许助手修改内核级扩展，包括 KPM、CPU/版本伪装、umount 路径、动态管理器和 SuSFS。错误操作可能导致挂载隐藏、模块失效或系统不稳定。</string>
     <string name="ai_risk_body_module_install">允许助手下载并安装模块。恶意或不兼容的模块可能导致无法开机或设备被入侵。</string>
-    <string name="ai_risk_body_backup">恢复分区快照会直接写入块设备，镜像不对或与当前设备不匹配可能导致无法开机。只恢复本机、本内核拍下的快照。</string>
+    <string name="ai_risk_body_backup">恢复分区快照会直接写入块设备，镜像不对或与当前设备不匹配可能导致无法开机。只恢复本机、本内核拍下的快照。其余五类只写文件与键值，不动块设备。</string>
     <string name="ai_risk_body_code_execution">允许助手提供 shell 代码块，并在你确认后使用管理器的 root shell 执行。命令可以修改任意文件或设置。</string>
     <string name="ai_risk_body_advanced_api">高级 API 模式会开放请求超时、重试、生成参数、自定义 HTTP 请求头和原始请求体覆盖。错误的值可能导致所有请求失败、把数据发往错误地址或泄露 API Key。仅在你了解提供商 API 时启用</string>
     <string name="ai_risk_body_theme_write">开启后会允许助手修改外观、颜色、自定义文案与图标，且默认覆盖全部主题写入特性，助手因此能改动整个应用的观感。只有在你希望助手管理外观时才开启。</string>
