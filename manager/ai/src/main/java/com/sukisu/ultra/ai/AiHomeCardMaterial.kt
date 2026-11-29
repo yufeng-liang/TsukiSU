@@ -234,6 +234,7 @@ internal fun AiConfigEditorMaterial(
     focusReadScope: Modifier = Modifier,
     focusWriteScope: Modifier = Modifier,
     focusBehavior: Modifier = Modifier,
+    focusMcp: Modifier = Modifier,
     highlight: AiSettingsTarget? = null,
     onOpenMcpServerDetail: (String) -> Unit = {},
 ) {
@@ -645,7 +646,11 @@ internal fun AiConfigEditorMaterial(
         }
 
         // ④ MCP 服务器：服务器列表与新增
-        SettingsSection(title = stringResource(R.string.ai_mcp_section)) {
+        SettingsSection(
+            title = stringResource(R.string.ai_mcp_section),
+            modifier = focusMcp,
+            highlighted = highlight == AiSettingsTarget.Mcp,
+        ) {
             AiMcpSettingsSection(onOpenDetail = onOpenMcpServerDetail)
         }
 

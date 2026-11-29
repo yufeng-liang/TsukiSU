@@ -110,6 +110,8 @@ internal object AiToolGroups {
         MaintenanceToolGroup,
         SettingsToolGroup,
         ThemeStoreToolGroup,
+        // 助手自身接入配置的只读元数据：不联网、不写、不弹确认卡。
+        McpToolGroup,
     )
 
     val all: List<AiToolGroup> = groups

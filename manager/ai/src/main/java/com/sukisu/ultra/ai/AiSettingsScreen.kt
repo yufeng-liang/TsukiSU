@@ -230,6 +230,7 @@ fun AiSettingsScreen(
     val readScopeAnchor = remember { BringIntoViewRequester() }
     val writeScopeAnchor = remember { BringIntoViewRequester() }
     val behaviorAnchor = remember { BringIntoViewRequester() }
+    val mcpAnchor = remember { BringIntoViewRequester() }
     LaunchedEffect(focusTarget) {
         if (focusTarget == null) return@LaunchedEffect
         // 目标卡要先完成一次布局，滚过去才有落点。
@@ -237,6 +238,7 @@ fun AiSettingsScreen(
         when (focusTarget) {
             AiSettingsTarget.Model -> cardAnchor.bringIntoView()
             AiSettingsTarget.Search -> searchAnchor.bringIntoView()
+            AiSettingsTarget.Mcp -> mcpAnchor.bringIntoView()
             AiSettingsTarget.ReadScope -> readScopeAnchor.bringIntoView()
             AiSettingsTarget.WriteScope -> writeScopeAnchor.bringIntoView()
             AiSettingsTarget.Behavior -> behaviorAnchor.bringIntoView()
@@ -259,6 +261,7 @@ fun AiSettingsScreen(
             focusReadScope = Modifier.bringIntoViewRequester(readScopeAnchor),
             focusWriteScope = Modifier.bringIntoViewRequester(writeScopeAnchor),
             focusBehavior = Modifier.bringIntoViewRequester(behaviorAnchor),
+            focusMcp = Modifier.bringIntoViewRequester(mcpAnchor),
             highlight = focusHighlight,
             onOpenMcpServerDetail = onOpenMcpServerDetail,
             onBack = {
@@ -279,6 +282,7 @@ fun AiSettingsScreen(
             focusReadScope = Modifier.bringIntoViewRequester(readScopeAnchor),
             focusWriteScope = Modifier.bringIntoViewRequester(writeScopeAnchor),
             focusBehavior = Modifier.bringIntoViewRequester(behaviorAnchor),
+            focusMcp = Modifier.bringIntoViewRequester(mcpAnchor),
             highlight = focusHighlight,
             onOpenMcpServerDetail = onOpenMcpServerDetail,
             onBack = {
@@ -302,6 +306,7 @@ private fun AiSettingsMaterial(
     focusReadScope: Modifier = Modifier,
     focusWriteScope: Modifier = Modifier,
     focusBehavior: Modifier = Modifier,
+    focusMcp: Modifier = Modifier,
     highlight: AiSettingsTarget? = null,
     onOpenMcpServerDetail: (String) -> Unit = {},
     onBack: () -> Unit,
@@ -354,6 +359,7 @@ private fun AiSettingsMaterial(
                 focusReadScope = focusReadScope,
                 focusWriteScope = focusWriteScope,
                 focusBehavior = focusBehavior,
+                focusMcp = focusMcp,
                 highlight = highlight,
                 onOpenMcpServerDetail = onOpenMcpServerDetail,
             )
@@ -374,6 +380,7 @@ private fun AiSettingsMiuix(
     focusReadScope: Modifier = Modifier,
     focusWriteScope: Modifier = Modifier,
     focusBehavior: Modifier = Modifier,
+    focusMcp: Modifier = Modifier,
     highlight: AiSettingsTarget? = null,
     onOpenMcpServerDetail: (String) -> Unit = {},
     onBack: () -> Unit,
@@ -443,7 +450,11 @@ private fun AiSettingsMiuix(
                     ) {
                         AiSearchSettingsSectionMiuix()
                     }
-                    AiSettingsSectionMiuix(title = stringResource(R.string.ai_mcp_section)) {
+                    AiSettingsSectionMiuix(
+                        title = stringResource(R.string.ai_mcp_section),
+                        modifier = focusMcp,
+                        highlighted = highlight == AiSettingsTarget.Mcp,
+                    ) {
                         AiMcpSettingsSectionMiuix(onOpenDetail = onOpenMcpServerDetail)
                     }
                 },

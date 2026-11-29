@@ -335,14 +335,7 @@ object AiFeatureCatalog : AiFeatureService {
         // AI 助手设置页的分节落点：目标挂在导航按钮上，用户真点击时再写入一次性信使，避免提前消费。
         if (normalized == "ai_settings" && !section.isNullOrBlank()) {
             val anchor = normalizeSection(section)
-            val focusTarget = when (anchor) {
-                "model" -> AiSettingsTarget.Model
-                "search" -> AiSettingsTarget.Search
-                "read_scope", "read" -> AiSettingsTarget.ReadScope
-                "write_scope", "write" -> AiSettingsTarget.WriteScope
-                "behavior", "behaviour" -> AiSettingsTarget.Behavior
-                else -> null
-            } ?: return AiOpenPageResult(
+            val focusTarget = aiSettingsTargetFor(anchor) ?: return AiOpenPageResult(
                 "Unknown assistant settings section '$section'. Use one of: " +
                     AI_SETTINGS_ANCHORS.joinToString() + "."
             )
@@ -866,6 +859,34 @@ object AiFeatureCatalog : AiFeatureService {
                 solution = rootSolution(a, manager),
             ),
             entry(
+                id = "settings_auto_delete_update_apk",
+                title = "Settings · Auto-delete update APK",
+                summary = "Delete the downloaded manager APK once the update is installed (the row lives on the About page).",
+                target = ManagerAiTarget.Tab(BottomBarDestination.Setting, SettingsSection.AUTO_DELETE_UPDATE_APK),
+            ),
+            entry(
+                id = "settings_module_upload",
+                title = "Settings · Module upload",
+                summary = "Upload a module ZIP to the module index; it needs a picked ZIP, a verified Coolapk account " +
+                    "and a signed-in uploader identity, so the assistant only points at the entry.",
+                target = ManagerAiTarget.Tab(BottomBarDestination.Setting, SettingsSection.MODULE_UPLOAD),
+            ),
+            entry(
+                id = "settings_module_share",
+                title = "Settings · Prompt upload after install",
+                summary = "Ask whether to upload a local module after installing it.",
+                target = ManagerAiTarget.Tab(BottomBarDestination.Setting, SettingsSection.MODULE_SHARE),
+            ),
+            entry(
+                id = "settings_builtin_zygisk",
+                title = "Settings · Built-in Zygisk",
+                summary = "Built-in Zygisk switch plus its dashboard: per-app hooks, denylist and process names.",
+                target = ManagerAiTarget.Tab(BottomBarDestination.Setting, SettingsSection.BUILTIN_ZYGISK),
+                supported = kernelReady,
+                reason = rootReason(a, manager),
+                solution = rootSolution(a, manager),
+            ),
+            entry(
                 id = "settings_web_debugging",
                 title = "Settings · Web debugging",
                 summary = "Enable WebView debugging.",
@@ -1024,7 +1045,8 @@ object AiFeatureCatalog : AiFeatureService {
             entry(
                 id = "proxy_settings",
                 title = "Settings · GitHub proxy",
-                summary = "GitHub proxy mode, availability check and proxy resolution used by downloads.",
+                summary = "GitHub proxy mode, availability check, the official direct-connection speed test and " +
+                    "proxy resolution used by downloads; automatic acceleration is on by default.",
                 target = ManagerAiTarget.Tab(BottomBarDestination.Setting, SettingsSection.GITHUB_PROXY),
                 capability = AiCapability.PROXY,
             ),
@@ -1065,8 +1087,19 @@ object AiFeatureCatalog : AiFeatureService {
             entry(
                 id = "ai_settings",
                 title = "Assistant settings",
-                summary = "Connection, read/write scopes, superuser control and behaviour.",
+                summary = "Connection, web search, MCP servers, read/write scopes, superuser control and behaviour.",
                 target = ManagerAiTarget.Push(Route.AiSettings),
+            ),
+            entry(
+                id = "ai_settings_mcp",
+                title = "Assistant settings · MCP servers",
+                summary = "MCP server list: enable or disable a server, paste a server JSON to add one, open a server " +
+                    "detail to refresh its tools, and see the built-in local MCP server with the Coolapk toolset. " +
+                    "The read-only mcp_servers tool reports the cached list (server id, name, on or off, tool counts, " +
+                    "built-in toolset) without any network call, so it still answers with web access off. " +
+                    "Changing servers is the user's job; the assistant only points here.",
+                // 不挂能力：MCP 服务器是助手自己的接入配置，关掉联网也不该挡住「去哪改」的指路。
+                target = ManagerAiTarget.Push(Route.AiSettings, AiSettingsTarget.Mcp),
             ),
         )
     }
@@ -1082,6 +1115,58 @@ object AiFeatureCatalog : AiFeatureService {
 
     /** 测试用：目录里出现过的全部能力，保持条目顺序、允许重复。 */
     internal fun pageCapabilities(): List<AiCapability> = pageEntries().mapNotNull { it.capability }
+
+    /**
+     * 测试用：目录里通过 [ManagerAiTarget.Push] 指向过的路由类名。
+     *
+     * 与 Routes.kt 的全部 Route 子类求差，即可发现「新增页面没进目录」。
+     * 必须传入全开配置构建的条目：写权限条目在默认配置下拿不到 target。
+     */
+    internal fun referencedRouteNames(entries: List<AiFeatureEntry>): Set<String> {
+        val names = entries.mapNotNullTo(linkedSetOf()) { entry ->
+            (entry.target as? ManagerAiTarget.Push)?.route?.let { it::class.simpleName }
+        }
+        names += parameterizedRouteNames
+        return names
+    }
+
+    /**
+     * 只能带参数打开的路由：target 在 open_* 工具里按用户给的参数现构造（如 app_profile 的 uid），
+     * [entries] 里查不到它们的 Push 目标。这里显式登记，供目录完整性测试比对。
+     * 新增这类「必须带参数才有意义」的页面时，除了加条目还要在这里补一行。
+     */
+    /**
+     * 测试用：目录里通过 [ManagerAiTarget.Tab] 指向的设置页锚点（已归一化）。
+     *
+     * 与 [SettingsSection.ALL] 求差，即可发现「新增设置项没给助手落点」：锚点齐全时
+     * open_page(settings, section) 能滚到那一行，但 app_features 里查不到这一项，
+     * 用户问「哪里改 X」助手就答不上来。
+     */
+    internal fun referencedSettingAnchors(entries: List<AiFeatureEntry>): Set<String> =
+        entries.mapNotNullTo(linkedSetOf()) { entry ->
+            (entry.target as? ManagerAiTarget.Tab)
+                ?.takeIf { it.destination == BottomBarDestination.Setting }
+                ?.section
+                ?.let { normalizeSection(it) }
+        }
+
+    /** open_page 的 ai_settings 分节别名 → 落点；页面解析与枚举测试共用这一份映射。 */
+    internal fun aiSettingsTargetFor(anchor: String): AiSettingsTarget? = when (anchor) {
+        "model" -> AiSettingsTarget.Model
+        "search" -> AiSettingsTarget.Search
+        "mcp" -> AiSettingsTarget.Mcp
+        "read_scope", "read" -> AiSettingsTarget.ReadScope
+        "write_scope", "write" -> AiSettingsTarget.WriteScope
+        "behavior", "behaviour" -> AiSettingsTarget.Behavior
+        else -> null
+    }
+
+    internal val parameterizedRouteNames: Set<String> = setOf(
+        "AppProfile",
+        "ModuleRepoDetail",
+        "ModuleColumn",
+        "ColumnWizard",
+    )
 
     /**
      * 测试用：用一份全部可用的合成环境构建整份目录，不探测设备。
@@ -1247,8 +1332,8 @@ object AiFeatureCatalog : AiFeatureService {
     )
 
     /** AiSettings 页可用的分节名（open_page 的 section 参数），别名与规范名都列在这里。 */
-    private val AI_SETTINGS_ANCHORS = listOf(
-        "model", "search", "read_scope", "read", "write_scope", "write",
+    internal val AI_SETTINGS_ANCHORS = listOf(
+        "model", "search", "mcp", "read_scope", "read", "write_scope", "write",
         "behavior", "behaviour",
     )
 

@@ -1035,8 +1035,8 @@
         ]
       },
       "body": {
-        "en": "MCP is not an AiConfig field either. MCP servers (address, transport, auth headers, tool list) live in the MCP settings and form a third configuration, separate from the model provider and the search service. At runtime the assistant uses mcp_list to see servers and tools and mcp_call to invoke one tool, with arguments defined by the server. Both tools belong to the network ability and need allowWebAccess; the tools stay visible to the model at all times, and with allowWebAccess off a call to mcp_list or mcp_call returns a permission error and shows an inline switch instead of disappearing. Adding or removing an MCP server is manual, and suggest_setting cannot touch MCP auth headers since it only accepts the four low-risk boolean switches.",
-        "zh": "MCP 也不是 AiConfig 字段。MCP 服务器（地址、传输方式、认证头、工具清单）在 MCP 设置里维护，和模型服务商、搜索服务是三套独立配置。运行时助手用 mcp_list 看有哪些服务与工具，用 mcp_call 调用某个服务的某个工具，参数由服务端定义。这两个工具属于联网能力，受 allowWebAccess 控制；工具始终对模型可见，关闭 allowWebAccess 时调用 mcp_list 或 mcp_call 会返回权限错误，并在对话里显示内联开关，而不是把工具藏起来。新增或删除 MCP 服务必须你自己在设置页操作，助手只能读和调用，不能替你加服务；也不要指望 suggest_setting 去改 MCP 的认证头，它只认 4 个低风险布尔开关。"
+        "en": "MCP is not an AiConfig field either. MCP servers (address, transport, auth headers, tool list) live in the MCP settings and form a third configuration, separate from the model provider and the search service. At runtime the assistant uses mcp_list to see servers and tools and mcp_call to invoke one, with arguments defined by the server; both belong to the network ability and need allowWebAccess, and with it off a call returns a permission error with an inline switch instead of the tool disappearing. A separate read-only tool, mcp_servers, reads the cached list from the settings without any network request, so it still works with allowWebAccess off and reports which servers exist, which are disabled, how many tools are cached and which tools the built-in local server exposes. Adding, removing or enabling a server is manual, and suggest_setting cannot touch MCP auth headers since it only accepts low-risk boolean switches.",
+        "zh": "MCP 也不是 AiConfig 字段。MCP 服务器（地址、传输方式、认证头、工具清单）在 MCP 设置里维护，和模型服务商、搜索服务是三套独立配置。运行时助手用 mcp_list 看有哪些服务与工具、用 mcp_call 调用某个工具。这两个工具属于联网能力，受 allowWebAccess 控制；关闭时调用会返回权限错误并显示内联开关，不会把工具藏起来。另有只读工具 mcp_servers 直接读设置里缓存的清单，不发网络请求、不受 allowWebAccess 限制，能列出一共有哪些服务、哪些被关掉、各缓存了多少工具以及内置本地服务的工具集。新增或删除 MCP 服务必须你自己在设置页操作，助手只能读和调用，suggest_setting 也改不了认证头，它只认 4 个低风险布尔开关。"
       },
       "related": [
         "settings-web",
@@ -1045,7 +1045,8 @@
       "covers": {
         "tools": [
           "mcp_list",
-          "mcp_call"
+          "mcp_call",
+          "mcp_servers"
         ],
         "settings": []
       }
