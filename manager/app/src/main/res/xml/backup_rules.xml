@@ -36,6 +36,18 @@
 -->
     <exclude domain="sharedpref" path="module_upload_session.xml"/>
     <!--
+    SukiSU：酷安 MCP 的三份凭据同样不备份。
+    · coolapk_mcp.xml 存手动填写的 uid/token/设备码；
+    · ai_mcp_local.xml 存内置 MCP 端点的 Bearer 令牌；
+    · coolapk_auth_blob.bin（含 .meta/.tmp）是从本机酷安 APK 抽出的签名材料，
+      属于密钥级数据，换机应重新从新机 APK 抽取而不是从云备份恢复。
+    -->
+    <exclude domain="sharedpref" path="coolapk_mcp.xml"/>
+    <exclude domain="sharedpref" path="ai_mcp_local.xml"/>
+    <exclude domain="file" path="coolapk_auth_blob.bin"/>
+    <exclude domain="file" path="coolapk_auth_blob.bin.meta"/>
+    <exclude domain="file" path="coolapk_auth_blob.bin.tmp"/>
+    <!--
    安装模块时留存的原始 zip（ModuleZipArchive，filesDir/module_zips/）也排除：
    每个包几十 MB、上限 256 MB，塞进云端备份既浪费流量又必然撞配额；而且换机后
    重新装一遍模块就会重新留存，没有任何需要带走的理由。

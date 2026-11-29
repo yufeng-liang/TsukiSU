@@ -39,6 +39,7 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,7 +54,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.sukisu.ultra.ai.local.LocalMcpServer
+import com.sukisu.ultra.ai.local.ui.CoolapkAuthCard
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** 设置项圆角：行高亮与输入框外层保持一致，避免同页出现 4/12/16dp 三种圆角。 */
 private val SettingsRowShape = RoundedCornerShape(12.dp)
@@ -85,6 +90,13 @@ internal fun AiMcpSettingsSection(modifier: Modifier = Modifier) {
     // 详情页只存 id：刷新过工具后，列表和详情读的都是最新记录。
     var serverDetail by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+
+    // 首次进设置页把内置条目写回配置：ensureRegistered 幂等，放在 LaunchedEffect(Unit) 里
+    // 只跑一次，不会因为每次重组都写盘；写完顺手刷新列表。
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) { runCatching { LocalMcpServer.ensureRegistered() } }
+        servers = AiMcpSettings.list()
+    }
 
     fun refresh() {
         servers = AiMcpSettings.list()
@@ -130,6 +142,9 @@ internal fun AiMcpSettingsSection(modifier: Modifier = Modifier) {
                 modifier = Modifier.padding(start = 6.dp),
             )
         }
+
+        // 本地 MCP 内置服务器的酷安登录态：状态、凭据来源、手动覆盖入口都收在这一张卡片里。
+        CoolapkAuthCard()
     }
 
     if (showAddServer) {
@@ -542,6 +557,12 @@ private fun McpServerRow(
         Column(modifier = Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(server.name, style = MaterialTheme.typography.bodyLarge)
+                // 内置条目挂一枚徽章，和用户自己加的服务器区分开
+                if (server.id == LocalMcpServer.BUILTIN_SERVER_ID) {
+                    Box(modifier = Modifier.padding(start = 6.dp)) {
+                        McpBuiltinBadgeMaterial()
+                    }
+                }
                 if (!server.enabled) {
                     Text(
                         text = stringResource(R.string.ai_mcp_disabled_tag),
@@ -558,7 +579,7 @@ private fun McpServerRow(
             )
             if (server.tools.isNotEmpty()) {
                 Text(
-                    text = stringResource(R.string.ai_mcp_tool_count, server.tools.size),
+                    text = stringResource(R.string.ai_mcp_tool_count, mcpDisplayTools(server.tools).size),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

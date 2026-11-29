@@ -1,6 +1,8 @@
 package com.sukisu.ultra.ai
 
 import android.widget.Toast
+import com.sukisu.ultra.ai.local.LocalMcpServer
+import com.sukisu.ultra.ai.local.ui.CoolapkAuthCardMiuix
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -47,6 +49,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -542,6 +546,11 @@ private fun SearchProviderDetailDialogMiuix(
 @Composable
 internal fun AiMcpSettingsSectionMiuix(modifier: Modifier = Modifier) {
     var servers by remember { mutableStateOf(AiMcpSettings.list()) }
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) { LocalMcpServer.ensureRegistered() }
+        servers = AiMcpSettings.list()
+    }
+    // 列表数据见下方声明：先注册内置服务再读，首次进设置页就能看到它。
     var showAddServer by remember { mutableStateOf(false) }
     // 详情页只存 id：刷新过工具后，列表和详情读的都是最新记录。
     var serverDetail by remember { mutableStateOf<String?>(null) }
@@ -583,6 +592,8 @@ internal fun AiMcpSettingsSectionMiuix(modifier: Modifier = Modifier) {
             modifier = Modifier.fillMaxWidth(),
             colors = ButtonDefaults.textButtonColorsPrimary(),
         )
+        // 酷安登录态：内置本地 MCP 服务调接口要用，放在 MCP 分组末尾当子块（不另起卡片）。
+        CoolapkAuthCardMiuix()
     }
 
     if (showAddServer) {
@@ -636,6 +647,9 @@ private fun McpServerRowMiuix(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )
+                if (server.id == LocalMcpServer.BUILTIN_SERVER_ID) {
+                    McpBuiltinBadgeMiuix()
+                }
                 if (!server.enabled) {
                     Text(
                         text = stringResource(R.string.ai_mcp_disabled_tag),
@@ -655,7 +669,7 @@ private fun McpServerRowMiuix(
             )
             if (server.tools.isNotEmpty()) {
                 Text(
-                    text = stringResource(R.string.ai_mcp_tool_count, server.tools.size),
+                    text = stringResource(R.string.ai_mcp_tool_count, mcpDisplayTools(server.tools).size),
                     style = MiuixTheme.textStyles.footnote1,
                     color = colorScheme.onSurfaceVariantSummary,
                 )

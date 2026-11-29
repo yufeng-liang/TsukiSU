@@ -20,6 +20,12 @@
     <cloud-backup>
         <exclude domain="sharedpref" path="theme_device_access.xml"/>
         <exclude domain="sharedpref" path="module_upload_session.xml"/>
+        <!-- 酷安 MCP 凭据（手动登录信息、内置端点令牌、APK 签名材料）不随备份外流。 -->
+        <exclude domain="sharedpref" path="coolapk_mcp.xml"/>
+        <exclude domain="sharedpref" path="ai_mcp_local.xml"/>
+        <exclude domain="file" path="coolapk_auth_blob.bin"/>
+        <exclude domain="file" path="coolapk_auth_blob.bin.meta"/>
+        <exclude domain="file" path="coolapk_auth_blob.bin.tmp"/>
         <exclude domain="file" path="module_zips/"/>
         <exclude domain="file" path="pkgrename/"/>
         <exclude domain="file" path="pkgrename-original/"/>
@@ -53,6 +59,12 @@
     <device-transfer>
         <exclude domain="sharedpref" path="theme_device_access.xml"/>
         <exclude domain="sharedpref" path="module_upload_session.xml"/>
+        <!-- 酷安 MCP 凭据（手动登录信息、内置端点令牌、APK 签名材料）不随备份外流。 -->
+        <exclude domain="sharedpref" path="coolapk_mcp.xml"/>
+        <exclude domain="sharedpref" path="ai_mcp_local.xml"/>
+        <exclude domain="file" path="coolapk_auth_blob.bin"/>
+        <exclude domain="file" path="coolapk_auth_blob.bin.meta"/>
+        <exclude domain="file" path="coolapk_auth_blob.bin.tmp"/>
         <exclude domain="file" path="module_zips/"/>
         <exclude domain="file" path="backgrounds/dynamic_wallpaper.mp4"/>
         <exclude domain="file" path="backgrounds/dynamic_wallpaper.webp"/>
