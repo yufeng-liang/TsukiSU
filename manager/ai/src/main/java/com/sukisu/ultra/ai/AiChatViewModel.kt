@@ -14,6 +14,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import android.os.SystemClock
+import androidx.compose.runtime.Immutable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -70,6 +72,8 @@ private fun decodeForUpload(context: Context, uri: Uri): AiImage {
 
 enum class AiMessageRole { USER, ASSISTANT, TOOL, ERROR }
 
+// List 字段会让整个类被判成不稳定，流式时其它消息只能跟着重组；这里显式承诺不可变。
+@Immutable
 data class AiChatMessage(
     val id: String,
     val role: AiMessageRole,
@@ -100,6 +104,7 @@ data class AiPendingApproval(
     val request: AiApprovalRequest,
 )
 
+@Immutable
 data class AiChatUiState(
     val config: AiConfig = AiConfig(),
     val messages: List<AiChatMessage> = emptyList(),
@@ -136,6 +141,12 @@ class AiChatViewModel : ViewModel() {
     val uiState: StateFlow<AiChatUiState> = _uiState.asStateFlow()
 
     private var chatJob: Job? = null
+
+    // 流式增量的中转站：攒够 50ms 才写一次 UI，避免每个 chunk 都触发全列表重排。
+    private val streamBuffer = StringBuilder()
+    private val streamBufferLock = Any()
+    private var streamBufferId: String? = null
+    private var streamLastFlushAt = 0L
     private var approvalDeferred: CompletableDeferred<Boolean>? = null
     private var questionDeferred: CompletableDeferred<String?>? = null
     private var historyGeneration = 0
@@ -852,6 +863,8 @@ class AiChatViewModel : ViewModel() {
                 )
             }
 
+            // 非流式返回要整段写，先把流式缓冲里剩的字补上，顺序才不会乱。
+            flushAssistantDelta()
             if (!started && completion.text.isNotBlank()) {
                 appendAssistantDelta(assistantId, completion.text)
                 started = true
@@ -1258,7 +1271,45 @@ class AiChatViewModel : ViewModel() {
         }
     }
 
+    /**
+     * 收流式增量：先入缓冲，最多每 [STREAM_FLUSH_INTERVAL_MS] 合并写一次 UI。
+     *
+     * 模型一秒能推几十个 chunk，逐个写 _uiState 会让整条消息列表重排、正在流式的那条
+     * 消息还要重新解析一遍 Markdown，16ms 的帧预算根本不够用。合并到 50ms 一次后肉眼
+     * 依旧连贯（每秒 20 次刷新），主线程的列表重排与解析次数却降到原来的几分之一。
+     */
     private fun appendAssistantDelta(id: String, chunk: String) {
+        val pending = synchronized(streamBufferLock) {
+            streamBufferId = id
+            streamBuffer.append(chunk)
+            val now = SystemClock.uptimeMillis()
+            if (now - streamLastFlushAt < STREAM_FLUSH_INTERVAL_MS) {
+                null
+            } else {
+                streamLastFlushAt = now
+                streamBuffer.toString().also { streamBuffer.setLength(0) }
+            }
+        }
+        if (pending != null) writeAssistantDelta(id, pending)
+    }
+
+    /** 把缓冲里没写完的尾巴立刻补上：流结束、切工具轮次前都要调，否则会丢最后几个字。 */
+    private fun flushAssistantDelta() {
+        val pending = synchronized(streamBufferLock) {
+            val id = streamBufferId
+            if (id == null || streamBuffer.isEmpty()) {
+                null
+            } else {
+                val text = streamBuffer.toString()
+                streamBuffer.setLength(0)
+                streamLastFlushAt = SystemClock.uptimeMillis()
+                id to text
+            }
+        }
+        if (pending != null) writeAssistantDelta(pending.first, pending.second)
+    }
+
+    private fun writeAssistantDelta(id: String, chunk: String) {
         _uiState.update { state ->
             val exists = state.messages.any { it.id == id }
             val messages = if (exists) {
@@ -1278,6 +1329,7 @@ class AiChatViewModel : ViewModel() {
     }
 
     private fun finishAssistantMessage(id: String) {
+        flushAssistantDelta()
         _uiState.update { state ->
             state.copy(messages = state.messages.map { message ->
                 if (message.id == id) message.copy(streaming = false) else message
@@ -1384,5 +1436,7 @@ class AiChatViewModel : ViewModel() {
 }
 
 /** 工具图片落盘目录与保留上限（张）。 */
+private const val STREAM_FLUSH_INTERVAL_MS = 50L
+
 private const val MCP_IMAGE_DIR = "mcp_images"
 private const val MAX_CACHED_MCP_IMAGES = 40

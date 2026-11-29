@@ -24,6 +24,19 @@ internal object AiSecureStore {
     private const val TRANSFORMATION = "AES/GCM/NoPadding"
     private const val IV_BYTES = 12
     private const val TAG_BITS = 128
+    private const val CACHE_LIMIT = 32
+
+    /**
+     * 密文 → 明文的进程内缓存。
+     *
+     * AES/GCM 的 IV 每次随机，密文一变缓存自然失效，不用额外做失效逻辑；
+     * 有了它，设置页在同一进程里来回进好几次也不会反复走 Keystore 握手
+     * （那一步动辄几十到几百毫秒，是转场首帧卡顿的元凶之一）。
+     */
+    private val cache = object : LinkedHashMap<String, String>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?): Boolean =
+            size > CACHE_LIMIT
+    }
 
     fun getString(prefs: SharedPreferences, key: String): String? {
         val stored = prefs.getString(key, null) ?: return null
@@ -32,11 +45,15 @@ internal object AiSecureStore {
             runCatching { prefs.edit().putString(key, encrypt(stored)).apply() }
             return stored
         }
-        return runCatching { decrypt(stored.removePrefix(PREFIX)) }.getOrNull()
+        synchronized(cache) { cache[stored] }?.let { return it }
+        val plain = runCatching { decrypt(stored.removePrefix(PREFIX)) }.getOrNull() ?: return null
+        synchronized(cache) { cache[stored] = plain }
+        return plain
     }
 
     fun putString(prefs: SharedPreferences, key: String, value: String) {
         val stored = runCatching { encrypt(value) }.getOrDefault(value)
+        synchronized(cache) { cache[stored] = value }
         prefs.edit().putString(key, stored).apply()
     }
 

@@ -90,7 +90,8 @@ internal fun AiMcpSettingsSection(
     // 详情页已经是宿主导航的一层路由，这里只把「要打开哪个服务器」抛回给宿主。
     onOpenDetail: (String) -> Unit = {},
 ) {
-    var servers by remember { mutableStateOf(AiMcpSettings.list()) }
+    // 首帧先给空列表：读 prefs + Keystore 解密都要 IO，别让它在主线程上等。
+    var servers by remember { mutableStateOf(emptyList<AiMcpServer>()) }
     var showAddServer by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
@@ -98,7 +99,7 @@ internal fun AiMcpSettingsSection(
     // 只跑一次，不会因为每次重组都写盘；写完顺手刷新列表。
     LaunchedEffect(Unit) {
         withContext(Dispatchers.IO) { runCatching { LocalMcpServer.ensureRegistered() } }
-        servers = AiMcpSettings.list()
+        servers = withContext(Dispatchers.IO) { AiMcpSettings.list() }
     }
 
     fun refresh() {

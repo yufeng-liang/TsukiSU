@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
 import java.net.URI
+import androidx.compose.runtime.Immutable
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -126,6 +127,7 @@ data class AiModelInfo(
 /**
  * 一个模型供应商及其模型目录。endpoint/apiKey 为空时回落到 [AiConfig] 的旧字段。
  */
+@Immutable
 @Serializable
 data class AiProvider(
     val id: String,
@@ -163,6 +165,7 @@ data class ResolvedProvider(
  * without a usable default; a local Ollama server works with just the address
  * and model name.
  */
+@Immutable
 @Serializable
 data class AiConfig(
     val endpoint: String = "",

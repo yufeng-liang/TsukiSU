@@ -45,9 +45,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import sh.calvin.reorderable.ReorderableColumn
 
 /**
@@ -67,7 +69,11 @@ import sh.calvin.reorderable.ReorderableColumn
  */
 @Composable
 internal fun AiSearchSettingsSection(modifier: Modifier = Modifier) {
-    var config by remember { mutableStateOf(AiSearchSettings.load()) }
+    // 配置里带着加密的 API Key，解密要走 Android Keystore；放到 IO 上读，别压转场首帧。
+    var config by remember { mutableStateOf(AiSearchConfig()) }
+    LaunchedEffect(Unit) {
+        config = withContext(Dispatchers.IO) { AiSearchSettings.load() }
+    }
     // 同一时刻只允许一个测试请求在跑；null 表示空闲。
     var testing by remember { mutableStateOf<AiSearchProvider?>(null) }
     var testJob by remember { mutableStateOf<Job?>(null) }

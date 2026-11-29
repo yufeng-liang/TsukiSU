@@ -57,6 +57,8 @@ import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import top.yukonga.miuix.kmp.basic.TopAppBar as MiuixTopAppBar
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Back
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
@@ -72,11 +74,15 @@ fun AiSettingsScreen(
     onOpenMcpServerDetail: (String) -> Unit = {},
 ) {
     val model = rememberAiChatViewModel()
-    val state by model.uiState.collectAsStateWithLifecycle()
+    // 只订阅配置：聊天在后台继续流式时 uiState 每 50ms 变一次，设置页整页跟着重组毫无意义。
+    // 这里把 config 单独抽成一条去重的流，其余状态与设置页无关。
+    val config by remember(model) {
+        model.uiState.map { it.config }.distinctUntilChanged()
+    }.collectAsStateWithLifecycle(initialValue = model.uiState.value.config)
     val context = LocalContext.current
     val localNetworkPermissionDenied = stringResource(R.string.ai_local_network_permission_denied)
     val scope = rememberCoroutineScope()
-    var draft by remember(state.config) { mutableStateOf(state.config) }
+    var draft by remember(config) { mutableStateOf(config) }
     var testState by remember { mutableStateOf(AiTestState()) }
     var fetchingModels by remember { mutableStateOf(false) }
     var pendingNetworkAction by remember { mutableStateOf<(() -> Unit)?>(null) }

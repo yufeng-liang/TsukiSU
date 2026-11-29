@@ -129,7 +129,11 @@ internal fun AiSettingsSectionMiuix(
  */
 @Composable
 internal fun AiSearchSettingsSectionMiuix(modifier: Modifier = Modifier) {
-    var config by remember { mutableStateOf(AiSearchSettings.load()) }
+    // 配置里带着加密的 API Key，解密要走 Android Keystore；放到 IO 上读，别压转场首帧。
+    var config by remember { mutableStateOf(AiSearchConfig()) }
+    LaunchedEffect(Unit) {
+        config = withContext(Dispatchers.IO) { AiSearchSettings.load() }
+    }
     // 同一时刻只允许一个测试请求在跑；null 表示空闲。
     var testing by remember { mutableStateOf<AiSearchProvider?>(null) }
     var testJob by remember { mutableStateOf<Job?>(null) }
@@ -549,10 +553,11 @@ internal fun AiMcpSettingsSectionMiuix(
     // 详情页已经是宿主导航的一层路由，这里只把「要打开哪个服务器」抛回给宿主。
     onOpenDetail: (String) -> Unit = {},
 ) {
-    var servers by remember { mutableStateOf(AiMcpSettings.list()) }
+    // 首帧先给空列表：读 prefs + Keystore 解密都要 IO，别让它在主线程上等。
+    var servers by remember { mutableStateOf(emptyList<AiMcpServer>()) }
     LaunchedEffect(Unit) {
         withContext(Dispatchers.IO) { LocalMcpServer.ensureRegistered() }
-        servers = AiMcpSettings.list()
+        servers = withContext(Dispatchers.IO) { AiMcpSettings.list() }
     }
     // 列表数据见下方声明：先注册内置服务再读，首次进设置页就能看到它。
     var showAddServer by remember { mutableStateOf(false) }
