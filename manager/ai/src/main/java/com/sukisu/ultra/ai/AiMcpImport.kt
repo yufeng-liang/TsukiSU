@@ -13,8 +13,8 @@ internal enum class McpAddServerMode { Choose, Import, Form }
 /**
  * 一次 JSON 导入的结果。
  *
- * [servers] 是能直接落库的服务器；[skipped] 是因为不是 HTTP 传输（比如 stdio 的 command
- * 配置）被跳过的名字——给用户一句提示，而不是悄悄丢掉。
+ * [servers] 是能直接落库的服务器；[skipped] 是没导入的名字——不是 HTTP 传输（比如 stdio 的
+ * command 配置）、地址校验不通过、或同一地址重复出现。给用户一句提示，而不是悄悄丢掉。
  */
 internal data class McpImportResult(
     val servers: List<AiMcpServer>,
@@ -29,6 +29,7 @@ internal data class McpImportResult(
  * 3. 裸映射：`{"名字": {...}, "另一个": {...}}`。
  *
  * 只收 HTTP 传输：带 url 的条目才建服务器，command 型（stdio）记进 skipped。
+ * 地址还要过一遍 AiMcpClient.validUrl（https / 本机回环 http），同一地址只收一次。
  * JSON 解析失败、或一个可用条目都没有时返回 null，让界面提示「没认出可用的服务器」。
  */
 internal fun importMcpServers(raw: String, idPrefix: String = "mcp_import_"): McpImportResult? {
@@ -50,18 +51,33 @@ internal fun importMcpServers(raw: String, idPrefix: String = "mcp_import_"): Mc
 
     val servers = mutableListOf<AiMcpServer>()
     val skipped = mutableListOf<String>()
-    val stamp = System.currentTimeMillis()
+    // 同一次导入里重复出现的地址只收一次：规范化后的 URL 就是去重键。
+    val seen = HashSet<String>()
     candidates.forEach { (name, obj) ->
-        val url = obj.httpUrl()
-        if (url == null) {
+        val rawUrl = obj.httpUrl()
+        if (rawUrl == null) {
+            skipped += name
+            return@forEach
+        }
+        // 复用客户端的地址校验：导入时就拦住，总比用户加完服务器、点调用才报错好。
+        // 校验不过的条目进 skipped，和 stdio 条目一样给一句提示。
+        val normalized = runCatching { AiMcpClient.validUrl(rawUrl).toString() }.getOrNull()
+        if (normalized == null) {
+            skipped += name
+            return@forEach
+        }
+        if (!seen.add(normalized)) {
+            // 同一地址在配置里出现两次（合并粘贴两份配置时很常见）直接跳过。
             skipped += name
             return@forEach
         }
         val label = name.trim().ifBlank { "MCP " + (servers.size + 1) }
         servers += AiMcpServer(
-            id = idPrefix + stamp + "_" + servers.size,
+            // id 用规范化 URL 的 hashCode 十六进制：同一地址永远得到同一个 id，
+            // 重复导入可以直接覆盖，而不是堆出时间戳不同的一串副本。
+            id = idPrefix + Integer.toHexString(normalized.hashCode()),
             name = label,
-            url = url,
+            url = normalized,
             headers = obj.headers(),
         )
     }

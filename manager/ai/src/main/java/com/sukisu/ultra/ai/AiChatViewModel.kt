@@ -919,9 +919,13 @@ class AiChatViewModel : ViewModel() {
                 var navTitle: String? = null
                 var capability: AiCapability? = null
                 var imagePath: String? = null
+                // MCP 工具返回的图片：先攒在这里，等工具消息写进上下文后再补一条 user 消息。
+                var toolImages: List<AiImage> = emptyList()
                 var attempt = 0
                 var resultText: String? = null
                 while (resultText == null) {
+                    // 每轮工具调用前清空：上一轮 MCP 工具留下的图片不能带到这一轮。
+                    toolImages = emptyList()
                     val toolConfig = AiSettings.load()
                     val configRevisionAtCall = configRevision
                     try {
@@ -937,6 +941,7 @@ class AiChatViewModel : ViewModel() {
                                 navTitle = title
                             },
                             onImage = { path -> imagePath = path },
+                            onToolImages = { images -> toolImages = images },
                             onPickFile = { mode, title, suggestedName ->
                                 requestFile(mode, title, suggestedName)
                             },
@@ -970,6 +975,7 @@ class AiChatViewModel : ViewModel() {
                                 navTarget = null
                                 navTitle = null
                                 imagePath = null
+                                toolImages = emptyList()
                                 continue
                             }
                             capability = null
@@ -1022,6 +1028,15 @@ class AiChatViewModel : ViewModel() {
                     toolCallId = callId,
                     toolName = call.name,
                 )
+                // 图片类工具结果（如 MCP 的 coolapk_read_image）：AiApi 只让 user 消息带图，
+                // 所以在 tool 消息之后补一条说明性 user 消息，模型才知道这是工具输出而不是用户新发言。
+                if (toolImages.isNotEmpty()) {
+                    apiMessages += AiApiMessage(
+                        role = "user",
+                        content = "[MCP 工具 ${call.name} 返回的图片]\n" + AiTools.MCP_TOOL_IMAGE_NOTICE,
+                        images = toolImages,
+                    )
+                }
             }
         }
     }

@@ -1,0 +1,186 @@
+package com.sukisu.ultra.ai.local.ui
+
+import android.content.Context
+import com.sukisu.ultra.ai.local.CoolapkCredentialsStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlin.coroutines.cancellation.CancellationException
+
+/**
+ * 酷安工具要能跑起来需要三样东西：本机酷安的登录态（Cookie 里的 sessid）、设备标识、V3 签名用的
+ * libauth blob。这三样以前要用户自己在设置页分别点三下，绝大多数人看不懂那些词，所以这里合成一件事。
+ *
+ * 三条路径刻意分开，按「花不花 root 授权、慢不慢」分层：
+ * - [probe] 只读本地缓存与 prefs，不跑 su、不弹授权，几毫秒返回，进页面就可以调；
+ * - [probeDeep] 在快照之上再读一次本机酷安登录态（走 su，最坏几十秒），只能放在后台协程里异步补；
+ * - [ensure] 才会真的去读本机酷安登录态、生成设备码、从安装包抽签名材料，可能弹一次 root 授权，
+ *   因此只能由用户点击触发。
+ */
+
+/** 就绪所需的三个前提，同时也是修复顺序：先登录，再设备标识，最后签名材料。 */
+internal enum class CoolapkReadyStep { COOKIE, DEVICE, BLOB }
+
+/** 静默检测结果。loaded 为 false 表示还没读完本地存储。 */
+internal data class CoolapkReadyState(
+    val loaded: Boolean = false,
+    val loggedIn: Boolean = false,
+    val hasDeviceCode: Boolean = false,
+    val blobCached: Boolean = false,
+    val diagnostic: String? = null,
+) {
+    val ready: Boolean get() = loggedIn && hasDeviceCode && blobCached
+
+    /** 第一个还没准备好的前提；全部就绪时为 null。 */
+    val missing: CoolapkReadyStep?
+        get() = when {
+            !loggedIn -> CoolapkReadyStep.COOKIE
+            !hasDeviceCode -> CoolapkReadyStep.DEVICE
+            !blobCached -> CoolapkReadyStep.BLOB
+            else -> null
+        }
+}
+
+/**
+ * 一键就绪的结果。failedStep 为 null 表示三样都齐了；否则它指出卡在哪一步，
+ * reasonKind 是给「技术原因」折叠项看的一行字（沿用凭据层的 kind 命名）。
+ */
+internal data class CoolapkReadyResult(
+    val state: CoolapkReadyState,
+    val failedStep: CoolapkReadyStep? = null,
+    val reasonKind: String? = null,
+) {
+    val ok: Boolean get() = failedStep == null && state.ready
+}
+
+/**
+ * 最近一次检测结果的进程级缓存。
+ *
+ * 详情页与设置页各自都会 probe 一次，哪怕只有几毫秒，也足够让「正在检测」先闪一帧。
+ * 列表页渲染时已经填过这份缓存，所以点开详情页的首帧可以直接画成最终状态，
+ * 不再从加载态跳到就绪态。
+ */
+internal object CoolapkReadyCache {
+
+    @Volatile
+    private var cached: CoolapkReadyState? = null
+
+    fun peek(): CoolapkReadyState? = cached
+
+    fun put(state: CoolapkReadyState) {
+        cached = state
+    }
+}
+
+internal object CoolapkReady {
+
+    /**
+     * 静默检测（纯快照）：只读手动配置与本地缓存，不跑 su、不弹授权。
+     *
+     * 快照是几次 prefs 读取，几毫秒就返回，所以「进页面自动跑」的地方可以放心直接调它。
+     * 要读本机酷安的登录态请用 [probeDeep]：那一步走 su，最坏几十秒，不能挡住首帧。
+     * 读盘本身失败时当作「已读完、三样都未就绪」，界面照常显示，不会一直停在加载态。
+     */
+    suspend fun probe(context: Context): CoolapkReadyState = withContext(Dispatchers.IO) {
+        val snapshot = coolapkQuiet { CoolapkAuthActions.loadSnapshot(context) }.getOrNull()
+        (snapshot?.toState() ?: CoolapkReadyState(loaded = true)).also { CoolapkReadyCache.put(it) }
+    }
+
+    /**
+     * 静默深读：先拿 [probe] 的快照，快照里没有登录态时再读一次本机酷安（走 su，最坏几十秒）。
+     *
+     * 只有「本机酷安已登录、手动配置却是空的」用户才会真的走到 su；已经有登录态就直接返回，
+     * 不白弹一次 root 授权。调用方必须放进后台协程，不要 await 在首帧路径上。
+     */
+    suspend fun probeDeep(context: Context): CoolapkReadyState {
+        val base = probe(context)
+        if (base.loggedIn) return base
+        val fromApp = coolapkQuiet { CoolapkAuthActions.readFromApp(context) }.getOrNull() ?: return base
+        val deep = if (CoolapkCredentialsStore.isLoggedIn(fromApp)) {
+            base.copy(loggedIn = true, diagnostic = CoolapkCredentialsStore.readDiag())
+        } else {
+            base
+        }
+        CoolapkReadyCache.put(deep)
+        return deep
+    }
+
+    /** 一键就绪：按 登录 → 设备标识 → 签名材料 的顺序补齐，任一步失败就停在那里并带回原因。 */
+    suspend fun ensure(context: Context): CoolapkReadyResult = withContext(Dispatchers.IO) {
+        var snapshot = coolapkQuiet { CoolapkAuthActions.loadSnapshot(context) }.getOrNull()
+        var state = snapshot?.toState() ?: CoolapkReadyState(loaded = true)
+
+        // 1) 登录态：只有明显没登录时才去读本机酷安，避免明明能用还白弹一次 root 授权
+        if (!state.loggedIn) {
+            try {
+                val resolved = CoolapkAuthActions.readFromApp(context)
+                snapshot = snapshot?.copy(credentials = resolved)
+                    ?: CoolapkAuthSnapshot(resolved, null, state.blobCached)
+                state = state.copy(loggedIn = CoolapkCredentialsStore.isLoggedIn(resolved))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                return@withContext CoolapkReadyResult(state, CoolapkReadyStep.COOKIE, e.coolapkKind())
+            }
+            // 读到内容但既没有 uid + token 也没有有效 SESSID：用户需要先去酷安 App 登录一次
+            if (!state.loggedIn) {
+                // 读取失败的具体原因留在凭据层，这里带出去给「技术详情」看
+                state = state.copy(diagnostic = CoolapkCredentialsStore.readDiag())
+                // 读不到登录态时区分「真的没登录」与「进程没拿到 root」，文案与排查指引不同
+                val reason = if (CoolapkCredentialsStore.rootAvailable()) "no_identity" else "root_denied"
+                return@withContext CoolapkReadyResult(state, CoolapkReadyStep.COOKIE, reason)
+            }
+        }
+
+        // 2) 设备标识：按本机信息生成并立即落盘
+        if (!state.hasDeviceCode) {
+            try {
+                val code = CoolapkAuthActions.generateDeviceCode(context)
+                state = state.copy(hasDeviceCode = code.isNotBlank())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                return@withContext CoolapkReadyResult(state, CoolapkReadyStep.DEVICE, e.coolapkKind())
+            }
+        }
+
+        // 3) 签名材料：这里不主动失效缓存，已缓存时上面就已经是 true，不会走到这儿
+        if (!state.blobCached) {
+            try {
+                val cached = CoolapkAuthActions.extractBlob(context, invalidateFirst = false).second
+                state = state.copy(blobCached = cached)
+                if (!cached) {
+                    return@withContext CoolapkReadyResult(state, CoolapkReadyStep.BLOB, "blob_empty")
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                return@withContext CoolapkReadyResult(state, CoolapkReadyStep.BLOB, e.coolapkKind())
+            }
+        }
+
+        CoolapkReadyResult(state)
+    }.also { CoolapkReadyCache.put(it.state) }
+}
+
+/**
+ * 把异常收成 Result：取消必须原样抛出。
+ *
+ * runCatching 会连 CancellationException 一起吞掉，页面退出、协程取消时就被当成
+ * 「普通失败」继续往下写状态；这里单独拦一次，取消只做取消。
+ */
+private suspend fun <T> coolapkQuiet(block: suspend () -> T): Result<T> = try {
+    Result.success(block())
+} catch (cancelled: CancellationException) {
+    throw cancelled
+} catch (error: Throwable) {
+    Result.failure(error)
+}
+
+/** 快照转检测结果：uid + token 齐全（或 Cookie 带有效 SESSID）即视为已登录。 */
+private fun CoolapkAuthSnapshot.toState(): CoolapkReadyState = CoolapkReadyState(
+    loaded = true,
+    loggedIn = CoolapkCredentialsStore.isLoggedIn(credentials),
+    hasDeviceCode = !deviceCode.isNullOrBlank(),
+    blobCached = blobCached,
+    diagnostic = CoolapkCredentialsStore.readDiag(),
+)

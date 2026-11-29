@@ -1,8 +1,10 @@
 package com.sukisu.ultra.ai
 
+import android.content.pm.ApplicationInfo
 import android.util.Log
 import java.io.IOException
-import java.util.concurrent.ConcurrentHashMap
+import java.security.MessageDigest
+import java.util.Collections
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -43,6 +45,41 @@ data class AiMcpTool(
 )
 
 /**
+ * MCP 工具返回的一张图片（MCP 规范里的 ImageContent）。
+ *
+ * [base64] 已去掉 `data:...;base64,` 前缀；[mimeType] 取服务器返回的 mimeType，缺省按 image/png。
+ */
+data class AiMcpImage(val mimeType: String, val base64: String)
+
+/**
+ * tools/call 结果里的一个 content block，按服务器返回的原始顺序排列。
+ *
+ * 旧实现把文本和图片分两个桶再各自拼接，文本与图片的相对顺序就此丢失：
+ * 模型看到的「某张图的说明」可能被排到所有文字之后。用块列表保留顺序，
+ * 上层遍历 [AiMcpToolResult.blocks] 即可按原始位置消费。
+ */
+sealed class AiMcpBlock {
+    /** 文本块；纯空白文本块在解析阶段就被丢弃，不会出现在这里。 */
+    data class Text(val text: String) : AiMcpBlock()
+
+    /** 图片块；[imageIndex] 是它在 [AiMcpToolResult.images] 里的下标，[image] 是同一张图。 */
+    data class Image(val imageIndex: Int, val image: AiMcpImage) : AiMcpBlock()
+}
+
+/**
+ * tools/call 的完整结果。
+ *
+ * [blocks] 是 content 的原始顺序；[text] 与 [images] 是它的两种投影，
+ * 保留是因为已有调用方（以及测试）只按这两个字段取值：[text] 的拼接口径与旧版
+ * callTool 完全一致（只拼文本块、换行分隔），[images] 保持 content 中出现顺序。
+ */
+data class AiMcpToolResult(
+    val text: String,
+    val images: List<AiMcpImage> = emptyList(),
+    val blocks: List<AiMcpBlock> = emptyList(),
+)
+
+/**
  * MCP（Model Context Protocol）客户端，只实现 Streamable HTTP 传输
  * （协议版本 2025-03-26），不支持 stdio。
  *
@@ -62,13 +99,41 @@ object AiMcpClient {
     private const val SESSION_HEADER = "Mcp-Session-Id"
     private const val PROTOCOL_HEADER = "MCP-Protocol-Version"
 
-    /** 单次 HTTP 调用的总超时（含读 SSE 流的时间）。 */
+    /** 普通请求（initialize / notifications / tools/list）的单次 HTTP 总超时（含读 SSE 流的时间）。 */
     private const val CALL_TIMEOUT_SECONDS = 30L
+
+    /**
+     * tools/call 的单次总超时。
+     *
+     * 工具调用可能等服务器内部的长动作（本机酷安服务要拿 root 执行，最长约 25s）再加网络往返，
+     * 30s 会把正常的慢工具判成超时；只给 tools/call 放宽，其它请求仍是 30s。
+     */
+    private const val CALL_TOOL_TIMEOUT_SECONDS = 90L
+
+    /**
+     * 读超时兜底。
+     *
+     * SSE 是逐事件推送的：只要服务器不长时间静默，读超时就不会触发；
+     * 拿它兜住「连接建立后服务端一个字都不发」的挂死情况。
+     */
+    private const val READ_TIMEOUT_SECONDS = 90L
+
+    /** 单个 SSE 事件 data 的字节上限；超限说明服务器在灌垃圾，而不是在返回一条响应。 */
+    private const val MAX_SSE_EVENT_BYTES = 1024 * 1024
+
+    /** 单次调用累计读取的 SSE 字节上限，挡住无限事件流。 */
+    private const val MAX_SSE_TOTAL_BYTES = 8 * 1024 * 1024
 
     /** tools/list 分页上限，防止服务器返回异常 cursor 造成死循环。 */
     private const val MAX_TOOL_PAGES = 20
 
     private const val MAX_ERROR_BODY = 500
+
+    /** image block 缺 mimeType 时的兜底类型。 */
+    private const val DEFAULT_IMAGE_MIME_TYPE = "image/png"
+
+    /** 宽松的 base64 字符校验，只用来挡掉明显不是 base64 的垃圾数据。 */
+    private val BASE64_PATTERN = Regex("^[A-Za-z0-9+/=_-]+$")
 
     private val json = Json {
         ignoreUnknownKeys = true
@@ -77,14 +142,42 @@ object AiMcpClient {
 
     private val mediaType = "application/json; charset=utf-8".toMediaType()
 
-    private val client: OkHttpClient by lazy {
+    /** 会话缓存上限：常见场景只有一两台服务器，8 个足够，又不会随着改地址无限增长。 */
+    private const val MAX_SESSIONS = 8
+
+    /** 公共客户端：只设读超时，具体请求再按用途叠加 callTimeout。 */
+    private val baseClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
+            .readTimeout(READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .build()
+    }
+
+    /** 普通 JSON-RPC 请求（initialize、tools/list、通知）用的客户端。 */
+    private val client: OkHttpClient by lazy {
+        baseClient.newBuilder()
             .callTimeout(CALL_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .build()
     }
 
-    /** 按服务器缓存的会话；无 Mcp-Session-Id 的无状态服务器不缓存。 */
-    private val sessions = ConcurrentHashMap<String, McpSession>()
+    /** tools/call 专用客户端：慢工具走 [CALL_TOOL_TIMEOUT_SECONDS]。 */
+    private val toolCallClient: OkHttpClient by lazy {
+        baseClient.newBuilder()
+            .callTimeout(CALL_TOOL_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .build()
+    }
+
+    /**
+     * 按服务器缓存的会话，无 Mcp-Session-Id 的无状态服务器不缓存。
+     *
+     * 访问序 LinkedHashMap + removeEldestEntry 就是 LRU：超过 [MAX_SESSIONS] 淘汰最久未用的一个，
+     * 换几次服务器地址也不会把会话对象一直堆在内存里；外面套 synchronizedMap 保证并发安全。
+     */
+    private val sessions: MutableMap<String, McpSession> = Collections.synchronizedMap(
+        object : LinkedHashMap<String, McpSession>(16, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, McpSession>): Boolean =
+                size > MAX_SESSIONS
+        },
+    )
 
     // ------------------------------------------------------------------
     // 公开 API
@@ -147,17 +240,26 @@ object AiMcpClient {
         return tools
     }
 
-    /**
-     * 调用工具，返回文本结果；失败抛异常由上层处理。
-     *
-     * [argumentsJson] 必须是 JSON 对象字符串（空串按 `{}` 处理）。
-     * `result.isError == true` 时抛 [IllegalStateException]，文本取自 content。
-     */
+    /** 兼容旧调用：只要文本部分，签名与行为保持不变。 */
     suspend fun callTool(
         server: AiMcpServer,
         toolName: String,
         argumentsJson: String,
-    ): String = withContext(Dispatchers.IO) {
+    ): String = callToolRich(server, toolName, argumentsJson).text
+
+    /**
+     * 调用工具，同时收集 text 与 image 两类 content block；失败抛异常由上层处理。
+     *
+     * [argumentsJson] 必须是 JSON 对象字符串（空串按 `{}` 处理）。
+     * `result.isError == true` 时抛 [IllegalStateException]，文本取自 content。
+     * data 缺失、或明显不是 base64 的图片 block 直接跳过：一张坏图不该让整个调用失败。
+     * 图片数量与体积上限由调用方决定（见 AiTools 的 MCP_CALL_TOOL 分支）。
+     */
+    suspend fun callToolRich(
+        server: AiMcpServer,
+        toolName: String,
+        argumentsJson: String,
+    ): AiMcpToolResult = withContext(Dispatchers.IO) {
         require(toolName.isNotBlank()) { "工具名不能为空" }
         val arguments = parseArguments(argumentsJson)
         // tools/call 可能有副作用：会话过期时只清理缓存并抛错，不自动重发，避免重复执行。
@@ -171,17 +273,28 @@ object AiMcpClient {
                     put("arguments", arguments)
                 }
             }
-            val result = postRpc(server, session, payload).body.requireResult()
+            val result = postRpc(server, session, payload, toolCall = true).body.requireResult()
             val content = result["content"] as? JsonArray ?: JsonArray(emptyList())
-            val text = content.mapNotNull { element ->
-                val block = element as? JsonObject ?: return@mapNotNull null
-                if (block.string("type") != "text") return@mapNotNull null
-                block.string("text")
-            }.joinToString("\n")
+            // 按 content 的原始顺序收集块：文本和图片混排时，相对位置是语义的一部分。
+            // 空白文本块照旧丢弃（与旧版 mapNotNull + joinToString 的口径一致）。
+            val blocks = ArrayList<AiMcpBlock>(content.size)
+            val images = ArrayList<AiMcpImage>()
+            content.forEach { element ->
+                val block = element as? JsonObject ?: return@forEach
+                when (block.string("type")) {
+                    "text" -> block.string("text")?.let { blocks += AiMcpBlock.Text(it) }
+                    "image" -> imageContent(block)?.let { image ->
+                        blocks += AiMcpBlock.Image(imageIndex = images.size, image = image)
+                        images += image
+                    }
+                }
+            }
+            // text 仍然只拼文本块，保持旧调用方与测试依赖的拼接口径。
+            val text = blocks.filterIsInstance<AiMcpBlock.Text>().joinToString("\n") { it.text }
             if ((result["isError"] as? JsonPrimitive)?.booleanOrNull == true) {
                 throw IllegalStateException(text.ifBlank { "MCP 工具调用失败" })
             }
-            text
+            AiMcpToolResult(text = text, images = images, blocks = blocks)
         }
     }
 
@@ -285,13 +398,31 @@ object AiMcpClient {
         server: AiMcpServer,
         session: McpSession,
         payload: JsonObject,
+        toolCall: Boolean = false,
     ): RpcResponse {
         val url = validUrl(server.url)
-        return executeRpc(buildRequest(server, url, session, payload), payload["id"])
+        return executeRpc(buildRequest(server, url, session, payload), payload["id"], toolCall = toolCall)
     }
 
-    private fun sessionKey(server: AiMcpServer): String =
-        server.id + "|" + server.url.trim() + "|" + server.headers.hashCode()
+    /**
+     * 会话缓存键：id + 地址 + 排序后的请求头，做 sha256 后取前 16 位十六进制。
+     *
+     * 旧实现直接拼 Map.hashCode()：那只是各项哈希的和，不同的头组合很容易撞在一起，
+     * 撞了就会把 A 服务器鉴权后的会话拿去请求 B 服务器（或反过来）,所以改成摘要。
+     */
+    private fun sessionKey(server: AiMcpServer): String {
+        val canonical = buildString {
+            append(server.id).append('\n').append(server.url.trim())
+            server.headers.entries
+                .filter { it.key.isNotBlank() }
+                .sortedWith(compareBy({ it.key.trim().lowercase() }, { it.value }))
+                .forEach { (name, value) ->
+                    append('\n').append(name.trim().lowercase()).append('=').append(value)
+                }
+        }
+        val digest = MessageDigest.getInstance("SHA-256").digest(canonical.toByteArray(Charsets.UTF_8))
+        return digest.take(8).joinToString("") { "%02x".format(it.toInt() and 0xff) }
+    }
 
     // ------------------------------------------------------------------
     // HTTP / JSON-RPC
@@ -324,8 +455,11 @@ object AiMcpClient {
     private suspend fun executeRpc(
         request: Request,
         expectedId: JsonElement?,
+        toolCall: Boolean = false,
     ): RpcResponse {
-        val call = client.newCall(request)
+        // tools/call 用放宽了 callTimeout 的客户端，其它请求保持 30s。
+        val http = if (toolCall) toolCallClient else client
+        val call = http.newCall(request)
         // 协程取消时同步取消 OkHttp 调用，避免阻塞的 execute() 拖住取消流程。
         val job = currentCoroutineContext()[Job]
         val handle = job?.invokeOnCompletion { cause ->
@@ -340,16 +474,21 @@ object AiMcpClient {
                     throw McpHttpException(response.code, detail.ifBlank { response.message })
                 }
                 val contentType = response.header("Content-Type").orEmpty().lowercase()
-                val body = if (contentType.contains("text/event-stream")) {
-                    readEventStream(response, expectedId)
-                } else {
-                    val text = response.body.string()
-                    if (text.isBlank()) {
-                        // notifications/initialized 等通知的 202 响应没有正文。
-                        JsonObject(emptyMap())
-                    } else {
-                        json.parseToJsonElement(text) as? JsonObject
-                            ?: throw IllegalStateException("MCP 服务器返回了非 JSON 响应")
+                val stream = contentType.contains("text/event-stream")
+                val body = when {
+                    // 通知类请求（notifications/initialized 等）没有 id，不该消费事件流：
+                    // 服务器可能一直挂着不关，读下去只会把调用卡到超时。
+                    stream && expectedId == null -> JsonObject(emptyMap())
+                    stream -> readEventStream(response, expectedId)
+                    else -> {
+                        val text = response.body.string()
+                        if (text.isBlank()) {
+                            // notifications/initialized 等通知的 202 响应没有正文。
+                            JsonObject(emptyMap())
+                        } else {
+                            json.parseToJsonElement(text) as? JsonObject
+                                ?: throw IllegalStateException("MCP 服务器返回了非 JSON 响应")
+                        }
                     }
                 }
                 RpcResponse(body, response.header(SESSION_HEADER))
@@ -360,25 +499,45 @@ object AiMcpClient {
     }
 
     /**
-     * 解析 SSE 事件流：按空行切分事件，把同一事件的多行 `data:` 拼起来，
-     * 只接受带 `jsonrpc` 字段的 JSON 对象。[expectedId] 非空时匹配对应 id。
+     * 解析 SSE 事件流。
+     *
+     * 按空行切分事件，把同一事件的多行 `data:` 拼起来，只接受带 `jsonrpc` 字段的 JSON 对象。
+     * `event:` 决定这段 data 算不算响应：只有 event 为空（规范默认 message）或 event=message 时
+     * 才当作 JSON-RPC 响应，服务器推的通知事件不会被误认成结果；`id:` / `retry:` 只在客户端
+     * 自己做断线续传时需要，这里忽略。[expectedId] 非空时匹配对应 id。
+     *
+     * 逐行累计字节并卡两道上限：[MAX_SSE_EVENT_BYTES] 挡单个事件的垃圾数据，
+     * [MAX_SSE_TOTAL_BYTES] 挡「一直推个不停」的流；超限直接抛错断开，
+     * 免得一条不合作的服务器把内存和连接一直占着。
      */
     private fun readEventStream(response: Response, expectedId: JsonElement?): JsonObject {
         val source = response.body.source()
         val data = StringBuilder()
+        var eventName = ""
         var lastResponse: JsonObject? = null
+        var totalBytes = 0
         while (true) {
             val line = source.readUtf8Line() ?: break
+            // readUtf8Line 不含换行符，多算一个字节当换行。
+            totalBytes += line.length + 1
+            if (totalBytes > MAX_SSE_TOTAL_BYTES) {
+                throw IllegalStateException(
+                    "MCP 事件流超过 " + (MAX_SSE_TOTAL_BYTES / (1024 * 1024)) + "MB 上限，已断开",
+                )
+            }
             when {
+                // 空行 = 一个事件结束；没有 data 也要把 event 名重置，别污染下一个事件。
                 line.isEmpty() -> {
                     if (data.isNotEmpty()) {
                         val message = parseEventData(data.toString())
                         data.clear()
-                        if (message != null) {
+                        val isResponseEvent = eventName.isEmpty() || eventName == "message"
+                        if (message != null && isResponseEvent) {
                             if (expectedId == null || message["id"] == expectedId) return message
                             if (message["id"] != null) lastResponse = message
                         }
                     }
+                    eventName = ""
                 }
 
                 // 以冒号开头的是 SSE 注释/心跳。
@@ -387,13 +546,28 @@ object AiMcpClient {
                 line.startsWith("data:") -> {
                     if (data.isNotEmpty()) data.append('\n')
                     data.append(line.removePrefix("data:").trimStart())
+                    if (data.length > MAX_SSE_EVENT_BYTES) {
+                        throw IllegalStateException(
+                            "MCP 单个 SSE 事件超过 " + (MAX_SSE_EVENT_BYTES / 1024) + "KB 上限，已断开",
+                        )
+                    }
                 }
+
+                line.startsWith("event:") -> eventName = line.removePrefix("event:").trim()
+
+                // id: / retry: 当前实现用不到，显式忽略，避免被当成数据拼进 JSON。
+                line.startsWith("id:") || line.startsWith("retry:") -> Unit
+
+                else -> Unit
             }
         }
         // 流没有以空行收尾时，最后一段 data 也要尝试解析。
         if (data.isNotEmpty()) {
             val message = parseEventData(data.toString())
-            if (message != null && (expectedId == null || message["id"] == expectedId)) {
+            val isResponseEvent = eventName.isEmpty() || eventName == "message"
+            if (message != null && isResponseEvent &&
+                (expectedId == null || message["id"] == expectedId)
+            ) {
                 return message
             }
         }
@@ -418,20 +592,35 @@ object AiMcpClient {
     }
 
     /**
-     * 只允许 https；本机回环和 RFC1918 私网地址额外允许 http，
-     * 方便在局域网里调试自建的 MCP 服务器。
+     * 服务器地址校验，导入与调用共用（AiMcpImport 也走这里）。
+     *
+     * https 一律放行；http 只无条件放行本机回环（127.0.0.1 / localhost / ::1），
+     * 供本机自建服务与单元测试使用。RFC1918 私网的 http 只在可调试包里放行：
+     * 正式包允许明文 http 等于把 Authorization 头送到不受控的网络上。
      */
-    private fun validUrl(raw: String): HttpUrl {
+    internal fun validUrl(raw: String): HttpUrl {
         val url = raw.trim().toHttpUrlOrNull()
             ?: throw IllegalArgumentException("MCP 服务器地址无效：$raw")
         val host = url.host.lowercase().trim('[', ']')
         val loopback = host == "localhost" || host == "127.0.0.1" || host == "::1"
-        val privateLan = isPrivateIpv4(host)
-        require(url.scheme == "https" || (url.scheme == "http" && (loopback || privateLan))) {
-            "MCP 服务器地址必须是 https://（仅本机或局域网调试允许 http://127.0.0.1、http://localhost 或私网 IP）"
+        val privateLanHttp = isPrivateIpv4(host) && isDebuggableBuild()
+        require(url.scheme == "https" || (url.scheme == "http" && (loopback || privateLanHttp))) {
+            "MCP 服务器地址必须是 https://（只有 127.0.0.1 / localhost 等回环地址允许 http://，" +
+                "局域网 http 地址只在可调试包里可用）"
         }
         return url
     }
+
+    /**
+     * 当前进程是否可调试包。debug 构建的 applicationInfo 带 FLAG_DEBUGGABLE。
+     *
+     * 本模块没有开启 buildConfig 特性（build.gradle.kts 里 buildFeatures 只有 compose），
+     * 拿不到 BuildConfig.DEBUG，所以直接读运行时的包标记；宿主没装好时按正式包处理（更严格）。
+     */
+    private fun isDebuggableBuild(): Boolean = runCatching {
+        val info = AiAssistant.requireHost().context.applicationInfo
+        (info.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+    }.getOrDefault(false)
 
     /** RFC1918 私网 IPv4：10/8、172.16/12、192.168/16。 */
     internal fun isPrivateIpv4(host: String): Boolean {
@@ -461,6 +650,35 @@ object AiMcpClient {
 
     private fun JsonObject.string(key: String): String? =
         (this[key] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+
+    /**
+     * 解析一个 image content block，得到 [AiMcpImage]；数据不可用时返回 null 让调用方跳过。
+     *
+     * 兼容 `data:image/png;base64,xxxx` 这种带前缀的写法；data 为空或含非 base64 字符时返回 null。
+     */
+    private fun imageContent(block: JsonObject): AiMcpImage? {
+        val raw = block.string("data") ?: return null
+        var data = raw.trim()
+        var mimeType = block.string("mimeType") ?: block.string("mime_type")
+        if (data.startsWith("data:", ignoreCase = true)) {
+            val comma = data.indexOf(',')
+            if (comma <= 0) return null
+            if (mimeType == null) {
+                // 前缀形如 image/png;base64。
+                mimeType = data.substring(5, comma).substringBefore(';')
+            }
+            data = data.substring(comma + 1)
+        }
+        data = data.filterNot { it.isWhitespace() }
+        if (data.isEmpty() || !BASE64_PATTERN.matches(data)) return null
+        return AiMcpImage(mimeType = normalizeImageMimeType(mimeType), base64 = data)
+    }
+
+    /** 只接受 image/ 开头 类型；缺省或明显不对时退回 png。 */
+    private fun normalizeImageMimeType(raw: String?): String {
+        val value = raw?.trim()?.lowercase().orEmpty()
+        return if (value.startsWith("image/") && value.length <= 64) value else DEFAULT_IMAGE_MIME_TYPE
+    }
 
     /** HTTP 层错误；404 通常表示 Mcp-Session-Id 已失效。 */
     private class McpHttpException(statusCode: Int, detail: String) :

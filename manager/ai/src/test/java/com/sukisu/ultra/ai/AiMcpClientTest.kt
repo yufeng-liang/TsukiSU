@@ -76,6 +76,57 @@ class AiMcpClientTest {
     private fun rpc(id: Int, result: String): String =
         """{"jsonrpc":"2.0","id":$id,"result":$result}"""
 
+    @Test
+    fun callToolRich_collectsTextAndImageBlocks() = runBlocking {
+        handler = { request ->
+            when (methodOf(request.body)) {
+                "initialize" -> MockResponse(200, rpc(1, """{"protocolVersion":"2025-03-26","capabilities":{}}"""), sessionId = "image-session")
+                "notifications/initialized" -> MockResponse(202, "")
+                "tools/call" -> MockResponse(
+                    status = 200,
+                    body = rpc(
+                        3,
+                        """{"content":[{"type":"text","text":"图1"},{"type":"image","data":"aGVsbG8=","mimeType":"image/jpeg"},{"type":"image","data":"data:image/webp;base64,d29ybGQ="}]}""",
+                    ),
+                )
+                else -> MockResponse(500, "unexpected method")
+            }
+        }
+
+        val rich = AiMcpClient.callToolRich(serverConfig("image-${System.nanoTime()}"), "read_image", "{}")
+
+        assertEquals("图1", rich.text)
+        assertEquals(2, rich.images.size)
+        assertEquals("image/jpeg", rich.images[0].mimeType)
+        assertEquals("aGVsbG8=", rich.images[0].base64)
+        // 带 data: 前缀时前缀要被剥掉，并从前缀里补出 mimeType。
+        assertEquals("image/webp", rich.images[1].mimeType)
+        assertEquals("d29ybGQ=", rich.images[1].base64)
+    }
+
+    @Test
+    fun callToolRich_skipsMalformedImageData() = runBlocking {
+        handler = { request ->
+            when (methodOf(request.body)) {
+                "initialize" -> MockResponse(200, rpc(1, """{"protocolVersion":"2025-03-26","capabilities":{}}"""))
+                "notifications/initialized" -> MockResponse(202, "")
+                "tools/call" -> MockResponse(
+                    status = 200,
+                    body = rpc(
+                        3,
+                        """{"content":[{"type":"image","data":"","mimeType":"image/png"},{"type":"image","data":"not base64!!"},{"type":"text","text":"ok"}]}""",
+                    ),
+                )
+                else -> MockResponse(500, "unexpected method")
+            }
+        }
+
+        val rich = AiMcpClient.callToolRich(serverConfig("bad-image-${System.nanoTime()}"), "read_image", "{}")
+
+        // 坏图只跳过，不影响文本结果。
+        assertEquals("ok", rich.text)
+        assertTrue(rich.images.isEmpty())
+    }
     private fun methodOf(body: String): String =
         Json.parseToJsonElement(body).jsonObject["method"]?.jsonPrimitive?.contentOrNull.orEmpty()
 

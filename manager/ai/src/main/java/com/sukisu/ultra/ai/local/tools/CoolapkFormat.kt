@@ -1,0 +1,840 @@
+package com.sukisu.ultra.ai.local.tools
+
+import com.sukisu.ultra.ai.local.CoolapkException
+import com.sukisu.ultra.ai.local.CoolapkJson
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
+import kotlin.math.roundToInt
+
+// 搜索/浏览类工具共用助手：响应信封解包、字段读取、HTML 清洗、时间格式化、
+// 动态与评论的文本渲染、分页脚注、作者权威度评分。
+// 单独成文的原因：8 个工具的输出口径必须完全一致，模型才能跨工具比较点赞数与时间。
+
+// 单条动态正文输出上限（字符）。酷安长文可上万字，一次工具调用把几万字塞进上下文
+// 既贵又会挤掉后续对话；超限时截断并标出“已截断”，需要全文再走 coolapk_feed_detail。
+internal const val COOLAPK_FEED_CONTENT_MAX = 2000
+// 评论正文上限（评论一般不长，阈值更低）
+internal const val COOLAPK_REPLY_CONTENT_MAX = 800
+// 单次输出评论条数上限（all_replies 能翻几百条，全塞进来会淹没正文）
+internal const val COOLAPK_REPLY_MAX_ITEMS = 60
+// 列表类接口的页大小（酷安 /v6/page/dataList 每页 10 条）
+internal const val COOLAPK_PAGE_SIZE = 10
+// 搜索接口每页约 20 条，与列表接口不同，判 has_more 时不能混用
+internal const val COOLAPK_SEARCH_PAGE_SIZE = 20
+
+/**
+ * 列表场景（搜索结果、用户动态、首页流）单条正文上限。
+ *
+ * 用 [COOLAPK_FEED_CONTENT_MAX] 渲染 20 条搜索结果会产出上万字，
+ * 一次工具调用就能吃掉模型的上下文；列表只保留能判断相关性的前几行。
+ */
+internal const val COOLAPK_LIST_CONTENT_MAX = 400
+
+// 一条动态（列表项或详情主体）。字段名对齐 Python 版 FeedModel，便于对照排查。
+internal data class CoolapkFeedItem(
+    val id: Long = 0L,
+    val title: String = "",
+    val content: String = "",
+    val contentTruncated: Boolean = false,
+    val feedType: String = "feed",
+    val tag: String = "",
+    val username: String = "",
+    val uid: Long = 0L,
+    val userLevel: Int = 0,
+    val likeNum: Int = 0,
+    val replyNum: Int = 0,
+    val forwardNum: Int = 0,
+    val readNum: Int = 0,
+    val dateline: String = "",
+    val device: String = "",
+    val ipLocation: String = "",
+    val images: List<String> = emptyList(),
+    val postScore: Int = 0,
+    val discussionRatio: Double = 0.0,
+    val suspectedAd: Boolean = false,
+    val shareUrl: String = "",
+) {
+    companion object {
+        fun fromApi(o: JsonObject, contentLimit: Int = COOLAPK_FEED_CONTENT_MAX): CoolapkFeedItem {
+            val user = CoolapkFormat.obj(o["userInfo"])
+            val rawContent = CoolapkFormat.stripHtml(CoolapkFormat.str(o, "message"))
+            val cut = CoolapkFormat.truncate(rawContent, contentLimit)
+            val like = CoolapkFormat.int(o, "likenum")
+            val reply = CoolapkFormat.int(o, "replynum")
+            val forward = CoolapkFormat.int(o, "forwardnum")
+            val title = CoolapkFormat.str(o, "messageTitle").ifEmpty { CoolapkFormat.str(o, "title") }
+            return CoolapkFeedItem(
+                id = CoolapkFormat.long(o, "id"),
+                title = title,
+                content = cut.first,
+                contentTruncated = cut.second,
+                feedType = CoolapkFormat.str(o, "feedType").ifEmpty { "feed" },
+                tag = CoolapkFormat.field(CoolapkFormat.str(o, "tag")),
+                username = CoolapkFormat.field(CoolapkFormat.str(user, "username")),
+                uid = CoolapkFormat.long(user, "uid"),
+                userLevel = CoolapkFormat.int(user, "level"),
+                likeNum = like,
+                replyNum = reply,
+                forwardNum = forward,
+                readNum = CoolapkFormat.int(o, "readNum"),
+                dateline = CoolapkFormat.formatTime(CoolapkFormat.long(o, "dateline")),
+                device = CoolapkFormat.field(CoolapkFormat.str(o, "deviceTitle")),
+                ipLocation = CoolapkFormat.field(CoolapkFormat.str(o, "ipLocation")),
+                images = CoolapkFormat.pics(o),
+                postScore = CoolapkFormat.postScore(like, reply, forward),
+                discussionRatio = CoolapkFormat.discussionRatio(like, reply),
+                suspectedAd = CoolapkFormat.bool(o, "suspected_ad"),
+                shareUrl = CoolapkFormat.str(o, "shareUrl"),
+            )
+        }
+    }
+}
+
+// 一条评论（含楼中楼）
+internal data class CoolapkReplyItem(
+    val id: Long = 0L,
+    val content: String = "",
+    val contentTruncated: Boolean = false,
+    val username: String = "",
+    val uid: Long = 0L,
+    val likeNum: Int = 0,
+    val dateline: String = "",
+    val isAuthor: Boolean = false,
+    val replyCount: Int = 0,
+    val replyTo: String = "",
+    val links: List<String> = emptyList(),
+    val subReplies: List<CoolapkReplyItem> = emptyList(),
+    val matchKind: String = "",
+) {
+    companion object {
+        fun fromApi(o: JsonObject): CoolapkReplyItem {
+            val user = CoolapkFormat.obj(o["userInfo"])
+            val rawMessage = CoolapkFormat.str(o, "message")
+            val cut = CoolapkFormat.truncate(CoolapkFormat.stripHtml(rawMessage), COOLAPK_REPLY_CONTENT_MAX)
+            val subs = ArrayList<CoolapkReplyItem>()
+            CoolapkFormat.arr(o["replyRows"])?.forEach { node ->
+                val sub = node as? JsonObject
+                if (sub != null) subs.add(fromApi(sub))
+            }
+            return CoolapkReplyItem(
+                id = CoolapkFormat.long(o, "id"),
+                content = cut.first,
+                contentTruncated = cut.second,
+                username = CoolapkFormat.field(CoolapkFormat.str(user, "username")),
+                uid = if (CoolapkFormat.long(user, "uid") != 0L) CoolapkFormat.long(user, "uid") else CoolapkFormat.long(o, "uid"),
+                likeNum = CoolapkFormat.int(o, "likenum"),
+                dateline = CoolapkFormat.formatTime(CoolapkFormat.long(o, "dateline")),
+                isAuthor = CoolapkFormat.bool(o, "isFeedAuthor"),
+                replyCount = CoolapkFormat.int(o, "replynum"),
+                replyTo = CoolapkFormat.field(CoolapkFormat.str(o, "rusername")),
+                links = CoolapkFormat.extractLinks(rawMessage.ifEmpty { cut.first }),
+                subReplies = subs,
+            )
+        }
+    }
+}
+
+// 一个用户（资料页、作者画像、搜索结果共用）
+internal data class CoolapkUserItem(
+    val uid: Long = 0L,
+    val username: String = "",
+    val bio: String = "",
+    val level: Int = 0,
+    val fansNum: Int = 0,
+    val followNum: Int = 0,
+    val feedNum: Int = 0,
+    val verifyTitle: String = "",
+    val regDate: String = "",
+    val city: String = "",
+    val gender: String = "",
+) {
+    companion object {
+        fun fromApi(o: JsonObject): CoolapkUserItem = CoolapkUserItem(
+            uid = CoolapkFormat.long(o, "uid"),
+            username = CoolapkFormat.field(CoolapkFormat.str(o, "username")),
+            bio = CoolapkFormat.str(o, "bio"),
+            level = CoolapkFormat.int(o, "level"),
+            fansNum = CoolapkFormat.int(o, "fans"),
+            followNum = CoolapkFormat.int(o, "follow"),
+            feedNum = CoolapkFormat.int(o, "feed"),
+            verifyTitle = CoolapkFormat.field(CoolapkFormat.str(o, "verifyTitle")),
+            regDate = CoolapkFormat.formatTime(CoolapkFormat.long(o, "regdate")),
+            city = CoolapkFormat.field(CoolapkFormat.str(o, "city")),
+            gender = when (CoolapkFormat.int(o, "gender")) {
+                1 -> "男"
+                2 -> "女"
+                else -> ""
+            },
+        )
+    }
+}
+
+// 一个话题（搜索结果里 type=feedTopic 时出现）
+internal data class CoolapkTopicItem(
+    val id: Long = 0L,
+    val title: String = "",
+    val tag: String = "",
+    val followNum: Int = 0,
+    val commentNum: Int = 0,
+    val description: String = "",
+) {
+    companion object {
+        fun fromApi(o: JsonObject): CoolapkTopicItem = CoolapkTopicItem(
+            id = CoolapkFormat.long(o, "id"),
+            title = CoolapkFormat.field(CoolapkFormat.str(o, "title")),
+            tag = CoolapkFormat.field(CoolapkFormat.str(o, "tag")).ifEmpty { CoolapkFormat.field(CoolapkFormat.str(o, "title")) },
+            followNum = CoolapkFormat.int(o, "follownum"),
+            commentNum = if (CoolapkFormat.int(o, "commentnum") != 0) CoolapkFormat.int(o, "commentnum") else CoolapkFormat.int(o, "newsnum"),
+            description = CoolapkFormat.str(o, "description"),
+        )
+    }
+}
+
+// 一个应用（搜索结果里 type=app 时出现）
+internal data class CoolapkAppItem(
+    val id: Long = 0L,
+    val title: String = "",
+    val packageName: String = "",
+    val description: String = "",
+    val followNum: Int = 0,
+    val downloadNum: Int = 0,
+    val version: String = "",
+) {
+    companion object {
+        fun fromApi(o: JsonObject): CoolapkAppItem = CoolapkAppItem(
+            id = CoolapkFormat.long(o, "id"),
+            title = CoolapkFormat.field(CoolapkFormat.str(o, "title")),
+            // 包名三套字段：搜索结果是 pkgname，应用详情（/v6/apk/detail）用 apkname，旧接口还有 apkname2
+            packageName = CoolapkFormat.str(o, "pkgname")
+                .ifEmpty { CoolapkFormat.str(o, "apkname") }
+                .ifEmpty { CoolapkFormat.str(o, "apkname2") },
+            description = CoolapkFormat.str(o, "description")
+                .ifEmpty { CoolapkFormat.str(o, "keywords") }
+                .ifEmpty { CoolapkFormat.str(o, "subtitle") },
+            followNum = CoolapkFormat.int(o, "followNum")
+                .let { if (it != 0) it else CoolapkFormat.int(o, "follownum") },
+            downloadNum = if (CoolapkFormat.int(o, "downloadCount") != 0) CoolapkFormat.int(o, "downloadCount") else CoolapkFormat.int(o, "downloadnum"),
+            // 版本：详情接口给 apkversionname 与 version，搜索给 versionName
+            version = CoolapkFormat.field(
+                CoolapkFormat.str(o, "versionName")
+                    .ifEmpty { CoolapkFormat.str(o, "apkversionname") }
+                    .ifEmpty { CoolapkFormat.str(o, "version") }
+            ),
+        )
+    }
+}
+
+internal object CoolapkFormat {
+
+    // ---- 响应信封 ----
+
+    // 酷安正常响应是 {"data": ...}，少数接口（搜索、话题动态）顶层直接就是数组。
+    // 这里两种形态都能吃：顶层有 data 键就取 data，否则原样返回。
+    fun dataOf(raw: String): JsonElement {
+        val root = CoolapkJson.parse(raw)
+        if (root is JsonObject && root.containsKey("data")) {
+            return root["data"] ?: JsonObject(emptyMap())
+        }
+        return root
+    }
+
+    fun obj(el: JsonElement?): JsonObject? = el as? JsonObject
+
+    fun arr(el: JsonElement?): JsonArray? = el as? JsonArray
+
+    // 下面三个取值函数统一委托 CoolapkJson：那边已经处理了数字串、12.0 这类小数形态与 JsonNull，
+    // 这里只负责把 null 换成渲染用的默认值，避免两套实现慢慢漂移。
+    fun str(o: JsonObject?, key: String): String = CoolapkJson.str(o, key) ?: ""
+
+    fun long(o: JsonObject?, key: String): Long = CoolapkJson.long(o, key) ?: 0L
+
+    fun int(o: JsonObject?, key: String): Int = CoolapkJson.int(o, key) ?: 0
+
+    /**
+     * 布尔字段保留独立实现：CoolapkJson.bool 用 booleanOrNull，只认 JSON 布尔值，
+     * 而酷安部分接口（例如 suspected_ad）给的是 "1"/"0" 字符串，这里要一起兼容。
+     */
+    fun bool(o: JsonObject?, key: String): Boolean {
+        if (o == null) return false
+        val p = o[key] as? JsonPrimitive ?: return false
+        val text = p.content.trim().lowercase()
+        return text == "true" || text == "1"
+    }
+
+    // 图片数组：可能是 JSON 数组，也可能是被转义成字符串的数组，还可能是单图单值。
+    // 三种形态都在这里收口，避免每个工具各写一遍还写歪。
+    fun pics(o: JsonObject): List<String> {
+        val el = o["picArr"] ?: o["pic"] ?: return emptyList()
+        if (el is JsonArray) {
+            return el.mapNotNull { node -> (node as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() } }
+        }
+        if (el is JsonPrimitive) {
+            val raw = el.content.trim()
+            if (raw.isEmpty()) return emptyList()
+            if (raw.startsWith("[")) {
+                val parsed = runCatching { CoolapkJson.parse(raw) }.getOrNull()
+                if (parsed is JsonArray) {
+                    return parsed.mapNotNull { node -> (node as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() } }
+                }
+                return emptyList()
+            }
+            return listOf(raw)
+        }
+        return emptyList()
+    }
+
+    // ---- 文本清洗 ----
+
+    // 评论与正文都是 HTML。先把换行标签换成空格再剥标签，否则段落会粘成一行。
+    fun stripHtml(html: String): String {
+        if (html.isEmpty()) return ""
+        var text = html.replace(Regex("<br[^>]*>", RegexOption.IGNORE_CASE), "\n")
+        text = text.replace(Regex("</p[^>]*>", RegexOption.IGNORE_CASE), "\n")
+        text = text.replace(Regex("<[^>]+>"), " ")
+        text = unescapeEntities(text)
+        text = text.replace(Regex("[ \t\u00A0]+"), " ")
+        val lines = text.split('\n').map { it.trim() }.filter { it.isNotEmpty() }
+        return lines.joinToString("\n")
+    }
+
+    private fun unescapeEntities(input: String): String {
+        var text = input
+        text = text.replace("&nbsp;", " ")
+        text = text.replace("&lt;", "<")
+        text = text.replace("&gt;", ">")
+        text = text.replace("&quot;", "\"")
+        text = text.replace("&#39;", "'")
+        text = text.replace("&apos;", "'")
+        text = text.replace("&amp;", "&")
+        val dec = Regex("&#([0-9]+);")
+        text = dec.replace(text) { m -> codePoint(m.groupValues[1].toIntOrNull()) }
+        val hex = Regex("&#[xX]([0-9a-fA-F]+);")
+        text = hex.replace(text) { m -> codePoint(m.groupValues[1].toIntOrNull(16)) }
+        return text
+    }
+
+    private fun codePoint(value: Int?): String {
+        if (value == null || value <= 0) return ""
+        return runCatching { String(Character.toChars(value)) }.getOrDefault("")
+    }
+
+    /**
+     * 按字符数截断，返回（文本，是否截断）。limit<=0 表示不限制。
+     *
+     * 截断点落在代理对（emoji、部分生僻字）中间时向前退一位：
+     * 只切一半会得到一个孤立的高代理，后续 UTF-8 编码变成 U+FFFD，模型看到的就是乱码。
+     */
+    fun truncate(text: String, limit: Int): Pair<String, Boolean> {
+        if (limit <= 0 || text.length <= limit) return text to false
+        var end = limit
+        if (end > 0 && Character.isHighSurrogate(text[end - 1])) end -= 1
+        return (text.substring(0, end).trimEnd() + "…") to true
+    }
+
+    // 归一化：去空白、井号与下划线并转小写。“小米15 Ultra”与“#小米15Ultra#”视为同一个词。
+    fun normalizeKey(s: String?): String {
+        if (s.isNullOrEmpty()) return ""
+        val sb = StringBuilder(s.length)
+        for (ch in s) {
+            when {
+                ch.isWhitespace() -> Unit
+                ch == '#' || ch == '＃' || ch == '_' -> Unit
+                else -> sb.append(ch.lowercaseChar())
+            }
+        }
+        return sb.toString()
+    }
+
+    // 从评论/正文里抽网盘与仓库链接。酷安把 & 转义成 &amp;，先还原再剥尾部标点，
+    // 否则 https://x/a?pwd=1&amp;y=2 会被截成 ?pwd=1。
+    fun extractLinks(text: String): List<String> {
+        if (text.isEmpty()) return emptyList()
+        val out = LinkedHashSet<String>()
+        for (m in LINK_REGEX.findAll(text)) {
+            var url = m.value
+            url = url.replace("&amp;", "&")
+            url = url.trimEnd(')', '.', ',', '，', '。', '、', '"', '\'')
+            if (url.isNotEmpty()) out.add(url)
+        }
+        return out.toList()
+    }
+
+    private val LINK_REGEX = Regex(
+        "https?://[^ \"'<>]+" +
+            "|(?:(?:wwl\\.|[a-z0-9-]+\\.)?(?:pan\\.quark|pan\\.baidu|aliyundrive|alipan|123pan|" +
+            "mega\\.nz|cloud\\.189|caiyun\\.139|drive\\.uc|github\\.com|gitee\\.com|lanzou[a-z]*\\.[a-z]+))[^ \"'<>]*",
+        RegexOption.IGNORE_CASE,
+    )
+
+    // ---- 时间 ----
+
+    // 酷安 dateline 是东八区 Unix 秒。固定 +08:00 偏移，不依赖手机本地时区，
+    // 输出与 Python 版一致的 ISO8601（如 2023-11-15T06:13+08:00）。
+    fun formatTime(seconds: Long): String {
+        if (seconds <= 0L) return ""
+        return runCatching {
+            val fmt = SimpleDateFormat("yyyy-MM-dd'T'HH:mm", Locale.US)
+            fmt.timeZone = TimeZone.getTimeZone("GMT+08:00")
+            fmt.format(Date(seconds * 1000L)) + "+08:00"
+        }.getOrDefault("")
+    }
+
+    // ---- 质量评分（对齐 Python scoring.py）----
+
+    fun postScore(likeNum: Int, replyNum: Int, forwardNum: Int): Int =
+        likeNum + replyNum * 3 + forwardNum * 2
+
+    fun discussionRatio(likeNum: Int, replyNum: Int): Double {
+        if (likeNum <= 0) return 0.0
+        return (replyNum * 100.0 / likeNum).roundToInt() / 100.0
+    }
+
+    fun authorTier(level: Int, fansNum: Int): String = when {
+        fansNum >= 30000 && level >= 10 -> "top"
+        fansNum >= 10000 && level >= 8 -> "expert"
+        fansNum >= 1000 && level >= 5 -> "active"
+        else -> "normal"
+    }
+
+    fun tierLabel(tier: String): String = when (tier) {
+        "top" -> "领域顶流"
+        "expert" -> "该领域大佬"
+        "active" -> "活跃创作者"
+        else -> "普通用户"
+    }
+
+    private val EXPERTISE_KEYWORDS = linkedMapOf(
+        "解锁/Root" to listOf("解锁", "bl", "bootloader", "root", "提权", "magisk", "面具"),
+        "刷机/救砖" to listOf("刷机", "rom", "固件", "线刷", "9008", "救砖", "刷入", "降级"),
+        "模块/内核" to listOf("模块", "lsposed", "kernelsu", "sukisu", "内核", "kernel", "框架"),
+        "美化/主题" to listOf("美化", "主题", "状态栏", "字体", "图标", "壁纸"),
+        "省电/性能" to listOf("省电", "续航", "性能", "调度", "温控", "功耗", "充电"),
+    )
+
+    // 从 bio 与帖子文本推断专长领域，最多 3 个。纯关键词计数，零外部依赖。
+    fun inferExpertise(bio: String, texts: List<String>): List<String> {
+        val corpus = StringBuilder(bio)
+        for (t in texts) {
+            if (t.isEmpty()) continue
+            corpus.append('\n').append(t.take(600))
+        }
+        val blob = corpus.toString().lowercase()
+        if (blob.isBlank()) return emptyList()
+        val hits = ArrayList<Pair<Int, String>>()
+        for ((field, words) in EXPERTISE_KEYWORDS) {
+            var count = 0
+            for (w in words) {
+                var idx = blob.indexOf(w)
+                while (idx >= 0) {
+                    count++
+                    idx = blob.indexOf(w, idx + w.length)
+                }
+            }
+            if (count > 0) hits.add(count to field)
+        }
+        hits.sortWith(compareByDescending<Pair<Int, String>> { it.first }.thenBy { it.second })
+        return hits.take(3).map { it.second }
+    }
+
+    fun authorTierText(user: CoolapkUserItem, posts: List<String>): String {
+        val tier = authorTier(user.level, user.fansNum)
+        val sb = StringBuilder()
+        sb.append("作者画像 ").append(user.username.ifEmpty { "（无昵称）" }).append("（uid=").append(user.uid).append("）\n")
+        sb.append("分级 ").append(tier).append("（").append(tierLabel(tier)).append("）")
+        sb.append(" · 专家 ").append(if (tier == "top" || tier == "expert") "是" else "否")
+        sb.append(" · 精发度 ").append(if (user.feedNum > 0) user.fansNum / user.feedNum else 0)
+        sb.append(" 粉/帖\n")
+        val expertise = inferExpertise(user.bio, posts)
+        sb.append("专长 ").append(if (expertise.isEmpty()) "（未识别）" else expertise.joinToString("、")).append('\n')
+        return sb.toString()
+    }
+
+    // ---- 数字与链接 ----
+
+    // 大数字更易读：1.4万 / 12.3万。模型也会据此判断体量。
+    fun count(value: Int): String {
+        if (value < 10000) return value.toString()
+        return String.format(Locale.US, "%.1f万", value / 10000.0)
+    }
+
+    fun feedUrl(id: Long): String = "https://www.coolapk.com/feed/" + id
+
+    fun userUrl(uid: Long): String = "https://www.coolapk.com/u/" + uid
+
+    // 把多行文本压成单行，列表场景用：多行正文会把一条动态撑成十几行。
+    fun oneLine(text: String): String {
+        if (text.isEmpty()) return ""
+        return text
+            .replace('\r', ' ')
+            .replace('\n', ' ')
+            .replace('\t', ' ')
+            .replace(Regex(" {2,}"), " ")
+            .trim()
+    }
+
+    /**
+     * 单行字段清洗：昵称、机型、IP 属地、认证名、城市、标签都来自接口字符串。
+     *
+     * 它们会被拼进「作者 昵称(uid=1)」这类行里，若原样带换行或 HTML，
+     * 模型看到的就是一条被伪造的新行（例如昵称里塞「换行 + 赞 99999」）。
+     * 渲染前统一在这里去标签、压单行。
+     */
+    fun field(text: String): String = oneLine(stripHtml(text))
+
+    // ---- 渲染：动态 ----
+
+    fun feedBlock(index: Int, feed: CoolapkFeedItem, contentLimit: Int): String {
+        val sb = StringBuilder()
+        val head = feed.title.ifEmpty { "（无标题）" }
+        sb.append(index).append(". ").append(oneLine(head)).append('\n')
+        sb.append("   作者 ").append(feed.username.ifEmpty { "匿名" }).append("(uid=").append(feed.uid).append(')')
+        if (feed.userLevel > 0) sb.append(" Lv").append(feed.userLevel)
+        if (feed.dateline.isNotEmpty()) sb.append(" · ").append(feed.dateline)
+        if (feed.device.isNotEmpty()) sb.append(" · ").append(feed.device)
+        if (feed.ipLocation.isNotEmpty()) sb.append(" · IP ").append(feed.ipLocation)
+        sb.append('\n')
+        sb.append("   赞 ").append(feed.likeNum).append(" 评 ").append(feed.replyNum)
+        sb.append(" 转 ").append(feed.forwardNum).append(" 热度 ").append(feed.postScore)
+        sb.append(" 讨论比 ").append(feed.discussionRatio)
+        if (feed.tag.isNotEmpty()) sb.append(" · #").append(feed.tag).append('#')
+        if (feed.suspectedAd) sb.append(" · [疑似广告]")
+        sb.append('\n')
+        val body = truncate(oneLine(feed.content), contentLimit)
+        if (body.first.isNotEmpty()) sb.append("   正文 ").append(body.first).append('\n')
+        if (feed.images.isNotEmpty()) {
+            sb.append("   图片 ").append(feed.images.size).append(" 张")
+            // 附前 2 张直链：模型可直接拿去调 coolapk_read_image，不必先猜 URL
+            val shown = minOf(2, feed.images.size)
+            for (i in 0 until shown) sb.append('\n').append("     - ").append(feed.images[i])
+            if (feed.images.size > shown) {
+                sb.append('\n').append("     …（另有 ").append(feed.images.size - shown).append(" 张）")
+            }
+            sb.append('\n')
+        }
+        sb.append("   链接 ").append(feedUrl(feed.id)).append('\n')
+        return sb.toString()
+    }
+
+    fun feedListText(items: List<CoolapkFeedItem>, contentLimit: Int): String {
+        if (items.isEmpty()) return ""
+        val sb = StringBuilder()
+        items.forEachIndexed { i, item -> sb.append(feedBlock(i + 1, item, contentLimit)) }
+        return sb.toString()
+    }
+
+    // ---- 渲染：评论 ----
+
+    fun replyBlock(index: Int, reply: CoolapkReplyItem): String {
+        val sb = StringBuilder()
+        sb.append("  [").append(index).append("] ").append(reply.username.ifEmpty { "匿名" })
+        sb.append("(uid=").append(reply.uid).append(')')
+        if (reply.isAuthor) sb.append(" 【楼主】")
+        if (reply.likeNum > 0) sb.append(" 赞 ").append(reply.likeNum)
+        if (reply.dateline.isNotEmpty()) sb.append(" · ").append(reply.dateline)
+        if (reply.replyTo.isNotEmpty()) sb.append(" 回复 @").append(reply.replyTo)
+        if (reply.matchKind == "comment") sb.append(" ★关键词命中")
+        if (reply.matchKind == "sub_reply") sb.append(" ★关键词命中于楼中楼")
+        sb.append('\n')
+        if (reply.content.isNotEmpty()) {
+            for (line in reply.content.split('\n')) sb.append("      ").append(line).append('\n')
+        }
+        if (reply.contentTruncated) sb.append("      （评论正文已截断）\n")
+        if (reply.links.isNotEmpty()) sb.append("      链接 ").append(reply.links.joinToString(" ")).append('\n')
+        if (reply.subReplies.isNotEmpty()) {
+            sb.append("      楼中楼 ").append(reply.subReplies.size).append(" 条")
+            if (reply.replyCount > reply.subReplies.size) sb.append("（共 ").append(reply.replyCount).append(" 条，未取全）")
+            sb.append('\n')
+            for (sub in reply.subReplies) {
+                sb.append("      - ").append(sub.username.ifEmpty { "匿名" })
+                if (sub.isAuthor) sb.append(" 【楼主】")
+                if (sub.likeNum > 0) sb.append(" 赞 ").append(sub.likeNum)
+                if (sub.replyTo.isNotEmpty()) sb.append(" 回复 @").append(sub.replyTo)
+                sb.append("：").append(oneLine(sub.content)).append('\n')
+                if (sub.links.isNotEmpty()) sb.append("        链接 ").append(sub.links.joinToString(" ")).append('\n')
+            }
+        } else if (reply.replyCount > 0) {
+            sb.append("      楼中楼 ").append(reply.replyCount).append(" 条（未内联，可开 expand_sub_replies）\n")
+        }
+        return sb.toString()
+    }
+
+    fun replyListText(items: List<CoolapkReplyItem>): String {
+        if (items.isEmpty()) return ""
+        val sb = StringBuilder()
+        items.forEachIndexed { i, item -> sb.append(replyBlock(i + 1, item)) }
+        return sb.toString()
+    }
+
+    // ---- 渲染：用户与其它条目 ----
+
+    fun userBlock(user: CoolapkUserItem): String {
+        val sb = StringBuilder()
+        sb.append("用户 ").append(user.username.ifEmpty { "（无昵称）" })
+        sb.append("（uid=").append(user.uid).append("）\n")
+        sb.append("等级 Lv").append(user.level)
+        sb.append(" · 粉丝 ").append(count(user.fansNum))
+        sb.append(" · 关注 ").append(count(user.followNum))
+        sb.append(" · 动态 ").append(count(user.feedNum))
+        if (user.verifyTitle.isNotEmpty()) sb.append(" · 认证 ").append(user.verifyTitle)
+        sb.append('\n')
+        val extras = ArrayList<String>()
+        if (user.regDate.isNotEmpty()) extras.add("注册 " + user.regDate)
+        if (user.city.isNotEmpty()) extras.add("城市 " + user.city)
+        if (user.gender.isNotEmpty()) extras.add("性别 " + user.gender)
+        if (extras.isNotEmpty()) sb.append(extras.joinToString(" · ")).append('\n')
+        if (user.bio.isNotEmpty()) sb.append("简介：").append(oneLine(user.bio)).append('\n')
+        sb.append("主页 ").append(userUrl(user.uid)).append('\n')
+        return sb.toString()
+    }
+
+    fun topicBlock(topic: CoolapkTopicItem): String {
+        val sb = StringBuilder()
+        sb.append("话题 #").append(topic.tag.ifEmpty { topic.title }).append('#')
+        sb.append("（id=").append(topic.id).append("）\n")
+        if (topic.title.isNotEmpty()) sb.append("标题 ").append(oneLine(topic.title)).append('\n')
+        sb.append("关注 ").append(count(topic.followNum)).append(" · 讨论 ").append(count(topic.commentNum)).append('\n')
+        if (topic.description.isNotEmpty()) sb.append("说明 ").append(oneLine(topic.description)).append('\n')
+        return sb.toString()
+    }
+
+    fun appBlock(app: CoolapkAppItem): String {
+        val sb = StringBuilder()
+        sb.append("应用 ").append(app.title.ifEmpty { "（无名称）" }).append('\n')
+        sb.append("包名 ").append(app.packageName.ifEmpty { "（未知）" })
+        if (app.version.isNotEmpty()) sb.append(" · 版本 ").append(app.version)
+        sb.append(" · 关注 ").append(count(app.followNum))
+        sb.append(" · 下载 ").append(count(app.downloadNum)).append('\n')
+        if (app.description.isNotEmpty()) sb.append("简介 ").append(oneLine(app.description)).append('\n')
+        // 包名可直接拼出详情页：模型据此给用户可点的链接，不必再猜
+        if (app.packageName.isNotEmpty()) {
+            sb.append("链接 https://www.coolapk.com/apk/").append(app.packageName).append('\n')
+        }
+        return sb.toString()
+    }
+
+    // ---- 分页与错误 ----
+
+    // 全项目唯一的分页脚注实现（搜索与杂项工具都走这里）。
+    // hasMore 优先：接口明确给了 hasMore/isEnd/nextPage 就照它说；没给就只报告条数并如实说“不知道到底了没有”，
+    // 绝不用“本页不满”断言末页——fromFeedAuthor / popular 这类端点会恒定提前停。
+    // 传进来的 filled 必须是接口原始条数（不是关键词过滤后的条数）。
+    fun pagingFooter(
+        page: Int,
+        filled: Int,
+        size: Int,
+        hasMore: Boolean? = null,
+        argName: String = "page",
+    ): String {
+        if (size <= 0) return "分页提示：本服务已关闭分页建议。"
+        val next = argName + "=" + (page + 1)
+        return when (hasMore) {
+            true -> "分页：本页 " + filled + " 条，接口标记还有下一页，下一页用 " + next + "。"
+            false -> "分页：本页 " + filled + " 条，接口标记已无下一页。"
+            null -> "分页：本页 " + filled + " 条；接口没给是否到底的标记，可继续用 " + next + " 翻页确认是否到底。"
+        }
+    }
+
+    // 空搜索结果的解释：区分“酷安没有”“被严格过滤掉”“只剩广告位”三种原因。
+    // 只说“没搜到”会让模型误判成社区没有这个内容。
+    fun searchEmptyHint(rawCount: Int, keywordFiltered: Int, keyword: String): String {
+        if (keywordFiltered > 0) {
+            return "酷安返回 " + rawCount + " 条，其中 " + keywordFiltered +
+                " 条因关键词严格匹配被过滤；可设 strict=false 看原始结果，或把「" + keyword +
+                "」拆成更短的词后重试。"
+        }
+        if (rawCount > 0) {
+            return "酷安返回 " + rawCount + " 条但没有可用帖子（多为卡片或广告位），与 strict 无关；请换页码或换个更通用的关键词。"
+        }
+        return "酷安没有搜到「" + keyword + "」：换更通用的说法，或先用 coolapk_search 的 type=feedTopic 查话题名。"
+    }
+
+    // 统一错误文案：协议层会把异常变成 isError，但友好中文文案对模型更可用。
+    fun failText(e: Throwable): String {
+        if (e is CoolapkException) {
+            val kind = e.kind.ifBlank { "api" }
+            val sb = StringBuilder("调用失败：")
+            sb.append(kind).append(" — ").append(e.message ?: "未知错误")
+            if (e.errorCode != -1) sb.append("（code=").append(e.errorCode).append("）")
+            val retry = e.retryAfter
+            if (retry != null) sb.append("，建议 ").append(retry).append(" 秒后重试")
+            return sb.toString()
+        }
+        val name = e.javaClass.simpleName ?: "未知异常"
+        return "调用失败：internal — " + name + "：" + (e.message ?: "无详细信息")
+    }
+
+    // ---- 输入解析 ----
+
+    // 帖子 ID 解析：允许纯数字、分享链接、整段分享文案。
+    // 用户贴过来的通常是分享文案，让模型自己抠数字既多一步又容易抠错。
+    fun extractFeedId(input: String): Long? {
+        val text = input.trim()
+        if (text.isEmpty()) return null
+        text.toLongOrNull()?.let { if (it > 0L) return it }
+        val path = Regex("/feed/([0-9]{3,})").find(text)
+        if (path != null) {
+            path.groupValues[1].toLongOrNull()?.let { return it }
+        }
+        val any = Regex("[0-9]{6,}").find(text)
+        if (any != null) {
+            any.value.toLongOrNull()?.let { return it }
+        }
+        return null
+    }
+
+    // 解析动态列表：只收真实动态。酷安列表会混入 entityType=card 的运营卡片
+    // （“优质图文”等），直接渲染会得到只有图片、id 为 0 的幽灵条目。
+    // 卡片里内嵌的 feed 子项照常展开，与 Python 版同口径。
+    // 返回（动态数组，接口本页原始条数）：原始条数用来判 has_more。
+    fun parseFeedList(el: JsonElement?): Pair<List<JsonObject>, Int> {
+        val array = el as? JsonArray ?: return emptyList<JsonObject>() to 0
+        val fill = array.size
+        val items = ArrayList<JsonObject>(fill)
+        for (node in array) {
+            val o = node as? JsonObject ?: continue
+            if (str(o, "entityType") == "card") {
+                arr(o["entities"])?.forEach { sub ->
+                    val so = sub as? JsonObject
+                    if (so != null && str(so, "entityType") == "feed") items.add(so)
+                }
+                continue
+            }
+            items.add(o)
+        }
+        return items to fill
+    }
+}
+
+// 工具参数读取：MCP 客户端可能把数字参数发成字符串，这里统一宽松解析。
+internal object CoolapkArgs {
+    fun str(o: JsonObject, key: String, def: String = ""): String {
+        val p = o[key] as? JsonPrimitive ?: return def
+        val text = p.content
+        return if (text.isEmpty()) def else text
+    }
+
+    fun int(o: JsonObject, key: String, def: Int): Int {
+        val p = o[key] as? JsonPrimitive ?: return def
+        val text = p.content.trim()
+        if (text.isEmpty()) return def
+        return text.toIntOrNull() ?: text.toDoubleOrNull()?.toInt() ?: def
+    }
+
+    fun bool(o: JsonObject, key: String, def: Boolean): Boolean {
+        val p = o[key] as? JsonPrimitive ?: return def
+        return when (p.content.trim().lowercase()) {
+            "true", "1" -> true
+            "false", "0" -> false
+            else -> def
+        }
+    }
+}
+
+// 搜索结果后处理：卡片剔除、按 id 与“同作者 + 相同正文开头”去重、疑似广告标记、
+// 严格关键词过滤。酷安搜索按时间偏向排序且不剔除推广内容，不洗一遍结果质量很差。
+// 只做标记与过滤，不改变原始数据语义。
+internal object CoolapkSearchFilter {
+
+    private val AD_PATTERNS = listOf(
+        "秒解bl", "远程解锁", "远程root", "远程秒解",
+        "刷root+", "降级+5", "刷官改", "过环境", "解锁bl锁",
+    )
+    private const val AD_KEY = "suspected_ad"
+
+    internal data class Meta(
+        val keyword: String = "",
+        val strict: Boolean = false,
+        val rawCount: Int = 0,
+        val cardsRemoved: Int = 0,
+        val duplicatesRemoved: Int = 0,
+        val keywordFiltered: Int = 0,
+        val suspectedAds: Int = 0,
+        val resultCount: Int = 0,
+    )
+
+    internal data class Outcome(val items: List<JsonObject>, val meta: Meta)
+
+    fun filter(input: List<JsonObject>, keyword: String, strict: Boolean): Outcome {
+        var cards = 0
+        val entities = ArrayList<JsonObject>(input.size)
+        for (item in input) {
+            if (CoolapkFormat.str(item, "entityType") == "card") cards++ else entities.add(item)
+        }
+        val terms = keyword.split(' ', '\t', '\n')
+            .map { CoolapkFormat.normalizeKey(it) }
+            .filter { it.isNotEmpty() }
+        val kept = ArrayList<JsonObject>(entities.size)
+        val seenIds = HashSet<Long>()
+        val seenContent = HashSet<String>()
+        var duplicates = 0
+        var filtered = 0
+        var ads = 0
+        for (item in entities) {
+            val entityType = CoolapkFormat.str(item, "entityType")
+            val id = CoolapkFormat.long(item, "id")
+            val user = CoolapkFormat.obj(item["userInfo"])
+            val uid = if (CoolapkFormat.long(item, "uid") != 0L) CoolapkFormat.long(item, "uid") else CoolapkFormat.long(user, "uid")
+            val rawText = CoolapkFormat.str(item, "message").ifEmpty { CoolapkFormat.str(item, "messageTitle") }
+            val contentKey = uid.toString() + ":" + CoolapkFormat.normalizeKey(rawText.take(80))
+            if (id != 0L && seenIds.contains(id)) {
+                duplicates++
+                continue
+            }
+            if (entityType == "feed" && seenContent.contains(contentKey)) {
+                duplicates++
+                continue
+            }
+            val haystack = CoolapkFormat.normalizeKey(feedFullText(item))
+            var markedAd = false
+            if (entityType == "feed" && AD_PATTERNS.any { haystack.contains(it) }) {
+                markedAd = true
+                ads++
+            }
+            if (strict && terms.isNotEmpty() && entityType == "feed" && !terms.all { haystack.contains(it) }) {
+                filtered++
+                continue
+            }
+            if (id != 0L) seenIds.add(id)
+            if (entityType == "feed") seenContent.add(contentKey)
+            if (markedAd) {
+                val map = item.toMutableMap()
+                map[AD_KEY] = JsonPrimitive(true)
+                kept.add(JsonObject(map))
+            } else {
+                kept.add(item)
+            }
+        }
+        val meta = Meta(
+            keyword = keyword,
+            strict = strict,
+            rawCount = input.size,
+            cardsRemoved = cards,
+            duplicatesRemoved = duplicates,
+            keywordFiltered = filtered,
+            suspectedAds = ads,
+            resultCount = kept.size,
+        )
+        return Outcome(kept, meta)
+    }
+
+    // 关键词判定用的“全文”：标题 + 正文 + 作者名，标签先剥掉再归一化。
+    private fun feedFullText(item: JsonObject): String {
+        val user = CoolapkFormat.obj(item["userInfo"])
+        val parts = ArrayList<String>(5)
+        val candidates = listOf(
+            CoolapkFormat.str(item, "messageTitle"),
+            CoolapkFormat.str(item, "title"),
+            CoolapkFormat.str(item, "message"),
+            CoolapkFormat.str(user, "username"),
+            CoolapkFormat.str(item, "username"),
+        )
+        for (c in candidates) if (c.isNotEmpty()) parts.add(c)
+        return parts.joinToString(" ").replace(Regex("<[^>]+>"), " ")
+    }
+}

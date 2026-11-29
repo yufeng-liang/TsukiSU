@@ -1,0 +1,242 @@
+{
+  "blob_len": 12800,
+  "blob_sha256": "0f331aa8182465900b9c5c7a79d4a424191667bbf74ca6abf5bcf7cd7a997a1a",
+  "blob_head64": "AAcOFRwjKjE4P0ZNVFtiaXB3foWMk5qhqK+2vcTL0tng5+71/AMKERgfJi00O0JJ",
+  "bcrypt_lib": "5.0.0",
+  "vectors": [
+    {
+      "device": "ShuzlmID; ; ; ; Xiaomi; Redmi; 23127PN0CC; missi-user 15; null",
+      "ts": 1700000001,
+      "version_code": 2604201,
+      "package": "com.coolapk.market",
+      "blob_index": 136,
+      "segment_b64": "SVBXXmVsc3qBiI+WnaSrsrnAx87V3OPq8fj/Bg0UGyIpMDc+RUxTWmFob3Z9hIuSmaCnrrW8w8rR2N/m7fT7AgkQFx4lLDM6QUhPVl1ka3J5gIeOlZyjqrG4PkVMU1ph",
+      "plain_b64": "Y29tLmNvb2xhcGsubWFya2V0JklQV15lbHN6gYiPlp2kq7K5wMfO1dzj6vH4/wYNFBsiKTA3PkVMU1phaG92fYSLkpmgp661vMPK0djf5u30+wIJEBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuD5FTFNaYSY2NWVlYzZhYmU2NGU4NjJjYjdhNzVhYzk4OGMwYmExNyYxNzAwMDAwMDAxJjI2MDQyMDE=",
+      "password_hex": "c94014eb8fef781a55fe1e9a7e592a41",
+      "salt22": "NjU1M2YxMDEvNWMwNzQ2Ne",
+      "bcrypt_hash": "$2y$10$NjU1M2YxMDEvNWMwNzQ2NerkF/z8OZkPSB4pHjqsHhfBQuij3j58C",
+      "token": "v3JDJ5JDEwJE5qVTFNMll4TURFdk5XTXdOelEyTmVya0YvejhPWmtQU0I0cEhqcXNIaGZCUXVpajNqNThD"
+    },
+    {
+      "device": "ShuzlmID; ; ; ; Xiaomi; Redmi; 23127PN0CC; missi-user 15; null",
+      "ts": 1700000002,
+      "version_code": 2604201,
+      "package": "com.coolapk.market",
+      "blob_index": 140,
+      "segment_b64": "XmVsc3qBiI+WnaSrsrnAx87V3OPq8fj/Bg0UGyIpMDc+RUxTWmFob3Z9hIuSmaCnrrW8w8rR2N/m7fT7AgkQFx4lLDM6QUhPVl1ka3J5gIeOlZyjqrG4PkVMU1phaG92",
+      "plain_b64": "Y29tLmNvb2xhcGsubWFya2V0Jl5lbHN6gYiPlp2kq7K5wMfO1dzj6vH4/wYNFBsiKTA3PkVMU1phaG92fYSLkpmgp661vMPK0djf5u30+wIJEBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuD5FTFNaYWhvdiY2NWVlYzZhYmU2NGU4NjJjYjdhNzVhYzk4OGMwYmExNyYxNzAwMDAwMDAyJjI2MDQyMDE=",
+      "password_hex": "ee2409e6e130e6a94619da84220a6450",
+      "salt22": "NjU1M2YxMDIvNTQ4OWMwYu",
+      "bcrypt_hash": "$2y$10$NjU1M2YxMDIvNTQ4OWMwYuWE/EHkDRcJ87gsCPu4fpkBhw4fw4ILG",
+      "token": "v3JDJ5JDEwJE5qVTFNMll4TURJdk5UUTRPV013WXVXRS9FSGtEUmNKODdnc0NQdTRmcGtCaHc0Znc0SUxH"
+    },
+    {
+      "device": "ShuzlmID; ; ; ; Xiaomi; Redmi; 23127PN0CC; missi-user 15; null",
+      "ts": 1700000010,
+      "version_code": 2604201,
+      "package": "com.coolapk.market",
+      "blob_index": 172,
+      "segment_b64": "Bg0UGyIpMDc+RUxTWmFob3Z9hIuSmaCnrrW8w8rR2N/m7fT7AgkQFx4lLDM6QUhPVl1ka3J5gIeOlZyjqrG4PkVMU1phaG92fYSLkpmgp661vMPK0djf5u30+wIJEBce",
+      "plain_b64": "Y29tLmNvb2xhcGsubWFya2V0JgYNFBsiKTA3PkVMU1phaG92fYSLkpmgp661vMPK0djf5u30+wIJEBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuD5FTFNaYWhvdn2Ei5KZoKeutbzDytHY3+bt9PsCCRAXHiY2NWVlYzZhYmU2NGU4NjJjYjdhNzVhYzk4OGMwYmExNyYxNzAwMDAwMDEwJjI2MDQyMDE=",
+      "password_hex": "603c0b1eca54cbe05ef6c2147b6e602c",
+      "salt22": "NjU1M2YxMGEvMjc4Njg5YO",
+      "bcrypt_hash": "$2y$10$NjU1M2YxMGEvMjc4Njg5YO4byLczmriWtEXwPoPV0J2KP4olan7/e",
+      "token": "v3JDJ5JDEwJE5qVTFNMll4TUdFdk1qYzROamc1WU80YnlMY3ptcmlXdEVYd1BvUFYwSjJLUDRvbGFuNy9l"
+    },
+    {
+      "device": "test-device-code-abcdef",
+      "ts": 1700000006,
+      "version_code": 2604201,
+      "package": "com.coolapk.market",
+      "blob_index": 156,
+      "segment_b64": "srnAx87V3OPq8fj/Bg0UGyIpMDc+RUxTWmFob3Z9hIuSmaCnrrW8w8rR2N/m7fT7AgkQFx4lLDM6QUhPVl1ka3J5gIeOlZyjqrG4PkVMU1phaG92fYSLkpmgp661vMPK",
+      "plain_b64": "Y29tLmNvb2xhcGsubWFya2V0JrK5wMfO1dzj6vH4/wYNFBsiKTA3PkVMU1phaG92fYSLkpmgp661vMPK0djf5u30+wIJEBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuD5FTFNaYWhvdn2Ei5KZoKeutbzDyiZlN2Q1NmFkNjYwMjdiODk0NjQ2NmVkZmNkOTYyNThjYyYxNzAwMDAwMDA2JjI2MDQyMDE=",
+      "password_hex": "8e71a51b906543495c019c25520a85b4",
+      "salt22": "NjU1M2YxMDYvZjZhZGNlYO",
+      "bcrypt_hash": "$2y$10$NjU1M2YxMDYvZjZhZGNlYOJCyLWSvT7dGqNR6vo8xv1GQ2HjcYTp6",
+      "token": "v3JDJ5JDEwJE5qVTFNMll4TURZdlpqWmhaR05sWU9KQ3lMV1N2VDdkR3FOUjZ2bzh4djFHUTJIamNZVHA2"
+    },
+    {
+      "device": "test-device-code-abcdef",
+      "ts": 1700000007,
+      "version_code": 2604201,
+      "package": "com.coolapk.market",
+      "blob_index": 160,
+      "segment_b64": "x87V3OPq8fj/Bg0UGyIpMDc+RUxTWmFob3Z9hIuSmaCnrrW8w8rR2N/m7fT7AgkQFx4lLDM6QUhPVl1ka3J5gIeOlZyjqrG4PkVMU1phaG92fYSLkpmgp661vMPK0djf",
+      "plain_b64": "Y29tLmNvb2xhcGsubWFya2V0JsfO1dzj6vH4/wYNFBsiKTA3PkVMU1phaG92fYSLkpmgp661vMPK0djf5u30+wIJEBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuD5FTFNaYWhvdn2Ei5KZoKeutbzDytHY3yZlN2Q1NmFkNjYwMjdiODk0NjQ2NmVkZmNkOTYyNThjYyYxNzAwMDAwMDA3JjI2MDQyMDE=",
+      "password_hex": "98c3457b316952a44a0c4f8cc28ad4bb",
+      "salt22": "NjU1M2YxMDcvNWY3ZDMxOO",
+      "bcrypt_hash": "$2y$10$NjU1M2YxMDcvNWY3ZDMxOOFPPoe0wVSyyxMYBPrzYpWLjCI30FVKe",
+      "token": "v3JDJ5JDEwJE5qVTFNMll4TURjdk5XWTNaRE14T09GUFBvZTB3VlN5eXhNWUJQcnpZcFdMakNJMzBGVktl"
+    },
+    {
+      "device": "test-device-code-abcdef",
+      "ts": 1700000009,
+      "version_code": 2604201,
+      "package": "com.coolapk.market",
+      "blob_index": 168,
+      "segment_b64": "8fj/Bg0UGyIpMDc+RUxTWmFob3Z9hIuSmaCnrrW8w8rR2N/m7fT7AgkQFx4lLDM6QUhPVl1ka3J5gIeOlZyjqrG4PkVMU1phaG92fYSLkpmgp661vMPK0djf5u30+wIJ",
+      "plain_b64": "Y29tLmNvb2xhcGsubWFya2V0JvH4/wYNFBsiKTA3PkVMU1phaG92fYSLkpmgp661vMPK0djf5u30+wIJEBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuD5FTFNaYWhvdn2Ei5KZoKeutbzDytHY3+bt9PsCCSZlN2Q1NmFkNjYwMjdiODk0NjQ2NmVkZmNkOTYyNThjYyYxNzAwMDAwMDA5JjI2MDQyMDE=",
+      "password_hex": "e2440615b3d000bd5196d89f31ad2fe0",
+      "salt22": "NjU1M2YxMDkvNTQyYzYwZe",
+      "bcrypt_hash": "$2y$10$NjU1M2YxMDkvNTQyYzYwZejGlc1uuZ/PDlkaxAiDUY5WNf.szNNLi",
+      "token": "v3JDJ5JDEwJE5qVTFNMll4TURrdk5UUXlZell3WmVqR2xjMXV1Wi9QRGxrYXhBaURVWTVXTmYuc3pOTkxp"
+    },
+    {
+      "device": "",
+      "ts": 1700000004,
+      "version_code": 2604201,
+      "package": "com.coolapk.market",
+      "blob_index": 148,
+      "segment_b64": "iI+WnaSrsrnAx87V3OPq8fj/Bg0UGyIpMDc+RUxTWmFob3Z9hIuSmaCnrrW8w8rR2N/m7fT7AgkQFx4lLDM6QUhPVl1ka3J5gIeOlZyjqrG4PkVMU1phaG92fYSLkpmg",
+      "plain_b64": "Y29tLmNvb2xhcGsubWFya2V0JoiPlp2kq7K5wMfO1dzj6vH4/wYNFBsiKTA3PkVMU1phaG92fYSLkpmgp661vMPK0djf5u30+wIJEBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuD5FTFNaYWhvdn2Ei5KZoCZkNDFkOGNkOThmMDBiMjA0ZTk4MDA5OThlY2Y4NDI3ZSYxNzAwMDAwMDA0JjI2MDQyMDE=",
+      "password_hex": "46fde64668a6a8b1101b1e5807276b40",
+      "salt22": "NjU1M2YxMDQvMzViZjVmZO",
+      "bcrypt_hash": "$2y$10$NjU1M2YxMDQvMzViZjVmZOjLpf7Y6xkT7Pzi11TepW7GDb/OkjSX2",
+      "token": "v3JDJ5JDEwJE5qVTFNMll4TURRdk16VmlaalZtWk9qTHBmN1k2eGtUN1B6aTExVGVwVzdHRGIvT2tqU1gy"
+    },
+    {
+      "device": "",
+      "ts": 1700000005,
+      "version_code": 2604201,
+      "package": "com.coolapk.market",
+      "blob_index": 152,
+      "segment_b64": "naSrsrnAx87V3OPq8fj/Bg0UGyIpMDc+RUxTWmFob3Z9hIuSmaCnrrW8w8rR2N/m7fT7AgkQFx4lLDM6QUhPVl1ka3J5gIeOlZyjqrG4PkVMU1phaG92fYSLkpmgp661",
+      "plain_b64": "Y29tLmNvb2xhcGsubWFya2V0Jp2kq7K5wMfO1dzj6vH4/wYNFBsiKTA3PkVMU1phaG92fYSLkpmgp661vMPK0djf5u30+wIJEBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuD5FTFNaYWhvdn2Ei5KZoKeutSZkNDFkOGNkOThmMDBiMjA0ZTk4MDA5OThlY2Y4NDI3ZSYxNzAwMDAwMDA1JjI2MDQyMDE=",
+      "password_hex": "983fec2fa8aa3fa72d0140790b80c2a4",
+      "salt22": "NjU1M2YxMDUvNjQ4YWVjNe",
+      "bcrypt_hash": "$2y$10$NjU1M2YxMDUvNjQ4YWVjNeWk9SDAyDQl6yyrqkOUm6v5X5G1N93.a",
+      "token": "v3JDJ5JDEwJE5qVTFNMll4TURVdk5qUTRZV1ZqTmVXazlTREF5RFFsNnl5cnFrT1VtNnY1WDVHMU45My5h"
+    },
+    {
+      "device": "",
+      "ts": 1700000006,
+      "version_code": 2604201,
+      "package": "com.coolapk.market",
+      "blob_index": 156,
+      "segment_b64": "srnAx87V3OPq8fj/Bg0UGyIpMDc+RUxTWmFob3Z9hIuSmaCnrrW8w8rR2N/m7fT7AgkQFx4lLDM6QUhPVl1ka3J5gIeOlZyjqrG4PkVMU1phaG92fYSLkpmgp661vMPK",
+      "plain_b64": "Y29tLmNvb2xhcGsubWFya2V0JrK5wMfO1dzj6vH4/wYNFBsiKTA3PkVMU1phaG92fYSLkpmgp661vMPK0djf5u30+wIJEBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuD5FTFNaYWhvdn2Ei5KZoKeutbzDyiZkNDFkOGNkOThmMDBiMjA0ZTk4MDA5OThlY2Y4NDI3ZSYxNzAwMDAwMDA2JjI2MDQyMDE=",
+      "password_hex": "b71b21112b83182fe45af8a55fe67589",
+      "salt22": "NjU1M2YxMDYvN2Y4Y2FmYO",
+      "bcrypt_hash": "$2y$10$NjU1M2YxMDYvN2Y4Y2FmYOxVAhHwL5XpF4QfNK8Z9x.KeuOFYy9PS",
+      "token": "v3JDJ5JDEwJE5qVTFNMll4TURZdk4yWTRZMkZtWU94VkFoSHdMNVhwRjRRZk5LOFo5eC5LZXVPRll5OVBT"
+    },
+    {
+      "device": "pN3cp12OwgTM5MVLNN1On5Wdz1WYztzO7QUStxme1h2U",
+      "ts": 1700000000,
+      "version_code": 2604201,
+      "package": "com.coolapk.market",
+      "blob_index": 132,
+      "segment_b64": "NDtCSVBXXmVsc3qBiI+WnaSrsrnAx87V3OPq8fj/Bg0UGyIpMDc+RUxTWmFob3Z9hIuSmaCnrrW8w8rR2N/m7fT7AgkQFx4lLDM6QUhPVl1ka3J5gIeOlZyjqrG4PkVM",
+      "plain_b64": "Y29tLmNvb2xhcGsubWFya2V0JjQ7QklQV15lbHN6gYiPlp2kq7K5wMfO1dzj6vH4/wYNFBsiKTA3PkVMU1phaG92fYSLkpmgp661vMPK0djf5u30+wIJEBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuD5FTCZkOWZmNTY3ZWVlNWJhZDk0N2JkMDM0MTkyNGRkNzMyMyYxNzAwMDAwMDAwJjI2MDQyMDE=",
+      "password_hex": "1f1747cbd50c4c852afc04a84c60e651",
+      "salt22": "NjU1M2YxMDAvOWNjYTc0Ne",
+      "bcrypt_hash": "$2y$10$NjU1M2YxMDAvOWNjYTc0Neqvbc68FJoyaekyI02S1oDsZD4hF.tHy",
+      "token": "v3JDJ5JDEwJE5qVTFNMll4TURBdk9XTmpZVGMwTmVxdmJjNjhGSm95YWVreUkwMlMxb0RzWkQ0aEYudEh5"
+    },
+    {
+      "device": "pN3cp12OwgTM5MVLNN1On5Wdz1WYztzO7QUStxme1h2U",
+      "ts": 1700000001,
+      "version_code": 2604201,
+      "package": "com.coolapk.market",
+      "blob_index": 136,
+      "segment_b64": "SVBXXmVsc3qBiI+WnaSrsrnAx87V3OPq8fj/Bg0UGyIpMDc+RUxTWmFob3Z9hIuSmaCnrrW8w8rR2N/m7fT7AgkQFx4lLDM6QUhPVl1ka3J5gIeOlZyjqrG4PkVMU1ph",
+      "plain_b64": "Y29tLmNvb2xhcGsubWFya2V0JklQV15lbHN6gYiPlp2kq7K5wMfO1dzj6vH4/wYNFBsiKTA3PkVMU1phaG92fYSLkpmgp661vMPK0djf5u30+wIJEBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuD5FTFNaYSZkOWZmNTY3ZWVlNWJhZDk0N2JkMDM0MTkyNGRkNzMyMyYxNzAwMDAwMDAxJjI2MDQyMDE=",
+      "password_hex": "cf254be77751328f3bb589559edb49c6",
+      "salt22": "NjU1M2YxMDEvY2M0MDc2Mu",
+      "bcrypt_hash": "$2y$10$NjU1M2YxMDEvY2M0MDc2MuB4LDUjGlhF3qn8e/MZhug/0aGyU/k0G",
+      "token": "v3JDJ5JDEwJE5qVTFNMll4TURFdlkyTTBNRGMyTXVCNExEVWpHbGhGM3FuOGUvTVpodWcvMGFHeVUvazBH"
+    },
+    {
+      "device": "pN3cp12OwgTM5MVLNN1On5Wdz1WYztzO7QUStxme1h2U",
+      "ts": 1700000002,
+      "version_code": 2604201,
+      "package": "com.coolapk.market",
+      "blob_index": 140,
+      "segment_b64": "XmVsc3qBiI+WnaSrsrnAx87V3OPq8fj/Bg0UGyIpMDc+RUxTWmFob3Z9hIuSmaCnrrW8w8rR2N/m7fT7AgkQFx4lLDM6QUhPVl1ka3J5gIeOlZyjqrG4PkVMU1phaG92",
+      "plain_b64": "Y29tLmNvb2xhcGsubWFya2V0Jl5lbHN6gYiPlp2kq7K5wMfO1dzj6vH4/wYNFBsiKTA3PkVMU1phaG92fYSLkpmgp661vMPK0djf5u30+wIJEBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuD5FTFNaYWhvdiZkOWZmNTY3ZWVlNWJhZDk0N2JkMDM0MTkyNGRkNzMyMyYxNzAwMDAwMDAyJjI2MDQyMDE=",
+      "password_hex": "bdb80c0d4774efc4ad44d3420b76637e",
+      "salt22": "NjU1M2YxMDIvZDQ2Mzg5OO",
+      "bcrypt_hash": "$2y$10$NjU1M2YxMDIvZDQ2Mzg5OO6IwpvVne0kAHfqtMP4AVtB9mcZaqXLS",
+      "token": "v3JDJ5JDEwJE5qVTFNMll4TURJdlpEUTJNemc1T082SXdwdlZuZTBrQUhmcXRNUDRBVnRCOW1jWmFxWExT"
+    }
+  ],
+  "pinned_ok_ts": [
+    1700000001,
+    1700000002,
+    1700000010
+  ],
+  "pinned_vectors": [
+    {
+      "device": "ShuzlmID; ; ; ; Xiaomi; Redmi; 23127PN0CC; missi-user 15; null",
+      "ts": 1700000001,
+      "version_code": 2604201,
+      "package": "com.coolapk.market",
+      "blob_index": 136,
+      "segment_b64": "SVBXXmVsc3qBiI+WnaSrsrnAx87V3OPq8fj/Bg0UGyIpMDc+RUxTWmFob3Z9hIuSmaCnrrW8w8rR2N/m7fT7AgkQFx4lLDM6QUhPVl1ka3J5gIeOlZyjqrG4PkVMU1ph",
+      "plain_b64": "Y29tLmNvb2xhcGsubWFya2V0JklQV15lbHN6gYiPlp2kq7K5wMfO1dzj6vH4/wYNFBsiKTA3PkVMU1phaG92fYSLkpmgp661vMPK0djf5u30+wIJEBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuD5FTFNaYSY2NWVlYzZhYmU2NGU4NjJjYjdhNzVhYzk4OGMwYmExNyYxNzAwMDAwMDAxJjI2MDQyMDE=",
+      "password_hex": "c94014eb8fef781a55fe1e9a7e592a41",
+      "salt22": "NjU1M2YxMDEvNWMwNzQ2Ne",
+      "bcrypt_hash": "$2y$10$NjU1M2YxMDEvNWMwNzQ2NerkF/z8OZkPSB4pHjqsHhfBQuij3j58C",
+      "token": "v3JDJ5JDEwJE5qVTFNMll4TURFdk5XTXdOelEyTmVya0YvejhPWmtQU0I0cEhqcXNIaGZCUXVpajNqNThD"
+    },
+    {
+      "device": "ShuzlmID; ; ; ; Xiaomi; Redmi; 23127PN0CC; missi-user 15; null",
+      "ts": 1700000002,
+      "version_code": 2604201,
+      "package": "com.coolapk.market",
+      "blob_index": 140,
+      "segment_b64": "XmVsc3qBiI+WnaSrsrnAx87V3OPq8fj/Bg0UGyIpMDc+RUxTWmFob3Z9hIuSmaCnrrW8w8rR2N/m7fT7AgkQFx4lLDM6QUhPVl1ka3J5gIeOlZyjqrG4PkVMU1phaG92",
+      "plain_b64": "Y29tLmNvb2xhcGsubWFya2V0Jl5lbHN6gYiPlp2kq7K5wMfO1dzj6vH4/wYNFBsiKTA3PkVMU1phaG92fYSLkpmgp661vMPK0djf5u30+wIJEBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuD5FTFNaYWhvdiY2NWVlYzZhYmU2NGU4NjJjYjdhNzVhYzk4OGMwYmExNyYxNzAwMDAwMDAyJjI2MDQyMDE=",
+      "password_hex": "ee2409e6e130e6a94619da84220a6450",
+      "salt22": "NjU1M2YxMDIvNTQ4OWMwYu",
+      "bcrypt_hash": "$2y$10$NjU1M2YxMDIvNTQ4OWMwYuWE/EHkDRcJ87gsCPu4fpkBhw4fw4ILG",
+      "token": "v3JDJ5JDEwJE5qVTFNMll4TURJdk5UUTRPV013WXVXRS9FSGtEUmNKODdnc0NQdTRmcGtCaHc0Znc0SUxH"
+    },
+    {
+      "device": "ShuzlmID; ; ; ; Xiaomi; Redmi; 23127PN0CC; missi-user 15; null",
+      "ts": 1700000010,
+      "version_code": 2604201,
+      "package": "com.coolapk.market",
+      "blob_index": 172,
+      "segment_b64": "Bg0UGyIpMDc+RUxTWmFob3Z9hIuSmaCnrrW8w8rR2N/m7fT7AgkQFx4lLDM6QUhPVl1ka3J5gIeOlZyjqrG4PkVMU1phaG92fYSLkpmgp661vMPK0djf5u30+wIJEBce",
+      "plain_b64": "Y29tLmNvb2xhcGsubWFya2V0JgYNFBsiKTA3PkVMU1phaG92fYSLkpmgp661vMPK0djf5u30+wIJEBceJSwzOkFIT1ZdZGtyeYCHjpWco6qxuD5FTFNaYWhvdn2Ei5KZoKeutbzDytHY3+bt9PsCCRAXHiY2NWVlYzZhYmU2NGU4NjJjYjdhNzVhYzk4OGMwYmExNyYxNzAwMDAwMDEwJjI2MDQyMDE=",
+      "password_hex": "603c0b1eca54cbe05ef6c2147b6e602c",
+      "salt22": "NjU1M2YxMGEvMjc4Njg5YO",
+      "bcrypt_hash": "$2y$10$NjU1M2YxMGEvMjc4Njg5YO4byLczmriWtEXwPoPV0J2KP4olan7/e",
+      "token": "v3JDJ5JDEwJE5qVTFNMll4TUdFdk1qYzROamc1WU80YnlMY3ptcmlXdEVYd1BvUFYwSjJLUDRvbGFuNy9l"
+    }
+  ],
+  "invalid_salt_examples": [
+    {
+      "device": "ShuzlmID; ; ; ; Xiaomi; Redmi; 23127PN0CC; missi-user 15; null",
+      "ts": 1700000000,
+      "error": "Invalid salt"
+    },
+    {
+      "device": "ShuzlmID; ; ; ; Xiaomi; Redmi; 23127PN0CC; missi-user 15; null",
+      "ts": 1700000003,
+      "error": "Invalid salt"
+    },
+    {
+      "device": "test-device-code-abcdef",
+      "ts": 1700000000,
+      "error": "Invalid salt"
+    },
+    {
+      "device": "test-device-code-abcdef",
+      "ts": 1700000001,
+      "error": "Invalid salt"
+    },
+    {
+      "device": "",
+      "ts": 1700000000,
+      "error": "Invalid salt"
+    },
+    {
+      "device": "",
+      "ts": 1700000001,
+      "error": "Invalid salt"
+    }
+  ]
+}
