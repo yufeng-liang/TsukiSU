@@ -1,6 +1,7 @@
 package com.sukisu.ultra.ai.local.ui
 
 import android.content.Context
+import com.sukisu.ultra.ai.local.CoolapkCredentials
 import com.sukisu.ultra.ai.local.CoolapkCredentialsStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -27,6 +28,11 @@ internal data class CoolapkReadyState(
     val hasDeviceCode: Boolean = false,
     val blobCached: Boolean = false,
     val diagnostic: String? = null,
+    /**
+     * 登录身份（昵称优先，没有昵称就退到 uid），只用于界面展示，不参与就绪判定。
+     * 只读快照看不到本机酷安的昵称，所以这个值通常由深读或一键就绪补上。
+     */
+    val identity: String? = null,
 ) {
     val ready: Boolean get() = loggedIn && hasDeviceCode && blobCached
 
@@ -69,6 +75,36 @@ internal object CoolapkReadyCache {
     fun put(state: CoolapkReadyState) {
         cached = state
     }
+
+    /**
+     * 手动快照刷新：登录态只升不降。
+     *
+     * [CoolapkReady.probe] 只读手动配置与本地缓存，看不到「本机酷安 App 已经登录」这件事；
+     * 而 [CoolapkReady.probeDeep] / [CoolapkReady.ensure] 走过 su，那是确认过的事实。两份 UI 共
+     * 用这份缓存，详情页一进来会再 probe 一次；若让这次只读快照把 loggedIn 冲回 false，就会出现
+     * 「设置页显示已就绪、点进详情页却变成未读取到登录信息」。所以这里只在快照自己判定已登录时
+     * 覆盖，从「已登录」翻回「未登录」要等真正读过本机酷安，或手动凭据被改写后由 [clear] 重判。
+     */
+    fun reconcile(fresh: CoolapkReadyState): CoolapkReadyState {
+        val known = cached
+        // 昵称只活在深读结果里：只读快照每次进页面都会重算一遍，不能把已经拿到的身份冲掉
+        val merged = if (known != null && known.loggedIn && !fresh.loggedIn) {
+            fresh.copy(
+                loggedIn = true,
+                identity = fresh.identity ?: known.identity,
+                diagnostic = fresh.diagnostic ?: known.diagnostic,
+            )
+        } else {
+            fresh.copy(identity = fresh.identity ?: known?.identity)
+        }
+        cached = merged
+        return merged
+    }
+
+    /** 手动凭据被改写或清空后调用：丢掉「已确认登录」的旧结论，下一次 probe 重新判定。 */
+    fun clear() {
+        cached = null
+    }
 }
 
 internal object CoolapkReady {
@@ -82,7 +118,9 @@ internal object CoolapkReady {
      */
     suspend fun probe(context: Context): CoolapkReadyState = withContext(Dispatchers.IO) {
         val snapshot = coolapkQuiet { CoolapkAuthActions.loadSnapshot(context) }.getOrNull()
-        (snapshot?.toState() ?: CoolapkReadyState(loaded = true)).also { CoolapkReadyCache.put(it) }
+        // 只读快照看不到本机酷安的登录态：并入缓存时保留已经确认过的结论，
+        // 否则详情页每次进页面 probe 一次，都会把设置页深读补出来的「已就绪」冲回去
+        CoolapkReadyCache.reconcile(snapshot?.toState() ?: CoolapkReadyState(loaded = true))
     }
 
     /**
@@ -96,7 +134,11 @@ internal object CoolapkReady {
         if (base.loggedIn) return base
         val fromApp = coolapkQuiet { CoolapkAuthActions.readFromApp(context) }.getOrNull() ?: return base
         val deep = if (CoolapkCredentialsStore.isLoggedIn(fromApp)) {
-            base.copy(loggedIn = true, diagnostic = CoolapkCredentialsStore.readDiag())
+            base.copy(
+                loggedIn = true,
+                identity = fromApp.identityTextOrNull() ?: base.identity,
+                diagnostic = CoolapkCredentialsStore.readDiag(),
+            )
         } else {
             base
         }
@@ -115,7 +157,10 @@ internal object CoolapkReady {
                 val resolved = CoolapkAuthActions.readFromApp(context)
                 snapshot = snapshot?.copy(credentials = resolved)
                     ?: CoolapkAuthSnapshot(resolved, null, state.blobCached)
-                state = state.copy(loggedIn = CoolapkCredentialsStore.isLoggedIn(resolved))
+                state = state.copy(
+                    loggedIn = CoolapkCredentialsStore.isLoggedIn(resolved),
+                    identity = resolved.identityTextOrNull() ?: state.identity,
+                )
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -183,4 +228,9 @@ private fun CoolapkAuthSnapshot.toState(): CoolapkReadyState = CoolapkReadyState
     hasDeviceCode = !deviceCode.isNullOrBlank(),
     blobCached = blobCached,
     diagnostic = CoolapkCredentialsStore.readDiag(),
+    identity = credentials.identityTextOrNull(),
 )
+
+/** 界面展示用的登录身份：昵称优先，没有昵称退到 uid；两者都没有就是 null。 */
+internal fun CoolapkCredentials.identityTextOrNull(): String? =
+    username.textOrNull() ?: uid.textOrNull()

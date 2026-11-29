@@ -175,6 +175,16 @@ internal fun CoolapkAuthCard(modifier: Modifier = Modifier) {
             coolapkAttempt { CoolapkAuthActions.readFromApp(context) }
                 .onSuccess { resolved ->
                     credentials = resolved
+                    // 深读结果只活在这次调用里、不落手动配置：不并入缓存的话，
+                    // 下面的 probe 只看 prefs，会立刻把刚读到的登录态抹掉
+                    if (CoolapkCredentialsStore.isLoggedIn(resolved)) {
+                        state = state.copy(
+                            loggedIn = true,
+                            identity = resolved.identityTextOrNull() ?: state.identity,
+                            diagnostic = CoolapkCredentialsStore.readDiag(),
+                        )
+                        CoolapkReadyCache.put(state)
+                    }
                     val uid = resolved.uid.textOrNull()
                     notice = if (uid == null) {
                         CoolapkNotice(R.string.ai_coolapk_auth_read_ok_unknown_uid)
@@ -197,6 +207,9 @@ internal fun CoolapkAuthCard(modifier: Modifier = Modifier) {
         scope.launch {
             coolapkAttempt { CoolapkAuthActions.saveCookie(context, raw) }
                 .onSuccess { updated ->
+                    // 手动凭据被改写（含清空）后，「已确认登录」的旧结论不再作数：
+                    // 丢掉缓存，让下面的 probe 重新判定，必要时再靠 probeDeep 补读本机酷安
+                    CoolapkReadyCache.clear()
                     credentials = updated
                     cookieDraft = ""
                     notice = CoolapkNotice(okRes)
@@ -265,8 +278,9 @@ internal fun CoolapkAuthCard(modifier: Modifier = Modifier) {
     }
 
     val creds = credentials
-    // 就绪后右侧淡化显示从本机酷安读到的身份：优先昵称，没有昵称退到 uid
-    val identity = creds?.username.textOrNull() ?: creds?.uid.textOrNull()
+    // 就绪后右侧淡化显示登录身份：优先昵称，没有昵称退到 uid。
+    // 深读拿到的身份存在就绪状态里（本机酷安读取路径），手动档的凭据里也有一份，谁先有值用谁
+    val identity = state.identity ?: creds?.identityTextOrNull()
     val statusText = when {
         !state.loaded -> stringResource(R.string.ai_coolapk_auth_state_loading)
         state.ready -> stringResource(R.string.ai_coolapk_auth_state_ready)
@@ -283,6 +297,13 @@ internal fun CoolapkAuthCard(modifier: Modifier = Modifier) {
     val sourceText = when {
         creds == null -> stringResource(R.string.ai_coolapk_auth_source_unknown)
         coolapkSourceFromApp(creds.source) -> stringResource(R.string.ai_coolapk_auth_source_app)
+        // 手动配置为空（source=none）时不能说成「手动填写」：登录态若来自深读本机酷安，
+        // 真实来源就是酷安 App；连登录态都没有，就如实显示未知，别给出误导性的来源
+        creds.source == CoolapkCredentialsStore.SOURCE_NONE -> if (state.loggedIn) {
+            stringResource(R.string.ai_coolapk_auth_source_app)
+        } else {
+            stringResource(R.string.ai_coolapk_auth_source_unknown)
+        }
         else -> stringResource(R.string.ai_coolapk_auth_source_manual)
     }
 
