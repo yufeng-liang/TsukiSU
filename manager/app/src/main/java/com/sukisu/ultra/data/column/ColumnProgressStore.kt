@@ -28,7 +28,9 @@ data class ColumnProgressEntry(
     /** 下一步的步骤 id；主页卡片用它直达向导并高亮该步骤，空串表示没有下一步。 */
     val nextStepId: String = "",
 ) {
-    val isRunning: Boolean get() = !done && settledSteps in 1 until totalSteps
+    // 起步（settledSteps==0）也算「进行中」：一键执行刚点下第一步还没落定时、AI 路径
+    // pendingReboot 挂起期间，主页进度卡片不能消失，否则用户以为任务丢了。
+    val isRunning: Boolean get() = !done && settledSteps in 0 until totalSteps
 
     val progressText: String get() = "$settledSteps / $totalSteps"
 }
@@ -220,6 +222,13 @@ object ColumnProgressStore {
     fun markCelebrated(context: Context, columnId: String, topicId: String) {
         runCatching {
             prefs(context).edit().putBoolean(celebratedKey(columnId, topicId), true).commit()
+        }
+    }
+
+    /** 清掉庆祝标记（回滚后向导会调：回滚=回到开始前，重跑完成时应再庆祝一次）。 */
+    fun clearCelebrated(context: Context, columnId: String, topicId: String) {
+        runCatching {
+            prefs(context).edit().remove(celebratedKey(columnId, topicId)).commit()
         }
     }
 

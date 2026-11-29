@@ -212,6 +212,13 @@ class ColumnModuleFetcher(
         val destination = File(downloadDirFor(repo), safeFileName(asset.name))
         // 索引里不再锁版本/哈希（用户要求每次都拿最新版）。没有登记值时就退回 GitHub API
         // 给这个资产的 digest（sha256）——API 是直连的，哈希不经过任何代理。
+        //
+        // 信任模型：两个来源都拿不到 sha256 时（expectedSha256 为空），download() 会按「不可校验」
+        // 处理——只许直连、不走代理（代理是 TLS 终点，能改字节）。此时字节完整性完全信任 GitHub
+        // API 的响应与 TLS 传输，没有任何第二把锁；这与 direct 来源「没登记 sha256 直接拒绝」不同：
+        // upstream 的地址在官方仓库体系内，转发者的可信度由 GitHub 账号体系背书，所以放行直连。
+        // TODO(索引侧): 索引模板应强制为 upstream 步骤登记 sha256；代码侧不改行为，等索引侧补齐
+        // 登记约束后，这里可以像 direct 一样从「放行直连」升级为「无哈希即拒绝」。
         val expectedSha256 = step.source.sha256.trim().ifEmpty { asset.digest }
         download(repo, asset.url, destination, expectedSha256)
         return Uri.fromFile(destination)

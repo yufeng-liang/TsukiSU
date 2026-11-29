@@ -531,8 +531,8 @@ class ColumnWizardViewModel(
         }
         if (candidates.isEmpty()) return
         val wasDone = _uiState.value.done
-        // 复核期间先把 done 放下：updateStep 会立即 saveProgress，先把 done=true 写进磁盘的旧问题堵住。
-        if (wasDone) _uiState.update { it.copy(done = false) }
+        // 复核期间不动 done：保持恢复出来的完成态，主页卡片不闪烁。复核结论只有真的出现
+        // 「模块已不在」时才把 done 放下——落降级状态时会顺带落盘。
         viewModelScope.launch {
             val verdicts = withContext(Dispatchers.IO) {
                 // ColumnRootIo 会把异常收敛成 isSuccess=false，先单独探一次 root，
@@ -582,14 +582,11 @@ class ColumnWizardViewModel(
                     }
                 }
             }
-            if (wasDone) {
-                // 复核结果落定后再写回 done，并立即持久化，避免重启后继续显示旧的完成态。
-                _uiState.update { it.copy(done = !downgraded) }
-                saveProgress()
-            }
-            if (downgraded) {
-                // 有步骤其实没做成，之前的完成态不再成立，底部操作条要重新出现。
+            if (wasDone && downgraded) {
+                // 复核证实有步骤其实没做成，之前的完成态不再成立，底部操作条要重新出现；
+                // 没降级就什么都不改：完成态从恢复那一刻起一直保持，主页卡片不闪「消失又回来」。
                 _uiState.update { it.copy(done = false) }
+                saveProgress()
             }
         }
     }
@@ -681,8 +678,14 @@ class ColumnWizardViewModel(
                     if (result.isFailure) {
                         // TEESimulator 装不上时自动降级到备选的 OhMyKeymint：它在界面上是 hidden 的，
                         // 平时不出现，免得用户在一堆密钥方案里做选择；只有主方案失败才由这里接上。
+                        // 备选按「同为安装步骤且装同一个模块」精确配对，不按 hidden 顺手抓第一个：
+                        // 索引将来若再加别的 hidden 步骤，firstOrNull 会抓错对象。
                         val fallback = if (step.id == COLUMN_STEP_TEE_SIMULATOR) {
-                            topic?.steps?.firstOrNull { it.hidden }
+                            val moduleId = step.source.moduleId.trim()
+                            topic?.steps?.firstOrNull {
+                                it.hidden && it.kind.trim().equals("installModule", ignoreCase = true) &&
+                                    it.source.moduleId.trim() == moduleId && moduleId.isNotEmpty()
+                            } ?: topic?.steps?.firstOrNull { it.hidden }
                         } else {
                             null
                         }
@@ -960,6 +963,8 @@ class ColumnWizardViewModel(
                     val topicId = _uiState.value.topicId
                     runCatching { progressPrefs().edit().remove(progressKey(topicId)).commit() }
                     runCatching { ColumnProgressStore.clear(ksuApp, columnId.orEmpty(), topicId) }
+                    // 庆祝标记也一并清掉：回滚=回到开始前，重跑完成时应再看到一次庆祝动画。
+                    runCatching { ColumnProgressStore.clearCelebrated(ksuApp, columnId.orEmpty(), topicId) }
                     // 回滚之后不该再自动续跑，否则重启回来会把刚撤掉的步骤又跑一遍；
                     // 但只能清当前专题自己的标记，不能把其他专题的重启续跑标记一并删掉。
                     runCatching {

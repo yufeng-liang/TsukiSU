@@ -1446,7 +1446,7 @@ private fun WizardStepCardMiuix(
                 }
                 if (effectivelyInstalled && uiState.status == ColumnStepStatus.PENDING) {
                     MiuixText(
-                        text = stringResource(R.string.column_wizard_installed_skip, step.title.trim().removePrefix("装").removePrefix("安装").trim()),
+                        text = stringResource(R.string.column_wizard_installed_skip, step.title.trim()),
                         color = successGreenMiuix(),
                         fontSize = 12.sp,
                     )
@@ -1701,19 +1701,54 @@ private fun StepBadgeMiuix(index: Int, status: ColumnStepStatus, installed: Bool
 private val CodeBlockBackground = Color(0xFF11151C)
 
 /**
+ * shell 高亮的调色板。
+ *
+ * 代码块底色是固定深色（[CodeBlockBackground]），高亮色却不能跟着固定死：暗色主题下再上深色文字
+ * 糊成一团，亮色主题下过亮的字又会刺眼。仿 [SuccessGreenLight]/[SuccessGreenDark] 的口径，
+ * 暗暗亮亮各备一档，由调用方（两处 CommandBlock 都是 @Composable）判明暗后传入。
+ *
+ * 顺序：命令名 / 管道与重定向 / 选项 / 路径 / 普通文本。
+ */
+private data class CommandHighlightColors(
+    val command: Color,
+    val operator: Color,
+    val option: Color,
+    val path: Color,
+    val plain: Color,
+)
+
+/** 亮色主题下的一档：文字整体压深，保证在浅底上可读。 */
+private val CommandHighlightLight = CommandHighlightColors(
+    command = Color(0xFF0369A1),
+    operator = Color(0xFF475569),
+    option = Color(0xFFB91C1C),
+    path = Color(0xFF15803D),
+    plain = Color(0xFF1F2937),
+)
+
+/** 暗色主题下的一档：保持原有深底高亮观感。 */
+private val CommandHighlightDark = CommandHighlightColors(
+    command = Color(0xFF7DD3FC),
+    operator = Color(0xFF94A3B8),
+    option = Color(0xFFFCA5A5),
+    path = Color(0xFF86EFAC),
+    plain = Color(0xFFE5E7EB),
+)
+
+/**
  * 给 shell 命令做简单高亮：命令名、选项、路径、管道符分别用不同颜色。
  * 只按空格切 token，不追求完整 shell 语法；用于展示已足够。
  */
-private fun highlightCommand(command: String): AnnotatedString = buildAnnotatedString {
+private fun highlightCommand(command: String, colors: CommandHighlightColors): AnnotatedString = buildAnnotatedString {
     val tokens = command.split(' ')
     tokens.forEachIndexed { index, token ->
         if (index > 0) append(' ')
         val color = when {
-            index == 0 -> Color(0xFF7DD3FC)
-            token == "|" || token == ">" || token == "&&" || token == ";" -> Color(0xFF94A3B8)
-            token.startsWith("-") -> Color(0xFFFCA5A5)
-            token.startsWith("/") -> Color(0xFF86EFAC)
-            else -> Color(0xFFE5E7EB)
+            index == 0 -> colors.command
+            token == "|" || token == ">" || token == "&&" || token == ";" -> colors.operator
+            token.startsWith("-") -> colors.option
+            token.startsWith("/") -> colors.path
+            else -> colors.plain
         }
         withStyle(SpanStyle(color = color)) { append(token) }
     }
@@ -1722,6 +1757,7 @@ private fun highlightCommand(command: String): AnnotatedString = buildAnnotatedS
 /** 命令原文块（Miuix）：深色圆角底，等宽字体 + 语法高亮，长按可以选中复制。 */
 @Composable
 private fun CommandBlockMiuix(command: String) {
+    val palette = if (MiuixTheme.colorScheme.surface.luminance() < 0.5f) CommandHighlightDark else CommandHighlightLight
     SelectionContainer {
         Column(
             modifier = Modifier
@@ -1731,8 +1767,8 @@ private fun CommandBlockMiuix(command: String) {
                 .padding(12.dp),
         ) {
             MiuixText(
-                text = highlightCommand(command),
-                color = Color(0xFFE5E7EB),
+                text = highlightCommand(command, palette),
+                color = palette.plain,
                 fontSize = 12.sp,
                 fontFamily = FontFamily.Monospace,
                 lineHeight = 18.sp,
@@ -2453,7 +2489,7 @@ private fun WizardStepCard(
             }
             if (effectivelyInstalled && uiState.status == ColumnStepStatus.PENDING) {
                 Text(
-                    text = stringResource(R.string.column_wizard_installed_skip, step.title.trim().removePrefix("装").removePrefix("安装").trim()),
+                    text = stringResource(R.string.column_wizard_installed_skip, step.title.trim()),
                     style = MaterialTheme.typography.labelSmall,
                     color = successGreen(),
                 )
@@ -2785,6 +2821,7 @@ private fun StepBadge(index: Int, status: ColumnStepStatus, installed: Boolean =
 /** 命令原文：深色圆角底，等宽字体 + 语法高亮，长按可以选中复制。 */
 @Composable
 private fun CommandBlock(command: String) {
+    val palette = if (MaterialTheme.colorScheme.surfaceBright.luminance() < 0.5f) CommandHighlightDark else CommandHighlightLight
     SelectionContainer {
         Column(
             modifier = Modifier
@@ -2794,11 +2831,11 @@ private fun CommandBlock(command: String) {
                 .padding(12.dp),
         ) {
             Text(
-                text = highlightCommand(command),
+                text = highlightCommand(command, palette),
                 fontFamily = FontFamily.Monospace,
                 fontSize = 12.sp,
                 lineHeight = 18.sp,
-                color = Color(0xFFE5E7EB),
+                color = palette.plain,
             )
         }
     }

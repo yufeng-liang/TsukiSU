@@ -993,11 +993,16 @@ class ColumnStepRunnerImpl(
     }
 
 
-    /** 粗略判断一段文本是不是 keybox：只用来决定「要不要覆盖已有文件」，不做密码学校验。 */
+    /**
+     * 粗略判断一段文本是不是 keybox：只用来决定「要不要覆盖已有文件」，不做密码学校验。
+     * 判据与 VM 的 provideKeybox（用户手动选文件的校验）同口径：除了 XML 结构，还要有 PRIVATE KEY
+     * 私钥段——一份没有私钥的「证书链」同样过不了向导校验，按它判「已有可用 keybox」就会挡住重做。
+     */
     private fun looksLikeKeybox(text: String): Boolean =
         text.contains("AndroidAttestation") &&
             text.contains("<Keybox") &&
             text.contains("DeviceID=") &&
+            text.contains("PRIVATE KEY") &&
             (text.contains("algorithm=\"ecdsa\"") || text.contains("algorithm=\"rsa\""))
 
     private fun failed(message: String, log: StepLog? = null): ColumnStepResult =

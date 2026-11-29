@@ -495,12 +495,11 @@ private fun rememberTopicProgress(column: RepoColumn): Map<String, ColumnProgres
         val saved = ColumnProgressStore.snapshotAsync().filter { it.columnId == column.id }
         progress = column.topics.mapNotNull { topic ->
             val entry = saved.firstOrNull { it.topicId == topic.id } ?: return@mapNotNull null
-            val settled = entry.settledSteps.coerceAtMost(topic.visibleSteps.size)
-            topic.id to entry.copy(
-                settledSteps = settled,
-                totalSteps = topic.visibleSteps.size,
-                done = topic.visibleSteps.isNotEmpty() && settled >= topic.visibleSteps.size,
-            )
+            // 口径与向导一致：直接用落盘 entry 的 settled/total/done，不再按当前索引二次换算。
+            // 分母在写入端已经剔了 hidden 与未勾选的可选步骤；这里重算会把「索引临时变化」放大成
+            // 详情页与向导各说各话。只兜一层总数变小的防护，防止越界显示 x/y 倒挂。
+            val settled = entry.settledSteps.coerceAtMost(entry.totalSteps)
+            topic.id to entry.copy(settledSteps = settled)
         }.toMap()
     }
     return progress
@@ -519,13 +518,8 @@ private fun ModuleColumnScreenMaterial(
     // 引导卡按档位跳到对应专题：映射到具体 topicId 后再滚动 + 短暂高亮，避免用户滚过去找不到刚点的是哪张卡。
     var highlightedTopicId by remember(column.id) { mutableStateOf("") }
     val onGuideSelect: (String) -> Unit = { tier ->
-        val topicId = when (tier) {
-            "day", "game" -> "pass-bank"
-            "integrity" -> "pass-integrity"
-            else -> column.topics.firstOrNull { it.tier == tier }?.id
-        }
-        val topic = column.topics.firstOrNull { it.id == topicId }
-            ?: column.topics.firstOrNull { it.tier == tier && it.steps.isNotEmpty() }
+        // 引导档位一律按 tier 匹配专题：硬编码 topicId 在索引改 id 或同专栏多档位时会跳错卡。
+        val topic = column.topics.firstOrNull { it.tier == tier && it.steps.isNotEmpty() }
         if (topic != null) {
             scope.launch {
                 listState.animateScrollToItem(columnTopicsStartIndexMaterial(column) + column.topics.indexOf(topic))
@@ -1131,13 +1125,8 @@ private fun ModuleColumnScreenMiuix(
     // 引导卡按档位跳到对应专题：映射到具体 topicId 后再滚动 + 短暂高亮，避免用户滚过去找不到刚点的是哪张卡。
     var highlightedTopicId by remember(column.id) { mutableStateOf("") }
     val onGuideSelect: (String) -> Unit = { tier ->
-        val topicId = when (tier) {
-            "day", "game" -> "pass-bank"
-            "integrity" -> "pass-integrity"
-            else -> column.topics.firstOrNull { it.tier == tier }?.id
-        }
-        val topic = column.topics.firstOrNull { it.id == topicId }
-            ?: column.topics.firstOrNull { it.tier == tier && it.steps.isNotEmpty() }
+        // 引导档位一律按 tier 匹配专题：硬编码 topicId 在索引改 id 或同专栏多档位时会跳错卡。
+        val topic = column.topics.firstOrNull { it.tier == tier && it.steps.isNotEmpty() }
         if (topic != null) {
             scope.launch {
                 listState.animateScrollToItem(columnTopicsStartIndex(column) + column.topics.indexOf(topic))

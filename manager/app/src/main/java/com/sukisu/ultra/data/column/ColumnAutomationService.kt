@@ -547,17 +547,28 @@ class ColumnAutomationService(
      *
      * 顺序是「先索引里钉了 sha256 的直链，再退公开源」：公开源没有摘要可比，能少用就少用。
      * 取不到不算失败——写密钥那一步会自己要求用户选文件。
+     *
+     * 缓存键用 [RepoColumnKeybox.sha256] 而不是专题 id：索引更新换了直链、登记摘要跟着变，
+     * 旧字节自动失效重新拉，不会拿着上一版索引抓来的旧文件继续用。
+     *
+     * 并发双检查：下载前查一次命中即返回，未命中才走 fetch；写缓存前再查一次兜住并发首拉——
+     * 两个协程同时未命中时只有第一个真正下载，另一个等到锁后直接复用，不会重复 fetch。
      */
     private suspend fun ensureKeybox(topic: RepoColumnTopic): String? {
         if (!topicNeedsKeybox(topic)) return null
-        keyboxMutex.withLock {
-            if (keyboxCache.containsKey(topic.id)) return keyboxCache[topic.id]
-        }
         val declared = topic.keybox
+        val cacheKey = declared?.sha256?.ifBlank { null } ?: topic.id
+        // 第一查：已缓存的专题（绝大多数调用路径）直接命中返回，不会走到下载分支。
+        keyboxMutex.withLock {
+            if (keyboxCache.containsKey(cacheKey)) return keyboxCache[cacheKey]
+        }
         val fromDeclared = if (declared != null) keyboxFetcher.fetch(declared).getOrNull() else null
         val fetched = fromDeclared ?: keyboxFetcher.fetchAuto().getOrNull()
-        keyboxMutex.withLock { keyboxCache[topic.id] = fetched }
-        return fetched
+        keyboxMutex.withLock {
+            // 锁内复检：等锁期间别的协程可能已经拉完写进缓存，直接复用，别覆盖。
+            if (!keyboxCache.containsKey(cacheKey)) keyboxCache[cacheKey] = fetched
+        }
+        return keyboxCache[cacheKey]
     }
 
     /** 专题是否真的会用到密钥材料：声明了直链，或有步骤正文带 keybox 占位。 */
@@ -581,6 +592,9 @@ class ColumnAutomationService(
             settled += step.id
         }
         if (settle) saveSettled(column.id, topic.id, settled)
+        // 进度口径与向导一致：hidden 步骤是执行器内部降级用的备选，不该出现在分母里，
+        // 否则向导与主页卡片对同一个专题会算出两个不同的进度。
+        val visibleSteps = topic.steps.filter { !it.hidden }
         val remaining = topic.steps.filter { it.id !in settled }
         val next = remaining.firstOrNull { !it.optional } ?: remaining.firstOrNull()
         runCatching {
@@ -591,8 +605,8 @@ class ColumnAutomationService(
                     topicId = topic.id,
                     topicTitle = topic.title,
                     lastActiveAt = System.currentTimeMillis(),
-                    settledSteps = topic.steps.count { it.id in settled },
-                    totalSteps = topic.steps.size,
+                    settledSteps = visibleSteps.count { it.id in settled },
+                    totalSteps = visibleSteps.size,
                     done = next == null,
                     nextStepTitle = next?.title ?: "",
                     nextStepId = next?.id ?: "",
