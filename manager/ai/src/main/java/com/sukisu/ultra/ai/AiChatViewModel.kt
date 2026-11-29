@@ -26,6 +26,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.util.UUID
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -82,6 +83,8 @@ data class AiChatMessage(
     val capability: AiCapability? = null,
     /** Local image produced or selected by an image tool. */
     val imagePath: String? = null,
+    /** MCP 工具返回的图片落盘路径（可能多张），只有工具消息会用到。 */
+    val imagePaths: List<String> = emptyList(),
 )
 
 enum class AiFilePickerMode { OPEN_IMAGE, CREATE_IMAGE, OPEN_FILE, CREATE_FILE }
@@ -168,6 +171,7 @@ class AiChatViewModel : ViewModel() {
             suggestions = defaultSuggestions(),
         )
     }
+
 
     /** 把落盘的轮次还原成界面消息，切会话与删除后回退都用这一套。 */
     private fun restoredMessages(turns: List<AiTurn>): List<AiChatMessage> = turns.map { turn ->
@@ -1036,6 +1040,27 @@ class AiChatViewModel : ViewModel() {
                         content = "[MCP 工具 ${call.name} 返回的图片]\n" + AiTools.MCP_TOOL_IMAGE_NOTICE,
                         images = toolImages,
                     )
+
+                    // 同一份图片落盘后补一条工具消息，聊天里就能看到图本身，
+                    // 不必再让模型把图里的内容复述一遍。
+                    val shotPaths = saveToolImages(toolImages)
+                    if (shotPaths.isNotEmpty()) {
+                        _uiState.update { state ->
+                            state.copy(
+                                messages = state.messages + AiChatMessage(
+                                    id = newId(),
+                                    role = AiMessageRole.TOOL,
+                                    content = aiContext.getString(
+                                        R.string.ai_mcp_tool_images,
+                                        call.name,
+                                        shotPaths.size,
+                                    ),
+                                    toolName = call.name,
+                                    imagePaths = shotPaths,
+                                )
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -1326,6 +1351,29 @@ class AiChatViewModel : ViewModel() {
         }
     }
 
+    /**
+     * 把工具返回的图片落盘一份，聊天里直接显示缩略图：模型看到的是 base64，
+     * 用户看到的是同一张图，不必再让模型把内容复述一遍。
+     * 落盘失败的单张直接跳过，不影响其余图片与工具结果文本。
+     */
+    private fun saveToolImages(images: List<AiImage>): List<String> {
+        val dir = File(aiContext.cacheDir, MCP_IMAGE_DIR).apply { mkdirs() }
+        // 只保留最近若干张：工具图是临时素材，不该在 cacheDir 里无限增长。
+        dir.listFiles()
+            ?.sortedByDescending { it.lastModified() }
+            ?.drop(MAX_CACHED_MCP_IMAGES)
+            ?.forEach { runCatching { it.delete() } }
+        return images.mapIndexedNotNull { index, image ->
+            runCatching {
+                val extension = image.mimeType.substringAfter('/', "png")
+                    .substringBefore('+')
+                    .ifBlank { "png" }
+                val file = File(dir, newId() + "_" + index + "." + extension)
+                file.writeBytes(Base64.decode(image.base64, Base64.DEFAULT))
+                file.absolutePath
+            }.getOrNull()
+        }
+    }
     private fun newId(): String = UUID.randomUUID().toString()
 
     private companion object {
@@ -1334,3 +1382,7 @@ class AiChatViewModel : ViewModel() {
         const val ROOT_REQUEST_TIMEOUT_MS = 10 * 60 * 1000L
     }
 }
+
+/** 工具图片落盘目录与保留上限（张）。 */
+private const val MCP_IMAGE_DIR = "mcp_images"
+private const val MAX_CACHED_MCP_IMAGES = 40

@@ -846,6 +846,19 @@ private fun AiMessageBubbleMaterial(
                                 .clip(RoundedCornerShape(12.dp)),
                         )
                     }
+                    val shotPaths = message.imagePaths
+                    // 工具返回的图（MCP 读图等）：与 AI 生图一样按张竖排，点开可看原图。
+                    shotPaths.forEach { path ->
+                        AsyncImage(
+                            model = File(path),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 240.dp)
+                                .clip(RoundedCornerShape(12.dp)),
+                        )
+                    }
                     val navigation = message.navigation
                     if (navigation != null) {
                         Button(

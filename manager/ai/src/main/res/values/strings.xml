@@ -385,6 +385,7 @@
     <string name="ai_mcp_disabled_tag">disabled</string>
     <string name="ai_mcp_tools_title">Tools</string>
     <string name="ai_mcp_tools_empty">No tools returned by this server.</string>
+    <string name="ai_mcp_tool_images">%1$s returned %2$d pictures</string>
     <string name="ai_mcp_remove_confirm">The tools of this server will be removed from the assistant after deletion.</string>
     <string name="ai_mcp_builtin_tag">Built-in · on-device</string>
     <string name="ai_mcp_builtin_desc">Provided by the app itself; no external server is needed. The address is assigned by the app and is not editable.</string>

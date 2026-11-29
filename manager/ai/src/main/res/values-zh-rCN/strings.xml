@@ -384,6 +384,7 @@
     <string name="ai_mcp_disabled_tag">已停用</string>
     <string name="ai_mcp_tools_title">工具列表</string>
     <string name="ai_mcp_tools_empty">该服务器没有返回任何工具。</string>
+    <string name="ai_mcp_tool_images">%1$s 返回了 %2$d 张图片</string>
     <string name="ai_mcp_remove_confirm">删除后，该服务器的工具将从助手可用列表中移除。</string>
     <string name="ai_mcp_builtin_tag">内置 · 本机运行</string>
     <string name="ai_mcp_builtin_desc">由应用内置提供，无需外部服务器。地址由应用自动分配，不可编辑。</string>
