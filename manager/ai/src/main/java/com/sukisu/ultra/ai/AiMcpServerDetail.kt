@@ -50,6 +50,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -69,6 +70,7 @@ import androidx.compose.ui.unit.sp
 import android.content.Context
 import android.widget.Toast
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -276,6 +278,9 @@ private val McpWarnColor = Color(0xFFF5A623)
 
 /** 就绪提示条的成功色：与设置页卡片里那颗状态点同色。 */
 private val McpOkColor = Color(0xFF34C759)
+
+/** 进入转场约 300ms，等它走完再把工具行显形，别让排版和动画抢同一帧。 */
+private const val MCP_TOOL_REVEAL_DELAY_MS = 420L
 
 // 自检工具（echo / local_status）由协议层过滤，不下发给模型，界面拿到的就是全部可见工具
 
@@ -1022,6 +1027,13 @@ private fun McpServerDetailPageMaterial(
             }
             // 自检工具（echo / local_status）已由协议层过滤，这里直接展示拿到的工具
             val visibleTools = tools
+            // 工具行逐帧显形：十几行文字都要排版，全塞进转场那几帧会把进入动画拖卡。
+            var toolsRevealed by remember(serverId) { mutableIntStateOf(0) }
+            LaunchedEffect(serverId, visibleTools.size) {
+                toolsRevealed = 0
+                delay(MCP_TOOL_REVEAL_DELAY_MS)
+                toolsRevealed = visibleTools.size
+            }
             McpSectionMaterial(
                 title = stringResource(R.string.ai_mcp_tools_title),
                 contentSpacing = 12.dp,
@@ -1085,7 +1097,7 @@ private fun McpServerDetailPageMaterial(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 } else {
-                    visibleTools.forEach { tool ->
+                    visibleTools.take(toolsRevealed).forEach { tool ->
                         // 展开状态按工具名记：刷新列表后依旧保持
                         val expanded = expandedTools[tool.name] == true
                         Row(
@@ -1423,6 +1435,13 @@ private fun McpServerDetailPageMiuix(
             }
             // 自检工具（echo / local_status）已由协议层过滤，这里直接展示拿到的工具
             val visibleTools = tools
+            // 工具行逐帧显形：十几行文字都要排版，全塞进转场那几帧会把进入动画拖卡。
+            var toolsRevealed by remember(serverId) { mutableIntStateOf(0) }
+            LaunchedEffect(serverId, visibleTools.size) {
+                toolsRevealed = 0
+                delay(MCP_TOOL_REVEAL_DELAY_MS)
+                toolsRevealed = visibleTools.size
+            }
             AiSettingsSectionMiuix(title = stringResource(R.string.ai_mcp_tools_title)) {
                 // 计数、重新连接与连接状态压在同一行：计数是主信息，动作与状态紧随其后
                 Row(
@@ -1479,7 +1498,7 @@ private fun McpServerDetailPageMiuix(
                         color = colorScheme.onSurfaceVariantSummary,
                     )
                 } else {
-                    visibleTools.forEach { tool ->
+                    visibleTools.take(toolsRevealed).forEach { tool ->
                         // 展开状态按工具名记：刷新列表后依旧保持
                         val expanded = expandedTools[tool.name] == true
                         Row(
