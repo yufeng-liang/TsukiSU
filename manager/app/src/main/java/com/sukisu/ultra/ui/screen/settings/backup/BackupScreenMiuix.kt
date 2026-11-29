@@ -361,7 +361,7 @@ private fun CloudCardMiuix(state: BackupUiState, actions: BackupActions) {
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     if (remembered) RememberedDotMiuix()
-                                    Text(text = preset.label, fontSize = 13.sp)
+                                    Text(text = stringResource(preset.labelRes), fontSize = 13.sp)
                                 }
                             }
                         }

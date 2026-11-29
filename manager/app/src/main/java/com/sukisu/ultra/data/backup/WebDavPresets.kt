@@ -11,12 +11,13 @@ import com.sukisu.ultra.R
  * 而且必须是资源 id：这些提示要跟着语言走，不能在代码里写死中文。
  *
  * [id] 是**落盘用的**槽位名（见 [CloudProfileBook]）：每个服务商各记一份没保存的草稿，
- * 靠它认。不能用 [label] 顶替——那是给人看的文案，跟着语言走、随时会改，拿它当键等于把
+ * 靠它认。不能用 [labelRes] 顶替——那只是给人看的文案，跟着语言走、随时会改，拿它当键等于把
  * 用户存下的配置绑在中文措辞上。
  */
 data class WebDavPreset(
     val id: String,
-    val label: String,
+    /** 预设名的资源 id：和 [hintRes] 一样必须跟着语言走，不能在代码里写死中文。 */
+    @StringRes val labelRes: Int,
     val urlTemplate: String,
     @StringRes val hintRes: Int,
 )
@@ -25,25 +26,25 @@ object WebDavPresets {
     val ALL = listOf(
         WebDavPreset(
             id = "nutstore",
-            label = "坚果云",
+            labelRes = R.string.backup_preset_label_nutstore,
             urlTemplate = "https://dav.jianguoyun.com/dav/SukiSU-Backup",
             hintRes = R.string.backup_preset_hint_nutstore,
         ),
         WebDavPreset(
             id = "synology",
-            label = "群晖 NAS",
+            labelRes = R.string.backup_preset_label_synology,
             urlTemplate = "https://your-nas:5006/SukiSU-Backup",
             hintRes = R.string.backup_preset_hint_synology,
         ),
         WebDavPreset(
             id = "nextcloud",
-            label = "Nextcloud",
+            labelRes = R.string.backup_preset_label_nextcloud,
             urlTemplate = "https://your-cloud/remote.php/dav/files/USERNAME/SukiSU-Backup",
             hintRes = R.string.backup_preset_hint_nextcloud,
         ),
         WebDavPreset(
             id = "alist",
-            label = "Alist / OpenList",
+            labelRes = R.string.backup_preset_label_alist,
             urlTemplate = "https://your-alist/dav/SukiSU-Backup",
             hintRes = R.string.backup_preset_hint_alist,
         ),

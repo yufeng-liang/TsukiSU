@@ -45,6 +45,12 @@ internal suspend fun InputStream.copyBoundedTo(output: OutputStream, limit: Long
  * 原因用 [BackupReason.IndexUnreadable]：文件在、但内容不可能是我们要的清单，与"读不到"
  * （[BackupReason.ReadFailed]）分开——引擎据此拒绝把索引整体写回去。超限时立即抛，
  * 不会把超出的内容读进内存。
+ *
+ * 为什么是同步签名、也没有协程取消检查：它只跑在 OkHttp 响应体这类阻塞流上（见
+ * [WebDavBackupStorage.readText]），调用方本身已经处在 suspend + runCatchingCancellable
+ * 里；把签名改成 suspend 才能调 ensureActive，却要把整个文件拖进协程依赖。取而代之的兜底是
+ * [limit] 上限（8 MiB）：最坏也只有 128 次 64 KiB 的 read，阻塞时间有界，取消等下一次
+ * 真正的挂起点也不迟。
  */
 internal fun InputStream.readBoundedText(limit: Long, path: String): String {
     val out = ByteArrayOutputStream()

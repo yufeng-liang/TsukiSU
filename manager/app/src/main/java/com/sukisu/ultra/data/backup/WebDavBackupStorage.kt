@@ -106,7 +106,10 @@ class WebDavBackupStorage(
         // 服务端不认 MOVE，暂存对象没人会读，清掉再覆盖目标名。清理失败只当没清掉（下面照常覆盖），
         // 但取消不能在这里被咽掉——那会让已经取消的上传继续走覆盖那一步。
         runCatchingCancellable { client.newCall(request(temporaryPath).delete().build()).await().use { } }
-        putDirect(staged, relativePath, {})
+        // 退回直传也带上进度回调：这里的 onProgress 是"本次请求内的累计字节"，重传同一份文件
+        // 时进度会从 0 重爬一遍，但不会像空回调那样永远停在 100%——坚果云（覆盖时 MOVE 回
+        // 409）二次备份卡满格就是这个空回调造成的。
+        putDirect(staged, relativePath, onProgress)
     }
 
     /**
@@ -157,7 +160,7 @@ class WebDavBackupStorage(
     }
 
     override suspend fun delete(relativePath: String): Result<Unit> = runCatchingCancellable {
-        client.newCall(request(relativePath).delete().build()).execute().use { response ->
+        client.newCall(request(relativePath).delete().build()).await().use { response ->
             if (response.code == 401 || response.code == 403) {
                 throw BackupAuthException(response.code, "DELETE $relativePath -> HTTP ${response.code}")
             }
@@ -218,7 +221,7 @@ class WebDavBackupStorage(
      * [relativePath] 以 `/` 结尾时整条路径都算目录，否则最后一段是文件名。
      * "集合已经在了"= 405 或指向自己的重定向（见 [isCollectionAlreadyThere]），其余算失败。
      */
-    private fun ensureCollections(relativePath: String) {
+    private suspend fun ensureCollections(relativePath: String) {
         ensureCollection("")
         val trimmed = relativePath.trim()
         val dirs = WebDavPaths.parentDirs(trimmed)
@@ -226,9 +229,10 @@ class WebDavBackupStorage(
         ancestors.forEach { ensureCollection(it) }
     }
 
-    private fun ensureCollection(relativeDir: String) {
+    /** 与其余请求一样走 [Call.await]：execute() 是阻塞的，协程取消时既不响应也不中断 socket。 */
+    private suspend fun ensureCollection(relativeDir: String) {
         val body = ByteArray(0).toRequestBody(OCTET_STREAM)
-        client.newCall(request(relativeDir).method("MKCOL", body).build()).execute().use { response ->
+        client.newCall(request(relativeDir).method("MKCOL", body).build()).await().use { response ->
             if (response.code == 401 || response.code == 403) {
                 throw BackupAuthException(response.code, "MKCOL $relativeDir -> HTTP ${response.code}")
             }

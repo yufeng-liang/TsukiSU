@@ -47,13 +47,19 @@ import com.sukisu.ultra.ui.util.BackupText
 import com.sukisu.ultra.ui.util.formatSessionTime
 import com.sukisu.ultra.ui.util.isoToEpochMillis
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 
 /**
  * 备份页的状态。本机与云端**共用一个列表**（[BackupUiState.origins] 勾了几个就列几个），
@@ -134,7 +140,11 @@ class BackupViewModel(application: Application) : AndroidViewModel(application) 
     val uiState: StateFlow<BackupUiState> = _uiState.asStateFlow()
 
     /** 速度采样的上一次取值；每个目标重新起算。 */
+    // onProgress 回调来自 OkHttp 的传输线程，而归零发生在主线程的协程体里：跨线程读写，加 @Volatile
+    // 保证采样线程总能看到最新值，速度才不会算出过期的差值。
+    @Volatile
     private var lastSampleAt = 0L
+    @Volatile
     private var lastSampleBytes = 0L
 
     /**
@@ -209,6 +219,9 @@ class BackupViewModel(application: Application) : AndroidViewModel(application) 
     private var metas: Map<String, ModuleBackupMeta> = emptyMap()
 
     init {
+        // 两个启动任务并发跑、不互相 join：refresh 只写列表侧字段（entries/metas/分组/勾选剪枝），
+        // loadModules 只写模块侧字段（modules/modulesUnavailable/selectedModuleIds），互不依赖，
+        // 全部经 StateFlow.update 原子落盘——并发安全，顺序化只会白等一次模块读取。
         refresh()
         loadModules()
     }
@@ -642,12 +655,18 @@ class BackupViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update { it.copy(loading = true, message = null) }
         var deleted = 0
         val failures = mutableListOf<String>()
+        var missingEntries = 0
         selected.forEach { group ->
-            deleteRows(group.rows).fold(
+            val (result, missing) = deleteRows(group.rows)
+            missingEntries += missing
+            result.fold(
                 onSuccess = { deleted++ },
                 onFailure = { error -> failures += describe(error) },
             )
         }
+        // 勾选里有列表已经对不上的行（多半刚在别处删过、还没刷新）：照实说出来，
+        // 不然「已删除 N 项」的 N 会比用户勾的少，看着像漏删。
+        if (missingEntries > 0) failures += string(R.string.backup_entry_missing)
         _uiState.update {
             it.copy(
                 loading = false,
@@ -752,7 +771,12 @@ class BackupViewModel(application: Application) : AndroidViewModel(application) 
                         ),
                     )
                 }
-                val entry = entryOf(row) ?: return@forEachIndexed
+                // 索引刷新后条目可能已经不在了（比如另一处刚删过它）：不能静默跳过——
+                // 否则「已恢复 X · 失败 Y」的总数对不上勾选数，用户以为漏数了。
+                val entry = entryOf(row) ?: run {
+                    failures += string(R.string.backup_entry_missing)
+                    return@forEachIndexed
+                }
                 repository.restore(row.origin, entry).fold(
                     onSuccess = { outcome ->
                         if (outcome.success) {
@@ -855,19 +879,22 @@ class BackupViewModel(application: Application) : AndroidViewModel(application) 
     fun consumeShare() = _uiState.update { it.copy(pendingShare = null) }
 
     /**
-     * 删掉这些行。
+     * 删掉这些行，返回删除结果与「条目已不存在」的行数。
      *
      * 合并来源之后，同一组（乃至同一份勾选）都可能横跨本机与云端：按每一行自己的来源分组，
-     * 各删各的那一侧。一侧失败不影响另一侧，失败原因照实往上抛。
+     * 各删各的那一侧。一侧失败不影响另一侧，失败原因照实往上抛。行在索引里找不到对应条目时
+     * （多半是另一处刚删过、列表还没刷新）也不能静默吞掉，把行数报回去让调用方说给用户。
      */
-    private suspend fun deleteRows(rows: List<BackupRow>): Result<Unit> {
+    private suspend fun deleteRows(rows: List<BackupRow>): Pair<Result<Unit>, Int> {
         var failure: Throwable? = null
+        var missing = 0
         rows.groupBy { it.origin }.forEach { (origin, sameSide) ->
-            val entries = sameSide.mapNotNull { entryOf(it) }
-            if (entries.isEmpty()) return@forEach
-            repository.delete(origin, entries).onFailure { if (failure == null) failure = it }
+            val matched = sameSide.mapNotNull { row -> entryOf(row) }
+            missing += sameSide.size - matched.size
+            if (matched.isEmpty()) return@forEach
+            repository.delete(origin, matched).onFailure { if (failure == null) failure = it }
         }
-        return failure?.let { Result.failure(it) } ?: Result.success(Unit)
+        return (failure?.let { Result.failure(it) } ?: Result.success(Unit)) to missing
     }
 
     /**
@@ -881,17 +908,22 @@ class BackupViewModel(application: Application) : AndroidViewModel(application) 
         val selected = _uiState.value.openGroupSelection
         if (selected.isEmpty()) return@launch
         _uiState.update { it.copy(loading = true, message = null) }
-        val result = deleteRows(selected)
+        val (result, missingEntries) = deleteRows(selected)
         _uiState.update {
             it.copy(
                 loading = false,
                 openGroupSelected = if (result.isSuccess) emptySet() else it.openGroupSelected,
-                message = result.fold(
-                    // 报的是**这次删掉的行数**。以前这里写的是 entries.size，那是整库的条目数，
-                    // 删一条也会说"已删除 37 项备份"。
-                    onSuccess = { string(R.string.backup_deleted, selected.size) },
-                    onFailure = { error -> describe(error) },
-                ),
+                message = listOfNotNull(
+                    result.fold(
+                        // 报的是**这次删掉的行数**。以前这里写的是 entries.size，那是整库的条目数，
+                        // 删一条也会说"已删除 37 项备份"。
+                        onSuccess = { string(R.string.backup_deleted, selected.size - missingEntries) },
+                        onFailure = { error -> describe(error) },
+                    ),
+                    // 找不到条目的行照实报：勾了 3 行只删掉 2 行时，「已删除 2 项」得说清那 1 行去哪了。
+                    (missingEntries > 0).takeIf { it }
+                        ?.let { string(R.string.backup_entry_missing) },
+                ).joinToString(BackupListFormatter.SEPARATOR),
             )
         }
         refresh()
@@ -934,73 +966,92 @@ class BackupViewModel(application: Application) : AndroidViewModel(application) 
         val origins = state.origins.sortedBy { it.ordinal }
         val targets = state.kinds.sortedBy { it.ordinal }
         val results = mutableListOf<BackupTargetResult>()
-        targets.forEachIndexed { index, kind ->
-            // 每个目标重新起算进度与速度：上一个目标的速度跟这一个没关系。
-            lastSampleAt = 0L
-            lastSampleBytes = 0L
-            val startedAt = System.currentTimeMillis()
-            var sentBytes = 0L
-            _uiState.update {
-                it.copy(
-                    backupRun = BackupRunState(
-                        current = index + 1,
-                        total = targets.size,
-                        kind = kind,
-                        // 先按"打包中"开局：这一刻确实什么都还没开始（连源都还没被叫起来），
-                        // 弹窗照不确定进度画并写"正在准备"，比"0 B / 0 B"的 0% 进度条诚实。
-                        packing = true,
+        try {
+            targets.forEachIndexed { index, kind ->
+                // 每个目标重新起算进度与速度：上一个目标的速度跟这一个没关系。
+                lastSampleAt = 0L
+                lastSampleBytes = 0L
+                val startedAt = System.currentTimeMillis()
+                var sentBytes = 0L
+                _uiState.update {
+                    it.copy(
+                        backupRun = BackupRunState(
+                            current = index + 1,
+                            total = targets.size,
+                            kind = kind,
+                            // 先按"打包中"开局：这一刻确实什么都还没开始（连源都还没被叫起来），
+                            // 弹窗照不确定进度画并写"正在准备"，比"0 B / 0 B"的 0% 进度条诚实。
+                            packing = true,
+                        ),
+                    )
+                }
+                val byOrigin = repository.backup(
+                    origins = origins,
+                    kind = kind,
+                    selected = if (kind == BackupKind.MODULE) selectedModules else null,
+                    onProgress = { progress ->
+                        val speed = sampleSpeed(progress.sentBytes)
+                        sentBytes = progress.sentBytes
+                        _uiState.update { current ->
+                            current.copy(
+                                backupRun = current.backupRun?.copy(
+                                    sentBytes = progress.sentBytes,
+                                    totalBytes = progress.totalBytes,
+                                    fileIndex = progress.fileIndex,
+                                    fileCount = progress.fileCount,
+                                    // 字节数是跨后端累计的、不回头，所以"现在在写哪一处"要单独记下来。
+                                    storage = progress.storage,
+                                    speedBytesPerSecond = speed,
+                                    // 有字节出去了就说明打包早就结束：这条兜住"源忘了报收尾"
+                                    // 以及开局那几帧，界面不会一直画不确定进度。
+                                    packing = false,
+                                ),
+                            )
+                        }
+                    },
+                    // 打包那一段（源在产出归档）原来一条消息都没有：弹窗停在 0% 和"0 B / 0 B"上，
+                    // 而它常常是最慢的一段。这里把"第几个/共几个"透出去，弹窗改画不确定进度。
+                    onPacking = { packing ->
+                        _uiState.update { current ->
+                            current.copy(
+                                backupRun = current.backupRun?.copy(
+                                    packing = !packing.finished,
+                                    packedIndex = packing.index,
+                                    packedCount = packing.total,
+                                ),
+                            )
+                        }
+                    },
+                )
+                // 平均速度只在真的推过东西时算：一次什么都没写的备份（全跳过/没有可备份的）算出
+                // 0 B/s 是噪音，而且除以 0 会把耗时那一项也变成假的。
+                val elapsedMs = System.currentTimeMillis() - startedAt
+                val average = if (sentBytes > 0L && elapsedMs > 0L) sentBytes * 1000L / elapsedMs else 0L
+                _uiState.update { current ->
+                    current.copy(backupRun = current.backupRun?.copy(averageBytesPerSecond = average))
+                }
+                // 按来源拆开记：结果表一行一个"来源 × 内容"，而整体计数在两侧都写成功时会翻倍。
+                origins.forEach { origin ->
+                    byOrigin[origin]?.let { results += BackupTargetResult(origin, kind, it) }
+                }
+            }
+        } catch (e: CancellationException) {
+            // 用户取消走 cancelBackupRun 自己的收尾（弹窗已切"已取消"），这里原样上抛交给
+            // 结构化并发，别把取消降级成一次普通失败。
+            throw e
+        } catch (e: Exception) {
+            // repository.backup 里没接住的异常（打包源崩溃、存储层意外失败等）原样会掀翻整个
+            // 协程，loading 永远回不到 false、弹窗停在半截。兜底成一次可见的失败结果。
+            _uiState.update { current ->
+                current.copy(
+                    loading = false,
+                    backupRun = current.backupRun?.copy(
+                        done = true,
+                        resultTable = BackupResult(rows = emptyList(), failures = listOf(describe(e))),
                     ),
                 )
             }
-            val byOrigin = repository.backup(
-                origins = origins,
-                kind = kind,
-                selected = if (kind == BackupKind.MODULE) selectedModules else null,
-                onProgress = { progress ->
-                    val speed = sampleSpeed(progress.sentBytes)
-                    sentBytes = progress.sentBytes
-                    _uiState.update { current ->
-                        current.copy(
-                            backupRun = current.backupRun?.copy(
-                                sentBytes = progress.sentBytes,
-                                totalBytes = progress.totalBytes,
-                                fileIndex = progress.fileIndex,
-                                fileCount = progress.fileCount,
-                                // 字节数是跨后端累计的、不回头，所以"现在在写哪一处"要单独记下来。
-                                storage = progress.storage,
-                                speedBytesPerSecond = speed,
-                                // 有字节出去了就说明打包早就结束：这条兜住"源忘了报收尾"
-                                // 以及开局那几帧，界面不会一直画不确定进度。
-                                packing = false,
-                            ),
-                        )
-                    }
-                },
-                // 打包那一段（源在产出归档）原来一条消息都没有：弹窗停在 0% 和"0 B / 0 B"上，
-                // 而它常常是最慢的一段。这里把"第几个/共几个"透出去，弹窗改画不确定进度。
-                onPacking = { packing ->
-                    _uiState.update { current ->
-                        current.copy(
-                            backupRun = current.backupRun?.copy(
-                                packing = !packing.finished,
-                                packedIndex = packing.index,
-                                packedCount = packing.total,
-                            ),
-                        )
-                    }
-                },
-            )
-            // 平均速度只在真的推过东西时算：一次什么都没写的备份（全跳过/没有可备份的）算出
-            // 0 B/s 是噪音，而且除以 0 会把耗时那一项也变成假的。
-            val elapsedMs = System.currentTimeMillis() - startedAt
-            val average = if (sentBytes > 0L && elapsedMs > 0L) sentBytes * 1000L / elapsedMs else 0L
-            _uiState.update { current ->
-                current.copy(backupRun = current.backupRun?.copy(averageBytesPerSecond = average))
-            }
-            // 按来源拆开记：结果表一行一个"来源 × 内容"，而整体计数在两侧都写成功时会翻倍。
-            origins.forEach { origin ->
-                byOrigin[origin]?.let { results += BackupTargetResult(origin, kind, it) }
-            }
+            return@launch
         }
         // 中途被取消就不再往下走：[cancelBackupRun] 已经把弹窗切成"已取消"，这里再写一次会把
         // 它盖成一次正常完成的结果。列表刷新由取消那一侧等这个协程收尾之后去做。
@@ -1290,6 +1341,9 @@ class BackupViewModel(application: Application) : AndroidViewModel(application) 
         getApplication<Application>().getString(resId, *formatArgs)
 
     private companion object {
+        /** 读云端 meta 的并发上限：每个条目一次 GET，限流避免大列表时把服务器打死。 */
+        const val META_CONCURRENCY = 4
+
         /** 速度采样的最小间隔：比这更密的采样除以很小的 dt 会得到假的峰值。 */
         const val SPEED_SAMPLE_MS = 400L
 
@@ -1303,9 +1357,22 @@ class BackupViewModel(application: Application) : AndroidViewModel(application) 
      * 只读模块的：分区快照的边车 meta 是另一套结构（partition/sizeBytes），硬按模块 meta 解析
      * 只会得到一个名字为空的壳，而分区快照行的标题本来就不看 meta（见 [BackupListFormatter.rows]）。
      */
-    private suspend fun loadMetas(origin: BackupOrigin, list: List<BackupEntry>): Map<String, ModuleBackupMeta> =
-        list.filter { it.kind == BackupKind.MODULE }.mapNotNull { entry ->
-            val metaName = entry.metaFileName ?: return@mapNotNull null
-            repository.readMeta(origin, entry)?.let { metaName to it }
-        }.toMap()
+    private suspend fun loadMetas(origin: BackupOrigin, list: List<BackupEntry>): Map<String, ModuleBackupMeta> {
+        val pairs = list.filter { it.kind == BackupKind.MODULE }.mapNotNull { entry ->
+            entry.metaFileName?.let { entry to it }
+        }
+        if (pairs.isEmpty()) return emptyMap()
+        // 串行一次 GET 一个条目，十来个模块的云端列表要等十一轮往返；改成最多 4 个并发，
+        // 列表快出来的同时也不会对服务器开出一排并发连接。
+        val semaphore = Semaphore(META_CONCURRENCY)
+        return coroutineScope {
+            pairs.map { (entry, metaName) ->
+                async {
+                    semaphore.withPermit {
+                        repository.readMeta(origin, entry)?.let { metaName to it }
+                    }
+                }
+            }.awaitAll().filterNotNull().toMap()
+        }
+    }
 }

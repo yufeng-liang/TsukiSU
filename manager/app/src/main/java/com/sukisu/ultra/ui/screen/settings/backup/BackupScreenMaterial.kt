@@ -294,7 +294,7 @@ private fun CloudPanelMaterial(state: BackupUiState, actions: BackupActions) {
                     selected = selected,
                     onClick = { actions.onSelectPreset(preset) },
                     label = {
-                        Text(preset.label, style = MaterialTheme.typography.labelMedium)
+                        Text(stringResource(preset.labelRes), style = MaterialTheme.typography.labelMedium)
                     },
                     leadingIcon = when {
                         selected -> {

@@ -32,6 +32,8 @@ private fun InputStream.digestHex(algorithm: String): String {
  * 归档可能被截断（传输中断、网盘侧改写），而恢复是不可逆的：模块会被 ksud 装上去、
  * boot 会被刷进分区。让消费者在"读完"这一步就失败，比装完才发现内容不对安全得多。
  * 消费者必须读到流末尾（`copyTo` 就是），否则不会触发比对。
+ * 也别用 BufferedInputStream 这类带预读的流包裹它：预读会在消费者真正读到末尾之前就把委托流
+ * 推到 EOF（随之触发比对、skip 路径也被提前踩到），摘要的逐段语义就乱了。
  */
 class VerifyingInputStream(
     delegate: InputStream,

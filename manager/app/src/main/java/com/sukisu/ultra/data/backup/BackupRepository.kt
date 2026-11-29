@@ -191,6 +191,18 @@ class BackupRepository(private val context: Context = ksuApp) {
         onProgress: (TransferProgress) -> Unit = {},
         onPacking: (PackingProgress) -> Unit = {},
     ): Map<BackupOrigin, BackupRunResult> = withContext(Dispatchers.IO) {
+        // 这个 kind 在本构建里根本没有源（AI 两类只在装了助手的版本里注册）：与其让引擎
+        // 报「这一类没有来源」，不如直接说清楚原因。检查放在装配引擎之前——以前它排在
+        // 引擎跑完之后，没有源的 kind 也会白白打包一遍，几十 MB 的 zip 打完才发现用不上。
+        val unavailable = unavailableReason(kind)
+        if (unavailable != null) {
+            return@withContext origins.associateWith { origin ->
+                BackupRunResult(
+                    kind,
+                    failures = listOf(BackupFailure(path = "", storage = ENGINE_STORAGE, reason = unavailable)),
+                )
+            }
+        }
         // 云端没配好就写不了：把它从"要写的后端"里摘掉，但结果里仍要有它那一份失败——用户勾了
         // 云端，就得知道这次没写上去。
         val writable = origins.filter { it != BackupOrigin.CLOUD || cloudConfigured() }
@@ -200,17 +212,6 @@ class BackupRepository(private val context: Context = ksuApp) {
             BackupRunResult(kind)
         } else {
             engineFor(writable).backup(kind, selected, onProgress, onPacking)
-        }
-        // 这个 kind 在本构建里根本没有源（AI 两类只在装了助手的版本里注册）：与其让引擎
-        // 报「这一类没有来源」，不如直接说清楚原因。
-        val unavailable = unavailableReason(kind)
-        if (unavailable != null) {
-            return@withContext origins.associateWith { origin ->
-                BackupRunResult(
-                    kind,
-                    failures = listOf(BackupFailure(path = "", storage = ENGINE_STORAGE, reason = unavailable)),
-                )
-            }
         }
         buildMap {
             writable.forEach { origin -> put(origin, result.forStorage(storageIdOf(origin))) }
