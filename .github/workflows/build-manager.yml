@@ -586,6 +586,7 @@ jobs:
       - name: Upload unit test results
         if: always()
         uses: actions/upload-artifact@v7
+          retention-days: 7
         with:
           name: manager-unit-tests
           path: manager/**/build/test-results/**
@@ -622,7 +623,7 @@ jobs:
           github.ref_type == 'tag' }}
 
         uses: actions/upload-artifact@v7
-
+          retention-days: 7
         with:
           name: ${{ steps.determine.outputs.title }}-gradle
           path: manager/app/build/outputs/apk/release/*.apk
@@ -640,7 +641,7 @@ jobs:
           || github.ref_type == 'tag' }}
 
         uses: actions/upload-artifact@v7
-
+          retention-days: 7
         with:
           name: "${{ steps.determine.outputs.title }}-mappings"
           path: "manager/app/build/outputs/mapping/release/"
@@ -880,7 +881,7 @@ jobs:
           github.ref_type == 'tag' }}
 
         uses: actions/upload-artifact@v7
-
+          retention-days: 7
         with:
           name: ${{ steps.determine.outputs.title }}
           path: dist/*.apk
