@@ -43,6 +43,7 @@ jobs:
 
     - name: Upload ksuinit artifact
       uses: actions/upload-artifact@v7
+        retention-days: 7
       with:
         name: ksuinit-aarch64
         path: target/aarch64-linux-android/release/ksuinit
@@ -59,6 +60,7 @@ jobs:
 
     - name: Upload ARMv7 ksuinit artifact
       uses: actions/upload-artifact@v7
+        retention-days: 7
       with:
         name: ksuinit-arm
         path: target/armv7-linux-androideabi/release/ksuinit
@@ -75,6 +77,7 @@ jobs:
 
     - name: Upload x64 ksuinit artifact
       uses: actions/upload-artifact@v7
+        retention-days: 7
       with:
         name: ksuinit-x86_64
         path: target/x86_64-linux-android/release/ksuinit
@@ -111,6 +114,7 @@ jobs:
 
     - name: Upload RISC-V ksuinit artifact
       uses: actions/upload-artifact@v7
+        retention-days: 7
       with:
         name: ksuinit-riscv64
         path: target/riscv64-linux-android/release/ksuinit
