@@ -1,5 +1,7 @@
 package com.sukisu.ultra.ui.util
 
+import androidx.annotation.StringRes
+import com.sukisu.ultra.R
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -339,4 +341,18 @@ object ModuleComments {
                 CommentsResult.Failed("")
             }
         }
+
+    /**
+     * 把 [CommentsResult.Failed.message]（服务端 code 或空串）映射成用户可见的本地化文案资源。
+     *
+     * 服务端 code 只有有限的几种能被用户「解决」：限流（稍后再试）、敏感词（改内容）；
+     * 其余 code 与空串（网络异常/超时/解析失败）都落回通用失败文案。两套主题的评论区
+     * 共用这一个映射，避免同一 code 在两边文案不一致。
+     */
+    @StringRes
+    fun submitFailureMessageRes(reason: String): Int = when (reason) {
+        "rate_limited" -> R.string.module_repo_comment_rate_limited
+        "sensitive" -> R.string.module_repo_comment_sensitive
+        else -> R.string.module_repo_comment_failed
+    }
 }

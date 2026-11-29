@@ -34,6 +34,11 @@ data class ReleaseInfo(
     val tagName: String,
     val publishedAt: String,
     val descriptionHTML: String,
+    /**
+     * 索引里 changelog 文件的地址；非空说明正文是 markdown，渲染层要按 markdown 画。
+     * 注册表条目由服务端预先渲染成 HTML，没有这个概念，恒为 null。
+     */
+    val changelogUrl: String? = null,
     val assets: List<ReleaseAssetInfo>
 )
 
@@ -89,6 +94,9 @@ fun fetchReleaseDescriptionHtml(moduleId: String, latestTag: String): String? {
 suspend fun fetchModuleDetail(module: RepoModuleArg): ModuleDetail? {
     if (!hasAnyNetwork(ksuApp)) return null
     module.registryDetailUrl?.let { return fetchRegistryModuleDetail(module, it) }
+    // 下面的 if/else 实际恒走 MMRL 分支：isMmrl 只要 sourceId 非空且没有 registry 详情地址
+    // 就为 true，而走到这里的 module 必然带着非空 sourceId、registryDetailUrl 又已被上面
+    // 拦截，所以 else 分支（fetchModuleDetailById）不可达。保留分支只为兜底形状，别删。
     return if (module.isMmrl) {
         fetchMmrlModuleDetail(module)
     } else {
@@ -108,6 +116,7 @@ private suspend fun fetchMmrlModuleDetail(module: RepoModuleArg): ModuleDetail? 
                     tagName = rel.tagName,
                     publishedAt = rel.publishedAt,
                     descriptionHTML = changelog,
+                    changelogUrl = rel.changelogUrl,
                     assets = rel.assets.map { a ->
                         ReleaseAssetInfo(
                             a.name,

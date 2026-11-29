@@ -2,6 +2,10 @@ package com.sukisu.ultra.ui.screen.modulerepo
 
 import android.os.Parcelable
 import com.sukisu.ultra.data.model.RepoModule
+import com.sukisu.ultra.R
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
+import com.sukisu.ultra.data.repository.COOLAPK_COMMUNITY_SOURCE_ID
 import kotlinx.parcelize.Parcelize
 
 @Parcelize
@@ -144,3 +148,15 @@ internal fun repoModuleReleases(module: RepoModule): List<ReleaseArg> {
         )
     )
 }
+
+/**
+ * 源名徽标的显示名：酷安社区的落盘名写死了中文（「酷安社区模块」，[COOLAPK_COMMUNITY_SOURCE_ID]），
+ * 这是历史约定，落盘值改了会破坏已有 prefs；显示层对这一个源特判成本地化名，其他源原样透出。
+ */
+@Composable
+internal fun sourceDisplayName(sourceId: String, sourceName: String): String =
+    if (sourceId == COOLAPK_COMMUNITY_SOURCE_ID) {
+        stringResource(R.string.module_repo_coolapk_source_name)
+    } else {
+        sourceName
+    }

@@ -153,7 +153,8 @@ fun ModuleRepoDetailScreen(module: RepoModuleArg) {
                                         a.sha256,
                                     )
                                 },
-                                descriptionHTML = r.descriptionHTML
+                                descriptionHTML = r.descriptionHTML,
+                                changelogUrl = r.changelogUrl
                             )
                         }
                     } else {

@@ -352,8 +352,10 @@ fun ModuleRepoScreenMiuix(
                             }
                         ) {
                             Column {
-                                if (module.moduleName.isNotEmpty()) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                // 星赞不依赖名字：名字为空时统计行也要显示，
+                                // 所以条件只包名字与徽标，Spacer/星/赞恒在行内。
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    if (module.moduleName.isNotEmpty()) {
                                         Text(
                                             text = module.moduleName,
                                             fontSize = 17.sp,
@@ -388,11 +390,12 @@ fun ModuleRepoScreenMiuix(
                                                 maxLines = 1
                                             )
                                         }
-                                        if (module.sourceName.isNotEmpty()) {
-                                            Text(
-                                                text = module.sourceName,
-                                                fontSize = 12.sp,
-                                                color = sourceTint,
+                                       if (module.sourceName.isNotEmpty()) {
+                                           Text(
+                                                // 酷安社区源落盘名是中文，显示层换成本地化名。
+                                                text = sourceDisplayName(module.sourceId, module.sourceName),
+                                               fontSize = 12.sp,
+                                               color = sourceTint,
                                                 modifier = Modifier
                                                     .padding(start = 6.dp)
                                                     .clip(RoundedCornerShape(6.dp))
@@ -428,12 +431,13 @@ fun ModuleRepoScreenMiuix(
                                                 maxLines = 1
                                             )
                                         }
+                                    }
                                         Spacer(Modifier.weight(1f))
                                         if (module.stargazerCount > 0) {
                                             Row(verticalAlignment = Alignment.CenterVertically) {
                                                 Icon(
                                                     imageVector = MiuixIcons.TopDownloads,
-                                                    contentDescription = "stars",
+                                                    contentDescription = stringResource(R.string.module_repo_stars_cd),
                                                     tint = colorScheme.onSurfaceVariantSummary,
                                                     modifier = Modifier.size(16.dp)
                                                 )
@@ -466,7 +470,6 @@ fun ModuleRepoScreenMiuix(
                                                 modifier = Modifier.padding(start = 2.dp)
                                             )
                                         }
-                                    }
                                 }
                                 if (module.moduleId.isNotEmpty()) {
                                     Text(
@@ -705,13 +708,19 @@ fun ModuleRepoScreenMiuix(
                                     showIndication = true,
                                     onClick = { actions.onOpenRepoDetail(module) }) {
                                     Column {
+                                        // 星赞不依赖名字：名字为空时也要显示统计行，所以
+                                        // 名字行和统计行拆开条件，别把 Row 塞进名字判断里。
                                         if (module.moduleName.isNotEmpty()) {
                                             Row(verticalAlignment = Alignment.CenterVertically) {
                                                 Text(
                                                     text = module.moduleName,
                                                     fontSize = 17.sp,
                                                     fontWeight = FontWeight(550),
-                                                    color = colorScheme.onSurface
+                                                    color = colorScheme.onSurface,
+                                                    // 占满徽标之外的剩余宽度，超长省略，避免把徽标挤出卡片。
+                                                    modifier = Modifier.weight(1f),
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
                                                 )
                                                 if (module.metamodule) {
                                                     Text(
@@ -741,15 +750,42 @@ fun ModuleRepoScreenMiuix(
                                                         maxLines = 1
                                                     )
                                                 }
-                                                if (module.sourceName.isNotEmpty()) {
-                                                    Text(
-                                                        text = module.sourceName,
-                                                        fontSize = 12.sp,
-                                                        color = sourceTint,
+                                               if (module.sourceName.isNotEmpty()) {
+                                                   Text(
+                                                        // 酷安社区源落盘名是中文，显示层换成本地化名。
+                                                        text = sourceDisplayName(module.sourceId, module.sourceName),
+                                                       fontSize = 12.sp,
+                                                       color = sourceTint,
                                                         modifier = Modifier
                                                             .padding(start = 6.dp)
                                                             .clip(RoundedCornerShape(6.dp))
                                                             .background(sourceBg)
+                                                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                                                        fontWeight = FontWeight(750),
+                                                        maxLines = 1
+                                                    )
+                                                }
+                                                if (sourceBadge != null) {
+                                                    Text(
+                                                        // 绿勾只给校验通过的两态；灰标没有勾。
+                                                        text = (if (sourceBadge.isVerified) "✓ " else "") +
+                                                            stringResource(repoSourceBadgeLabel(sourceBadge)),
+                                                        fontSize = 12.sp,
+                                                        color = if (sourceBadge.isVerified) {
+                                                            colorScheme.onPrimary
+                                                        } else {
+                                                            colorScheme.onSurfaceVariantSummary
+                                                        },
+                                                        modifier = Modifier
+                                                            .padding(start = 6.dp)
+                                                            .clip(RoundedCornerShape(6.dp))
+                                                            .background(
+                                                                if (sourceBadge.isVerified) {
+                                                                    colorScheme.primary
+                                                                } else {
+                                                                    colorScheme.surfaceContainer
+                                                                }
+                                                            )
                                                             .padding(horizontal = 6.dp, vertical = 2.dp),
                                                         fontWeight = FontWeight(750),
                                                         maxLines = 1
@@ -816,7 +852,7 @@ fun ModuleRepoScreenMiuix(
                                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                                     Icon(
                                                         imageVector = MiuixIcons.TopDownloads,
-                                                        contentDescription = "stars",
+                                                        contentDescription = stringResource(R.string.module_repo_stars_cd),
                                                         tint = colorScheme.onSurfaceVariantSummary,
                                                         modifier = Modifier.size(14.dp)
                                                     )
@@ -1090,7 +1126,8 @@ private fun ReadmePage(
             overscrollEffect = null,
         ) {
             item {
-                if (readmeLoaded && readmeHtml != null) {
+                // 空串 README 也算有内容可画（只是画占位文案），别落进「还在加载」分支。
+                if (readmeLoaded && !readmeHtml.isNullOrEmpty()) {
                     var loaded by remember(readmeHtml) { mutableStateOf(false) }
                     val alpha by animateFloatAsState(
                         targetValue = if (loaded) 1f else 0f,
@@ -1130,7 +1167,16 @@ private fun ReadmePage(
                         modifier = Modifier.fillParentMaxSize(),
                         contentAlignment = Alignment.Center
                     ) {
-                        InfiniteProgressIndicator()
+                        if (readmeLoaded) {
+                            // 加载完成但没有 README 内容：给一句占位说明而不是无限转圈。
+                            Text(
+                                text = stringResource(R.string.module_repo_readme_empty),
+                                fontSize = 14.sp,
+                                color = colorScheme.onSurfaceVariantSummary,
+                            )
+                        } else {
+                            InfiniteProgressIndicator()
+                        }
                     }
                 }
             }
@@ -1284,12 +1330,23 @@ fun ReleasesPage(
                                     )
                                     rel.assets.forEachIndexed { index, asset ->
                                         val fileName = asset.name
-                                        stringResource(R.string.module_downloading)
                                         val sizeText = remember(asset.size) {
                                             formatFileSize(asset.size)
                                         }
-                                        val sizeAndDownloads =
-                                            remember(sizeText, asset.downloadCount) { "$sizeText · ${asset.downloadCount} downloads" }
+                                        // KSU 数组源没有文件体积（size<=0），下载量也常缺：
+                                        // 缺哪段就藏哪段，别给用户看「0 B · 0 downloads」。
+                                        // stringResource 是 @Composable 调用，必须在 remember 外取好再进纯计算。
+                                        val downloadsText = if (asset.downloadCount > 0) {
+                                            stringResource(R.string.module_repo_asset_downloads, asset.downloadCount)
+                                        } else {
+                                            ""
+                                        }
+                                        val sizeAndDownloads = remember(sizeText, downloadsText) {
+                                            listOf(sizeText.takeIf { it.isNotEmpty() && asset.size > 0 },
+                                                downloadsText.takeIf { it.isNotEmpty() })
+                                                .filterNotNull()
+                                                .joinToString(" · ")
+                                        }
                                         val download = downloads.of(asset.downloadUrl)
                                         val isDownloading = download.isDownloading
                                         val progress = download.progress
@@ -1331,6 +1388,13 @@ fun ReleasesPage(
                                                             if (isDownloadAvailable(downloadedUri)) {
                                                                 onInstallModule(downloadedUri)
                                                             } else {
+                                                                // 文件可能已被系统清理：提示后回到下载态，
+                                                                // 别让一个永远点不动的「安装」留在页面上。
+                                                                Toast.makeText(
+                                                                    context,
+                                                                    R.string.module_repo_download_missing,
+                                                                    Toast.LENGTH_SHORT,
+                                                                ).show()
                                                                 downloads.forget(asset.downloadUrl)
                                                             }
                                                         }
@@ -1472,10 +1536,10 @@ fun InfoPage(
                             .padding(horizontal = 12.dp),
                         insideMargin = PaddingValues(16.dp)
                     ) {
-                        Text(
-                            text = module.sourceName,
-                            fontSize = 14.sp,
-                            color = colorScheme.onSurface
+                       Text(
+                            text = sourceDisplayName(module.sourceId, module.sourceName),
+                           fontSize = 14.sp,
+                           color = colorScheme.onSurface
                         )
                     }
                 }
@@ -2584,6 +2648,10 @@ private fun CommentsComposerMiuix(
                     useLabelAsPlaceholder = true,
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                    // 键盘 Send 与右侧发送按钮同一条守卫：空草稿或提交中都不触发。
+                    keyboardActions = KeyboardActions(
+                        onSend = { if (draft.isNotBlank() && !submitting) onSend() }
+                    ),
                 )
                 val canSend = draft.isNotBlank() && !submitting
                 Box(
@@ -2609,7 +2677,8 @@ private fun CommentsComposerMiuix(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (submitError.isNotBlank()) {
                     Text(
-                        text = submitError,
+                        // submitError 是服务端 code（或空串），展示前先映射成本地化文案。
+                        text = stringResource(ModuleComments.submitFailureMessageRes(submitError)),
                         fontSize = 12.sp,
                         color = colorScheme.error,
                         modifier = Modifier.weight(1f),
@@ -2682,4 +2751,3 @@ private fun CommentActionTextMiuix(
         )
     }
 }
-

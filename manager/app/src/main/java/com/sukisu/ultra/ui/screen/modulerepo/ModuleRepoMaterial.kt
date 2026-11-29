@@ -11,6 +11,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -556,7 +557,8 @@ private fun RepoModuleList(
                     }
 
                     if (module.metamodule || module.zygisk || module.sourceName.isNotEmpty() || sourceBadge != null) {
-                        Row(
+                        // FlowRow 而非 Row：徽标多了能折行，避免把卡片撑出横向溢出。
+                        FlowRow(
                             modifier = Modifier.padding(vertical = 4.dp),
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
@@ -574,13 +576,14 @@ private fun RepoModuleList(
                                     backgroundColor = MaterialTheme.colorScheme.tertiaryContainer
                                 )
                             }
-                            if (module.sourceName.isNotEmpty()) {
-                                StatusTag(
-                                    module.sourceName,
-                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    backgroundColor = MaterialTheme.colorScheme.secondaryContainer
-                                )
-                            }
+                           if (module.sourceName.isNotEmpty()) {
+                               StatusTag(
+                                    // 酷安社区源落盘名是中文，显示层换成本地化名。
+                                    sourceDisplayName(module.sourceId, module.sourceName),
+                                   contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                   backgroundColor = MaterialTheme.colorScheme.secondaryContainer
+                               )
+                           }
                             if (sourceBadge != null) {
                                 StatusTag(
                                     // 绿勾是「校验通过」的唯一记号；两态灰标没有勾，
@@ -639,7 +642,7 @@ private fun RepoModuleList(
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Star,
-                                    contentDescription = "stars",
+                                    contentDescription = stringResource(R.string.module_repo_stars_cd),
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(14.dp)
                                 )
@@ -1387,7 +1390,8 @@ private fun ReadmePage(
         ),
     ) {
         item {
-            if (readmeLoaded && readmeHtml != null) {
+            // 空串 README 也算有内容可画（只是画占位文案），别落进「还在加载」分支。
+            if (readmeLoaded && !readmeHtml.isNullOrEmpty()) {
                 var loaded by remember(readmeHtml) { mutableStateOf(false) }
                 val alpha by animateFloatAsState(
                     targetValue = if (loaded) 1f else 0f,
@@ -1423,7 +1427,16 @@ private fun ReadmePage(
                     modifier = Modifier.fillParentMaxSize(),
                     contentAlignment = Alignment.Center
                 ) {
-                    LoadingIndicator()
+                    if (readmeLoaded) {
+                        // 加载完成但没有 README 内容：给一句占位说明而不是无限转圈。
+                        Text(
+                            text = stringResource(R.string.module_repo_readme_empty),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    } else {
+                        LoadingIndicator()
+                    }
                 }
             }
         }
@@ -1565,10 +1578,22 @@ private fun ReleaseAssetSegmentedItem(
     setPendingDownload: ((() -> Unit)) -> Unit,
     downloads: AssetDownloads,
 ) {
-    val fileName = asset.name
-    val sizeText = remember(asset.size) { formatFileSize(asset.size) }
-    val sizeAndDownloads =
-        remember(sizeText, asset.downloadCount) { "$sizeText · ${asset.downloadCount} downloads" }
+   val fileName = asset.name
+   val sizeText = remember(asset.size) { formatFileSize(asset.size) }
+    // KSU 数组源没有文件体积（size<=0），下载量也常缺：
+    // 缺哪段就藏哪段，别给用户看「0 B · 0 downloads」。与 Miuix 侧同一条规则。
+    // stringResource 是 @Composable 调用，必须在 remember 外取好再进纯计算。
+    val downloadsText = if (asset.downloadCount > 0) {
+        stringResource(R.string.module_repo_asset_downloads, asset.downloadCount)
+    } else {
+        ""
+    }
+    val sizeAndDownloads = remember(sizeText, downloadsText) {
+        listOf(sizeText.takeIf { it.isNotEmpty() && asset.size > 0 },
+            downloadsText.takeIf { it.isNotEmpty() })
+            .filterNotNull()
+            .joinToString(" · ")
+    }
     val download = downloads.of(asset.downloadUrl)
     val onClickDownload = {
         val startText = context.getString(R.string.module_start_downloading, fileName)
@@ -1588,6 +1613,13 @@ private fun ReleaseAssetSegmentedItem(
                             if (isDownloadAvailable(uri)) {
                                 onInstallModule(uri)
                             } else {
+                                // 文件可能已被系统清理：提示后回到下载态，
+                                // 别让一个永远点不动的「安装」留在页面上。
+                                Toast.makeText(
+                                    context,
+                                    R.string.module_repo_download_missing,
+                                    Toast.LENGTH_SHORT,
+                                ).show()
                                 downloads.forget(asset.downloadUrl)
                             }
                         }
@@ -1686,9 +1718,9 @@ fun InfoPage(
                         .padding(bottom = 8.dp),
                     content = listOf(
                         {
-                            SegmentedListItem(
-                                headlineContent = { Text(text = module.sourceName) },
-                            )
+                           SegmentedListItem(
+                                headlineContent = { Text(text = sourceDisplayName(module.sourceId, module.sourceName)) },
+                           )
                         }
                     )
                 )
@@ -1726,9 +1758,12 @@ fun InfoPage(
                                     )
                                 },
                                 trailingContent = {
+                                    // 空链接置灰禁点，与 Miuix 侧行为一致。
+                                    val clickable = author.link.isNotEmpty()
                                     FilledTonalButton(
                                         modifier = Modifier.defaultMinSize(52.dp, 32.dp),
-                                        onClick = { uriHandler.openUri(author.link) },
+                                        enabled = clickable,
+                                        onClick = { if (clickable) uriHandler.openUri(author.link) },
                                         contentPadding = ButtonDefaults.TextButtonContentPadding
                                     ) {
                                         Icon(
@@ -2207,7 +2242,8 @@ private fun CommentsComposerMaterial(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (submitError.isNotBlank()) {
                     Text(
-                        text = submitError,
+                        // submitError 是服务端 code（或空串），展示前先映射成本地化文案。
+                        text = stringResource(ModuleComments.submitFailureMessageRes(submitError)),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.error,
                         modifier = Modifier.weight(1f),
@@ -2298,4 +2334,3 @@ private fun CommentActionTextMaterial(
         )
     }
 }
-
