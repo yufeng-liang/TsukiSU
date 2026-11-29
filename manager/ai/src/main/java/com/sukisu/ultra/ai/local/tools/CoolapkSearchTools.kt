@@ -384,6 +384,21 @@ internal class CoolapkSearchTool(private val client: CoolapkHttpClient) : LocalM
     }
 }
 
+// 全量扫描的页数上限：远程版在服务端批量抓，30 页没有压力；手机端每页都是一次真实请求，
+// 页数一多就容易撞上风控冷却（RISK_COOLDOWN_SECONDS = 120 秒），30 页几乎必然顶穿工具超时。
+private const val MAX_SCAN_PAGES = 12
+
+// 单次工具调用总超时 90 秒，翻页给 45 秒预算：到点就把已取到的交回去，
+// 不能等客户端把整次调用判超时，连已经拿到的评论一起丢掉。
+private const val REPLY_SCAN_BUDGET_MS = 45_000L
+
+// 一次批量翻页的结果：取到的评论 + 实际翻了几页 + 提前结束的原因（null 表示正常到底）
+private data class ReplyScan(
+    val rows: List<JsonObject>,
+    val pages: Int,
+    val stopReason: String?,
+)
+
 internal class CoolapkFeedDetailTool(private val client: CoolapkHttpClient) : LocalMcpTool {
 
     override val name: String = "coolapk_feed_detail"
@@ -414,7 +429,7 @@ internal class CoolapkFeedDetailTool(private val client: CoolapkHttpClient) : Lo
             "all_replies": {
               "type": "boolean",
               "default": false,
-              "description": "自动翻页取回全部评论（最多 30 页）"
+              "description": "自动翻页取回更多评论（最多 12 页，且受本地 45 秒预算限制；中途失败会返回已取到的部分）"
             },
             "comment_keyword": {
               "type": "string",
@@ -486,25 +501,47 @@ internal class CoolapkFeedDetailTool(private val client: CoolapkHttpClient) : Lo
 
     // 连续翻页：优先按接口的 hasMore 判断；接口没给标记时只在本页为空时停，
     // 不能因为这一页不满 10 条就当成到底（那会把后面的数据整页漏掉）。
+    // 中途失败或时间预算用尽时返回已取部分：远程版这一趟在服务端跑，少几页无所谓；
+    // 本地失败一次就整批丢掉，用户连已经拿到的评论都看不到。
     private suspend fun collectReplies(
         feedId: Long,
         startPage: Int,
         maxPages: Int,
         authorOnly: Boolean,
         popular: Boolean,
-    ): List<JsonObject> {
+    ): ReplyScan {
         val out = ArrayList<JsonObject>()
+        val budgetPages = maxPages.coerceIn(1, MAX_SCAN_PAGES)
+        val startedAt = System.currentTimeMillis()
         var page = startPage
         var fetched = 0
-        while (fetched < maxPages) {
-            val batch = replyPage(feedId, page, authorOnly, popular)
+        var stopReason: String? = null
+        // 记最后一次 hasMore：翻满页数上限时要能说清「不是没有了，是到上限了」
+        var lastHasMore: Boolean? = null
+        while (fetched < budgetPages) {
+            if (System.currentTimeMillis() - startedAt > REPLY_SCAN_BUDGET_MS) {
+                stopReason = "本地时间预算 " + (REPLY_SCAN_BUDGET_MS / 1000) + " 秒用尽"
+                break
+            }
+            val batch = try {
+                replyPage(feedId, page, authorOnly, popular)
+            } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                stopReason = e.message ?: e.javaClass.simpleName
+                break
+            }
             out.addAll(batch.rows)
             fetched++
+            lastHasMore = batch.hasMore
             if (batch.hasMore == false) break
             if (batch.rows.isEmpty()) break
             page++
         }
-        return out
+        if (stopReason == null && fetched >= budgetPages && lastHasMore != false) {
+            stopReason = "达到页数上限 " + budgetPages + " 页"
+        }
+        return ReplyScan(out, fetched, stopReason)
     }
 
     // 楼中楼：feedType=feed_reply 且 id 传主评论 id。
@@ -587,28 +624,37 @@ internal class CoolapkFeedDetailTool(private val client: CoolapkHttpClient) : Lo
         }
 
         if (withReplies) {
-            val rows = ArrayList<JsonObject>()
+            val scans = ArrayList<ReplyScan>()
             when (focus) {
-                "all" -> rows.addAll(collectReplies(feedId, 1, 30, false, false))
-                "author" -> rows.addAll(collectReplies(feedId, focusPage, if (needScan) 30 else 1, true, false))
-                "hot" -> rows.addAll(collectReplies(feedId, focusPage, if (needScan) 30 else 1, false, true))
+                "all" -> scans.add(collectReplies(feedId, 1, MAX_SCAN_PAGES, false, false))
+                "author" -> scans.add(collectReplies(feedId, focusPage, if (needScan) MAX_SCAN_PAGES else 1, true, false))
+                "hot" -> scans.add(collectReplies(feedId, focusPage, if (needScan) MAX_SCAN_PAGES else 1, false, true))
                 "smart" -> {
-                    val authorRows = collectReplies(feedId, 1, 5, true, false)
-                    val hotRows = collectReplies(feedId, 1, 5, false, true)
-                    if (authorRows.isEmpty() && hotRows.isEmpty()) {
-                        rows.addAll(collectReplies(feedId, 1, 1, false, false))
+                    val authorScan = collectReplies(feedId, 1, 5, true, false)
+                    val hotScan = collectReplies(feedId, 1, 5, false, true)
+                    if (authorScan.rows.isEmpty() && hotScan.rows.isEmpty()) {
+                        scans.add(collectReplies(feedId, 1, 1, false, false))
                     } else {
-                        rows.addAll(authorRows)
-                        rows.addAll(hotRows)
+                        scans.add(authorScan)
+                        scans.add(hotScan)
                     }
                 }
                 else -> {
                     if (needScan) {
-                        rows.addAll(collectReplies(feedId, 1, 30, false, false))
+                        scans.add(collectReplies(feedId, 1, MAX_SCAN_PAGES, false, false))
                     } else {
-                        rows.addAll(collectReplies(feedId, replyPageArg, 1, false, false))
+                        scans.add(collectReplies(feedId, replyPageArg, 1, false, false))
                     }
                 }
+            }
+            val rows = ArrayList<JsonObject>()
+            var scannedPages = 0
+            val stops = ArrayList<String>()
+            for (scan in scans) {
+                rows.addAll(scan.rows)
+                scannedPages += scan.pages
+                val reason = scan.stopReason ?: continue
+                if (!stops.contains(reason)) stops.add(reason)
             }
 
             val seen = HashSet<Long>()
@@ -662,6 +708,11 @@ internal class CoolapkFeedDetailTool(private val client: CoolapkHttpClient) : Lo
                 sb.append("（关键词「").append(commentKeyword).append("」命中 ").append(hits).append(" 条）")
             }
             sb.append('\n')
+            // 远程版这一趟在服务端跑完，本地翻页可能被风控或时间预算打断，说明白给了多少
+            if (stops.isNotEmpty()) {
+                sb.append("翻页说明：取了 ").append(scannedPages).append(" 页后停下（")
+                sb.append(stops.joinToString("；")).append("），以上是已取到的部分。\n")
+            }
             val shown = merged.take(COOLAPK_REPLY_MAX_ITEMS)
             if (shown.isEmpty()) {
                 sb.append("  （没有符合条件的评论）\n")

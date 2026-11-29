@@ -6,7 +6,6 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -19,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -59,6 +59,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
@@ -300,15 +301,16 @@ internal fun CoolapkAuthCard(modifier: Modifier = Modifier) {
         else -> stringResource(R.string.ai_coolapk_auth_offline_hint)
     }
 
+    // 容器不再描边：改用高一档的容器色 + 更大的圆角，让它在「MCP 服务器」大卡片里读起来是一块分组，
+    // 而不是又套一个同样粗细的边框盒子（描边在动态取色下还会发灰）。
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             // 抬头行：标题、就绪后的身份、一键就绪挤在同一行右侧。
             // 入口是纯文字，就绪后只换颜色不让位，卡片高度不随状态变化。
@@ -329,11 +331,16 @@ internal fun CoolapkAuthCard(modifier: Modifier = Modifier) {
                     exit = fadeOut(animationSpec = tween(120)),
                     label = "authIdentity",
                 ) {
+                    // 昵称做成绿色小胶囊：就绪态一出现，身份信息是卡片里最先被看到的那块
                     Text(
                         text = identity.orEmpty(),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = CoolapkDotReady,
                         maxLines = 1,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(CoolapkDotReady.copy(alpha = 0.14f))
+                            .padding(horizontal = 8.dp, vertical = 2.dp),
                     )
                 }
                 // 就绪时内容区已经写了「已就绪」，右上角不再重复，只留未就绪时的入口
@@ -346,10 +353,20 @@ internal fun CoolapkAuthCard(modifier: Modifier = Modifier) {
                 }
             }
 
-            // 状态行固定 56dp：徽标与两行文案在就绪/未就绪之间只换颜色与图标，
-            // 高度恒定，状态一变不会把下面的手动设置整块顶动。
+            // 状态面板：就绪时铺一层很淡的绿底，未就绪铺一层暖黄底，失败原因另有红字，
+            // 高度最少 56dp，状态一变不会把下面的手动设置整块顶动。
+            val panelColor = when {
+                !state.loaded -> MaterialTheme.colorScheme.surfaceContainerLow
+                ready -> CoolapkDotReady.copy(alpha = 0.12f)
+                else -> CoolapkDotWaiting.copy(alpha = 0.14f)
+            }
             Row(
-                modifier = Modifier.fillMaxWidth().height(56.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(panelColor)
+                    .heightIn(min = 56.dp)
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -365,8 +382,8 @@ internal fun CoolapkAuthCard(modifier: Modifier = Modifier) {
                     ) { text ->
                         Text(
                             text = text,
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = if (ready) FontWeight.Medium else FontWeight.Normal,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = if (ready) FontWeight.SemiBold else FontWeight.Medium,
                             color = if (ready) CoolapkDotReady else MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -391,6 +408,8 @@ internal fun CoolapkAuthCard(modifier: Modifier = Modifier) {
                     }
                 }
             }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
 
             // 手动设置：整行可点，右侧给展开/收起；展开后横向用满，操作都靠右排进组标题那一行
             Row(
@@ -453,8 +472,13 @@ internal fun CoolapkAuthCard(modifier: Modifier = Modifier) {
                                     onClick = { techExpanded = !techExpanded },
                                 )
                             }
-                            if (techExpanded) {
-                                // 技术原因只放原始值：失败原因与卡住的那一步，不加新词
+                            // 技术原因只放原始值：失败原因与卡住的那一步，不加新词；
+                            // 展开/收起同样走纵向伸缩，和上面的手动设置区一致
+                            AnimatedVisibility(
+                                visible = techExpanded,
+                                enter = expandVertically() + fadeIn(),
+                                exit = shrinkVertically() + fadeOut(),
+                            ) {
                                 Text(
                                     text = reason + " · " + (failStep?.name ?: "-"),
                                     style = MaterialTheme.typography.labelSmall,

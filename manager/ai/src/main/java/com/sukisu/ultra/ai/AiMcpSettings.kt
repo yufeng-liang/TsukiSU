@@ -3,6 +3,7 @@ package com.sukisu.ultra.ai
 import android.content.Context
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import java.util.concurrent.CopyOnWriteArraySet
 
 /**
  * 一个 MCP 服务器配置。
@@ -48,6 +49,10 @@ object AiMcpSettings {
     private const val PREFS_NAME = "ai_mcp"
     private const val KEY_SERVERS = "servers"
 
+    // 详情页改成宿主导航路由后，设置页列表不会再因为「关掉详情页」而重组，
+    // 增删改与工具刷新只能靠这条订阅回灌；回调在改配置的那条线程上触发，订阅方自己切主线程。
+    private val listeners = CopyOnWriteArraySet<() -> Unit>()
+
     private val json = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
@@ -76,6 +81,7 @@ object AiMcpSettings {
             unique[id] = server.copy(id = id)
         }
         AiSecureStore.putString(prefs(), KEY_SERVERS, json.encodeToString(unique.values.toList()))
+        listeners.forEach { runCatching { it() } }
     }
 
     /** 新增服务器；同 id 已存在时替换，避免出现重复项。 */
@@ -111,5 +117,11 @@ object AiMcpSettings {
     /** 按 id 删除服务器。 */
     fun remove(id: String) {
         save(list().filterNot { it.id == id.trim() })
+    }
+
+    /** 订阅配置变更（增改删、启停、工具缓存刷新）；返回取消订阅的句柄。 */
+    fun observe(listener: () -> Unit): () -> Unit {
+        listeners.add(listener)
+        return { listeners.remove(listener) }
     }
 }

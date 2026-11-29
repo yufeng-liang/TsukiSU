@@ -740,9 +740,36 @@ class MainActivity : ComponentActivity() {
                                             UiMode.Miuix -> AiFeatureBridge.SettingsScreen(
                                                 miuix = true,
                                                 onBack = { navigator.pop() },
+                                                onOpenMcpServerDetail = { id ->
+                                                    navigator.push(Route.McpServerDetail(id))
+                                                },
                                             )
                                             UiMode.Material -> AiAssistantMaterialTheme {
                                                 AiFeatureBridge.SettingsScreen(
+                                                    onBack = { navigator.pop() },
+                                                    onOpenMcpServerDetail = { id ->
+                                                        navigator.push(Route.McpServerDetail(id))
+                                                    },
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                                // MCP 详情页已是独立路由：转场直接用 NavDisplay 的全局配置，
+                                // 与「聊天页 → 助手设置页」完全一致（下层页左移 25% 并淡出）。
+                                entry<Route.McpServerDetail>(swipeDismiss = swipeDismiss) { key ->
+                                    if (!AiFeatureBridge.isAvailable) {
+                                        LaunchedEffect(Unit) { navigator.pop() }
+                                    } else {
+                                        when (LocalUiMode.current) {
+                                            UiMode.Miuix -> AiFeatureBridge.McpServerDetailScreen(
+                                                serverId = key.serverId,
+                                                onBack = { navigator.pop() },
+                                                miuix = true,
+                                            )
+                                            UiMode.Material -> AiAssistantMaterialTheme {
+                                                AiFeatureBridge.McpServerDetailScreen(
+                                                    serverId = key.serverId,
                                                     onBack = { navigator.pop() },
                                                 )
                                             }

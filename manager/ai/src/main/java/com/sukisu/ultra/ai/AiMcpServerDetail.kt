@@ -1,5 +1,13 @@
 package com.sukisu.ultra.ai
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,10 +31,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.animation.core.FastOutLinearInEasing
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -56,23 +60,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.window.DialogWindowProvider
 import android.content.Context
-import android.view.ViewGroup
-import android.view.WindowManager
 import android.widget.Toast
-import androidx.core.view.WindowCompat
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -219,109 +214,44 @@ private fun Throwable.errorText(): String =
     message?.takeIf { it.isNotBlank() } ?: javaClass.simpleName
 
 /**
- * MCP 服务器详情页：全屏弹出，带自己的顶栏（返回 + 删除），
- * 中间是可二次编辑的名称 / 地址 / 认证，下面是工具列表和每个工具的总开关。
+ * MCP 服务器详情页：作为宿主导航的一层路由渲染（Route.McpServerDetail），
+ * 带自己的顶栏（返回 + 删除），中间是可二次编辑的名称 / 地址 / 认证，
+ * 下面是工具列表和每个工具的总开关。
  *
- * 用全屏 Dialog 而不是新建导航路由：设置页本身就是一个屏，详情页只是它的下一层，
- * 这样两套外壳都不用改宿主导航，返回手势和系统返回键天然可用。
+ * 以前它是全屏 Dialog：转场只能自己复刻新页的滑入，下层设置页原地不动。改成路由后
+ * 转场交给宿主 NavDisplay，进页时下层页同步左移 25% 并淡出，和「聊天页 → 助手设置页」一致。
  */
 @Composable
-internal fun McpServerDetailPage(
+fun McpServerDetailScreen(
     serverId: String,
     miuix: Boolean = false,
-    onDismiss: () -> Unit,
+    onBack: () -> Unit,
 ) {
-    // 与宿主 NavDisplay 的 push/pop 对齐：新页整宽从右侧滑入，返回时原路滑出。
-    // 详情页是 Dialog（自带窗口），拿不到下层页面的视差位移，所以这里只复刻新页的滑动。
-    var visible by remember { mutableStateOf(false) }
-    // 首次组合时进度是 0，若不记这一笔，退场判定会在进场前就把窗口关掉。
-    var appeared by remember { mutableStateOf(false) }
     // 页面里有耗时操作（一键就绪 / 重新连接）时先不让关：此时关掉会把结果写进已经销毁的 state
     var busyGate by remember { mutableStateOf(false) }
     val busyToast = stringResource(R.string.ai_mcp_ready_running)
     val context = LocalContext.current
-    val close: () -> Unit = {
+    // 系统返回键同样受 busy 拦截；转场由宿主处理，这里不再自己算位移。
+    BackHandler {
         if (busyGate) {
-            // 拦一次并说明原因，比静默无反应好
             Toast.makeText(context, busyToast, Toast.LENGTH_SHORT).show()
         } else {
-            visible = false
+            onBack()
         }
     }
-    LaunchedEffect(Unit) {
-        appeared = true
-        visible = true
-    }
-    val enter by animateFloatAsState(
-        targetValue = if (visible) 1f else 0f,
-        animationSpec = if (visible) {
-            tween(MCP_DETAIL_ENTER_MS, easing = FastOutSlowInEasing)
-        } else {
-            tween(MCP_DETAIL_EXIT_MS, easing = FastOutLinearInEasing)
-        },
-        label = "mcpDetailEnter",
-    )
-    LaunchedEffect(appeared, visible, enter) {
-        if (appeared && !visible && enter <= 0.001f) onDismiss()
-    }
-
-    Dialog(
-        onDismissRequest = close,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            // 铺满整屏并铺到状态栏、导航栏下面，系统栏区域由页面自己上色。
-            decorFitsSystemWindows = false,
-            dismissOnClickOutside = false,
-        ),
-    ) {
-        // 对话框默认会给背景窗口压暗，状态栏那一条就成了一道灰带；去掉压暗并把窗口撑满。
-        val dialogView = LocalView.current
-        // 对话框窗口默认按深色状态栏出图标，浅色页面上会看不清；跟随当前背景明暗切换。
-        val lightBackground = (if (miuix) {
-            MiuixTheme.colorScheme.surface
-        } else {
-            MaterialTheme.colorScheme.surfaceContainer
-        }).luminance() > 0.5f
-        LaunchedEffect(dialogView, lightBackground) {
-            val window = (dialogView.parent as? DialogWindowProvider)?.window ?: return@LaunchedEffect
-            window.setDimAmount(0f)
-            window.setLayout(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT,
+    Box(modifier = Modifier.fillMaxSize()) {
+        if (miuix) {
+            McpServerDetailPageMiuix(
+                serverId = serverId,
+                onDismiss = onBack,
+                onBusyChange = { busyGate = it },
             )
-            WindowCompat.getInsetsController(window, dialogView).apply {
-                isAppearanceLightStatusBars = lightBackground
-                isAppearanceLightNavigationBars = lightBackground
-            }
-        }
-        // 退场动画期间窗口已经没人用了：置成不吃触摸，下层列表在这 220ms 里就能立刻响应点击
-        LaunchedEffect(dialogView, visible) {
-            val window = (dialogView.parent as? DialogWindowProvider)?.window ?: return@LaunchedEffect
-            if (visible) {
-                window.clearFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
-            } else {
-                window.addFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
-            }
-        }
-        // 整页跟着进度从右侧滑入：起点正好在屏幕外，读起来就是一次标准的页面推入。
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer { translationX = (1f - enter) * size.width },
-        ) {
-            if (miuix) {
-                McpServerDetailPageMiuix(
-                    serverId = serverId,
-                    onDismiss = close,
-                    onBusyChange = { busyGate = it },
-                )
-            } else {
-                McpServerDetailPageMaterial(
-                    serverId = serverId,
-                    onDismiss = close,
-                    onBusyChange = { busyGate = it },
-                )
-            }
+        } else {
+            McpServerDetailPageMaterial(
+                serverId = serverId,
+                onDismiss = onBack,
+                onBusyChange = { busyGate = it },
+            )
         }
     }
 }
@@ -347,13 +277,7 @@ private val McpWarnColor = Color(0xFFF5A623)
 /** 就绪提示条的成功色：与设置页卡片里那颗状态点同色。 */
 private val McpOkColor = Color(0xFF34C759)
 
-/** 详情页进场时长，取宿主 NavDisplay 推入动画的同一档。 */
-private const val MCP_DETAIL_ENTER_MS = 300
-
-/** 详情页退场时长：回退比推入略快，和系统的返回手感一致。 */
-private const val MCP_DETAIL_EXIT_MS = 220
-
-// 自检工具（echo / local_status）的展示过滤统一定义在 AiMcpDisplay.kt，设置页与详情页共用 mcpDisplayTools
+// 自检工具（echo / local_status）由协议层过滤，不下发给模型，界面拿到的就是全部可见工具
 
 /** 就绪提示的说明文案：按第一个缺失的前提取对应的一句。 */
 private fun mcpReadyDescRes(state: CoolapkReadyState): Int = when (state.missing) {
@@ -696,7 +620,12 @@ private fun McpReadyBannerMaterial(
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.primary,
             )
-            if (techOpen) {
+            // 展开/收起带纵向伸缩与淡入淡出：原来直接 if 插入，一行变两行会硬跳
+            AnimatedVisibility(
+                visible = techOpen,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut(),
+            ) {
                 Text(
                     text = mcpReadyTechText(state, failure),
                     modifier = Modifier.padding(start = textIndent, top = 4.dp),
@@ -815,7 +744,12 @@ private fun McpReadyBannerMiuix(
                 style = MiuixTheme.textStyles.footnote1,
                 color = colorScheme.primary,
             )
-            if (techOpen) {
+            // 展开/收起带纵向伸缩与淡入淡出：原来直接 if 插入，一行变两行会硬跳
+            AnimatedVisibility(
+                visible = techOpen,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut(),
+            ) {
                 MiuixText(
                     text = mcpReadyTechText(state, failure),
                     modifier = Modifier.padding(start = textIndent, top = 4.dp),
@@ -892,7 +826,7 @@ private fun McpServerDetailPageMaterial(
             val infos = outcome.tools
             if (infos != null) {
                 tools = infos
-                connToolCount = mcpDisplayTools(infos).size
+                connToolCount = infos.size
                 connProbeState = McpConnState.READY
             } else {
                 error = outcome.errorText
@@ -1086,8 +1020,8 @@ private fun McpServerDetailPageMaterial(
                     )
                 }
             }
-            // 自检工具（echo / local_status）只在展示层隐藏，其他工具照旧
-            val visibleTools = mcpDisplayTools(tools)
+            // 自检工具（echo / local_status）已由协议层过滤，这里直接展示拿到的工具
+            val visibleTools = tools
             McpSectionMaterial(
                 title = stringResource(R.string.ai_mcp_tools_title),
                 contentSpacing = 12.dp,
@@ -1135,7 +1069,7 @@ private fun McpServerDetailPageMaterial(
                                 text = "· " + stateText,
                                 style = MaterialTheme.typography.labelMedium,
                                 color = if (connState == McpConnState.READY) {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                    McpOkColor
                                 } else {
                                     McpWarnColor
                                 },
@@ -1167,13 +1101,16 @@ private fun McpServerDetailPageMaterial(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(tool.name, style = MaterialTheme.typography.bodyLarge)
                                 if (tool.description.isNotBlank()) {
-                                    // 默认两行，点整行看全文
+                                    // 默认两行，点整行看全文；maxLines 变化会让高度直接跳，交给 animateContentSize 平滑过渡
                                     Text(
                                         text = tool.description,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = if (expanded) Int.MAX_VALUE else 2,
                                         overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.animateContentSize(
+                                            animationSpec = tween(durationMillis = 200),
+                                        ),
                                     )
                                 }
                             }
@@ -1283,7 +1220,7 @@ private fun McpServerDetailPageMiuix(
             val infos = outcome.tools
             if (infos != null) {
                 tools = infos
-                connToolCount = mcpDisplayTools(infos).size
+                connToolCount = infos.size
                 connProbeState = McpConnState.READY
             } else {
                 error = outcome.errorText
@@ -1484,8 +1421,8 @@ private fun McpServerDetailPageMiuix(
                     )
                 }
             }
-            // 自检工具（echo / local_status）只在展示层隐藏，其他工具照旧
-            val visibleTools = mcpDisplayTools(tools)
+            // 自检工具（echo / local_status）已由协议层过滤，这里直接展示拿到的工具
+            val visibleTools = tools
             AiSettingsSectionMiuix(title = stringResource(R.string.ai_mcp_tools_title)) {
                 // 计数、重新连接与连接状态压在同一行：计数是主信息，动作与状态紧随其后
                 Row(
@@ -1527,7 +1464,7 @@ private fun McpServerDetailPageMiuix(
                                 text = "· " + stateText,
                                 style = MiuixTheme.textStyles.footnote1.copy(fontSize = 12.sp),
                                 color = if (connState == McpConnState.READY) {
-                                    colorScheme.onSurfaceVariantSummary
+                                    McpOkColor
                                 } else {
                                     McpWarnColor
                                 },
@@ -1558,13 +1495,16 @@ private fun McpServerDetailPageMiuix(
                             Column(modifier = Modifier.weight(1f)) {
                                 MiuixText(tool.name, style = MiuixTheme.textStyles.body1)
                                 if (tool.description.isNotBlank()) {
-                                    // 默认两行，点整行看全文
+                                    // 默认两行，点整行看全文；maxLines 变化会让高度直接跳，交给 animateContentSize 平滑过渡
                                     MiuixText(
                                         text = tool.description,
                                         style = MiuixTheme.textStyles.footnote1,
                                         color = colorScheme.onSurfaceVariantSummary,
                                         maxLines = if (expanded) Int.MAX_VALUE else 2,
                                         overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.animateContentSize(
+                                            animationSpec = tween(durationMillis = 200),
+                                        ),
                                     )
                                 }
                             }

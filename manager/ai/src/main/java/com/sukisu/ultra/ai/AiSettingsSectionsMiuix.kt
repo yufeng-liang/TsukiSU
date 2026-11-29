@@ -544,7 +544,11 @@ private fun SearchProviderDetailDialogMiuix(
  * 请求头在两个弹窗里都用「一行一条 Key: Value」的文本框，比逐行增删输入框更适合窄屏。
  */
 @Composable
-internal fun AiMcpSettingsSectionMiuix(modifier: Modifier = Modifier) {
+internal fun AiMcpSettingsSectionMiuix(
+    modifier: Modifier = Modifier,
+    // 详情页已经是宿主导航的一层路由，这里只把「要打开哪个服务器」抛回给宿主。
+    onOpenDetail: (String) -> Unit = {},
+) {
     var servers by remember { mutableStateOf(AiMcpSettings.list()) }
     LaunchedEffect(Unit) {
         withContext(Dispatchers.IO) { LocalMcpServer.ensureRegistered() }
@@ -552,12 +556,16 @@ internal fun AiMcpSettingsSectionMiuix(modifier: Modifier = Modifier) {
     }
     // 列表数据见下方声明：先注册内置服务再读，首次进设置页就能看到它。
     var showAddServer by remember { mutableStateOf(false) }
-    // 详情页只存 id：刷新过工具后，列表和详情读的都是最新记录。
-    var serverDetail by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
     fun refresh() {
         servers = AiMcpSettings.list()
+    }
+
+    // 详情页是独立路由，pop 回来这一段不会重建：删服务器、刷新工具后靠订阅把列表同步过来。
+    DisposableEffect(Unit) {
+        val unsubscribe = AiMcpSettings.observe { scope.launch { refresh() } }
+        onDispose { unsubscribe() }
     }
 
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -582,7 +590,7 @@ internal fun AiMcpSettingsSectionMiuix(modifier: Modifier = Modifier) {
                         AiMcpSettings.update(server.copy(enabled = checked))
                         refresh()
                     },
-                    onOpen = { serverDetail = server.id },
+                    onOpen = { onOpenDetail(server.id) },
                 )
             }
         }
@@ -605,17 +613,6 @@ internal fun AiMcpSettingsSectionMiuix(modifier: Modifier = Modifier) {
                 showAddServer = false
                 // 刚加完就把工具清单拉一遍，点进详情页时不用再等一次网络。
                 scope.launch { refreshMcpTools(server) }
-            },
-        )
-    }
-
-    serverDetail?.let { id ->
-        McpServerDetailPage(
-            serverId = id,
-            miuix = true,
-            onDismiss = {
-                serverDetail = null
-                refresh()
             },
         )
     }
@@ -669,7 +666,7 @@ private fun McpServerRowMiuix(
             )
             if (server.tools.isNotEmpty()) {
                 Text(
-                    text = stringResource(R.string.ai_mcp_tool_count, mcpDisplayTools(server.tools).size),
+                    text = stringResource(R.string.ai_mcp_tool_count, server.tools.size),
                     style = MiuixTheme.textStyles.footnote1,
                     color = colorScheme.onSurfaceVariantSummary,
                 )

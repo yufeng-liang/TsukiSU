@@ -437,8 +437,13 @@ internal fun CoolapkAuthCardMiuix(modifier: Modifier = Modifier) {
                                 onClick = { techExpanded = !techExpanded },
                             )
                         }
-                        if (techExpanded) {
-                            // 技术原因只放原始值：失败原因与卡住的那一步，不加新词
+                        // 技术原因只放原始值：失败原因与卡住的那一步，不加新词；
+                        // 展开/收起同样走纵向伸缩，和上面的手动设置区一致
+                        AnimatedVisibility(
+                            visible = techExpanded,
+                            enter = expandVertically() + fadeIn(),
+                            exit = shrinkVertically() + fadeOut(),
+                        ) {
                             Text(
                                 text = reason + " · " + (failStep?.name ?: "-"),
                                 style = MiuixTheme.textStyles.footnote1,

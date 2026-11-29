@@ -147,7 +147,8 @@ internal object LocalMcpProtocol {
     }
 
     private fun toolsArray(): JsonArray = buildJsonArray {
-        LocalMcpRegistry.all().forEach { tool ->
+        // 只下发 exposed()：echo / local_status 是服务自检端点，不进模型工具表
+        LocalMcpRegistry.exposed().forEach { tool ->
             add(buildJsonObject {
                 put("name", tool.name)
                 put("description", tool.description)

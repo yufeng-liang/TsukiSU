@@ -68,6 +68,8 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 fun AiSettingsScreen(
     onBack: () -> Unit,
     miuix: Boolean = false,
+    // 详情页已经是宿主导航的一层路由，打开动作交回宿主；设置页自己不做导航。
+    onOpenMcpServerDetail: (String) -> Unit = {},
 ) {
     val model = rememberAiChatViewModel()
     val state by model.uiState.collectAsStateWithLifecycle()
@@ -252,6 +254,7 @@ fun AiSettingsScreen(
             focusWriteScope = Modifier.bringIntoViewRequester(writeScopeAnchor),
             focusBehavior = Modifier.bringIntoViewRequester(behaviorAnchor),
             highlight = focusHighlight,
+            onOpenMcpServerDetail = onOpenMcpServerDetail,
             onBack = {
                 advancedOptionsError()?.let { reportAdvancedOptionsError(it) }
                 onBack()
@@ -271,6 +274,7 @@ fun AiSettingsScreen(
             focusWriteScope = Modifier.bringIntoViewRequester(writeScopeAnchor),
             focusBehavior = Modifier.bringIntoViewRequester(behaviorAnchor),
             highlight = focusHighlight,
+            onOpenMcpServerDetail = onOpenMcpServerDetail,
             onBack = {
                 advancedOptionsError()?.let { reportAdvancedOptionsError(it) }
                 onBack()
@@ -293,6 +297,7 @@ private fun AiSettingsMaterial(
     focusWriteScope: Modifier = Modifier,
     focusBehavior: Modifier = Modifier,
     highlight: AiSettingsTarget? = null,
+    onOpenMcpServerDetail: (String) -> Unit = {},
     onBack: () -> Unit,
 ) {
     AiExpressiveScaffold(
@@ -344,6 +349,7 @@ private fun AiSettingsMaterial(
                 focusWriteScope = focusWriteScope,
                 focusBehavior = focusBehavior,
                 highlight = highlight,
+                onOpenMcpServerDetail = onOpenMcpServerDetail,
             )
         }
     }
@@ -363,6 +369,7 @@ private fun AiSettingsMiuix(
     focusWriteScope: Modifier = Modifier,
     focusBehavior: Modifier = Modifier,
     highlight: AiSettingsTarget? = null,
+    onOpenMcpServerDetail: (String) -> Unit = {},
     onBack: () -> Unit,
 ) {
     val scroll = MiuixScrollBehavior()
@@ -431,7 +438,7 @@ private fun AiSettingsMiuix(
                         AiSearchSettingsSectionMiuix()
                     }
                     AiSettingsSectionMiuix(title = stringResource(R.string.ai_mcp_section)) {
-                        AiMcpSettingsSectionMiuix()
+                        AiMcpSettingsSectionMiuix(onOpenDetail = onOpenMcpServerDetail)
                     }
                 },
             )

@@ -18,7 +18,19 @@ interface AiFeatureProvider {
         miuix: Boolean = false,
     ): @Composable () -> Unit
 
+    /**
+     * 助手设置页。[onOpenMcpServerDetail] 是宿主注入的导航动作：MCP 详情页已经是
+     * 宿主导航里的一层路由，设置页只负责把「要打开哪个服务器」抛回去，自己不导航。
+     */
     fun settingsScreen(
+        onBack: () -> Unit,
+        onOpenMcpServerDetail: (String) -> Unit = {},
+        miuix: Boolean = false,
+    ): @Composable () -> Unit
+
+    /** MCP 服务器详情页：由宿主路由承载，转场与助手设置页完全一致。 */
+    fun mcpServerDetailScreen(
+        serverId: String,
         onBack: () -> Unit,
         miuix: Boolean = false,
     ): @Composable () -> Unit
@@ -66,9 +78,19 @@ object AiFeatureBridge {
     @Composable
     fun SettingsScreen(
         onBack: () -> Unit,
+        onOpenMcpServerDetail: (String) -> Unit = {},
         miuix: Boolean = false,
     ) {
-        provider?.settingsScreen(onBack, miuix)?.invoke()
+        provider?.settingsScreen(onBack, onOpenMcpServerDetail, miuix)?.invoke()
+    }
+
+    @Composable
+    fun McpServerDetailScreen(
+        serverId: String,
+        onBack: () -> Unit,
+        miuix: Boolean = false,
+    ) {
+        provider?.mcpServerDetailScreen(serverId, onBack, miuix)?.invoke()
     }
 
     @Composable

@@ -272,6 +272,11 @@ sealed interface Route : NavKey, Parcelable {
     @Serializable
     data object AiSettings : Route
 
+    /** AI 设置页里的 MCP 服务器详情；serverId 对应 MCP 服务器配置里的条目 id。 */
+    @Parcelize
+    @Serializable
+    data class McpServerDetail(val serverId: String) : Route
+
     @Parcelize
     @Serializable
     data object ModuleSettings : Route

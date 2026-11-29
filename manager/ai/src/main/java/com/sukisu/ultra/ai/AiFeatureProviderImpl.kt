@@ -31,11 +31,25 @@ class AiFeatureProviderImpl : AiFeatureProvider {
 
     override fun settingsScreen(
         onBack: () -> Unit,
+        onOpenMcpServerDetail: (String) -> Unit,
         miuix: Boolean,
     ): @Composable () -> Unit = {
         AiSettingsScreen(
             onBack = onBack,
             miuix = miuix,
+            onOpenMcpServerDetail = onOpenMcpServerDetail,
+        )
+    }
+
+    override fun mcpServerDetailScreen(
+        serverId: String,
+        onBack: () -> Unit,
+        miuix: Boolean,
+    ): @Composable () -> Unit = {
+        McpServerDetailScreen(
+            serverId = serverId,
+            miuix = miuix,
+            onBack = onBack,
         )
     }
 

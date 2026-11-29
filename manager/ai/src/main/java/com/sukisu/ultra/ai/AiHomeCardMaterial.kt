@@ -235,6 +235,7 @@ internal fun AiConfigEditorMaterial(
     focusWriteScope: Modifier = Modifier,
     focusBehavior: Modifier = Modifier,
     highlight: AiSettingsTarget? = null,
+    onOpenMcpServerDetail: (String) -> Unit = {},
 ) {
     var showKey by remember { mutableStateOf(false) }
     var pendingRiskKind by remember { mutableStateOf<AiRiskKind?>(null) }
@@ -645,7 +646,7 @@ internal fun AiConfigEditorMaterial(
 
         // ④ MCP 服务器：服务器列表与新增
         SettingsSection(title = stringResource(R.string.ai_mcp_section)) {
-            AiMcpSettingsSection()
+            AiMcpSettingsSection(onOpenDetail = onOpenMcpServerDetail)
         }
 
         // ⑤ 自定义指令：独立成组，改指令不用在连接配置里翻

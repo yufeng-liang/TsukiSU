@@ -39,6 +39,7 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -84,11 +85,13 @@ internal fun isValidMcpUrl(raw: String): Boolean {
  * 避免再维护两份几乎相同的配置界面。两套主题的颜色由外层 theme 决定。
  */
 @Composable
-internal fun AiMcpSettingsSection(modifier: Modifier = Modifier) {
+internal fun AiMcpSettingsSection(
+    modifier: Modifier = Modifier,
+    // 详情页已经是宿主导航的一层路由，这里只把「要打开哪个服务器」抛回给宿主。
+    onOpenDetail: (String) -> Unit = {},
+) {
     var servers by remember { mutableStateOf(AiMcpSettings.list()) }
     var showAddServer by remember { mutableStateOf(false) }
-    // 详情页只存 id：刷新过工具后，列表和详情读的都是最新记录。
-    var serverDetail by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
     // 首次进设置页把内置条目写回配置：ensureRegistered 幂等，放在 LaunchedEffect(Unit) 里
@@ -100,6 +103,12 @@ internal fun AiMcpSettingsSection(modifier: Modifier = Modifier) {
 
     fun refresh() {
         servers = AiMcpSettings.list()
+    }
+
+    // 详情页是独立路由，pop 回来这一段不会重建：删服务器、刷新工具后靠订阅把列表同步过来。
+    DisposableEffect(Unit) {
+        val unsubscribe = AiMcpSettings.observe { scope.launch { refresh() } }
+        onDispose { unsubscribe() }
     }
 
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -122,7 +131,7 @@ internal fun AiMcpSettingsSection(modifier: Modifier = Modifier) {
                             AiMcpSettings.remove(server.id)
                             servers = AiMcpSettings.list()
                         },
-                        onOpen = { serverDetail = server.id },
+                        onOpen = { onOpenDetail(server.id) },
                     )
                 }
             }
@@ -156,16 +165,6 @@ internal fun AiMcpSettingsSection(modifier: Modifier = Modifier) {
                 showAddServer = false
                 // 刚加完就把工具清单拉一遍，点进详情页时不用再等一次网络。
                 scope.launch { refreshMcpTools(server) }
-            },
-        )
-    }
-
-    serverDetail?.let { id ->
-        McpServerDetailPage(
-            serverId = id,
-            onDismiss = {
-                serverDetail = null
-                refresh()
             },
         )
     }
@@ -579,7 +578,7 @@ private fun McpServerRow(
             )
             if (server.tools.isNotEmpty()) {
                 Text(
-                    text = stringResource(R.string.ai_mcp_tool_count, mcpDisplayTools(server.tools).size),
+                    text = stringResource(R.string.ai_mcp_tool_count, server.tools.size),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

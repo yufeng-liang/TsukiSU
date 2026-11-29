@@ -7,7 +7,6 @@ import com.sukisu.ultra.ai.local.tools.CoolapkBoardTool
 import com.sukisu.ultra.ai.local.tools.CoolapkFeedDetailTool
 import com.sukisu.ultra.ai.local.tools.CoolapkGetUrlTool
 import com.sukisu.ultra.ai.local.tools.CoolapkHomeTool
-import com.sukisu.ultra.ai.local.tools.CoolapkImageLinkTool
 import com.sukisu.ultra.ai.local.tools.CoolapkLoginStatusTool
 import com.sukisu.ultra.ai.local.tools.CoolapkNotifyTool
 import com.sukisu.ultra.ai.local.tools.CoolapkReadImageTool
@@ -37,6 +36,14 @@ internal interface LocalMcpTool {
 
     /** 执行工具；抛异常时协议层会转成 isError=true 的文本结果 */
     suspend fun call(arguments: JsonObject): LocalMcpToolResult
+
+    /**
+     * true 表示这是服务自检工具：只在设置页详情里展示，不通过 tools/list 下发给模型。
+     *
+     * 远程版把 echo / local_status 当运维端点，本来就不进模型工具表；本地内置后同样没必要
+     * 让模型多背两份用不上的 schema，业务工具保持默认 false。
+     */
+    val internalOnly: Boolean get() = false
 }
 
 /**
@@ -79,7 +86,7 @@ internal data class LocalMcpToolResult(
 /**
  * 酷安工具的集中构造点。
  *
- * 17 个工具类的构造签名一旦变化，只需要改这里，不用动注册表与协议层。
+ * 16 个工具类的构造签名一旦变化，只需要改这里，不用动注册表与协议层。
  * HTTP 客户端全进程共用一个实例，懒创建，避免每次 tools/list 都新建连接池。
  */
 internal object CoolapkToolFactory {
@@ -112,7 +119,6 @@ internal object CoolapkToolFactory {
             CoolapkSuggestTool(http),
             CoolapkLoginStatusTool(http),
             CoolapkReadImageTool(http),
-            CoolapkImageLinkTool(),
             CoolapkGetUrlTool(),
         )
     }
@@ -174,6 +180,13 @@ internal object LocalMcpRegistry {
 
     /** 当前全部工具，顺序即 tools/list 的下发顺序 */
     fun all(): List<LocalMcpTool> = builtinTools + coolapk()
+
+    /**
+     * 对外（tools/list）暴露的工具：滤掉 [LocalMcpTool.internalOnly] 的自检工具。
+     *
+     * 只影响列表，不影响 tools/call：知道名字仍然能调 echo / local_status 排障。
+     */
+    fun exposed(): List<LocalMcpTool> = all().filterNot { it.internalOnly }
 
     /** 按名字查工具，tools/call 用 */
     fun find(name: String): LocalMcpTool? = all().firstOrNull { it.name == name }

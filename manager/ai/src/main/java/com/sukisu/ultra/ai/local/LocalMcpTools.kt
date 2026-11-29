@@ -7,6 +7,8 @@ import kotlinx.serialization.json.JsonPrimitive
 internal class EchoTool : LocalMcpTool {
     override val name: String = "echo"
 
+    override val internalOnly: Boolean = true
+
     override val description: String =
         "连通性自检：把 message 原样返回。手机端内置 MCP 服务首次接入时用它确认链路是否打通。"
 
@@ -34,6 +36,8 @@ internal class EchoTool : LocalMcpTool {
 internal class LocalStatusTool : LocalMcpTool {
     override val name: String = "local_status"
 
+    override val internalOnly: Boolean = true
+
     override val description: String =
         "查询手机内置 MCP 服务的运行状态：服务版本、监听端口、已注册工具数量，以及是否已写入 MCP 服务器设置。"
 
@@ -56,7 +60,7 @@ internal class LocalStatusTool : LocalMcpTool {
             } else {
                 append("未运行：服务尚未启动\n")
             }
-            append("工具 ").append(LocalMcpRegistry.all().size).append(" 个（含 echo、local_status 两个自检工具）\n")
+            append("工具 ").append(LocalMcpRegistry.exposed().size).append(" 个（另有两个不下发给模型的自检工具 echo、local_status）\n")
             append(if (LocalMcpServer.isRegisteredInSettings()) "已写入 MCP 服务器设置" else "未写入 MCP 服务器设置")
             if (loadError != null) append("\n酷安工具加载失败：").append(loadError)
         }

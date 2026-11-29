@@ -27,10 +27,10 @@ import kotlinx.serialization.json.JsonPrimitive
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
-// 杂项 9 个酷安工具：二手 / 话题 / 应用详情 / 通知 / 联想词 / 登录态 / 读图 / 图片直链 / 网页正文
+// 杂项 8 个酷安工具：二手 / 话题 / 应用详情 / 通知 / 联想词 / 登录态 / 读图 / 网页正文
 // 全部手机本地实现：不依赖服务端 img 中转，也不依赖 Python 侧任何运行时。
 //
-// 输出规范（与搜索类 8 个工具同一套，17 个工具共用一个模板）：
+// 输出规范（与搜索类 8 个工具同一套，16 个工具共用一个模板）：
 //   1. 首行：工具名（关键参数，page=N）：可用 M 条（接口返回 F 条），
 //      例「酷安二手市场（不限品牌，page=1）：可用 10 条（接口返回 10 条）」；
 //   2. 列表项：编号 + 标题一行，字段行缩进 3 空格（作者 / 统计 / 正文 / 图片 / 链接），
@@ -47,12 +47,9 @@ private const val READ_IMAGE_MAX_ITEMS = 4
 private const val READ_IMAGE_MAX_BYTES = 3L * 1024 * 1024
 // 单次读图原始字节总预算：3MB 原始字节 base64 后约 4MB，正好是客户端单次图片上限；4 张各 3MB 合计 12MB 会撑爆预算
 private const val READ_IMAGE_TOTAL_RAW_BYTES = 3L * 1024 * 1024
-// 图片直链工具用：只回链不产生 base64，不受客户端图片预算限制
-private const val MAX_IMAGES = 9
 private const val MAX_TEXT_CHARS = 4000
 private const val MAX_PAGE_BYTES = 2 * 1024 * 1024
 private const val MAX_LINKS = 20
-private const val MAX_TTL_MINUTES = 10080
 
 // 抓网页用的普通浏览器 UA；酷安图片 CDN 只认客户端 UA（在 downloadImage 内部已处理）
 private const val WEB_UA =
@@ -108,8 +105,6 @@ private val TITLE_RE =
     Regex("""<title[^>]*>(.*?)</title>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
 private val META_OG_TITLE_RE =
     Regex("""<meta[^>]+property=["og:title"][^>]+content=["]([^"]*)["]""", RegexOption.IGNORE_CASE)
-private val IMG_SRC_RE =
-    Regex("""<img[^>]+(?:data-src|data-original|src)=["]([^"]+)["]""", RegexOption.IGNORE_CASE)
 private val HREF_RE = Regex("""href\s*=\s*(["'])([^"']+)""", RegexOption.IGNORE_CASE)
 private val CHARSET_RE = Regex("""charset\s*=\s*"?([A-Za-z0-9_.\-]+)""", RegexOption.IGNORE_CASE)
 private val ENTITY_NUM_RE = Regex("""&#(\d{1,7});""")
@@ -439,8 +434,6 @@ private fun feedIdOf(text: String): String? {
     return null
 }
 
-// 只在调用方显式传了 ttl_minutes 时用于回显；手机端直链不过期，这里只做范围夹紧
-private fun clampTtl(raw: Int): Int = raw.coerceIn(1, MAX_TTL_MINUTES)
 // ---- 网页抓取（coolapk_get_url 用）：直连，不走酷安开放接口 ----
 
 private data class WebPage(val finalUrl: String, val body: String)
@@ -580,18 +573,6 @@ private fun isCoolapkWebHost(host: String): Boolean {
     return h == "coolapk.com" || h.endsWith(".coolapk.com")
 }
 
-// 从网页 HTML 里捞酷安图片直链，用于 feed 页面链接这类没有直接图片地址的输入
-private fun imagesInHtml(html: String, baseUrl: String): List<String> {
-    val out = ArrayList<String>()
-    for (match in IMG_SRC_RE.findAll(html)) {
-        val raw = unescapeHtml(match.groupValues[1]).trim()
-        if (raw.isEmpty()) continue
-        val resolved = resolveUrl(baseUrl, raw) ?: continue
-        val normalized = normalizeImageUrl(resolved) ?: continue
-        if (!out.contains(normalized)) out.add(normalized)
-    }
-    return out
-}
 // ---- 多行文本拼装 ----
 
 
@@ -1001,7 +982,7 @@ internal class CoolapkReadImageTool(private val client: CoolapkHttpClient) : Loc
     override val name: String = "coolapk_read_image"
 
     override val description: String =
-        "把酷安图片真正读进对话：支持 image.coolapk.com / avatar.coolapk.com / static.coolapk.com 的图片地址，可用逗号、空格或换行分隔多张，单次最多返回 4 张（与客户端图片预算对齐），单张与单次合计原始字节都按 3MB 预算。"
+        "把酷安图片真正读进对话（模型自己打不开图片链接，只能靠这个工具看图）：支持 image.coolapk.com / avatar.coolapk.com / static.coolapk.com 的图片地址，可用逗号、空格或换行分隔多张，单次最多返回 4 张（与客户端图片预算对齐），单张与单次合计原始字节都按 3MB 预算。"
 
     override val inputSchemaJson: String = """
         {"type":"object","properties":{"url":{"type":"string","description":"酷安图片地址，多张用逗号、空格或换行分隔"}},"required":["url"]}
@@ -1075,93 +1056,7 @@ internal class CoolapkReadImageTool(private val client: CoolapkHttpClient) : Loc
     }
 }
 
-// ---- 8) 图片直链：手机端没有 img 中转，只做校验并直连回传 ----
-
-internal class CoolapkImageLinkTool : LocalMcpTool {
-    override val name: String = "coolapk_image_link"
-
-    override val description: String =
-        "把酷安图片地址（也支持 feed 页面链接）整理成可直接访问的 CDN 直链列表。手机端没有服务端 img 中转与签名，所以不做短链，ttl_minutes 仅为兼容参数。"
-
-    override val inputSchemaJson: String = """
-        {"type":"object","properties":{"urls":{"type":"string","description":"图片地址或酷安 feed 页面链接，多个用逗号、空格或换行分隔"},"ttl_minutes":{"type":"integer","description":"兼容参数，手机端直链不过期，忽略此项","default":120}},"required":["urls"]}
-    """.trimIndent()
-
-    override suspend fun call(arguments: JsonObject): LocalMcpToolResult = guarded {
-        val tokens = splitUrls(argStr(arguments, "urls"))
-        if (tokens.isEmpty()) {
-            return@guarded LocalMcpToolResult.fail("urls 不能为空：请传入酷安图片地址或 feed 页面链接")
-        }
-        val ttlArg = primInt(arguments, "ttl_minutes")
-
-        val links = ArrayList<String>()
-        val skipped = ArrayList<String>()
-        var unlisted = 0
-        for ((index, token) in tokens.withIndex()) {
-            if (links.size >= MAX_IMAGES) {
-                unlisted = tokens.size - index
-                break
-            }
-            val direct = normalizeImageUrl(token)
-            if (direct != null) {
-                if (!links.contains(direct)) links.add(direct)
-                continue
-            }
-            val host = hostOf(if (token.contains("://")) token else "https://" + token)
-            if (isCoolapkWebHost(host)) {
-                var pageUrl = token.trim()
-                if (pageUrl.startsWith("//")) pageUrl = "https:" + pageUrl
-                if (!pageUrl.contains("://")) pageUrl = "https://" + pageUrl
-                try {
-                    val page = fetchWebPage(pageUrl)
-                    val found = imagesInHtml(page.body, page.finalUrl)
-                    if (found.isEmpty()) {
-                        skipped.add(token + "：页面里没有酷安图片")
-                    } else {
-                        for (img in found) {
-                            if (links.size >= MAX_IMAGES) break
-                            if (!links.contains(img)) links.add(img)
-                        }
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    skipped.add(token + "：" + degradeText("抓取页面", e))
-                }
-                continue
-            }
-            skipped.add(token + "：不是酷安图片域名，也不是酷安站内页面")
-        }
-
-        val lines = ArrayList<String>()
-        if (links.isEmpty()) {
-            lines.add("没有可用的酷安图片直链：可传 feed 页面链接（https://www.coolapk.com/feed/<id>）让本工具从页面里提取图片，或先用 coolapk_search 找到带图的动态。")
-        } else {
-            lines.add("手机端没有服务端 img 中转与签名，以下是酷安 CDN 直链（不过期，可直接给模型看）：")
-            for (link in links) lines.add(link)
-        }
-        lines.add("")
-        if (ttlArg != null) {
-            lines.add("说明：手机端直链不过期，ttl_minutes 已忽略（请求值 " + clampTtl(ttlArg) + " 分钟仅作兼容）。")
-        } else {
-            lines.add("说明：手机端直链不过期，无需 ttl_minutes。")
-        }
-        if (unlisted > 0) {
-            lines.add("另有 " + unlisted + " 个 URL 未列出：单次最多 " + MAX_IMAGES + " 条，可拆成多次调用。")
-        }
-        if (skipped.isNotEmpty()) {
-            lines.add("未处理项：")
-            for (note in skipped) lines.add("- " + note)
-        }
-        // 一个直链都没整理出来按失败返回，客户端才能区分「没图」与「解析失败」
-        return@guarded if (links.isEmpty()) {
-            LocalMcpToolResult.fail(textLines(lines))
-        } else {
-            LocalMcpToolResult(textLines(lines))
-        }
-    }
-}
-// ---- 9) 网页正文抓取 ----
+// ---- 8) 网页正文抓取 ----
 
 internal class CoolapkGetUrlTool : LocalMcpTool {
     override val name: String = "coolapk_get_url"
