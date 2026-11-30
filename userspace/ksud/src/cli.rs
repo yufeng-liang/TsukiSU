@@ -11,8 +11,8 @@ use crate::module::regenerate_preinit;
 #[cfg(target_arch = "aarch64")]
 use crate::susfs;
 use crate::{
-    apk_sign, assets, debug, defs, init_event, ksu_uapi, ksucalls, module, module_config, sulog,
-    umount, utils,
+    apk_sign, assets, debug, defs, init_event, kmod, ksu_uapi, ksucalls, module, module_config,
+    sulog, umount, utils,
 };
 
 /// KernelSU userspace cli
@@ -35,6 +35,12 @@ enum Commands {
     Module {
         #[command(subcommand)]
         command: Module,
+    },
+
+    /// Manage loose kernel modules (.ko) installed under /data/adb/kmods
+    Kmod {
+        #[command(subcommand)]
+        command: KmodCommand,
     },
 
     /// Manage built-in Zygisk
@@ -461,6 +467,86 @@ enum PreinitCmd {
 }
 
 #[derive(clap::Subcommand, Debug)]
+enum KmodCommand {
+    /// List managed and loaded kernel modules as JSON
+    List,
+
+    /// Install a kernel module (.ko) into /data/adb/kmods
+    Install {
+        /// path to the .ko file
+        file: PathBuf,
+
+        /// module name (derived from .modinfo when omitted)
+        #[arg(long)]
+        name: Option<String>,
+
+        /// how the module is loaded
+        #[arg(long, value_enum, default_value = "ksud")]
+        method: kmod::LoadMethod,
+
+        /// custom load command (%s = path, %a = parameters)
+        #[arg(long, allow_hyphen_values = true)]
+        command: Option<String>,
+
+        /// module load parameters
+        #[arg(long, allow_hyphen_values = true)]
+        params: Option<String>,
+
+        /// load automatically during boot
+        #[arg(long, value_enum, default_value = "off")]
+        boot_stage: kmod::BootStage,
+
+        /// load immediately after installing
+        #[arg(long)]
+        load: bool,
+    },
+
+    /// Update the load settings of a managed module
+    Update {
+        /// module name
+        name: String,
+
+        /// how the module is loaded
+        #[arg(long, value_enum)]
+        method: Option<kmod::LoadMethod>,
+
+        /// custom load command (%s = path, %a = parameters)
+        #[arg(long, allow_hyphen_values = true)]
+        command: Option<String>,
+
+        /// module load parameters
+        #[arg(long, allow_hyphen_values = true)]
+        params: Option<String>,
+
+        /// load automatically during boot
+        #[arg(long, value_enum)]
+        boot_stage: Option<kmod::BootStage>,
+
+        /// unload and load again after saving
+        #[arg(long)]
+        load: bool,
+    },
+
+    /// Load a managed module, dependencies first
+    Load {
+        /// module name
+        name: String,
+    },
+
+    /// Unload a kernel module without deleting its file
+    Unload {
+        /// module name
+        name: String,
+    },
+
+    /// Unload and delete a managed module
+    Remove {
+        /// module name
+        name: String,
+    },
+}
+
+#[derive(clap::Subcommand, Debug)]
 enum ModuleConfigCmd {
     /// Get a config value
     Get {
@@ -773,6 +859,9 @@ mod kpm_cmd {
     use std::path::PathBuf;
 
     #[derive(Subcommand, Debug)]
+    // KPM modules expose a custom `help` command; keep clap from generating
+    // a built-in `help` subcommand that would shadow it.
+    #[command(disable_help_subcommand = true)]
     pub enum Kpm {
         /// Load a KPM module: load <path> [args]
         Load { path: PathBuf, args: Option<String> },
@@ -784,10 +873,24 @@ mod kpm_cmd {
         List,
         /// Get info of a KPM module: info <name>
         Info { name: String },
+        /// List commands declared by a KPM module
+        Commands { name: String },
+        /// Show runtime help from a KPM module
+        Help { name: String },
+        /// Send control command to a KPM module and print its output: run <name> <args>
+        Run {
+            name: String,
+            args: String,
+            /// Emit machine-readable JSON: {"code":..., "output":...}
+            #[arg(long, default_value_t = false)]
+            json: bool,
+        },
         /// Send control command to a KPM module: control <name> <args>
         Control { name: String, args: String },
         /// Print KPM Loader version
         Version,
+        /// Print which KPM host is active: boot, module, none or unknown
+        Host,
     }
 }
 
@@ -1125,6 +1228,51 @@ pub fn run() -> Result<()> {
                         }
                     }
                 }
+            }
+        }
+        Commands::Kmod { command } => {
+            utils::switch_mnt_ns(1)?;
+            match command {
+                KmodCommand::List => kmod::list(),
+                KmodCommand::Install {
+                    file,
+                    name,
+                    method,
+                    command,
+                    params,
+                    boot_stage,
+                    load,
+                } => {
+                    let options = kmod::InstallOptions {
+                        name: name.as_deref(),
+                        method,
+                        command: command.as_deref().unwrap_or_default(),
+                        params: params.as_deref().unwrap_or_default(),
+                        boot_stage,
+                        load_now: load,
+                    };
+                    kmod::install(&file, &options)
+                }
+                KmodCommand::Update {
+                    name,
+                    method,
+                    command,
+                    params,
+                    boot_stage,
+                    load,
+                } => {
+                    let options = kmod::UpdateOptions {
+                        method,
+                        command: command.as_deref(),
+                        params: params.as_deref(),
+                        boot_stage,
+                        reload: load,
+                    };
+                    kmod::update(&name, &options)
+                }
+                KmodCommand::Load { name } => kmod::load(&name),
+                KmodCommand::Unload { name } => kmod::unload(&name),
+                KmodCommand::Remove { name } => kmod::remove(&name),
             }
         }
         Commands::Install {
@@ -1595,12 +1743,16 @@ pub fn run() -> Result<()> {
                 Kpm::Num => crate::kpm::num().map(|_| ()),
                 Kpm::List => crate::kpm::list(),
                 Kpm::Info { name } => crate::kpm::info(&name),
+                Kpm::Commands { name } => crate::kpm::commands(&name),
+                Kpm::Help { name } => crate::kpm::help(&name),
+                Kpm::Run { name, args, json } => crate::kpm::run(&name, args, json),
                 Kpm::Control { name, args } => {
                     let ret = crate::kpm::control(&name, args)?;
                     println!("{ret}");
                     Ok(())
                 }
                 Kpm::Version => crate::kpm::version(),
+                Kpm::Host => crate::kpm::host(),
             }
         }
         #[cfg(target_arch = "aarch64")]

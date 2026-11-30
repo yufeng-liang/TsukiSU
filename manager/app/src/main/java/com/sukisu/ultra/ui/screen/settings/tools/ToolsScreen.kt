@@ -100,9 +100,6 @@ fun ToolsScreen() {
         onRestoreAllowlist = {
             restoreLauncher.launch(arrayOf("*/*"))
         },
-        onOpenKernelModules = {
-            navigator.push(Route.KernelModules)
-        },
     )
 
     val state = ToolsUiState(

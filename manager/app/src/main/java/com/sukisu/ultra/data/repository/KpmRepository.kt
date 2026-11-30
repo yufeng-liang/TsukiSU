@@ -1,5 +1,6 @@
 package com.sukisu.ultra.data.repository
 
+import com.sukisu.ultra.ui.util.KpmRunResult
 import com.sukisu.ultra.ui.viewmodel.KpmViewModel
 
 interface KpmRepository {
@@ -8,4 +9,8 @@ interface KpmRepository {
     suspend fun loadModule(path: String, args: String? = null): Result<Unit>
     suspend fun unloadModule(moduleId: String): Result<Unit>
     suspend fun controlModule(moduleId: String, args: String? = null): Result<Int>
+    suspend fun getModuleCommands(moduleId: String): Result<String>
+    suspend fun getModuleHelp(moduleId: String): Result<String>
+    suspend fun runModule(moduleId: String, args: String): Result<KpmRunResult>
+    suspend fun readKernelLog(moduleId: String): List<String>
 }

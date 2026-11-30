@@ -62,6 +62,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.DragHandle
+import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Storefront
@@ -363,6 +364,15 @@ fun ModulePagerMiuix(
                         color = barColor,
                         title = customText(CustomTextKey.PAGE_MODULES),
                         actions = {
+                            IconButton(
+                                onClick = actions.onOpenKernelModules,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Memory,
+                                    tint = colorScheme.onSurface,
+                                    contentDescription = stringResource(R.string.kmod_title),
+                                )
+                            }
                             Box {
                                 val showTopPopup = remember { mutableStateOf(false) }
                                 IconButton(

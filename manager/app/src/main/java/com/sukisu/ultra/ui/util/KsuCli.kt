@@ -33,6 +33,7 @@ import com.sukisu.ultra.ksuApp
 import com.sukisu.ultra.ui.screen.susfs.util.SuSFSConfig
 import okhttp3.OkHttpClient
 import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
 import java.io.IOException
 import java.nio.ByteBuffer
@@ -1335,11 +1336,100 @@ fun controlKpmModule(name: String, args: String? = null): Int {
     return result.trim().toIntOrNull() ?: -1
 }
 
+data class KpmRunResult(
+    val code: Int,
+    val output: String,
+    val error: String,
+)
+
+/** 读取模块导出的命令清单（kcmd 名字 + usage），一行一条。 */
+fun getKpmCommands(name: String): String {
+    val shell = getRootShell()
+    val cmd = "${getKsuDaemonPath()} kpm commands ${SuSFSConfig.shellQuote(name)}"
+    return runCmd(shell, cmd).trim()
+}
+
+/** 读取模块整体帮助文本。 */
+fun getKpmHelp(name: String): String {
+    val shell = getRootShell()
+    val cmd = "${getKsuDaemonPath()} kpm help ${SuSFSConfig.shellQuote(name)}"
+    return runCmd(shell, cmd).trim()
+}
+
+/** 执行模块里的命令；`--json` 让 ksud 在最后一行输出 {code,output}。 */
+fun runKpmModule(name: String, args: String): KpmRunResult {
+    val shell = getRootShell()
+    val cmd = "${getKsuDaemonPath()} kpm run --json ${SuSFSConfig.shellQuote(name)} " +
+            SuSFSConfig.shellQuote(args)
+    val result = shell.newJob().add(cmd).to(ArrayList(), ArrayList()).exec()
+    val stdout = result.out.joinToString("\n").trim()
+    val jsonLine = stdout.lineSequence().lastOrNull { it.trimStart().startsWith("{") }
+    if (jsonLine != null) {
+        runCatching {
+            val obj = JSONObject(jsonLine)
+            return KpmRunResult(
+                code = obj.optInt("code", -1),
+                output = obj.optString("output", ""),
+                error = result.err.joinToString("\n"),
+            )
+        }
+    }
+    return KpmRunResult(
+        code = result.code,
+        output = stdout,
+        error = result.err.joinToString("\n"),
+    )
+}
+
+/** 抓 dmesg 里与该模块相关的内核日志尾部，供执行期间实时显示。 */
+suspend fun readKpmKernelLog(moduleId: String): List<String> = withContext(Dispatchers.IO) {
+    runCatching {
+        val shell = getRootShell()
+        val output = runCmd(shell, "dmesg | tail -n 120")
+        output.lineSequence()
+            .filter { it.contains(moduleId, ignoreCase = true) || it.contains("kpm", ignoreCase = true) }
+            .toList()
+            .takeLast(40)
+    }.getOrDefault(emptyList())
+}
+
 fun getKpmVersion(): String {
     val shell = getRootShell()
     val cmd = "${getKsuDaemonPath()} kpm version"
     val result = ShellUtils.fastCmd(shell, cmd)
     return result.trim()
+}
+
+/** Which host is currently serving the KPM ABI. */
+enum class KpmHost {
+    /** kpimg is embedded in the boot kernel: the boot image has the KPM patch. */
+    BootImage,
+
+    /** A separately loaded kpm.ko serves KPM; the boot image has no KPM patch. */
+    Module,
+
+    /** No KPM host is reachable. */
+    None,
+
+    /** A host cannot report its identity, or the probe failed. */
+    Unknown,
+}
+
+suspend fun getKpmHost(): KpmHost = withContext(Dispatchers.IO) {
+    val result = getRootShell().newJob()
+        .add("${getKsuDaemonPath()} kpm host")
+        .to(ArrayList<String>(), null)
+        .exec()
+    if (!result.isSuccess) {
+        KpmHost.Unknown
+    } else {
+        when (result.out.lastOrNull { it.isNotBlank() }?.trim()) {
+            "boot" -> KpmHost.BootImage
+            "module" -> KpmHost.Module
+            "none" -> KpmHost.None
+            else -> KpmHost.Unknown
+        }
+    }
 }
 
 fun getSuSFSStatus(): String {

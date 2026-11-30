@@ -204,6 +204,7 @@ data class HomeActions(
     val onJailbreakClick: () -> Unit = {},
     val onSuperuserClick: () -> Unit = {},
     val onModuleClick: () -> Unit = {},
+    val onKpmClick: () -> Unit = {},
     val onReleaseUpdateClick: () -> Unit = {},
     val onOpenVersionSpoof: () -> Unit = {},
     val onOpenAi: () -> Unit = {},

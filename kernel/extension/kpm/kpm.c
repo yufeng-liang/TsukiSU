@@ -25,7 +25,13 @@ long __nocfi sukisu_kpm_bridge(unsigned long op, unsigned long a1, unsigned long
                               unsigned long a3, unsigned long a4)
 {
 #ifdef CONFIG_ARM64
-    typedef long (*handler_t)(const struct pt_regs *);
+    /*
+     * Both transports take the frame in x0.  The second argument is the
+     * truncate length on < 4.17 and is ignored by the __arm64_sys_truncate
+     * wrapper, so one prototype covers both; this function is __nocfi, so the
+     * widened prototype is not type-checked.
+     */
+    typedef long (*handler_t)(const struct pt_regs *, long);
     static handler_t handler;
     struct pt_regs regs = { 0 };
     handler_t fn = READ_ONCE(handler);
@@ -34,6 +40,15 @@ long __nocfi sukisu_kpm_bridge(unsigned long op, unsigned long a1, unsigned long
         fn = (handler_t)find_kernel_symbol_exact("__arm64_sys_truncate");
         if (!fn) fn = (handler_t)find_kernel_symbol_exact("__arm64_sys_truncate.cfi_jt");
         if (!fn) fn = (handler_t)find_kernel_symbol_exact("__arm64_sys_truncate.cfi");
+        /*
+         * Linux < 4.17 has no syscall wrapper: sys_truncate(path, length) is
+         * the real body.  kpm-lkm hooks its entry and, instead of a user path,
+         * accepts a kernel pointer to the same synthetic frame; ordinary
+         * truncate() calls carry a user address and pass through untouched.
+         */
+        if (!fn) fn = (handler_t)find_kernel_symbol_exact("sys_truncate");
+        if (!fn) fn = (handler_t)find_kernel_symbol_exact("sys_truncate.cfi_jt");
+        if (!fn) fn = (handler_t)find_kernel_symbol_exact("sys_truncate.cfi");
         if (!fn) return -EOPNOTSUPP;
         WRITE_ONCE(handler, fn);
     }
@@ -45,13 +60,13 @@ long __nocfi sukisu_kpm_bridge(unsigned long op, unsigned long a1, unsigned long
     regs.regs[1] = SUKISU_KPM_PROBE;
     /* Without KP this is a real truncate handler: the magic is a non-userspace
      * address and yields an error, not a function pointer. */
-    if (fn(&regs) != SUKISU_KPM_ABI_VERSION) return -EOPNOTSUPP;
+    if (fn(&regs, 0) != SUKISU_KPM_ABI_VERSION) return -EOPNOTSUPP;
     regs.regs[1] = op;
     regs.regs[2] = a1;
     regs.regs[3] = a2;
     regs.regs[4] = a3;
     regs.regs[5] = a4;
-    return fn(&regs);
+    return fn(&regs, 0);
 #else
     return -EOPNOTSUPP;
 #endif
@@ -107,6 +122,58 @@ out:
     return rc;
 }
 
+static int handle_kpm_commands(const struct ksu_kpm_cmd *cmd)
+{
+    char *name, *buf;
+    long rc;
+    size_t size = SUKISU_KPM_OUTPUT_MAX;
+
+    if (!cmd->arg1 || !cmd->arg2) return -EINVAL;
+    name = kzalloc(KPM_NAME_LEN + size, GFP_KERNEL);
+    if (!name) return -ENOMEM;
+    buf = name + KPM_NAME_LEN;
+
+    rc = copy_string(name, u64_to_user_ptr(cmd->arg1), KPM_NAME_LEN, false);
+    if (!rc) {
+        rc = sukisu_kpm_bridge(SUKISU_KPM_COMMANDS, (unsigned long)name,
+                               (unsigned long)buf, size, 0);
+        if (rc >= 0) {
+            long length = rc;
+            rc = copy_output(u64_to_user_ptr(cmd->arg2), buf, length, size);
+            if (!rc) rc = length;
+        }
+    }
+    kfree(name);
+    return rc;
+}
+
+static int handle_kpm_control_out(const struct ksu_kpm_cmd *cmd)
+{
+    struct ksu_kpm_control_out_cmd ctl;
+    char *name, *args;
+    long rc;
+    size_t outlen;
+
+    if (!cmd->arg1 || !cmd->arg2) return -EINVAL;
+    if (copy_from_user(&ctl, u64_to_user_ptr(cmd->arg2), sizeof(ctl))) return -EFAULT;
+    if (ctl.outlen > SUKISU_KPM_OUTPUT_MAX) return -EINVAL;
+    if (ctl.outlen && !ctl.out) return -EINVAL;
+    outlen = ctl.outlen;
+
+    name = kzalloc(KPM_NAME_LEN + KPM_ARGS_LEN, GFP_KERNEL);
+    if (!name) return -ENOMEM;
+    args = name + KPM_NAME_LEN;
+
+    rc = copy_string(name, u64_to_user_ptr(cmd->arg1), KPM_NAME_LEN, false);
+    if (!rc) rc = copy_string(args, u64_to_user_ptr(ctl.args), KPM_ARGS_LEN, true);
+    if (!rc) {
+        rc = sukisu_kpm_bridge(SUKISU_KPM_CONTROL, (unsigned long)name,
+                               (unsigned long)args, ctl.out, outlen);
+    }
+    kfree(name);
+    return rc;
+}
+
 static int handle_kpm(const struct ksu_kpm_cmd *cmd)
 {
     const char __user *arg1 = u64_to_user_ptr(cmd->arg1);
@@ -118,8 +185,18 @@ static int handle_kpm(const struct ksu_kpm_cmd *cmd)
     if (cmd->control_code == SUKISU_KPM_NUM)
         return sukisu_kpm_bridge(SUKISU_KPM_NUM, 0, 0, 0, 0);
 
+    /* Host identity: a plain status query with no user pointers. */
+    if (cmd->control_code == SUKISU_KPM_HOST)
+        return sukisu_kpm_bridge(SUKISU_KPM_HOST, 0, 0, 0, 0);
+
     if (cmd->control_code == SUKISU_KPM_LOAD_EVENT)
         return handle_kpm_load_event(cmd);
+
+    if (cmd->control_code == SUKISU_KPM_COMMANDS)
+        return handle_kpm_commands(cmd);
+
+    if (cmd->control_code == SUKISU_KPM_CONTROL_OUT)
+        return handle_kpm_control_out(cmd);
 
     if (cmd->control_code == SUKISU_KPM_LOAD ||
         cmd->control_code == SUKISU_KPM_CONTROL) {
