@@ -146,7 +146,11 @@ jobs:
         name: aarch64-${{ inputs.kmi }}-lkm
         path: /github/workspace/out/aarch64/${{ inputs.kmi }}_kernelsu.ko
 
+    # x86_64 的 ko 只有发布流程会收进 Release（lkm-*-android-*-x86_64_kernelsu.ko），
+    # 日常 push 的 CI 与管理器都不再需要它：ksud 的 jniLibs 与 bin 现在只打 ARM 两套。
+    # 每个 KMI 少跑一次 defconfig + modules_prepare + 整模块编译，8 个 job 一起省。
     - name: Build kernelsu.ko for x64
+      if: ${{ inputs.release_build == true }}
       env:
         PACKAGE_NAME: ${{ inputs.package_name }}
         EXPECTED_SIZE: ${{ inputs.expected_size }}
@@ -252,6 +256,7 @@ jobs:
         echo "Size after stripping: $(du -h "$OUT_DIR/$OUTPUT_NAME" | cut -f1)"
         
     - name: Upload x64 kernelsu.ko artifact
+      if: ${{ inputs.release_build == true }}
       uses: actions/upload-artifact@v7
       with:
         retention-days: 7
