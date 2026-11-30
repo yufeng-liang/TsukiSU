@@ -94,6 +94,7 @@ internal fun AiMcpSettingsSection(
     var servers by remember { mutableStateOf(emptyList<AiMcpServer>()) }
     var showAddServer by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val haptics = rememberAiHaptics()
 
     // 首次进设置页把内置条目写回配置：ensureRegistered 幂等，放在 LaunchedEffect(Unit) 里
     // 只跑一次，不会因为每次重组都写盘；写完顺手刷新列表。
@@ -145,7 +146,10 @@ internal fun AiMcpSettingsSection(
             }
         }
         OutlinedButton(
-            onClick = { showAddServer = true },
+            onClick = {
+                haptics.tap()
+                showAddServer = true
+            },
             modifier = Modifier.fillMaxWidth(),
             shape = MaterialTheme.shapes.large,
         ) {
@@ -199,12 +203,16 @@ private fun McpAuthChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val haptics = rememberAiHaptics()
     val colors = MaterialTheme.colorScheme
     Surface(
         modifier = modifier
             .height(36.dp)
             .clip(RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick),
+            .clickable(onClick = {
+                haptics.tap()
+                onClick()
+            }),
         color = if (selected) colors.secondaryContainer else Color.Transparent,
         contentColor = if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant,
         shape = RoundedCornerShape(10.dp),
@@ -234,6 +242,7 @@ internal fun McpAuthFieldsMaterial(
 ) {
     var keyVisible by remember { mutableStateOf(false) }
     var headersExpanded by remember { mutableStateOf(mode == McpAuthMode.Custom) }
+    val haptics = rememberAiHaptics()
     Text(
         // 有的 MCP 服务器不校验凭据，认证方式和密钥都不标必填。
         text = stringResource(R.string.ai_mcp_auth),
@@ -276,7 +285,7 @@ internal fun McpAuthFieldsMaterial(
             PasswordVisualTransformation()
         },
         trailingIcon = {
-            IconButton(onClick = { keyVisible = !keyVisible }) {
+            IconButton(onClick = { haptics.tap(); keyVisible = !keyVisible }) {
                 Icon(
                     imageVector = if (keyVisible) {
                         Icons.Rounded.VisibilityOff
@@ -294,7 +303,10 @@ internal fun McpAuthFieldsMaterial(
     )
     // 其他请求头默认收起：多数服务只认一个密钥，需要时再展开。
     if (!headersExpanded) {
-        TextButton(onClick = { headersExpanded = true }) {
+        TextButton(onClick = {
+            haptics.tap()
+            headersExpanded = true
+        }) {
             Text(
                 text = "+ " + stringResource(R.string.ai_mcp_extra_headers),
                 style = MaterialTheme.typography.bodySmall,
@@ -320,6 +332,7 @@ private fun McpAddChoiceDialog(
     onImport: () -> Unit,
     onForm: () -> Unit,
 ) {
+    val haptics = rememberAiHaptics()
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.ai_mcp_add_choose_title)) },
@@ -338,7 +351,10 @@ private fun McpAddChoiceDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.ai_mcp_cancel)) }
+            TextButton(onClick = {
+                haptics.tap()
+                onDismiss()
+            }) { Text(stringResource(R.string.ai_mcp_cancel)) }
         },
     )
 }
@@ -346,11 +362,15 @@ private fun McpAddChoiceDialog(
 /** 一个可点整行的入口：标题 + 一行说明，两行并排看比两个按钮更清楚。 */
 @Composable
 private fun McpAddChoiceRow(title: String, subtitle: String, onClick: () -> Unit) {
+    val haptics = rememberAiHaptics()
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(SettingsRowShape)
-            .clickable(onClick = onClick)
+            .clickable(onClick = {
+                haptics.tap()
+                onClick()
+            })
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
@@ -451,6 +471,7 @@ private fun McpServerAddDialog(
     var authMode by remember { mutableStateOf(prefilledAuth?.mode ?: McpAuthMode.Bearer) }
     var apiKey by remember { mutableStateOf(prefilledAuth?.key.orEmpty()) }
     var extraHeaders by remember { mutableStateOf(prefilledAuth?.extraHeaders.orEmpty()) }
+    val haptics = rememberAiHaptics()
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -489,7 +510,10 @@ private fun McpServerAddDialog(
                     transportOptions.forEachIndexed { index, (value, label) ->
                         SegmentedButton(
                             selected = transport == value,
-                            onClick = { transport = value },
+                            onClick = {
+                                haptics.tap()
+                                transport = value
+                            },
                             shape = SegmentedButtonDefaults.itemShape(
                                 index = index,
                                 count = transportOptions.size,
@@ -528,6 +552,7 @@ private fun McpServerAddDialog(
             TextButton(
                 enabled = name.isNotBlank() && isValidMcpUrl(url),
                 onClick = {
+                    haptics.tap()
                     onSave(
                         AiMcpServer(
                             id = "mcp_" + System.currentTimeMillis(),
@@ -542,7 +567,10 @@ private fun McpServerAddDialog(
             ) { Text(stringResource(R.string.ai_mcp_save)) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.ai_mcp_cancel)) }
+            TextButton(onClick = {
+                haptics.tap()
+                onDismiss()
+            }) { Text(stringResource(R.string.ai_mcp_cancel)) }
         },
     )
 }
@@ -557,11 +585,15 @@ private fun McpServerRow(
     onRemove: () -> Unit,
     onOpen: () -> Unit,
 ) {
+    val haptics = rememberAiHaptics()
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(SettingsRowShape)
-            .clickable(onClick = onOpen)
+            .clickable(onClick = {
+                haptics.tap()
+                onOpen()
+            })
             .padding(horizontal = 4.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -625,6 +657,7 @@ private fun McpImportDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
+    val haptics = rememberAiHaptics()
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.ai_mcp_import_title)) },
@@ -656,12 +689,18 @@ private fun McpImportDialog(
             )
         },
         confirmButton = {
-            TextButton(enabled = text.isNotBlank(), onClick = onConfirm) {
+            TextButton(enabled = text.isNotBlank(), onClick = {
+                haptics.tap()
+                onConfirm()
+            }) {
                 Text(stringResource(R.string.ai_mcp_import_confirm))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.ai_mcp_cancel)) }
+            TextButton(onClick = {
+                haptics.tap()
+                onDismiss()
+            }) { Text(stringResource(R.string.ai_mcp_cancel)) }
         },
     )
 }

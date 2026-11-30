@@ -34,6 +34,7 @@ import java.io.File
  */
 @Composable
 internal fun AiImageStrip(paths: List<String>, onPreview: (Int) -> Unit) {
+    val haptics = rememberAiHaptics()
     paths.forEachIndexed { index, path ->
         AsyncImage(
             model = File(path),
@@ -43,7 +44,10 @@ internal fun AiImageStrip(paths: List<String>, onPreview: (Int) -> Unit) {
                 .fillMaxWidth()
                 .heightIn(max = 240.dp)
                 .clip(RoundedCornerShape(12.dp))
-                .clickable { onPreview(index) },
+                .clickable {
+                    haptics.tap()
+                    onPreview(index)
+                },
         )
     }
 }
@@ -53,6 +57,7 @@ internal fun AiImageStrip(paths: List<String>, onPreview: (Int) -> Unit) {
 internal fun AiImagePreviewHost(paths: List<String>, initialIndex: Int?, onDismiss: () -> Unit) {
     if (initialIndex == null || paths.isEmpty()) return
     val context = LocalContext.current
+    val haptics = rememberAiHaptics()
     val saveLabel = stringResource(R.string.ai_image_save_to_gallery)
     val savedText = stringResource(R.string.ai_image_saved)
     val failedText = stringResource(R.string.ai_image_save_failed)
@@ -78,6 +83,7 @@ internal fun AiImagePreviewHost(paths: List<String>, initialIndex: Int?, onDismi
                     .clip(CircleShape)
                     .background(Color.White.copy(alpha = 0.18f))
                     .clickable {
+                        haptics.tap()
                         val ok = saveImageToGallery(context, paths[page.coerceIn(0, paths.lastIndex)])
                         Toast.makeText(
                             context,

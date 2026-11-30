@@ -75,7 +75,7 @@
     <string name="ai_prompt_preset_concise">简洁直接</string>
     <string name="ai_prompt_preset_concise_text">直奔主题：第一句就是结论或做法，不复述问题、不写开场白、结尾不加「希望有帮助」。细节用短列表，一条一行；一句话能说完，就别写第二句。</string>
     <string name="ai_chat_title">AI 助手</string>
-    <string name="ai_chat_input_hint">随便问点什么，或告诉我你想检查什么…</string>
+    <string name="ai_chat_input_hint">想让我帮你做点什么？</string>
     <string name="ai_send">发送</string>
     <string name="ai_stop">停止</string>
     <string name="ai_new_chat">新对话</string>
@@ -327,6 +327,7 @@
     <string name="ai_models_empty">没有拉到模型，可以直接在上面填写模型 ID</string>
     <string name="ai_provider_switch_title">选择提供商</string>
     <string name="ai_provider_add">新增提供商</string>
+    <string name="ai_provider_delete_action">删除</string>
     <string name="ai_provider_delete">删除当前提供商</string>
     <string name="ai_provider_delete_title">删除提供商</string>
     <string name="ai_provider_delete_message">确定删除“%1$s”吗？</string>

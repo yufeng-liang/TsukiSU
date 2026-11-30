@@ -63,9 +63,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
@@ -110,6 +112,7 @@ internal fun ThemeStoreCommentsSection(
             stringResource(R.string.theme_store_comments_retention, state.commentsRetentionDays)
         else -> stringResource(R.string.theme_store_comments_keep_forever)
     }
+    val haptic = LocalHapticFeedback.current
     var draft by rememberSaveable(
         state.commentsThemeKey,
         stateSaver = TextFieldValue.Saver,
@@ -163,7 +166,10 @@ internal fun ThemeStoreCommentsSection(
             }
             Spacer(Modifier.weight(1f))
             AssistChip(
-                onClick = onRefresh,
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                    onRefresh()
+                },
                 label = { Text(stringResource(R.string.theme_store_comments_refresh)) },
                 leadingIcon = {
                     Icon(
@@ -219,7 +225,10 @@ internal fun ThemeStoreCommentsSection(
         if (!loggedIn) {
             ThemeStoreInlineNotice(text = stringResource(R.string.theme_store_comments_login_hint))
             Button(
-                onClick = onLogin,
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                    onLogin()
+                },
                 shapes = ButtonDefaults.shapes(),
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -253,7 +262,12 @@ internal fun ThemeStoreCommentsSection(
                                 color = MaterialTheme.colorScheme.onSecondaryContainer,
                                 modifier = Modifier.weight(1f),
                             )
-                            TextButton(onClick = { onReplyTargetChange(null) }) {
+                            TextButton(
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                    onReplyTargetChange(null)
+                                },
+                            ) {
                                 Text(stringResource(R.string.theme_store_comments_cancel_reply))
                             }
                         }
@@ -285,17 +299,26 @@ internal fun ThemeStoreCommentsSection(
             ) {
                 FilterChip(
                     selected = state.commentVisibility == "public",
-                    onClick = { onVisibilityChange("public") },
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onVisibilityChange("public")
+                    },
                     label = { Text(stringResource(R.string.theme_store_comments_public)) },
                 )
                 FilterChip(
                     selected = state.commentVisibility == "author",
-                    onClick = { onVisibilityChange("author") },
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onVisibilityChange("author")
+                    },
                     label = { Text(stringResource(R.string.theme_store_comments_private)) },
                 )
             }
             Button(
-                onClick = { if (draft.text.isNotBlank()) onSend(draft.text) },
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                    if (draft.text.isNotBlank()) onSend(draft.text)
+                },
                 enabled = draft.text.isNotBlank() && !state.commentsSending,
                 shapes = ButtonDefaults.shapes(),
                 modifier = Modifier
@@ -336,6 +359,7 @@ internal fun ThemeStoreCommentsSection(
             confirmButton = {
                 TextButton(
                     onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                         deleteTarget = null
                         onDelete(target)
                     },
@@ -347,7 +371,12 @@ internal fun ThemeStoreCommentsSection(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { deleteTarget = null }) {
+                TextButton(
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                        deleteTarget = null
+                    },
+                ) {
                     Text(stringResource(android.R.string.cancel))
                 }
             },
@@ -411,6 +440,7 @@ internal fun ThemeStoreMarkdownToolbar(
     val codePlaceholder = stringResource(R.string.theme_store_comments_format_code_text)
     val linkPlaceholder = stringResource(R.string.theme_store_comments_format_link_text)
     val newline = System.lineSeparator()
+    val haptic = LocalHapticFeedback.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -419,21 +449,30 @@ internal fun ThemeStoreMarkdownToolbar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         TextButton(
-            onClick = { onValueChange(value.applyMarkdown("**", "**", boldPlaceholder)) },
+            onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                onValueChange(value.applyMarkdown("**", "**", boldPlaceholder))
+            },
             contentPadding = PaddingValues(horizontal = 8.dp),
             modifier = Modifier.height(32.dp),
         ) {
             Text("B", fontWeight = FontWeight.Bold)
         }
         TextButton(
-            onClick = { onValueChange(value.applyMarkdown("*", "*", italicPlaceholder)) },
+            onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                onValueChange(value.applyMarkdown("*", "*", italicPlaceholder))
+            },
             contentPadding = PaddingValues(horizontal = 8.dp),
             modifier = Modifier.height(32.dp),
         ) {
             Text("I", fontStyle = FontStyle.Italic)
         }
         TextButton(
-            onClick = { onValueChange(value.applyMarkdown("`", "`", codePlaceholder)) },
+            onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                onValueChange(value.applyMarkdown("`", "`", codePlaceholder))
+            },
             contentPadding = PaddingValues(horizontal = 8.dp),
             modifier = Modifier.height(32.dp),
         ) {
@@ -441,6 +480,7 @@ internal fun ThemeStoreMarkdownToolbar(
         }
         TextButton(
             onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                 onValueChange(
                     value.applyMarkdown(
                         prefix = "${newline}```${newline}",
@@ -456,6 +496,7 @@ internal fun ThemeStoreMarkdownToolbar(
         }
         TextButton(
             onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                 onValueChange(value.applyMarkdown("[", "](https://)", linkPlaceholder))
             },
             contentPadding = PaddingValues(horizontal = 8.dp),
@@ -469,7 +510,10 @@ internal fun ThemeStoreMarkdownToolbar(
         }
         if (onMention != null) {
             AssistChip(
-                onClick = onMention,
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                    onMention()
+                },
                 enabled = mentionEnabled,
                 label = { Text(stringResource(R.string.theme_store_comments_mention_button)) },
                 leadingIcon = {
@@ -495,6 +539,7 @@ internal fun ThemeStoreMentionPickerDialog(
     onDismiss: () -> Unit,
 ) {
     var query by remember { mutableStateOf("") }
+    val haptic = LocalHapticFeedback.current
     LaunchedEffect(query) {
         if (query.isBlank()) {
             onQueryChange("")
@@ -640,7 +685,10 @@ internal fun ThemeStoreMentionPickerDialog(
                 ) {
                     platforms.forEach { platform ->
                         AssistChip(
-                            onClick = { onSelect("@$platform") },
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                onSelect("@$platform")
+                            },
                             label = {
                                 Text(
                                     text = "@$platform",
@@ -655,7 +703,12 @@ internal fun ThemeStoreMentionPickerDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                    onDismiss()
+                },
+            ) {
                 Text(stringResource(android.R.string.cancel))
             }
         },
@@ -675,6 +728,7 @@ internal fun ThemeStoreCommentRow(
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
     val clipboard = LocalClipboard.current
+    val haptic = LocalHapticFeedback.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val avatarUrl = remember(comment.avatarUrl, baseUrl) {
@@ -699,7 +753,10 @@ internal fun ThemeStoreCommentRow(
             },
             shape = if (isReply) MaterialTheme.shapes.medium else MaterialTheme.shapes.large,
             onClick = { menuExpanded = true },
-            onLongClick = { menuExpanded = true },
+            onLongClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                menuExpanded = true
+            },
         ) {
             Row(
                 modifier = Modifier.padding(12.dp),
@@ -775,7 +832,10 @@ internal fun ThemeStoreCommentRow(
                         )
                         Spacer(Modifier.width(2.dp))
                         IconButton(
-                            onClick = { menuExpanded = true },
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                menuExpanded = true
+                            },
                             modifier = Modifier.size(28.dp),
                         ) {
                             Icon(
@@ -805,6 +865,7 @@ internal fun ThemeStoreCommentRow(
                 text = { Text(stringResource(R.string.theme_store_comments_copy)) },
                 leadingIcon = { Icon(Icons.Rounded.ContentCopy, contentDescription = null) },
                 onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                     menuExpanded = false
                     val text = comment.content
                     scope.launch {
@@ -829,6 +890,7 @@ internal fun ThemeStoreCommentRow(
                     },
                     leadingIcon = { Icon(Icons.Rounded.AddComment, contentDescription = null) },
                     onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                         menuExpanded = false
                         if (loggedIn) {
                             onReply(comment)
@@ -854,6 +916,7 @@ internal fun ThemeStoreCommentRow(
                         )
                     },
                     onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                         menuExpanded = false
                         onDelete(comment)
                     },

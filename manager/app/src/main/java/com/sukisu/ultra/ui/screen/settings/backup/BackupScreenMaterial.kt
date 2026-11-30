@@ -97,6 +97,7 @@ fun BackupMaterial(
     restoreListState: LazyListState,
 ) {
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     // 两个分页各有一份滚动位置：表单和清单的长度差得远，共用一份的话换页会停在
     // 对方那页的偏移上。
     val listState = if (state.tab == BackupTab.BACKUP) backupListState else restoreListState
@@ -124,11 +125,17 @@ fun BackupMaterial(
                     },
                     navigationIcon = {
                         if (state.selecting) {
-                            IconButton(onClick = actions.onClearSelection) {
+                            IconButton(onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                actions.onClearSelection()
+                            }) {
                                 Icon(Icons.Filled.Close, contentDescription = null)
                             }
                         } else {
-                            IconButton(onClick = actions.onBack) {
+                            IconButton(onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                actions.onBack()
+                            }) {
                                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
                             }
                         }
@@ -138,7 +145,10 @@ fun BackupMaterial(
                             // 红色：删除是这一栏唯一的操作、也是唯一不可逆的，该在做之前就看得
                             // 出来，而不是等确认弹窗弹出来才说。
                             IconButton(
-                                onClick = actions.onDeleteSelected,
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                    actions.onDeleteSelected()
+                                },
                                 enabled = state.selectedGroups.isNotEmpty() && !state.loading,
                             ) {
                                 Icon(
@@ -157,7 +167,10 @@ fun BackupMaterial(
                     ExpressiveTabRow(
                         selectedTabIndex = state.tab.ordinal,
                         tabs = BackupTab.entries.map { tabLabel(it, state.groups.size) },
-                        onTabClick = { actions.onSelectTab(BackupTab.entries[it]) },
+                        onTabClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                            actions.onSelectTab(BackupTab.entries[it])
+                        },
                     )
                 }
             }
@@ -267,6 +280,7 @@ private fun CloudCardMaterial(state: BackupUiState, actions: BackupActions) {
 /** 云端那一块展开后的表单，装在 [SegmentedItemContainer] 里（见 [CloudCardMaterial]）。 */
 @Composable
 private fun CloudPanelMaterial(state: BackupUiState, actions: BackupActions) {
+    val haptic = LocalHapticFeedback.current
     Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
         Text(
             stringResource(R.string.backup_cloud_intro),
@@ -292,7 +306,10 @@ private fun CloudPanelMaterial(state: BackupUiState, actions: BackupActions) {
                 // 用户得能看出哪几家是自己填过的，否则只能挨个点开试。
                 FilterChip(
                     selected = selected,
-                    onClick = { actions.onSelectPreset(preset) },
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        actions.onSelectPreset(preset)
+                    },
                     label = {
                         Text(stringResource(preset.labelRes), style = MaterialTheme.typography.labelMedium)
                     },
@@ -356,14 +373,20 @@ private fun CloudPanelMaterial(state: BackupUiState, actions: BackupActions) {
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             OutlinedButton(
-                onClick = actions.onTestCloud,
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                    actions.onTestCloud()
+                },
                 enabled = !state.loading,
                 modifier = Modifier.weight(1f),
             ) {
                 Text(stringResource(R.string.backup_cloud_test))
             }
             Button(
-                onClick = actions.onSaveCloud,
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                    actions.onSaveCloud()
+                },
                 enabled = !state.loading,
                 modifier = Modifier.weight(1f),
             ) {
@@ -436,6 +459,7 @@ private fun GroupTitle(text: String) {
  */
 @Composable
 private fun ModuleRowMaterial(state: BackupUiState, actions: BackupActions) {
+    val haptic = LocalHapticFeedback.current
     val rotation by animateFloatAsState(
         targetValue = if (state.modulesExpanded) 180f else 0f,
         label = "modulesArrow",
@@ -456,13 +480,19 @@ private fun ModuleRowMaterial(state: BackupUiState, actions: BackupActions) {
                 // 半选时点一下就是全选：从"挑了几个"再往前走一步，只剩"全都要"。
                 TriStateCheckbox(
                     state = ToggleableState.Indeterminate,
-                    onClick = { actions.onSetAllModules(true) },
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        actions.onSetAllModules(true)
+                    },
                     modifier = Modifier.size(24.dp),
                 )
             } else {
                 Checkbox(
                     checked = allSelected,
-                    onCheckedChange = actions.onSetAllModules,
+                    onCheckedChange = { checked ->
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        actions.onSetAllModules(checked)
+                    },
                     modifier = Modifier.size(24.dp),
                 )
             }
@@ -517,11 +547,15 @@ internal fun SubEntryRowMaterial(
     /** false 时整行点不动、勾选框置灰——恢复跑着的时候勾选不该再动。 */
     enabled: Boolean = true,
 ) {
+    val haptic = LocalHapticFeedback.current
     SegmentedItemContainer {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable(enabled = enabled) { onCheckedChange(!checked) }
+                .clickable(enabled = enabled) {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onCheckedChange(!checked)
+                }
                 .padding(horizontal = 16.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -853,6 +887,8 @@ private fun LazyListScope.backupTabItems(
         }
     }
     item {
+        // 触感要在组合期取出来，onClick 里不能再调 Composable。
+        val haptic = LocalHapticFeedback.current
         // 这一页只剩一个动作了（导入搬去了恢复页，它不产生新备份，只是把别处的一份收进来），
         // 那就铺满整行——半个宽度的主按钮看着像还有别的选项没显示出来。
         //
@@ -860,7 +896,10 @@ private fun LazyListScope.backupTabItems(
         // 闪一下，看着像坏了；而"能不能备"这件事，上面那几行的勾选框已经写清楚了。真按下去却
         // 没东西可备时，由 viewmodel 把原因说出来（见 `BackupViewModel.backupNow`）。
         Button(
-            onClick = actions.onBackup,
+            onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                actions.onBackup()
+            },
             modifier = Modifier.fillMaxWidth(),
         ) {
             Text(stringResource(R.string.backup_now))
@@ -1028,8 +1067,13 @@ private fun LazyListScope.restoreTabItems(state: BackupUiState, actions: BackupA
     // 导入放在清单末尾：它不产生新备份，只是把别处的一份收进来、让它出现在上面这个列表里，
     // 所以属于恢复这一侧。列表为空时它紧跟在空状态下面，一眼就能看到。
     item {
+        // 触感要在组合期取出来，onClick 里不能再调 Composable。
+        val haptic = LocalHapticFeedback.current
         OutlinedButton(
-            onClick = actions.onImport,
+            onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                actions.onImport()
+            },
             enabled = !state.loading,
             modifier = Modifier.fillMaxWidth(),
         ) {

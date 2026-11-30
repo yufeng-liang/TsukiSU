@@ -161,23 +161,35 @@ fun AiChatScreen(
         onOpenSettings()
     }
 
+    // 所有由用户点击触发的动作统一在入口处震一下；输入框、滑杆等连续输入不包。
+    val haptics = rememberAiHaptics()
+    fun tapped(action: () -> Unit): () -> Unit = {
+        haptics.tap()
+        action()
+    }
+
+    fun <T> tapped(action: (T) -> Unit): (T) -> Unit = {
+        haptics.tap()
+        action(it)
+    }
+
     val actions = AiChatActions(
         onBack = onClose,
         onInputChange = model::onInputChange,
-        onSend = {
+        onSend = tapped {
             if (disclaimerAccepted) {
                 runWithLocalNetwork { model.send() }
             }
         },
-        onStop = model::stop,
-        onClearHistory = model::clearHistory,
-        onApprove = model::approvePending,
-        onApproveAlways = model::approveAlwaysForRequest,
-        onDeny = model::denyPending,
-        onOpenSettings = openSettings,
-        onGrantRoot = model::grantRootForRequest,
-        onAnswerQuestion = model::answerQuestion,
-        onRunCode = { code ->
+        onStop = tapped(model::stop),
+        onClearHistory = tapped(model::clearHistory),
+        onApprove = tapped(model::approvePending),
+        onApproveAlways = tapped(model::approveAlwaysForRequest),
+        onDeny = tapped(model::denyPending),
+        onOpenSettings = tapped(openSettings),
+        onGrantRoot = tapped(model::grantRootForRequest),
+        onAnswerQuestion = tapped(model::answerQuestion),
+        onRunCode = tapped { code ->
             pendingRunCommand = code
             val preview = if (code.length > 600) code.take(600) + "\n…" else code
             runDialog.showConfirm(
@@ -186,24 +198,24 @@ fun AiChatScreen(
                 confirm = runConfirm,
             )
         },
-        onDeleteMessage = model::deleteMessage,
-        onNewSession = model::newSession,
+        onDeleteMessage = tapped(model::deleteMessage),
+        onNewSession = tapped(model::newSession),
         onSwitchSession = model::switchSession,
-        onDeleteSession = model::deleteSession,
-        onRegenerate = model::regenerate,
-        onDismissError = model::clearError,
-        onRefreshSuggestions = {
+        onDeleteSession = tapped(model::deleteSession),
+        onRegenerate = tapped(model::regenerate),
+        onDismissError = tapped(model::clearError),
+        onRefreshSuggestions = tapped {
             if (disclaimerAccepted) {
                 runWithLocalNetwork { model.refreshSuggestions() }
             }
         },
-        onAttachImage = { attachScreenshotLauncher.launch(arrayOf("image/*")) },
-        onRemoveImage = model::removePendingImage,
+        onAttachImage = tapped { attachScreenshotLauncher.launch(arrayOf("image/*")) },
+        onRemoveImage = tapped(model::removePendingImage),
         onSetCapability = model::setCapability,
         onSelectModel = model::selectModel,
         onSetThinkingMode = model::setThinkingMode,
         onSetSearchEnabled = model::setSearchEnabled,
-        onNavigate = onNavigate,
+        onNavigate = tapped(onNavigate),
     )
 
     if (miuix) {

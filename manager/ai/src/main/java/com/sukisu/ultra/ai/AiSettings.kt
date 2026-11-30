@@ -136,6 +136,8 @@ data class AiProvider(
     val endpoint: String = "",
     val apiKey: String = "",
     val models: List<AiModelInfo> = emptyList(),
+    /** 上次成功拉取模型目录的时间戳；0 表示从未拉取，用于模型列表缓存。 */
+    val modelsFetchedAt: Long = 0L,
     /** 该供应商下已选中的模型 id（多供应商各自记住自己的选择）。 */
     val modelId: String = "",
     /** 该供应商当前选中的推理强度。 */

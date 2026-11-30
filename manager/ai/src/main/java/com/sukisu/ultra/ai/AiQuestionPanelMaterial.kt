@@ -41,6 +41,7 @@ fun AiQuestionPanelMaterial(
     question: AiUserQuestion,
     onAnswer: (String?) -> Unit,
 ) {
+    val haptics = rememberAiHaptics()
     var custom by remember(question.question, question.options) { mutableStateOf("") }
 
     Surface(
@@ -70,7 +71,10 @@ fun AiQuestionPanelMaterial(
                     color = MaterialTheme.colorScheme.primary,
                 )
                 IconButton(
-                    onClick = { onAnswer(null) },
+                    onClick = {
+                        haptics.tap()
+                        onAnswer(null)
+                    },
                     modifier = Modifier.size(28.dp),
                 ) {
                     Icon(
@@ -92,7 +96,10 @@ fun AiQuestionPanelMaterial(
             ) {
                 question.options.forEach { option ->
                     SuggestionChip(
-                        onClick = { onAnswer(option) },
+                        onClick = {
+                            haptics.tap()
+                            onAnswer(option)
+                        },
                         label = {
                             Text(
                                 text = option,
@@ -120,6 +127,7 @@ fun AiQuestionPanelMaterial(
                     )
                     FilledIconButton(
                         onClick = {
+                            haptics.tap()
                             val answer = custom.trim()
                             if (answer.isNotEmpty()) onAnswer(answer)
                         },

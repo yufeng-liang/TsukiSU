@@ -46,8 +46,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -112,6 +114,7 @@ internal fun InstallScreenMiuix(
 ) {
     val enableBlur = LocalEnableBlur.current
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     val scrollBehavior = MiuixScrollBehavior()
     val backdrop = rememberBlurBackdrop(enableBlur)
     val blurActive = backdrop != null
@@ -234,7 +237,10 @@ internal fun InstallScreenMiuix(
                         ) {
                             val lkmKmi = uiState.currentKmi
                             BasicComponent(
-                                onClick = actions.onUploadLkm,
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                    actions.onUploadLkm()
+                                },
                                 startAction = {
                                     Icon(
                                         MiuixIcons.MoveFile,
@@ -245,7 +251,10 @@ internal fun InstallScreenMiuix(
                                 },
                                 endActions = {
                                     if (uiState.lkmSelection is LkmSelection.LkmUri) {
-                                        IconButton(onClick = actions.onClearLkm) {
+                                        IconButton(onClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                            actions.onClearLkm()
+                                        }) {
                                             Icon(
                                                 MiuixIcons.Close,
                                                 modifier = Modifier.size(16.dp),
@@ -354,10 +363,16 @@ internal fun InstallScreenMiuix(
                                     BasicComponent(
                                         title = stringResource(R.string.install_kpm_module_custom),
                                         summary = summary,
-                                        onClick = actions.onSelectKpmKernelModule,
+                                        onClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                            actions.onSelectKpmKernelModule()
+                                        },
                                         endActions = {
                                             if (custom != null) {
-                                                IconButton(onClick = actions.onClearKpmKernelModule) {
+                                                IconButton(onClick = {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                                    actions.onClearKpmKernelModule()
+                                                }) {
                                                     Icon(MiuixIcons.Close, stringResource(R.string.install_kpm_module_clear))
                                                 }
                                             }
@@ -380,7 +395,10 @@ internal fun InstallScreenMiuix(
                                                 if (uiState.installMethod == null) R.string.install_kpm_auto_current_boot
                                                 else R.string.install_kpm_auto
                                             ),
-                                        onClick = actions.onToggleKpmBoot,
+                                        onClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                            actions.onToggleKpmBoot()
+                                        },
                                         endActions = {
                                             Icon(
                                                 if (uiState.kpmBootExpanded) MiuixIcons.ExpandLess else MiuixIcons.ExpandMore,
@@ -394,12 +412,18 @@ internal fun InstallScreenMiuix(
                                             BasicComponent(
                                                 title = stringResource(R.string.select_file),
                                                 summary = uiState.kpmBootUri?.lastPathSegment,
-                                                onClick = actions.onPatchKpmFile,
+                                                onClick = {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                                    actions.onPatchKpmFile()
+                                                },
                                             )
                                             if (uiState.kpmBootUri != null) {
                                                 BasicComponent(
                                                     title = stringResource(R.string.install_kpm_clear),
-                                                    onClick = actions.onClearKpmBoot,
+                                                    onClick = {
+                                                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                                        actions.onClearKpmBoot()
+                                                    },
                                                 )
                                             }
                                         }
@@ -416,7 +440,10 @@ internal fun InstallScreenMiuix(
                     ) {
                         BasicComponent(
                             title = stringResource(id = R.string.advanced_options),
-                            onClick = actions.onAdvancedOptionsClicked,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                actions.onAdvancedOptionsClicked()
+                            },
                             endActions = {
                                 Icon(
                                     if (uiState.advancedOptionsShown) MiuixIcons.ExpandLess else MiuixIcons.ExpandMore,
@@ -531,6 +558,7 @@ internal fun InstallScreenMiuix(
                                         else stringResource(id = R.string.slot_b)
                                     ),
                                     onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                         actions.onReopenSlotDialog(method)
                                     },
                                     startAction = {
@@ -553,7 +581,10 @@ internal fun InstallScreenMiuix(
                             text = stringResource(id = R.string.install_next),
                             enabled = uiState.canInstall,
                             colors = ButtonDefaults.textButtonColorsPrimary(),
-                            onClick = actions.onNext
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                actions.onNext()
+                            }
                         )
                     Spacer(
                         Modifier.height(
@@ -578,6 +609,7 @@ private fun KpmModuleActionsMiuix(
     onTestLoad: () -> Unit,
     onRemoveLoad: () -> Unit,
 ) {
+    val haptic = LocalHapticFeedback.current
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -597,7 +629,10 @@ private fun KpmModuleActionsMiuix(
                 modifier = Modifier.weight(1f),
                 text = stringResource(R.string.install_kpm_test_load),
                 colors = ButtonDefaults.textButtonColorsPrimary(),
-                onClick = onTestLoad,
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                    onTestLoad()
+                },
             )
             TextButton(
                 modifier = Modifier.weight(1f),
@@ -606,7 +641,10 @@ private fun KpmModuleActionsMiuix(
                     color = colorScheme.errorContainer,
                     textColor = colorScheme.onErrorContainer,
                 ),
-                onClick = onRemoveLoad,
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                    onRemoveLoad()
+                },
             )
         }
     }
@@ -626,8 +664,10 @@ private fun SelectInstallMethod(
     )
     val dialogTitle = stringResource(id = android.R.string.dialog_alert_title)
     val dialogContent = stringResource(id = R.string.install_inactive_slot_warning)
+    val haptic = LocalHapticFeedback.current
 
     val onClick = { option: InstallMethod ->
+        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         when (option) {
             is InstallMethod.SelectFile -> onSelectBootImage(option)
             is InstallMethod.HorizonKernel -> onSelectBootImage(option)
@@ -701,13 +741,17 @@ private fun TopBar(
     backdrop: LayerBackdrop?,
     barColor: Color,
 ) {
+    val haptic = LocalHapticFeedback.current
     BlurredBar(backdrop) {
         TopAppBar(
             color = barColor,
             title = customText(CustomTextKey.PAGE_INSTALL),
             navigationIcon = {
                 IconButton(
-                    onClick = onBack
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                        onBack()
+                    }
                 ) {
                     val layoutDirection = LocalLayoutDirection.current
                     Icon(

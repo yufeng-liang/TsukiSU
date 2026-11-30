@@ -29,6 +29,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import top.yukonga.miuix.kmp.basic.Button
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Slider
@@ -182,11 +184,16 @@ internal fun AiComposerQuickBarMiuix(
                         },
                         modifier = Modifier.weight(1f),
                     )
-                    TextButton(
-                        text = stringResource(R.string.ai_close),
+                    Button(
                         onClick = { showModels = false },
                         modifier = Modifier.weight(1f),
-                    )
+                        colors = ButtonDefaults.buttonColorsPrimary(),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.ai_done),
+                            style = MiuixTheme.textStyles.button,
+                        )
+                    }
                 }
             },
         )
@@ -250,11 +257,16 @@ internal fun AiComposerQuickBarMiuix(
                     modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    TextButton(
-                        text = stringResource(R.string.ai_done),
+                    Button(
                         onClick = { showThinking = false },
                         modifier = Modifier.weight(1f),
-                    )
+                        colors = ButtonDefaults.buttonColorsPrimary(),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.ai_done),
+                            style = MiuixTheme.textStyles.button,
+                        )
+                    }
                 }
             },
         )
@@ -311,11 +323,16 @@ internal fun AiComposerQuickBarMiuix(
                         },
                         modifier = Modifier.weight(1f),
                     )
-                    TextButton(
-                        text = stringResource(R.string.ai_done),
+                    Button(
                         onClick = { showSearch = false },
                         modifier = Modifier.weight(1f),
-                    )
+                        colors = ButtonDefaults.buttonColorsPrimary(),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.ai_done),
+                            style = MiuixTheme.textStyles.button,
+                        )
+                    }
                 }
             },
         )

@@ -5,8 +5,14 @@ import com.sukisu.ultra.ai.api.AiSettingsFocus
 import com.sukisu.ultra.ai.api.AiSettingsTarget
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -97,7 +103,7 @@ import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.basic.TopAppBar
+import top.yukonga.miuix.kmp.basic.SmallTopAppBar
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Back
 import top.yukonga.miuix.kmp.icon.extended.Copy
@@ -115,6 +121,7 @@ fun AiChatMiuix(
 ) {
     val scroll = MiuixScrollBehavior()
     val listState = rememberLazyListState()
+    val haptics = rememberAiHaptics()
     BackHandler(enabled = state.pendingQuestion != null) {
         actions.onAnswerQuestion(null)
     }
@@ -181,10 +188,13 @@ fun AiChatMiuix(
         // custom background show through here.
         containerColor = colorScheme.surface,
         topBar = {
-            TopAppBar(
+            SmallTopAppBar(
                 title = if (sessionTitle.isEmpty()) stringResource(R.string.ai_chat_title) else sessionTitle,
                 navigationIcon = {
-                    IconButton(onClick = actions.onBack) {
+                    IconButton(onClick = {
+                        haptics.tap()
+                        actions.onBack()
+                    }) {
                         Icon(
                             imageVector = MiuixIcons.Back,
                             contentDescription = null,
@@ -196,6 +206,7 @@ fun AiChatMiuix(
                     // 顺序：清空聊天记录 → 会话历史 → 设置。
                     // 模型名原先也是个文字按钮，但它只是设置的重复入口，去掉后三个图标才有固定位次。
                     IconButton(onClick = {
+                        haptics.tap()
                         clearDialog.showConfirm(
                             title = clearTitle,
                             content = clearContent,
@@ -208,7 +219,10 @@ fun AiChatMiuix(
                             tint = colorScheme.onBackground,
                         )
                     }
-                    IconButton(onClick = { showSessions = true }) {
+                    IconButton(onClick = {
+                        haptics.tap()
+                        showSessions = true
+                    }) {
                         Icon(
                             imageVector = Icons.Rounded.History,
                             contentDescription = stringResource(R.string.ai_sessions),
@@ -264,7 +278,6 @@ fun AiChatMiuix(
                 if (state.messages.isEmpty()) {
                     item(key = "welcome") {
                         AiWelcomeMiuix(
-                            loading = state.suggestionsLoading,
                             onSuggestion = { text ->
                                 actions.onInputChange(text)
                                 actions.onSend()
@@ -281,6 +294,7 @@ fun AiChatMiuix(
                                 onClick = {},
                                 onLongClick = {
                                     if (!message.streaming) {
+                                        haptics.longPress()
                                         pendingDeleteId = message.id
                                         deleteDialog.showConfirm(
                                             title = deleteTitle,
@@ -340,6 +354,7 @@ fun AiChatMiuix(
                         .size(40.dp),
                 ) {
                     IconButton(onClick = {
+                        haptics.tap()
                         jumpScope.launch {
                             val last = listState.layoutInfo.totalItemsCount - 1
                             if (last >= 0) listState.animateScrollToItem(last)
@@ -393,6 +408,7 @@ fun AiChatMiuix(
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(if (active) colorScheme.secondaryContainer else Color.Transparent)
                                 .clickable {
+                                    haptics.select()
                                     actions.onSwitchSession(session.id)
                                     showSessions = false
                                 }
@@ -408,7 +424,10 @@ fun AiChatMiuix(
                                 modifier = Modifier.weight(1f),
                             )
                             // 删除图标单独占一块，点它不会顺带切进这个会话。
-                            IconButton(onClick = { sessionToDelete = session }) {
+                            IconButton(onClick = {
+                                haptics.tap()
+                                sessionToDelete = session
+                            }) {
                                 Icon(
                                     imageVector = Icons.Rounded.DeleteOutline,
                                     contentDescription = stringResource(R.string.ai_session_delete_title),
@@ -452,7 +471,10 @@ fun AiChatMiuix(
                 ) {
                     TextButton(
                         text = stringResource(R.string.ai_cancel),
-                        onClick = { sessionToDelete = null },
+                        onClick = {
+                            haptics.tap()
+                            sessionToDelete = null
+                        },
                         modifier = Modifier.weight(1f),
                     )
                     TextButton(
@@ -667,6 +689,7 @@ private fun AiMessageBubbleMiuix(
 
 ) {
     val copy = rememberAiCopyText()
+    val haptics = rememberAiHaptics()
     var pendingRiskCapability by remember { mutableStateOf<AiCapability?>(null) }
     var pendingRootGrant by remember { mutableStateOf(false) }
     when (message.role) {
@@ -703,7 +726,10 @@ private fun AiMessageBubbleMiuix(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     IconButton(
-                        onClick = { editing = true },
+                        onClick = {
+                            haptics.tap()
+                            editing = true
+                        },
                         modifier = Modifier.size(28.dp),
                     ) {
                         Icon(
@@ -714,7 +740,10 @@ private fun AiMessageBubbleMiuix(
                         )
                     }
                     IconButton(
-                        onClick = { copy(message.content) },
+                        onClick = {
+                            haptics.tap()
+                            copy(message.content)
+                        },
                         modifier = Modifier.size(28.dp),
                     ) {
                         Icon(
@@ -746,12 +775,16 @@ private fun AiMessageBubbleMiuix(
                         ) {
                             TextButton(
                                 text = stringResource(R.string.ai_edit_cancel),
-                                onClick = { editing = false },
+                                onClick = {
+                                    haptics.tap()
+                                    editing = false
+                                },
                                 modifier = Modifier.weight(1f),
                             )
                             TextButton(
                                 text = stringResource(R.string.ai_edit_send),
                                 onClick = {
+                                    haptics.tap()
                                     if (draft.isNotBlank()) {
                                         editing = false
                                         onEditResend(message.id, draft)
@@ -828,7 +861,10 @@ private fun AiMessageBubbleMiuix(
                                 }
                             }
                             IconButton(
-                                onClick = { copy(message.content) },
+                                onClick = {
+                                    haptics.tap()
+                                    copy(message.content)
+                                },
                                 modifier = Modifier.size(28.dp),
                             ) {
                                 Icon(
@@ -864,7 +900,10 @@ private fun AiMessageBubbleMiuix(
                         .fillMaxWidth()
                         .animateContentSize(animationSpec = tween(durationMillis = 220))
                         .clip(cardShape)
-                        .clickable { toolExpanded = !toolExpanded }
+                        .clickable {
+                            haptics.tap()
+                            toolExpanded = !toolExpanded
+                        }
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
@@ -896,7 +935,10 @@ private fun AiMessageBubbleMiuix(
                         if (message.content.isNotBlank()) {
                             // 复制在左、展开/收在右（纯图标）：展开态显示向上箭头
                             IconButton(
-                                onClick = { copy(message.content) },
+                                onClick = {
+                                    haptics.tap()
+                                    copy(message.content)
+                                },
                                 modifier = Modifier.size(28.dp),
                             ) {
                                 Icon(
@@ -913,7 +955,10 @@ private fun AiMessageBubbleMiuix(
                                 label = "toolArrowRotation",
                             )
                             IconButton(
-                                onClick = { toolExpanded = !toolExpanded },
+                                onClick = {
+                                    haptics.tap()
+                                    toolExpanded = !toolExpanded
+                                },
                                 modifier = Modifier.size(28.dp),
                             ) {
                                 Icon(
@@ -1114,9 +1159,18 @@ private fun AiCapabilityCardsMiuix(
             Triple(R.string.ai_cap_beginner, R.string.ai_suggestion_beginner, "\uD83C\uDF31"),
         ),
     )
-    val cards = pages[generation.mod(pages.size)]
-    FlowRow(
+    AnimatedContent(
+        targetState = generation,
+        transitionSpec = {
+            (fadeIn(tween(220)) + slideInVertically(tween(260)) { it / 6 }) togetherWith
+                (fadeOut(tween(160)) + slideOutVertically(tween(220)) { -it / 8 })
+        },
+        label = "capability-cards-miuix",
         modifier = modifier.fillMaxWidth(),
+    ) { gen ->
+    val cards = pages[gen.mod(pages.size)]
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
         verticalArrangement = Arrangement.spacedBy(10.dp),
         maxItemsInEachRow = 2,
@@ -1151,11 +1205,11 @@ private fun AiCapabilityCardsMiuix(
             }
         }
     }
+    }
 }
 
 @Composable
 private fun AiWelcomeMiuix(
-    loading: Boolean,
     onSuggestion: (String) -> Unit,
     onRefresh: () -> Unit,
 ) {
@@ -1190,23 +1244,6 @@ private fun AiWelcomeMiuix(
             modifier = Modifier.padding(horizontal = 16.dp),
             generation = generation,
         )
-        if (loading) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(14.dp),
-                    size = 14.dp,
-                    strokeWidth = 2.dp,
-                )
-                Text(
-                    text = stringResource(R.string.ai_suggestions_loading),
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = colorScheme.onSurfaceVariantSummary,
-                )
-            }
-        }
         Button(
             onClick = {
                 generation++
@@ -1351,6 +1388,7 @@ internal fun AiDisclaimerDialogMiuix(
     onAccept: () -> Unit,
     onExit: () -> Unit,
 ) {
+    val haptics = rememberAiHaptics()
     var checked by remember { mutableStateOf(false) }
     OverlayDialog(
         show = true,
@@ -1385,12 +1423,18 @@ internal fun AiDisclaimerDialogMiuix(
             ) {
                 TextButton(
                     text = stringResource(R.string.ai_disclaimer_exit),
-                    onClick = onExit,
+                    onClick = {
+                        haptics.tap()
+                        onExit()
+                    },
                     modifier = Modifier.weight(1f),
                 )
                 TextButton(
                     text = stringResource(R.string.ai_disclaimer_accept),
-                    onClick = onAccept,
+                    onClick = {
+                        haptics.tap()
+                        onAccept()
+                    },
                     enabled = checked,
                     modifier = Modifier.weight(1f),
                     colors = ButtonDefaults.textButtonColorsPrimary(),
@@ -1407,6 +1451,7 @@ internal fun AiRiskDialogMiuix(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val haptics = rememberAiHaptics()
     var checked by remember(kind, phrase) { mutableStateOf(false) }
     var phraseInput by remember(kind, phrase) { mutableStateOf("") }
     val phraseMatches = phrase == null || phraseInput.trim().equals(phrase, ignoreCase = true)
@@ -1453,12 +1498,18 @@ internal fun AiRiskDialogMiuix(
             ) {
                 TextButton(
                     text = stringResource(R.string.ai_risk_cancel),
-                    onClick = onDismiss,
+                    onClick = {
+                        haptics.tap()
+                        onDismiss()
+                    },
                     modifier = Modifier.weight(1f),
                 )
                 TextButton(
                     text = stringResource(R.string.ai_risk_confirm),
-                    onClick = onConfirm,
+                    onClick = {
+                        haptics.tap()
+                        onConfirm()
+                    },
                     enabled = checked && phraseMatches,
                     modifier = Modifier.weight(1f),
                     colors = ButtonDefaults.textButtonColorsPrimary(),

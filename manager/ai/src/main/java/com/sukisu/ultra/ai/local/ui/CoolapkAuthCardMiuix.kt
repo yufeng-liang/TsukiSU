@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.sukisu.ultra.ai.R
+import com.sukisu.ultra.ai.rememberAiHaptics
 import com.sukisu.ultra.ai.local.CoolapkCredentials
 import com.sukisu.ultra.ai.local.CoolapkCredentialsStore
 import kotlinx.coroutines.CancellationException
@@ -76,6 +77,7 @@ import top.yukonga.miuix.kmp.basic.Icon
 internal fun CoolapkAuthCardMiuix(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val haptics = rememberAiHaptics()
 
     // 手动档要用的技术信息：凭据、设备码、签名材料缓存标记
     var credentials by remember { mutableStateOf<CoolapkCredentials?>(null) }
@@ -408,7 +410,10 @@ internal fun CoolapkAuthCardMiuix(modifier: Modifier = Modifier) {
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(10.dp))
-                .clickable { manualExpanded = !manualExpanded }
+                .clickable {
+                    haptics.tap()
+                    manualExpanded = !manualExpanded
+                }
                 .padding(vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -574,13 +579,17 @@ internal fun CoolapkAuthCardMiuix(modifier: Modifier = Modifier) {
 /** 展开/收起入口：轻量文字，别做成和「保存」同尺寸的块状按钮。 */
 @Composable
 private fun CoolapkExpandToggleMiuix(text: String, onClick: () -> Unit) {
+    val haptics = rememberAiHaptics()
     Text(
         text = text,
         style = MiuixTheme.textStyles.footnote1,
         color = colorScheme.primary,
         modifier = Modifier
             .clip(RoundedCornerShape(8.dp))
-            .clickable(onClick = onClick)
+            .clickable(onClick = {
+                haptics.tap()
+                onClick()
+            })
             .padding(vertical = 4.dp, horizontal = 2.dp),
     )
 }
@@ -636,13 +645,17 @@ private fun CoolapkTextActionMiuix(
     color: Color = colorScheme.primary,
     onClick: () -> Unit,
 ) {
+    val haptics = rememberAiHaptics()
     Text(
         text = text,
         style = MiuixTheme.textStyles.footnote1,
         color = if (enabled) color else colorScheme.onSurfaceVariantSummary.copy(alpha = 0.4f),
         modifier = Modifier
             .clip(RoundedCornerShape(8.dp))
-            .clickable(enabled = enabled, onClick = onClick)
+            .clickable(enabled = enabled, onClick = {
+                haptics.tap()
+                onClick()
+            })
             .padding(horizontal = 6.dp, vertical = 3.dp),
     )
 }

@@ -41,7 +41,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -61,6 +63,7 @@ fun AddPathDialogMaterial(
     labelRes: Int,
     initialValue: String = ""
 ) {
+    val haptic = LocalHapticFeedback.current
     var newPath by remember { mutableStateOf(initialValue) }
 
     LaunchedEffect(showDialog, initialValue) {
@@ -89,6 +92,7 @@ fun AddPathDialogMaterial(
             confirmButton = {
                 TextButton(
                     onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                         if (newPath.isNotBlank()) {
                             onConfirm(newPath.trim())
                         }
@@ -101,6 +105,7 @@ fun AddPathDialogMaterial(
             dismissButton = {
                 TextButton(
                     onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                         onDismiss()
                         newPath = ""
                     }
@@ -120,6 +125,7 @@ fun AddKstatStaticallyDialogMaterial(
     isLoading: Boolean,
     initialConfig: String = ""
 ) {
+    val haptic = LocalHapticFeedback.current
     var newKstatPath by remember { mutableStateOf("") }
     var newKstatIno by remember { mutableStateOf("") }
     var newKstatDev by remember { mutableStateOf("") }
@@ -261,6 +267,7 @@ fun AddKstatStaticallyDialogMaterial(
             confirmButton = {
                 TextButton(
                     onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                         if (newKstatPath.isNotBlank()) {
                             onConfirm(
                                 newKstatPath.trim(),
@@ -288,6 +295,7 @@ fun AddKstatStaticallyDialogMaterial(
             dismissButton = {
                 TextButton(
                     onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                         onDismiss()
                         resetFields()
                     }
@@ -356,6 +364,7 @@ fun PathItemCardMaterial(
     isLoading: Boolean = false,
     additionalInfo: String? = null
 ) {
+    val haptic = LocalHapticFeedback.current
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -395,7 +404,10 @@ fun PathItemCardMaterial(
             }
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 onEdit?.let {
-                    IconButton(onClick = it, enabled = !isLoading) {
+                    IconButton(onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                        it()
+                    }, enabled = !isLoading) {
                         Icon(
                             Icons.Default.Edit,
                             contentDescription = stringResource(R.string.edit),
@@ -403,7 +415,10 @@ fun PathItemCardMaterial(
                         )
                     }
                 }
-                IconButton(onClick = onDelete, enabled = !isLoading) {
+                IconButton(onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                        onDelete()
+                    }, enabled = !isLoading) {
                     Icon(
                         Icons.Default.Delete,
                         contentDescription = stringResource(R.string.delete),
@@ -422,6 +437,7 @@ fun KstatConfigItemCardMaterial(
     onEdit: (() -> Unit)? = null,
     isLoading: Boolean = false
 ) {
+    val haptic = LocalHapticFeedback.current
     Card(modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(14.dp),
@@ -456,11 +472,17 @@ fun KstatConfigItemCardMaterial(
             }
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 onEdit?.let {
-                    IconButton(onClick = it, enabled = !isLoading) {
+                    IconButton(onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                        it()
+                    }, enabled = !isLoading) {
                         Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.edit), tint = MaterialTheme.colorScheme.primary)
                     }
                 }
-                IconButton(onClick = onDelete, enabled = !isLoading) {
+                IconButton(onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                        onDelete()
+                    }, enabled = !isLoading) {
                     Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.delete), tint = MaterialTheme.colorScheme.error)
                 }
             }
@@ -477,6 +499,7 @@ fun AddKstatPathItemCardMaterial(
     onUpdateFullClone: () -> Unit,
     isLoading: Boolean = false
 ) {
+    val haptic = LocalHapticFeedback.current
     Card(modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(14.dp),
@@ -502,17 +525,29 @@ fun AddKstatPathItemCardMaterial(
             }
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 onEdit?.let {
-                    IconButton(onClick = it, enabled = !isLoading) {
+                    IconButton(onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                        it()
+                    }, enabled = !isLoading) {
                         Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.edit), tint = MaterialTheme.colorScheme.primary)
                     }
                 }
-                IconButton(onClick = onUpdate, enabled = !isLoading) {
+                IconButton(onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                        onUpdate()
+                    }, enabled = !isLoading) {
                     Icon(Icons.Default.Update, contentDescription = stringResource(R.string.update), tint = MaterialTheme.colorScheme.secondary)
                 }
-                IconButton(onClick = onUpdateFullClone, enabled = !isLoading) {
+                IconButton(onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                        onUpdateFullClone()
+                    }, enabled = !isLoading) {
                     Icon(Icons.Default.PlayArrow, contentDescription = stringResource(R.string.susfs_update_full_clone), tint = MaterialTheme.colorScheme.tertiary)
                 }
-                IconButton(onClick = onDelete, enabled = !isLoading) {
+                IconButton(onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                        onDelete()
+                    }, enabled = !isLoading) {
                     Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.delete), tint = MaterialTheme.colorScheme.error)
                 }
             }
@@ -552,6 +587,7 @@ fun AppPathGroupCardMaterial(
     onEditGroup: (() -> Unit)? = null,
     isLoading: Boolean
 ) {
+    val haptic = LocalHapticFeedback.current
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(12.dp)) {
             Row(
@@ -572,11 +608,17 @@ fun AppPathGroupCardMaterial(
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     onEditGroup?.let {
-                        IconButton(onClick = it, enabled = !isLoading) {
+                        IconButton(onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                        it()
+                    }, enabled = !isLoading) {
                             Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.edit), tint = MaterialTheme.colorScheme.primary)
                         }
                     }
-                    IconButton(onClick = onDeleteGroup, enabled = !isLoading) {
+                    IconButton(onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                        onDeleteGroup()
+                    }, enabled = !isLoading) {
                         Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.delete), tint = MaterialTheme.colorScheme.error)
                     }
                 }

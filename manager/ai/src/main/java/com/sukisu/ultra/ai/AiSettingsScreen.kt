@@ -65,6 +65,9 @@ import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 
+/** 模型目录缓存有效期：10 分钟内重复打开下拉不再请求接口。 */
+private const val MODEL_CACHE_TTL_MS = 10 * 60 * 1000L
+
 @SuppressLint("LocalContextGetResourceValueCall")
 @Composable
 fun AiSettingsScreen(
@@ -128,7 +131,7 @@ fun AiSettingsScreen(
         ).show()
     }
 
-    val fetchModels: (Boolean) -> Unit = fetch@ { forImage ->
+    val fetchModels: (Boolean) -> Unit = fetch@ { force ->
         advancedOptionsError()?.let {
             reportAdvancedOptionsError(it)
             return@fetch
@@ -139,6 +142,12 @@ fun AiSettingsScreen(
             model = AiSettings.resolveModel(draft),
         )
         if (!fetchingModels) {
+            // 模型目录有缓存：短时间重复点开下拉不重复打接口，手动刷新按钮传 force=true 绕过。
+            val activeProvider = AiSettings.activeProvider(draft)
+            val cacheFresh = activeProvider != null &&
+                activeProvider.models.isNotEmpty() &&
+                System.currentTimeMillis() - activeProvider.modelsFetchedAt < MODEL_CACHE_TTL_MS
+            if (!force && cacheFresh) return@fetch
             if (resolvedDraft.endpoint.isBlank()) {
                 Toast.makeText(context, R.string.ai_address_required, Toast.LENGTH_SHORT).show()
             } else {
@@ -164,6 +173,7 @@ fun AiSettingsScreen(
                                     .copy(
                                         format = resolvedFormat,
                                         models = enriched,
+                                        modelsFetchedAt = System.currentTimeMillis(),
                                         modelId = provider?.modelId?.takeIf { id -> enriched.any { it.id == id } }
                                             ?: firstId,
                                     )
@@ -386,6 +396,7 @@ private fun AiSettingsMiuix(
     onBack: () -> Unit,
 ) {
     val scroll = MiuixScrollBehavior()
+    val haptics = rememberAiHaptics()
     AiAppScaffold(
         containerColor = colorScheme.surface,
         topBar = {
@@ -393,7 +404,10 @@ private fun AiSettingsMiuix(
                 title = stringResource(R.string.ai_settings),
                 color = colorScheme.surface,
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = {
+                        haptics.tap()
+                        onBack()
+                    }) {
                         Icon(
                             imageVector = MiuixIcons.Back,
                             contentDescription = null,
@@ -470,6 +484,7 @@ private fun AiModelListDialogMiuix(
     onSelect: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val haptics = rememberAiHaptics()
     OverlayDialog(
         show = true,
         title = stringResource(R.string.ai_select_model),
@@ -479,14 +494,20 @@ private fun AiModelListDialogMiuix(
                 items(models) { model ->
                     top.yukonga.miuix.kmp.basic.TextButton(
                         text = model,
-                        onClick = { onSelect(model) },
+                        onClick = {
+                            haptics.tap()
+                            onSelect(model)
+                        },
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
             }
             top.yukonga.miuix.kmp.basic.TextButton(
                 text = stringResource(android.R.string.cancel),
-                onClick = onDismiss,
+                onClick = {
+                    haptics.tap()
+                    onDismiss()
+                },
                 modifier = Modifier.fillMaxWidth(),
             )
         },

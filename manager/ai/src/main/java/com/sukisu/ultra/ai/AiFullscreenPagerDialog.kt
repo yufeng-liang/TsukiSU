@@ -44,6 +44,7 @@ fun AiFullscreenPagerDialog(
     content: @Composable (Modifier, Int) -> Unit,
 ) {
     if (!show || pageCount <= 0) return
+    val haptics = rememberAiHaptics()
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(
@@ -60,7 +61,10 @@ fun AiFullscreenPagerDialog(
                 .fillMaxSize()
                 .background(Color.Black.copy(alpha = 0.78f))
                 .pointerInput(Unit) {
-                    detectTapGestures { onDismiss() }
+                    detectTapGestures {
+                        haptics.tap()
+                        onDismiss()
+                    }
                 },
         ) {
             Box(
@@ -73,7 +77,10 @@ fun AiFullscreenPagerDialog(
                     modifier = Modifier
                         .fillMaxSize()
                         .pointerInput(Unit) {
-                            detectTapGestures(onDoubleTap = { onDismiss() })
+                            detectTapGestures(onDoubleTap = {
+                                haptics.tap()
+                                onDismiss()
+                            })
                         },
                 ) { page ->
                     content(Modifier.fillMaxSize(), page)
@@ -100,7 +107,10 @@ fun AiFullscreenPagerDialog(
                         .padding(16.dp)
                         .clip(CircleShape)
                         .background(Color.Black.copy(alpha = 0.45f))
-                        .clickable(onClick = onDismiss)
+                        .clickable {
+                            haptics.tap()
+                            onDismiss()
+                        }
                         .padding(10.dp),
                     contentAlignment = Alignment.Center,
                 ) {

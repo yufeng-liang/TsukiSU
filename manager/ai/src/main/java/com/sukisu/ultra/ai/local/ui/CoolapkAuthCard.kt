@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.sukisu.ultra.ai.R
+import com.sukisu.ultra.ai.rememberAiHaptics
 import com.sukisu.ultra.ai.local.crypto.CoolapkAuthException
 import com.sukisu.ultra.ai.local.CoolapkCredentials
 import com.sukisu.ultra.ai.local.CoolapkCredentialsStore
@@ -85,6 +86,7 @@ import androidx.compose.ui.text.style.TextOverflow
 internal fun CoolapkAuthCard(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val haptics = rememberAiHaptics()
 
     // 手动档要用的技术信息：凭据、设备码、签名材料缓存标记
     var credentials by remember { mutableStateOf<CoolapkCredentials?>(null) }
@@ -437,7 +439,10 @@ internal fun CoolapkAuthCard(modifier: Modifier = Modifier) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(10.dp))
-                    .clickable { manualExpanded = !manualExpanded }
+                    .clickable {
+                        haptics.tap()
+                        manualExpanded = !manualExpanded
+                    }
                     .padding(vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -744,13 +749,17 @@ private fun CoolapkTextAction(
     color: Color = MaterialTheme.colorScheme.primary,
     onClick: () -> Unit,
 ) {
+    val haptics = rememberAiHaptics()
     Text(
         text = text,
         style = MaterialTheme.typography.labelLarge,
         color = if (enabled) color else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f),
         modifier = Modifier
             .clip(RoundedCornerShape(8.dp))
-            .clickable(enabled = enabled, onClick = onClick)
+            .clickable(enabled = enabled, onClick = {
+                haptics.tap()
+                onClick()
+            })
             .padding(horizontal = 6.dp, vertical = 2.dp),
     )
 }

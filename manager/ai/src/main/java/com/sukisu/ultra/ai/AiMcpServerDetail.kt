@@ -442,6 +442,7 @@ private fun McpConfirmOverlay(
     onConfirm: () -> Unit,
 ) {
     val swallow = remember { MutableInteractionSource() }
+    val haptics = rememberAiHaptics()
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -476,10 +477,14 @@ private fun McpConfirmOverlay(
                     modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    MiuixTextButton(text = cancelText, onClick = onDismiss, modifier = Modifier.weight(1f))
+                    MiuixTextButton(
+                        text = cancelText,
+                        onClick = { haptics.tap(); onDismiss() },
+                        modifier = Modifier.weight(1f),
+                    )
                     MiuixTextButton(
                         text = confirmText,
-                        onClick = onConfirm,
+                        onClick = { haptics.tap(); onConfirm() },
                         modifier = Modifier.weight(1f),
                         colors = ButtonDefaults.textButtonColors(
                             textColor = MiuixTheme.colorScheme.error,
@@ -502,9 +507,9 @@ private fun McpConfirmOverlay(
                     modifier = Modifier.fillMaxWidth().padding(top = 18.dp),
                     horizontalArrangement = Arrangement.End,
                 ) {
-                    TextButton(onClick = onDismiss) { Text(cancelText) }
+                    TextButton(onClick = { haptics.tap(); onDismiss() }) { Text(cancelText) }
                     TextButton(
-                        onClick = onConfirm,
+                        onClick = { haptics.tap(); onConfirm() },
                         colors = androidx.compose.material3.ButtonDefaults.textButtonColors(
                             contentColor = MaterialTheme.colorScheme.error,
                         ),
@@ -536,6 +541,7 @@ private fun McpReadyBannerMaterial(
     val ok = state.ready && failure == null
     val tone = if (ok) McpOkColor else McpWarnColor
     val shape = RoundedCornerShape(18.dp)
+    val haptics = rememberAiHaptics()
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -546,7 +552,7 @@ private fun McpReadyBannerMaterial(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
                 enabled = !busy && !done && !checking,
-                onClick = onEnsure,
+                onClick = { haptics.tap(); onEnsure() },
             )
             .padding(horizontal = 14.dp, vertical = 12.dp),
     ) {
@@ -625,7 +631,7 @@ private fun McpReadyBannerMaterial(
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
-                        onClick = onToggleTech,
+                        onClick = { haptics.tap(); onToggleTech() },
                     ),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.primary,
@@ -663,6 +669,7 @@ private fun McpReadyBannerMiuix(
     val ok = state.ready && failure == null
     val tone = if (ok) McpOkColor else McpWarnColor
     val shape = RoundedCornerShape(18.dp)
+    val haptics = rememberAiHaptics()
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -673,7 +680,7 @@ private fun McpReadyBannerMiuix(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
                 enabled = !busy && !done && !checking,
-                onClick = onEnsure,
+                onClick = { haptics.tap(); onEnsure() },
             )
             .padding(horizontal = 14.dp, vertical = 12.dp),
     ) {
@@ -749,7 +756,7 @@ private fun McpReadyBannerMiuix(
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
-                        onClick = onToggleTech,
+                        onClick = { haptics.tap(); onToggleTech() },
                     ),
                 style = MiuixTheme.textStyles.footnote1,
                 color = colorScheme.primary,
@@ -808,6 +815,7 @@ private fun McpServerDetailPageMaterial(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val builtin = isBuiltinMcpServer(loaded.id)
+    val haptics = rememberAiHaptics()
 
     // 连得上不等于能用：内置条目在酷安登录态补齐后要自动从「缺登录态」翻成「可用」，
     // 所以这里由 readyState 派生重算，不用等下一次点「重新连接」。
@@ -901,7 +909,7 @@ private fun McpServerDetailPageMaterial(
                 Button(
                     enabled = builtin || (name.isNotBlank() && isValidMcpUrl(url) && !loading),
                     // 内置条目没有可保存的字段，按钮退化成关闭页
-                    onClick = { if (builtin) onDismiss() else save() },
+                    onClick = { haptics.tap(); if (builtin) onDismiss() else save() },
                     shape = MaterialTheme.shapes.large,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -921,7 +929,7 @@ private fun McpServerDetailPageMaterial(
                 actions = {
                     // 内置条目既没有删除也没有重置入口，只用页面上的启用开关控制
                     if (!builtin) {
-                        IconButton(onClick = { showRemove = true }) {
+                        IconButton(onClick = { haptics.tap(); showRemove = true }) {
                             Icon(
                                 imageVector = Icons.Rounded.DeleteOutline,
                                 contentDescription = stringResource(R.string.ai_mcp_detail_delete),
@@ -1084,7 +1092,7 @@ private fun McpServerDetailPageMaterial(
                             maxLines = 1,
                             modifier = Modifier.clickable(
                                 enabled = !loading && isValidMcpUrl(url),
-                            ) { refresh() },
+                            ) { haptics.tap(); refresh() },
                         )
                         val stateText = mcpConnStateText(connState, connToolCount, loading)
                         if (stateText.isNotBlank()) {
@@ -1117,7 +1125,7 @@ private fun McpServerDetailPageMaterial(
                                 .clickable(
                                     interactionSource = remember { MutableInteractionSource() },
                                     indication = null,
-                                ) { expandedTools[tool.name] = !expanded },
+                                ) { haptics.select(); expandedTools[tool.name] = !expanded },
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
@@ -1218,6 +1226,7 @@ private fun McpServerDetailPageMiuix(
     val scope = rememberCoroutineScope()
     val scrollBehavior = MiuixScrollBehavior()
     val builtin = isBuiltinMcpServer(loaded.id)
+    val haptics = rememberAiHaptics()
 
     // 连得上不等于能用：内置条目在酷安登录态补齐后要自动从「缺登录态」翻成「可用」，
     // 所以这里由 readyState 派生重算，不用等下一次点「重新连接」。
@@ -1317,7 +1326,7 @@ private fun McpServerDetailPageMiuix(
                 MiuixTextButton(
                     text = stringResource(if (builtin) R.string.ai_done else R.string.ai_mcp_save),
                     // 内置条目没有可保存的字段，按钮退化成关闭页
-                    onClick = { if (builtin) onDismiss() else save() },
+                    onClick = { haptics.tap(); if (builtin) onDismiss() else save() },
                     enabled = builtin || (name.isNotBlank() && isValidMcpUrl(url) && !loading),
                     colors = ButtonDefaults.textButtonColorsPrimary(),
                     modifier = Modifier.fillMaxWidth(),
@@ -1329,7 +1338,7 @@ private fun McpServerDetailPageMiuix(
                 title = titleText,
                 color = colorScheme.surface,
                 navigationIcon = {
-                    MiuixIconButton(onClick = onDismiss) {
+                    MiuixIconButton(onClick = { haptics.tap(); onDismiss() }) {
                         MiuixIcon(
                             imageVector = MiuixIcons.Back,
                             contentDescription = null,
@@ -1340,7 +1349,7 @@ private fun McpServerDetailPageMiuix(
                 actions = {
                     // 内置条目既没有删除也没有重置入口，只用页面上的启用开关控制
                     if (!builtin) {
-                        MiuixIconButton(onClick = { showRemove = true }) {
+                        MiuixIconButton(onClick = { haptics.tap(); showRemove = true }) {
                             MiuixIcon(
                                 imageVector = Icons.Rounded.DeleteOutline,
                                 contentDescription = stringResource(R.string.ai_mcp_detail_delete),
@@ -1495,7 +1504,7 @@ private fun McpServerDetailPageMiuix(
                             },
                             modifier = Modifier.clickable(
                                 enabled = !loading && isValidMcpUrl(url),
-                            ) { refresh() },
+                            ) { haptics.tap(); refresh() },
                         )
                         val stateText = mcpConnStateText(connState, connToolCount, loading)
                         if (stateText.isNotBlank()) {
@@ -1527,7 +1536,7 @@ private fun McpServerDetailPageMiuix(
                                 .clickable(
                                     interactionSource = remember { MutableInteractionSource() },
                                     indication = null,
-                                ) { expandedTools[tool.name] = !expanded },
+                                ) { haptics.select(); expandedTools[tool.name] = !expanded },
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {

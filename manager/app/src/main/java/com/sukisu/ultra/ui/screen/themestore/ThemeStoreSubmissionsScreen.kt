@@ -48,6 +48,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -98,6 +100,7 @@ internal fun ThemeStoreSubmissionsScreen(
         }
     }
     val container = MaterialTheme.colorScheme.surface
+    val haptic = LocalHapticFeedback.current
 
     ExpressiveScaffold(
         containerColor = container,
@@ -117,7 +120,10 @@ internal fun ThemeStoreSubmissionsScreen(
                 },
                 actions = {
                     IconButton(
-                        onClick = onRefresh,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                            onRefresh()
+                        },
                         enabled = accounts.isNotEmpty() && !submissionsLoading,
                         colors = themeStoreTopBarIconColors(),
                     ) {
@@ -180,7 +186,12 @@ internal fun ThemeStoreSubmissionsScreen(
                                 },
                                 trailingIcon = {
                                     if (themeQuery.isNotEmpty()) {
-                                        IconButton(onClick = { themeQuery = "" }) {
+                                        IconButton(
+                                            onClick = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                                themeQuery = ""
+                                            },
+                                        ) {
                                             Icon(
                                                 imageVector = Icons.Rounded.Close,
                                                 contentDescription = stringResource(
@@ -310,7 +321,10 @@ internal fun ThemeStoreSubmissionsScreen(
                                     )
                                 }
                                 TextButton(
-                                    onClick = { onOpenWeb(account) },
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                        onOpenWeb(account)
+                                    },
                                     shapes = ButtonDefaults.shapes(),
                                 ) {
                                     Icon(
@@ -378,6 +392,7 @@ internal fun ThemeStoreSubmissionsScreen(
             confirmButton = {
                 TextButton(
                     onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                         confirmWithdraw = null
                         onWithdrawTheme(submission)
                     },
@@ -391,7 +406,10 @@ internal fun ThemeStoreSubmissionsScreen(
             },
             dismissButton = {
                 TextButton(
-                    onClick = { confirmWithdraw = null },
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                        confirmWithdraw = null
+                    },
                     shapes = ButtonDefaults.shapes(),
                 ) {
                     Text(stringResource(R.string.theme_store_upload_cancel))
@@ -418,6 +436,7 @@ internal fun ThemeStoreSubmissionsScreen(
             confirmButton = {
                 TextButton(
                     onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                         confirmRestore = null
                         onRestoreTheme(theme)
                     },
@@ -428,7 +447,10 @@ internal fun ThemeStoreSubmissionsScreen(
             },
             dismissButton = {
                 TextButton(
-                    onClick = { confirmRestore = null },
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                        confirmRestore = null
+                    },
                     shapes = ButtonDefaults.shapes(),
                 ) {
                     Text(stringResource(R.string.theme_store_upload_cancel))
@@ -446,6 +468,7 @@ private fun SubmissionRow(
     onWithdraw: () -> Unit,
 ) {
     val item = submission.submission
+    val haptic = LocalHapticFeedback.current
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.Top,
@@ -498,8 +521,11 @@ private fun SubmissionRow(
         }
         ThemeStoreStatusBadge(status = item.status)
         if (item.status == "approved") {
-            TextButton(
-                onClick = onWithdraw,
+        TextButton(
+            onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                onWithdraw()
+            },
                 enabled = withdrawEnabled,
                 shapes = ButtonDefaults.shapes(),
                 colors = ButtonDefaults.textButtonColors(
@@ -528,6 +554,7 @@ private fun EditableThemeRow(
     onEdit: () -> Unit,
 ) {
     val item = theme.theme
+    val haptic = LocalHapticFeedback.current
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -560,7 +587,10 @@ private fun EditableThemeRow(
             )
         }
         TextButton(
-            onClick = onEdit,
+            onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                onEdit()
+            },
             enabled = item.editable,
             shapes = ButtonDefaults.shapes(),
         ) {
@@ -577,6 +607,7 @@ private fun WithdrawnThemeRow(
     onRestore: () -> Unit,
 ) {
     val item = theme.theme
+    val haptic = LocalHapticFeedback.current
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -623,7 +654,10 @@ private fun WithdrawnThemeRow(
             }
         }
         TextButton(
-            onClick = onRestore,
+            onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                onRestore()
+            },
             enabled = restoreEnabled,
             shapes = ButtonDefaults.shapes(),
         ) {
@@ -641,6 +675,7 @@ private fun WithdrawnThemeRow(
 
 @Composable
 private fun SubmissionsLoginCard(onLogin: () -> Unit) {
+    val haptic = LocalHapticFeedback.current
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
@@ -663,7 +698,10 @@ private fun SubmissionsLoginCard(onLogin: () -> Unit) {
                 style = MaterialTheme.typography.titleMedium,
             )
             Button(
-                onClick = onLogin,
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                    onLogin()
+                },
                 modifier = Modifier.fillMaxWidth(),
                 shapes = ButtonDefaults.shapes(),
             ) {

@@ -54,8 +54,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.KeyboardType
@@ -78,11 +80,17 @@ fun AccountScreen(viewModel: AccountViewModel = viewModel()) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val navigator = LocalNavigator.current
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
 
     ExpressiveScaffold(
         topBar = {
             TopAppBar(
-                navigationIcon = { TopBarBackButton(onClick = { navigator.pop() }) },
+                navigationIcon = {
+                    TopBarBackButton(onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                        navigator.pop()
+                    })
+                },
                 title = { Text(stringResource(R.string.account_title)) },
                 colors = expressiveTopAppBarColors(),
                 windowInsets = WindowInsets.safeDrawing.only(
@@ -158,6 +166,7 @@ private fun SourceSelectorCard(
     onSetDefaultUploadSource: (String) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
+    val haptic = LocalHapticFeedback.current
     val selected = sources.firstOrNull { it.baseUrl == selectedBaseUrl }
     val defaultUploadSource = sources.firstOrNull { it.baseUrl == defaultUploadBaseUrl }
 
@@ -176,7 +185,10 @@ private fun SourceSelectorCard(
             )
             Box {
                 OutlinedButton(
-                    onClick = { expanded = true },
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                        expanded = true
+                    },
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(16.dp),
                 ) {
@@ -229,6 +241,7 @@ private fun SourceSelectorCard(
                                 }
                             },
                             onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                 expanded = false
                                 onSelect(source.baseUrl)
                             },
@@ -267,7 +280,10 @@ private fun SourceSelectorCard(
                     )
                 } else {
                     TextButton(
-                        onClick = { onSetDefaultUploadSource(selectedBaseUrl) },
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                            onSetDefaultUploadSource(selectedBaseUrl)
+                        },
                         enabled = sessions[selectedBaseUrl] != null,
                     ) {
                         Text(stringResource(R.string.account_set_default_upload_source))
@@ -297,6 +313,7 @@ private fun AuthCard(state: AccountUiState, viewModel: AccountViewModel) {
     var registerPassword by remember { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
     val baseUrl = state.baseUrl
+    val haptic = LocalHapticFeedback.current
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -338,7 +355,10 @@ private fun AuthCard(state: AccountUiState, viewModel: AccountViewModel) {
                     singleLine = true,
                     visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
                     trailingIcon = {
-                        IconButton(onClick = { showPassword = !showPassword }) {
+                        IconButton(onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                            showPassword = !showPassword
+                        }) {
                             Icon(
                                 if (showPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
                                 contentDescription = stringResource(R.string.account_show_password),
@@ -349,7 +369,10 @@ private fun AuthCard(state: AccountUiState, viewModel: AccountViewModel) {
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Button(
-                    onClick = { viewModel.login(state.baseUrl, login.trim(), password) },
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                        viewModel.login(state.baseUrl, login.trim(), password)
+                    },
                     enabled = !state.submitting && login.isNotBlank() && password.isNotBlank(),
                     shapes = ButtonDefaults.shapes(),
                     modifier = Modifier.fillMaxWidth(),
@@ -361,14 +384,21 @@ private fun AuthCard(state: AccountUiState, viewModel: AccountViewModel) {
                     }
                 }
                 OutlinedButton(
-                    onClick = viewModel::openForgotPassword,
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                        viewModel.openForgotPassword()
+                    },
                     shapes = ButtonDefaults.shapes(),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(stringResource(R.string.account_forgot_password))
                 }
                 OutlinedButton(
-                    onClick = { register = true; viewModel.clearNotice() },
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                        register = true
+                        viewModel.clearNotice()
+                    },
                     shapes = ButtonDefaults.shapes(),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -381,7 +411,10 @@ private fun AuthCard(state: AccountUiState, viewModel: AccountViewModel) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 FilledTonalButton(
-                    onClick = viewModel::startDeviceLogin,
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                        viewModel.startDeviceLogin()
+                    },
                     enabled = !state.submitting && state.deviceLogin == null,
                     shapes = ButtonDefaults.shapes(),
                     modifier = Modifier.fillMaxWidth(),
@@ -428,6 +461,7 @@ private fun AuthCard(state: AccountUiState, viewModel: AccountViewModel) {
                 )
                 Button(
                     onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                         viewModel.register(
                             baseUrl = baseUrl,
                             username = username.trim(),
@@ -447,7 +481,11 @@ private fun AuthCard(state: AccountUiState, viewModel: AccountViewModel) {
                     }
                 }
                 TextButton(
-                    onClick = { register = false; viewModel.clearNotice() },
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                        register = false
+                        viewModel.clearNotice()
+                    },
                     shapes = ButtonDefaults.shapes(),
                 ) {
                     Text(stringResource(R.string.account_login_link))
@@ -466,6 +504,7 @@ private fun ProfileCard(
     onOpenWeb: () -> Unit,
 ) {
     val user = session.user
+    val haptic = LocalHapticFeedback.current
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
@@ -548,14 +587,23 @@ private fun ProfileCard(
                 Text(state.error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = onRefresh, enabled = !state.loading) {
+                Button(onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                    onRefresh()
+                }, enabled = !state.loading) {
                     if (state.loading) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                     else Text(stringResource(R.string.account_refresh))
                 }
-                TextButton(onClick = onOpenWeb) {
+                TextButton(onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                    onOpenWeb()
+                }) {
                     Text(stringResource(R.string.account_open_web))
                 }
-                TextButton(onClick = onLogout) {
+                TextButton(onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                    onLogout()
+                }) {
                     Text(stringResource(R.string.account_logout))
                 }
             }
@@ -576,6 +624,7 @@ private fun ForgotPasswordDialog(
 ) {
     if (!state.forgotPasswordOpen) return
     var input by remember { mutableStateOf("") }
+    val haptic = LocalHapticFeedback.current
     ExpressiveDialog(
         onDismissRequest = viewModel::dismissForgotPassword,
         title = { Text(stringResource(R.string.account_forgot_title)) },
@@ -618,7 +667,10 @@ private fun ForgotPasswordDialog(
         },
         confirmButton = {
             Button(
-                onClick = { viewModel.sendPasswordReset(input) },
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                    viewModel.sendPasswordReset(input)
+                },
                 enabled = input.isNotBlank() &&
                     !state.forgotPasswordSending &&
                     state.mailConfigured != false,
@@ -633,7 +685,10 @@ private fun ForgotPasswordDialog(
         },
         dismissButton = {
             FilledTonalButton(
-                onClick = viewModel::dismissForgotPassword,
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                    viewModel.dismissForgotPassword()
+                },
                 shapes = ButtonDefaults.shapes(),
             ) {
                 Text(stringResource(R.string.cancel))
@@ -651,6 +706,7 @@ private fun DeviceLoginDialog(
     val login = state.deviceLogin ?: return
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     ExpressiveDialog(
         onDismissRequest = viewModel::cancelDeviceLogin,
         title = { Text(stringResource(R.string.account_device_title)) },
@@ -678,7 +734,10 @@ private fun DeviceLoginDialog(
                             modifier = Modifier.weight(1f),
                         )
                         IconButton(
-                            onClick = { clipboard.setText(AnnotatedString(login.userCode)) },
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                clipboard.setText(AnnotatedString(login.userCode))
+                            },
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.ContentCopy,
@@ -710,6 +769,7 @@ private fun DeviceLoginDialog(
         confirmButton = {
             Button(
                 onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                     if (login.verifyUrl.isNotBlank()) {
                         runCatching {
                             context.startActivity(
@@ -726,7 +786,10 @@ private fun DeviceLoginDialog(
         },
         dismissButton = {
             FilledTonalButton(
-                onClick = viewModel::cancelDeviceLogin,
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                    viewModel.cancelDeviceLogin()
+                },
                 shapes = ButtonDefaults.shapes(),
             ) {
                 Text(stringResource(R.string.cancel))

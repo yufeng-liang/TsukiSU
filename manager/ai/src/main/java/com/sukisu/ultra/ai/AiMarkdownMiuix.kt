@@ -214,6 +214,7 @@ private fun AiCodeBlockMiuix(
     onRunCode: (String) -> Unit,
 ) {
     val copy = rememberAiCopyText()
+    val haptics = rememberAiHaptics()
     val label = block.language.ifBlank { "text" }
     val canRun = block.executable && allowCodeExecution
     val horizontal = rememberScrollState()
@@ -255,7 +256,10 @@ private fun AiCodeBlockMiuix(
             }
             if (canRun) {
                 IconButton(
-                    onClick = { onRunCode(block.code) },
+                    onClick = {
+                        haptics.tap()
+                        onRunCode(block.code)
+                    },
                     modifier = Modifier.size(32.dp),
                 ) {
                     Icon(
@@ -267,7 +271,10 @@ private fun AiCodeBlockMiuix(
                 }
             }
             IconButton(
-                onClick = { copy(block.code) },
+                onClick = {
+                    haptics.tap()
+                    copy(block.code)
+                },
                 modifier = Modifier.size(32.dp),
             ) {
                 Icon(

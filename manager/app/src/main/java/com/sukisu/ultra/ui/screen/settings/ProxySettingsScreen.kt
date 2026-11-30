@@ -47,7 +47,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -108,13 +110,19 @@ private fun ProxySettingsScreenMaterial(
     actions: SettingsScreenActions,
     onBack: () -> Unit,
 ) {
+    val haptic = LocalHapticFeedback.current
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
 
     ExpressiveScaffold(
         topBar = {
             LargeFlexibleTopAppBar(
                 title = { Text(stringResource(R.string.settings_proxy_title)) },
-                navigationIcon = { TopBarBackButton(onBack) },
+                navigationIcon = {
+                    TopBarBackButton(onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                        onBack()
+                    })
+                },
                 colors = expressiveTopAppBarColors(),
                 windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
                 scrollBehavior = scrollBehavior,
@@ -144,6 +152,7 @@ private fun ProxySettingsContentMaterial(
     uiState: SettingsUiState,
     actions: SettingsScreenActions,
 ) {
+    val haptic = LocalHapticFeedback.current
     val proxyMode = ProxyMode.from(uiState.proxyMode)
     val proxyPinned = proxyMode == ProxyMode.PINNED
     val proxyHealthById = uiState.proxyHealth.associateBy { it.id }
@@ -289,7 +298,10 @@ private fun ProxySettingsContentMaterial(
                             .clip(RoundedCornerShape(999.dp))
                             .background(container)
                             // 测速中禁用点击，避免叠出好几轮并发探测
-                            .clickable(enabled = !uiState.proxyTesting) { actions.onTestProxies() }
+                            .clickable(enabled = !uiState.proxyTesting) {
+                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                actions.onTestProxies()
+                            }
                             .padding(horizontal = 14.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -338,6 +350,7 @@ private fun ProxySettingsScreenMiuix(
     actions: SettingsScreenActions,
     onBack: () -> Unit,
 ) {
+    val haptic = LocalHapticFeedback.current
     val scrollBehavior = MiuixScrollBehavior()
 
     AppScaffold(
@@ -345,7 +358,10 @@ private fun ProxySettingsScreenMiuix(
             TopAppBar(
                 title = stringResource(R.string.settings_proxy_title),
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                        onBack()
+                    }) {
                         MiuixIcon(imageVector = MiuixIcons.Back, contentDescription = null)
                     }
                 },
@@ -377,6 +393,7 @@ private fun ProxySettingsContentMiuix(
     uiState: SettingsUiState,
     actions: SettingsScreenActions,
 ) {
+    val haptic = LocalHapticFeedback.current
     val proxyMode = ProxyMode.from(uiState.proxyMode)
     val proxyPinned = proxyMode == ProxyMode.PINNED
     val proxyHealthById = uiState.proxyHealth.associateBy { it.id }
@@ -466,7 +483,10 @@ private fun ProxySettingsContentMiuix(
                 // 与 Material 版保持一致：同款胶囊，只是换成 Miuix 的配色与图标
                 .clip(RoundedCornerShape(999.dp))
                 .background(MiuixTheme.colorScheme.primary.copy(alpha = if (testing) 0.18f else 0.10f))
-                .clickable(enabled = !testing) { actions.onTestProxies() }
+                .clickable(enabled = !testing) {
+                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                    actions.onTestProxies()
+                }
                 .padding(horizontal = 12.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -558,11 +578,15 @@ private fun ProxyModeRowMiuix(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
+    val haptic = LocalHapticFeedback.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
+            .clickable(onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onClick()
+            })
             .padding(horizontal = 4.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -585,11 +609,15 @@ private fun ProxyEntryRowMiuix(
     testing: Boolean,
     onClick: () -> Unit,
 ) {
+    val haptic = LocalHapticFeedback.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .clickable(enabled = enabled, onClick = onClick)
+            .clickable(enabled = enabled, onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onClick()
+            })
             .padding(horizontal = 8.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),

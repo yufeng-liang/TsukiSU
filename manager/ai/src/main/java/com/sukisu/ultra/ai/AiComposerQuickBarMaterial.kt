@@ -19,6 +19,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -183,8 +184,8 @@ internal fun AiComposerQuickBarMaterial(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showModels = false }) {
-                    Text(stringResource(R.string.ai_close))
+                Button(onClick = { showModels = false }) {
+                    Text(stringResource(R.string.ai_done))
                 }
             },
             dismissButton = {
@@ -261,7 +262,7 @@ internal fun AiComposerQuickBarMaterial(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showThinking = false }) {
+                Button(onClick = { showThinking = false }) {
                     Text(stringResource(R.string.ai_done))
                 }
             },
@@ -311,7 +312,7 @@ internal fun AiComposerQuickBarMaterial(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showSearch = false }) {
+                Button(onClick = { showSearch = false }) {
                     Text(stringResource(R.string.ai_done))
                 }
             },

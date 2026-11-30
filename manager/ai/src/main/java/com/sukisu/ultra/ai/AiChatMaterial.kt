@@ -86,7 +86,7 @@ import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -122,6 +122,7 @@ fun AiChatMaterial(
     actions: AiChatActions,
 ) {
     val listState = rememberLazyListState()
+    val haptics = rememberAiHaptics()
     val contextLabel = remember(state.messages, state.config) {
         val used = state.messages.sumOf { it.content.length } / 3
         val window = AiSettings.activeModel(state.config)?.contextWindow ?: 0
@@ -186,9 +187,9 @@ fun AiChatMaterial(
     AiExpressiveScaffold(
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
         topBar = {
-            TopAppBar(
+            CenterAlignedTopAppBar(
                 title = {
-                    Column {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
                             text = if (sessionTitle.isEmpty()) stringResource(R.string.ai_chat_title) else sessionTitle,
                             maxLines = 1,
@@ -212,6 +213,7 @@ fun AiChatMaterial(
                     // 顶栏最右侧是拇指最容易落在的位置，设置固定留在最右，两套皮肤才不会
                     // 因为「同一颗按钮换了个位置」点错。
                     IconButton(onClick = {
+                        haptics.tap()
                         clearDialog.showConfirm(
                             title = clearTitle,
                             content = clearContent,
@@ -223,7 +225,10 @@ fun AiChatMaterial(
                             contentDescription = stringResource(R.string.ai_clear_history_action),
                         )
                     }
-                    IconButton(onClick = { showSessions = true }) {
+                    IconButton(onClick = {
+                        haptics.tap()
+                        showSessions = true
+                    }) {
                         Icon(Icons.Rounded.History, contentDescription = stringResource(R.string.ai_sessions))
                     }
                     IconButton(onClick = { actions.onOpenSettings(null) }) {
@@ -268,7 +273,6 @@ fun AiChatMaterial(
                             ) {
                                 AiWelcomeMaterial(
                                     suggestions = state.suggestions,
-                                    loading = state.suggestionsLoading,
                                     onSuggestion = { text ->
                                         actions.onInputChange(text)
                                         actions.onSend()
@@ -290,6 +294,7 @@ fun AiChatMaterial(
                                 onClick = {},
                                 onLongClick = {
                                     if (!message.streaming) {
+                                        haptics.longPress()
                                         pendingDeleteId = message.id
                                         deleteDialog.showConfirm(
                                             title = deleteTitle,
@@ -341,6 +346,7 @@ fun AiChatMaterial(
                 if (showJumpDown && state.messages.isNotEmpty()) {
                 SmallFloatingActionButton(
                     onClick = {
+                        haptics.tap()
                         jumpScope.launch {
                             val last = listState.layoutInfo.totalItemsCount - 1
                             if (last >= 0) listState.animateScrollToItem(last)
@@ -417,7 +423,10 @@ onRemoveImage = actions.onRemoveImage,
                                         modifier = Modifier.weight(1f),
                                     )
                                     // 删除图标单独占一块，点它不会顺带切进这个会话。
-                                    IconButton(onClick = { sessionToDelete = session }) {
+                                    IconButton(onClick = {
+                                        haptics.tap()
+                                        sessionToDelete = session
+                                    }) {
                                         Icon(
                                             imageVector = Icons.Rounded.DeleteOutline,
                                             contentDescription = stringResource(R.string.ai_session_delete_title),
@@ -429,6 +438,7 @@ onRemoveImage = actions.onRemoveImage,
                             },
                             selected = session.id == state.activeSessionId,
                             onClick = {
+                                haptics.select()
                                 actions.onSwitchSession(session.id)
                                 showSessions = false
                             },
@@ -462,7 +472,10 @@ onRemoveImage = actions.onRemoveImage,
                 ) { Text(stringResource(R.string.ai_delete_message_confirm)) }
             },
             dismissButton = {
-                TextButton(onClick = { sessionToDelete = null }) {
+                TextButton(onClick = {
+                    haptics.tap()
+                    sessionToDelete = null
+                }) {
                     Text(stringResource(R.string.ai_cancel))
                 }
             },
@@ -589,6 +602,7 @@ private fun AiMessageBubbleMaterial(
     onEditResend: (String, String) -> Unit = { _, _ -> },
 ) {
     val copy = rememberAiCopyText()
+    val haptics = rememberAiHaptics()
     var pendingRiskCapability by remember { mutableStateOf<AiCapability?>(null) }
     var pendingRootGrant by remember { mutableStateOf(false) }
     when (message.role) {
@@ -616,7 +630,10 @@ private fun AiMessageBubbleMaterial(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     IconButton(
-                        onClick = { editing = true },
+                        onClick = {
+                            haptics.tap()
+                            editing = true
+                        },
                         modifier = Modifier.size(28.dp),
                     ) {
                         Icon(
@@ -627,7 +644,10 @@ private fun AiMessageBubbleMaterial(
                         )
                     }
                     IconButton(
-                        onClick = { copy(message.content) },
+                        onClick = {
+                            haptics.tap()
+                            copy(message.content)
+                        },
                         modifier = Modifier.size(28.dp),
                     ) {
                         Icon(
@@ -653,6 +673,7 @@ private fun AiMessageBubbleMaterial(
                     },
                     confirmButton = {
                         TextButton(onClick = {
+                            haptics.tap()
                             if (draft.isNotBlank()) {
                                 editing = false
                                 onEditResend(message.id, draft)
@@ -660,7 +681,10 @@ private fun AiMessageBubbleMaterial(
                         }) { Text(stringResource(R.string.ai_edit_send)) }
                     },
                     dismissButton = {
-                        TextButton(onClick = { editing = false }) { Text(stringResource(R.string.ai_edit_cancel)) }
+                        TextButton(onClick = {
+                            haptics.tap()
+                            editing = false
+                        }) { Text(stringResource(R.string.ai_edit_cancel)) }
                     },
                 )
             }
@@ -720,7 +744,10 @@ private fun AiMessageBubbleMaterial(
                                 }
                             }
                             IconButton(
-                                onClick = { copy(message.content) },
+                                onClick = {
+                                    haptics.tap()
+                                    copy(message.content)
+                                },
                                 modifier = Modifier.size(28.dp),
                             ) {
                                 Icon(
@@ -752,7 +779,10 @@ private fun AiMessageBubbleMaterial(
                     modifier = Modifier
                         .animateContentSize(animationSpec = tween(durationMillis = 220))
                         .clip(cardShape)
-                        .clickable { toolExpanded = !toolExpanded }
+                        .clickable {
+                            haptics.tap()
+                            toolExpanded = !toolExpanded
+                        }
                         .padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
@@ -780,7 +810,10 @@ private fun AiMessageBubbleMaterial(
                         if (message.content.isNotBlank()) {
                             // 复制在左、展开/收在右：文字只留在 contentDescription 里
                             IconButton(
-                                onClick = { copy(message.content) },
+                                onClick = {
+                                    haptics.tap()
+                                    copy(message.content)
+                                },
                                 modifier = Modifier.size(28.dp),
                             ) {
                                 Icon(
@@ -797,7 +830,10 @@ private fun AiMessageBubbleMaterial(
                                 label = "toolArrowRotation",
                             )
                             IconButton(
-                                onClick = { toolExpanded = !toolExpanded },
+                                onClick = {
+                                    haptics.tap()
+                                    toolExpanded = !toolExpanded
+                                },
                                 modifier = Modifier.size(28.dp),
                             ) {
                                 Icon(
@@ -1071,7 +1107,6 @@ private fun AiCapabilityCard(
 @Composable
 private fun AiWelcomeMaterial(
     suggestions: List<String>,
-    loading: Boolean,
     onSuggestion: (String) -> Unit,
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier,
@@ -1112,22 +1147,6 @@ private fun AiWelcomeMaterial(
             modifier = Modifier.padding(horizontal = 8.dp),
             generation = generation,
         )
-        if (loading) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(14.dp),
-                    strokeWidth = 2.dp,
-                )
-                Text(
-                    text = stringResource(R.string.ai_suggestions_loading),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
         // 胶囊按钮比裸 TextButton 更像一个可点的动作，也不再单独占很宽的空白。
         FilledTonalButton(
             onClick = {
@@ -1254,7 +1273,13 @@ private fun AiComposerMaterial(
                     OutlinedTextField(
                         value = value,
                         onValueChange = onValueChange,
-                        placeholder = { Text(stringResource(R.string.ai_chat_input_hint)) },
+                        placeholder = {
+                            Text(
+                                text = stringResource(R.string.ai_chat_input_hint),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
                         maxLines = 5,
                         shape = RoundedCornerShape(22.dp),
                         colors = OutlinedTextFieldDefaults.colors(
@@ -1294,6 +1319,7 @@ private fun AiApprovalDialogMaterial(
     // 「本次请求始终允许」对它们不展示，也不生效。
     val canRemember = pending.request.allowRemember
     var alwaysAllow by remember(pending.request) { mutableStateOf(false) }
+    val haptics = rememberAiHaptics()
     AiExpressiveDialog(
         onDismissRequest = onDeny,
         title = { Text(stringResource(R.string.ai_approval_title)) },
@@ -1323,7 +1349,10 @@ private fun AiApprovalDialogMaterial(
                     ) {
                         Checkbox(
                             checked = alwaysAllow,
-                            onCheckedChange = { alwaysAllow = it },
+                            onCheckedChange = {
+                                haptics.tap()
+                                alwaysAllow = it
+                            },
                         )
                         Text(
                             text = stringResource(R.string.ai_approval_always),
@@ -1352,6 +1381,7 @@ internal fun AiDisclaimerDialogMaterial(
     onExit: () -> Unit,
 ) {
     var checked by remember { mutableStateOf(false) }
+    val haptics = rememberAiHaptics()
     AiExpressiveDialog(
         onDismissRequest = onExit,
         title = { Text(stringResource(R.string.ai_disclaimer_title)) },
@@ -1370,7 +1400,10 @@ internal fun AiDisclaimerDialogMaterial(
                 ) {
                     Checkbox(
                         checked = checked,
-                        onCheckedChange = { checked = it },
+                        onCheckedChange = {
+                            haptics.tap()
+                            checked = it
+                        },
                     )
                     Text(
                         text = stringResource(R.string.ai_disclaimer_check),
@@ -1381,12 +1414,18 @@ internal fun AiDisclaimerDialogMaterial(
             }
         },
         confirmButton = {
-            Button(onClick = onAccept, enabled = checked) {
+            Button(onClick = {
+                haptics.tap()
+                onAccept()
+            }, enabled = checked) {
                 Text(stringResource(R.string.ai_disclaimer_accept))
             }
         },
         dismissButton = {
-            TextButton(onClick = onExit) {
+            TextButton(onClick = {
+                haptics.tap()
+                onExit()
+            }) {
                 Text(stringResource(R.string.ai_disclaimer_exit))
             }
         },
@@ -1402,6 +1441,7 @@ internal fun AiRiskDialogMaterial(
 ) {
     var checked by remember(kind, phrase) { mutableStateOf(false) }
     var phraseInput by remember(kind, phrase) { mutableStateOf("") }
+    val haptics = rememberAiHaptics()
     val phraseMatches = phrase == null || phraseInput.trim().equals(phrase, ignoreCase = true)
     AiExpressiveDialog(
         onDismissRequest = onDismiss,
@@ -1432,7 +1472,10 @@ internal fun AiRiskDialogMaterial(
                 ) {
                     Checkbox(
                         checked = checked,
-                        onCheckedChange = { checked = it },
+                        onCheckedChange = {
+                            haptics.tap()
+                            checked = it
+                        },
                     )
                     Text(
                         text = stringResource(R.string.ai_risk_check),
@@ -1443,12 +1486,18 @@ internal fun AiRiskDialogMaterial(
             }
         },
         confirmButton = {
-            Button(onClick = onConfirm, enabled = checked && phraseMatches) {
+            Button(onClick = {
+                haptics.tap()
+                onConfirm()
+            }, enabled = checked && phraseMatches) {
                 Text(stringResource(R.string.ai_risk_confirm))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(onClick = {
+                haptics.tap()
+                onDismiss()
+            }) {
                 Text(stringResource(R.string.ai_risk_cancel))
             }
         },

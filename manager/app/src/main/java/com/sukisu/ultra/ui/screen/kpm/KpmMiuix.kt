@@ -40,8 +40,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.disabled
@@ -89,6 +91,7 @@ import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 @Composable
 fun KpmMiuix(viewModel: KpmViewModel, actions: KpmActions, bottomInnerPadding: Dp = 0.dp) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val haptic = LocalHapticFeedback.current
     val listState = rememberLazyListState()
     val scrollBehavior = MiuixScrollBehavior()
     val backdrop = rememberBlurBackdrop(LocalEnableBlur.current)
@@ -106,7 +109,13 @@ fun KpmMiuix(viewModel: KpmViewModel, actions: KpmActions, bottomInnerPadding: D
                     color = if (backdrop != null || hasCustomBackground) Color.Transparent else colorScheme.surface,
                     scrollBehavior = scrollBehavior,
                     actions = {
-                        IconButton(onClick = actions.onRefresh, enabled = !state.isRefreshing && !state.isBusy) {
+                        IconButton(
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                actions.onRefresh()
+                            },
+                            enabled = !state.isRefreshing && !state.isBusy,
+                        ) {
                             Icon(Icons.Rounded.Refresh, stringResource(R.string.refresh), tint = colorScheme.onSurface)
                         }
                     }
@@ -120,7 +129,12 @@ fun KpmMiuix(viewModel: KpmViewModel, actions: KpmActions, bottomInnerPadding: D
                 shape = RoundedCornerShape(20.dp),
                 containerColor = if (state.isBusy) colorScheme.secondaryContainer else colorScheme.primary,
                 shadowElevation = 0.dp,
-                onClick = { if (!state.isBusy) actions.onRequestInstall() }
+                onClick = {
+                    if (!state.isBusy) {
+                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                        actions.onRequestInstall()
+                    }
+                }
             ) {
                 Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -171,7 +185,10 @@ fun KpmMiuix(viewModel: KpmViewModel, actions: KpmActions, bottomInnerPadding: D
                             TextField(value = state.searchQuery, onValueChange = actions.onSearchTextChange,
                                 label = stringResource(R.string.kpm_search), modifier = Modifier.weight(1f),
                                 singleLine = true, useLabelAsPlaceholder = state.searchQuery.isEmpty())
-                            if (state.searchQuery.isNotEmpty()) IconButton(onClick = { actions.onSearchTextChange("") }) {
+                            if (state.searchQuery.isNotEmpty()) IconButton(onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                actions.onSearchTextChange("")
+                            }) {
                                 Icon(Icons.Rounded.Close, stringResource(R.string.kpm_clear_search), tint = colorScheme.onSurface)
                             }
                         }
@@ -190,7 +207,14 @@ fun KpmMiuix(viewModel: KpmViewModel, actions: KpmActions, bottomInnerPadding: D
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(stringResource(R.string.kpm_refresh_failed), fontWeight = FontWeight.SemiBold, color = colorScheme.onSurface)
                                 Text(error.localizedMessage.orEmpty(), color = colorScheme.onSurfaceVariantSummary)
-                                TextButton(text = stringResource(R.string.kpm_retry), enabled = !state.isRefreshing && !state.isBusy, onClick = actions.onRefresh)
+                                TextButton(
+                                    text = stringResource(R.string.kpm_retry),
+                                    enabled = !state.isRefreshing && !state.isBusy,
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                        actions.onRefresh()
+                                    },
+                                )
                             }
                         }
                     } }
@@ -200,6 +224,7 @@ fun KpmMiuix(viewModel: KpmViewModel, actions: KpmActions, bottomInnerPadding: D
                                 Icon(Icons.Rounded.Info, null, tint = colorScheme.primary)
                                 Text(stringResource(R.string.kernel_module_notice), modifier = Modifier.weight(1f), fontSize = 13.sp, color = colorScheme.onSurfaceVariantSummary)
                                 IconButton(onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                     noticeClosed = true
                                     preferences.edit { putBoolean("is_notice_closed", true) }
                                 }) { Icon(Icons.Rounded.Close, stringResource(R.string.close_notice), tint = colorScheme.onSurface) }
@@ -219,7 +244,10 @@ fun KpmMiuix(viewModel: KpmViewModel, actions: KpmActions, bottomInnerPadding: D
                                     textAlign = TextAlign.Center, color = colorScheme.onSurfaceVariantSummary)
                                 if (state.searchQuery.isNotBlank()) {
                                     TextButton(text = stringResource(R.string.kpm_clear_search),
-                                        onClick = { actions.onSearchTextChange("") },
+                                        onClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                            actions.onSearchTextChange("")
+                                        },
                                         colors = ButtonDefaults.textButtonColorsPrimary())
                                 }
                             }
@@ -237,6 +265,7 @@ fun KpmMiuix(viewModel: KpmViewModel, actions: KpmActions, bottomInnerPadding: D
 
 @Composable
 private fun KpmMiuixModule(module: KpmViewModel.ModuleInfo, busy: Boolean, actions: KpmActions, modifier: Modifier) {
+    val haptic = LocalHapticFeedback.current
     AppCard(modifier = modifier.fillMaxWidth(), insideMargin = PaddingValues(20.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -258,9 +287,15 @@ private fun KpmMiuixModule(module: KpmViewModel.ModuleInfo, busy: Boolean, actio
             }
             HorizontalDivider(color = colorScheme.outline.copy(alpha = 0.25f))
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (module.hasAction) TextButton(text = stringResource(R.string.kpm_control), onClick = { actions.onShowInputDialog(module.id) },
+                if (module.hasAction) TextButton(text = stringResource(R.string.kpm_control), onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                    actions.onShowInputDialog(module.id)
+                },
                     enabled = !busy, colors = ButtonDefaults.textButtonColorsPrimary())
-                TextButton(text = stringResource(R.string.kpm_uninstall), onClick = { actions.onRequestUninstall(module.id) }, enabled = !busy)
+                TextButton(text = stringResource(R.string.kpm_uninstall), onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                    actions.onRequestUninstall(module.id)
+                }, enabled = !busy)
             }
         }
     }
@@ -268,19 +303,29 @@ private fun KpmMiuixModule(module: KpmViewModel.ModuleInfo, busy: Boolean, actio
 
 @Composable
 private fun KpmMiuixDialogs(state: KpmUiState, actions: KpmActions) {
+    val haptic = LocalHapticFeedback.current
     if (state.showInstallModeDialog) OverlayDialog(
         show = true, title = stringResource(R.string.kpm_install_mode), onDismissRequest = actions.onDismissInstallDialog,
         content = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(state.tempModuleName.orEmpty(), fontWeight = FontWeight.SemiBold, color = colorScheme.onSurface)
                 Text(stringResource(R.string.kpm_load_description), color = colorScheme.onSurfaceVariantSummary)
-                TextButton(text = stringResource(R.string.kpm_install_mode_load), onClick = { actions.onConfirmInstall(false) },
+                TextButton(text = stringResource(R.string.kpm_install_mode_load), onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                    actions.onConfirmInstall(false)
+                },
                     enabled = !state.isBusy, modifier = Modifier.fillMaxWidth())
                 Text(stringResource(R.string.kpm_embed_description), color = colorScheme.onSurfaceVariantSummary)
-                TextButton(text = stringResource(R.string.kpm_install_mode_embed), onClick = { actions.onConfirmInstall(true) },
+                TextButton(text = stringResource(R.string.kpm_install_mode_embed), onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                    actions.onConfirmInstall(true)
+                },
                     enabled = !state.isBusy, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.textButtonColorsPrimary())
                 if (state.isBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                TextButton(text = stringResource(R.string.cancel), onClick = actions.onDismissInstallDialog,
+                TextButton(text = stringResource(R.string.cancel), onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                    actions.onDismissInstallDialog()
+                },
                     enabled = !state.isBusy, modifier = Modifier.fillMaxWidth())
             }
         }

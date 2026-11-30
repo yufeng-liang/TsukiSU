@@ -200,15 +200,6 @@ internal fun AiSearchSettingsSectionMiuix(modifier: Modifier = Modifier) {
             )
         }
 
-        // 总闸关掉只是暂停：服务选择与顺序都保留着，必须让用户看得见这一点。
-        if (!config.searchEnabled) {
-            Text(
-                text = stringResource(R.string.ai_search_paused),
-                style = MiuixTheme.textStyles.footnote1,
-                color = colorScheme.onSurfaceVariantSummary,
-            )
-        }
-
         HorizontalDivider(
             modifier = Modifier.padding(vertical = 2.dp),
             thickness = 0.5.dp,
@@ -308,12 +299,16 @@ private fun SearchProviderRowMiuix(
     onToggle: (Boolean) -> Unit,
 ) {
     val nameColor = if (sectionEnabled) colorScheme.onSurface else colorScheme.onSurfaceVariantSummary
+    val haptics = rememberAiHaptics()
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(SearchRowShape)
-            .clickable(onClick = onOpen)
+            .clickable(onClick = {
+                haptics.tap()
+                onOpen()
+            })
             .background(if (dragging) colorScheme.surfaceContainerHigh else Color.Transparent)
             .padding(horizontal = 2.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -375,6 +370,7 @@ private fun SearchProviderDetailDialogMiuix(
     val uriHandler = LocalUriHandler.current
     val keyUrl = keyUrlOf(provider)
     val isTesting = testing == provider
+    val haptics = rememberAiHaptics()
     // Key 输入只改本地草稿，停止输入 500ms 后才落盘，避免每敲一个字符都写 SharedPreferences。
     var draftKey by remember(provider) { mutableStateOf(config.keyOf(provider)) }
     LaunchedEffect(draftKey) {
@@ -427,7 +423,10 @@ private fun SearchProviderDetailDialogMiuix(
                         color = colorScheme.primary,
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
-                            .clickable { uriHandler.openUri(keyUrl) }
+                            .clickable {
+                                haptics.tap()
+                                uriHandler.openUri(keyUrl)
+                            }
                             .padding(horizontal = 2.dp, vertical = 4.dp),
                     )
                 }
@@ -447,7 +446,10 @@ private fun SearchProviderDetailDialogMiuix(
                         maxLines = 1,
                         modifier = Modifier.weight(1f),
                     )
-                    IconButton(onClick = onTest) {
+                    IconButton(onClick = {
+                        haptics.tap()
+                        onTest()
+                    }) {
                         if (isTesting) {
                             Box(
                                 modifier = Modifier.size(24.dp),
@@ -534,7 +536,10 @@ private fun SearchProviderDetailDialogMiuix(
             }
             TextButton(
                 text = stringResource(R.string.ai_close),
-                onClick = onDismiss,
+                onClick = {
+                    haptics.tap()
+                    onDismiss()
+                },
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             )
         },
@@ -563,6 +568,7 @@ internal fun AiMcpSettingsSectionMiuix(
     // 列表数据见下方声明：先注册内置服务再读，首次进设置页就能看到它。
     var showAddServer by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val haptics = rememberAiHaptics()
 
     fun refresh() {
         // 读配置要过 Keystore 解密，交给 IO；数据回来再切回主线程写 state
@@ -607,7 +613,10 @@ internal fun AiMcpSettingsSectionMiuix(
         }
         TextButton(
             text = stringResource(R.string.ai_mcp_add),
-            onClick = { showAddServer = true },
+            onClick = {
+                haptics.tap()
+                showAddServer = true
+            },
             modifier = Modifier.fillMaxWidth(),
             colors = ButtonDefaults.textButtonColorsPrimary(),
         )
@@ -638,11 +647,15 @@ private fun McpServerRowMiuix(
     onToggle: (Boolean) -> Unit,
     onOpen: () -> Unit,
 ) {
+    val haptics = rememberAiHaptics()
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(SearchRowShape)
-            .clickable(onClick = onOpen)
+            .clickable(onClick = {
+                haptics.tap()
+                onOpen()
+            })
             .padding(horizontal = 2.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -707,6 +720,7 @@ internal fun McpAuthFieldsMiuix(
 ) {
     var showKey by remember { mutableStateOf(false) }
     var showExtra by remember { mutableStateOf(extraHeaders.isNotBlank()) }
+    val haptics = rememberAiHaptics()
 
     Text(
         // 有的 MCP 服务器不校验凭据，认证方式和密钥都不标必填。
@@ -743,7 +757,7 @@ internal fun McpAuthFieldsMiuix(
             useLabelAsPlaceholder = true,
             visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
             trailingIcon = {
-                IconButton(onClick = { showKey = !showKey }) {
+                IconButton(onClick = { haptics.tap(); showKey = !showKey }) {
                     Icon(
                         imageVector = if (showKey) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
                         contentDescription = stringResource(
@@ -772,7 +786,10 @@ internal fun McpAuthFieldsMiuix(
                 color = colorScheme.primary,
                 modifier = Modifier
                     .clip(RoundedCornerShape(8.dp))
-                    .clickable { showExtra = true }
+                    .clickable {
+                        haptics.tap()
+                        showExtra = true
+                    }
                     .padding(vertical = 4.dp, horizontal = 2.dp),
             )
         }
@@ -792,11 +809,15 @@ private fun McpAuthChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val haptics = rememberAiHaptics()
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(50))
             .background(if (selected) colorScheme.primary else colorScheme.secondaryContainer)
-            .clickable(onClick = onClick)
+            .clickable(onClick = {
+                haptics.tap()
+                onClick()
+            })
             .padding(vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -817,6 +838,7 @@ private fun McpImportDialogMiuix(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
+    val haptics = rememberAiHaptics()
     OverlayDialog(
         show = true,
         title = stringResource(R.string.ai_mcp_import_title),
@@ -854,12 +876,18 @@ private fun McpImportDialogMiuix(
             ) {
                 TextButton(
                     text = stringResource(R.string.ai_mcp_cancel),
-                    onClick = onDismiss,
+                    onClick = {
+                        haptics.tap()
+                        onDismiss()
+                    },
                     modifier = Modifier.weight(1f),
                 )
                 TextButton(
                     text = stringResource(R.string.ai_mcp_import_confirm),
-                    onClick = onConfirm,
+                    onClick = {
+                        haptics.tap()
+                        onConfirm()
+                    },
                     enabled = text.isNotBlank(),
                     modifier = Modifier.weight(1f),
                     colors = ButtonDefaults.textButtonColorsPrimary(),
@@ -876,6 +904,7 @@ private fun McpAddChoiceDialogMiuix(
     onImport: () -> Unit,
     onForm: () -> Unit,
 ) {
+    val haptics = rememberAiHaptics()
     OverlayDialog(
         show = true,
         title = stringResource(R.string.ai_mcp_add_choose_title),
@@ -895,7 +924,10 @@ private fun McpAddChoiceDialogMiuix(
             }
             TextButton(
                 text = stringResource(R.string.ai_mcp_cancel),
-                onClick = onDismiss,
+                onClick = {
+                    haptics.tap()
+                    onDismiss()
+                },
                 modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
             )
         },
@@ -905,11 +937,15 @@ private fun McpAddChoiceDialogMiuix(
 /** 一个可点整行的入口：标题 + 一行说明，两行并排看比两个按钮更清楚。 */
 @Composable
 private fun McpAddChoiceRowMiuix(title: String, subtitle: String, onClick: () -> Unit) {
+    val haptics = rememberAiHaptics()
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
+            .clickable(onClick = {
+                haptics.tap()
+                onClick()
+            })
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
@@ -999,6 +1035,7 @@ private fun McpServerAddDialogMiuix(
     var apiKey by remember { mutableStateOf(prefilledAuth?.key.orEmpty()) }
     var extraHeaders by remember { mutableStateOf(prefilledAuth?.extraHeaders.orEmpty()) }
     var enabled by remember { mutableStateOf(true) }
+    val haptics = rememberAiHaptics()
 
     val urlValid = url.isBlank() || isValidMcpUrl(url)
 
@@ -1060,12 +1097,16 @@ private fun McpServerAddDialogMiuix(
             ) {
                 TextButton(
                     text = stringResource(R.string.ai_mcp_cancel),
-                    onClick = onDismiss,
+                    onClick = {
+                        haptics.tap()
+                        onDismiss()
+                    },
                     modifier = Modifier.weight(1f),
                 )
                 TextButton(
                     text = stringResource(R.string.ai_mcp_save),
                     onClick = {
+                        haptics.tap()
                         onSave(
                             AiMcpServer(
                                 id = "mcp_" + System.currentTimeMillis(),
@@ -1084,5 +1125,4 @@ private fun McpServerAddDialogMiuix(
         },
     )
 }
-
 

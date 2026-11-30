@@ -273,9 +273,15 @@ fun AiExpressiveSwitch(
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     showThumbIcon: Boolean = true,
 ) {
+    val haptics = rememberAiHaptics()
     Switch(
         checked = checked,
-        onCheckedChange = onCheckedChange,
+        onCheckedChange = onCheckedChange?.let { callback ->
+            { value ->
+                haptics.select()
+                callback(value)
+            }
+        },
         modifier = modifier,
         thumbContent = thumbContent ?: if (showThumbIcon && (checked || enabled)) {
             {
@@ -321,9 +327,13 @@ fun AiTopBarBackButton(
     modifier: Modifier = Modifier,
     contentDescription: String? = null,
 ) {
+    val haptics = rememberAiHaptics()
     IconButton(
         modifier = modifier.padding(horizontal = 10.dp),
-        onClick = onClick,
+        onClick = {
+            haptics.tap()
+            onClick()
+        },
         colors = IconButtonDefaults.iconButtonColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
             contentColor = MaterialTheme.colorScheme.onSurfaceVariant,

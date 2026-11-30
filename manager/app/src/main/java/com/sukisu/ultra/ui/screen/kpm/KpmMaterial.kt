@@ -57,11 +57,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
@@ -90,6 +92,7 @@ import com.sukisu.ultra.ui.viewmodel.KpmViewModel
 fun KpmMaterial(viewModel: KpmViewModel, actions: KpmActions, bottomInnerPadding: Dp = 0.dp) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val navigator = LocalNavigator.current
+    val haptic = LocalHapticFeedback.current
     val listState = rememberLazyListState()
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     var expandInstallFab by remember { mutableStateOf(true) }
@@ -136,7 +139,13 @@ fun KpmMaterial(viewModel: KpmViewModel, actions: KpmActions, bottomInnerPadding
                     TopBarBackButton(onClick = { navigator.pop() })
                 },
                 actions = {
-                    IconButton(onClick = actions.onRefresh, enabled = !state.isRefreshing && !state.isBusy) {
+                    IconButton(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                            actions.onRefresh()
+                        },
+                        enabled = !state.isRefreshing && !state.isBusy,
+                    ) {
                         Icon(Icons.Rounded.Refresh, stringResource(R.string.refresh))
                     }
                 },
@@ -146,7 +155,12 @@ fun KpmMaterial(viewModel: KpmViewModel, actions: KpmActions, bottomInnerPadding
         },
         floatingActionButton = {
             SmallExtendedFloatingActionButton(
-                onClick = { if (!state.isBusy) actions.onRequestInstall() },
+                onClick = {
+                    if (!state.isBusy) {
+                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                        actions.onRequestInstall()
+                    }
+                },
                 modifier = Modifier.padding(bottom = bottomInnerPadding)
                     .semantics { if (state.isBusy) disabled() },
                 expanded = fabExpanded,
@@ -194,7 +208,10 @@ fun KpmMaterial(viewModel: KpmViewModel, actions: KpmActions, bottomInnerPadding
                         label = { Text(stringResource(R.string.kpm_search)) },
                         leadingIcon = { Icon(Icons.Rounded.Search, null) },
                         trailingIcon = {
-                            if (state.searchQuery.isNotEmpty()) IconButton(onClick = { actions.onSearchTextChange("") }) {
+                            if (state.searchQuery.isNotEmpty()) IconButton(onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                actions.onSearchTextChange("")
+                            }) {
                                 Icon(Icons.Rounded.Close, stringResource(R.string.kpm_clear_search))
                             }
                         }
@@ -215,7 +232,13 @@ fun KpmMaterial(viewModel: KpmViewModel, actions: KpmActions, bottomInnerPadding
                             Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(stringResource(R.string.kpm_refresh_failed), style = MaterialTheme.typography.titleMedium)
                                 Text(error.localizedMessage.orEmpty(), style = MaterialTheme.typography.bodyMedium)
-                                TextButton(onClick = actions.onRefresh, enabled = !state.isRefreshing && !state.isBusy) {
+                                TextButton(
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                        actions.onRefresh()
+                                    },
+                                    enabled = !state.isRefreshing && !state.isBusy,
+                                ) {
                                     Text(stringResource(R.string.kpm_retry))
                                 }
                             }
@@ -230,6 +253,7 @@ fun KpmMaterial(viewModel: KpmViewModel, actions: KpmActions, bottomInnerPadding
                             Text(stringResource(R.string.kernel_module_notice), Modifier.weight(1f),
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             IconButton(onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                 noticeClosed = true
                                 preferences.edit { putBoolean("is_notice_closed", true) }
                             }) { Icon(Icons.Rounded.Close, stringResource(R.string.close_notice)) }
@@ -248,7 +272,10 @@ fun KpmMaterial(viewModel: KpmViewModel, actions: KpmActions, bottomInnerPadding
                             Text(stringResource(if (state.searchQuery.isBlank()) R.string.kpm_empty else R.string.kpm_search_empty),
                                 textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyLarge)
                             if (state.searchQuery.isNotBlank()) {
-                                FilledTonalButton(onClick = { actions.onSearchTextChange("") }) {
+                                FilledTonalButton(onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                    actions.onSearchTextChange("")
+                                }) {
                                     Text(stringResource(R.string.kpm_clear_search))
                                 }
                             }
@@ -266,6 +293,7 @@ fun KpmMaterial(viewModel: KpmViewModel, actions: KpmActions, bottomInnerPadding
 
 @Composable
 private fun KpmMaterialModule(module: KpmViewModel.ModuleInfo, busy: Boolean, actions: KpmActions, modifier: Modifier) {
+    val haptic = LocalHapticFeedback.current
     TonalCard(modifier = modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -292,12 +320,18 @@ private fun KpmMaterialModule(module: KpmViewModel.ModuleInfo, busy: Boolean, ac
             }
             // A flow layout keeps translated actions usable with large fonts and narrow windows.
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (module.hasAction) FilledTonalButton(onClick = { actions.onShowInputDialog(module.id) }, enabled = !busy) {
+                if (module.hasAction) FilledTonalButton(onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                    actions.onShowInputDialog(module.id)
+                }, enabled = !busy) {
                     Icon(Icons.Rounded.Terminal, null, Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(stringResource(R.string.kpm_control))
                 }
-                OutlinedButton(onClick = { actions.onRequestUninstall(module.id) }, enabled = !busy,
+                OutlinedButton(onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                    actions.onRequestUninstall(module.id)
+                }, enabled = !busy,
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
                     Icon(Icons.Rounded.DeleteOutline, null, Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
@@ -310,6 +344,7 @@ private fun KpmMaterialModule(module: KpmViewModel.ModuleInfo, busy: Boolean, ac
 
 @Composable
 private fun KpmMaterialDialogs(state: KpmUiState, actions: KpmActions) {
+    val haptic = LocalHapticFeedback.current
     if (state.showInstallModeDialog) AlertDialog(
         onDismissRequest = actions.onDismissInstallDialog,
         icon = { Icon(Icons.Rounded.Extension, null) },
@@ -318,18 +353,29 @@ private fun KpmMaterialDialogs(state: KpmUiState, actions: KpmActions) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(state.tempModuleName.orEmpty(), style = MaterialTheme.typography.titleMedium)
                 Text(stringResource(R.string.kpm_load_description))
-                FilledTonalButton(onClick = { actions.onConfirmInstall(false) }, enabled = !state.isBusy, modifier = Modifier.fillMaxWidth()) {
+                FilledTonalButton(onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                    actions.onConfirmInstall(false)
+                }, enabled = !state.isBusy, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.kpm_install_mode_load))
                 }
                 Text(stringResource(R.string.kpm_embed_description))
-                Button(onClick = { actions.onConfirmInstall(true) }, enabled = !state.isBusy, modifier = Modifier.fillMaxWidth()) {
+                Button(onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                    actions.onConfirmInstall(true)
+                }, enabled = !state.isBusy, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.kpm_install_mode_embed))
                 }
                 if (state.isBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
             }
         },
         confirmButton = {},
-        dismissButton = { TextButton(onClick = actions.onDismissInstallDialog, enabled = !state.isBusy) { Text(stringResource(R.string.cancel)) } }
+        dismissButton = {
+            TextButton(onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                actions.onDismissInstallDialog()
+            }, enabled = !state.isBusy) { Text(stringResource(R.string.cancel)) }
+        }
     )
     KpmMaterialControlDialog(state.inputDialogState, state.isBusy, actions)
 }

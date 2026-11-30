@@ -44,6 +44,8 @@ internal fun AiProviderEditDialogMiuix(
     suggestedName: String,
     onDismiss: () -> Unit,
     onConfirm: (AiProvider) -> Unit,
+    // 编辑已有提供商时，底部「取消」换成「删除」；新增时仍保留取消。
+    onDelete: ((AiProvider) -> Unit)? = null,
 ) {
     var name by remember(provider?.id) { mutableStateOf(provider?.name.orEmpty()) }
     var format by remember(provider?.id) {
@@ -52,6 +54,7 @@ internal fun AiProviderEditDialogMiuix(
     var endpoint by remember(provider?.id) { mutableStateOf(provider?.endpoint.orEmpty()) }
     var apiKey by remember(provider?.id) { mutableStateOf(provider?.apiKey.orEmpty()) }
     var showKey by remember { mutableStateOf(false) }
+    val haptics = rememberAiHaptics()
     val endpointValid = endpoint.isBlank() || isHttpEndpoint(endpoint)
 
     OverlayDialog(
@@ -122,7 +125,7 @@ internal fun AiProviderEditDialogMiuix(
                         PasswordVisualTransformation()
                     },
                     trailingIcon = {
-                        IconButton(onClick = { showKey = !showKey }) {
+                        IconButton(onClick = { haptics.tap(); showKey = !showKey }) {
                             Icon(
                                 imageVector = if (showKey) {
                                     Icons.Rounded.VisibilityOff
@@ -142,13 +145,32 @@ internal fun AiProviderEditDialogMiuix(
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    TextButton(
-                        text = stringResource(R.string.ai_cancel),
-                        onClick = onDismiss,
-                        modifier = Modifier.weight(1f),
-                    )
+                    val editable = provider
+                    if (editable != null && onDelete != null) {
+                        TextButton(
+                            text = stringResource(R.string.ai_provider_delete_action),
+                            onClick = {
+                                haptics.tap()
+                                onDelete(editable)
+                            },
+                            modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.textButtonColors(
+                                textColor = colorScheme.error,
+                            ),
+                        )
+                    } else {
+                        TextButton(
+                            text = stringResource(R.string.ai_cancel),
+                            onClick = {
+                                haptics.tap()
+                                onDismiss()
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                     Button(
                         onClick = {
+                            haptics.tap()
                             val base = provider ?: AiProvider(
                                 id = "p" + System.currentTimeMillis(),
                                 name = suggestedName,

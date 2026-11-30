@@ -9,6 +9,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -46,6 +47,8 @@ internal fun AiProviderEditDialog(
     suggestedName: String,
     onDismiss: () -> Unit,
     onConfirm: (AiProvider) -> Unit,
+    // 编辑已有提供商时，底部「取消」换成「删除」；新增时仍保留取消。
+    onDelete: ((AiProvider) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     var name by remember(provider?.id) { mutableStateOf(provider?.name.orEmpty()) }
@@ -53,6 +56,7 @@ internal fun AiProviderEditDialog(
     var endpoint by remember(provider?.id) { mutableStateOf(provider?.endpoint.orEmpty()) }
     var apiKey by remember(provider?.id) { mutableStateOf(provider?.apiKey.orEmpty()) }
     var showKey by remember { mutableStateOf(false) }
+    val haptics = rememberAiHaptics()
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -107,7 +111,7 @@ internal fun AiProviderEditDialog(
                     singleLine = true,
                     visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
                     trailingIcon = {
-                        IconButton(onClick = { showKey = !showKey }) {
+                        IconButton(onClick = { haptics.tap(); showKey = !showKey }) {
                             Icon(
                                 imageVector = if (showKey) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
                                 contentDescription = stringResource(
@@ -126,6 +130,7 @@ internal fun AiProviderEditDialog(
             TextButton(
                 enabled = isHttpEndpoint(endpoint),
                 onClick = {
+                    haptics.tap()
                     val finalName = name.trim().ifBlank { suggestedName }
                     onConfirm(
                         (provider ?: AiProvider(
@@ -144,8 +149,26 @@ internal fun AiProviderEditDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(android.R.string.cancel))
+            val editable = provider
+            if (editable != null && onDelete != null) {
+                TextButton(
+                    onClick = {
+                        haptics.tap()
+                        onDelete(editable)
+                    },
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error,
+                    ),
+                ) {
+                    Text(stringResource(R.string.ai_provider_delete_action))
+                }
+            } else {
+                TextButton(onClick = {
+                    haptics.tap()
+                    onDismiss()
+                }) {
+                    Text(stringResource(android.R.string.cancel))
+                }
             }
         },
     )

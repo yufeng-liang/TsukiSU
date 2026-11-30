@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -38,7 +39,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -78,6 +78,7 @@ fun AiHomeCardMiuix(onOpenChat: () -> Unit) {
     val model = rememberAiChatViewModel()
     val state by model.uiState.collectAsStateWithLifecycle()
     val config = state.config
+    val haptics = rememberAiHaptics()
 
     val status = when {
         !config.enabled -> stringResource(R.string.ai_status_disabled)
@@ -136,7 +137,10 @@ fun AiHomeCardMiuix(onOpenChat: () -> Unit) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable(onClick = onOpenChat)
+                .clickable {
+                    haptics.tap()
+                    onOpenChat()
+                }
                 .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -219,6 +223,7 @@ internal fun AiConfigEditorMiuix(
     var pendingRiskKind by remember { mutableStateOf<AiRiskKind?>(null) }
     var pendingRiskPhrase by remember { mutableStateOf<String?>(null) }
     var pendingRiskAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val haptics = rememberAiHaptics()
     fun requestRisk(kind: AiRiskKind, phrase: String? = null, action: () -> Unit) {
         pendingRiskKind = kind
         pendingRiskPhrase = phrase
@@ -232,8 +237,6 @@ internal fun AiConfigEditorMiuix(
     var editingProvider by remember { mutableStateOf<AiProvider?>(null) }
     var showProviderEditor by remember { mutableStateOf(false) }
     var pickerTarget by remember { mutableStateOf<MiuixModelPickerTarget?>(null) }
-    var fetchingProviderModels by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
     val providerModels = currentProvider?.models.orEmpty()
     // 生图模型的能力标记写在模型元数据里，这里只按标记分池，不猜名字。
     val textModels = providerModels.filterNot { it.looksLikeImageModel() }
@@ -285,6 +288,21 @@ internal fun AiConfigEditorMiuix(
             )
         } else {
             onDraftChange(draft.copy(model = id, currentModelId = id))
+        }
+    }
+
+    // 与 Material 版对齐：配好地址与 Key 后自动拉一次模型目录，新增提供商不再显示 0 个模型。
+    LaunchedEffect(currentProvider?.id, currentProvider?.endpoint, currentProvider?.apiKey) {
+        val provider = currentProvider ?: return@LaunchedEffect
+        if (provider.models.isEmpty() &&
+            provider.endpoint.isNotBlank() &&
+            (
+                provider.apiKey.isNotBlank() ||
+                    provider.format == AiProviderFormat.OLLAMA ||
+                    provider.looksLikeLocalEndpoint()
+                )
+        ) {
+            onFetchModels(false)
         }
     }
 
@@ -360,43 +378,6 @@ internal fun AiConfigEditorMiuix(
         }
     }
 
-    /** 拉取当前提供商的模型列表；force 用于每次打开下拉时刷新，但不会改掉用户已经选好的模型。 */
-    fun fetchProviderModels(force: Boolean = false) {
-        val provider = currentProvider ?: return
-        if (provider.endpoint.isBlank()) return
-        if (!force && provider.models.isNotEmpty()) return
-        scope.launch {
-            fetchingProviderModels = true
-            try {
-                val models = ModelCatalog.listModels(provider)
-                if (models.isNotEmpty()) {
-                    val enriched = ModelCatalog.enrich(models)
-                    val updated = provider.copy(models = enriched)
-                    val providers = if (draft.providers.any { it.id == provider.id }) {
-                        draft.providers.map { if (it.id == provider.id) updated else it }
-                    } else {
-                        listOf(updated)
-                    }
-                    val keepId = if (force) {
-                        provider.modelId.ifBlank { draft.currentModelId }
-                    } else {
-                        ""
-                    }
-                    onDraftChange(
-                        draft.copy(
-                            providers = providers,
-                            currentProviderId = provider.id,
-                            currentModelId = keepId.ifBlank { enriched.firstOrNull()?.id ?: "" },
-                        ),
-                    )
-                }
-            } catch (_: Exception) {
-            } finally {
-                fetchingProviderModels = false
-            }
-        }
-    }
-
     // 对齐应用设置页：总开关单独一张卡，其余按分组各一张卡，组标题用中性色。
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         AiSettingsCardMiuix {
@@ -421,11 +402,21 @@ internal fun AiConfigEditorMiuix(
             color = colorScheme.onSurfaceVariantSummary,
         )
         // 提供商平铺在卡片里：点一行切换当前提供商，右侧直接编辑或删除，新增复用同一个编辑弹窗。
-        Text(
-            text = stringResource(R.string.ai_provider_section),
-            style = MiuixTheme.textStyles.body1,
-            color = colorScheme.onBackground,
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.ai_provider_section),
+                style = MiuixTheme.textStyles.body1,
+                color = colorScheme.onBackground,
+            )
+            Text(
+                text = draft.providers.size.toString(),
+                style = MiuixTheme.textStyles.footnote1,
+                color = colorScheme.onSurfaceVariantSummary,
+            )
+        }
         draft.providers.forEach { provider ->
             AiProviderRowMiuix(
                 provider = provider,
@@ -451,6 +442,7 @@ internal fun AiConfigEditorMiuix(
         }
         Button(
             onClick = {
+                haptics.tap()
                 editingProvider = null
                 showProviderEditor = true
             },
@@ -485,23 +477,41 @@ internal fun AiConfigEditorMiuix(
         )
         // 测试连接是这一组的结束动作，用填充按钮占满一行，比左对齐的文字按钮更像按钮。
         Button(
-            onClick = onTest,
+            onClick = {
+                haptics.tap()
+                onTest()
+            },
             enabled = !testState.testing,
             modifier = Modifier.fillMaxWidth(),
             colors = ButtonDefaults.buttonColors(),
         ) {
-            Text(
-                text = if (testState.testing) stringResource(R.string.ai_testing)
-                else stringResource(R.string.ai_test_connection),
-                style = MiuixTheme.textStyles.button,
-            )
-        }
-        if (testState.testing) {
-            CircularProgressIndicator(
-                modifier = Modifier.size(18.dp),
-                size = 18.dp,
-                strokeWidth = 2.dp,
-            )
+            when {
+                testState.testing -> {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        size = 16.dp,
+                        strokeWidth = 2.dp,
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = stringResource(R.string.ai_testing),
+                        style = MiuixTheme.textStyles.button,
+                    )
+                }
+                // 结果直接替换按钮文字：不再在按钮下方多占一行字和一块结果卡。
+                testState.message != null -> Text(
+                    text = testState.message,
+                    style = MiuixTheme.textStyles.button,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    color = if (testState.success) colorScheme.onPrimary
+                    else colorScheme.onError,
+                )
+                else -> Text(
+                    text = stringResource(R.string.ai_test_connection),
+                    style = MiuixTheme.textStyles.button,
+                )
+            }
         }
 
         Text(
@@ -527,32 +537,6 @@ internal fun AiConfigEditorMiuix(
             color = colorScheme.onSurfaceVariantSummary,
         )
 
-        testState.message?.let { message ->
-            val container = if (testState.success) colorScheme.primaryContainer else colorScheme.errorContainer
-            val content = if (testState.success) colorScheme.onPrimaryContainer else colorScheme.onErrorContainer
-            AiAppCard(insideMargin = androidx.compose.foundation.layout.PaddingValues(12.dp),
-                colors = CardDefaults.defaultColors(color = container)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Icon(
-                        imageVector = if (testState.success) Icons.Rounded.CheckCircle else Icons.Rounded.ErrorOutline,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                        tint = content,
-                    )
-                    Text(
-                        text = message,
-                        modifier = Modifier.weight(1f),
-                        style = MiuixTheme.textStyles.body2,
-                        fontFamily = FontFamily.Monospace,
-                        color = content,
-                    )
-                }
-            }
-        }
 
         // 标题模型只选模型：推理强度固定关闭，不再让用户选。
         AiSelectFieldMiuix(
@@ -623,6 +607,7 @@ internal fun AiConfigEditorMiuix(
                 TextButton(
                     text = stringResource(R.string.ai_advanced_fill_example),
                     onClick = {
+                        haptics.tap()
                         onDraftChange(
                             draft.copy(advancedOptionsJson = AiAdvancedOptions.exampleJson())
                         )
@@ -631,6 +616,7 @@ internal fun AiConfigEditorMiuix(
                 TextButton(
                     text = stringResource(R.string.ai_advanced_reset),
                     onClick = {
+                        haptics.tap()
                         onDraftChange(draft.copy(advancedOptionsJson = ""))
                     },
                 )
@@ -693,7 +679,10 @@ internal fun AiConfigEditorMiuix(
                 ) {
                     if (draft.systemPrompt.isNotBlank()) {
                         IconButton(
-                            onClick = { onDraftChange(draft.copy(systemPrompt = "")) },
+                            onClick = {
+                                haptics.tap()
+                                onDraftChange(draft.copy(systemPrompt = ""))
+                            },
                             modifier = Modifier.semantics { contentDescription = clearLabel },
                         ) {
                             Text(
@@ -703,7 +692,12 @@ internal fun AiConfigEditorMiuix(
                             )
                         }
                     }
-                    IconButton(onClick = { promptExpanded = true }) {
+                    IconButton(
+                        onClick = {
+                            haptics.tap()
+                            promptExpanded = true
+                        },
+                    ) {
                         Icon(
                             imageVector = Icons.Rounded.AspectRatio,
                             contentDescription = stringResource(R.string.ai_system_prompt_expand),
@@ -745,13 +739,19 @@ internal fun AiConfigEditorMiuix(
                     ) {
                         TextButton(
                             text = clearLabel,
-                            onClick = { onDraftChange(draft.copy(systemPrompt = "")) },
+                            onClick = {
+                                haptics.tap()
+                                onDraftChange(draft.copy(systemPrompt = ""))
+                            },
                             enabled = draft.systemPrompt.isNotBlank(),
                             modifier = Modifier.weight(1f),
                         )
                         TextButton(
                             text = stringResource(R.string.ai_done),
-                            onClick = { promptExpanded = false },
+                            onClick = {
+                                haptics.tap()
+                                promptExpanded = false
+                            },
                             modifier = Modifier.weight(1f),
                         )
                     }
@@ -908,6 +908,10 @@ internal fun AiConfigEditorMiuix(
                 saveProvider(saved)
                 showProviderEditor = false
             },
+            onDelete = { provider ->
+                deleteProvider(provider.id)
+                showProviderEditor = false
+            },
         )
     }
 
@@ -930,12 +934,16 @@ internal fun AiConfigEditorMiuix(
                 ) {
                     TextButton(
                         text = stringResource(R.string.ai_close),
-                        onClick = { providerPendingDelete = null },
+                        onClick = {
+                            haptics.tap()
+                            providerPendingDelete = null
+                        },
                         modifier = Modifier.weight(1f),
                     )
                     TextButton(
                         text = stringResource(R.string.ai_delete_message_confirm),
                         onClick = {
+                            haptics.tap()
                             deleteProvider(provider.id)
                             providerPendingDelete = null
                         },
@@ -952,11 +960,8 @@ internal fun AiConfigEditorMiuix(
     pickerTarget?.let { target ->
         // 打开下拉就自动拉一次模型列表，用户不用再找获取按钮。
         LaunchedEffect(target, currentProvider?.id) {
-            when (target) {
-                MiuixModelPickerTarget.Image -> onFetchModels(true)
-                else -> onFetchModels(false)
-            }
-            fetchProviderModels(force = true)
+            // 统一走设置页的带缓存拉取，不再单独打一次接口。
+            onFetchModels(false)
         }
         val pickerOptions = when (target) {
             MiuixModelPickerTarget.Main -> textModels
@@ -987,7 +992,7 @@ internal fun AiConfigEditorMiuix(
                 },
             ),
             showNone = target != MiuixModelPickerTarget.Main,
-            fetching = fetchingModels || fetchingProviderModels,
+            fetching = fetchingModels,
             onDismiss = { pickerTarget = null },
             onPick = { id ->
                 when (target) {
@@ -1035,13 +1040,17 @@ internal fun MiuixFormatChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val haptics = rememberAiHaptics()
     val background = if (selected) colorScheme.primary else colorScheme.secondaryContainer
     val content = if (selected) colorScheme.onPrimary else colorScheme.onSecondaryContainer
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(50))
             .background(background)
-            .clickable(onClick = onClick)
+            .clickable {
+                haptics.tap()
+                onClick()
+            }
             .padding(horizontal = 14.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -1168,6 +1177,7 @@ internal fun AiSelectFieldMiuix(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val haptics = rememberAiHaptics()
     val hasValue = value.isNotBlank()
     Row(
         modifier = modifier
@@ -1175,7 +1185,10 @@ internal fun AiSelectFieldMiuix(
             .background(colorScheme.surfaceContainerHigh)
             // 描边和输入框对齐：不描边时整块和卡片底色糊在一起，看不出这是可点的控件。
             .border(1.dp, colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick)
+            .clickable {
+                haptics.tap()
+                onClick()
+            }
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1218,11 +1231,37 @@ private fun AiModelPickerDialogMiuix(
     onDismiss: () -> Unit,
     onPick: (String) -> Unit,
 ) {
+    val haptics = rememberAiHaptics()
     OverlayDialog(
         show = true,
-        title = title,
+        // 标题自己画：右侧预留固定宽度的转圈槽位，加载结束只隐藏图标，标题位置不跳。
+        title = null,
         onDismissRequest = onDismiss,
         content = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                Text(
+                    text = title,
+                    style = MiuixTheme.textStyles.title3,
+                    color = colorScheme.onBackground,
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Box(
+                    modifier = Modifier.size(16.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (fetching) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(14.dp),
+                            size = 14.dp,
+                            strokeWidth = 2.dp,
+                        )
+                    }
+                }
+            }
             // 列表之外再给一个手填入口：有些自建服务返回的 id 不在 /models 里。
             var manualId by remember(selectedId) { mutableStateOf("") }
             Row(
@@ -1240,15 +1279,11 @@ private fun AiModelPickerDialogMiuix(
                 )
                 TextButton(
                     text = stringResource(R.string.ai_model_use),
-                    onClick = { onPick(manualId.trim()) },
+                    onClick = {
+                        haptics.tap()
+                        onPick(manualId.trim())
+                    },
                     enabled = manualId.isNotBlank(),
-                )
-            }
-            if (fetching) {
-                Text(
-                    text = stringResource(R.string.ai_fetching_models),
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = colorScheme.onSurfaceVariantSummary,
                 )
             }
             Column(
@@ -1280,14 +1315,17 @@ private fun AiModelPickerDialogMiuix(
                     )
                 }
             }
-            Row(
+            Button(
+                onClick = {
+                    haptics.tap()
+                    onDismiss()
+                },
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                colors = ButtonDefaults.buttonColorsPrimary(),
             ) {
-                TextButton(
-                    text = stringResource(R.string.ai_close),
-                    onClick = onDismiss,
-                    modifier = Modifier.fillMaxWidth(),
+                Text(
+                    text = stringResource(R.string.ai_done),
+                    style = MiuixTheme.textStyles.button,
                 )
             }
         },
@@ -1296,11 +1334,15 @@ private fun AiModelPickerDialogMiuix(
 
 @Composable
 private fun AiModelOptionRow(text: String, selected: Boolean, onClick: () -> Unit) {
+    val haptics = rememberAiHaptics()
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
+            .clickable {
+                haptics.select()
+                onClick()
+            }
             .padding(horizontal = 10.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1339,6 +1381,7 @@ private fun AiProviderRowMiuix(
     val rowContent = if (isCurrent) colorScheme.onPrimaryContainer else colorScheme.onBackground
     // 每行都描一圈边：非当前项与卡片底色区分开，当前项用主题色描边保持整体一致。
     val rowBorder = if (isCurrent) colorScheme.primary else colorScheme.outline.copy(alpha = 0.5f)
+    val haptics = rememberAiHaptics()
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1353,7 +1396,10 @@ private fun AiProviderRowMiuix(
             modifier = Modifier
                 .weight(1f)
                 .clip(RoundedCornerShape(10.dp))
-                .clickable(onClick = onSelect)
+                .clickable {
+                    haptics.select()
+                    onSelect()
+                }
                 .padding(vertical = 8.dp),
         ) {
             Text(
@@ -1388,11 +1434,19 @@ private fun AiProviderRowMiuix(
             color = if (isCurrent) colorScheme.onPrimaryContainer else colorScheme.primary,
             modifier = Modifier
                 .clip(RoundedCornerShape(8.dp))
-                .clickable(onClick = onEdit)
+                .clickable {
+                    haptics.tap()
+                    onEdit()
+                }
                 .padding(horizontal = 8.dp, vertical = 6.dp),
         )
         if (canDelete) {
-            IconButton(onClick = onDelete) {
+            IconButton(
+                onClick = {
+                    haptics.tap()
+                    onDelete()
+                },
+            ) {
                 Icon(
                     imageVector = Icons.Rounded.DeleteOutline,
                     contentDescription = stringResource(R.string.ai_provider_delete_title),

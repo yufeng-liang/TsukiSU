@@ -12,6 +12,8 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.Icons
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.Alignment
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -54,6 +56,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -122,6 +125,7 @@ fun BackupMiuix(
     restoreListState: LazyListState,
 ) {
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     val scrollBehavior = MiuixScrollBehavior()
     val enableBlur = LocalEnableBlur.current
     val backdrop = rememberBlurBackdrop(enableBlur)
@@ -153,11 +157,17 @@ fun BackupMiuix(
                             scrollBehavior = scrollBehavior,
                             navigationIcon = {
                                 if (state.selecting) {
-                                    IconButton(onClick = actions.onClearSelection) {
+                                    IconButton(onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                        actions.onClearSelection()
+                                    }) {
                                         Icon(imageVector = MiuixIcons.Close, contentDescription = null)
                                     }
                                 } else {
-                                    IconButton(onClick = actions.onBack) {
+                                    IconButton(onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                        actions.onBack()
+                                    }) {
                                         Icon(imageVector = MiuixIcons.Back, contentDescription = null)
                                     }
                                 }
@@ -170,7 +180,10 @@ fun BackupMiuix(
                                     // 自己画而不是用 TextButton：这个版本的 Miuix 只给了 Primary 那套
                                     // textButtonColors，没有 error 变体，所以这里拿 Text 直接染成误差色。
                                     IconButton(
-                                        onClick = actions.onDeleteSelected,
+                                        onClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                            actions.onDeleteSelected()
+                                        },
                                         enabled = state.selectedGroups.isNotEmpty() && !state.loading,
                                     ) {
                                         Icon(
@@ -226,8 +239,8 @@ fun BackupMiuix(
             overscrollEffect = null,
         ) {
             when (state.tab) {
-                BackupTab.BACKUP -> backupTabItems(state, actions, context)
-                BackupTab.RESTORE -> restoreTabItems(state, actions)
+                BackupTab.BACKUP -> backupTabItems(state, actions, context, haptic)
+                BackupTab.RESTORE -> restoreTabItems(state, actions, haptic)
             }
             bottomSpacerItem()
         }
@@ -271,6 +284,7 @@ private fun RememberedDotMiuix() {
  */
 @Composable
 private fun CloudCardMiuix(state: BackupUiState, actions: BackupActions) {
+    val haptic = LocalHapticFeedback.current
     Card(modifier = Modifier.fillMaxWidth()) {
         // 收起时只占一行多一点，标题右边就是当前填的地址——配置是一次性的事，
         // 铺开那块表单（说明 + 预设 + 三个输入框 + 两个按钮）会把列表挤到屏幕外。
@@ -286,7 +300,10 @@ private fun CloudCardMiuix(state: BackupUiState, actions: BackupActions) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable(onClick = actions.onToggleCloud)
+                .clickable(onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                    actions.onToggleCloud()
+                })
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -349,7 +366,10 @@ private fun CloudCardMiuix(state: BackupUiState, actions: BackupActions) {
                             // 和页面底部那个「立即备份」同样体量会把表单的层级顶乱。
                             val remembered = preset.id in state.cloudRememberedSlots && preset.id != state.cloudSlot
                             Button(
-                                onClick = { actions.onSelectPreset(preset) },
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                    actions.onSelectPreset(preset)
+                                },
                                 colors = if (preset.id == state.cloudSlot) {
                                     ButtonDefaults.buttonColorsPrimary()
                                 } else {
@@ -417,14 +437,20 @@ private fun CloudCardMiuix(state: BackupUiState, actions: BackupActions) {
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Button(
-                            onClick = actions.onTestCloud,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                actions.onTestCloud()
+                            },
                             modifier = Modifier.weight(1f),
                             enabled = !state.loading,
                         ) {
                             Text(text = stringResource(R.string.backup_cloud_test))
                         }
                         Button(
-                            onClick = actions.onSaveCloud,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                actions.onSaveCloud()
+                            },
                             modifier = Modifier.weight(1f),
                             enabled = !state.loading,
                             colors = ButtonDefaults.buttonColorsPrimary(),
@@ -520,6 +546,7 @@ private fun GroupTitle(text: String) {
  */
 @Composable
 private fun ModuleRowMiuix(state: BackupUiState, actions: BackupActions) {
+    val haptic = LocalHapticFeedback.current
     val selectedCount = state.modules.count { it.id in state.selectedModuleIds }
     val allSelected = state.modules.isEmpty() || selectedCount == state.modules.size
     val partial = selectedCount in 1 until state.modules.size
@@ -527,7 +554,10 @@ private fun ModuleRowMiuix(state: BackupUiState, actions: BackupActions) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(enabled = expandable, onClick = actions.onToggleModules)
+            .clickable(enabled = expandable, onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                actions.onToggleModules()
+            })
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -589,10 +619,14 @@ internal fun SubEntryRowMiuix(
     /** false 时整行点不动、勾选框置灰——恢复跑着的时候勾选不该再动。 */
     enabled: Boolean = true,
 ) {
+    val haptic = LocalHapticFeedback.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(enabled = enabled) { onCheckedChange(!checked) }
+            .clickable(enabled = enabled) {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onCheckedChange(!checked)
+            }
             .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -661,11 +695,15 @@ private fun ModulePickerMiuix(state: BackupUiState, actions: BackupActions) {
  */
 @Composable
 private fun RetentionCardMiuix(state: BackupUiState, actions: BackupActions) {
+    val haptic = LocalHapticFeedback.current
     Card(modifier = Modifier.padding(top = 12.dp).fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable(onClick = actions.onToggleRetention)
+                .clickable(onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                    actions.onToggleRetention()
+                })
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -763,6 +801,7 @@ private fun LazyListScope.backupTabItems(
     state: BackupUiState,
     actions: BackupActions,
     context: Context,
+    haptic: HapticFeedback,
 ) {
     item { CloudCardMiuix(state, actions) }
     item {
@@ -891,7 +930,10 @@ private fun LazyListScope.backupTabItems(
             // 不禁用：这个按钮原来是"在加载中"或"没勾够"就变灰，进出页面都能看它闪一下；
             // 真正该拦的情况由 backupNow() 里那句提示兜住，按钮本身始终是可点的样子。
             colors = ButtonDefaults.textButtonColorsPrimary(),
-            onClick = actions.onBackup,
+            onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                actions.onBackup()
+            },
         )
     }
     locationItems()
@@ -958,7 +1000,11 @@ private fun LazyListScope.backupTabItems(
 }
 
 /** 「恢复」分页：已备份的清单。点一行进详情，恢复/导出/删除都只在那里发生。 */
-private fun LazyListScope.restoreTabItems(state: BackupUiState, actions: BackupActions) {
+private fun LazyListScope.restoreTabItems(
+    state: BackupUiState,
+    actions: BackupActions,
+    haptic: HapticFeedback,
+) {
     item { CloudCardMiuix(state, actions) }
     locationItems()
     if (state.loading) {
@@ -1006,13 +1052,20 @@ private fun LazyListScope.restoreTabItems(state: BackupUiState, actions: BackupA
                         enabled = !state.loading,
                         onClick = {
                             if (state.selecting) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 actions.onToggleGroupSelection(group)
                             } else {
+                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                 actions.onOpenGroup(group)
                             }
                         },
                         // 已经在多选里了再长按另一行不该把勾选清空重来，那时候长按没有别的意思。
-                        onLongClick = { if (!state.selecting) actions.onStartSelection(group) },
+                        onLongClick = {
+                            if (!state.selecting) {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                actions.onStartSelection(group)
+                            }
+                        },
                     )
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1063,7 +1116,10 @@ private fun LazyListScope.restoreTabItems(state: BackupUiState, actions: BackupA
             modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
             text = stringResource(R.string.backup_import),
             enabled = !state.loading,
-            onClick = actions.onImport,
+            onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                actions.onImport()
+            },
         )
     }
 }

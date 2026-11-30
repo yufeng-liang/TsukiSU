@@ -15,6 +15,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import nl.dionsegijn.konfetti.compose.KonfettiView
 import nl.dionsegijn.konfetti.compose.rememberKonfettiState
 import nl.dionsegijn.konfetti.core.Angle
@@ -109,6 +110,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
@@ -263,6 +265,7 @@ fun ColumnWizardScreen(
     /** 体检明细里点「更新密钥」：重新拉取并写入 keybox.xml。 */
     onUpdateKeybox: () -> Unit = {},
 ) {
+    val haptic = LocalHapticFeedback.current
     // 测试专用：长按顶栏标题打开预览菜单。庆祝动画和重启倒计时都要跑完整个专题才会出现，
     // 而验收时不能真的执行隐藏步骤（会改设备、会重启），所以留一个只播 UI、不碰设备的入口。
     var showTestMenu by remember { mutableStateOf(false) }
@@ -366,12 +369,18 @@ fun ColumnWizardScreen(
                 title = { Text(text = request.title) },
                 text = { Text(text = request.message) },
                 confirmButton = {
-                    TextButton(onClick = onConfirmStep) {
+                    TextButton(onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                        onConfirmStep()
+                    }) {
                         Text(text = stringResource(R.string.column_step_confirm_run))
                     }
                 },
                 dismissButton = {
-                    TextButton(onClick = onCancelStepConfirm) {
+                    TextButton(onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                        onCancelStepConfirm()
+                    }) {
                         Text(text = stringResource(R.string.column_step_confirm_cancel))
                     }
                 },
@@ -433,12 +442,14 @@ fun ColumnWizardScreen(
                 text = { Text(stringResource(R.string.column_wizard_test_body)) },
                 confirmButton = {
                     TextButton(onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                         showTestMenu = false
                         previewCelebrate = true
                     }) { Text(stringResource(R.string.column_wizard_test_celebrate)) }
                 },
                 dismissButton = {
                     TextButton(onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                         showTestMenu = false
                         previewCountdown = 10
                     }) { Text(stringResource(R.string.column_wizard_test_countdown)) }
@@ -460,6 +471,7 @@ private fun RebootCountdownOverlay(
     onRebootNow: () -> Unit,
     onRebootLater: () -> Unit,
 ) {
+    val haptic = LocalHapticFeedback.current
     Dialog(
         onDismissRequest = {},
         properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -508,7 +520,10 @@ private fun RebootCountdownOverlay(
                 )
                 Spacer(Modifier.height(20.dp))
                 Button(
-                    onClick = onRebootNow,
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                        onRebootNow()
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(46.dp),
@@ -517,7 +532,13 @@ private fun RebootCountdownOverlay(
                     Text(stringResource(R.string.reboot_countdown_now), style = MaterialTheme.typography.titleSmall)
                 }
                 Spacer(Modifier.height(8.dp))
-                TextButton(onClick = onRebootLater, modifier = Modifier.fillMaxWidth()) {
+                TextButton(
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                        onRebootLater()
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
                     Text(
                         text = stringResource(R.string.reboot_countdown_later),
                         style = MaterialTheme.typography.bodyMedium,
@@ -541,6 +562,7 @@ private fun ColumnCelebrationOverlay(
     onOpenSelfCheck: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val haptic = LocalHapticFeedback.current
     val konfetti = rememberKonfettiState()
     val colors = MaterialTheme.colorScheme
     val context = LocalContext.current
@@ -643,7 +665,10 @@ private fun ColumnCelebrationOverlay(
             // 彩带画在卡片下面：粒子从卡片背后飞出来，不会糊住文字。
             KonfettiView(state = konfetti, modifier = Modifier.fillMaxSize())
             Box(
-                modifier = Modifier.fillMaxSize().clickable(onClick = onDismiss),
+                modifier = Modifier.fillMaxSize().clickable {
+                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                    onDismiss()
+                },
                 contentAlignment = Alignment.Center,
             ) {
                 Surface(
@@ -702,7 +727,10 @@ private fun ColumnCelebrationOverlay(
                         )
                         Spacer(Modifier.height(22.dp))
                         Button(
-                            onClick = onOpenSelfCheck,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                onOpenSelfCheck()
+                            },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(46.dp),
@@ -712,7 +740,10 @@ private fun ColumnCelebrationOverlay(
                         }
                         Spacer(Modifier.height(6.dp))
                         TextButton(
-                            onClick = onDismiss,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                onDismiss()
+                            },
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Text(stringResource(R.string.column_celebrate_done))
@@ -759,6 +790,7 @@ private fun ColumnWizardScreenMiuix(
     onLongPressTitle: () -> Unit = {},
 ) {
     val colorScheme = MiuixTheme.colorScheme
+    val haptic = LocalHapticFeedback.current
     val scrollBehavior = MiuixScrollBehavior()
     // 自定义背景图开着时，顶栏要透明、列表要挂上 backdrop，底图才透得上来。
     val hasCustomBackground = LocalBackgroundImagePath.current.isNotEmpty()
@@ -855,7 +887,14 @@ private fun ColumnWizardScreenMiuix(
                     title = topic.title,
                     color = barColor,
                     navigationIcon = {
-                        IconButton(onClick = onBack, minWidth = 36.dp, minHeight = 36.dp) {
+                        IconButton(
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                onBack()
+                            },
+                            minWidth = 36.dp,
+                            minHeight = 36.dp,
+                        ) {
                             MiuixIcon(
                                 modifier = Modifier.graphicsLayer {
                                     if (layoutDirection == LayoutDirection.Rtl) scaleX = -1f
@@ -1001,6 +1040,7 @@ private fun ColumnHealthCardMiuix(
     // 与 Material 版同一套交互：默认只给结论，点标题行展开九项明细。
     var expanded by rememberSaveable { mutableStateOf(false) }
     val colorScheme = MiuixTheme.colorScheme
+    val haptic = LocalHapticFeedback.current
     AppCard(
         // 固定最小高度，loading 和内容之间切换时外框不跳。
         modifier = Modifier.fillMaxWidth().heightIn(min = 150.dp),
@@ -1015,7 +1055,10 @@ private fun ColumnHealthCardMiuix(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { expanded = !expanded },
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                expanded = !expanded
+                            },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         MiuixText(
@@ -1150,6 +1193,7 @@ private fun HealthCheckDetailRowMiuix(
     onUpdateKeybox: () -> Unit = {},
 ) {
     val colorScheme = MiuixTheme.colorScheme
+    val haptic = LocalHapticFeedback.current
     val tint = if (check.passed) successGreenMiuix() else colorScheme.error
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -1199,7 +1243,10 @@ private fun HealthCheckDetailRowMiuix(
                 } else {
                     MiuixTextButton(
                         text = stringResource(R.string.column_keybox_update),
-                        onClick = onUpdateKeybox,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                            onUpdateKeybox()
+                        },
                         minWidth = 0.dp,
                         minHeight = 0.dp,
                         insideMargin = PaddingValues(horizontal = 0.dp, vertical = 2.dp),
@@ -1244,6 +1291,7 @@ private fun HealthLevelRowMiuix(ok: Boolean, title: String, okText: String, noTe
 @Composable
 private fun WizardKeyboxCardMiuix(error: String, onPick: () -> Unit) {
     val colorScheme = MiuixTheme.colorScheme
+    val haptic = LocalHapticFeedback.current
     AppCard(
         modifier = Modifier.fillMaxWidth(),
         insideMargin = PaddingValues(16.dp),
@@ -1266,7 +1314,10 @@ private fun WizardKeyboxCardMiuix(error: String, onPick: () -> Unit) {
         }
         Spacer(Modifier.height(12.dp))
         MiuixButton(
-            onClick = onPick,
+            onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                onPick()
+            },
             modifier = Modifier.fillMaxWidth(),
         ) {
             MiuixText(text = stringResource(R.string.column_wizard_keybox_pick), fontSize = 15.sp)
@@ -1327,6 +1378,7 @@ private fun WizardStepCardMiuix(
     highlighted: Boolean = false,
 ) {
     val colorScheme = MiuixTheme.colorScheme
+    val haptic = LocalHapticFeedback.current
     // 「打开官方页面」要用它 startActivity；Composable 里取一次，别在 onClick 里取。
     val context = LocalContext.current
     val step = uiState.step
@@ -1464,7 +1516,10 @@ private fun WizardStepCardMiuix(
                         onTextLayout = { if (!noteExpanded) noteOverflowsMiuix = it.hasVisualOverflow },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable(enabled = noteCanExpand) { noteExpanded = !noteExpanded },
+                            .clickable(enabled = noteCanExpand) {
+                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                noteExpanded = !noteExpanded
+                            },
                     )
                 }
                 // 外部 App 检测步骤：只给入口，不代用户执行；两个入口并排，省一行高度。
@@ -1477,7 +1532,10 @@ private fun WizardStepCardMiuix(
                             Row(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(4.dp))
-                                    .clickable { openInstalledApp(context, externalPackage) { onMarkDone() } }
+                                    .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                        openInstalledApp(context, externalPackage) { onMarkDone() }
+                                    }
                                     .padding(vertical = 2.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(3.dp),
@@ -1505,6 +1563,7 @@ private fun WizardStepCardMiuix(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(4.dp))
                                     .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                         if (isAiEntry) {
                                             onOpenAi()
                                         } else {
@@ -1549,7 +1608,10 @@ private fun WizardStepCardMiuix(
                             R.string.column_wizard_upgrade,
                             upgrade.latestVersion,
                         ),
-                        onClick = onUpgrade,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                            onUpgrade()
+                        },
                         enabled = !busy,
                         minWidth = 0.dp,
                         minHeight = 0.dp,
@@ -1576,7 +1638,10 @@ private fun WizardStepCardMiuix(
                             .clip(doneShape)
                             .background(colorScheme.primary.copy(alpha = 0.10f))
                             .border(1.dp, colorScheme.primary.copy(alpha = 0.30f), doneShape)
-                            .clickable(enabled = !busy) { onMarkDone() }
+                            .clickable(enabled = !busy) {
+                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                onMarkDone()
+                            }
                             .padding(horizontal = 14.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -1603,7 +1668,10 @@ private fun WizardStepCardMiuix(
                         .align(Alignment.Top)
                         .size(32.dp)
                         .clip(CircleShape)
-                        .clickable { noteExpanded = !noteExpanded },
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                            noteExpanded = !noteExpanded
+                        },
                     contentAlignment = Alignment.Center,
                 ) {
                     TriangleArrow(expanded = noteExpanded, tint = colorScheme.primary)
@@ -1781,6 +1849,7 @@ private fun CommandBlockMiuix(command: String) {
 @Composable
 private fun WizardLogCardMiuix(log: List<String>, expanded: Boolean, onToggle: () -> Unit) {
     val colorScheme = MiuixTheme.colorScheme
+    val haptic = LocalHapticFeedback.current
     val arrowRotation by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
         animationSpec = tween(durationMillis = 180),
@@ -1808,7 +1877,10 @@ private fun WizardLogCardMiuix(log: List<String>, expanded: Boolean, onToggle: (
                     modifier = Modifier
                         .size(32.dp)
                         .clip(CircleShape)
-                        .clickable(onClick = onToggle),
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                            onToggle()
+                        },
                     contentAlignment = Alignment.Center,
                 ) {
                     TriangleArrow(expanded = expanded, tint = colorScheme.primary)
@@ -1836,6 +1908,7 @@ private fun WizardChecksCardMiuix(
     busy: Boolean,
 ) {
     val colorScheme = MiuixTheme.colorScheme
+    val haptic = LocalHapticFeedback.current
     var confirmRollback by remember { mutableStateOf(false) }
     AppCard(
         modifier = Modifier.fillMaxWidth(),
@@ -1855,7 +1928,10 @@ private fun WizardChecksCardMiuix(
             Spacer(Modifier.height(12.dp))
         }
         MiuixButton(
-            onClick = { confirmRollback = true },
+            onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                confirmRollback = true
+            },
             enabled = !busy,
             modifier = Modifier.fillMaxWidth(),
             colors = MiuixButtonDefaults.buttonColors(
@@ -1950,6 +2026,7 @@ private fun WizardBottomBarMiuix(
 ) {
     if (total == 0) return
     val colorScheme = MiuixTheme.colorScheme
+    val haptic = LocalHapticFeedback.current
     MiuixSurface(color = colorScheme.surfaceContainer) {
         Column(
             modifier = Modifier
@@ -1961,7 +2038,10 @@ private fun WizardBottomBarMiuix(
             if (!started) {
                 // 与 Material 版一致：只留「一键执行」一个入口。
                 MiuixButton(
-                    onClick = onRunAll,
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                        onRunAll()
+                    },
                     enabled = !running,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1992,7 +2072,10 @@ private fun WizardBottomBarMiuix(
                 }
                 // 重启回来接着做时最有用：已经处理过的步骤会被跳过，只跑重启后才允许的那几步。
                 MiuixButton(
-                    onClick = onRunAll,
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                        onRunAll()
+                    },
                     enabled = !running,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -2012,7 +2095,10 @@ private fun WizardBottomBarMiuix(
             if (running) {
                 MiuixTextButton(
                     text = stringResource(R.string.column_wizard_cancel_run),
-                    onClick = onCancelRunAll,
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                        onCancelRunAll()
+                    },
                     modifier = Modifier.fillMaxWidth(),
                     minWidth = 0.dp,
                     minHeight = 0.dp,
@@ -2285,6 +2371,7 @@ private fun WizardCard(
  */
 @Composable
 private fun WizardKeyboxCard(error: String, onPick: () -> Unit) {
+    val haptic = LocalHapticFeedback.current
     WizardCard {
         Column(
             modifier = Modifier
@@ -2309,7 +2396,12 @@ private fun WizardKeyboxCard(error: String, onPick: () -> Unit) {
                     color = MaterialTheme.colorScheme.error,
                 )
             }
-            OutlinedButton(onClick = onPick) {
+            OutlinedButton(
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                    onPick()
+                },
+            ) {
                 Text(text = stringResource(R.string.column_wizard_keybox_pick))
             }
         }
@@ -2361,6 +2453,7 @@ private fun WizardStepCard(
     onOpenAi: () -> Unit,
     highlighted: Boolean = false,
 ) {
+    val haptic = LocalHapticFeedback.current
     val step = uiState.step
     val skipped = uiState.status == ColumnStepStatus.SKIPPED
     // note 常是整段说明，全展开会把卡片撑得很高：默认只看 3 行，超出时才给「展开 / 收起」。
@@ -2439,7 +2532,10 @@ private fun WizardStepCard(
                             .align(Alignment.Top)
                             .size(32.dp)
                             .clip(CircleShape)
-                            .clickable { noteExpanded = !noteExpanded },
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                noteExpanded = !noteExpanded
+                            },
                         contentAlignment = Alignment.Center,
                     ) {
                         TriangleArrow(expanded = noteExpanded, tint = MaterialTheme.colorScheme.primary)
@@ -2506,7 +2602,10 @@ private fun WizardStepCard(
                     },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable(enabled = noteOverflows) { noteExpanded = !noteExpanded },
+                        .clickable(enabled = noteOverflows) {
+                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                            noteExpanded = !noteExpanded
+                        },
                 )
             }
             // 外部 App 检测步骤：只给入口，不代用户执行；两个入口并排，省一行高度。
@@ -2519,7 +2618,10 @@ private fun WizardStepCard(
                         Row(
                             modifier = Modifier
                                 .clip(MaterialTheme.shapes.small)
-                                .clickable { openInstalledApp(context, externalPackage) { onMarkDone() } }
+                                .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                        openInstalledApp(context, externalPackage) { onMarkDone() }
+                                    }
                                 .padding(vertical = 2.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(3.dp),
@@ -2547,6 +2649,7 @@ private fun WizardStepCard(
                             modifier = Modifier
                                 .clip(MaterialTheme.shapes.small)
                                 .clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                     if (isAiEntry) {
                                         onOpenAi()
                                     } else {
@@ -2586,7 +2689,10 @@ private fun WizardStepCard(
             // 覆盖安装——向导不会替他把旧模块换掉。
             uiState.upgrade?.let { upgrade ->
                 TextButton(
-                    onClick = onUpgrade,
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                        onUpgrade()
+                    },
                     enabled = !busy,
                     contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp),
                 ) {
@@ -2618,7 +2724,10 @@ private fun WizardStepCard(
                         .clip(doneShape)
                         .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.10f))
                         .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.30f), doneShape)
-                        .clickable(enabled = !busy) { onMarkDone() }
+                        .clickable(enabled = !busy) {
+                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                            onMarkDone()
+                        }
                         .padding(horizontal = 14.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -2720,13 +2829,17 @@ private fun CompactCheckbox(
     checkColor: Color,
     onToggle: () -> Unit,
 ) {
+    val haptic = LocalHapticFeedback.current
     Box(
         modifier = Modifier
             .size(18.dp)
             .clip(RoundedCornerShape(5.dp))
             .background(if (checked) accent else Color.Transparent)
             .border(1.5.dp, if (checked) accent else outline, RoundedCornerShape(5.dp))
-            .clickable(enabled = enabled, onClick = onToggle),
+            .clickable(enabled = enabled) {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onToggle()
+            },
         contentAlignment = Alignment.Center,
     ) {
         if (checked) {
@@ -2847,6 +2960,7 @@ private fun WizardLogCard(
     expanded: Boolean,
     onToggle: () -> Unit,
 ) {
+    val haptic = LocalHapticFeedback.current
     val arrowRotation by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
         animationSpec = tween(durationMillis = 180),
@@ -2881,7 +2995,10 @@ private fun WizardLogCard(
                         modifier = Modifier
                             .size(32.dp)
                             .clip(CircleShape)
-                            .clickable(onClick = onToggle),
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                onToggle()
+                            },
                         contentAlignment = Alignment.Center,
                     ) {
                         TriangleArrow(expanded = expanded, tint = MaterialTheme.colorScheme.primary)
@@ -2906,6 +3023,7 @@ private fun WizardChecksCard(
     onRollback: () -> Unit,
     busy: Boolean,
 ) {
+    val haptic = LocalHapticFeedback.current
     // 回滚会卸载模块、覆盖文件，误触代价高：先弹一次确认，确认后才真正执行。
     var confirmRollback by remember { mutableStateOf(false) }
     WizardCard(modifier = Modifier.fillMaxWidth()) {
@@ -2924,7 +3042,10 @@ private fun WizardChecksCard(
             }
             // 回滚放在自检结果下面：先让用户看到「哪几项没过」，再决定要不要整体撤销。
             OutlinedButton(
-                onClick = { confirmRollback = true },
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                    confirmRollback = true
+                },
                 modifier = Modifier.fillMaxWidth(),
                 // 有步骤在跑时禁用：一边执行一边回滚会把账本和正在写的文件搅在一起。
                 enabled = !busy,
@@ -3011,6 +3132,7 @@ private fun WizardBottomBar(
     onCancelRunAll: () -> Unit,
 ) {
     if (total == 0) return
+    val haptic = LocalHapticFeedback.current
     Surface(color = MaterialTheme.colorScheme.surfaceContainer, tonalElevation = 3.dp) {
         Column(
             modifier = Modifier
@@ -3023,7 +3145,10 @@ private fun WizardBottomBar(
                 // 只留一个入口：新手点它就是从头跑，老手点它就是接着跑，没必要拆成两个按钮
                 // 让人选「一键执行」还是「开始第一步」——那两步做的是同一件事。
                 Button(
-                    onClick = onRunAll,
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                        onRunAll()
+                    },
                     enabled = !running,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -3052,7 +3177,10 @@ private fun WizardBottomBar(
                 }
                 // 重启回来接着做时最有用：已经处理过的步骤会被跳过，只跑重启后才允许的那几步。
                 OutlinedButton(
-                    onClick = onRunAll,
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                        onRunAll()
+                    },
                     enabled = !running,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -3069,7 +3197,10 @@ private fun WizardBottomBar(
             // 跑动中才给「停止执行」：已经发出的 root 命令无法撤回，但后续步骤可以不再排队。
             if (running) {
                 TextButton(
-                    onClick = onCancelRunAll,
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                        onCancelRunAll()
+                    },
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(text = stringResource(R.string.column_wizard_cancel_run))
@@ -3124,6 +3255,7 @@ private fun ColumnHealthCard(
     // 明细默认收起：进专题第一眼要的是「这台机器配过没有」这个结论，不是九行探针输出。
     // 想核对每一项再点开——结论文案与明细在同一张卡里，不跳页。
     var expanded by rememberSaveable { mutableStateOf(false) }
+    val haptic = LocalHapticFeedback.current
     WizardCard(
         // 固定最小高度，loading 和内容之间切换时外框不跳。
         modifier = Modifier.fillMaxWidth().heightIn(min = 150.dp),
@@ -3140,7 +3272,10 @@ private fun ColumnHealthCard(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(8.dp))
-                                .clickable { expanded = !expanded }
+                                .clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                    expanded = !expanded
+                                }
                                 .padding(vertical = 2.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -3269,6 +3404,7 @@ private fun HealthCheckDetailRow(
     keyboxUpdating: Boolean = false,
     onUpdateKeybox: () -> Unit = {},
 ) {
+    val haptic = LocalHapticFeedback.current
     val tint = if (check.passed) successGreen() else MaterialTheme.colorScheme.error
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -3316,7 +3452,10 @@ private fun HealthCheckDetailRow(
                     )
                 } else {
                     TextButton(
-                        onClick = onUpdateKeybox,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                            onUpdateKeybox()
+                        },
                         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
                     ) {
                         Text(
@@ -3372,6 +3511,7 @@ private fun ColumnPreflightDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val haptic = LocalHapticFeedback.current
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(text = stringResource(R.string.column_preflight_title)) },
@@ -3434,12 +3574,18 @@ private fun ColumnPreflightDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onConfirm) {
+            TextButton(onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                onConfirm()
+            }) {
                 Text(text = stringResource(R.string.column_preflight_continue))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                onDismiss()
+            }) {
                 Text(text = stringResource(R.string.column_preflight_cancel))
             }
         },

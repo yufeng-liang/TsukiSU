@@ -58,8 +58,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -106,6 +108,7 @@ internal fun KernelModuleInstallerMaterial(
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
     val listState = rememberLazyListState()
+    val haptic = LocalHapticFeedback.current
     val fabThreshold = with(LocalDensity.current) { 100.dp.toPx() }
     val fabExpanded by remember {
         var lastIndex = 0
@@ -146,7 +149,10 @@ internal fun KernelModuleInstallerMaterial(
                 navigationIcon = { TopBarBackButton(onClick = actions.onBack) },
                 actions = {
                     IconButton(
-                        onClick = actions.onRefresh,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                            actions.onRefresh()
+                        },
                         enabled = !state.isLoading && !state.busy,
                     ) {
                         Icon(
@@ -166,7 +172,12 @@ internal fun KernelModuleInstallerMaterial(
             val installLabel = stringResource(R.string.install)
             SmallExtendedFloatingActionButton(
                 expanded = fabExpanded,
-                onClick = { if (!state.busy) actions.onInstall() },
+                onClick = {
+                    if (!state.busy) {
+                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                        actions.onInstall()
+                    }
+                },
                 icon = { Icon(Icons.Rounded.Add, installLabel) },
                 text = { Text(installLabel) },
             )
@@ -225,7 +236,10 @@ internal fun KernelModuleInstallerMaterial(
                                 },
                                 trailingIcon = {
                                     if (state.query.isNotEmpty()) {
-                                        IconButton(onClick = actions.onClearSearch) {
+                                        IconButton(onClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                            actions.onClearSearch()
+                                        }) {
                                             Icon(
                                                 imageVector = Icons.Rounded.Close,
                                                 contentDescription = stringResource(
@@ -620,6 +634,7 @@ private fun SelfItemMaterial(
     busy: Boolean,
     onRemove: () -> Unit,
 ) {
+    val haptic = LocalHapticFeedback.current
     SegmentedListItem(
         leadingContent = {
             IconTile(icon = Icons.Rounded.Memory, contentDescription = null)
@@ -651,7 +666,10 @@ private fun SelfItemMaterial(
             )
         },
         trailingContent = {
-            IconButton(onClick = onRemove, enabled = !busy) {
+            IconButton(onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                onRemove()
+            }, enabled = !busy) {
                 Icon(
                     imageVector = Icons.Rounded.Delete,
                     contentDescription = stringResource(R.string.kmod_action_remove),
@@ -765,6 +783,7 @@ private fun NoticeCardMaterial(message: String) {
 
 @Composable
 private fun EmptyCardMaterial(onInstall: () -> Unit) {
+    val haptic = LocalHapticFeedback.current
     TonalCard(
         modifier = Modifier.fillMaxWidth(),
         containerColor = MaterialTheme.colorScheme.surfaceBright,
@@ -793,7 +812,10 @@ private fun EmptyCardMaterial(onInstall: () -> Unit) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
             )
-            FilledTonalButton(onClick = onInstall) {
+            FilledTonalButton(onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                onInstall()
+            }) {
                 Text(stringResource(R.string.kmod_install_first))
             }
         }
@@ -893,6 +915,7 @@ private fun ManagedDetailsMaterial(
     busy: Boolean,
     actions: KernelModuleInstallerActions,
 ) {
+    val haptic = LocalHapticFeedback.current
     val entry = item.entry
     val declared = graph?.declaredDependencies(entry.name).orEmpty()
     val soft = graph?.softDependencies(entry.name).orEmpty()
@@ -1015,6 +1038,7 @@ private fun ManagedDetailsMaterial(
             if (item.filePresent) {
                 FilledTonalButton(
                     onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                         if (item.loaded) {
                             actions.onUnload(entry.name)
                         } else {
@@ -1043,13 +1067,19 @@ private fun ManagedDetailsMaterial(
                 }
             }
             FilledTonalButton(
-                onClick = { actions.onEdit(entry) },
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                    actions.onEdit(entry)
+                },
                 enabled = !busy,
             ) {
                 Text(stringResource(R.string.kmod_action_edit))
             }
             FilledTonalButton(
-                onClick = { actions.onRemove(entry.name, true) },
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                    actions.onRemove(entry.name, true)
+                },
                 enabled = !busy,
                 colors = ButtonDefaults.filledTonalButtonColors(
                     containerColor = MaterialTheme.colorScheme.errorContainer,
@@ -1120,6 +1150,7 @@ private fun UnmanagedItemMaterial(
     onToggle: () -> Unit,
     actions: KernelModuleInstallerActions,
 ) {
+    val haptic = LocalHapticFeedback.current
     SegmentedListItem(
         onClick = onToggle,
         headlineContent = {
@@ -1178,7 +1209,10 @@ private fun UnmanagedItemMaterial(
                             )
                         }
                         FilledTonalButton(
-                            onClick = { actions.onRemove(item.module.name, false) },
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                actions.onRemove(item.module.name, false)
+                            },
                             enabled = !busy,
                             colors = ButtonDefaults.filledTonalButtonColors(
                                 containerColor = MaterialTheme.colorScheme.errorContainer,
@@ -1208,6 +1242,7 @@ private fun MaterialEditorDialog(
     actions: KernelModuleInstallerActions,
 ) {
     val installing = editor.installing
+    val haptic = LocalHapticFeedback.current
     ExpressiveDialog(
         onDismissRequest = { if (!installing) actions.onDismissEditor() },
         title = {
@@ -1445,7 +1480,10 @@ private fun MaterialEditorDialog(
         },
         confirmButton = {
             TextButton(
-                onClick = actions.onSubmitEditor,
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                    actions.onSubmitEditor()
+                },
                 enabled = !installing &&
                     !editor.probing &&
                     (editor.editing || editor.probe?.isValid == true),
@@ -1464,7 +1502,10 @@ private fun MaterialEditorDialog(
         },
         dismissButton = {
             TextButton(
-                onClick = actions.onDismissEditor,
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                    actions.onDismissEditor()
+                },
                 enabled = !installing,
             ) {
                 Text(stringResource(R.string.cancel))
@@ -1541,6 +1582,7 @@ private fun ErrorStateMaterial(
     modifier: Modifier = Modifier,
     onRetry: () -> Unit,
 ) {
+    val haptic = LocalHapticFeedback.current
     Column(
         modifier = modifier.padding(32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1551,7 +1593,10 @@ private fun ErrorStateMaterial(
             style = MaterialTheme.typography.titleMedium,
             textAlign = TextAlign.Center,
         )
-        TextButton(onClick = onRetry) {
+        TextButton(onClick = {
+            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+            onRetry()
+        }) {
             Text(stringResource(R.string.kmod_retry))
         }
     }

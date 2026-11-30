@@ -104,10 +104,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
@@ -190,6 +192,7 @@ fun ThemeStoreScreen(
 ) {
     val context = LocalContext.current
     val navigator = LocalNavigator.current
+    val haptic = LocalHapticFeedback.current
     val settingsViewModel = sharedSettingsViewModel()
     val settingsUiState by settingsViewModel.uiState.collectAsStateWithLifecycle()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -496,6 +499,7 @@ fun ThemeStoreScreen(
                     state.accounts.forEach { account ->
                         MaterialTextButton(
                             onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 showAccountPicker = false
                                 viewModel.setUploadSourcePreference(account.source.baseUrl)
                                 openUpload(account)
@@ -524,6 +528,7 @@ fun ThemeStoreScreen(
             confirmButton = {
                 MaterialTextButton(
                     onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                         showAccountPicker = false
                         if (startAdaptiveUpload) adaptiveUploadHandled = false
                         navigator.navigateTo(Route.ThemeAccount())
@@ -535,7 +540,10 @@ fun ThemeStoreScreen(
             },
             dismissButton = {
                 MaterialTextButton(
-                    onClick = { showAccountPicker = false },
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                        showAccountPicker = false
+                    },
                     shapes = ButtonDefaults.shapes(),
                 ) {
                     MaterialText(stringResource(R.string.theme_store_upload_cancel))
@@ -967,6 +975,7 @@ private fun ThemeStoreSearchMaterial(
 ) {
     val shape = MaterialTheme.shapes.extraLarge
     val hasBackground = LocalBackgroundImagePath.current.isNotEmpty()
+    val haptic = LocalHapticFeedback.current
     val searchContainer = themeStoreSearchColor()
     TextField(
         value = query,
@@ -991,7 +1000,12 @@ private fun ThemeStoreSearchMaterial(
         },
         trailingIcon = {
             if (query.isNotEmpty()) {
-                MaterialIconButton(onClick = { onQueryChange("") }) {
+                MaterialIconButton(
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                        onQueryChange("")
+                    },
+                ) {
                     MaterialIcon(
                         imageVector = Icons.Rounded.Close,
                         contentDescription = stringResource(R.string.theme_store_clear_search),
@@ -1026,6 +1040,7 @@ private fun ThemeStoreFilterRow(
     gridLayout: Boolean,
     onToggleLayout: () -> Unit,
 ) {
+    val haptic = LocalHapticFeedback.current
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -1051,7 +1066,10 @@ private fun ThemeStoreFilterRow(
             )
         }
         FilledTonalIconButton(
-            onClick = onToggleLayout,
+            onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                onToggleLayout()
+            },
             shapes = IconButtonDefaults.shapes(),
         ) {
             MaterialIcon(
@@ -1076,6 +1094,7 @@ private fun ThemeTagMenuButton(
     onClear: () -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
+    val haptic = LocalHapticFeedback.current
     val summary = when {
         selected.isEmpty() -> stringResource(R.string.theme_store_tags)
         selected.size == 1 -> themeTagLabel(selected.first())
@@ -1111,6 +1130,7 @@ private fun ThemeTagMenuButton(
                     null
                 },
                 onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                     onClear()
                     expanded = false
                 },
@@ -1125,7 +1145,10 @@ private fun ThemeTagMenuButton(
                         null
                     },
                     // Multi-select filters stay open until the user taps outside the menu.
-                    onClick = { onToggle(tag) },
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                        onToggle(tag)
+                    },
                 )
             }
         }
@@ -1138,6 +1161,7 @@ private fun ThemeSortMenuButton(
     onSelect: (ThemeStoreSort) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
+    val haptic = LocalHapticFeedback.current
     val options = listOf(
         ThemeStoreSort.DEFAULT to R.string.theme_store_sort_default,
         ThemeStoreSort.HOT to R.string.theme_store_sort_hot,
@@ -1179,6 +1203,7 @@ private fun ThemeSortMenuButton(
                         null
                     },
                     onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                         onSelect(mode)
                         expanded = false
                     },
@@ -1199,8 +1224,12 @@ private fun ThemeStoreMenuButton(
     active: Boolean,
     onClick: () -> Unit,
 ) {
+    val haptic = LocalHapticFeedback.current
     FilledTonalButton(
-        onClick = onClick,
+        onClick = {
+            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+            onClick()
+        },
         shapes = ButtonDefaults.shapes(),
         colors = ButtonDefaults.filledTonalButtonColors(
             containerColor = if (active) {
@@ -1289,6 +1318,7 @@ private fun ThemeStoreMaterial(
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
     val pullToRefreshState = rememberPullToRefreshState()
+    val haptic = LocalHapticFeedback.current
     val refreshing = state.refreshing || (state.loading && state.loaded)
     // Render the catalogue in pages so a fast scroll does not fan out hundreds of
     // preview-image requests at once. Coil still loads only composed cards, but
@@ -1366,7 +1396,10 @@ private fun ThemeStoreMaterial(
                 title = { MaterialText(customText(CustomTextKey.PAGE_THEME_STORE)) },
                 actions = {
                     MaterialIconButton(
-                        onClick = onOpenUpload,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                            onOpenUpload()
+                        },
                         enabled = !state.needsConfig && !state.maintenance &&
                             state.sources.isNotEmpty() && !state.submitting,
                         colors = themeStoreTopBarIconColors(),
@@ -1378,7 +1411,10 @@ private fun ThemeStoreMaterial(
                     }
                     Box {
                         MaterialIconButton(
-                            onClick = { menuExpanded = true },
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                menuExpanded = true
+                            },
                             colors = themeStoreTopBarIconColors(),
                         ) {
                             MaterialIcon(
@@ -1408,6 +1444,7 @@ private fun ThemeStoreMaterial(
                                 },
                                 enabled = !state.maintenance,
                                 onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                     menuExpanded = false
                                     onOpenAccount()
                                 },
@@ -1422,6 +1459,7 @@ private fun ThemeStoreMaterial(
                                 },
                                 enabled = !state.maintenance,
                                 onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                     menuExpanded = false
                                     onOpenSubmissions()
                                 },
@@ -1436,6 +1474,7 @@ private fun ThemeStoreMaterial(
                                 },
                                 enabled = !state.maintenance,
                                 onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                     menuExpanded = false
                                     onOpenHistory()
                                 },
@@ -1449,6 +1488,7 @@ private fun ThemeStoreMaterial(
                                     )
                                 },
                                 onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                     menuExpanded = false
                                     onOpenDownloads()
                                 },
@@ -1463,6 +1503,7 @@ private fun ThemeStoreMaterial(
                                 },
                                 enabled = !state.maintenance,
                                 onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                     menuExpanded = false
                                     onOpenMessages()
                                 },
@@ -1476,6 +1517,7 @@ private fun ThemeStoreMaterial(
                                     )
                                 },
                                 onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                     menuExpanded = false
                                     onOpenPreferences()
                                 },
@@ -1494,6 +1536,7 @@ private fun ThemeStoreMaterial(
                                 },
                                 enabled = !state.needsConfig && !state.refreshing && !state.loading,
                                 onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                     menuExpanded = false
                                     onRefresh()
                                 },
@@ -1507,6 +1550,7 @@ private fun ThemeStoreMaterial(
                                     )
                                 },
                                 onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                     menuExpanded = false
                                     onOpenSettings()
                                 },
@@ -1523,7 +1567,10 @@ private fun ThemeStoreMaterial(
         },
         floatingActionButton = {
             SmallExtendedFloatingActionButton(
-                onClick = onInstallLocal,
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                    onInstallLocal()
+                },
                 expanded = fabExpanded,
                 icon = {
                     MaterialIcon(
@@ -1727,6 +1774,7 @@ internal fun ThemeCardMaterial(
 ) {
     val entry = item.entry
     val downloading = state.downloadingKey == item.key
+    val haptic = LocalHapticFeedback.current
     val date = entry.updatedAt.substringBefore('T').replace('-', '/')
     val primaryLabel = sourceLabel ?: entry.author
     val authorClick = onAuthorClick?.takeIf {
@@ -1738,7 +1786,10 @@ internal fun ThemeCardMaterial(
     )
 
     Card(
-        onClick = { onSelect(item) },
+        onClick = {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            onSelect(item)
+        },
         modifier = modifier
             .fillMaxWidth()
             .height(200.dp),
@@ -1854,7 +1905,10 @@ internal fun ThemeCardMaterial(
                                         if (authorClick != null) {
                                             Modifier
                                                 .minimumInteractiveComponentSize()
-                                                .clickable { authorClick(item) }
+                                                .clickable {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                                    authorClick(item)
+                                                }
                                         } else {
                                             Modifier
                                         },
@@ -1872,7 +1926,10 @@ internal fun ThemeCardMaterial(
                     }
                 }
                 Button(
-                    onClick = { onDownload(item) },
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                        onDownload(item)
+                    },
                     enabled = state.downloadingKey == null,
                     shapes = ButtonDefaults.shapes(),
                     colors = ButtonDefaults.buttonColors(
@@ -1926,6 +1983,7 @@ internal fun ThemeGridCardMaterial(
 ) {
     val entry = item.entry
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     val previewImageLoader = remember(context) { ThemeStorePreviewLoader.get(context) }
     val downloading = state.downloadingKey == item.key
     val date = entry.updatedAt.substringBefore('T').replace('-', '/')
@@ -1971,7 +2029,10 @@ internal fun ThemeGridCardMaterial(
         kotlin.math.abs(rawAspectRatio - aspectRatio) > 0.02f
 
     Card(
-        onClick = { onSelect(item) },
+        onClick = {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            onSelect(item)
+        },
         modifier = modifier
             .fillMaxWidth()
             .aspectRatio(1f / aspectRatio),
@@ -2107,7 +2168,10 @@ internal fun ThemeGridCardMaterial(
                         modifier = Modifier.weight(1f),
                     )
                     MaterialIconButton(
-                        onClick = { onDownload(item) },
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                            onDownload(item)
+                        },
                         enabled = state.downloadingKey == null,
                         colors = IconButtonDefaults.iconButtonColors(
                             containerColor = Color.White.copy(alpha = 0.22f),
@@ -2170,6 +2234,7 @@ private fun ThemeStoreStatBadge(
 
 @Composable
 private fun ThemeStoreEmptyMaterial(onRefresh: () -> Unit, onUpload: () -> Unit) {
+    val haptic = LocalHapticFeedback.current
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -2193,13 +2258,19 @@ private fun ThemeStoreEmptyMaterial(onRefresh: () -> Unit, onUpload: () -> Unit)
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Button(
-            onClick = onUpload,
+            onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                onUpload()
+            },
             shapes = ButtonDefaults.shapes(),
         ) {
             MaterialText(stringResource(R.string.theme_store_upload))
         }
         MaterialTextButton(
-            onClick = onRefresh,
+            onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                onRefresh()
+            },
             shapes = ButtonDefaults.shapes(),
         ) {
             MaterialText(stringResource(R.string.theme_store_refresh))
@@ -2212,6 +2283,7 @@ private fun ThemeStoreConfigRequiredMaterial(
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val haptic = LocalHapticFeedback.current
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -2238,7 +2310,10 @@ private fun ThemeStoreConfigRequiredMaterial(
         )
         Spacer(Modifier.height(8.dp))
         MaterialTextButton(
-            onClick = onOpenSettings,
+            onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                onOpenSettings()
+            },
             shapes = ButtonDefaults.shapes(),
         ) {
             MaterialText(stringResource(R.string.theme_store_settings))
@@ -2252,6 +2327,7 @@ private fun ThemeStoreMaintenanceMaterial(
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val haptic = LocalHapticFeedback.current
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -2279,13 +2355,19 @@ private fun ThemeStoreMaintenanceMaterial(
         )
         Spacer(Modifier.height(16.dp))
         Button(
-            onClick = onRetry,
+            onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                onRetry()
+            },
             shapes = ButtonDefaults.shapes(),
         ) {
             MaterialText(stringResource(R.string.theme_store_retry))
         }
         MaterialTextButton(
-            onClick = onOpenSettings,
+            onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                onOpenSettings()
+            },
             shapes = ButtonDefaults.shapes(),
         ) {
             MaterialText(stringResource(R.string.theme_store_settings))
@@ -2300,6 +2382,7 @@ private fun ThemeStoreErrorMaterial(
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val haptic = LocalHapticFeedback.current
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -2316,13 +2399,19 @@ private fun ThemeStoreErrorMaterial(
         )
         Spacer(Modifier.height(8.dp))
         MaterialTextButton(
-            onClick = onOpenSettings,
+            onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                onOpenSettings()
+            },
             shapes = ButtonDefaults.shapes(),
         ) {
             MaterialText(stringResource(R.string.theme_store_settings))
         }
         MaterialTextButton(
-            onClick = onRetry,
+            onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                onRetry()
+            },
             shapes = ButtonDefaults.shapes(),
         ) {
             MaterialText(stringResource(R.string.theme_store_retry))

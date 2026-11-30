@@ -46,7 +46,9 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -114,6 +116,7 @@ internal fun KernelModuleInstallerMiuix(
     actions: KernelModuleInstallerActions,
 ) {
     val scrollBehavior = MiuixScrollBehavior()
+    val haptic = LocalHapticFeedback.current
     val hasCustomBackground = LocalBackgroundImagePath.current.isNotEmpty()
     val enableBlur = LocalEnableBlur.current
     val backdrop = rememberBlurBackdrop(enableBlur)
@@ -127,7 +130,10 @@ internal fun KernelModuleInstallerMiuix(
                     title = customText(CustomTextKey.PAGE_KERNEL_MODULES),
                     color = barColor,
                     navigationIcon = {
-                        IconButton(onClick = actions.onBack) {
+                        IconButton(onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                            actions.onBack()
+                        }) {
                             val layoutDirection = LocalLayoutDirection.current
                             Icon(
                                 modifier = Modifier.graphicsLayer {
@@ -141,7 +147,10 @@ internal fun KernelModuleInstallerMiuix(
                     },
                     actions = {
                         IconButton(
-                            onClick = actions.onRefresh,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                actions.onRefresh()
+                            },
                             enabled = !state.isLoading && !state.busy,
                         ) {
                             Icon(
@@ -162,7 +171,12 @@ internal fun KernelModuleInstallerMiuix(
                     .padding(bottom = 20.dp, end = 20.dp)
                     .alpha(if (state.busy || state.snapshot == null) 0.5f else 1f),
                 shadowElevation = 0.dp,
-                onClick = { if (!state.busy) actions.onInstall() },
+                onClick = {
+                    if (!state.busy) {
+                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                        actions.onInstall()
+                    }
+                },
                 content = {
                     Icon(
                         imageVector = Icons.Rounded.Add,
@@ -236,7 +250,10 @@ internal fun KernelModuleInstallerMiuix(
                                 },
                             )
                             if (state.query.isNotEmpty()) {
-                                IconButton(onClick = actions.onClearSearch) {
+                                IconButton(onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                    actions.onClearSearch()
+                                }) {
                                     Icon(
                                         imageVector = Icons.Rounded.Close,
                                         contentDescription = stringResource(R.string.kmod_search_clear),
@@ -512,6 +529,7 @@ private fun OverviewCardMiuix(snapshot: KmodSnapshot) {
 
 @Composable
 private fun EmptyCardMiuix(onInstall: () -> Unit) {
+    val haptic = LocalHapticFeedback.current
     AppCard(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier
@@ -538,7 +556,10 @@ private fun EmptyCardMiuix(onInstall: () -> Unit) {
             )
             TextButton(
                 text = stringResource(R.string.kmod_install_first),
-                onClick = onInstall,
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                    onInstall()
+                },
                 colors = ButtonDefaults.textButtonColorsPrimary(),
             )
         }
@@ -555,6 +576,7 @@ private fun ManagedCardMiuix(
     onToggle: () -> Unit,
     actions: KernelModuleInstallerActions,
 ) {
+    val haptic = LocalHapticFeedback.current
     val loaded = item.loaded
     val statusLabel = when {
         !item.filePresent -> stringResource(R.string.kmod_status_missing_file)
@@ -591,7 +613,10 @@ private fun ManagedCardMiuix(
                     tint = colorScheme.onSurfaceVariantActions,
                 )
             },
-            onClick = onToggle,
+            onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onToggle()
+            },
         )
         AnimatedVisibility(
             visible = expanded,
@@ -617,6 +642,7 @@ private fun ManagedDetailsMiuix(
     busy: Boolean,
     actions: KernelModuleInstallerActions,
 ) {
+    val haptic = LocalHapticFeedback.current
     val entry = item.entry
     val declared = graph?.declaredDependencies(entry.name).orEmpty()
     val soft = graph?.softDependencies(entry.name).orEmpty()
@@ -752,6 +778,7 @@ private fun ManagedDetailsMiuix(
                         if (item.loaded) R.string.kmod_action_unload else R.string.kmod_action_load,
                     ),
                     onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                         if (item.loaded) {
                             actions.onUnload(entry.name)
                         } else {
@@ -768,12 +795,18 @@ private fun ManagedDetailsMiuix(
             }
             TextButton(
                 text = stringResource(R.string.kmod_action_edit),
-                onClick = { actions.onEdit(entry) },
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                    actions.onEdit(entry)
+                },
                 enabled = !busy,
             )
             TextButton(
                 text = stringResource(R.string.kmod_action_remove),
-                onClick = { actions.onRemove(entry.name, true) },
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                    actions.onRemove(entry.name, true)
+                },
                 enabled = !busy,
                 colors = ButtonDefaults.textButtonColors(
                     color = Color.Transparent,
@@ -840,6 +873,7 @@ private fun SelfCardMiuix(
     busy: Boolean,
     onRemove: () -> Unit,
 ) {
+    val haptic = LocalHapticFeedback.current
     AppCard(modifier = Modifier.fillMaxWidth()) {
         BasicComponent(
             title = item.module.name,
@@ -852,7 +886,10 @@ private fun SelfCardMiuix(
                     contentColor = colorScheme.onSecondaryContainer,
                 )
                 Spacer(Modifier.width(6.dp))
-                IconButton(onClick = onRemove, enabled = !busy) {
+                IconButton(onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                    onRemove()
+                }, enabled = !busy) {
                     Icon(
                         imageVector = Icons.Rounded.Delete,
                         contentDescription = stringResource(R.string.kmod_action_remove),
@@ -930,6 +967,7 @@ private fun UnmanagedHeaderMiuix(
     expanded: Boolean,
     onToggle: () -> Unit,
 ) {
+    val haptic = LocalHapticFeedback.current
     AppCard(
         modifier = Modifier
             .fillMaxWidth()
@@ -946,7 +984,10 @@ private fun UnmanagedHeaderMiuix(
                     tint = colorScheme.onSurfaceVariantActions,
                 )
             },
-            onClick = onToggle,
+            onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onToggle()
+            },
         )
     }
 }
@@ -960,6 +1001,7 @@ private fun UnmanagedCardMiuix(
     onToggle: () -> Unit,
     actions: KernelModuleInstallerActions,
 ) {
+    val haptic = LocalHapticFeedback.current
     AppCard(modifier = Modifier.fillMaxWidth()) {
         BasicComponent(
             title = item.module.name,
@@ -972,7 +1014,10 @@ private fun UnmanagedCardMiuix(
                     tint = colorScheme.onSurfaceVariantActions,
                 )
             },
-            onClick = onToggle,
+            onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onToggle()
+            },
         )
         AnimatedVisibility(
             visible = expanded,
@@ -1012,7 +1057,10 @@ private fun UnmanagedCardMiuix(
                 }
                 TextButton(
                     text = stringResource(R.string.kmod_action_unload),
-                    onClick = { actions.onRemove(item.module.name, false) },
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                        actions.onRemove(item.module.name, false)
+                    },
                     enabled = !busy,
                     colors = ButtonDefaults.textButtonColors(
                         color = Color.Transparent,
@@ -1031,6 +1079,7 @@ private fun MiuixEditorDialog(
     actions: KernelModuleInstallerActions,
 ) {
     val installing = editor.installing
+    val haptic = LocalHapticFeedback.current
     val methodItems = KmodLoadMethods.map { kmodMethodLabel(it) }
     val stageItems = KmodBootStages.map { kmodBootStageLabel(it) }
 
@@ -1057,7 +1106,10 @@ private fun MiuixEditorDialog(
                                 stringResource(R.string.kmod_editor_no_file)
                             },
                             enabled = !installing,
-                            onClick = actions.onPickFile,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                actions.onPickFile()
+                            },
                         )
                         EditorProbeMiuix(editor = editor, snapshot = snapshot)
                     } else {
@@ -1090,7 +1142,10 @@ private fun MiuixEditorDialog(
                                 title = candidate.fileName,
                                 summary = candidate.kmi ?: "—",
                                 enabled = !installing && !editor.probing,
-                                onClick = { actions.onSelectArchiveEntry(candidate.path) },
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                    actions.onSelectArchiveEntry(candidate.path)
+                                },
                             )
                         }
                     }
@@ -1225,7 +1280,10 @@ private fun MiuixEditorDialog(
                 ) {
                     TextButton(
                         text = stringResource(R.string.cancel),
-                        onClick = actions.onDismissEditor,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                            actions.onDismissEditor()
+                        },
                         enabled = !installing,
                         modifier = Modifier.weight(1f),
                     )
@@ -1238,7 +1296,10 @@ private fun MiuixEditorDialog(
                                 else -> R.string.install
                             },
                         ),
-                        onClick = actions.onSubmitEditor,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                            actions.onSubmitEditor()
+                        },
                         enabled = !installing &&
                             !editor.probing &&
                             (editor.editing || editor.probe?.isValid == true),
@@ -1326,6 +1387,7 @@ private fun ErrorStateMiuix(
     modifier: Modifier = Modifier,
     onRetry: () -> Unit,
 ) {
+    val haptic = LocalHapticFeedback.current
     Column(
         modifier = modifier.padding(32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1338,7 +1400,10 @@ private fun ErrorStateMiuix(
         )
         TextButton(
             text = stringResource(R.string.kmod_retry),
-            onClick = onRetry,
+            onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                onRetry()
+            },
         )
     }
 }

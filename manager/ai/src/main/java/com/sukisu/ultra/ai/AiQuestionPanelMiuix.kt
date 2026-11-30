@@ -45,6 +45,7 @@ fun AiQuestionPanelMiuix(
     question: AiUserQuestion,
     onAnswer: (String?) -> Unit,
 ) {
+    val haptics = rememberAiHaptics()
     var custom by remember(question.question, question.options) { mutableStateOf("") }
 
     Column(
@@ -73,7 +74,10 @@ fun AiQuestionPanelMiuix(
                 color = colorScheme.primary,
             )
             IconButton(
-                onClick = { onAnswer(null) },
+                onClick = {
+                    haptics.tap()
+                    onAnswer(null)
+                },
                 modifier = Modifier.size(28.dp),
             ) {
                 Icon(
@@ -98,7 +102,10 @@ fun AiQuestionPanelMiuix(
                     modifier = Modifier
                         .clip(RoundedCornerShape(16.dp))
                         .background(colorScheme.surfaceContainerHighest)
-                        .clickable { onAnswer(option) }
+                        .clickable {
+                            haptics.tap()
+                            onAnswer(option)
+                        }
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                 ) {
                     Text(
@@ -123,6 +130,7 @@ fun AiQuestionPanelMiuix(
                 TextButton(
                     text = stringResource(R.string.ai_question_send),
                     onClick = {
+                        haptics.tap()
                         val answer = custom.trim()
                         if (answer.isNotEmpty()) onAnswer(answer)
                     },

@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
@@ -46,6 +47,7 @@ import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
@@ -101,6 +103,7 @@ fun AiHomeCardMaterial(onOpenChat: () -> Unit) {
     val model = rememberAiChatViewModel()
     val state by model.uiState.collectAsStateWithLifecycle()
     val config = state.config
+    val haptics = rememberAiHaptics()
 
     val status = when {
         !config.enabled -> stringResource(R.string.ai_status_disabled)
@@ -159,7 +162,10 @@ fun AiHomeCardMaterial(onOpenChat: () -> Unit) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable(onClick = onOpenChat)
+                .clickable {
+                    haptics.tap()
+                    onOpenChat()
+                }
                 .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -242,6 +248,7 @@ internal fun AiConfigEditorMaterial(
     var pendingRiskKind by remember { mutableStateOf<AiRiskKind?>(null) }
     var pendingRiskPhrase by remember { mutableStateOf<String?>(null) }
     var pendingRiskAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val haptics = rememberAiHaptics()
     fun requestRisk(kind: AiRiskKind, phrase: String? = null, action: () -> Unit) {
         pendingRiskKind = kind
         pendingRiskPhrase = phrase
@@ -364,6 +371,7 @@ internal fun AiConfigEditorMaterial(
         // ② AI 提供商：头部一行放切换/新增/删除，下面依次是名称、格式、地址、密钥、模型、图片模型、推理强度、提示、会话标题模型与测试
         SettingsSection(
             title = stringResource(R.string.ai_provider_group),
+            titleTrailing = draft.providers.size.toString(),
             subtitle = stringResource(R.string.ai_connection_trust),
             contentSpacing = 8.dp,
             modifier = focusCard,
@@ -398,6 +406,7 @@ internal fun AiConfigEditorMaterial(
             }
             OutlinedButton(
                 onClick = {
+                    haptics.tap()
                     editingProvider = null
                     showProviderEditor = true
                 },
@@ -429,12 +438,16 @@ internal fun AiConfigEditorMaterial(
                     onSelect = { index ->
                         textModels.getOrNull(index)?.let { selectModel(it) }
                     },
-                    onExpand = { onFetchModels(true) },
+                    // 展开走缓存；手动刷新按钮才强制请求。
+                    onExpand = { onFetchModels(false) },
                     onManualEntry = { id -> applyModelId(id) },
                     modifier = Modifier.weight(1f),
                 )
                 IconButton(
-                    onClick = { onFetchModels(false) },
+                    onClick = {
+                        haptics.tap()
+                        onFetchModels(true)
+                    },
                     enabled = !fetchingModels,
                 ) {
                     if (fetchingModels) {
@@ -467,6 +480,7 @@ internal fun AiConfigEditorMaterial(
                     val picked = textModels.getOrNull(index - 1)
                     onDraftChange(draft.copy(titleModel = picked?.id.orEmpty()))
                 },
+                onExpand = { onFetchModels(false) },
                 modifier = Modifier.fillMaxWidth(),
             )
             // 测试连接收成紧凑按钮：说明放左边，按钮靠右。
@@ -487,59 +501,34 @@ internal fun AiConfigEditorMaterial(
                     modifier = Modifier.weight(1f),
                 )
                 OutlinedButton(
-                    onClick = onTest,
+                    onClick = {
+                        haptics.tap()
+                        onTest()
+                    },
                     enabled = !testState.testing,
+                    modifier = Modifier.widthIn(max = 220.dp),
                 ) {
-                    if (testState.testing) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.padding(end = 6.dp).size(14.dp),
-                            strokeWidth = 2.dp,
+                    when {
+                        testState.testing -> {
+                            CircularProgressIndicator(
+                                modifier = Modifier.padding(end = 6.dp).size(14.dp),
+                                strokeWidth = 2.dp,
+                            )
+                            Text(stringResource(R.string.ai_testing))
+                        }
+                        // 结果直接替换按钮文字：不再在下方多占一块结果卡。
+                        testState.message != null -> Text(
+                            text = testState.message,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            color = if (testState.success) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.error,
                         )
-                        Text(stringResource(R.string.ai_testing))
-                    } else {
-                        Text(stringResource(R.string.ai_test_connection))
+                        else -> Text(stringResource(R.string.ai_test_connection))
                     }
                 }
             }
 
-            testState.message?.let { message ->
-                Surface(
-                    shape = MaterialTheme.shapes.medium,
-                    color = if (testState.success) {
-                        MaterialTheme.colorScheme.primaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.errorContainer
-                    },
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Icon(
-                            imageVector = if (testState.success) Icons.Rounded.CheckCircle else Icons.Rounded.ErrorOutline,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                            tint = if (testState.success) {
-                                MaterialTheme.colorScheme.onPrimaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.onErrorContainer
-                            },
-                        )
-                        Text(
-                            text = message,
-                            modifier = Modifier.weight(1f),
-                            style = MaterialTheme.typography.bodySmall,
-                            fontFamily = FontFamily.Monospace,
-                            color = if (testState.success) {
-                                MaterialTheme.colorScheme.onPrimaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.onErrorContainer
-                            },
-                        )
-                    }
-                }
-            }
             // 生图模型与高级 API 模式紧跟测试连接，和 Miuix 同区：模型之外的额外能力放在一起
             AiDropdownField(
                 label = stringResource(R.string.ai_image_model) + stringResource(R.string.ai_field_optional),
@@ -552,7 +541,7 @@ internal fun AiConfigEditorMaterial(
                     val picked = imageModels.getOrNull(index - 1)
                     onDraftChange(draft.copy(imageModel = picked?.id.orEmpty()))
                 },
-                onExpand = { onFetchModels(true) },
+                onExpand = { onFetchModels(false) },
                 modifier = Modifier.fillMaxWidth(),
             )
             Text(
@@ -616,6 +605,7 @@ internal fun AiConfigEditorMaterial(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         TextButton(
                             onClick = {
+                                haptics.tap()
                                 onDraftChange(
                                     draft.copy(advancedOptionsJson = AiAdvancedOptions.exampleJson())
                                 )
@@ -625,6 +615,7 @@ internal fun AiConfigEditorMaterial(
                         }
                         TextButton(
                             onClick = {
+                                haptics.tap()
                                 onDraftChange(draft.copy(advancedOptionsJson = ""))
                             },
                         ) {
@@ -673,6 +664,7 @@ internal fun AiConfigEditorMaterial(
                     FilterChip(
                         selected = hasPromptPreset(draft.systemPrompt, presetText),
                         onClick = {
+                            haptics.tap()
                             onDraftChange(
                                 draft.copy(
                                     systemPrompt = togglePromptPreset(draft.systemPrompt, presetText),
@@ -704,7 +696,10 @@ internal fun AiConfigEditorMaterial(
                     ) {
                         if (draft.systemPrompt.isNotBlank()) {
                             IconButton(
-                                onClick = { onDraftChange(draft.copy(systemPrompt = "")) },
+                                onClick = {
+                                    haptics.tap()
+                                    onDraftChange(draft.copy(systemPrompt = ""))
+                                },
                                 modifier = Modifier.semantics { contentDescription = clearLabel },
                             ) {
                                 Icon(
@@ -714,7 +709,12 @@ internal fun AiConfigEditorMaterial(
                                 )
                             }
                         }
-                        IconButton(onClick = { promptExpanded = true }) {
+                        IconButton(
+                            onClick = {
+                                haptics.tap()
+                                promptExpanded = true
+                            },
+                        ) {
                             Icon(
                                 imageVector = Icons.Rounded.AspectRatio,
                                 contentDescription = stringResource(R.string.ai_system_prompt_expand),
@@ -746,13 +746,21 @@ internal fun AiConfigEditorMaterial(
                         )
                     },
                     confirmButton = {
-                        TextButton(onClick = { promptExpanded = false }) {
+                        TextButton(
+                            onClick = {
+                                haptics.tap()
+                                promptExpanded = false
+                            },
+                        ) {
                             Text(stringResource(R.string.ai_done))
                         }
                     },
                     dismissButton = {
                         TextButton(
-                            onClick = { onDraftChange(draft.copy(systemPrompt = "")) },
+                            onClick = {
+                                haptics.tap()
+                                onDraftChange(draft.copy(systemPrompt = ""))
+                            },
                             enabled = draft.systemPrompt.isNotBlank(),
                         ) {
                             Text(clearLabel)
@@ -908,6 +916,10 @@ internal fun AiConfigEditorMaterial(
                 saveProvider(provider)
                 showProviderEditor = false
             },
+            onDelete = { provider ->
+                deleteProvider(provider.id)
+                showProviderEditor = false
+            },
         )
     }
 
@@ -943,6 +955,7 @@ private val SettingsCardShape = RoundedCornerShape(20.dp)
 @Composable
 private fun SettingsSection(
     title: String? = null,
+    titleTrailing: String? = null,
     subtitle: String? = null,
     contentSpacing: Dp = 10.dp,
     modifier: Modifier = Modifier,
@@ -968,12 +981,24 @@ private fun SettingsSection(
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     if (title != null) {
                         // 分组标题只靠字号和主色区分层级，不再加左侧色条。
-                        Text(
-                            text = title,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = title,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            if (titleTrailing != null) {
+                                Text(
+                                    text = titleTrailing,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
                     }
                     if (subtitle != null) {
                         Text(
@@ -1003,6 +1028,7 @@ internal fun AiDropdownField(
     onManualEntry: ((String) -> Unit)? = null,
 ) {
     var expanded by remember { mutableStateOf(false) }
+    val haptics = rememberAiHaptics()
     // 展开时顺手刷新一次候选：用户点开下拉，就是想要最新的模型列表。
     LaunchedEffect(expanded) {
         if (expanded) onExpand?.invoke()
@@ -1029,6 +1055,7 @@ internal fun AiDropdownField(
                 DropdownMenuItem(
                     text = { Text(option) },
                     onClick = {
+                        haptics.tap()
                         expanded = false
                         onSelect(index)
                     },
@@ -1049,6 +1076,7 @@ internal fun AiDropdownField(
                 )
                 TextButton(
                     onClick = {
+                        haptics.tap()
                         val id = manual.trim()
                         if (id.isNotEmpty()) {
                             expanded = false
@@ -1069,6 +1097,7 @@ private fun AiThemeFeatureChips(
     selected: Set<String>,
     onToggle: (AiThemeFeature, Boolean) -> Unit,
 ) {
+    val haptics = rememberAiHaptics()
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
             text = stringResource(R.string.ai_theme_features),
@@ -1079,7 +1108,10 @@ private fun AiThemeFeatureChips(
             AiThemeFeature.entries.forEach { feature ->
                 FilterChip(
                     selected = feature.id in selected,
-                    onClick = { onToggle(feature, feature.id !in selected) },
+                    onClick = {
+                        haptics.tap()
+                        onToggle(feature, feature.id !in selected)
+                    },
                     label = { Text(stringResource(feature.labelRes)) },
                 )
             }
@@ -1092,6 +1124,7 @@ private fun AiExtensionFeatureChips(
     selected: Set<String>,
     onToggle: (AiExtensionFeature, Boolean) -> Unit,
 ) {
+    val haptics = rememberAiHaptics()
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
             text = stringResource(R.string.ai_extension_features),
@@ -1102,7 +1135,10 @@ private fun AiExtensionFeatureChips(
             AiExtensionFeature.entries.forEach { feature ->
                 FilterChip(
                     selected = feature.id in selected,
-                    onClick = { onToggle(feature, feature.id !in selected) },
+                    onClick = {
+                        haptics.tap()
+                        onToggle(feature, feature.id !in selected)
+                    },
                     label = { Text(stringResource(feature.labelRes)) },
                 )
             }
@@ -1178,7 +1214,7 @@ internal fun AiModelInfo.looksLikeImageModel(): Boolean {
 }
 
 /** 判断供应商地址是否指向本机/局域网，无 Key 的 Ollama 也应允许自动拉模型目录。 */
-private fun AiProvider.looksLikeLocalEndpoint(): Boolean {
+internal fun AiProvider.looksLikeLocalEndpoint(): Boolean {
     val raw = endpoint.trim()
     if (raw.isEmpty()) return false
     val withScheme = if (raw.startsWith("http://", true) || raw.startsWith("https://", true)) {
@@ -1306,12 +1342,16 @@ private fun AiProviderRowMaterial(
     } else {
         MaterialTheme.colorScheme.surfaceContainerHigh
     }
+    val haptics = rememberAiHaptics()
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.large)
             .background(container)
-            .clickable(onClick = onClick)
+            .clickable {
+                haptics.select()
+                onClick()
+            }
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1339,11 +1379,21 @@ private fun AiProviderRowMaterial(
                 modifier = Modifier.size(18.dp),
             )
         }
-        TextButton(onClick = onEdit) {
+        TextButton(
+            onClick = {
+                haptics.tap()
+                onEdit()
+            },
+        ) {
             Text(stringResource(R.string.ai_provider_edit))
         }
         if (canDelete) {
-            IconButton(onClick = onDelete) {
+            IconButton(
+                onClick = {
+                    haptics.tap()
+                    onDelete()
+                },
+            ) {
                 Icon(
                     imageVector = Icons.Rounded.Delete,
                     contentDescription = stringResource(R.string.ai_provider_delete),

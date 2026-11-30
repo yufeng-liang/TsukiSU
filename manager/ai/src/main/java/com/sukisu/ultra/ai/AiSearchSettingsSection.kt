@@ -145,14 +145,6 @@ internal fun AiSearchSettingsSection(modifier: Modifier = Modifier) {
             )
         }
 
-        if (!config.searchEnabled) {
-            Text(
-                text = stringResource(R.string.ai_search_paused),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 
         // ② 四家搜索服务：拖拽排序用 reorderable 库，行内只留名称与开关。

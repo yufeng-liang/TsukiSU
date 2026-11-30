@@ -76,7 +76,7 @@
     <string name="ai_prompt_preset_concise">Short and direct</string>
     <string name="ai_prompt_preset_concise_text">Get to the point: the first sentence is the conclusion or the action. Do not restate the question, do not open with pleasantries, do not close with hope this helps. Details go in short one-line bullets; when one sentence is enough, stop there.</string>
     <string name="ai_chat_title">AI assistant</string>
-    <string name="ai_chat_input_hint">Ask anything, or describe what you want to inspect…</string>
+    <string name="ai_chat_input_hint">What can I help you with?</string>
     <string name="ai_send">Send</string>
     <string name="ai_stop">Stop</string>
     <string name="ai_new_chat">New chat</string>
@@ -328,6 +328,7 @@
     <string name="ai_models_empty">No model returned. Type a model ID above instead.</string>
     <string name="ai_provider_switch_title">Choose a provider</string>
     <string name="ai_provider_add">Add provider</string>
+    <string name="ai_provider_delete_action">Delete</string>
     <string name="ai_provider_delete">Delete current provider</string>
     <string name="ai_provider_delete_title">Delete provider</string>
     <string name="ai_provider_delete_message">Delete &quot;%1$s&quot;?</string>
