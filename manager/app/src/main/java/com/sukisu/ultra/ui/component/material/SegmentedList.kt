@@ -205,6 +205,8 @@ fun SegmentedColumn(
 
         val floatSpring = spring<Float>(SegmentedSpringDamping, SegmentedSpringStiffness)
         val dpSpring = spring<Dp>(SegmentedSpringDamping, SegmentedSpringStiffness)
+        // 间距单独用临界阻尼弹簧：它从 2dp 收回 0 时不能有过冲，否则 padding 会收到负值。
+        val gapSpring = spring<Dp>(Spring.DampingRatioNoBouncy, SegmentedSpringStiffness)
 
         val progresses = entries.mapIndexed { index, entry ->
             key(entry.key ?: index) {
@@ -226,18 +228,25 @@ fun SegmentedColumn(
                         val isFirst = if (firstVisible == -1) index == 0 else index == firstVisible
                         val isLast = if (lastVisible == -1) index == entries.lastIndex else index == lastVisible
 
-                        val topRadius by animateDpAsState(
+                        val topRadiusAnim by animateDpAsState(
                             if (isFirst) SegmentedOuterRadius else SegmentedInnerRadius,
                             dpSpring, label = "SegmentedTopRadius"
                         )
-                        val bottomRadius by animateDpAsState(
+                        val bottomRadiusAnim by animateDpAsState(
                             if (isLast) SegmentedOuterRadius else SegmentedInnerRadius,
                             dpSpring, label = "SegmentedBottomRadius"
                         )
-                        val gap by animateDpAsState(
+                        // 半径也用欠阻尼弹簧，过渡时会短暂冲出 [6dp, 24dp]；钳住上下界，
+                        // 避免过冲把圆角画成畸形的负值/超大弧。
+                        val topRadius = topRadiusAnim.coerceIn(SegmentedInnerRadius, SegmentedOuterRadius)
+                        val bottomRadius = bottomRadiusAnim.coerceIn(SegmentedInnerRadius, SegmentedOuterRadius)
+                        val rawGap by animateDpAsState(
                             if (isFirst) 0.dp else ListItemDefaults.SegmentedGap,
-                            dpSpring, label = "SegmentedGap"
+                            gapSpring, label = "SegmentedGap"
                         )
+                        // 弹簧为欠阻尼，从 2dp 收回 0 时会冲过零点变成负数；
+                        // padding 不接受负值，曾导致 KPM 开关一按就崩（Padding must be non-negative）。
+                        val gap = maxOf(0.dp, rawGap)
 
                         val shape = RoundedCornerShape(
                             topStart = topRadius, topEnd = topRadius,
