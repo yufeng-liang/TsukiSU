@@ -989,7 +989,9 @@ jobs:
 
   publish-manager-ci:
     needs: repack-manager
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    # 必须显式写 always()：快通道里 build-ksud / reuse-ksud 总有一个是 skipped，
+    # GitHub 会把它当作「上游有作业被跳过」而连带跳过本作业（即便直接依赖 repack 成功）。
+    if: always() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.repack-manager.result == 'success'
     runs-on: ubuntu-latest
     permissions:
       contents: write
