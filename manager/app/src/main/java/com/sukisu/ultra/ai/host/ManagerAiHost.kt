@@ -9,6 +9,7 @@ import com.sukisu.ultra.ai.api.AiColumnService
 import com.sukisu.ultra.ai.api.AiExtensionsService
 import com.sukisu.ultra.ai.api.AiFeatureService
 import com.sukisu.ultra.ai.api.AiHost
+import com.sukisu.ultra.ai.api.AiKernelModuleService
 import com.sukisu.ultra.ai.api.AiModuleOpsService
 import com.sukisu.ultra.ai.api.AiMaintenanceService
 import com.sukisu.ultra.ai.api.AiProxyService
@@ -119,6 +120,7 @@ class ManagerAiHost(
     override val packageRename: AiPackageRenameService? get() = AiPackageRenameController
 
     override val moduleOps: AiModuleOpsService? get() = AiModuleOpsController
+    override val kernelModules: AiKernelModuleService? get() = AiKernelModuleController
     override val proxy: AiProxyService? get() = AiProxyController
     override val maintenance: AiMaintenanceService? get() = AiMaintenanceController
     override val settings: AiSettingsService? get() = AiSettingsController

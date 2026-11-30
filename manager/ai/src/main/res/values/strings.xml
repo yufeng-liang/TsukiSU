@@ -525,6 +525,16 @@
     <string name="ai_module_confirm_action_root_global">The module action script runs as root with the global mount namespace enabled, exactly like the action button on the Modules page.</string>
     <string name="ai_module_confirm_action_unknown">Its content is not known to the manager and can change anything root can change, including system files and module state.</string>
     <string name="ai_module_confirm_action_exit_only">The manager only learns whether the script exited successfully, not what it did. The module has to be enabled and not waiting for an update or a removal.</string>
+    <string name="ai_approval_kmod_install">Install kernel module</string>
+    <string name="ai_approval_kmod_update">Change kernel module</string>
+    <string name="ai_approval_kmod_load">Load kernel module</string>
+    <string name="ai_approval_kmod_unload">Unload kernel module</string>
+    <string name="ai_approval_kmod_remove">Remove kernel module</string>
+    <string name="ai_kmod_confirm_install">The selected file is copied into /data/adb/kmods and registered with ksud. Loading it affects the running kernel immediately; a module built for another kernel or a faulty module can crash or destabilize the device.</string>
+    <string name="ai_kmod_confirm_update">The module\'s load method, custom command, parameters or boot stage will change. Reloading now unloads and loads it again; otherwise the change applies on the next boot.</string>
+    <string name="ai_kmod_confirm_load">The module will be loaded into the running kernel now. Its dependencies must already be loaded; a faulty module can crash or destabilize the device.</string>
+    <string name="ai_kmod_confirm_unload">The module will be unloaded from the running kernel. Modules that depend on it may stop working; the file and manifest entry stay untouched.</string>
+    <string name="ai_kmod_confirm_remove">A managed module will be unloaded with its dependents, then its file and manifest entry will be deleted. An unmanaged module is only unloaded. There is no undo.</string>
     <string name="ai_approval_maintenance_clean_sulog">Clear SU log</string>
     <string name="ai_approval_maintenance_delete_sulog">Delete SU log</string>
     <string name="ai_approval_maintenance_sulog_switch">Change SU log setting</string>

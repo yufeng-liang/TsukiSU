@@ -106,6 +106,7 @@ internal object AiToolGroups {
         BackupToolGroup,
         PackageRenameToolGroup,
         ModuleOpsToolGroup,
+        KmodToolGroup,
         ProxyToolGroup,
         MaintenanceToolGroup,
         SettingsToolGroup,

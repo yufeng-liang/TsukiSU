@@ -70,6 +70,9 @@ interface AiHost {
     /** 模块写操作（启用/禁用/卸载/action/检查更新）。宿主没接入时为 null。 */
     val moduleOps: AiModuleOpsService? get() = null
 
+    /** 内核模块（松散 .ko）的安装、加载、卸载与开机加载控制。宿主没接入时为 null。 */
+    val kernelModules: AiKernelModuleService? get() = null
+
     /** 换包名。宿主没接入时为 null。 */
     val packageRename: AiPackageRenameService? get() = null
 }

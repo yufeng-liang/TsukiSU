@@ -337,6 +337,49 @@
       }
     },
     {
+      "id": "capabilities-kernel-modules",
+      "topic": "capabilities",
+      "title": {
+        "en": "Kernel module installer",
+        "zh": "内核模块安装与开机加载"
+      },
+      "aliases": {
+        "en": [
+          "kernel module",
+          "kmod",
+          "ko module",
+          "install kernel module",
+          "boot load module"
+        ],
+        "zh": [
+          "内核模块",
+          "kmod",
+          "ko 模块",
+          "安装内核模块",
+          "开机加载模块"
+        ]
+      },
+      "body": {
+        "en": "Kernel modules are loose .ko files installed outside the module repository. kmod_list shows the kernel release, ksud availability, managed modules with their method and boot stage, blocked names and unmanaged modules. kmod_install takes a .ko file or a zip and an optional name, then installs with method ksud, system or custom, a boot stage of off, post-fs-data or service, and loadNow. kmod_update changes method, custom command, params or boot stage and can reload. kmod_load, kmod_unload and kmod_remove act on one module by name; remove only deletes files the installer manages. Every write shows a confirmation card and requires the module operations switch.",
+        "zh": "内核模块是模块仓库之外单独安装的 .ko 文件。kmod_list 会列出内核版本、ksud 是否可用、已管理模块及其加载方式和开机阶段，以及被阻止的模块名和未管理模块。kmod_install 接收 .ko 文件或 zip 包，可指定名称，并选择 ksud、system 或 custom 三种加载方式、off、post-fs-data 或 service 开机阶段，以及是否立即加载。kmod_update 用于修改加载方式、自定义命令、参数或开机阶段，并可重新加载。kmod_load、kmod_unload、kmod_remove 按名称对单个模块执行加载、卸载和删除；删除只处理安装器管理过的文件。所有写操作都会弹确认卡，并要求打开模块操作开关。"
+      },
+      "related": [
+        "capabilities-modules",
+        "capabilities-write-scopes",
+        "tools-visibility"
+      ],
+      "covers": {
+        "tools": [
+          "kmod_list",
+          "kmod_install",
+          "kmod_update",
+          "kmod_load",
+          "kmod_unload",
+          "kmod_remove"
+        ]
+      }
+    },
+    {
       "id": "capabilities-backup",
       "topic": "capabilities",
       "title": {

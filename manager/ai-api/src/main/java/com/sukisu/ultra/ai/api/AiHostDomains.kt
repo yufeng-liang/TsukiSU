@@ -139,6 +139,47 @@ interface AiModuleOpsService {
     suspend fun checkUpdates(): String
 }
 
+/**
+ * 内核模块（松散 .ko）服务：安装到 /data/adb/kmods、按 ksud 的清单加载、卸载与开机加载。
+ *
+ * 与 [AiModuleOpsService] 的区别：那一边管的是 Magisk 风格的模块目录，这一边管的是
+ * 单个内核模块文件；两边互不影响，权限也分开（MODULE_DATA / MODULE_OPS）。
+ */
+interface AiKernelModuleService {
+    /** 内核版本、ksud 路径、已安装模块、依赖、加载状态与内核黑名单。 */
+    suspend fun list(): String
+
+    /** 安装一个用户选中的 .ko（或包含 .ko 的 zip）。[name] 为空时使用模块自身声明的名字。 */
+    suspend fun install(
+        uri: Uri,
+        name: String?,
+        method: String?,
+        command: String?,
+        bootStage: String?,
+        loadNow: Boolean,
+        params: String?,
+    ): String
+
+    /** 修改已安装模块的加载方式、命令、参数或开机阶段。[reload] 表示改完立即重新加载。 */
+    suspend fun update(
+        name: String,
+        method: String?,
+        command: String?,
+        params: String?,
+        bootStage: String?,
+        reload: Boolean,
+    ): String
+
+    /** 立即加载一个已安装模块。 */
+    suspend fun load(name: String): String
+
+    /** 立即卸载一个已加载模块（不删除文件）。 */
+    suspend fun unload(name: String): String
+
+    /** 删除管理器接管的模块（文件 + 清单）；未接管的模块只卸载。 */
+    suspend fun remove(name: String): String
+}
+
 /** 换包名服务。最高危域：名字写错会让已安装的 App 与数据失联。 */
 interface AiPackageRenameService {
     /** 当前包名、可用状态、上一次改名记录。 */

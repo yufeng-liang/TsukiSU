@@ -524,6 +524,16 @@
     <string name="ai_module_confirm_action_root_global">action 脚本会以 root 身份、开启全局挂载命名空间执行，与模块页上的 action 按钮完全一致。</string>
     <string name="ai_module_confirm_action_unknown">脚本内容管理器并不知道，它能改动 root 能改动的一切，包括系统文件和模块状态。</string>
     <string name="ai_module_confirm_action_exit_only">管理器只知道脚本是否成功退出，不知道它做了什么。模块必须是启用状态，且没有待更新或待移除。</string>
+    <string name="ai_approval_kmod_install">安装内核模块</string>
+    <string name="ai_approval_kmod_update">修改内核模块</string>
+    <string name="ai_approval_kmod_load">加载内核模块</string>
+    <string name="ai_approval_kmod_unload">卸载内核模块</string>
+    <string name="ai_approval_kmod_remove">移除内核模块</string>
+    <string name="ai_kmod_confirm_install">选中的文件会复制到 /data/adb/kmods 并登记到 ksud。立即加载会马上影响运行中的内核；为其它内核编译或有缺陷的模块可能导致崩溃或系统不稳定。</string>
+    <string name="ai_kmod_confirm_update">模块的加载方式、自定义命令、参数或开机阶段会改变。现在重新加载会先卸载再加载；否则改动在下次开机生效。</string>
+    <string name="ai_kmod_confirm_load">模块会立即加载到运行中的内核。依赖模块必须已加载；有缺陷的模块可能导致崩溃或系统不稳定。</string>
+    <string name="ai_kmod_confirm_unload">模块会从运行中的内核卸载。依赖它的模块可能停止工作；文件和清单条目不会被删除。</string>
+    <string name="ai_kmod_confirm_remove">由管理器接管的模块会连同依赖它的模块一起卸载，然后删除文件和清单条目；未接管的模块只会被卸载。此操作没有撤销。</string>
     <string name="ai_approval_maintenance_clean_sulog">清空 SU 日志</string>
     <string name="ai_approval_maintenance_delete_sulog">删除 SU 日志</string>
     <string name="ai_approval_maintenance_sulog_switch">修改 SU 日志开关</string>
