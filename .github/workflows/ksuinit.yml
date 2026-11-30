@@ -19,7 +19,6 @@ jobs:
         rustup update stable
         rustup target add aarch64-linux-android
         rustup target add armv7-linux-androideabi
-        rustup target add x86_64-linux-android
 
     - uses: nttld/setup-ndk@v1
       id: setup-ndk
@@ -43,8 +42,8 @@ jobs:
 
     - name: Upload ksuinit artifact
       uses: actions/upload-artifact@v7
-        retention-days: 7
       with:
+        retention-days: 7
         name: ksuinit-aarch64
         path: target/aarch64-linux-android/release/ksuinit
 
@@ -60,61 +59,7 @@ jobs:
 
     - name: Upload ARMv7 ksuinit artifact
       uses: actions/upload-artifact@v7
-        retention-days: 7
       with:
+        retention-days: 7
         name: ksuinit-arm
         path: target/armv7-linux-androideabi/release/ksuinit
-
-    - name: Build ksuinit x64
-      env:
-        ANDROID_NDK_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}
-      run: |
-        source .github/scripts/setup-rust-build.sh x86_64-linux-android 26
-        BUILTINS="$($CLANG_PATH --print-resource-dir)/lib/linux/libclang_rt.builtins-x86_64-android.a"
-        test -f "$BUILTINS"
-        export RUSTFLAGS="-C target-feature=+crt-static -C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wno-unused-command-line-argument -C link-arg=$BUILTINS"
-        cargo build --package ksuinit --target=x86_64-linux-android --release
-
-    - name: Upload x64 ksuinit artifact
-      uses: actions/upload-artifact@v7
-        retention-days: 7
-      with:
-        name: ksuinit-x86_64
-        path: target/x86_64-linux-android/release/ksuinit
-
-  build-riscv64:
-    runs-on: ${{ inputs.os }}
-    steps:
-    - uses: actions/checkout@v7
-      with:
-        fetch-depth: 0
-
-    - name: Setup Rust
-      run: rustup toolchain install nightly-2026-09-23 --profile minimal --component rust-src
-
-    - uses: nttld/setup-ndk@v1
-      id: setup-ndk
-      with:
-        ndk-version: r29
-
-    - uses: Swatinem/rust-cache@v2
-      with:
-        workspaces: . -> target
-        cache-targets: false
-
-    - name: Build RISC-V ksuinit
-      env:
-        ANDROID_NDK_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}
-      run: |
-        source .github/scripts/setup-rust-build.sh riscv64-linux-android 35
-        BUILTINS="$($CLANG_PATH --print-resource-dir)/lib/linux/libclang_rt.builtins-riscv64-android.a"
-        test -f "$BUILTINS"
-        export RUSTFLAGS="-C target-feature=+crt-static -C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wno-unused-command-line-argument -C link-arg=$BUILTINS"
-        cargo +nightly-2026-09-23 build --config .github/riscv64-cargo.toml -Z build-std=std,panic_abort --package ksuinit --target=riscv64-linux-android --release
-
-    - name: Upload RISC-V ksuinit artifact
-      uses: actions/upload-artifact@v7
-        retention-days: 7
-      with:
-        name: ksuinit-riscv64
-        path: target/riscv64-linux-android/release/ksuinit

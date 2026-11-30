@@ -218,7 +218,15 @@ android {
         }
 
         ndk {
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64", "riscv64")
+            // 默认只打 ARM 两套 ABI：ksud 的 jniLibs 与整条 CI 现在也只产出 arm64/armv7，
+            // 多出的 ABI 只会白编译一份 JNI 核心并把 APK 撑大。
+            // 需要 x86_64 / riscv64（x86_64 模拟器、实验平台）时传 -PextraAbis=x86_64,riscv64
+            val extraAbis = (findProperty("extraAbis") as String?)
+                ?.split(',')
+                ?.map { it.trim() }
+                ?.filter { it.isNotEmpty() }
+                ?: emptyList()
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a") + extraAbis
         }
     }
 

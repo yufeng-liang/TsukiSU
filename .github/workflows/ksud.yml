@@ -38,15 +38,12 @@ jobs:
       if: ${{ inputs.pack_lkm }}
       run: |
         cp aarch64-android*-lkm/*_kernelsu.ko ./userspace/ksud/bin/aarch64/
-        cp x86_64-android*-lkm/*_kernelsu.ko ./userspace/ksud/bin/x86_64/
     
     - name: Prepare ksuinit
       if: ${{ inputs.pack_ksuinit }}
       run: |
         mv ksuinit-aarch64/ksuinit ./userspace/ksud/bin/aarch64/
         mv ksuinit-arm/ksuinit ./userspace/ksud/bin/arm/
-        mv ksuinit-x86_64/ksuinit ./userspace/ksud/bin/x86_64/
-        mv ksuinit-riscv64/ksuinit ./userspace/ksud/bin/riscv64/
         
     - name: Prepare BuiltZygisk payload
       if: ${{ inputs.pack_builtzygisk }}
@@ -105,7 +102,7 @@ jobs:
 
     - name: Upload ksud artifact
       uses: actions/upload-artifact@v7
-        retention-days: 7
       with:
+        retention-days: 7
         name: ksud-${{ inputs.target }}
         path: target/${{ inputs.target }}/release/ksud
