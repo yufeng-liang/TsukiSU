@@ -79,6 +79,18 @@ data class AiChatMessage(
     val role: AiMessageRole,
     val content: String,
     val streaming: Boolean = false,
+    /** 思考过程（reasoning / thinking），与正文分开保存。 */
+    val reasoning: String = "",
+    /** 本轮思考耗时，毫秒；0 表示没有思考内容。 */
+    val reasoningMs: Long = 0,
+    /** 本轮从发请求到收尾的耗时，毫秒；用于显示生成速度。 */
+    val generationMs: Long = 0,
+    /** 本轮请求累计的 token 用量，仅助手消息会带。 */
+    val usage: AiUsage? = null,
+    /** 用户主动停止时置位，用来显示「已停止」而不是正常完成。 */
+    val stopped: Boolean = false,
+    /** 同一轮对话（含工具往返）共用的分组 id。 */
+    val turnId: String = "",
     val toolName: String? = null,
     /** Set by open_app_page for a clickable tool-card button. */
     val navigation: AiNavigationTarget? = null,
@@ -150,6 +162,11 @@ class AiChatViewModel : ViewModel() {
     private val streamBufferLock = Any()
     private var streamBufferId: String? = null
     private var streamLastFlushAt = 0L
+    // 思考内容单独缓冲，节奏比正文更慢，避免每个 reasoning chunk 都重排消息列表。
+    private val reasoningBuffer = StringBuilder()
+    private val reasoningBufferLock = Any()
+    private var reasoningBufferId: String? = null
+    private var reasoningLastFlushAt = 0L
     private var approvalDeferred: CompletableDeferred<Boolean>? = null
     private var questionDeferred: CompletableDeferred<String?>? = null
     private var historyGeneration = 0
@@ -418,6 +435,14 @@ class AiChatViewModel : ViewModel() {
     /** The shuffle action in the welcome card always asks the model again. */
     fun refreshSuggestions() {
         val config = AiSettings.load()
+        val hasConversation = _uiState.value.messages.any {
+            it.role == AiMessageRole.USER || it.role == AiMessageRole.ASSISTANT
+        }
+        if (!config.continueAsking && hasConversation) {
+            suggestionJob?.cancel()
+            _uiState.update { it.copy(suggestions = emptyList(), suggestionsLoading = false) }
+            return
+        }
         if (!config.enabled || !config.isConfigured) {
             _uiState.update {
                 it.copy(suggestions = defaultSuggestions(), suggestionsLoading = false)
@@ -485,7 +510,7 @@ class AiChatViewModel : ViewModel() {
         val context = if (recentConversation.isBlank()) {
             "The conversation has not started yet. Suggest opener ideas."
         } else {
-            "Continue this conversation. Suggest plausible next user messages or follow-up actions based on it. Do not repeat a previous user message verbatim.\nRecent conversation:\n$recentConversation"
+            "Suggest what this user would naturally say next.\nRecent conversation:\n$recentConversation"
         }
         val avoid = if (previous.isEmpty()) {
             ""
@@ -512,16 +537,13 @@ class AiChatViewModel : ViewModel() {
             if (config.allowPackageRename) add("the manager package name")
         }.joinToString(", ")
         return """
-            You generate four short suggestion chips for the built-in assistant of SukiSU Ultra Manager,
-            an Android kernel-level root manager.
-            UI language: $language. Write the suggestions in that language.
-            Output ONLY a JSON array of four strings, each under 60 characters.
-            Make them varied and practical. At most one may be casual chat. Prefer:
-            - status and diagnostics: root, kernel/LKM, safe or jailbreak mode, KPM, SuSFS, module updates
-            - exact app areas: Appearance, Extensions, Superuser app profile, Module repository, Settings
-            - inspections and, only when allowed, changes within: $capabilities
-            Never suggest arbitrary shell, raw firmware flashing, uninstalling, disabling the AI home entry, or actions
-            outside the allowed capabilities. Do not promise features or pages the device does not support.
+            Act as the user of SukiSU Ultra Manager, an Android kernel-level root manager.
+            Generate four appropriate next messages the user could send.
+            Reply directly with the suggestions separated by newlines; no JSON, numbering, quotes or markdown.
+            Use $language, the UI language. Each suggestion must be at most 10 characters and imitate the user's tone.
+            Keep them practical and limited to: manager/root status, appearance, extensions, superuser,
+            modules, theme store, settings and diagnostics. Allowed capabilities: $capabilities.
+            Never suggest arbitrary shell, raw firmware flashing, uninstalling, or disabling the assistant.
             $context
             $avoid
         """.trimIndent()
@@ -681,6 +703,8 @@ class AiChatViewModel : ViewModel() {
         questionDeferred = null
         rootRequestDeferred?.cancel()
         rootRequestDeferred = null
+        flushAssistantDelta()
+        flushAssistantReasoning()
         _uiState.update { state ->
             state.copy(
                 isSending = false,
@@ -688,8 +712,13 @@ class AiChatViewModel : ViewModel() {
                 pendingApproval = null,
                 pendingQuestion = null,
                 messages = state.messages
-                    .filterNot { it.role == AiMessageRole.ASSISTANT && it.content.isBlank() }
-                    .map { it.copy(streaming = false) },
+                    // 停止时保留正在流式的空占位：它会被标成「已停止生成」，
+                    // 用户点停止后仍能看到反馈，而不是消息凭空消失。
+                    .filterNot {
+                        it.role == AiMessageRole.ASSISTANT &&
+                            it.content.isBlank() && it.reasoning.isBlank() && !it.streaming
+                    }
+                    .map { if (it.streaming) it.copy(streaming = false, stopped = true) else it },
             )
         }
     }
@@ -834,10 +863,19 @@ class AiChatViewModel : ViewModel() {
         val apiMessages = buildInitialMessages(config, userText, images)
         var round = 0
         var actionRounds = 0
+        val turnId = newId()
+        var turnUsage: AiUsage? = null
         while (true) {
             val assistantId = newId()
-            appendAssistantPlaceholder(assistantId)
+            appendAssistantPlaceholder(assistantId, turnId)
             var started = false
+            val reasoningBuilder = StringBuilder()
+            val reasoningStartedAt = SystemClock.uptimeMillis()
+            val generationStartedAt = reasoningStartedAt
+            val reasoningSink: (String) -> Unit = { chunk ->
+                reasoningBuilder.append(chunk)
+                appendAssistantReasoning(assistantId, chunk)
+            }
             val tools = if (config.toolCalling) AiTools.specsFor(config) else emptyList()
             val deltaSink: (String) -> Unit = { chunk ->
                 started = true
@@ -851,6 +889,7 @@ class AiChatViewModel : ViewModel() {
                     useTools = tools.isNotEmpty(),
                     maxTokens = config.advancedOptions().maxOutputTokens,
                     onDelta = deltaSink,
+                    onReasoning = reasoningSink,
                 )
             } catch (error: AiApiException) {
                 val rejectedTools = !started && tools.isNotEmpty() &&
@@ -863,16 +902,34 @@ class AiChatViewModel : ViewModel() {
                     useTools = false,
                     maxTokens = config.advancedOptions().maxOutputTokens,
                     onDelta = deltaSink,
+                    onReasoning = reasoningSink,
                 )
             }
 
             // 非流式返回要整段写，先把流式缓冲里剩的字补上，顺序才不会乱。
             flushAssistantDelta()
+            flushAssistantReasoning()
+            val reasoningText = reasoningBuilder.toString().ifBlank { completion.reasoning }
+            if (reasoningBuilder.isEmpty() && reasoningText.isNotBlank()) {
+                writeAssistantReasoning(assistantId, reasoningText)
+            }
+            val reasoningMs = if (reasoningText.isNotBlank()) {
+                (SystemClock.uptimeMillis() - reasoningStartedAt).coerceAtLeast(0L)
+            } else {
+                0L
+            }
+            turnUsage = mergeUsage(turnUsage, completion.usage)
+            updateAssistantMeta(
+                assistantId,
+                reasoningMs,
+                (SystemClock.uptimeMillis() - generationStartedAt).coerceAtLeast(0L),
+                turnUsage,
+            )
             if (!started && completion.text.isNotBlank()) {
                 appendAssistantDelta(assistantId, completion.text)
                 started = true
             }
-            if (started) {
+            if (started || reasoningText.isNotBlank()) {
                 finishAssistantMessage(assistantId)
             } else {
                 removeEmptyAssistant(assistantId)
@@ -931,6 +988,7 @@ class AiChatViewModel : ViewModel() {
                                 content = "Running $label…",
                                 streaming = true,
                                 toolName = call.name,
+                                turnId = turnId,
                             )
                         )
                     }
@@ -1227,7 +1285,7 @@ class AiChatViewModel : ViewModel() {
         }
     }
 
-    private fun appendAssistantPlaceholder(id: String) {
+    private fun appendAssistantPlaceholder(id: String, turnId: String) {
         _uiState.update { state ->
             state.copy(
                 messages = state.messages + AiChatMessage(
@@ -1235,6 +1293,7 @@ class AiChatViewModel : ViewModel() {
                     role = AiMessageRole.ASSISTANT,
                     content = "",
                     streaming = true,
+                    turnId = turnId,
                 )
             )
         }
@@ -1242,7 +1301,32 @@ class AiChatViewModel : ViewModel() {
 
     private fun removeEmptyAssistant(id: String) {
         _uiState.update { state ->
-            state.copy(messages = state.messages.filterNot { it.id == id && it.content.isBlank() })
+            state.copy(
+                messages = state.messages.filterNot {
+                    it.id == id && it.content.isBlank() && it.reasoning.isBlank()
+                },
+            )
+        }
+    }
+
+    private fun updateAssistantMeta(
+        id: String,
+        reasoningMs: Long,
+        generationMs: Long,
+        usage: AiUsage?,
+    ) {
+        _uiState.update { state ->
+            state.copy(messages = state.messages.map { message ->
+                if (message.id == id) {
+                    message.copy(
+                        reasoningMs = reasoningMs,
+                        generationMs = generationMs,
+                        usage = usage,
+                    )
+                } else {
+                    message
+                }
+            })
         }
     }
 
@@ -1312,6 +1396,57 @@ class AiChatViewModel : ViewModel() {
         if (pending != null) writeAssistantDelta(pending.first, pending.second)
     }
 
+    /** 思考增量同样先缓冲，再按 100ms 合并写 UI。 */
+    private fun appendAssistantReasoning(id: String, chunk: String) {
+        val pending = synchronized(reasoningBufferLock) {
+            reasoningBufferId = id
+            reasoningBuffer.append(chunk)
+            val now = SystemClock.uptimeMillis()
+            if (now - reasoningLastFlushAt < REASONING_FLUSH_INTERVAL_MS) {
+                null
+            } else {
+                reasoningLastFlushAt = now
+                reasoningBuffer.toString().also { reasoningBuffer.setLength(0) }
+            }
+        }
+        if (pending != null) writeAssistantReasoning(id, pending)
+    }
+
+    private fun flushAssistantReasoning() {
+        val pending = synchronized(reasoningBufferLock) {
+            val id = reasoningBufferId
+            if (id == null || reasoningBuffer.isEmpty()) {
+                null
+            } else {
+                val text = reasoningBuffer.toString()
+                reasoningBuffer.setLength(0)
+                reasoningLastFlushAt = SystemClock.uptimeMillis()
+                id to text
+            }
+        }
+        if (pending != null) writeAssistantReasoning(pending.first, pending.second)
+    }
+
+    private fun writeAssistantReasoning(id: String, chunk: String) {
+        _uiState.update { state ->
+            state.copy(messages = state.messages.map { message ->
+                if (message.id == id) message.copy(reasoning = message.reasoning + chunk) else message
+            })
+        }
+    }
+
+    private fun mergeUsage(current: AiUsage?, next: AiUsage?): AiUsage? {
+        if (next == null) return current
+        if (current == null) return next
+        return AiUsage(
+            inputTokens = current.inputTokens + next.inputTokens,
+            outputTokens = current.outputTokens + next.outputTokens,
+            cachedTokens = current.cachedTokens + next.cachedTokens,
+            reasoningTokens = current.reasoningTokens + next.reasoningTokens,
+            totalTokens = current.totalTokens + next.totalTokens,
+        )
+    }
+
     private fun writeAssistantDelta(id: String, chunk: String) {
         _uiState.update { state ->
             val exists = state.messages.any { it.id == id }
@@ -1333,6 +1468,7 @@ class AiChatViewModel : ViewModel() {
 
     private fun finishAssistantMessage(id: String) {
         flushAssistantDelta()
+        flushAssistantReasoning()
         _uiState.update { state ->
             state.copy(messages = state.messages.map { message ->
                 if (message.id == id) message.copy(streaming = false) else message
@@ -1440,6 +1576,7 @@ class AiChatViewModel : ViewModel() {
 
 /** 工具图片落盘目录与保留上限（张）。 */
 private const val STREAM_FLUSH_INTERVAL_MS = 50L
+private const val REASONING_FLUSH_INTERVAL_MS = 100L
 
 private const val MCP_IMAGE_DIR = "mcp_images"
 private const val MAX_CACHED_MCP_IMAGES = 40

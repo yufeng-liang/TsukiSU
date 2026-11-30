@@ -233,6 +233,8 @@ data class AiConfig(
     val streaming: Boolean = true,
     val toolCalling: Boolean = true,
     val keepHistory: Boolean = true,
+    /** 回答完成后是否继续推荐几条可追问的内容。 */
+    val continueAsking: Boolean = true,
     val temperature: Float = 0.7f,
     val systemPrompt: String = "",
     /** Expert mode; advanced fields are ignored until this is enabled. */
@@ -367,6 +369,7 @@ object AiSettings {
     private const val KEY_STREAMING = "streaming"
     private const val KEY_TOOL_CALLING = "tool_calling"
     private const val KEY_KEEP_HISTORY = "keep_history"
+    private const val KEY_CONTINUE_ASKING = "continue_asking"
     private const val KEY_TEMPERATURE = "temperature"
     private const val KEY_SYSTEM_PROMPT = "system_prompt"
     private const val KEY_ADVANCED_MODE = "advanced_mode"
@@ -465,6 +468,7 @@ object AiSettings {
             streaming = p.getBoolean(KEY_STREAMING, true),
             toolCalling = p.getBoolean(KEY_TOOL_CALLING, true),
             keepHistory = p.getBoolean(KEY_KEEP_HISTORY, true),
+            continueAsking = p.getBoolean(KEY_CONTINUE_ASKING, true),
             temperature = p.getFloat(KEY_TEMPERATURE, 0.7f).coerceIn(0f, 2f),
             systemPrompt = p.getString(KEY_SYSTEM_PROMPT, "").orEmpty(),
             advancedMode = p.getBoolean(KEY_ADVANCED_MODE, false),
@@ -546,6 +550,7 @@ object AiSettings {
             putBoolean(KEY_STREAMING, config.streaming)
             putBoolean(KEY_TOOL_CALLING, config.toolCalling)
             putBoolean(KEY_KEEP_HISTORY, config.keepHistory)
+            putBoolean(KEY_CONTINUE_ASKING, config.continueAsking)
             putFloat(KEY_TEMPERATURE, config.temperature.coerceIn(0f, 2f))
             putString(KEY_SYSTEM_PROMPT, config.systemPrompt)
             putBoolean(KEY_ADVANCED_MODE, config.advancedMode)

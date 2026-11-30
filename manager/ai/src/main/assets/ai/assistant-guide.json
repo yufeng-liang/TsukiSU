@@ -958,19 +958,23 @@
           "toolCalling",
           "keep history",
           "advanced mode",
-          "behavior"
+          "behavior",
+          "continue asking",
+          "follow-up suggestions"
         ],
         "zh": [
           "流式",
           "streaming",
           "toolCalling",
           "保留历史",
-          "高级模式"
+          "高级模式",
+          "继续提问",
+          "追问建议"
         ]
       },
       "body": {
-        "en": "Behaviour switches. enabled is the master switch; off means no request is sent. streaming controls whether the reply appears as it is generated; off makes it arrive in one piece at the end, steadier on bad networks but slower to feel. toolCalling decides whether tools are offered at all: with it off the whole tool table is withheld and the assistant can only chat, so check it first when the assistant seems idle. keepHistory controls sending history back and includeContext controls the environment snapshot; both affect token cost. advancedMode reveals finer options such as temperature, system prompt and thinking mode; it is for debugging, not daily use.",
-        "zh": "行为类开关。enabled 是助手总开关，关掉后不发任何请求。streaming 控制回复是否边生成边显示，关掉后在结束时一次出现，网络差时更稳但等待感更强。toolCalling 控制是否允许模型调用工具，关掉后整张工具表都不下发给模型，助手只能聊天，读主题、装模块全都做不了，排查「助手不干活」时先看它。keepHistory 决定是否带回历史，includeContext 决定是否附带环境快照，两者都影响 token 消耗。advancedMode 打开后设置页会显示更细的选项，例如温度、系统提示词、思考模式，适合调试，日常不用开。"
+        "en": "Behaviour switches. enabled is the master switch; off means no request is sent. streaming controls whether the reply appears as it is generated; off makes it arrive in one piece at the end, steadier on bad networks but slower to feel. toolCalling decides whether tools are offered at all: with it off the whole tool table is withheld and the assistant can only chat, so check it first when the assistant seems idle. keepHistory controls sending history back and includeContext controls the environment snapshot; both affect token cost. advancedMode reveals finer options such as temperature, system prompt and thinking mode; it is for debugging, not daily use. continueAsking controls whether follow-up question suggestions are generated after an answer; turn it off if you never use them.",
+        "zh": "行为类开关。enabled 是助手总开关，关掉后不发任何请求。streaming 控制回复是否边生成边显示，关掉后在结束时一次出现，网络差时更稳但等待感更强。toolCalling 控制是否允许模型调用工具，关掉后整张工具表都不下发给模型，助手只能聊天，读主题、装模块全都做不了，排查「助手不干活」时先看它。keepHistory 决定是否带回历史，includeContext 决定是否附带环境快照，两者都影响 token 消耗。advancedMode 打开后设置页会显示更细的选项，例如温度、系统提示词、思考模式，适合调试，日常不用开。continueAsking 控制回答后是否生成继续提问的建议，不用这类建议可以关掉。"
       },
       "related": [
         "overview-privacy",
@@ -984,7 +988,8 @@
           "toolCalling",
           "keepHistory",
           "includeContext",
-          "advancedMode"
+          "advancedMode",
+          "continueAsking"
         ]
       }
     },

@@ -896,6 +896,12 @@ internal fun AiConfigEditorMaterial(
                 checked = draft.keepHistory,
                 onCheckedChange = { onDraftChange(draft.copy(keepHistory = it)) },
             )
+            AiToggleRow(
+                title = stringResource(R.string.ai_continue_asking),
+                summary = stringResource(R.string.ai_continue_asking_summary),
+                checked = draft.continueAsking,
+                onCheckedChange = { onDraftChange(draft.copy(continueAsking = it)) },
+            )
         }
 
 

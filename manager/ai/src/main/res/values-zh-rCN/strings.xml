@@ -75,12 +75,10 @@
     <string name="ai_prompt_preset_concise">简洁直接</string>
     <string name="ai_prompt_preset_concise_text">直奔主题：第一句就是结论或做法，不复述问题、不写开场白、结尾不加「希望有帮助」。细节用短列表，一条一行；一句话能说完，就别写第二句。</string>
     <string name="ai_chat_title">AI 助手</string>
-    <string name="ai_chat_input_hint">想让我帮你做点什么？</string>
+    <string name="ai_chat_input_hint">有什么需要我做的？</string>
     <string name="ai_send">发送</string>
     <string name="ai_stop">停止</string>
     <string name="ai_new_chat">新对话</string>
-    <string name="ai_clear_history_title">清空聊天记录？</string>
-    <string name="ai_clear_history_message">保存在本机的所有消息都会被删除。</string>
     <string name="ai_clear_history_confirm">清空</string>
     <string name="ai_welcome_title">有什么可以帮你？</string>
     <string name="ai_welcome_body">可以闲聊、询问设备状态，或检查主题与拓展功能。只有你允许后才会执行修改。</string>
@@ -623,4 +621,33 @@
     <string name="ai_coolapk_auth_blob_title">签名材料</string>
     <string name="ai_coolapk_auth_blob_usage">用途：用于生成每次请求的签名，缺失时接口会拒绝访问。</string>
     <string name="ai_coolapk_auth_blob_source">如何获取：本机已安装的酷安 APK 里的一段数据，提取过程需要 root 权限。</string>
+
+    <!-- AI 生成体验 / 用量与继续提问 -->
+    <string name="ai_continue_asking">继续提问</string>
+    <string name="ai_continue_asking_summary">回答完成后显示可继续追问的建议。</string>
+    <string name="ai_thought_for">思考了 %1$s</string>
+    <string name="ai_thought_process">思考过程</string>
+    <string name="ai_generation_stopped">已停止生成</string>
+    <string name="ai_continue_generation">继续</string>
+    <string name="ai_usage_title">Token 用量</string>
+    <string name="ai_usage_input">输入</string>
+    <string name="ai_usage_output">输出</string>
+    <string name="ai_usage_cached">缓存</string>
+    <string name="ai_usage_reasoning">推理</string>
+    <string name="ai_usage_total">总计</string>
+    <string name="ai_usage_speed">速度</string>
+    <string name="ai_usage_duration">耗时</string>
+    <string name="ai_usage_steps">步骤</string>
+    <string name="ai_usage_context">上下文</string>
+    <string name="ai_usage_tokens">%1$s tokens</string>
+    <string name="ai_usage_tokens_per_sec">%1$s tok/s</string>
+    <string name="ai_usage_context_window">%1$s / %2$s</string>
+    <string name="ai_slow_status_1">正在生成…</string>
+    <string name="ai_slow_status_2">正在思考…</string>
+    <string name="ai_slow_status_3">正在整理思路…</string>
+    <string name="ai_slow_status_4">正在翻阅上下文…</string>
+    <string name="ai_slow_status_5">正在组织语言…</string>
+    <string name="ai_slow_status_6">马上就好…</string>
+    <string name="ai_clear_history_title">清空当前会话？</string>
+    <string name="ai_clear_history_message">仅清空当前会话里的消息，其他会话仍保存在本机。</string>
 </resources>

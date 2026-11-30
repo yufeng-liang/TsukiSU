@@ -132,12 +132,6 @@ fun AiChatMiuix(
     var showSessions by remember { mutableStateOf(false) }
     // 点删除图标先弹确认，确认后才真正删掉会话。
     var sessionToDelete by remember { mutableStateOf<AiSession?>(null) }
-    val contextLabel = remember(state.messages, state.config) {
-        val used = state.messages.sumOf { it.content.length } / 3
-        val window = AiSettings.activeModel(state.config)?.contextWindow ?: 0
-        if (window > 0 && used > 0) "上下文约 ${used / 1000}k / ${window / 1000}k" else ""
-    }
-
     val clearDialog = rememberAiConfirmDialog(AiUiMode.Miuix, onConfirm = actions.onClearHistory)
     val clearTitle = stringResource(R.string.ai_clear_history_title)
     val clearContent = stringResource(R.string.ai_clear_history_message)
@@ -237,7 +231,7 @@ fun AiChatMiuix(
                         )
                     }
                 },
-                scrollBehavior = scroll,
+                // 固定为小标题居中：不接滚动行为，避免上滑时标题位移/缩放。
             )
         },
         popupHost = { },
@@ -315,6 +309,7 @@ fun AiChatMiuix(
                             onRunCode = actions.onRunCode,
                             isLastAssistant = message.id == state.messages
                                 .lastOrNull { it.role == AiMessageRole.ASSISTANT }?.id,
+                            toolCount = state.messages.count { it.role == AiMessageRole.TOOL && it.turnId == message.turnId },
                             onRegenerate = actions.onRegenerate,
                 onEditResend = actions.onEditResend,
                         )
@@ -370,7 +365,6 @@ fun AiChatMiuix(
         }
 
         AiComposerMiuix(
-                contextLabel = contextLabel,
                 value = state.input,
                 isSending = state.isSending,
                 error = state.error,
@@ -684,6 +678,7 @@ private fun AiMessageBubbleMiuix(
     onGrantRoot: () -> Unit,
     onRunCode: (String) -> Unit,
     isLastAssistant: Boolean = false,
+    toolCount: Int = 0,
     onRegenerate: () -> Unit = {},
     onEditResend: (String, String) -> Unit = { _, _ -> },
 
@@ -826,16 +821,35 @@ private fun AiMessageBubbleMiuix(
                             .padding(horizontal = 14.dp, vertical = 10.dp),
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            AiMarkdownMiuix(
-                                content = message.content,
-                                allowCodeExecution = config.allowCodeExecution,
-                                onRunCode = onRunCode,
-                            )
-                            if (message.streaming) {
+                            if (message.reasoning.isNotBlank()) {
+                                AiThinkingCardMiuix(
+                                    reasoning = message.reasoning,
+                                    reasoningMs = message.reasoningMs,
+                                    streaming = message.streaming,
+                                )
+                            }
+                            if (message.content.isNotBlank()) {
+                                AiMarkdownMiuix(
+                                    content = message.content,
+                                    allowCodeExecution = config.allowCodeExecution,
+                                    onRunCode = onRunCode,
+                                )
+                            }
+                            if (message.streaming && message.content.isBlank() && message.reasoning.isBlank()) {
+                                AiSlowStatusTextMiuix()
+                            }
+                            if (message.streaming && message.content.isNotBlank()) {
                                 CircularProgressIndicator(
                                     modifier = Modifier.size(14.dp),
                                     size = 14.dp,
                                     strokeWidth = 2.dp,
+                                )
+                            }
+                            if (message.stopped) {
+                                Text(
+                                    text = stringResource(R.string.ai_generation_stopped),
+                                    style = MiuixTheme.textStyles.footnote1,
+                                    color = colorScheme.onSurfaceVariantSummary,
                                 )
                             }
                         }
@@ -876,12 +890,25 @@ private fun AiMessageBubbleMiuix(
                             }
                         }
                     }
+                    if (message.usage != null || message.stopped) {
+                        AiUsageLineMiuix(
+                            message = message,
+                            toolCount = toolCount,
+                            contextWindow = AiSettings.activeModel(config)?.contextWindow ?: 0,
+                            showContinue = message.stopped && isLastAssistant,
+                            onContinue = onRegenerate,
+                        )
+                    }
                 }
             }
         }
 
         AiMessageRole.TOOL -> {
-            var toolExpanded by remember(message.id) { mutableStateOf(false) }
+            // 生成中自动展开看执行过程，执行完自动折叠。
+            var toolExpanded by remember(message.id) { mutableStateOf(message.streaming) }
+            LaunchedEffect(message.streaming) {
+                if (!message.streaming) toolExpanded = false
+            }
             // 卡片圆角与点击态共用同一个值：水波纹会被裁到这个形状里，四角不会溢出卡片
             val cardCorner = 16.dp
             val cardShape = RoundedCornerShape(cardCorner)
@@ -1267,6 +1294,215 @@ private fun AiWelcomeMiuix(
     }
 }
 
+/** 思考过程卡片：生成中自动展开，结束后自动折叠，点击标题随时展开。 */
+@Composable
+private fun AiThinkingCardMiuix(
+    reasoning: String,
+    reasoningMs: Long,
+    streaming: Boolean,
+) {
+    val haptics = rememberAiHaptics()
+    var expanded by remember { mutableStateOf(streaming) }
+    LaunchedEffect(streaming) {
+        if (!streaming) expanded = false
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(colorScheme.surfaceContainerHigh)
+            .animateContentSize(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable {
+                    haptics.select()
+                    expanded = !expanded
+                }
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Tune,
+                contentDescription = null,
+                modifier = Modifier.size(15.dp),
+                tint = colorScheme.onSurfaceVariantSummary,
+            )
+            Text(
+                text = if (reasoningMs > 0) {
+                    stringResource(R.string.ai_thought_for, formatDurationShort(reasoningMs))
+                } else {
+                    stringResource(R.string.ai_thought_process)
+                },
+                style = MiuixTheme.textStyles.footnote1,
+                color = colorScheme.onSurfaceVariantSummary,
+                modifier = Modifier.weight(1f),
+            )
+            if (streaming) {
+                CircularProgressIndicator(modifier = Modifier.size(12.dp), size = 12.dp, strokeWidth = 2.dp)
+            }
+            Icon(
+                imageVector = if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+                tint = colorScheme.onSurfaceVariantSummary,
+            )
+        }
+        if (expanded) {
+            Text(
+                text = reasoning,
+                style = MiuixTheme.textStyles.body2,
+                color = colorScheme.onSurfaceVariantSummary,
+                modifier = Modifier
+                    .padding(start = 10.dp, end = 10.dp, bottom = 10.dp)
+                    .heightIn(max = 180.dp)
+                    .verticalScroll(rememberScrollState()),
+            )
+        }
+    }
+}
+
+/** 慢模型还没吐字时轮换的提示文案。 */
+@Composable
+private fun AiSlowStatusTextMiuix() {
+    val statuses = listOf(
+        R.string.ai_slow_status_1,
+        R.string.ai_slow_status_2,
+        R.string.ai_slow_status_3,
+        R.string.ai_slow_status_4,
+        R.string.ai_slow_status_5,
+        R.string.ai_slow_status_6,
+    )
+    var index by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            kotlinx.coroutines.delay(2400)
+            index = (index + 1) % statuses.size
+        }
+    }
+    AnimatedContent(
+        targetState = index,
+        transitionSpec = { fadeIn() togetherWith fadeOut() },
+        label = "slowStatusMiuix",
+    ) { current ->
+        Text(
+            text = stringResource(statuses[current]),
+            style = MiuixTheme.textStyles.footnote1,
+            color = colorScheme.onSurfaceVariantSummary,
+        )
+    }
+}
+
+/** 气泡下方的用量摘要；点击弹出完整用量卡。 */
+@Composable
+private fun AiUsageLineMiuix(
+    message: AiChatMessage,
+    toolCount: Int,
+    contextWindow: Int,
+    showContinue: Boolean,
+    onContinue: () -> Unit,
+) {
+    val usage = message.usage
+    val haptics = rememberAiHaptics()
+    var showUsage by remember { mutableStateOf(false) }
+    val speed = if (usage != null && message.generationMs > 0) {
+        (usage.outputTokens * 1000L / message.generationMs).toInt()
+    } else {
+        0
+    }
+    val summary = buildList {
+        if (toolCount > 0) add("$toolCount ${stringResource(R.string.ai_usage_steps)}")
+        if (usage != null) {
+            add(stringResource(R.string.ai_usage_tokens, formatCompactTokens(usage.totalTokens)))
+        }
+        if (speed > 0) add(stringResource(R.string.ai_usage_tokens_per_sec, speed.toString()))
+    }.joinToString(" · ")
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        if (summary.isNotBlank()) Text(
+            text = summary,
+            style = MiuixTheme.textStyles.footnote1,
+            color = colorScheme.onSurfaceVariantSummary,
+            modifier = Modifier
+                .clip(RoundedCornerShape(6.dp))
+                .clickable {
+                    haptics.tap()
+                    showUsage = true
+                }
+                .padding(horizontal = 4.dp, vertical = 2.dp),
+        )
+        if (showContinue) {
+            TextButton(
+                text = stringResource(R.string.ai_continue_generation),
+                onClick = onContinue,
+            )
+        }
+    }
+    if (showUsage) {
+        OverlayDialog(
+            show = true,
+            title = stringResource(R.string.ai_usage_title),
+            onDismissRequest = { showUsage = false },
+            content = {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    if (usage != null) {
+                        AiUsageDetailRowMiuix(R.string.ai_usage_input, formatCompactTokens(usage.inputTokens))
+                        AiUsageDetailRowMiuix(R.string.ai_usage_cached, formatCompactTokens(usage.cachedTokens))
+                        AiUsageDetailRowMiuix(R.string.ai_usage_output, formatCompactTokens(usage.outputTokens))
+                        if (usage.reasoningTokens > 0) {
+                            AiUsageDetailRowMiuix(R.string.ai_usage_reasoning, formatCompactTokens(usage.reasoningTokens))
+                        }
+                        AiUsageDetailRowMiuix(R.string.ai_usage_total, formatCompactTokens(usage.totalTokens))
+                        AiUsageDetailRowMiuix(
+                            R.string.ai_usage_speed,
+                            stringResource(R.string.ai_usage_tokens_per_sec, speed.toString()),
+                        )
+                        if (message.generationMs > 0) {
+                            AiUsageDetailRowMiuix(
+                                R.string.ai_usage_duration,
+                                formatDurationShort(message.generationMs),
+                            )
+                        }
+                        if (contextWindow > 0) {
+                            AiUsageDetailRowMiuix(
+                                R.string.ai_usage_context,
+                                stringResource(
+                                    R.string.ai_usage_context_window,
+                                    formatCompactTokens(usage.inputTokens),
+                                    formatCompactTokens(contextWindow),
+                                ),
+                            )
+                        }
+                    }
+                    if (message.reasoningMs > 0) {
+                        AiUsageDetailRowMiuix(
+                            R.string.ai_thought_process,
+                            formatDurationShort(message.reasoningMs),
+                        )
+                    }
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun AiUsageDetailRowMiuix(labelRes: Int, value: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = stringResource(labelRes),
+            style = MiuixTheme.textStyles.body2,
+            color = colorScheme.onSurfaceVariantSummary,
+            modifier = Modifier.weight(1f),
+        )
+        Text(text = value, style = MiuixTheme.textStyles.body2)
+    }
+}
+
 @Composable
 private fun AiComposerMiuix(
     config: AiConfig,
@@ -1285,7 +1521,6 @@ private fun AiComposerMiuix(
     onSend: () -> Unit,
     onStop: () -> Unit,
     onDismissError: () -> Unit,
-    contextLabel: String = "",
 ) {
     Column(
         modifier = Modifier
@@ -1294,14 +1529,6 @@ private fun AiComposerMiuix(
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        if (contextLabel.isNotEmpty()) {
-            Text(
-                text = contextLabel,
-                style = MiuixTheme.textStyles.body2,
-                color = colorScheme.onSurfaceVariantSummary,
-                modifier = Modifier.padding(start = 4.dp),
-            )
-        }
         AnimatedVisibility(visible = error != null) {
             AiAppCard(
                 modifier = Modifier.fillMaxWidth(),

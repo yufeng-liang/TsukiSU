@@ -525,3 +525,24 @@ private val AiBrandGradient = listOf(
 
 /** 星标颜色：与渐变中段拉开明度差，保证小尺寸下也能看清轮廓。 */
 private val AiBrandStarColor = Color(0xFFFFFFFF)
+
+/** 1234 -> 1.2k，1234567 -> 1.2M；用量行与悬浮卡共用。 */
+internal fun formatCompactTokens(count: Int): String = when {
+    count >= 1_000_000 -> ((count / 100_000).toDouble() / 10).toString() + "M"
+    count >= 10_000 -> ((count / 1_000).toDouble() / 10).toString() + "k"
+    count >= 1_000 -> ((count / 100).toDouble() / 10).toString() + "k"
+    else -> count.toString()
+}
+
+/** 毫秒转「8.2s」「1m 12s」；思考耗时与生成耗时共用。 */
+internal fun formatDurationShort(ms: Long): String {
+    if (ms <= 0L) return "0s"
+    val totalSeconds = ms / 1000.0
+    return if (totalSeconds < 60) {
+        ((totalSeconds * 10).toLong() / 10.0).toString() + "s"
+    } else {
+        val minutes = ms / 60_000
+        val seconds = (ms % 60_000) / 1000
+        "${minutes}m ${seconds}s"
+    }
+}

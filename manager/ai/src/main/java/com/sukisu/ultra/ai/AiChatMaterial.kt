@@ -75,6 +75,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Icon
@@ -123,11 +124,6 @@ fun AiChatMaterial(
 ) {
     val listState = rememberLazyListState()
     val haptics = rememberAiHaptics()
-    val contextLabel = remember(state.messages, state.config) {
-        val used = state.messages.sumOf { it.content.length } / 3
-        val window = AiSettings.activeModel(state.config)?.contextWindow ?: 0
-        if (window > 0 && used > 0) "上下文约 ${used / 1000}k / ${window / 1000}k" else ""
-    }
 
     var showSessions by remember { mutableStateOf(false) }
     // 点删除图标先弹确认，确认后才真正删掉会话。
@@ -315,6 +311,9 @@ fun AiChatMaterial(
                             onRunCode = actions.onRunCode,
                             isLastAssistant = message.id == state.messages
                                 .lastOrNull { it.role == AiMessageRole.ASSISTANT }?.id,
+                            toolCount = state.messages.count {
+                                it.role == AiMessageRole.TOOL && it.turnId == message.turnId
+                            },
                             onRegenerate = actions.onRegenerate,
                 onEditResend = actions.onEditResend,
                         )
@@ -367,7 +366,6 @@ fun AiChatMaterial(
         }
 
         AiComposerMaterial(
-                contextLabel = contextLabel,
                 value = state.input,
                 isSending = state.isSending,
                 error = state.error,
@@ -598,6 +596,7 @@ private fun AiMessageBubbleMaterial(
     onGrantRoot: () -> Unit,
     onRunCode: (String) -> Unit,
     isLastAssistant: Boolean = false,
+    toolCount: Int = 0,
     onRegenerate: () -> Unit = {},
     onEditResend: (String, String) -> Unit = { _, _ -> },
 ) {
@@ -710,15 +709,34 @@ private fun AiMessageBubbleMaterial(
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            AiMarkdownMaterial(
-                                content = message.content,
-                                allowCodeExecution = config.allowCodeExecution,
-                                onRunCode = onRunCode,
-                            )
-                            if (message.streaming) {
+                            if (message.reasoning.isNotBlank()) {
+                                AiThinkingCardMaterial(
+                                    reasoning = message.reasoning,
+                                    reasoningMs = message.reasoningMs,
+                                    streaming = message.streaming,
+                                )
+                            }
+                            if (message.content.isNotBlank()) {
+                                AiMarkdownMaterial(
+                                    content = message.content,
+                                    allowCodeExecution = config.allowCodeExecution,
+                                    onRunCode = onRunCode,
+                                )
+                            }
+                            if (message.streaming && message.content.isBlank() && message.reasoning.isBlank()) {
+                                AiSlowStatusTextMaterial()
+                            }
+                            if (message.streaming && message.content.isNotBlank()) {
                                 CircularProgressIndicator(
                                     modifier = Modifier.size(14.dp),
                                     strokeWidth = 2.dp,
+                                )
+                            }
+                            if (message.stopped) {
+                                Text(
+                                    text = stringResource(R.string.ai_generation_stopped),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
                         }
@@ -759,12 +777,25 @@ private fun AiMessageBubbleMaterial(
                             }
                         }
                     }
+                    if (message.usage != null || message.stopped) {
+                        AiUsageLineMaterial(
+                            message = message,
+                            toolCount = toolCount,
+                            contextWindow = AiSettings.activeModel(config)?.contextWindow ?: 0,
+                            showContinue = message.stopped && isLastAssistant,
+                            onContinue = onRegenerate,
+                        )
+                    }
                 }
             }
         }
 
         AiMessageRole.TOOL -> {
-            var toolExpanded by remember(message.id) { mutableStateOf(false) }
+            // 生成中自动展开看执行过程，执行完自动折叠。
+            var toolExpanded by remember(message.id) { mutableStateOf(message.streaming) }
+            LaunchedEffect(message.streaming) {
+                if (!message.streaming) toolExpanded = false
+            }
             // 卡片圆角与点击态共用同一个 shape：水波纹会被裁到这个形状里，四角不会溢出卡片
             val cardShape = RoundedCornerShape(18.dp)
             Surface(
@@ -999,6 +1030,214 @@ private fun AiMessageBubbleMaterial(
     }
 }
 
+/** 思考过程卡片：生成中自动展开，结束后自动折叠，点击标题随时展开。 */
+@Composable
+private fun AiThinkingCardMaterial(
+    reasoning: String,
+    reasoningMs: Long,
+    streaming: Boolean,
+) {
+    val haptics = rememberAiHaptics()
+    var expanded by remember { mutableStateOf(streaming) }
+    LaunchedEffect(streaming) {
+        if (!streaming) expanded = false
+    }
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.animateContentSize()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable {
+                        haptics.select()
+                        expanded = !expanded
+                    }
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Tune,
+                    contentDescription = null,
+                    modifier = Modifier.size(15.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = if (reasoningMs > 0) {
+                        stringResource(R.string.ai_thought_for, formatDurationShort(reasoningMs))
+                    } else {
+                        stringResource(R.string.ai_thought_process)
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                if (streaming) {
+                    CircularProgressIndicator(modifier = Modifier.size(12.dp), strokeWidth = 2.dp)
+                }
+                Icon(
+                    imageVector = if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (expanded) {
+                Text(
+                    text = reasoning,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .padding(start = 10.dp, end = 10.dp, bottom = 10.dp)
+                        .heightIn(max = 180.dp)
+                        .verticalScroll(rememberScrollState()),
+                )
+            }
+        }
+    }
+}
+
+/** 慢模型还没吐字时轮换的提示文案，避免界面看起来卡死。 */
+@Composable
+private fun AiSlowStatusTextMaterial() {
+    val statuses = listOf(
+        R.string.ai_slow_status_1,
+        R.string.ai_slow_status_2,
+        R.string.ai_slow_status_3,
+        R.string.ai_slow_status_4,
+        R.string.ai_slow_status_5,
+        R.string.ai_slow_status_6,
+    )
+    var index by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            kotlinx.coroutines.delay(2400)
+            index = (index + 1) % statuses.size
+        }
+    }
+    AnimatedContent(
+        targetState = index,
+        transitionSpec = { fadeIn() togetherWith fadeOut() },
+        label = "slowStatus",
+    ) { current ->
+        Text(
+            text = stringResource(statuses[current]),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** 气泡下方的用量摘要；点击弹出完整用量卡。 */
+@Composable
+private fun AiUsageLineMaterial(
+    message: AiChatMessage,
+    toolCount: Int,
+    contextWindow: Int,
+    showContinue: Boolean,
+    onContinue: () -> Unit,
+) {
+    val usage = message.usage
+    val haptics = rememberAiHaptics()
+    var expanded by remember { mutableStateOf(false) }
+    val speed = if (usage != null && message.generationMs > 0) {
+        (usage.outputTokens * 1000L / message.generationMs).toInt()
+    } else {
+        0
+    }
+    val summary = buildList {
+        if (toolCount > 0) add("$toolCount ${stringResource(R.string.ai_usage_steps)}")
+        if (usage != null) {
+            add(stringResource(R.string.ai_usage_tokens, formatCompactTokens(usage.totalTokens)))
+        }
+        if (speed > 0) add(stringResource(R.string.ai_usage_tokens_per_sec, speed.toString()))
+    }.joinToString(" · ")
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        if (summary.isNotBlank()) Box {
+            Text(
+                text = summary,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable {
+                        haptics.tap()
+                        expanded = true
+                    }
+                    .padding(horizontal = 4.dp, vertical = 2.dp),
+            )
+            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                    Text(
+                        text = stringResource(R.string.ai_usage_title),
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    if (usage != null) {
+                        AiUsageDetailRowMaterial(R.string.ai_usage_input, formatCompactTokens(usage.inputTokens))
+                        AiUsageDetailRowMaterial(R.string.ai_usage_cached, formatCompactTokens(usage.cachedTokens))
+                        AiUsageDetailRowMaterial(R.string.ai_usage_output, formatCompactTokens(usage.outputTokens))
+                        if (usage.reasoningTokens > 0) {
+                            AiUsageDetailRowMaterial(R.string.ai_usage_reasoning, formatCompactTokens(usage.reasoningTokens))
+                        }
+                        AiUsageDetailRowMaterial(R.string.ai_usage_total, formatCompactTokens(usage.totalTokens))
+                        AiUsageDetailRowMaterial(
+                            R.string.ai_usage_speed,
+                            stringResource(R.string.ai_usage_tokens_per_sec, speed.toString()),
+                        )
+                        if (message.generationMs > 0) {
+                            AiUsageDetailRowMaterial(
+                                R.string.ai_usage_duration,
+                                formatDurationShort(message.generationMs),
+                            )
+                        }
+                        if (contextWindow > 0) {
+                            AiUsageDetailRowMaterial(
+                                R.string.ai_usage_context,
+                                stringResource(
+                                    R.string.ai_usage_context_window,
+                                    formatCompactTokens(usage.inputTokens),
+                                    formatCompactTokens(contextWindow),
+                                ),
+                            )
+                        }
+                    }
+                    if (message.reasoningMs > 0) {
+                        AiUsageDetailRowMaterial(
+                            R.string.ai_thought_process,
+                            formatDurationShort(message.reasoningMs),
+                        )
+                    }
+                }
+            }
+        }
+        if (showContinue) {
+            TextButton(onClick = onContinue) {
+                Text(stringResource(R.string.ai_continue_generation))
+            }
+        }
+    }
+}
+
+@Composable
+private fun AiUsageDetailRowMaterial(labelRes: Int, value: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = stringResource(labelRes),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+        Text(text = value, style = MaterialTheme.typography.bodySmall)
+    }
+}
+
 @Composable
 private fun AiCapabilityCards(
     onSuggestion: (String) -> Unit,
@@ -1188,7 +1427,6 @@ private fun AiComposerMaterial(
     onSend: () -> Unit,
     onStop: () -> Unit,
     onDismissError: () -> Unit,
-    contextLabel: String = "",
 ) {
     Column(
         modifier = Modifier
@@ -1198,14 +1436,6 @@ private fun AiComposerMaterial(
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        if (contextLabel.isNotEmpty()) {
-            Text(
-                text = contextLabel,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 4.dp),
-            )
-        }
         AnimatedVisibility(visible = error != null) {
             Surface(
                 shape = RoundedCornerShape(16.dp),

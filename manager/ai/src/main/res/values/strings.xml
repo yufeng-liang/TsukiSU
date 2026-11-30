@@ -76,12 +76,10 @@
     <string name="ai_prompt_preset_concise">Short and direct</string>
     <string name="ai_prompt_preset_concise_text">Get to the point: the first sentence is the conclusion or the action. Do not restate the question, do not open with pleasantries, do not close with hope this helps. Details go in short one-line bullets; when one sentence is enough, stop there.</string>
     <string name="ai_chat_title">AI assistant</string>
-    <string name="ai_chat_input_hint">What can I help you with?</string>
+    <string name="ai_chat_input_hint">What can I do for you?</string>
     <string name="ai_send">Send</string>
     <string name="ai_stop">Stop</string>
     <string name="ai_new_chat">New chat</string>
-    <string name="ai_clear_history_title">Clear chat history?</string>
-    <string name="ai_clear_history_message">All messages stored on this device will be removed.</string>
     <string name="ai_clear_history_confirm">Clear</string>
     <string name="ai_welcome_title">How can I help?</string>
     <string name="ai_welcome_body">Chat freely, ask about this device, or inspect the theme and extensions. Changes only happen when you allow them.</string>
@@ -624,4 +622,33 @@
     <string name="ai_coolapk_auth_blob_title">Signing material</string>
     <string name="ai_coolapk_auth_blob_usage">Purpose: signs every request; the APIs reject a request that comes without it.</string>
     <string name="ai_coolapk_auth_blob_source">How to get it: a block of data extracted from the Coolapk APK installed on this phone. Extracting it needs one root grant.</string>
+
+    <!-- AI 生成体验 / 用量与继续提问 -->
+    <string name="ai_continue_asking">Continue asking</string>
+    <string name="ai_continue_asking_summary">Show suggested follow-up questions after each answer.</string>
+    <string name="ai_thought_for">Thought for %1$s</string>
+    <string name="ai_thought_process">Thinking process</string>
+    <string name="ai_generation_stopped">Generation stopped</string>
+    <string name="ai_continue_generation">Continue</string>
+    <string name="ai_usage_title">Token usage</string>
+    <string name="ai_usage_input">Input</string>
+    <string name="ai_usage_output">Output</string>
+    <string name="ai_usage_cached">Cached</string>
+    <string name="ai_usage_reasoning">Reasoning</string>
+    <string name="ai_usage_total">Total</string>
+    <string name="ai_usage_speed">Speed</string>
+    <string name="ai_usage_duration">Duration</string>
+    <string name="ai_usage_steps">Steps</string>
+    <string name="ai_usage_context">Context</string>
+    <string name="ai_usage_tokens">%1$s tokens</string>
+    <string name="ai_usage_tokens_per_sec">%1$s tok/s</string>
+    <string name="ai_usage_context_window">%1$s / %2$s</string>
+    <string name="ai_slow_status_1">Generating…</string>
+    <string name="ai_slow_status_2">Thinking…</string>
+    <string name="ai_slow_status_3">Connecting the dots…</string>
+    <string name="ai_slow_status_4">Reviewing context…</string>
+    <string name="ai_slow_status_5">Putting it into words…</string>
+    <string name="ai_slow_status_6">Almost there…</string>
+    <string name="ai_clear_history_title">Clear this conversation?</string>
+    <string name="ai_clear_history_message">Only the messages in this conversation will be cleared. Other conversations stay on this device.</string>
 </resources>
