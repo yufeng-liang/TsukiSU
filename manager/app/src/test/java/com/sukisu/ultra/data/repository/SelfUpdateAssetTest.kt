@@ -53,9 +53,11 @@ class SelfUpdateAssetTest {
     @Test
     fun extractsManagerVersionCodeFromAssetName() {
         assertEquals(41553L, matchSelfUpdateApk("SukiSU_mod_41553-release.apk"))
+        assertEquals(41749L, matchSelfUpdateApk("TsukiSU_mod_41749-release.apk"))
         assertEquals(41151L, matchSelfUpdateApk("SukiSU_custom-repo.backup_41151-release.apk"))
         // 官方命名与随机包名变体都不认，避免把覆盖安装不了的包推给用户
         assertNull(matchSelfUpdateApk("SukiSU_v4.2.1_40994-release.apk"))
+        assertNull(matchSelfUpdateApk("TsukiSU_v4.2.1_40994-release.apk"))
         assertNull(matchSelfUpdateApk("SukiSU_mod_41553-release-spoofed.apk"))
         assertNull(matchSelfUpdateApk("android15-6.6-aarch64_kernelsu.ko"))
         assertNull(matchSelfUpdateApk("SukiSU_mod_-release.apk"))

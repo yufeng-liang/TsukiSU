@@ -15,8 +15,9 @@ class SelfUpdateApkTest {
 
     @Test
     fun `the fork release apk matches`() {
-        // versionName 现为 mod，文件名形如 SukiSU_mod_<versionCode>-release.apk。
+        // versionName 现为 mod，文件名形如 TsukiSU_mod_<versionCode>-release.apk。
         assertEquals(41151L, matchSelfUpdateApk("SukiSU_mod_41151-release.apk"))
+        assertEquals(41749L, matchSelfUpdateApk("TsukiSU_mod_41749-release.apk"))
     }
 
     @Test
@@ -42,6 +43,7 @@ class SelfUpdateApkTest {
         // 官方命名 SukiSU_v4.2.1_40994-release.apk：即使误发了也不该本机认领，
         // 它的签名与本机不同。
         assertNull(matchSelfUpdateApk("SukiSU_v4.2.1_40994-release.apk"))
+        assertNull(matchSelfUpdateApk("TsukiSU_v4.2.1_40994-release.apk"))
     }
 
     @Test
