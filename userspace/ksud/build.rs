@@ -289,7 +289,10 @@ fn main() {
             Ok("1") | Ok("true") => "KSU_MANAGER_PACKAGE_NAME_PR",
             _ => "KSU_MANAGER_PACKAGE_NAME",
         };
-        println!("cargo:rustc-env=KSU_PACKAGE_NAME={}", manager_package_name(key));
+        println!(
+            "cargo:rustc-env=KSU_PACKAGE_NAME={}",
+            manager_package_name(key)
+        );
     }
     println!("cargo:rustc-env=VERSION_CODE={code}");
     println!("cargo:rustc-env=VERSION_NAME={name}");
