@@ -22,4 +22,6 @@
     <string name="module_repo_comment_rate_limited">မှတ်ချက် များနေသဖြင့် နောက်မှ ပြန်ကြိုးစားပါ</string>
     <string name="module_repo_comment_sensitive">မှတ်ချက်တွင် ခွင့်မပြုသော စကားလုံးများ ပါဝင်သည်၊ ပြင်ဆင်ပါ</string>
     <string name="module_repo_coolapk_source_name">Coolapk အသိုင်းအဝိုင်း မော်ဒျူများ</string>
+    <!-- 关于页：提需求 / Bug 反馈入口 -->
+    <string name="about_issue_feedback">အင်္ဂါရပ်တောင်းဆိုမှုနှင့် ချို့ယွင်းချက်အစီရင်ခံစာများ</string>
 </resources>

@@ -81,4 +81,6 @@
     <string name="module_repo_comment_rate_limited">نظرات بیش از حد است، بعداً دوباره تلاش کنید</string>
     <string name="module_repo_comment_sensitive">نظر شامل کلمات مجاز نیست، لطفاً آن را ویرایش کنید</string>
     <string name="module_repo_coolapk_source_name">ماژول‌های جامعه Coolapk</string>
+    <!-- 关于页：提需求 / Bug 反馈入口 -->
+    <string name="about_issue_feedback">درخواست ویژگی و گزارش باگ</string>
 </resources>

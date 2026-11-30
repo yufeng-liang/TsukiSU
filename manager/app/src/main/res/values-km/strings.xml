@@ -25,4 +25,6 @@
     <string name="module_repo_comment_rate_limited">មតិច្រើនពេក សូមព្យាយាមម្តងទៀតពេលក្រោយ</string>
     <string name="module_repo_comment_sensitive">មតិមានពាក្យដែលមិនអនុញ្ញាត សូមកែសម្រួលវា</string>
     <string name="module_repo_coolapk_source_name">ម៉ូឌុលសហគមន៍ Coolapk</string>
+    <!-- 关于页：提需求 / Bug 反馈入口 -->
+    <string name="about_issue_feedback">សំណើមុខងារ និងរបាយការណ៍កំហុស</string>
 </resources>

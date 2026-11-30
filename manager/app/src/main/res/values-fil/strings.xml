@@ -157,4 +157,6 @@
     <string name="install_force_backup">I-backup bilang stock image</string>
     <string name="install_force_backup_summary">Pakisigurado na stock image ang napili mong boot image</string>
     <string name="settings_module_check_update">Tumingin ng mga update para sa module</string>
+    <!-- 关于页：提需求 / Bug 反馈入口 -->
+    <string name="about_issue_feedback">Mga kahilingan sa feature at ulat ng bug</string>
 </resources>

@@ -227,4 +227,6 @@
     <string name="profile_flags_desc_no_new_privs">Предотвращает дальнейшее повышение привилегий через SukiSU в контексте этого root-профиля.</string>
     <string name="install_force_backup">Сохранить резервную копию как оригинальный образ</string>
     <string name="install_force_backup_summary">Пожалуйста, убедитесь, что выбранный образ boot является оригинальным образом</string>
+    <!-- 关于页：提需求 / Bug 反馈入口 -->
+    <string name="about_issue_feedback">Запросы функций и сообщения об ошибках</string>
 </resources>

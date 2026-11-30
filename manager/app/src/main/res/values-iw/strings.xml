@@ -98,4 +98,6 @@
     <string name="module_repo_comment_rate_limited">יותר מדי תגובות, נסה שוב מאוחר יותר</string>
     <string name="module_repo_comment_sensitive">התגובה מכילה מילים אסורות, נא לערוך אותה</string>
     <string name="module_repo_coolapk_source_name">מודולים של קהילת Coolapk</string>
+    <!-- 关于页：提需求 / Bug 反馈入口 -->
+    <string name="about_issue_feedback">בקשות תכונה ודיווחי באגים</string>
 </resources>

@@ -325,4 +325,6 @@
     <string name="module_repo_installed">Đã cài đặt</string>
     <string name="ci_update_not_newer">Bản dựng CI mới nhất không mới hơn phiên bản đã cài đặt.</string>
     <string name="ci_update_available">Bản dựng CI mới khả dụng (#%1$d)</string>
+    <!-- 关于页：提需求 / Bug 反馈入口 -->
+    <string name="about_issue_feedback">Yêu cầu tính năng và báo cáo lỗi</string>
 </resources>

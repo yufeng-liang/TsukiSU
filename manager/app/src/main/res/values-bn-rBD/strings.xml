@@ -69,4 +69,6 @@
     <string name="module_repo_comment_rate_limited">অনেক বেশি মন্তব্য, পরে আবার চেষ্টা করুন</string>
     <string name="module_repo_comment_sensitive">মন্তব্যে অনুমোদিত নয় এমন শব্দ আছে, সম্পাদনা করুন</string>
     <string name="module_repo_coolapk_source_name">Coolapk কমিউনিটি মডিউল</string>
+    <!-- 关于页：提需求 / Bug 反馈入口 -->
+    <string name="about_issue_feedback">ফিচার অনুরোধ ও বাগ রিপোর্ট</string>
 </resources>

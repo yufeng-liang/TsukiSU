@@ -378,4 +378,6 @@
     <string name="settings_proxy_pinned_hint">プロキシがまだ選ばれていません。ダウンロードは公式直接接続にフォールバックします。</string>
     <string name="settings_proxy_pinned_missing">選択したプロキシは利用できません。ダウンロードは公式直接接続にフォールバックします。</string>
     <string name="settings_proxy_empty">現在利用できるプロキシがありません。しばらくしてからこのページを開き直すと自動で再試行します。</string>
+    <!-- 关于页：提需求 / Bug 反馈入口 -->
+    <string name="about_issue_feedback">機能リクエスト・バグ報告</string>
 </resources>

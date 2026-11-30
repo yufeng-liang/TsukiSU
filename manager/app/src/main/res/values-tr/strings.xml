@@ -363,4 +363,6 @@
     <string name="menu_sort">Sırala</string>
     <string name="sort_by_name">Uygulama adı</string>
     <string name="sort_by_package_name">Paket adı</string>
+    <!-- 关于页：提需求 / Bug 反馈入口 -->
+    <string name="about_issue_feedback">Özellik istekleri ve hata bildirimleri</string>
 </resources>

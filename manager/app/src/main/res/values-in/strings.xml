@@ -312,4 +312,6 @@
     <string name="settings_navigation_badge_summary">Tampilkan jumlah aplikasi yang diberi akses dan modul aktif pada bilah navigasi</string>
     <string name="settings_hide_home_warnings">Sembunyikan Peringatan Beranda</string>
     <string name="settings_hide_home_warnings_summary">Sembunyikan kart peringatan di halaman beranda (build PR, pembaruan kernel/manager, pembaruan LKM, mode pratinjau)</string>
+    <!-- 关于页：提需求 / Bug 反馈入口 -->
+    <string name="about_issue_feedback">Permintaan fitur dan laporan bug</string>
 </resources>

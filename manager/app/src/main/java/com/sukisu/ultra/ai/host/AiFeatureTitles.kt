@@ -40,6 +40,7 @@ internal object AiFeatureTitles {
         "enabled_features" to R.string.ai_page_enabled_features,
         "version spoof" to R.string.ai_page_version_spoof,
         "kernel module blocklist" to R.string.ai_page_kernel_module_blocklist,
+        "kernel module installer" to R.string.ai_page_kernel_module_installer,
         "tools" to R.string.ai_page_tools,
         "su log" to R.string.ai_page_su_log,
         "profile templates" to R.string.ai_page_profile_templates,

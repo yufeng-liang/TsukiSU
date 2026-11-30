@@ -38,4 +38,6 @@
     <string name="module_repo_comment_rate_limited">చాలా ఎక్కువ వ్యాఖ్యలు ఉన్నాయి, తర్వాత మళ్లీ ప్రయత్నించండి</string>
     <string name="module_repo_comment_sensitive">వ్యాఖ్యలో అనుమతించని పదాలు ఉన్నాయి, దయచేసి దాన్ని సవరించండి</string>
     <string name="module_repo_coolapk_source_name">Coolapk కమ్యూనిటీ మాడ్యూల్స్</string>
+    <!-- 关于页：提需求 / Bug 反馈入口 -->
+    <string name="about_issue_feedback">ఫీచర్ అభ్యర్థనలు మరియు బగ్ నివేదికలు</string>
 </resources>

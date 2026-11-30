@@ -2733,6 +2733,7 @@
     <string name="ai_page_enabled_features">Enabled features</string>
     <string name="ai_page_version_spoof">Version spoof</string>
     <string name="ai_page_kernel_module_blocklist">Kernel module blocklist</string>
+    <string name="ai_page_kernel_module_installer">Kernel module installer</string>
     <string name="ai_page_tools">Tools</string>
     <string name="ai_page_su_log">SU log</string>
     <string name="ai_page_profile_templates">Profile templates</string>
@@ -2935,7 +2936,7 @@
     <string name="kmod_method_system">System insmod</string>
     <string name="kmod_method_system_summary">Runs /system/bin/insmod and requires an exact vermagic match.</string>
     <string name="kmod_method_custom">Custom command</string>
-    <string name="kmod_method_custom_summary">Runs your command; %s is the .ko path and %a the load parameters.</string>
+    <string name="kmod_method_custom_summary" formatted="false">Runs your command; %s is the .ko path and %a the load parameters.</string>
     <string name="kmod_boot_off">Off</string>
     <string name="kmod_dep_title">Dependency chain</string>
     <string name="kmod_dep_none">No declared dependencies</string>
@@ -2969,7 +2970,7 @@
     <string name="kmod_editor_name_invalid">The module name may contain only letters, digits and underscores.</string>
     <string name="kmod_editor_method">Load method</string>
     <string name="kmod_editor_command">Custom command</string>
-    <string name="kmod_editor_command_hint">%s = module path, %a = load parameters. The path is appended when %s is missing.</string>
+    <string name="kmod_editor_command_hint" formatted="false">%s = module path, %a = load parameters. The path is appended when %s is missing.</string>
     <string name="kmod_editor_command_required">Enter a custom load command.</string>
     <string name="kmod_editor_params">Load parameters</string>
     <string name="kmod_editor_params_hint">key=value key2=value2</string>
@@ -3010,4 +3011,6 @@
     <string name="kmod_unmanaged_remove_title">Unload %1$s?</string>
     <string name="kmod_unmanaged_remove_message">This module was not installed by this page, so its files will not be deleted. Unloading it may affect system features.</string>
     <string name="kmod_unmanaged_remove_dependents">\n\nLoaded modules that depend on it: %1$s.</string>
+    <!-- 关于页：提需求 / Bug 反馈入口 -->
+    <string name="about_issue_feedback">Feature requests and bug reports</string>
 </resources>

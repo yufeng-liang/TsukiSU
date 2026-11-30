@@ -161,4 +161,6 @@
     <string name="module_repo_comment_rate_limited">For mange kommentarer, prøv igen senere</string>
     <string name="module_repo_comment_sensitive">Kommentaren indeholder ord, der ikke er tilladt, rediger den venligst</string>
     <string name="module_repo_coolapk_source_name">Coolapk-fællesskabsmoduler</string>
+    <!-- 关于页：提需求 / Bug 反馈入口 -->
+    <string name="about_issue_feedback">Funktionsønsker og fejlrapporter</string>
 </resources>

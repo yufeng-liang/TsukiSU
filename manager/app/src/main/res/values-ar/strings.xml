@@ -156,4 +156,6 @@
     <string name="module_repo_comment_rate_limited">عدد التعليقات كبير جدًا، يرجى المحاولة لاحقًا</string>
     <string name="module_repo_comment_sensitive">التعليق يحتوي على كلمات غير مسموح بها، يرجى تعديله</string>
     <string name="module_repo_coolapk_source_name">وحدات مجتمع Coolapk</string>
+    <!-- 关于页：提需求 / Bug 反馈入口 -->
+    <string name="about_issue_feedback">طلبات الميزات والإبلاغ عن الأخطاء</string>
 </resources>

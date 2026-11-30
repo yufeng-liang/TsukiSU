@@ -149,4 +149,6 @@
     <string name="module_repo_comment_rate_limited">Túl sok hozzászólás, próbáld újra később</string>
     <string name="module_repo_comment_sensitive">A hozzászólás nem engedélyezett szavakat tartalmaz, módosítsd</string>
     <string name="module_repo_coolapk_source_name">Coolapk közösségi modulok</string>
+    <!-- 关于页：提需求 / Bug 反馈入口 -->
+    <string name="about_issue_feedback">Funkciókérések és hibajelentések</string>
 </resources>

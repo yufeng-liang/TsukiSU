@@ -147,4 +147,6 @@
     <string name="module_repo_comment_rate_limited">Demasiados comentarios, inténtalo de nuevo más tarde</string>
     <string name="module_repo_comment_sensitive">El comentario contiene palabras no permitidas, revísalo</string>
     <string name="module_repo_coolapk_source_name">Módulos de la comunidad de Coolapk</string>
+    <!-- 关于页：提需求 / Bug 反馈入口 -->
+    <string name="about_issue_feedback">Solicitudes de funciones e informes de errores</string>
 </resources>

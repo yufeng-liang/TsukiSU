@@ -84,4 +84,6 @@
     <string name="module_repo_comment_rate_limited">ತುಂಬಾ ಕಾಮೆಂಟ್‌ಗಳಿವೆ, ನಂತರ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ</string>
     <string name="module_repo_comment_sensitive">ಕಾಮೆಂಟ್‌ನಲ್ಲಿ ಅನುಮತಿಸದ ಪದಗಳಿವೆ, ದಯವಿಟ್ಟು ಅದನ್ನು ಸಂಪಾದಿಸಿ</string>
     <string name="module_repo_coolapk_source_name">Coolapk ಸಮುದಾಯ ಮಾಡ್ಯೂಲ್‌ಗಳು</string>
+    <!-- 关于页：提需求 / Bug 反馈入口 -->
+    <string name="about_issue_feedback">ವೈಶಿಷ್ಟ್ಯ ವಿನಂತಿಗಳು ಮತ್ತು ದೋಷ ವರದಿಗಳು</string>
 </resources>

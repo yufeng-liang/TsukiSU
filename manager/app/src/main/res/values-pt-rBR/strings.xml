@@ -1729,4 +1729,6 @@
     <string name="builtin_zygisk_opt_custom_linker">Linker personalizado</string>
     <string name="builtin_zygisk_opt_custom_linker_summary">Carrega os módulos com o loader de ELF integrado para que eles nunca entrem na solist do linker do sistema. Recorre ao linker do sistema se um módulo não puder ser carregado.</string>
     <string name="profile" translatable="false">Perfil do Aplicativo</string>
+    <!-- 关于页：提需求 / Bug 反馈入口 -->
+    <string name="about_issue_feedback">Solicitações de recursos e relatórios de bugs</string>
 </resources>

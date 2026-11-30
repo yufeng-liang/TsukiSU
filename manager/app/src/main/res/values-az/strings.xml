@@ -115,4 +115,6 @@
     <string name="module_repo_comment_rate_limited">Çox sayda şərh göndərildi, bir az sonra yenidən cəhd edin</string>
     <string name="module_repo_comment_sensitive">Şərhde qadağan olunmuş sözlər var, redaktə edin</string>
     <string name="module_repo_coolapk_source_name">Coolapk icma modulları</string>
+    <!-- 关于页：提需求 / Bug 反馈入口 -->
+    <string name="about_issue_feedback">Funksiya tələbləri və xəta bildirişləri</string>
 </resources>

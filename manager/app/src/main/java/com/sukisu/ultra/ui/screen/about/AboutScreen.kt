@@ -31,6 +31,8 @@ import com.sukisu.ultra.ui.navigation3.Route
 // Miuix's own default accent, used when the Miuix skin runs without Monet or a custom key color.
 private val MiuixDefaultSeed = Color(0xFF3482FF)
 
+private const val REPO_URL = "https://github.com/yufeng-liang/TsukiSU"
+
 @Composable
 fun AboutScreen() {
     val navigator = LocalNavigator.current
@@ -40,8 +42,9 @@ fun AboutScreen() {
     // 关于页只留仓库入口（Telegram 频道那一行已删）；地址本身在列表行下面用小字补出来
     val htmlString = stringResource(
         id = R.string.about_source_code,
-        "<b><a href=\"https://github.com/yufeng-liang/TsukiSU\">GitHub</a></b>",
+        "<b><a href=\"$REPO_URL\">GitHub</a></b>",
     )
+    val issueUrl = "$REPO_URL/issues"
     val state = AboutUiState(
         title = customText(CustomTextKey.PAGE_ABOUT),
         appName = stringResource(R.string.app_name),
@@ -49,7 +52,10 @@ fun AboutScreen() {
         versionName = BuildConfig.VERSION_NAME,
         buildTime = formatBuildTime(BuildConfig.BUILD_TIME_EPOCH_MS),
         icon = BuiltinAppIcons.find(settingsState.appIconId),
-        links = extractLinks(htmlString),
+        links = extractLinks(htmlString) + LinkInfo(
+            fullText = stringResource(R.string.about_issue_feedback),
+            url = issueUrl,
+        ),
         checkUpdate = settingsState.checkUpdate,
         checkModuleUpdate = settingsState.checkModuleUpdate,
         autoDeleteUpdateApk = settingsState.autoDeleteUpdateApk,

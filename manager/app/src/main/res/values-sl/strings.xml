@@ -117,4 +117,6 @@
     <string name="module_repo_comment_rate_limited">Preveč komentarjev, poskusite pozneje</string>
     <string name="module_repo_comment_sensitive">Komentar vsebuje nedovoljene besede, uredite ga</string>
     <string name="module_repo_coolapk_source_name">Moduli skupnosti Coolapk</string>
+    <!-- 关于页：提需求 / Bug 反馈入口 -->
+    <string name="about_issue_feedback">Zahteve za funkcije in poročila o napakah</string>
 </resources>

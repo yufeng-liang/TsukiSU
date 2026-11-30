@@ -163,4 +163,6 @@
     <string name="profile_flags_desc_no_new_privs">Verhindert eine weitere Rechteausweitung über SukiSU innerhalb dieses Root-Profils.</string>
     <string name="install_force_backup">Als Original-Image sichern</string>
     <string name="install_force_backup_summary">Bitte stelle sicher, dass das ausgewählte Boot-Image das Original-Image ist</string>
+    <!-- 关于页：提需求 / Bug 反馈入口 -->
+    <string name="about_issue_feedback">Funktionswünsche und Fehlerberichte</string>
 </resources>

@@ -97,4 +97,6 @@
     <string name="module_repo_comment_rate_limited">खूप जास्त टिप्पण्या, नंतर पुन्हा प्रयत्न करा</string>
     <string name="module_repo_comment_sensitive">टिप्पणीत अनुमती नसलेले शब्द आहेत, कृपया ते संपादित करा</string>
     <string name="module_repo_coolapk_source_name">Coolapk कम्युनिटी मॉड्यूल</string>
+    <!-- 关于页：提需求 / Bug 反馈入口 -->
+    <string name="about_issue_feedback">वैशिष्ट्य विनंत्या आणि बग अहवाल</string>
 </resources>

@@ -149,4 +149,6 @@
     <string name="module_repo_comment_rate_limited">Prea multe comentarii, încercați din nou mai târziu</string>
     <string name="module_repo_comment_sensitive">Comentariul conține cuvinte nepermise, vă rugăm să îl modificați</string>
     <string name="module_repo_coolapk_source_name">Module ale comunității Coolapk</string>
+    <!-- 关于页：提需求 / Bug 反馈入口 -->
+    <string name="about_issue_feedback">Cereri de funcționalități și rapoarte de erori</string>
 </resources>

@@ -932,7 +932,7 @@
     <string name="kmod_method_system">系統 insmod</string>
     <string name="kmod_method_system_summary">使用 /system/bin/insmod，要求 vermagic 嚴格匹配。</string>
     <string name="kmod_method_custom">自定義命令</string>
-    <string name="kmod_method_custom_summary">運行自定義命令；%s 為 .ko 路徑，%a 為加載參數。</string>
+    <string name="kmod_method_custom_summary" formatted="false">運行自定義命令；%s 為 .ko 路徑，%a 為加載參數。</string>
     <string name="kmod_boot_off">關閉</string>
     <string name="kmod_dep_title">依賴鏈</string>
     <string name="kmod_dep_none">沒有聲明依賴</string>
@@ -966,7 +966,7 @@
     <string name="kmod_editor_name_invalid">模塊名只能包含字母、數字和下劃線。</string>
     <string name="kmod_editor_method">加載方式</string>
     <string name="kmod_editor_command">自定義命令</string>
-    <string name="kmod_editor_command_hint">%s 為模塊路徑，%a 為加載參數；缺少 %s 時自動追加路徑。</string>
+    <string name="kmod_editor_command_hint" formatted="false">%s 為模塊路徑，%a 為加載參數；缺少 %s 時自動追加路徑。</string>
     <string name="kmod_editor_command_required">請輸入自定義加載命令。</string>
     <string name="kmod_editor_params">加載參數</string>
     <string name="kmod_editor_params_hint">key=value key2=value2</string>
@@ -1016,4 +1016,7 @@
     <string name="install_kpm_operation">KPM 選項</string>
     <string name="install_kpm_summary">保持核心不變，或套用 / 復原 KPM 修補。</string>
     <string name="install_kpm_inactive_unsupported">附加 KPM 操作目前僅支援安裝到目前槽位；如需安裝到非使用中槽位，請先關閉 KPM。</string>
+    <!-- 关于页：提需求 / Bug 反馈入口 -->
+    <string name="about_issue_feedback">提需求 / Bug 回報</string>
+    <string name="ai_page_kernel_module_installer">核心模組安裝器</string>
 </resources>

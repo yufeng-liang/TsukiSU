@@ -266,4 +266,6 @@
     <string name="install_force_backup_summary">Veuillez vous assurer que l\'image boot sélectionnée est l\'image d\'origine</string>
     <string name="settings_hide_home_warnings">Masquer les avertissements</string>
     <string name="settings_hide_home_warnings_summary">Masquer les cartes d\'avertissement sur la page d\'accueil (build PR, mise à jour kernel/manager, mise à jour LKM, mode aperçu)</string>
+    <!-- 关于页：提需求 / Bug 反馈入口 -->
+    <string name="about_issue_feedback">Demandes de fonctionnalités et rapports de bugs</string>
 </resources>

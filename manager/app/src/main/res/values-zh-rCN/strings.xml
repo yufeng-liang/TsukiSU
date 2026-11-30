@@ -2724,6 +2724,7 @@
     <string name="ai_page_enabled_features">已启用功能</string>
     <string name="ai_page_version_spoof">版本伪装</string>
     <string name="ai_page_kernel_module_blocklist">内核模块黑名单</string>
+    <string name="ai_page_kernel_module_installer">内核模块安装器</string>
     <string name="ai_page_tools">工具</string>
     <string name="ai_page_su_log">SU 日志</string>
     <string name="ai_page_profile_templates">配置模板</string>
@@ -2926,7 +2927,7 @@
     <string name="kmod_method_system">系统 insmod</string>
     <string name="kmod_method_system_summary">使用 /system/bin/insmod，要求 vermagic 严格匹配。</string>
     <string name="kmod_method_custom">自定义命令</string>
-    <string name="kmod_method_custom_summary">运行自定义命令；%s 为 .ko 路径，%a 为加载参数。</string>
+    <string name="kmod_method_custom_summary" formatted="false">运行自定义命令；%s 为 .ko 路径，%a 为加载参数。</string>
     <string name="kmod_boot_off">关闭</string>
     <string name="kmod_dep_title">依赖链</string>
     <string name="kmod_dep_none">没有声明依赖</string>
@@ -2960,7 +2961,7 @@
     <string name="kmod_editor_name_invalid">模块名只能包含字母、数字和下划线。</string>
     <string name="kmod_editor_method">加载方式</string>
     <string name="kmod_editor_command">自定义命令</string>
-    <string name="kmod_editor_command_hint">%s 为模块路径，%a 为加载参数；缺少 %s 时自动追加路径。</string>
+    <string name="kmod_editor_command_hint" formatted="false">%s 为模块路径，%a 为加载参数；缺少 %s 时自动追加路径。</string>
     <string name="kmod_editor_command_required">请输入自定义加载命令。</string>
     <string name="kmod_editor_params">加载参数</string>
     <string name="kmod_editor_params_hint">key=value key2=value2</string>
@@ -3001,4 +3002,6 @@
     <string name="kmod_unmanaged_remove_title">卸载 %1$s？</string>
     <string name="kmod_unmanaged_remove_message">该模块不是本页安装的，不会删除其文件。卸载可能影响系统功能。</string>
     <string name="kmod_unmanaged_remove_dependents">\n\n依赖它的已加载模块：%1$s。</string>
+    <!-- 关于页：提需求 / Bug 反馈入口 -->
+    <string name="about_issue_feedback">提需求 / Bug 反馈</string>
 </resources>

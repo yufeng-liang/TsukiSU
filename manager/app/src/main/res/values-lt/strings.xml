@@ -98,4 +98,6 @@
     <string name="module_repo_comment_rate_limited">Per daug komentarų, bandykite vėliau</string>
     <string name="module_repo_comment_sensitive">Komentare yra neleidžiamų žodžių, redaguokite jį</string>
     <string name="module_repo_coolapk_source_name">Coolapk bendruomenės moduliai</string>
+    <!-- 关于页：提需求 / Bug 反馈入口 -->
+    <string name="about_issue_feedback">Funkcijų prašymai ir klaidų pranešimai</string>
 </resources>

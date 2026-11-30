@@ -28,4 +28,6 @@
     <string name="module_repo_comment_rate_limited">Превише коментара, покушајте касније</string>
     <string name="module_repo_comment_sensitive">Коментар садржи недозвољене речи, молимо измените га</string>
     <string name="module_repo_coolapk_source_name">Модули Coolapk заједнице</string>
+    <!-- 关于页：提需求 / Bug 反馈入口 -->
+    <string name="about_issue_feedback">Захтеви за функције и пријаве грешака</string>
 </resources>

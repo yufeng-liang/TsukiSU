@@ -18,4 +18,6 @@
     <string name="module_repo_comment_rate_limited">Masyadong maraming komento, subukan muli mamaya</string>
     <string name="module_repo_comment_sensitive">May mga salita ang komento na hindi pinapayagan, baguhin ito</string>
     <string name="module_repo_coolapk_source_name">Mga module ng Coolapk community</string>
+    <!-- 关于页：提需求 / Bug 反馈入口 -->
+    <string name="about_issue_feedback">Mga kahilingan sa feature at ulat ng bug</string>
 </resources>
