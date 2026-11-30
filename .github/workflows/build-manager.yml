@@ -2,6 +2,17 @@ name: Build Manager
 
 on:
   workflow_dispatch:
+    inputs:
+      reuse_ksud:
+        description: '跳过 LKM / ksuinit / BuiltZygisk / ksud 重编，直接复用最近一次成功运行的 ksud 产物'
+        required: false
+        type: boolean
+        default: false
+      release_build:
+        description: '按发布构建处理（x86_64 LKM、版本元数据）'
+        required: false
+        type: boolean
+        default: false
   push:
     branches: [ "main", "dev" ]
     paths:
@@ -57,6 +68,70 @@ on:
         type: boolean
 
 jobs:
+
+  # ------------------------------------------------------------
+  # 判断这次改动要不要重编 ksud 及其依赖链
+  #
+  # ksud 里打包了 LKM、ksuinit、BuiltZygisk 的产物，所以只要它们没变，
+  # 单纯改 manager/（UI、字符串、资源）就没必要把整条链再编一遍——
+  # 直接复用最近一次成功运行的 ksud，能把约 20 分钟的流水线压到 10 分钟左右。
+  # ------------------------------------------------------------
+
+  classify:
+    runs-on: ubuntu-latest
+
+    outputs:
+      full: ${{ steps.calc.outputs.full }}
+      reason: ${{ steps.calc.outputs.reason }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Decide whether the ksud chain must rebuild
+        id: calc
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
+          FORCE_REUSE: ${{ inputs.reuse_ksud }}
+        run: |
+          set -euo pipefail
+          if [ "${FORCE_REUSE:-false}" = "true" ]; then
+            echo "full=false" >> "$GITHUB_OUTPUT"
+            echo "reason=手动指定复用上次 ksud 产物" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "$EVENT" != "push" ] || [ -z "${BEFORE:-}" ] || [ "$BEFORE" = "0000000000000000000000000000000000000000" ]; then
+            echo "full=true" >> "$GITHUB_OUTPUT"
+            echo "reason=非 push 事件或没有可比对基线，走全量构建" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
+            echo "full=true" >> "$GITHUB_OUTPUT"
+            echo "reason=基线提交 $BEFORE 不在本地历史里（强推），走全量构建" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          full=false
+          reason="只改动 manager/ 等管理层文件，复用上次 ksud 产物"
+          for f in $(git diff --name-only "$BEFORE" "$HEAD_SHA"); do
+            case "$f" in
+              kernel/*|userspace/*|external/BuiltZygisk/*|Cargo.toml|Cargo.lock|.github/scripts/*|.github/workflows/*)
+                full=true
+                reason="改动涉及 $f，需要重编 ksud 及其依赖"
+                break
+                ;;
+            esac
+          done
+          echo "full=$full" >> "$GITHUB_OUTPUT"
+          echo "reason=$reason" >> "$GITHUB_OUTPUT"
+
+      - name: Summary
+        run: |
+          echo "需要全量构建：${{ steps.calc.outputs.full }}"
+          echo "原因：${{ steps.calc.outputs.reason }}"
 
   generate-key:
     runs-on: ubuntu-latest
@@ -210,7 +285,8 @@ jobs:
         run: python3 scripts/check_manager_package.py --gradle
 
   build-lkm:
-    needs: [generate-key, determine-version, verify-package-name]
+    needs: [generate-key, determine-version, verify-package-name, classify]
+    if: needs.classify.outputs.full == 'true'
     uses: ./.github/workflows/build-lkm.yml
     with:
       # Slot 1 is left empty on purpose: Kbuild then falls back to the default
@@ -227,16 +303,21 @@ jobs:
     secrets: inherit
 
   build-ksuinit:
+    needs: [classify]
+    if: needs.classify.outputs.full == 'true'
     uses: ./.github/workflows/ksuinit.yml
 
   # 内置 Zygisk 的运行时 payload（zygiskd / zygisk-ptrace / libzygisk.so /
   # libzygisk32.so / zygisk-sepolicy.rule / zygisk-module.prop），由 external/BuiltZygisk
   # 子模块编译，产物 builtzygisk-<arch> 被下面的 build-ksud 下载后放进 bin/<arch>。
   build-builtzygisk:
+    needs: [classify]
+    if: needs.classify.outputs.full == 'true'
     uses: ./.github/workflows/builtzygisk.yml
 
   build-ksud:
-    needs: [build-lkm, build-ksuinit, build-builtzygisk, determine-version]
+    needs: [build-lkm, build-ksuinit, build-builtzygisk, determine-version, classify]
+    if: needs.classify.outputs.full == 'true'
 
     strategy:
       fail-fast: false
@@ -253,18 +334,78 @@ jobs:
       pack_builtzygisk: true
       version_code: ${{ needs.determine-version.outputs.version_code }}
 
+  # ------------------------------------------------------------
+  # 复用最近一次成功运行里的 ksud 产物
+  #
+  # 重新上传成同名 artifact，后面的 build-manager / repack-manager 不用区分
+  # 「这次编的」还是「上次留下的」，下载逻辑保持原样。
+  # ------------------------------------------------------------
+
+  reuse-ksud:
+    needs: [classify]
+    if: needs.classify.outputs.full != 'true'
+    runs-on: ubuntu-latest
+
+    permissions:
+      actions: read
+      contents: read
+
+    steps:
+      - name: Download ksud artifacts from the latest successful run
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          # 从新到旧依次尝试最近若干次成功运行：更早的 run 里 ksud 产物可能已过期被清理。
+          run_ids=$(gh run list --repo "$REPO" --workflow build-manager.yml \
+                      --status success --limit 8 --json databaseId --jq '.[].databaseId')
+          ok=0
+          for run_id in $run_ids; do
+            echo "尝试复用 run $run_id 的 ksud 产物"
+            rm -rf artifacts
+            mkdir -p artifacts
+            if gh run download "$run_id" --repo "$REPO" \
+                 -n ksud-aarch64-linux-android -D artifacts/ksud-aarch64-linux-android \
+               && gh run download "$run_id" --repo "$REPO" \
+                 -n ksud-armv7-linux-androideabi -D artifacts/ksud-armv7-linux-androideabi; then
+              ok=1
+              echo "复用成功：run $run_id"
+              break
+            fi
+          done
+          if [ "$ok" != "1" ]; then
+            echo "::error::最近 8 次成功运行里都没有可用的 ksud 产物，请改用全量构建（reuse_ksud=false）"
+            exit 1
+          fi
+          find artifacts -type f | head -20
+
+      - name: Upload arm64 ksud
+        uses: actions/upload-artifact@v7
+        with:
+          name: ksud-aarch64-linux-android
+          path: artifacts/ksud-aarch64-linux-android
+          retention-days: 3
+
+      - name: Upload arm ksud
+        uses: actions/upload-artifact@v7
+        with:
+          name: ksud-armv7-linux-androideabi
+          path: artifacts/ksud-armv7-linux-androideabi
+          retention-days: 3
+
 
   # ------------------------------------------------------------
   # Build both normal and spoofed Manager APKs
   # ------------------------------------------------------------
 
   build-manager:
-    needs: [generate-key, build-ksud, determine-version, verify-package-name]
+    needs: [generate-key, build-ksud, reuse-ksud, determine-version, verify-package-name]
 
     if: always() &&
         needs.generate-key.result == 'success' &&
-        needs.build-ksud.result == 'success' &&
-        needs.verify-package-name.result == 'success'
+        needs.verify-package-name.result == 'success' &&
+        (needs.build-ksud.result == 'success' || needs.reuse-ksud.result == 'success')
 
     runs-on: ubuntu-latest
 
@@ -641,12 +782,12 @@ jobs:
   # ------------------------------------------------------------
 
   repack-manager:
-    needs: [build-manager, build-ksud, generate-key]
+    needs: [build-manager, build-ksud, reuse-ksud, generate-key]
 
     if: always() &&
         needs.build-manager.result == 'success' &&
-        needs.build-ksud.result == 'success' &&
-        needs.generate-key.result == 'success'
+        needs.generate-key.result == 'success' &&
+        (needs.build-ksud.result == 'success' || needs.reuse-ksud.result == 'success')
 
     runs-on: ubuntu-latest
 
