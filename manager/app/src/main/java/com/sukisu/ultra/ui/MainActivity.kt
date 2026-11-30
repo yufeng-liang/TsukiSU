@@ -134,7 +134,7 @@ import com.sukisu.ultra.ui.screen.flash.FlashScreen
 import com.sukisu.ultra.ui.screen.home.HomePager
 import com.sukisu.ultra.ui.screen.home.UpdateProgressOverlay
 import com.sukisu.ultra.ui.screen.install.InstallScreen
-import com.sukisu.ultra.ui.screen.kernelmodules.KernelModulesScreen
+import com.sukisu.ultra.ui.screen.kernelmodules.KernelModuleInstallerScreen
 import com.sukisu.ultra.ui.screen.kpm.KpmScreen
 import com.sukisu.ultra.ui.screen.module.ModulePager
 import com.sukisu.ultra.ui.screen.modulerepo.ColumnWizardScreen
@@ -670,7 +670,7 @@ class MainActivity : ComponentActivity() {
                                 entry<Route.CommentVerify>(swipeDismiss = swipeDismiss) { CommentVerifyScreen() }
                                 entry<Route.MyComments>(swipeDismiss = swipeDismiss) { MyCommentsScreen() }
                                 entry<Route.UmountManager>(swipeDismiss = swipeDismiss)  { UmountManagerScreen() }
-                                entry<Route.KernelModules>(swipeDismiss = swipeDismiss)  { KernelModulesScreen() }
+                                entry<Route.KernelModules>(swipeDismiss = swipeDismiss)  { KernelModuleInstallerScreen() }
                                 entry<Route.DynamicManagers>(swipeDismiss = swipeDismiss) { DynamicManagersScreen() }
                                 entry<Route.PackageRename>(swipeDismiss = renameSwipeDismiss) {
                                     PackageRenameScreen(onBackEnabledChange = { renameBackEnabled = it })

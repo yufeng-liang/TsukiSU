@@ -38,7 +38,9 @@ import com.sukisu.ultra.ui.util.LkmSelection
 import com.sukisu.ultra.ui.util.downloadBoot
 import com.sukisu.ultra.ui.util.flashModule
 import com.sukisu.ultra.ui.util.installBoot
+import com.sukisu.ultra.ui.util.installKpmKernelModule
 import com.sukisu.ultra.ui.util.patchKpmBoot
+import com.sukisu.ultra.ui.util.removeKpmKernelModule
 import com.sukisu.ultra.ui.util.restoreBoot
 import com.sukisu.ultra.ui.util.uninstallPermanently
 import com.sukisu.ultra.ksuApp
@@ -111,6 +113,15 @@ sealed class FlashIt : Parcelable {
 
     @Parcelize
     data class PatchKpmBoot(val boot: Uri? = null, val undo: Boolean = false) : FlashIt()
+
+    @Parcelize
+    data class InstallKpmModule(
+        val module: Uri? = null,
+        val persist: Boolean = true,
+    ) : FlashIt()
+
+    @Parcelize
+    data object RemoveKpmModule : FlashIt()
 
     @Parcelize
     data class FlashModules(
@@ -212,6 +223,9 @@ fun flashIt(
         }
 
         is FlashIt.PatchKpmBoot -> patchKpmBoot(flashIt.boot, onStdout, onStderr, undo = flashIt.undo)
+        is FlashIt.InstallKpmModule ->
+            installKpmKernelModule(flashIt.module, flashIt.persist, onStdout, onStderr)
+        FlashIt.RemoveKpmModule -> removeKpmKernelModule(onStdout, onStderr)
         FlashIt.FlashRestore -> restoreBoot(onStdout, onStderr)
         FlashIt.FlashUninstall -> uninstallPermanently(onStdout, onStderr)
     }

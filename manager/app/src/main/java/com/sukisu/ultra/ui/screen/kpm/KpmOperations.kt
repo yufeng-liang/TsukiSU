@@ -8,6 +8,7 @@ import com.sukisu.ultra.ui.util.listKpmModules
 import com.sukisu.ultra.ui.util.loadKpmModule
 import com.sukisu.ultra.ui.util.unloadKpmModule
 import java.io.File
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -34,7 +35,7 @@ object KpmOperations {
                 val targetPath = "/data/adb/kpm/$moduleId.kpm"
                 val copy = getRootShell().newJob().add(
                     "mkdir -p /data/adb/kpm && cp ${SuSFSConfig.shellQuote(tempFile.absolutePath)} " +
-                        "${SuSFSConfig.shellQuote(targetPath)}"
+                            "${SuSFSConfig.shellQuote(targetPath)}"
                 ).to(ArrayList(), ArrayList()).exec()
                 check(copy.isSuccess) {
                     copy.err.joinToString("\n").ifBlank {
@@ -55,11 +56,14 @@ object KpmOperations {
         withContext(Dispatchers.IO) {
             runCatching {
                 require(isSafeKpmModuleId(moduleId)) { "Unsafe KPM module name" }
-                check(unloadKpmModule(moduleId)) {
-                    context.getString(R.string.config_command_rejected)
-                }
-                check(isLoaded(moduleId) == false) {
-                    context.getString(R.string.config_command_rejected)
+                // Remove the boot copy even if the live unload is rejected; the
+                // module then disappears on the next boot instead of coming back.
+                try {
+                    unloadKpmModule(moduleId)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // Best effort only; file removal below is the durable action.
                 }
                 val removal = getRootShell().newJob().add(
                     "rm -f -- ${SuSFSConfig.shellQuote("/data/adb/kpm/$moduleId.kpm")}"
