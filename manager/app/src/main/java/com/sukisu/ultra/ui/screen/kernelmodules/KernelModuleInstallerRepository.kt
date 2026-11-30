@@ -5,10 +5,13 @@ import com.sukisu.ultra.ui.util.getRootShell
 import com.sukisu.ultra.ui.util.probeKoModule
 import com.sukisu.ultra.ui.util.shellQuote
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
+import kotlin.time.Duration.Companion.milliseconds
 
 @androidx.compose.runtime.Immutable
 internal data class KmodInstallRequest(
@@ -212,9 +215,25 @@ private class ShellOutcome(
         err.joinToString("\n").ifBlank { out.joinToString("\n") }.ifBlank { "exit $code" }
 }
 
+/** 根 shell 单次命令的上限：ksud 卡住时不能让页面一直转圈。 */
+private const val ROOT_TIMEOUT_MS = 60_000L
+
 private suspend fun runShell(script: String): ShellOutcome = withContext(Dispatchers.IO) {
     val out = ArrayList<String>()
     val err = ArrayList<String>()
-    val result = getRootShell().newJob().add(script).to(out, err).exec()
-    ShellOutcome(result.code, out.toList(), err.toList())
+    var timedOut = false
+    val result = try {
+        withTimeoutOrNull(ROOT_TIMEOUT_MS.milliseconds) {
+            runInterruptible(Dispatchers.IO) {
+                getRootShell().newJob().add(script).to(out, err).exec()
+            }
+        }.also { timedOut = it == null }
+    } catch (e: Exception) {
+        err += e.message ?: "Cannot run the root shell command"
+        null
+    }
+    if (timedOut) {
+        err += "Root shell timed out after ${ROOT_TIMEOUT_MS / 1000}s"
+    }
+    ShellOutcome(result?.code ?: -1, out.toList(), err.toList())
 }

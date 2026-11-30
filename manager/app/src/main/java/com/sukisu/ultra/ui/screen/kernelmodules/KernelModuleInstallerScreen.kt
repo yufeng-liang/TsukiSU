@@ -12,6 +12,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
@@ -135,6 +137,27 @@ internal data class KernelModuleInstallerActions(
     val onSubmitEditor: () -> Unit = {},
 )
 
+private val KernelModuleInstallerStateSaver = listSaver<KernelModuleInstallerUiState, Any>(
+    save = { state ->
+        listOf(
+            state.query,
+            state.showSystemUnmanaged,
+            state.expanded.toList(),
+            state.unmanagedExpanded,
+            state.expandedUnmanaged.toList(),
+        )
+    },
+    restore = { saved ->
+        KernelModuleInstallerUiState(
+            query = saved[0] as String,
+            showSystemUnmanaged = saved[1] as Boolean,
+            expanded = (saved[2] as List<*>).filterIsInstance<String>().toSet(),
+            unmanagedExpanded = saved[3] as Boolean,
+            expandedUnmanaged = (saved[4] as List<*>).filterIsInstance<String>().toSet(),
+        )
+    },
+)
+
 @Composable
 fun KernelModuleInstallerScreen() {
     val navigator = LocalNavigator.current
@@ -142,7 +165,9 @@ fun KernelModuleInstallerScreen() {
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     val repository = remember { KernelModuleInstallerRepository() }
-    var state by remember { mutableStateOf(KernelModuleInstallerUiState()) }
+    var state by rememberSaveable(stateSaver = KernelModuleInstallerStateSaver) {
+        mutableStateOf(KernelModuleInstallerUiState())
+    }
 
     fun applySnapshot(snapshot: KmodSnapshot) {
         val graph = KmodDependencyGraph.build(snapshot)
