@@ -97,8 +97,15 @@ jobs:
           BEFORE: ${{ github.event.before }}
           HEAD_SHA: ${{ github.sha }}
           FORCE_REUSE: ${{ inputs.reuse_ksud }}
+          REF_TYPE: ${{ github.ref_type }}
+          RELEASE_BUILD: ${{ inputs.release_build }}
         run: |
           set -euo pipefail
+          if [ "$REF_TYPE" = "tag" ] || [ "${RELEASE_BUILD:-false}" = "true" ]; then
+            echo "full=true" >> "$GITHUB_OUTPUT"
+            echo "reason=tag 或发布构建，强制全量编译，避免复用产物与包名/版本不一致" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           if [ "${FORCE_REUSE:-false}" = "true" ]; then
             echo "full=false" >> "$GITHUB_OUTPUT"
             echo "reason=手动指定复用上次 ksud 产物" >> "$GITHUB_OUTPUT"
@@ -118,7 +125,7 @@ jobs:
           reason="只改动 manager/ 等管理层文件，复用上次 ksud 产物"
           for f in $(git diff --name-only "$BEFORE" "$HEAD_SHA"); do
             case "$f" in
-              kernel/*|userspace/*|external/BuiltZygisk/*|Cargo.toml|Cargo.lock|.github/scripts/*|.github/workflows/*)
+              kernel/*|userspace/*|external/BuiltZygisk/*|Cargo.toml|Cargo.lock|.github/scripts/*|.github/workflows/*|manager-package.properties)
                 full=true
                 reason="改动涉及 $f，需要重编 ksud 及其依赖"
                 break
@@ -343,7 +350,7 @@ jobs:
 
   reuse-ksud:
     needs: [classify]
-    if: needs.classify.outputs.full != 'true'
+    if: needs.classify.result == 'success' && needs.classify.outputs.full != 'true'
     runs-on: ubuntu-latest
 
     permissions:
@@ -385,14 +392,14 @@ jobs:
         with:
           name: ksud-aarch64-linux-android
           path: artifacts/ksud-aarch64-linux-android
-          retention-days: 3
+          retention-days: 7
 
       - name: Upload arm ksud
         uses: actions/upload-artifact@v7
         with:
           name: ksud-armv7-linux-androideabi
           path: artifacts/ksud-armv7-linux-androideabi
-          retention-days: 3
+          retention-days: 7
 
 
   # ------------------------------------------------------------
@@ -404,6 +411,7 @@ jobs:
 
     if: always() &&
         needs.generate-key.result == 'success' &&
+        needs.determine-version.result == 'success' &&
         needs.verify-package-name.result == 'success' &&
         (needs.build-ksud.result == 'success' || needs.reuse-ksud.result == 'success')
 

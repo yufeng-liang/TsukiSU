@@ -17,6 +17,7 @@ jobs:
   release:
     needs:
       - build-manager
+    if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     steps:
       - name: Download artifacts
@@ -92,13 +93,36 @@ jobs:
       - name: Display structure of downloaded files
         run: ls -R
 
+      # 发布前把「必须存在」的产物一次性核完。build-manager 的快通道只重编
+      # manager，LKM / ksuinit 的产物来自上游 artifact；任何一环缺失都在这里
+      # 直接失败，绝不发一个残缺的 release。
+      - name: Verify release artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          missing=0
+          check() {
+            local pattern="$1"
+            local files=( $pattern )
+            if [ "${#files[@]}" -eq 0 ]; then
+              echo "::error::缺少发布产物：$pattern"
+              missing=1
+            fi
+          }
+          check "Manager/*.apk"
+          check "lkm/lkm-*_kernelsu.ko"
+          check "ksud/ksud-*"
+          check "ksuinit/*"
+          exit "$missing"
+
       - name: release
         uses: softprops/action-gh-release@v2
         with:
           token: ${{ secrets.GH_TOKEN }}
+          fail_on_unmatched_files: true
           files: |
             Manager/*.apk
-            Manager-spoofed/*.apk
             lkm/lkm-*_kernelsu.ko
             ksud/ksud-*
             ksuinit/*
