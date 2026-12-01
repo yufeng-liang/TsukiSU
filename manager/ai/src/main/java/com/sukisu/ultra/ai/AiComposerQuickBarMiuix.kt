@@ -62,6 +62,7 @@ internal fun AiComposerQuickBarMiuix(
     var showModels by remember { mutableStateOf(false) }
     var showThinking by remember { mutableStateOf(false) }
     var showSearch by remember { mutableStateOf(false) }
+    val haptics = rememberAiHaptics()
 
     val models = config.quickModels()
     val modelLabel = config.quickModelLabel()
@@ -78,7 +79,10 @@ internal fun AiComposerQuickBarMiuix(
         Row(
             modifier = Modifier
                 .weight(1f)
-                .clickable { showModels = true }
+                .clickable {
+                    haptics.tap()
+                    showModels = true
+                }
                 // 纵向内边距压到 2.dp，整条更矮、更贴近输入框
                 .padding(horizontal = 10.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -87,7 +91,7 @@ internal fun AiComposerQuickBarMiuix(
             Text(
                 text = modelLabel.ifBlank { stringResource(R.string.ai_model_not_selected) },
                 style = MiuixTheme.textStyles.body2,
-                color = colorScheme.onSurfaceVariantSummary,
+                color = colorScheme.primary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -99,7 +103,10 @@ internal fun AiComposerQuickBarMiuix(
             )
         }
         IconButton(
-            onClick = { showThinking = true },
+            onClick = {
+                haptics.tap()
+                showThinking = true
+            },
             modifier = Modifier.size(32.dp),
         ) {
             Icon(
@@ -110,7 +117,10 @@ internal fun AiComposerQuickBarMiuix(
             )
         }
         IconButton(
-            onClick = { showSearch = true },
+            onClick = {
+                haptics.tap()
+                showSearch = true
+            },
             modifier = Modifier.size(32.dp),
         ) {
             Icon(
@@ -146,6 +156,7 @@ internal fun AiComposerQuickBarMiuix(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable {
+                                        haptics.select()
                                         onSelectModel(entry.id)
                                         showModels = false
                                     }
@@ -179,13 +190,17 @@ internal fun AiComposerQuickBarMiuix(
                     TextButton(
                         text = stringResource(R.string.ai_settings),
                         onClick = {
+                            haptics.tap()
                             showModels = false
                             onOpenSettings(AiSettingsTarget.Model)
                         },
                         modifier = Modifier.weight(1f),
                     )
                     Button(
-                        onClick = { showModels = false },
+                        onClick = {
+                            haptics.tap()
+                            showModels = false
+                        },
                         modifier = Modifier.weight(1f),
                         colors = ButtonDefaults.buttonColorsPrimary(),
                     ) {
@@ -258,7 +273,10 @@ internal fun AiComposerQuickBarMiuix(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Button(
-                        onClick = { showThinking = false },
+                        onClick = {
+                            haptics.tap()
+                            showThinking = false
+                        },
                         modifier = Modifier.weight(1f),
                         colors = ButtonDefaults.buttonColorsPrimary(),
                     ) {
@@ -318,13 +336,17 @@ internal fun AiComposerQuickBarMiuix(
                     TextButton(
                         text = stringResource(R.string.ai_settings),
                         onClick = {
+                            haptics.tap()
                             showSearch = false
                             onOpenSettings(AiSettingsTarget.Search)
                         },
                         modifier = Modifier.weight(1f),
                     )
                     Button(
-                        onClick = { showSearch = false },
+                        onClick = {
+                            haptics.tap()
+                            showSearch = false
+                        },
                         modifier = Modifier.weight(1f),
                         colors = ButtonDefaults.buttonColorsPrimary(),
                     ) {

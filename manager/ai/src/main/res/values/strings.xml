@@ -5,7 +5,7 @@
     <string name="ai_assistant_title">AI assistant</string>
     <string name="ai_status_disabled">Assistant disabled</string>
     <string name="ai_status_not_configured">Not configured</string>
-    <string name="ai_status_ready">Ready · %1$s</string>
+    <string name="ai_status_ready">Last · %1$s</string>
     <string name="ai_open_chat">Open chat</string>
     <string name="ai_save_config">Save configuration</string>
     <string name="ai_test_connection">Test connection</string>
@@ -22,8 +22,8 @@
     <string name="ai_image_model">Image model</string>
     <string name="ai_image_model_summary">Used for image generation or editing. Leave it off to use the main model.</string>
     <string name="ai_image_model_hint">OpenAI-compatible model for /v1/images/generations; leave empty to disable</string>
-    <string name="ai_title_model">Session title model</string>
-    <string name="ai_title_model_hint">Blank = follow the main model</string>
+    <string name="ai_title_model">Fast model</string>
+    <string name="ai_title_model_hint">Used for session titles and chat suggestions. Blank = follow the main model.</string>
     <string name="ai_title_effort">Reasoning effort</string>
     <string name="ai_title_effort_auto">Auto</string>
     <string name="ai_title_effort_off">Off</string>
@@ -77,6 +77,8 @@
     <string name="ai_prompt_preset_concise_text">Get to the point: the first sentence is the conclusion or the action. Do not restate the question, do not open with pleasantries, do not close with hope this helps. Details go in short one-line bullets; when one sentence is enough, stop there.</string>
     <string name="ai_chat_title">AI assistant</string>
     <string name="ai_chat_input_hint">What can I do for you?</string>
+    <string name="ai_input_fullscreen_title">Edit message</string>
+    <string name="ai_input_fullscreen">Expand input</string>
     <string name="ai_send">Send</string>
     <string name="ai_stop">Stop</string>
     <string name="ai_new_chat">New chat</string>
@@ -181,7 +183,7 @@
     <string name="ai_status_waiting_choice">Waiting for your choice</string>
     <string name="ai_local_network_permission_denied">Local network access is required for this AI server. Allow Nearby devices for SukiSU in system settings, then try again.</string>
     <string name="ai_local_network_hint">Android 17+ asks for Nearby devices permission when connecting to a LAN AI server. Grant it when you test the connection or send a message.</string>
-    <string name="ai_follow_up_title">Suggested next</string>
+    <string name="ai_follow_up_title">Chat suggestions</string>
     <string name="ai_address_required">API address is required</string>
     <string name="ai_model_required">Model name is required</string>
     <string name="ai_error_disabled">The assistant is disabled.</string>
@@ -637,12 +639,27 @@
     <string name="ai_usage_reasoning">Reasoning</string>
     <string name="ai_usage_total">Total</string>
     <string name="ai_usage_speed">Speed</string>
-    <string name="ai_usage_duration">Duration</string>
+    <string name="ai_usage_generation">Generation</string>
+    <string name="ai_usage_duration">Total time</string>
     <string name="ai_usage_steps">Steps</string>
     <string name="ai_usage_context">Context</string>
     <string name="ai_usage_tokens">%1$s tokens</string>
     <string name="ai_usage_tokens_per_sec">%1$s tok/s</string>
     <string name="ai_usage_context_window">%1$s / %2$s</string>
+    <string name="ai_usage_context_percent">%1$s / %2$s · %3$d%%</string>
+    <string name="ai_usage_legend">%1$s %2$s</string>
+    <string name="ai_usage_total_input">Total input</string>
+    <string name="ai_usage_cache_hit">Cache hit</string>
+    <string name="ai_usage_cache_hit_value">%1$d%% · %2$s</string>
+    <string name="ai_usage_ttft">First token</string>
+    <string name="ai_usage_window_unknown">Window unknown</string>
+    <string name="ai_usage_context_unknown">%1$s · %2$s</string>
+    <string name="ai_usage_context_system">System prompt</string>
+    <string name="ai_usage_context_tools">Tool definitions</string>
+    <string name="ai_usage_context_history">History</string>
+    <string name="ai_usage_context_tool_results">Tool results</string>
+    <string name="ai_usage_context_user">Current request</string>
+    <string name="ai_usage_estimated">Composition estimated from character counts</string>
     <string name="ai_slow_status_1">Generating…</string>
     <string name="ai_slow_status_2">Thinking…</string>
     <string name="ai_slow_status_3">Connecting the dots…</string>
@@ -651,4 +668,46 @@
     <string name="ai_slow_status_6">Almost there…</string>
     <string name="ai_clear_history_title">Clear this conversation?</string>
     <string name="ai_clear_history_message">Only the messages in this conversation will be cleared. Other conversations stay on this device.</string>
+
+    <!-- AI 消息分享图 -->
+    <string name="ai_share">Share</string>
+    <string name="ai_share_title">Share image</string>
+    <string name="ai_share_include_question">Include my question</string>
+    <string name="ai_share_include_question_summary">Adds the message that started this reply to the image.</string>
+    <string name="ai_share_style">Image style</string>
+    <string name="ai_share_style_light">Light</string>
+    <string name="ai_share_style_dark">Dark</string>
+    <string name="ai_share_save">Save to gallery</string>
+    <string name="ai_share_saved">Saved to gallery</string>
+    <string name="ai_share_save_failed">Could not save the image</string>
+    <string name="ai_share_share">Share</string>
+    <string name="ai_share_generating">Creating image…</string>
+    <string name="ai_share_failed">Could not create the share image</string>
+    <string name="ai_share_retry">Retry</string>
+    <string name="ai_share_page">%1$d / %2$d</string>
+    <string name="ai_share_user_label">My question</string>
+    <string name="ai_share_footer">Generated by %1$s</string>
+    <string name="ai_share_ai_notice">AI-generated content. Please verify important details.</string>
+    <string name="ai_share_permission_denied">Storage permission is needed to save the image.</string>
+    <string name="ai_session_untitled">New chat</string>
+
+    <!-- 思考链、工具详情与显示开关 -->
+    <string name="ai_show_thinking_content">Show thinking</string>
+    <string name="ai_show_thinking_content_summary">Display the model’s reasoning while it works. Turn off to keep only the summary line.</string>
+    <string name="ai_auto_close_thinking">Auto-collapse thinking</string>
+    <string name="ai_auto_close_thinking_summary">Fold the thinking card when the answer starts, so long reasoning does not push the reply away.</string>
+    <string name="ai_show_token_usage">Show token usage</string>
+    <string name="ai_show_token_usage_summary">Show tokens, speed and context under each answer. Tap the line for details.</string>
+    <string name="ai_enable_auto_scroll">Auto-scroll</string>
+    <string name="ai_enable_auto_scroll_summary">Follow new output while the answer streams. Scrolling up pauses it until you return to the bottom.</string>
+    <string name="ai_chain_expand_remaining">Show %1$d more steps</string>
+    <string name="ai_chain_collapse">Collapse</string>
+    <string name="ai_chain_step_reasoning">Thinking</string>
+    <string name="ai_chain_pending">Waiting for approval</string>
+    <string name="ai_tool_details_title">Tool details</string>
+    <string name="ai_tool_arguments">Arguments</string>
+    <string name="ai_tool_output">Output</string>
+    <string name="ai_tool_status_running">Running</string>
+    <string name="ai_tool_status_done">Done</string>
+    <string name="ai_tool_no_output">No output</string>
 </resources>

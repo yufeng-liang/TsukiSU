@@ -1,0 +1,609 @@
+package com.sukisu.ultra.ai
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color as AndroidColor
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Typeface
+import android.text.Layout
+import android.text.Spannable
+import android.text.SpannableString
+import android.text.TextUtils
+import android.text.StaticLayout
+import android.text.TextPaint
+import android.text.style.BackgroundColorSpan
+import android.text.style.ForegroundColorSpan
+import android.text.style.StrikethroughSpan
+import android.text.style.StyleSpan
+import android.text.style.TypefaceSpan
+import android.text.style.UnderlineSpan
+import android.text.style.URLSpan
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.style.TextDecoration
+import java.io.File
+import java.io.FileOutputStream
+import java.util.UUID
+import kotlin.math.max
+import kotlin.math.min
+
+private const val SHARE_BRAND = "TsukiSU"
+private const val SHARE_PAGE_WIDTH = 1080
+private const val SHARE_PAGE_MIN_HEIGHT = 900
+private const val SHARE_PAGE_MAX_HEIGHT = 6000
+private const val SHARE_OUTER = 48
+private const val SHARE_CARD_RADIUS = 36f
+private const val SHARE_CONTENT_LEFT = 104
+private const val SHARE_CONTENT_RIGHT = SHARE_PAGE_WIDTH - SHARE_CONTENT_LEFT
+private const val SHARE_CONTENT_WIDTH = SHARE_CONTENT_RIGHT - SHARE_CONTENT_LEFT
+private const val SHARE_BODY_TOP = 198
+private const val SHARE_FOOTER_HEIGHT = 140
+private const val SHARE_BOTTOM_MARGIN = 36
+private const val SHARE_BODY_MAX = SHARE_PAGE_MAX_HEIGHT - SHARE_BODY_TOP - SHARE_FOOTER_HEIGHT - SHARE_BOTTOM_MARGIN
+
+internal data class AiShareResult(
+    val files: List<File>,
+    val pageWidth: Int,
+    val pageHeights: List<Int>,
+)
+
+private data class SharePalette(
+    val pageBg: Int,
+    val cardBg: Int,
+    val text: Int,
+    val muted: Int,
+    val accent: Int,
+    val accentSoft: Int,
+    val codeBg: Int,
+    val codeText: Int,
+    val border: Int,
+    val userBubble: Int,
+    val userText: Int,
+    val shadow: Int,
+)
+
+private val ShareLightPalette = SharePalette(
+    pageBg = 0xFFEDE9E2.toInt(),
+    cardBg = 0xFFFFFDF8.toInt(),
+    text = 0xFF1D1B18.toInt(),
+    muted = 0xFF807A70.toInt(),
+    accent = 0xFF2F6BFF.toInt(),
+    accentSoft = 0xFFE8EEFF.toInt(),
+    codeBg = 0xFFF2F0EB.toInt(),
+    codeText = 0xFF2B2A28.toInt(),
+    border = 0xFFE4DED4.toInt(),
+    userBubble = 0xFFE8EEFF.toInt(),
+    userText = 0xFF1D3A6B.toInt(),
+    shadow = 0x33000000,
+)
+
+private val ShareDarkPalette = SharePalette(
+    pageBg = 0xFF111315.toInt(),
+    cardBg = 0xFF1B1D20.toInt(),
+    text = 0xFFF2EFE9.toInt(),
+    muted = 0xFF9C9890.toInt(),
+    accent = 0xFF9DBBFF.toInt(),
+    accentSoft = 0xFF24344F.toInt(),
+    codeBg = 0xFF111315.toInt(),
+    codeText = 0xFFE8E4DC.toInt(),
+    border = 0xFF2C2F33.toInt(),
+    userBubble = 0xFF20304A.toInt(),
+    userText = 0xFFDCE6FF.toInt(),
+    shadow = 0x66000000,
+)
+
+private sealed interface ShareOp {
+    val top: Int
+    val bottom: Int
+    fun draw(canvas: Canvas, offset: Int)
+}
+
+private class ShareTextOp(
+    private val layout: StaticLayout,
+    private val x: Int,
+    override val top: Int,
+) : ShareOp {
+    override val bottom: Int = top + layout.height
+    override fun draw(canvas: Canvas, offset: Int) {
+        canvas.save()
+        canvas.translate(x.toFloat(), (top - offset).toFloat())
+        layout.draw(canvas)
+        canvas.restore()
+    }
+}
+
+private class ShareRectOp(
+    private val left: Int,
+    override val top: Int,
+    private val right: Int,
+    override val bottom: Int,
+    private val fill: Int,
+    private val radius: Float = 0f,
+    private val stroke: Int? = null,
+    private val strokeWidth: Float = 1f,
+) : ShareOp {
+    override fun draw(canvas: Canvas, offset: Int) {
+        val rect = RectF(left.toFloat(), (top - offset).toFloat(), right.toFloat(), (bottom - offset).toFloat())
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        paint.color = fill
+        paint.style = Paint.Style.FILL
+        canvas.drawRoundRect(rect, radius, radius, paint)
+        if (stroke != null) {
+            paint.color = stroke
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = strokeWidth
+            canvas.drawRoundRect(rect, radius, radius, paint)
+        }
+    }
+}
+
+private class ShareLineOp(
+    private val x1: Float,
+    private val y1: Float,
+    private val x2: Float,
+    private val y2: Float,
+    private val color: Int,
+    private val width: Float = 1f,
+) : ShareOp {
+    override val top: Int = min(y1, y2).toInt()
+    override val bottom: Int = max(y1, y2).toInt() + 1
+    override fun draw(canvas: Canvas, offset: Int) {
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.color = color
+            strokeWidth = this@ShareLineOp.width
+            style = Paint.Style.STROKE
+        }
+        canvas.drawLine(x1, y1 - offset, x2, y2 - offset, paint)
+    }
+}
+
+private data class ShareContent(val ops: List<ShareOp>, val breaks: List<Int>, val height: Int)
+
+private class ShareContentBuilder(
+    private val context: Context,
+    private val palette: SharePalette,
+    private val assistant: String,
+    private val user: String?,
+    private val includeUser: Boolean,
+) {
+    private val ops = mutableListOf<ShareOp>()
+    private val breaks = sortedSetOf<Int>()
+
+    fun build(): ShareContent {
+        var cursor = 0
+        if (includeUser && !user.isNullOrBlank()) cursor = addUserQuestion(user, cursor)
+        val blocks = parseAiMarkdown(assistant, Color(palette.accent), Color(palette.codeBg))
+        cursor = addBlocks(blocks, 0, cursor, SHARE_CONTENT_WIDTH)
+        if (cursor <= 0) cursor = 1
+        breaks += cursor
+        return ShareContent(ops, breaks.toList(), cursor)
+    }
+
+    private fun addUserQuestion(text: String, y: Int): Int {
+        val labelPaint = textPaint(24f, palette.accent, bold = true)
+        val labelText = context.getString(R.string.ai_share_user_label)
+        val labelWidth = labelPaint.measureText(labelText).toInt()
+        // 「我的提问」贴着内容区右边，和用户消息的视觉归属一致。
+        val labelLeft = max(0, SHARE_CONTENT_WIDTH - labelWidth)
+        var cursor = addText(labelText, labelPaint, labelLeft, y, labelWidth + 2, 1f, 14)
+        val bubblePadding = 26
+        val bodyPaint = textPaint(34f, palette.userText)
+        val body = layoutOf(SpannableString(text), bodyPaint, SHARE_CONTENT_WIDTH - bubblePadding * 2, 1.45f)
+        val bubbleHeight = body.height + bubblePadding * 2
+        ops += ShareRectOp(0, cursor, SHARE_CONTENT_WIDTH, cursor + bubbleHeight, palette.userBubble, 24f)
+        ops += ShareTextOp(body, bubblePadding, cursor + bubblePadding)
+        for (line in 0 until body.lineCount) breaks += cursor + bubblePadding + body.getLineBottom(line)
+        breaks += cursor + bubbleHeight
+        cursor += bubbleHeight + 30
+        return cursor
+    }
+
+    private fun addBlocks(blocks: List<AiMarkdownBlock>, x: Int, y: Int, width: Int): Int {
+        var cursor = y
+        for (block in blocks) {
+            cursor = when (block) {
+                is AiMarkdownBlock.Paragraph -> addParagraph(block.text, x, cursor, width)
+                is AiMarkdownBlock.Heading -> addHeading(block, x, cursor, width)
+                is AiMarkdownBlock.Code -> addCode(block, x, cursor, width)
+                is AiMarkdownBlock.ListBlock -> addList(block, x, cursor, width)
+                is AiMarkdownBlock.Quote -> addQuote(block, x, cursor, width)
+                is AiMarkdownBlock.Table -> addTable(block, x, cursor, width)
+                AiMarkdownBlock.Divider -> addDivider(x, cursor, width)
+            }
+        }
+        return cursor
+    }
+
+    private fun addParagraph(text: AnnotatedString, x: Int, y: Int, width: Int): Int {
+        if (text.isBlank()) return y
+        return addText(text.toSpannable(), textPaint(32f, palette.text), x, y, width, 1.55f, 20)
+    }
+
+    private fun addHeading(block: AiMarkdownBlock.Heading, x: Int, y: Int, width: Int): Int {
+        if (block.text.isBlank()) return y
+        val size = when (block.level) {
+            1 -> 52f
+            2 -> 44f
+            3 -> 38f
+            else -> 34f
+        }
+        val topGap = if (block.level == 1) 10 else 16
+        return addText(block.text.toSpannable(), textPaint(size, palette.text, bold = true), x, y + topGap, width, 1.25f, 20)
+    }
+
+    private fun addDivider(x: Int, y: Int, width: Int): Int {
+        ops += ShareLineOp(x.toFloat(), (y + 8).toFloat(), (x + width).toFloat(), (y + 8).toFloat(), palette.border, 2f)
+        breaks += y + 9
+        return y + 34
+    }
+
+    private fun addCode(block: AiMarkdownBlock.Code, x: Int, y: Int, width: Int): Int {
+        val code = block.code.trimEnd()
+        if (code.isBlank()) return y
+        val padding = 24
+        val label = block.language.trim().uppercase().take(24)
+        val labelPaint = textPaint(20f, palette.accent, bold = true)
+        val labelLayout = if (label.isBlank()) null else layoutOf(label, labelPaint, width - padding * 2, 1f)
+        val labelHeight = labelLayout?.let { it.height + 10 } ?: 0
+        val codePaint = textPaint(28f, palette.codeText, mono = true)
+        val codeLayout = layoutOf(SpannableString(code), codePaint, width - padding * 2, 1.35f)
+        val top = y
+        val height = padding * 2 + labelHeight + codeLayout.height
+        ops += ShareRectOp(x, top, x + width, top + height, palette.codeBg, 18f, palette.border, 1f)
+        if (labelLayout != null) {
+            ops += ShareTextOp(labelLayout, x + padding, top + padding)
+            for (line in 0 until labelLayout.lineCount) breaks += top + padding + labelLayout.getLineBottom(line)
+        }
+        val codeTop = top + padding + labelHeight
+        ops += ShareTextOp(codeLayout, x + padding, codeTop)
+        for (line in 0 until codeLayout.lineCount) breaks += codeTop + codeLayout.getLineBottom(line)
+        breaks += top + height
+        return top + height + 24
+    }
+
+    private fun addList(block: AiMarkdownBlock.ListBlock, x: Int, y: Int, width: Int): Int {
+        val markerWidth = 44
+        var cursor = y
+        for ((index, item) in block.items.withIndex()) {
+            val marker = if (block.ordered) (block.start + index).toString() + "." else "•"
+            val markerPaint = textPaint(30f, palette.accent, bold = block.ordered)
+            val markerLayout = layoutOf(marker, markerPaint, markerWidth, 1f)
+            val markerTop = cursor + 3
+            ops += ShareTextOp(markerLayout, x, markerTop)
+            for (line in 0 until markerLayout.lineCount) breaks += markerTop + markerLayout.getLineBottom(line)
+            val itemTop = cursor
+            val itemEnd = addBlocks(item.blocks, x + markerWidth, cursor, width - markerWidth)
+            cursor = max(itemTop + markerLayout.height, itemEnd) + 10
+            breaks += cursor
+        }
+        return cursor
+    }
+
+    private fun addQuote(block: AiMarkdownBlock.Quote, x: Int, y: Int, width: Int): Int {
+        val startIndex = ops.size
+        val inner = addBlocks(block.blocks, x + 26, y + 14, width - 52)
+        val end = max(inner + 6, y + 24)
+        ops.add(startIndex, ShareRectOp(x, y + 4, x + 5, end - 4, palette.accent, 3f))
+        breaks += end
+        return end + 18
+    }
+
+    private fun addTable(block: AiMarkdownBlock.Table, x: Int, y: Int, width: Int): Int {
+        val columns = max(block.header.size, block.rows.maxOfOrNull { it.size } ?: 0)
+        if (columns == 0) return y
+        val columnWidth = width / columns
+        if (columns > 4 || columnWidth < 120) {
+            val text = buildString {
+                append(block.header.joinToString(" | ") { it.text })
+                append('\n')
+                block.rows.forEach { row ->
+                    append(row.joinToString(" | ") { it.text })
+                    append('\n')
+                }
+            }
+            return addCode(AiMarkdownBlock.Code("", text.trimEnd()), x, y, width)
+        }
+        var cursor = y
+        cursor += addTableRow(x, cursor, columnWidth, columns, block.header, true)
+        block.rows.forEachIndexed { index, row ->
+            cursor += addTableRow(x, cursor, columnWidth, columns, row, false, index % 2 == 1)
+        }
+        breaks += cursor
+        return cursor + 24
+    }
+
+    private fun addTableRow(
+        x: Int,
+        y: Int,
+        columnWidth: Int,
+        columns: Int,
+        cells: List<AnnotatedString>,
+        header: Boolean,
+        alternate: Boolean = false,
+    ): Int {
+        val paint = textPaint(28f, palette.text, bold = header)
+        val cellWidth = columnWidth - 24
+        val layouts = (0 until columns).map { column ->
+            val text = cells.getOrNull(column)?.takeIf { it.isNotBlank() }
+            if (text == null) null else layoutOf(text.toSpannable(), paint, cellWidth, 1.35f)
+        }
+        val rowHeight = max(52, layouts.maxOfOrNull { it?.height ?: 0 } ?: 0) + 20
+        val fill = when {
+            header -> palette.accentSoft
+            alternate -> palette.codeBg
+            else -> palette.cardBg
+        }
+        ops += ShareRectOp(x, y, x + columnWidth * columns, y + rowHeight, fill)
+        for (column in 0 until columns) {
+            if (column > 0) {
+                val lineX = (x + column * columnWidth).toFloat()
+                ops += ShareLineOp(lineX, y.toFloat(), lineX, (y + rowHeight).toFloat(), palette.border)
+            }
+            val layout = layouts[column] ?: continue
+            val left = x + column * columnWidth + 12
+            val top = y + 10
+            ops += ShareTextOp(layout, left, top)
+            for (line in 0 until layout.lineCount) breaks += top + layout.getLineBottom(line)
+        }
+        ops += ShareLineOp(x.toFloat(), (y + rowHeight).toFloat(), (x + columnWidth * columns).toFloat(), (y + rowHeight).toFloat(), palette.border)
+        breaks += y + rowHeight
+        return rowHeight
+    }
+
+    private fun addText(text: CharSequence, paint: TextPaint, x: Int, y: Int, width: Int, spacing: Float, after: Int): Int {
+        if (text.isBlank()) return y + after
+        val layout = layoutOf(text, paint, width, spacing)
+        if (layout.height <= 0) return y + after
+        ops += ShareTextOp(layout, x, y)
+        for (line in 0 until layout.lineCount) breaks += y + layout.getLineBottom(line)
+        val end = y + layout.height + after
+        breaks += end
+        return end
+    }
+}
+
+private fun pageSlices(content: ShareContent): List<Pair<Int, Int>> {
+    if (content.height <= 0) return listOf(0 to 1)
+    val slices = mutableListOf<Pair<Int, Int>>()
+    var start = 0
+    while (start < content.height) {
+        val limit = min(start + SHARE_BODY_MAX, content.height)
+        var end = limit
+        if (limit < content.height) {
+            val candidate = content.breaks.lastOrNull { it in (start + 1)..limit }
+            if (candidate != null && candidate > start) end = candidate
+        }
+        if (end <= start) end = min(start + SHARE_BODY_MAX, content.height)
+        slices += start to end
+        start = end
+    }
+    return if (slices.isEmpty()) listOf(0 to 1) else slices
+}
+
+private fun drawSharePage(
+    context: Context,
+    palette: SharePalette,
+    content: ShareContent,
+    title: String,
+    start: Int,
+    end: Int,
+    pageIndex: Int,
+    pageCount: Int,
+): Bitmap {
+    val bodyHeight = max(1, end - start)
+    val pageHeight = max(SHARE_PAGE_MIN_HEIGHT, SHARE_BODY_TOP + bodyHeight + SHARE_FOOTER_HEIGHT + SHARE_BOTTOM_MARGIN)
+    val bitmap = Bitmap.createBitmap(SHARE_PAGE_WIDTH, pageHeight, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap)
+    canvas.drawColor(palette.pageBg)
+    drawCard(canvas, palette, pageHeight)
+    drawHeader(context, canvas, palette, title)
+    canvas.save()
+    canvas.translate(SHARE_CONTENT_LEFT.toFloat(), SHARE_BODY_TOP.toFloat())
+    canvas.clipRect(0f, 0f, SHARE_CONTENT_WIDTH.toFloat(), bodyHeight.toFloat())
+    content.ops.forEach { op ->
+        if (op.bottom > start && op.top < end) op.draw(canvas, start)
+    }
+    canvas.restore()
+    drawFooter(context, canvas, palette, pageHeight, pageIndex, pageCount)
+    return bitmap
+}
+
+private fun drawCard(canvas: Canvas, palette: SharePalette, pageHeight: Int) {
+    val rect = RectF(
+        SHARE_OUTER.toFloat(),
+        SHARE_OUTER.toFloat(),
+        (SHARE_PAGE_WIDTH - SHARE_OUTER).toFloat(),
+        (pageHeight - SHARE_OUTER).toFloat(),
+    )
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = palette.cardBg
+        style = Paint.Style.FILL
+        setShadowLayer(20f, 0f, 8f, palette.shadow)
+    }
+    canvas.drawRoundRect(rect, SHARE_CARD_RADIUS, SHARE_CARD_RADIUS, paint)
+    paint.clearShadowLayer()
+    paint.color = palette.border
+    paint.style = Paint.Style.STROKE
+    paint.strokeWidth = 1f
+    canvas.drawRoundRect(rect, SHARE_CARD_RADIUS, SHARE_CARD_RADIUS, paint)
+}
+
+private fun drawHeader(
+    context: Context,
+    canvas: Canvas,
+    palette: SharePalette,
+    title: String,
+) {
+    val iconSize = 64
+    val iconTop = SHARE_OUTER + 42
+    val brandPaint = textPaint(38f, palette.text, bold = true)
+    val brandWidth = brandPaint.measureText(SHARE_BRAND).toInt()
+    val gap = 16
+    val brandLeft = SHARE_CONTENT_RIGHT - brandWidth
+    val iconLeft = brandLeft - gap - iconSize
+    val icon = runCatching { context.packageManager.getApplicationIcon(context.packageName) }.getOrNull()
+    if (icon != null) {
+        icon.setBounds(iconLeft, iconTop, iconLeft + iconSize, iconTop + iconSize)
+        icon.draw(canvas)
+    } else {
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = palette.accent }
+        canvas.drawRoundRect(
+            RectF(iconLeft.toFloat(), iconTop.toFloat(), (iconLeft + iconSize).toFloat(), (iconTop + iconSize).toFloat()),
+            18f,
+            18f,
+            paint,
+        )
+    }
+    canvas.save()
+    canvas.translate(brandLeft.toFloat(), iconTop + (iconSize - brandPaint.fontMetrics.let { it.descent - it.ascent }) / 2f)
+    canvas.drawText(SHARE_BRAND, 0f, -brandPaint.fontMetrics.ascent, brandPaint)
+    canvas.restore()
+
+    // 标题放左侧，与右侧品牌同一视觉基线；标题过长时截断，不能压到品牌。
+    val titleText = title.trim().ifBlank { context.getString(R.string.ai_assistant_title) }
+    val titlePaint = textPaint(38f, palette.text, bold = true)
+    val titleMax = (iconLeft - gap - SHARE_CONTENT_LEFT).coerceAtLeast(120)
+    val fitted = TextUtils.ellipsize(titleText, titlePaint, titleMax.toFloat(), TextUtils.TruncateAt.END)
+    val titleLayout = layoutOf(fitted, titlePaint, titleMax, 1.1f)
+    canvas.save()
+    canvas.translate(SHARE_CONTENT_LEFT.toFloat(), iconTop + (iconSize - titleLayout.height) / 2f)
+    titleLayout.draw(canvas)
+    canvas.restore()
+
+    val lineY = (SHARE_BODY_TOP - 18).toFloat()
+    val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = palette.border
+        style = Paint.Style.STROKE
+        strokeWidth = 1f
+    }
+    canvas.drawLine(SHARE_CONTENT_LEFT.toFloat(), lineY, SHARE_CONTENT_RIGHT.toFloat(), lineY, linePaint)
+}
+
+private fun drawFooter(
+    context: Context,
+    canvas: Canvas,
+    palette: SharePalette,
+    pageHeight: Int,
+    pageIndex: Int,
+    pageCount: Int,
+) {
+    val top = pageHeight - (SHARE_BOTTOM_MARGIN + SHARE_FOOTER_HEIGHT)
+    val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = palette.border
+        style = Paint.Style.STROKE
+        strokeWidth = 1f
+    }
+    canvas.drawLine(SHARE_CONTENT_LEFT.toFloat(), top.toFloat(), SHARE_CONTENT_RIGHT.toFloat(), top.toFloat(), linePaint)
+    val footer = context.getString(R.string.ai_share_footer, SHARE_BRAND)
+    val footerPaint = textPaint(22f, palette.muted)
+    canvas.drawText(footer, SHARE_CONTENT_LEFT.toFloat(), (top + 38).toFloat(), footerPaint)
+    if (pageCount > 1) {
+        val page = context.getString(R.string.ai_share_page, pageIndex + 1, pageCount)
+        val pagePaint = textPaint(22f, palette.muted)
+        val width = pagePaint.measureText(page)
+        canvas.drawText(page, SHARE_CONTENT_RIGHT - width, (top + 38).toFloat(), pagePaint)
+    }
+    val notice = context.getString(R.string.ai_share_ai_notice)
+    val noticePaint = textPaint(18f, palette.muted)
+    canvas.drawText(notice, SHARE_CONTENT_LEFT.toFloat(), (top + 72).toFloat(), noticePaint)
+}
+
+internal fun renderAiShareImages(
+    context: Context,
+    assistant: String,
+    title: String,
+    user: String?,
+    includeUser: Boolean,
+    dark: Boolean,
+    outputRoot: File,
+): AiShareResult {
+    val palette = if (dark) ShareDarkPalette else ShareLightPalette
+    val content = ShareContentBuilder(context, palette, assistant, user, includeUser).build()
+    val slices = pageSlices(content)
+    outputRoot.mkdirs()
+    val files = mutableListOf<File>()
+    val heights = mutableListOf<Int>()
+    slices.forEachIndexed { index, slice ->
+        if (Thread.currentThread().isInterrupted) throw InterruptedException("Share image cancelled")
+        val bitmap = drawSharePage(context, palette, content, title, slice.first, slice.second, index, slices.size)
+        heights += bitmap.height
+        val file = File(outputRoot, "TsukiSU-" + (index + 1) + ".png")
+        FileOutputStream(file).use { out -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, out) }
+        bitmap.recycle()
+        files += file
+    }
+    return AiShareResult(files, SHARE_PAGE_WIDTH, heights)
+}
+
+internal fun cleanupAiShareCache(context: Context) {
+    val root = File(context.cacheDir, "ai-share")
+    val cutoff = System.currentTimeMillis() - 24L * 60L * 60L * 1000L
+    root.listFiles()?.forEach { child ->
+        if (child.isDirectory && child.lastModified() < cutoff) runCatching { child.deleteRecursively() }
+    }
+}
+
+internal fun newAiShareOutputDir(context: Context): File {
+    val root = File(context.cacheDir, "ai-share").apply { mkdirs() }
+    return File(root, "share-" + System.currentTimeMillis() + "-" + UUID.randomUUID().toString().take(8))
+}
+
+private fun textPaint(size: Float, color: Int, bold: Boolean = false, mono: Boolean = false): TextPaint {
+    return TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        this.color = color
+        textSize = size
+        typeface = when {
+            mono -> Typeface.MONOSPACE
+            bold -> Typeface.create("sans-serif", Typeface.BOLD)
+            else -> Typeface.create("sans-serif", Typeface.NORMAL)
+        }
+    }
+}
+
+private fun layoutOf(text: CharSequence, paint: TextPaint, width: Int, spacing: Float = 1.4f): StaticLayout {
+    return StaticLayout.Builder.obtain(text, 0, text.length, paint, max(1, width))
+        .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+        .setLineSpacing(0f, spacing)
+        .setIncludePad(false)
+        .setBreakStrategy(Layout.BREAK_STRATEGY_HIGH_QUALITY)
+        .setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NONE)
+        .build()
+}
+
+private fun AnnotatedString.toSpannable(): SpannableString {
+    val out = SpannableString(text)
+    spanStyles.forEach { range ->
+        val style = range.item
+        val start = range.start
+        val end = range.end
+        if (start >= end) return@forEach
+        val weight = style.fontWeight?.weight ?: 400
+        if (weight >= 600) out.setSpan(StyleSpan(Typeface.BOLD), start, end, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+        if (style.fontStyle == FontStyle.Italic) out.setSpan(StyleSpan(Typeface.ITALIC), start, end, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+        if (style.fontFamily == FontFamily.Monospace) out.setSpan(TypefaceSpan("monospace"), start, end, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+        if (style.color != Color.Unspecified) out.setSpan(ForegroundColorSpan(style.color.toArgb()), start, end, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+        if (style.background != Color.Unspecified) out.setSpan(BackgroundColorSpan(style.background.toArgb()), start, end, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+        when (style.textDecoration) {
+            TextDecoration.Underline -> out.setSpan(UnderlineSpan(), start, end, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+            TextDecoration.LineThrough -> out.setSpan(StrikethroughSpan(), start, end, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+            TextDecoration.Underline + TextDecoration.LineThrough -> {
+                out.setSpan(UnderlineSpan(), start, end, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                out.setSpan(StrikethroughSpan(), start, end, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+            else -> Unit
+        }
+    }
+    getLinkAnnotations(0, length).forEach { range ->
+        val annotation = range.item
+        if (annotation is LinkAnnotation.Url) {
+            out.setSpan(URLSpan(annotation.url), range.start, range.end, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+    }
+    return out
+}

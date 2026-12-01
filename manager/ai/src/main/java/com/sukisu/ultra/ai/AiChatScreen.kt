@@ -143,6 +143,8 @@ fun AiChatScreen(
     }
 
     var pendingRunCommand by remember { mutableStateOf<String?>(null) }
+    // 分享图：只记录消息 id，渲染内容从当前消息表实时取，避免复制正文。
+    var shareMessageId by remember { mutableStateOf<String?>(null) }
     val runDialog = rememberAiConfirmDialog(
         if (miuix) AiUiMode.Miuix else AiUiMode.Material,
         onConfirm = {
@@ -203,6 +205,7 @@ fun AiChatScreen(
         onSwitchSession = model::switchSession,
         onDeleteSession = tapped(model::deleteSession),
         onRegenerate = tapped(model::regenerate),
+        onShareMessage = { id -> shareMessageId = id },
         onDismissError = tapped(model::clearError),
         onRefreshSuggestions = tapped {
             if (disclaimerAccepted) {
@@ -222,6 +225,25 @@ fun AiChatScreen(
         AiChatMiuix(state, actions)
     } else {
         AiChatMaterial(state, actions)
+    }
+
+    val shareMessage = shareMessageId?.let { id ->
+        val index = state.messages.indexOfLast { it.id == id }
+        if (index < 0) {
+            null
+        } else {
+            state.messages[index] to state.messages.take(index)
+                .lastOrNull { it.role == AiMessageRole.USER }
+        }
+    }
+    if (shareMessage != null) {
+        AiShareDialog(
+            assistant = shareMessage.first.content,
+            title = state.sessionTitle,
+            userPrompt = shareMessage.second?.content,
+            miuix = miuix,
+            onDismiss = { shareMessageId = null },
+        )
     }
 
     if (!disclaimerAccepted) {
@@ -257,6 +279,8 @@ data class AiChatActions(
     val onSwitchSession: (String) -> Unit = {},
     val onDeleteSession: (String) -> Unit = {},
     val onRegenerate: () -> Unit,
+    /** 打开分享图预览；参数是助手消息 id。 */
+    val onShareMessage: (String) -> Unit = {},
     val onEditResend: (String, String) -> Unit = { _, _ -> },
     val onDismissError: () -> Unit,
     val onRefreshSuggestions: () -> Unit,

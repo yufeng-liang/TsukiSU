@@ -1,6 +1,8 @@
 package com.sukisu.ultra.ai
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -13,6 +15,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
@@ -50,15 +53,26 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
 import top.yukonga.miuix.kmp.basic.Card as MiuixCard
 import top.yukonga.miuix.kmp.basic.CardColors
@@ -109,6 +123,32 @@ private fun TopBarVeil(color: Color, content: @Composable () -> Unit) {
         }
     }
 }
+
+/**
+ * 内层滚动到达边界后，把剩余拖动全部吃掉。
+ *
+ * 工具卡正文有自己的 [ScrollState]；默认情况下它滚到底后，剩余手势会交给外层
+ * LazyColumn，表现为「在卡片里继续滑，整页跟着走」。这里在 post-scroll 阶段
+ * 把 child 吃不掉的部分消费掉，页面就只在卡片之外滚动。
+ */
+internal fun Modifier.consumeScrollAtEdge(state: ScrollState): Modifier = nestedScroll(
+    object : NestedScrollConnection {
+        override fun onPostScroll(
+            consumed: Offset,
+            available: Offset,
+            source: NestedScrollSource,
+        ): Offset {
+            if (source != NestedScrollSource.UserInput) return Offset.Zero
+            val atTop = !state.canScrollBackward
+            val atBottom = !state.canScrollForward
+            return when {
+                available.y > 0f && atTop -> available
+                available.y < 0f && atBottom -> available
+                else -> Offset.Zero
+            }
+        }
+    },
+)
 
 /** Material 3 scaffold that follows the host's custom background image. */
 @Composable
@@ -529,7 +569,7 @@ private val AiBrandStarColor = Color(0xFFFFFFFF)
 /** 1234 -> 1.2k，1234567 -> 1.2M；用量行与悬浮卡共用。 */
 internal fun formatCompactTokens(count: Int): String = when {
     count >= 1_000_000 -> ((count / 100_000).toDouble() / 10).toString() + "M"
-    count >= 10_000 -> ((count / 1_000).toDouble() / 10).toString() + "k"
+    // 以 100 为单位取整再除以 10，10k 以上才不会少一个数量级（24104 -> 24.1k）。
     count >= 1_000 -> ((count / 100).toDouble() / 10).toString() + "k"
     else -> count.toString()
 }
@@ -544,5 +584,199 @@ internal fun formatDurationShort(ms: Long): String {
         val minutes = ms / 60_000
         val seconds = (ms % 60_000) / 1000
         "${minutes}m ${seconds}s"
+    }
+}
+
+/** 测试连接成功时的绿色容器；Material 与 Miuix 两套按钮共用，避免各自散落色值。 */
+internal val AiTestSuccessContainer = Color(0xFF2E7D32)
+
+/** 绿色容器上的文字与图标颜色，白字对比度约 5:1。 */
+internal val AiTestSuccessContent = Color(0xFFFFFFFF)
+
+/** 取思考内容的最后一行做标题行滚动预览，去掉 Markdown 前缀与代码围栏。 */
+internal fun latestThoughtLine(reasoning: String): String {
+    var result = ""
+    reasoning.lineSequence().forEach { raw ->
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty() || trimmed.startsWith("```")) return@forEach
+        val cleaned = trimmed
+            .trimStart('#', '>', '-', '*', ' ')
+            .replace("**", "")
+            .trim()
+        if (cleaned.isNotEmpty()) result = cleaned
+    }
+    return if (result.length > 140) result.take(140) + "…" else result
+}
+
+/**
+ * 上下文窗口占用条：缓存命中、未命中的输入、输出依次排开，剩余空间用轨道色填充。
+ * Material 与 Miuix 的用量卡共用，颜色由调用方传入各自主题 token。
+ */
+@Composable
+internal fun AiContextUsageBar(
+    inputTokens: Int,
+    cachedTokens: Int,
+    outputTokens: Int,
+    contextWindow: Int,
+    cachedColor: Color,
+    inputColor: Color,
+    outputColor: Color,
+    trackColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    val cached = cachedTokens.coerceIn(0, inputTokens)
+    val uncachedInput = (inputTokens - cached).coerceAtLeast(0)
+    val output = outputTokens.coerceAtLeast(0)
+    val contextTokens = inputTokens.coerceAtLeast(0) + output
+    val capacity = maxOf(contextWindow, contextTokens, 1)
+    val segments = listOf(
+        cached to cachedColor,
+        uncachedInput to inputColor,
+        output to outputColor,
+    ).filter { it.first > 0 }
+    Canvas(modifier = modifier.fillMaxWidth().height(8.dp)) {
+        if (segments.isEmpty()) {
+            drawRoundRect(
+                color = trackColor,
+                size = Size(size.width, size.height),
+                cornerRadius = CornerRadius(size.height / 2),
+            )
+            return@Canvas
+        }
+        val gap = 2.dp.toPx()
+        val hasFreeSpace = capacity > contextTokens
+        val gaps = if (hasFreeSpace) segments.size else segments.size - 1
+        val available = (size.width - gap * gaps).coerceAtLeast(0f)
+        var x = 0f
+        segments.forEach { (tokens, color) ->
+            if (x >= size.width) return@forEach
+            val width = (tokens.toFloat() / capacity * available).coerceAtLeast(size.height)
+            drawRoundRect(
+                color = color,
+                topLeft = Offset(x, 0f),
+                size = Size(width.coerceAtMost(size.width - x), size.height),
+                cornerRadius = CornerRadius(size.height / 2),
+            )
+            x += width + gap
+        }
+        if (hasFreeSpace && x < size.width) {
+            drawRoundRect(
+                color = trackColor,
+                topLeft = Offset(x, 0f),
+                size = Size(size.width - x, size.height),
+                cornerRadius = CornerRadius(size.height / 2),
+            )
+        }
+    }
+}
+
+/**
+ * 上下文构成条：系统提示 / 工具定义 / 历史 / 工具结果 / 当前请求依次排开。
+ * 各段来自字符数估算，合计等于最后一次请求的真实输入 token。
+ */
+@Composable
+internal fun AiContextPartsBar(
+    parts: AiContextParts,
+    contextWindow: Int,
+    colors: List<Color>,
+    trackColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    val values = listOf(parts.system, parts.tools, parts.history, parts.toolResults, parts.user)
+    val used = values.sum().coerceAtLeast(0)
+    val capacity = maxOf(contextWindow, used, 1)
+    val segments = values.mapIndexedNotNull { index, tokens ->
+        if (tokens > 0) tokens to colors.getOrElse(index) { colors.last() } else null
+    }
+    Canvas(modifier = modifier.fillMaxWidth().height(8.dp)) {
+        if (segments.isEmpty()) {
+            drawRoundRect(
+                color = trackColor,
+                size = Size(size.width, size.height),
+                cornerRadius = CornerRadius(size.height / 2),
+            )
+            return@Canvas
+        }
+        val gap = 2.dp.toPx()
+        val hasFreeSpace = capacity > used
+        val gaps = if (hasFreeSpace) segments.size else segments.size - 1
+        val available = (size.width - gap * gaps).coerceAtLeast(0f)
+        var x = 0f
+        segments.forEach { (tokens, color) ->
+            if (x >= size.width) return@forEach
+            val width = (tokens.toFloat() / capacity * available).coerceAtLeast(size.height)
+            drawRoundRect(
+                color = color,
+                topLeft = Offset(x, 0f),
+                size = Size(width.coerceAtMost(size.width - x), size.height),
+                cornerRadius = CornerRadius(size.height / 2),
+            )
+            x += width + gap
+        }
+        if (hasFreeSpace && x < size.width) {
+            drawRoundRect(
+                color = trackColor,
+                topLeft = Offset(x, 0f),
+                size = Size(size.width - x, size.height),
+                cornerRadius = CornerRadius(size.height / 2),
+            )
+        }
+    }
+}
+
+/**
+ * 聊天页顶栏标题的自适应字号：按视觉宽度分档，中日韩字符按 2 个单位算，
+ * 其余按 1 个单位算，保证最多两行时短标题够大、长标题也读得全。
+ */
+internal fun aiTopBarTitleSize(title: String): TextUnit {
+    val width = title.sumOf { if (it.code > 0x2E80) 2 else 1 }
+    return when {
+        width <= 12 -> 22.sp
+        width <= 20 -> 20.sp
+        width <= 30 -> 17.sp
+        width <= 44 -> 15.sp
+        else -> 13.sp
+    }
+}
+
+/**
+ * 极简「放大输入」图标：只画四个角的折线，不画外框，视觉上比 AspectRatio 更轻。
+ * 放在输入框尾部，仅在输入框获得焦点时出现。
+ */
+@Composable
+internal fun AiExpandInputIcon(
+    contentDescription: String,
+    modifier: Modifier = Modifier,
+    tint: Color = LocalContentColor.current,
+) {
+    Canvas(
+        modifier = modifier.semantics { this.contentDescription = contentDescription },
+    ) {
+        val stroke = 1.6.dp.toPx()
+        val corner = stroke / 2f
+        val arm = size.minDimension * 0.34f
+        val right = size.width - corner
+        val bottom = size.height - corner
+        fun segment(x1: Float, y1: Float, x2: Float, y2: Float) {
+            drawLine(
+                color = tint,
+                start = Offset(x1, y1),
+                end = Offset(x2, y2),
+                strokeWidth = stroke,
+                cap = StrokeCap.Round,
+            )
+        }
+        // 左上
+        segment(corner, corner, corner + arm, corner)
+        segment(corner, corner, corner, corner + arm)
+        // 右上
+        segment(right, corner, right - arm, corner)
+        segment(right, corner, right, corner + arm)
+        // 左下
+        segment(corner, bottom, corner + arm, bottom)
+        segment(corner, bottom, corner, bottom - arm)
+        // 右下
+        segment(right, bottom, right - arm, bottom)
+        segment(right, bottom, right, bottom - arm)
     }
 }

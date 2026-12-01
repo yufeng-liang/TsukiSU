@@ -95,7 +95,7 @@ import com.sukisu.ultra.ai.api.AiHomeCardBounds
 import kotlinx.coroutines.launch
 
 /**
- * Compact home entry point. The card only shows live status and a snippet;
+ * Compact home entry point. The card only shows the live status and the session title;
  * every setting lives in the chat screen.
  */
 @Composable
@@ -113,36 +113,11 @@ fun AiHomeCardMaterial(onOpenChat: () -> Unit) {
         state.isSending -> stringResource(R.string.ai_status_working)
         state.messages.lastOrNull()?.role == AiMessageRole.ERROR ->
             stringResource(R.string.ai_status_error)
-        else -> stringResource(R.string.ai_status_ready, config.model)
+        else -> stringResource(
+            R.string.ai_status_ready,
+            state.sessionTitle.ifBlank { stringResource(R.string.ai_session_untitled) },
+        )
     }
-    val snippet = when {
-        state.pendingApproval != null -> state.pendingApproval?.request?.let {
-            compactSnippet("${it.title} · ${it.detail}")
-        }
-
-        state.pendingQuestion != null -> state.pendingQuestion?.let {
-            compactSnippet(it.question)
-        }
-
-        state.isSending -> {
-            val runningTool = state.messages.lastOrNull {
-                it.role == AiMessageRole.TOOL && it.streaming && it.content.isNotBlank()
-            }
-            val streamingAssistant = state.messages.lastOrNull {
-                it.role == AiMessageRole.ASSISTANT && it.streaming && it.content.isNotBlank()
-            }
-            when {
-                runningTool != null -> compactSnippet(runningTool.content)
-                streamingAssistant != null -> compactSnippet(streamingAssistant.content)
-                else -> stringResource(R.string.ai_thinking)
-            }
-        }
-
-        else -> state.messages.lastOrNull {
-            it.content.isNotBlank() && it.role != AiMessageRole.ERROR
-        }?.let { compactSnippet(it.content) }
-    }
-
     val rootView = LocalView.current
     AiTonalCard(
         modifier = Modifier
@@ -213,15 +188,6 @@ fun AiHomeCardMaterial(onOpenChat: () -> Unit) {
                 }
             }
 
-            if (!snippet.isNullOrBlank()) {
-                Text(
-                    text = snippet,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
         }
     }
 }
@@ -368,7 +334,7 @@ internal fun AiConfigEditorMaterial(
         }
 
 
-        // ② AI 提供商：头部一行放切换/新增/删除，下面依次是名称、格式、地址、密钥、模型、图片模型、推理强度、提示、会话标题模型与测试
+        // ② AI 提供商：头部一行放切换/新增/删除，下面依次是名称、格式、地址、密钥、模型、图片模型、推理强度、提示、快速模型与测试
         SettingsSection(
             title = stringResource(R.string.ai_provider_group),
             titleTrailing = draft.providers.size.toString(),
@@ -464,21 +430,21 @@ internal fun AiConfigEditorMaterial(
                 }
             }
 
-            // 会话标题模型也放在提供商分组里：属于模型配置，单独占一张卡太浪费空间。
+            // 快速模型也放在提供商分组里：属于模型配置，单独占一张卡太浪费空间。
             HorizontalDivider(
                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
                 modifier = Modifier.padding(vertical = 2.dp),
             )
             AiDropdownField(
                 label = stringResource(R.string.ai_title_model) + stringResource(R.string.ai_field_optional),
-                selectedLabel = draft.titleModel.ifBlank {
+                selectedLabel = draft.fastModel.ifBlank {
                     stringResource(R.string.ai_title_model_follow_main)
                 },
                 options = listOf(stringResource(R.string.ai_title_model_follow_main)) +
                     textModels.map { it.name.ifBlank { it.id } },
                 onSelect = { index ->
                     val picked = textModels.getOrNull(index - 1)
-                    onDraftChange(draft.copy(titleModel = picked?.id.orEmpty()))
+                    onDraftChange(draft.copy(fastModel = picked?.id.orEmpty()))
                 },
                 onExpand = { onFetchModels(false) },
                 modifier = Modifier.fillMaxWidth(),
@@ -500,13 +466,24 @@ internal fun AiConfigEditorMaterial(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f),
                 )
-                OutlinedButton(
+                Button(
                     onClick = {
                         haptics.tap()
                         onTest()
                     },
                     enabled = !testState.testing,
                     modifier = Modifier.widthIn(max = 220.dp),
+                    colors = when {
+                        testState.message != null && testState.success -> ButtonDefaults.buttonColors(
+                            containerColor = AiTestSuccessContainer,
+                            contentColor = AiTestSuccessContent,
+                        )
+                        testState.message != null -> ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.error,
+                            contentColor = MaterialTheme.colorScheme.onError,
+                        )
+                        else -> ButtonDefaults.buttonColors()
+                    },
                 ) {
                     when {
                         testState.testing -> {
@@ -521,8 +498,6 @@ internal fun AiConfigEditorMaterial(
                             text = testState.message,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            color = if (testState.success) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.error,
                         )
                         else -> Text(stringResource(R.string.ai_test_connection))
                     }
@@ -901,6 +876,30 @@ internal fun AiConfigEditorMaterial(
                 summary = stringResource(R.string.ai_continue_asking_summary),
                 checked = draft.continueAsking,
                 onCheckedChange = { onDraftChange(draft.copy(continueAsking = it)) },
+            )
+            AiToggleRow(
+                title = stringResource(R.string.ai_show_thinking_content),
+                summary = stringResource(R.string.ai_show_thinking_content_summary),
+                checked = draft.showThinkingContent,
+                onCheckedChange = { onDraftChange(draft.copy(showThinkingContent = it)) },
+            )
+            AiToggleRow(
+                title = stringResource(R.string.ai_auto_close_thinking),
+                summary = stringResource(R.string.ai_auto_close_thinking_summary),
+                checked = draft.autoCloseThinking,
+                onCheckedChange = { onDraftChange(draft.copy(autoCloseThinking = it)) },
+            )
+            AiToggleRow(
+                title = stringResource(R.string.ai_show_token_usage),
+                summary = stringResource(R.string.ai_show_token_usage_summary),
+                checked = draft.showTokenUsage,
+                onCheckedChange = { onDraftChange(draft.copy(showTokenUsage = it)) },
+            )
+            AiToggleRow(
+                title = stringResource(R.string.ai_enable_auto_scroll),
+                summary = stringResource(R.string.ai_enable_auto_scroll_summary),
+                checked = draft.enableAutoScroll,
+                onCheckedChange = { onDraftChange(draft.copy(enableAutoScroll = it)) },
             )
         }
 

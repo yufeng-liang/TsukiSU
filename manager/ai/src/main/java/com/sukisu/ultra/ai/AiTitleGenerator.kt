@@ -31,42 +31,74 @@ object AiTitleGenerator {
         '"', '\'', '“', '”', '‘', '’', '「', '」', '『', '』', '《', '》',
     )
 
+    /** 会话进行中更新标题：允许沿用旧标题，只有主题变了才换。 */
+    private const val REFRESH_PROMPT =
+        "你是会话标题生成器。根据下面正在进行的对话，用 8 到 14 个汉字概括当前会话的主题。" +
+            "如果已有标题仍然准确可以沿用；对话主题已经变化时，必须换成更贴切的新标题。" +
+            "只输出标题本身：不要引号、不要句号、不要解释、不要换行。"
+
+    /** 更新标题时最多回看的对话条数。 */
+    private const val MAX_CONTEXT_TURNS = 8
+
+    /** 更新标题时每条消息最多截取的字数。 */
+    private const val MAX_CONTEXT_CHARS = 600
+
     /**
-     * 生成会话标题。全程不抛异常；失败或无有效结果时返回 null。
-     *
-     * @param firstUser 本轮首条用户消息
-     * @param firstReply 本轮最终 assistant 回复
+     * 首轮生成会话标题。保留给首轮使用，行为与旧版一致。
      */
-    suspend fun generate(config: AiConfig, firstUser: String, firstReply: String): String? =
+    suspend fun generate(config: AiConfig, firstUser: String, firstReply: String): String? {
+        val content = buildString {
+            append(firstUser.trim().take(MAX_INPUT_CHARS))
+            val reply = firstReply.trim().take(MAX_INPUT_CHARS)
+            if (reply.isNotEmpty()) {
+                append("\n---\n")
+                append(reply)
+            }
+        }
+        return request(config, SYSTEM_PROMPT, content)
+    }
+
+    /**
+     * 根据当前会话内容刷新标题；[previousTitle] 会一并交给模型，让它决定沿用还是改写。
+     *
+     * 传进来的 [turns] 应只包含 user/assistant 文本，tool 消息不参与概括。
+     */
+    suspend fun refresh(config: AiConfig, previousTitle: String, turns: List<AiTurn>): String? {
+        val context = turns
+            .filter { it.role == "user" || it.role == "assistant" }
+            .filter { it.content.isNotBlank() }
+            .takeLast(MAX_CONTEXT_TURNS)
+            .joinToString("\n\n") { turn ->
+                val label = if (turn.role == "user") "用户" else "助手"
+                label + "：" + turn.content.trim().take(MAX_CONTEXT_CHARS)
+            }
+        if (context.isBlank()) return null
+        val content = buildString {
+            if (previousTitle.isNotBlank()) {
+                append("当前标题：")
+                append(previousTitle.trim())
+                append("\n\n")
+            }
+            append(context)
+        }
+        return request(config, REFRESH_PROMPT, content)
+    }
+
+    /** 真正发请求：标题失败一律返回 null，绝不外抛。 */
+    private suspend fun request(config: AiConfig, systemPrompt: String, userContent: String): String? =
         runCatching {
             if (!config.isConfigured) return@runCatching null
-            val userContent = buildString {
-                append(firstUser.trim().take(MAX_INPUT_CHARS))
-                val reply = firstReply.trim().take(MAX_INPUT_CHARS)
-                if (reply.isNotEmpty()) {
-                    append("\n---\n")
-                    append(reply)
-                }
-            }
             if (userContent.isBlank()) return@runCatching null
 
-            // 标题用独立模型/温度/推理强度；endpoint 与鉴权沿用主配置。
+            // 标题走快速模型；endpoint 与鉴权沿用主配置。
             // 注意：高级模式下 AiApi 以 advancedOptions.temperature 为准，
             // 这里仍保留高级模式的 headers/extraBody，避免破坏自定义网关。
-            // 标题生成不需要推理：默认关；如果该模型不接受「关」，回落到最低档重试一次。
-            val effort = config.titleEffort.takeIf { it != AiThinkingMode.AUTO } ?: AiThinkingMode.OFF
-            // 标题模型为空时跟随当前供应商的主模型，不能回落到旧 config.model。
-            val titleModel = config.titleModel.trim().ifEmpty { AiSettings.resolveModel(config) }
-            val titleConfig = config.copy(
-                model = titleModel,
-                temperature = 0.2f,
-                // 一次拿到完整结果即可，标题请求不需要流式与工具。
-                streaming = false,
-                toolCalling = false,
-                thinkingMode = effort,
-            )
+            // 快速任务不需要推理：默认关；如果该模型不接受「关」，回落到最低档重试一次。
+            val task = AiSettings.fastTask(config, temperature = 0.2f)
+            val titleConfig = task.config
+            val titleModel = task.modelId
             val messages = listOf(
-                AiApiMessage("system", SYSTEM_PROMPT),
+                AiApiMessage("system", systemPrompt),
                 AiApiMessage("user", userContent),
             )
             val completion = try {
@@ -79,7 +111,7 @@ object AiTitleGenerator {
                     modelIdOverride = titleModel,
                 )
             } catch (error: Exception) {
-                if (effort != AiThinkingMode.OFF) throw error
+                if (titleConfig.thinkingMode != AiThinkingMode.OFF) throw error
                 // 不支持「关闭推理」的网关：退到最低档再试一次。
                 AiApiClient.complete(
                     config = titleConfig.copy(thinkingMode = AiThinkingMode.LOW),

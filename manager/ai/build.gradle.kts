@@ -90,6 +90,7 @@ dependencies {
 
     implementation(libs.miuix.ui)
     implementation(libs.miuix.icons)
+    implementation(libs.miuix.blur)
     // 搜索服务与模块列表共用同一套拖拽排序（带位移与让位动画）。
     implementation(libs.reorderable)
 

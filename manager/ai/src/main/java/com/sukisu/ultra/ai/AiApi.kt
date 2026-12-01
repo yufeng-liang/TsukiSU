@@ -8,6 +8,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -73,13 +74,51 @@ data class AiCompletion(
 )
 
 /** Normalised token accounting across OpenAI, Anthropic and Ollama. */
+@Serializable
 data class AiUsage(
     val inputTokens: Int = 0,
     val outputTokens: Int = 0,
     val cachedTokens: Int = 0,
     val reasoningTokens: Int = 0,
     val totalTokens: Int = 0,
+    /** 最后一次请求的实际 prompt token；多轮工具调用时它不等于累计 inputTokens。 */
+    val contextInputTokens: Int = 0,
+    /** 最后一次请求的上下文构成，按字符数估算后归一化到 contextInputTokens。 */
+    val contextParts: AiContextParts? = null,
 )
+
+/**
+ * 一次请求的上下文构成。API 只给 prompt 总 token，细分项由本地按字符数估算，
+ * 再按真实总 token 归一化，所以各项之和等于 contextInputTokens。
+ */
+@Serializable
+data class AiContextParts(
+    val system: Int = 0,
+    val tools: Int = 0,
+    val history: Int = 0,
+    val toolResults: Int = 0,
+    val user: Int = 0,
+) {
+    val total: Int get() = system + tools + history + toolResults + user
+
+    /**
+     * 按目标 token 数等比缩放。历史会话可能只存了字符估算值，或某轮请求没有
+     * 真实 prompt token，展示时统一压到当前上下文总量，避免图例之和大于总数。
+     */
+    fun scaledTo(target: Int): AiContextParts {
+        if (target <= 0 || total <= 0 || total == target) return this
+        val values = listOf(system, tools, history, toolResults, user)
+        var assigned = 0
+        val scaled = values.mapIndexed { index, value ->
+            if (index == values.lastIndex) {
+                (target - assigned).coerceAtLeast(0)
+            } else {
+                (value.toLong() * target / total).toInt().coerceAtLeast(0).also { assigned += it }
+            }
+        }
+        return AiContextParts(scaled[0], scaled[1], scaled[2], scaled[3], scaled[4])
+    }
+}
 
 class AiApiException(message: String, val statusCode: Int? = null) : Exception(message)
 

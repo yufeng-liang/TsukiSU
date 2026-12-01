@@ -7,9 +7,8 @@ import kotlinx.serialization.json.Json
 /**
  * 一个聊天会话：标题 + 轮次快照。
  *
- * 只存 [AiTurn]（role/content），不存带 tool 消息、图片路径的完整
- * [AiChatMessage]——那些是运行时状态，重进会话时按轮次重建即可，
- * 与现有 `AiSettings.loadHistory()` 的行为保持一致。
+ * 存 [AiTurn] 快照（role/content 以及 reasoning、usage、工具名、耗时等元数据），
+ * 便于重进会话时恢复展示；图片路径等纯运行时字段不持久化。
  */
 @Serializable
 data class AiSession(

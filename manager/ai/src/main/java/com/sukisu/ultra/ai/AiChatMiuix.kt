@@ -8,6 +8,8 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -16,8 +18,9 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,6 +34,7 @@ import androidx.compose.foundation.layout.add
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
@@ -39,21 +43,34 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.union
+import top.yukonga.miuix.kmp.blur.Backdrop
+import top.yukonga.miuix.kmp.blur.ProgressiveBlur
+import top.yukonga.miuix.kmp.blur.blur
+import top.yukonga.miuix.kmp.blur.drawBackdrop
+import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.blur.progressiveTextureBlur
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.blur.isRuntimeShaderSupported
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
@@ -70,24 +87,40 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.shadow.Shadow
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.DpOffset
 import coil.compose.AsyncImage
 import com.sukisu.ultra.ai.R
 import top.yukonga.miuix.kmp.basic.Button
@@ -97,16 +130,17 @@ import top.yukonga.miuix.kmp.basic.Checkbox
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults
 import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.basic.SmallTopAppBar
+import top.yukonga.miuix.kmp.basic.TextFieldDefaults
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Back
 import top.yukonga.miuix.kmp.icon.extended.Copy
+import top.yukonga.miuix.kmp.icon.extended.Share
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
@@ -119,9 +153,27 @@ fun AiChatMiuix(
     state: AiChatUiState,
     actions: AiChatActions,
 ) {
-    val scroll = MiuixScrollBehavior()
-    val listState = rememberLazyListState()
+    // 冷启动直接落在会话末尾：先组合顶部再 scrollToItem 会先渲染一屏旧消息，
+    // 长会话进入时既闪一下又白做一次布局。这里按首帧的 item 结构算好末项下标。
+    val timeline = remember(state.messages) { buildAiTimeline(state.messages) }
+    val initialItemIndex = remember {
+        if (state.messages.isEmpty()) {
+            0
+        } else {
+            var count = timeline.size
+            if (!state.config.isConfigured || !state.config.enabled) count += 1
+            if (!state.isSending && (state.suggestions.isNotEmpty() || state.suggestionsLoading)) count += 1
+            count += 1 // bottom spacer
+            (count - 1).coerceAtLeast(0)
+        }
+    }
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = initialItemIndex)
     val haptics = rememberAiHaptics()
+    var wasSending by remember { mutableStateOf(false) }
+    LaunchedEffect(state.isSending) {
+        if (wasSending && !state.isSending) haptics.select()
+        wasSending = state.isSending
+    }
     BackHandler(enabled = state.pendingQuestion != null) {
         actions.onAnswerQuestion(null)
     }
@@ -132,34 +184,53 @@ fun AiChatMiuix(
     var showSessions by remember { mutableStateOf(false) }
     // 点删除图标先弹确认，确认后才真正删掉会话。
     var sessionToDelete by remember { mutableStateOf<AiSession?>(null) }
-    val clearDialog = rememberAiConfirmDialog(AiUiMode.Miuix, onConfirm = actions.onClearHistory)
-    val clearTitle = stringResource(R.string.ai_clear_history_title)
-    val clearContent = stringResource(R.string.ai_clear_history_message)
-    val clearConfirm = stringResource(R.string.ai_clear_history_confirm)
-    var pendingDeleteId by remember { mutableStateOf<String?>(null) }
-    val deleteTitle = stringResource(R.string.ai_delete_message_title)
-    val deleteContent = stringResource(R.string.ai_delete_message_message)
-    val deleteConfirm = stringResource(R.string.ai_delete_message_confirm)
-    val deleteDialog = rememberAiConfirmDialog(
-        AiUiMode.Miuix,
-        onConfirm = {
-            pendingDeleteId?.let(actions.onDeleteMessage)
-            pendingDeleteId = null
-        },
-        onDismiss = { pendingDeleteId = null },
-    )
-
+    // 用户手指拖动列表时暂停自动跟随，松手后停在原地；只有回到底部或点「回到底部」
+    // 才恢复跟随。这样流式输出不会和用户的下滑手势抢滚动位置。
+    val isDragged by listState.interactionSource.collectIsDraggedAsState()
+    var followTail by remember { mutableStateOf(true) }
+    // 输入区高度：列表尾部留白按它动态补，保证聊天建议能滚到输入框上方而不是被盖住。
+    var composerHeightPx by remember { mutableIntStateOf(0) }
+    val composerBottomPadding = with(LocalDensity.current) { composerHeightPx.toDp() } + 8.dp
+    LaunchedEffect(isDragged) {
+        if (isDragged) {
+            followTail = false
+        } else if (!listState.canScrollForward) {
+            followTail = true
+        }
+    }
     LaunchedEffect(
         state.messages.size,
         state.messages.lastOrNull()?.content?.length,
+        state.messages.lastOrNull()?.reasoning?.length,
         state.suggestions,
         state.suggestionsLoading,
         state.isSending,
+        state.pendingQuestion,
+        followTail,
     ) {
-        if (state.messages.isNotEmpty()) {
+        if (followTail && state.messages.isNotEmpty()) {
+            // 等这一帧把新增消息量出来，否则 totalItemsCount 还是旧值，会滚到倒数第二条。
+            withFrameNanos { }
             val last = listState.layoutInfo.totalItemsCount - 1
             if (last >= 0) listState.scrollToItem(last)
         }
+    }
+    // 光看消息长度会漏掉纯高度变化：思考卡展开/收起、工具步骤冒出来、提问卡撑高底部浮层
+    // 都能把正文顶出屏幕。这里盯列表布局本身：只要用户没主动往上拖（followTail 仍为 true），
+    // 且末尾项没完全露出，就把末项滚进视口，等效于 rikkahub 的 visibleItemsInfo 跟随。
+    // 之前多加的「底部贴住视口」判据在长内容下永远不成立，正是「去底部」按钮时不时冒出来的根因。
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.layoutInfo.visibleItemsInfo }
+            .collect {
+                if (!followTail || listState.isScrollInProgress) return@collect
+                if (state.messages.isEmpty()) return@collect
+                val info = listState.layoutInfo
+                val lastIndex = info.totalItemsCount - 1
+                val lastVisible = info.visibleItemsInfo.lastOrNull() ?: return@collect
+                if (lastIndex > 0 && lastVisible.index < lastIndex) {
+                    listState.scrollToItem(lastIndex)
+                }
+            }
     }
 
     // 真的还能往下滚时才显示「回到底部」按钮。
@@ -170,93 +241,67 @@ fun AiChatMiuix(
     val showJumpDown = remember(listState) { derivedStateOf {
         listState.canScrollForward
     } }.value
-
     val fallbackTitle = remember(state.messages) {
         state.messages.firstOrNull { it.role == AiMessageRole.USER }
             ?.content?.trim()?.replace('\n', ' ')?.take(18).orEmpty()
     }
     // AI 生成的会话标题优先；为空时退回「首条用户消息前 18 字」。
     val sessionTitle = state.sessionTitle.trim().ifBlank { fallbackTitle }
+    // 顶栏渐进模糊：列表内容从顶栏下方穿过，顶栏只对背后内容做渐变模糊，
+    // 顶部保持可读、底部干净收尾。API 33 以下没有 RuntimeShader，退回纯色。
+    val blurSupported = isRuntimeShaderSupported()
+    val topBarSurface = colorScheme.surface
+    val blurBackdrop = rememberLayerBackdrop {
+        drawRect(topBarSurface)
+        drawContent()
+    }
+    val topBarInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    // 顶栏不再显示模型名，标题最多两行，行高扩到 64dp。
+    val topBarContentBottom = topBarInset + 64.dp
+    // 渐隐尾巴再收 3dp，尽量不压到正文首行。
+    val topBarFadeTail = 25.dp
+    val topBarTotal = topBarContentBottom + topBarFadeTail
     AiAppScaffold(
         // The assistant is a full-screen tool page: never let the global
         // custom background show through here.
         containerColor = colorScheme.surface,
-        topBar = {
-            SmallTopAppBar(
-                title = if (sessionTitle.isEmpty()) stringResource(R.string.ai_chat_title) else sessionTitle,
-                navigationIcon = {
-                    IconButton(onClick = {
-                        haptics.tap()
-                        actions.onBack()
-                    }) {
-                        Icon(
-                            imageVector = MiuixIcons.Back,
-                            contentDescription = null,
-                            tint = colorScheme.onBackground,
-                        )
-                    }
-                },
-                actions = {
-                    // 顺序：清空聊天记录 → 会话历史 → 设置。
-                    // 模型名原先也是个文字按钮，但它只是设置的重复入口，去掉后三个图标才有固定位次。
-                    IconButton(onClick = {
-                        haptics.tap()
-                        clearDialog.showConfirm(
-                            title = clearTitle,
-                            content = clearContent,
-                            confirm = clearConfirm,
-                        )
-                    }) {
-                        Icon(
-                            imageVector = Icons.Rounded.DeleteSweep,
-                            contentDescription = clearTitle,
-                            tint = colorScheme.onBackground,
-                        )
-                    }
-                    IconButton(onClick = {
-                        haptics.tap()
-                        showSessions = true
-                    }) {
-                        Icon(
-                            imageVector = Icons.Rounded.History,
-                            contentDescription = stringResource(R.string.ai_sessions),
-                            tint = colorScheme.onBackground,
-                        )
-                    }
-                    IconButton(onClick = { actions.onOpenSettings(null) }) {
-                        Icon(
-                            imageVector = Icons.Rounded.Tune,
-                            contentDescription = stringResource(R.string.ai_settings),
-                            tint = colorScheme.onBackground,
-                        )
-                    }
-                },
-                // 固定为小标题居中：不接滚动行为，避免上滑时标题位移/缩放。
-            )
-        },
+        topBar = {},
         popupHost = { },
         contentWindowInsets = WindowInsets.systemBars.add(WindowInsets.displayCutout)
             .only(WindowInsetsSides.Horizontal),
     ) { padding ->
+        Box(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(if (blurSupported) Modifier.layerBackdrop(blurBackdrop) else Modifier),
+        ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(colorScheme.surface)
-                .imePadding(),
+                .background(colorScheme.surface),
         ) {
             Box(modifier = Modifier.weight(1f)) {
+            val lastAssistantId = state.messages.lastOrNull {
+                it.role == AiMessageRole.ASSISTANT
+            }?.id
+            val contextWindow = AiSettings.activeModel(state.config)?.contextWindow ?: 0
+            // 发送后继续跟随到底：以前这里会把本轮提问强行顶到屏幕上方并关掉跟随，
+            // 导致回复越长越看不见、右下角「回到底部」常驻。现在只在用户自己拖动时暂停跟随。
+
             LazyColumn(
                 state = listState,
                 modifier = Modifier
                     .fillMaxSize()
                     .overScrollVertical()
-                    .scrollEndHaptic()
-                    .nestedScroll(scroll.nestedScrollConnection),
+                    .scrollEndHaptic(),
                 contentPadding = PaddingValues(
                     start = 14.dp,
                     end = 14.dp,
-                    top = padding.calculateTopPadding() + 8.dp,
-                    bottom = 8.dp,
+                    top = topBarInset + 64.dp + 8.dp,
+                    // 按输入区实际高度留白：最后一段内容与聊天建议都能滚到输入框上方，
+                    // 滚动过程中内容仍会从半透明输入框背后穿过，保留渐进模糊的观感。
+                    bottom = composerBottomPadding,
                 ),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 overscrollEffect = null,
@@ -280,42 +325,46 @@ fun AiChatMiuix(
                         )
                     }
                 }
-                items(state.messages, key = { it.id }) { message ->
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .combinedClickable(
-                                onClick = {},
-                                onLongClick = {
-                                    if (!message.streaming) {
-                                        haptics.longPress()
-                                        pendingDeleteId = message.id
-                                        deleteDialog.showConfirm(
-                                            title = deleteTitle,
-                                            content = deleteContent,
-                                            confirm = deleteConfirm,
-                                        )
-                                    }
-                                },
+                items(timeline, key = { it.key }) { entry ->
+                    when (entry) {
+                        is AiTimelineEntry.Single -> {
+                            // 用户与错误消息仍是单个气泡，正文交给系统文本选择器。
+                            SelectionContainer(modifier = Modifier.fillMaxWidth()) {
+                                AiMessageBubbleMiuix(
+                                    message = entry.message,
+                                    config = state.config,
+                                    rootGrantedForRequest = state.rootGrantedForRequest,
+                                    onNavigate = actions.onNavigate,
+                                    onCapabilityChange = actions.onSetCapability,
+                                    onGrantRoot = actions.onGrantRoot,
+                                    onRunCode = actions.onRunCode,
+                                    onEditResend = actions.onEditResend,
+                                )
+                            }
+                        }
+                        is AiTimelineEntry.Turn -> {
+                            val turn = remember(entry.messages) { buildAiTurnView(entry.messages) }
+                            AiTurnBlockMiuix(
+                                turn = turn,
+                                config = state.config,
+                                rootGrantedForRequest = state.rootGrantedForRequest,
+                                isLastAssistant = turn.finalAssistant?.id == lastAssistantId,
+                                contextWindow = contextWindow,
+                                // 等用户审批 / 回答提问时冻结思考与工具计时，几秒不动也不涨。
+                                paused = state.pendingApproval != null || state.pendingQuestion != null,
+                                onRegenerate = actions.onRegenerate,
+                                onShareMessage = actions.onShareMessage,
+                                onNavigate = actions.onNavigate,
+                                onCapabilityChange = actions.onSetCapability,
+                                onGrantRoot = actions.onGrantRoot,
+                                onRunCode = actions.onRunCode,
                             )
-                    ) {
-                        AiMessageBubbleMiuix(
-                            message = message,
-                            config = state.config,
-                            rootGrantedForRequest = state.rootGrantedForRequest,
-                            onNavigate = actions.onNavigate,
-                            onCapabilityChange = actions.onSetCapability,
-                            onGrantRoot = actions.onGrantRoot,
-                            onRunCode = actions.onRunCode,
-                            isLastAssistant = message.id == state.messages
-                                .lastOrNull { it.role == AiMessageRole.ASSISTANT }?.id,
-                            toolCount = state.messages.count { it.role == AiMessageRole.TOOL && it.turnId == message.turnId },
-                            onRegenerate = actions.onRegenerate,
-                onEditResend = actions.onEditResend,
-                        )
+                        }
                     }
                 }
-                if (state.messages.isNotEmpty() && !state.isSending) {
+                if (state.messages.isNotEmpty() && !state.isSending &&
+                    (state.suggestions.isNotEmpty() || state.suggestionsLoading)
+                ) {
                     item(key = "followups") {
                         AiFollowUpSuggestionsMiuix(
                             suggestions = state.suggestions,
@@ -331,57 +380,233 @@ fun AiChatMiuix(
                 item(key = "bottom") { Spacer(Modifier.height(4.dp)) }
             }
 
-            state.pendingQuestion?.let { question ->
-                AiQuestionPanelMiuix(
-                    question = question,
-                    onAnswer = actions.onAnswerQuestion,
-                )
-            }
+        }
 
-                if (showJumpDown && state.messages.isNotEmpty()) {
-                Box(
+        }
+        }
+
+        // 顶栏浮在列表之上，列表内容从它背后滚过，形成渐进模糊的边带。
+            // 顶栏本体占状态栏 + 64dp，模糊带再向下延伸 25dp。
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .height(topBarTotal)
+                .then(
+                    if (blurSupported) {
+                        Modifier.progressiveTextureBlur(
+                            backdrop = blurBackdrop,
+                            shape = RoundedCornerShape(0.dp),
+                            blurRadius = 22f,
+                            gradient = ProgressiveBlur(
+                                angle = 90f,
+                                startFraction = 0f,
+                                endFraction = 1f,
+                                curve = 2.2f,
+                            ),
+                        )
+                    } else {
+                        Modifier
+                    },
+                )
+                // 只加一层很淡的压暗，让标题可读；不再用实心色块切断过渡。
+                .background(
+                    Brush.verticalGradient(
+                        // 与 Material 顶栏统一：标题区保持足够实，尾部再收干净。
+                        0f to topBarSurface.copy(alpha = 0.98f),
+                        0.55f to topBarSurface.copy(alpha = 0.92f),
+                        1f to topBarSurface.copy(alpha = 0.14f),
+                    ),
+                ),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding(),
+            ) {
+                Row(
                     modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(end = 16.dp, bottom = 12.dp)
-                        .shadow(4.dp, CircleShape)
-                        .clip(CircleShape)
-                        .background(colorScheme.secondaryContainer)
-                        .size(40.dp),
+                        .fillMaxWidth()
+                        .height(64.dp)
+                        .padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     IconButton(onClick = {
                         haptics.tap()
-                        jumpScope.launch {
-                            val last = listState.layoutInfo.totalItemsCount - 1
-                            if (last >= 0) listState.animateScrollToItem(last)
-                        }
+                        actions.onBack()
                     }) {
                         Icon(
-                            imageVector = Icons.Rounded.KeyboardArrowDown,
-                            contentDescription = stringResource(R.string.ai_jump_bottom),
+                            imageVector = MiuixIcons.Back,
+                            contentDescription = null,
+                            tint = colorScheme.onBackground,
+                        )
+                    }
+                    val titleText = if (sessionTitle.isEmpty()) {
+                        stringResource(R.string.ai_chat_title)
+                    } else {
+                        sessionTitle
+                    }
+                    val titleSize = aiTopBarTitleSize(titleText)
+                    Text(
+                        text = titleText,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(horizontal = 8.dp),
+                        style = MiuixTheme.textStyles.title4.copy(
+                            fontSize = titleSize,
+                            lineHeight = titleSize * 1.2f,
+                        ),
+                        color = colorScheme.onBackground,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    IconButton(onClick = {
+                        haptics.tap()
+                        showSessions = true
+                    }) {
+                        Icon(
+                            imageVector = Icons.Rounded.History,
+                            contentDescription = stringResource(R.string.ai_sessions),
+                            tint = colorScheme.onBackground,
+                        )
+                    }
+                    IconButton(onClick = { actions.onOpenSettings(null) }) {
+                        Icon(
+                            imageVector = Icons.Rounded.Tune,
+                            contentDescription = stringResource(R.string.ai_settings),
+                            tint = colorScheme.onBackground,
                         )
                     }
                 }
             }
         }
-
-        AiComposerMiuix(
-                value = state.input,
-                isSending = state.isSending,
-                error = state.error,
-                pendingImages = state.pendingImages,
-                onAttachImage = actions.onAttachImage,
-                onRemoveImage = actions.onRemoveImage,
-                onValueChange = actions.onInputChange,
-                onSend = actions.onSend,
-                onStop = actions.onStop,
-                onDismissError = actions.onDismissError,
-            config = state.config,
-            searchConfig = state.searchConfig,
-            onSelectModel = actions.onSelectModel,
-            onSetThinkingMode = actions.onSetThinkingMode,
-            onSetSearchEnabled = actions.onSetSearchEnabled,
-            onOpenSettings = actions.onOpenSettings,
+        // 底部输入区：工具栏到输入框共享一层渐进模糊与连续渐变，保证快捷栏文字可读；
+        // 输入框自身保留半透明悬浮外观，不再单独 drawBackdrop，避免两层模糊叠在一起。
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .imePadding(),
+        ) {
+            if (blurSupported) {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .progressiveTextureBlur(
+                            backdrop = blurBackdrop,
+                            shape = RoundedCornerShape(0.dp),
+                            blurRadius = 22f,
+                            gradient = ProgressiveBlur(
+                                angle = 270f,
+                                startFraction = 0f,
+                                endFraction = 1f,
+                                curve = 0.8f,
+                            ),
+                        ),
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0.00f to Color.Transparent,
+                            0.04f to topBarSurface.copy(alpha = 0.35f),
+                            0.08f to topBarSurface.copy(alpha = 0.72f),
+                            0.14f to topBarSurface.copy(alpha = 0.86f),
+                            0.24f to topBarSurface.copy(alpha = 0.92f),
+                            0.42f to topBarSurface.copy(alpha = 0.95f),
+                            0.65f to topBarSurface.copy(alpha = 0.97f),
+                            1.00f to topBarSurface.copy(alpha = 0.98f),
+                        ),
+                    ),
             )
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Spacer(Modifier.height(8.dp))
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onSizeChanged { composerHeightPx = it.height },
+                ) {
+                    AiComposerMiuix(
+                        value = state.input,
+                        isSending = state.isSending,
+                        error = state.error,
+                        pendingImages = state.pendingImages,
+                        onAttachImage = actions.onAttachImage,
+                        onRemoveImage = actions.onRemoveImage,
+                        onValueChange = actions.onInputChange,
+                        onSend = actions.onSend,
+                        onStop = actions.onStop,
+                        onDismissError = actions.onDismissError,
+                        config = state.config,
+                        searchConfig = state.searchConfig,
+                        onSelectModel = actions.onSelectModel,
+                        onSetThinkingMode = actions.onSetThinkingMode,
+                        onSetSearchEnabled = actions.onSetSearchEnabled,
+                        onOpenSettings = actions.onOpenSettings,
+                        question = state.pendingQuestion,
+                        onAnswerQuestion = actions.onAnswerQuestion,
+                        backdrop = if (blurSupported) blurBackdrop else null,
+                    )
+                }
+            }
+        }
+        if (showJumpDown && state.messages.isNotEmpty()) {
+            val jumpSurface = colorScheme.surfaceContainerHigh.copy(alpha = 0.78f)
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 16.dp, bottom = composerBottomPadding + 12.dp)
+                    .dropShadow(
+                        shape = CircleShape,
+                        shadow = Shadow(
+                            radius = if (blurSupported) 12.dp else 5.dp,
+                            spread = 0.dp,
+                            offset = DpOffset(0.dp, 6.dp),
+                            color = Color.Black,
+                            alpha = if (blurSupported) 0.15f else 0.10f,
+                        ),
+                    )
+                    .then(
+                        if (blurSupported) {
+                            Modifier.drawBackdrop(
+                                backdrop = blurBackdrop,
+                                shape = { CircleShape },
+                                effects = {
+                                    blur(4.dp.toPx(), 4.dp.toPx())
+                                },
+                                onDrawSurface = {
+                                    drawRect(jumpSurface)
+                                },
+                            )
+                        } else {
+                            Modifier
+                                .clip(CircleShape)
+                                .background(jumpSurface)
+                        },
+                    )
+                    .clip(CircleShape)
+                    .clickable {
+                        haptics.tap()
+                        followTail = true
+                        jumpScope.launch {
+                            val last = listState.layoutInfo.totalItemsCount - 1
+                            if (last >= 0) listState.animateScrollToItem(last)
+                        }
+                    }
+                    .border(1.dp, colorScheme.outline.copy(alpha = 0.18f), CircleShape)
+                    .size(44.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.KeyboardArrowDown,
+                    contentDescription = stringResource(R.string.ai_jump_bottom),
+                    modifier = Modifier.size(24.dp),
+                    tint = colorScheme.onSurfaceVariantSummary,
+                )
+            }
+        }
         }
     }
 
@@ -678,8 +903,10 @@ private fun AiMessageBubbleMiuix(
     onGrantRoot: () -> Unit,
     onRunCode: (String) -> Unit,
     isLastAssistant: Boolean = false,
+    isTurnFinal: Boolean = false,
     toolCount: Int = 0,
     onRegenerate: () -> Unit = {},
+    onShareMessage: (String) -> Unit = {},
     onEditResend: (String, String) -> Unit = { _, _ -> },
 
 ) {
@@ -725,12 +952,12 @@ private fun AiMessageBubbleMiuix(
                             haptics.tap()
                             editing = true
                         },
-                        modifier = Modifier.size(28.dp),
+                        modifier = Modifier.size(34.dp),
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Edit,
                             contentDescription = stringResource(R.string.ai_edit_message),
-                            modifier = Modifier.size(15.dp),
+                            modifier = Modifier.size(18.dp),
                             tint = colorScheme.onSurfaceVariantSummary,
                         )
                     }
@@ -739,12 +966,12 @@ private fun AiMessageBubbleMiuix(
                             haptics.tap()
                             copy(message.content)
                         },
-                        modifier = Modifier.size(28.dp),
+                        modifier = Modifier.size(34.dp),
                     ) {
                         Icon(
                             imageVector = MiuixIcons.Copy,
                             contentDescription = stringResource(R.string.ai_copy),
-                            modifier = Modifier.size(15.dp),
+                            modifier = Modifier.size(18.dp),
                             tint = colorScheme.onSurfaceVariantSummary,
                         )
                     }
@@ -796,108 +1023,107 @@ private fun AiMessageBubbleMiuix(
         }
 
         AiMessageRole.ASSISTANT -> {
-            Row(
+            // 助手消息不再使用气泡和头像，正文占满可用宽度。
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Start,
-                verticalAlignment = Alignment.Top,
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                AiAvatarImage(
-                    modifier = Modifier.padding(end = 8.dp),
-                    size = 34.dp,
-                )
-                // weight 从气泡 Box 挪到外层 Column：气泡与下方图标行共用同一宽度基准
-                Column(modifier = Modifier.weight(1f, fill = false)) {
-                    Box(
-                        modifier = Modifier
-                            .clip(
-                                RoundedCornerShape(
-                                    topStart = 8.dp,
-                                    topEnd = 22.dp,
-                                    bottomStart = 22.dp,
-                                    bottomEnd = 22.dp,
-                                )
-                            )
-                            .background(colorScheme.surfaceContainerHigh)
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                if (message.reasoning.isNotBlank()) {
+                    AiThinkingCardMiuix(
+                        reasoning = message.reasoning,
+                        reasoningMs = message.reasoningMs,
+                        streaming = message.streaming,
+                    )
+                }
+                if (message.content.isNotBlank()) {
+                    AiMarkdownMiuix(
+                        content = message.content,
+                        allowCodeExecution = config.allowCodeExecution,
+                        onRunCode = onRunCode,
+                    )
+                }
+                if (message.streaming && message.content.isBlank() && message.reasoning.isBlank()) {
+                    AiSlowStatusTextMiuix()
+                }
+                if (message.streaming && message.content.isNotBlank()) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(14.dp),
+                        size = 14.dp,
+                        strokeWidth = 2.dp,
+                    )
+                }
+                if (message.stopped) {
+                    Text(
+                        text = stringResource(R.string.ai_generation_stopped),
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = colorScheme.onSurfaceVariantSummary,
+                    )
+                }
+                // 操作图标与用量摘要共用一行：用量放在复制图标右侧，省掉单独一行。
+                val showUsage = isTurnFinal && !message.streaming &&
+                    (message.usage != null || message.stopped)
+                if (!message.streaming && (message.content.isNotBlank() || showUsage)) {
+                    Row(
+                        modifier = Modifier.padding(top = 2.dp),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            if (message.reasoning.isNotBlank()) {
-                                AiThinkingCardMiuix(
-                                    reasoning = message.reasoning,
-                                    reasoningMs = message.reasoningMs,
-                                    streaming = message.streaming,
-                                )
-                            }
-                            if (message.content.isNotBlank()) {
-                                AiMarkdownMiuix(
-                                    content = message.content,
-                                    allowCodeExecution = config.allowCodeExecution,
-                                    onRunCode = onRunCode,
-                                )
-                            }
-                            if (message.streaming && message.content.isBlank() && message.reasoning.isBlank()) {
-                                AiSlowStatusTextMiuix()
-                            }
-                            if (message.streaming && message.content.isNotBlank()) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(14.dp),
-                                    size = 14.dp,
-                                    strokeWidth = 2.dp,
-                                )
-                            }
-                            if (message.stopped) {
-                                Text(
-                                    text = stringResource(R.string.ai_generation_stopped),
-                                    style = MiuixTheme.textStyles.footnote1,
-                                    color = colorScheme.onSurfaceVariantSummary,
+                        if (isLastAssistant && message.content.isNotBlank()) {
+                            IconButton(
+                                onClick = onRegenerate,
+                                modifier = Modifier.size(34.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Refresh,
+                                    contentDescription = stringResource(R.string.ai_regenerate),
+                                    modifier = Modifier.size(18.dp),
+                                    tint = colorScheme.onSurfaceVariantSummary,
                                 )
                             }
                         }
-                    }
-                    // 气泡下方一行操作：重新生成（仅最后一条助手消息）、复制，纯图标
-                    if (!message.streaming && message.content.isNotBlank()) {
-                        Row(
-                            modifier = Modifier.padding(top = 2.dp),
-                            horizontalArrangement = Arrangement.spacedBy(2.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            if (isLastAssistant) {
-                                IconButton(
-                                    onClick = onRegenerate,
-                                    modifier = Modifier.size(28.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Refresh,
-                                        contentDescription = stringResource(R.string.ai_regenerate),
-                                        modifier = Modifier.size(15.dp),
-                                        tint = colorScheme.onSurfaceVariantSummary,
-                                    )
-                                }
-                            }
+                        if (message.content.isNotBlank()) {
                             IconButton(
                                 onClick = {
                                     haptics.tap()
                                     copy(message.content)
                                 },
-                                modifier = Modifier.size(28.dp),
+                                modifier = Modifier.size(34.dp),
                             ) {
                                 Icon(
                                     imageVector = MiuixIcons.Copy,
                                     contentDescription = stringResource(R.string.ai_copy),
-                                    modifier = Modifier.size(15.dp),
+                                    modifier = Modifier.size(18.dp),
                                     tint = colorScheme.onSurfaceVariantSummary,
                                 )
                             }
+                            // 只让回合最后一条可分享，避免分享中间态的半截回答。
+                            if (isTurnFinal) {
+                                IconButton(
+                                    onClick = {
+                                        haptics.tap()
+                                        onShareMessage(message.id)
+                                    },
+                                    modifier = Modifier.size(34.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = MiuixIcons.Share,
+                                        contentDescription = stringResource(R.string.ai_share),
+                                        modifier = Modifier.size(18.dp),
+                                        tint = colorScheme.onSurfaceVariantSummary,
+                                    )
+                                }
+                            }
                         }
-                    }
-                    if (message.usage != null || message.stopped) {
-                        AiUsageLineMiuix(
-                            message = message,
-                            toolCount = toolCount,
-                            contextWindow = AiSettings.activeModel(config)?.contextWindow ?: 0,
-                            showContinue = message.stopped && isLastAssistant,
-                            onContinue = onRegenerate,
-                        )
+                        if (showUsage) {
+                            AiUsageLineMiuix(
+                                message = message,
+                                toolCount = toolCount,
+                                contextWindow = AiSettings.activeModel(config)?.contextWindow ?: 0,
+                                showContinue = message.stopped && isLastAssistant,
+                                onContinue = onRegenerate,
+                                modifier = Modifier.padding(start = 2.dp),
+                            )
+                        }
                     }
                 }
             }
@@ -909,6 +1135,7 @@ private fun AiMessageBubbleMiuix(
             LaunchedEffect(message.streaming) {
                 if (!message.streaming) toolExpanded = false
             }
+            val bodyScroll = rememberScrollState()
             // 卡片圆角与点击态共用同一个值：水波纹会被裁到这个形状里，四角不会溢出卡片
             val cardCorner = 16.dp
             val cardShape = RoundedCornerShape(cardCorner)
@@ -966,12 +1193,12 @@ private fun AiMessageBubbleMiuix(
                                     haptics.tap()
                                     copy(message.content)
                                 },
-                                modifier = Modifier.size(28.dp),
+                                modifier = Modifier.size(34.dp),
                             ) {
                                 Icon(
                                     imageVector = MiuixIcons.Copy,
                                     contentDescription = stringResource(R.string.ai_copy),
-                                    modifier = Modifier.size(15.dp),
+                                    modifier = Modifier.size(18.dp),
                                     tint = colorScheme.onSecondaryContainer,
                                 )
                             }
@@ -986,7 +1213,7 @@ private fun AiMessageBubbleMiuix(
                                     haptics.tap()
                                     toolExpanded = !toolExpanded
                                 },
-                                modifier = Modifier.size(28.dp),
+                                modifier = Modifier.size(34.dp),
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.KeyboardArrowUp,
@@ -994,7 +1221,7 @@ private fun AiMessageBubbleMiuix(
                                         if (toolExpanded) R.string.ai_tool_collapse else R.string.ai_tool_expand
                                     ),
                                     modifier = Modifier
-                                        .size(15.dp)
+                                        .size(18.dp)
                                         .rotate(arrowRotation),
                                     tint = colorScheme.onSecondaryContainer,
                                 )
@@ -1016,7 +1243,8 @@ private fun AiMessageBubbleMiuix(
                                 modifier = Modifier
                                     .alpha(contentAlpha)
                                     .heightIn(max = 260.dp)
-                                    .verticalScroll(rememberScrollState()),
+                                    .consumeScrollAtEdge(bodyScroll)
+                                    .verticalScroll(bodyScroll),
                                 style = MiuixTheme.textStyles.body2,
                                 fontFamily = FontFamily.Monospace,
                                 color = colorScheme.onSecondaryContainer,
@@ -1294,7 +1522,8 @@ private fun AiWelcomeMiuix(
     }
 }
 
-/** 思考过程卡片：生成中自动展开，结束后自动折叠，点击标题随时展开。 */
+/** 思考过程卡片：默认只占一行，生成中在标题行滚动最新内容，点击展开全文。 */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun AiThinkingCardMiuix(
     reasoning: String,
@@ -1302,14 +1531,12 @@ private fun AiThinkingCardMiuix(
     streaming: Boolean,
 ) {
     val haptics = rememberAiHaptics()
-    var expanded by remember { mutableStateOf(streaming) }
-    LaunchedEffect(streaming) {
-        if (!streaming) expanded = false
-    }
+    var expanded by remember { mutableStateOf(false) }
+    val preview = latestThoughtLine(reasoning)
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(10.dp))
             .background(colorScheme.surfaceContainerHigh)
             .animateContentSize(),
     ) {
@@ -1320,7 +1547,7 @@ private fun AiThinkingCardMiuix(
                     haptics.select()
                     expanded = !expanded
                 }
-                .padding(horizontal = 10.dp, vertical = 8.dp),
+                .padding(horizontal = 10.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -1338,8 +1565,27 @@ private fun AiThinkingCardMiuix(
                 },
                 style = MiuixTheme.textStyles.footnote1,
                 color = colorScheme.onSurfaceVariantSummary,
-                modifier = Modifier.weight(1f),
             )
+            if (!expanded && preview.isNotBlank()) {
+                Text(
+                    text = preview,
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = colorScheme.onSurfaceVariantSummary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Clip,
+                    modifier = Modifier
+                        .weight(1f)
+                        .then(
+                            if (streaming) {
+                                Modifier.basicMarquee(iterations = Int.MAX_VALUE)
+                            } else {
+                                Modifier
+                            },
+                        ),
+                )
+            } else {
+                Spacer(modifier = Modifier.weight(1f))
+            }
             if (streaming) {
                 CircularProgressIndicator(modifier = Modifier.size(12.dp), size = 12.dp, strokeWidth = 2.dp)
             }
@@ -1356,8 +1602,9 @@ private fun AiThinkingCardMiuix(
                 style = MiuixTheme.textStyles.body2,
                 color = colorScheme.onSurfaceVariantSummary,
                 modifier = Modifier
-                    .padding(start = 10.dp, end = 10.dp, bottom = 10.dp)
-                    .heightIn(max = 180.dp)
+                    .padding(start = 10.dp, end = 10.dp, bottom = 8.dp)
+                    // 思考过程只做预览，不抢正文空间。
+                    .heightIn(max = 96.dp)
                     .verticalScroll(rememberScrollState()),
             )
         }
@@ -1366,7 +1613,7 @@ private fun AiThinkingCardMiuix(
 
 /** 慢模型还没吐字时轮换的提示文案。 */
 @Composable
-private fun AiSlowStatusTextMiuix() {
+internal fun AiSlowStatusTextMiuix() {
     val statuses = listOf(
         R.string.ai_slow_status_1,
         R.string.ai_slow_status_2,
@@ -1397,18 +1644,22 @@ private fun AiSlowStatusTextMiuix() {
 
 /** 气泡下方的用量摘要；点击弹出完整用量卡。 */
 @Composable
-private fun AiUsageLineMiuix(
+internal fun AiUsageLineMiuix(
     message: AiChatMessage,
     toolCount: Int,
     contextWindow: Int,
     showContinue: Boolean,
     onContinue: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val usage = message.usage
     val haptics = rememberAiHaptics()
     var showUsage by remember { mutableStateOf(false) }
-    val speed = if (usage != null && message.generationMs > 0) {
-        (usage.outputTokens * 1000L / message.generationMs).toInt()
+    // 速度只算真正在吐字的那段：首字之前的排队、建环境不算进 tok/s。
+    val streamMs = (message.generationMs - message.firstTokenMs).coerceAtLeast(0L)
+    val speedUsage = message.roundUsage ?: usage
+    val speed = if (speedUsage != null && streamMs > 0) {
+        (speedUsage.outputTokens * 1000L / streamMs).toInt()
     } else {
         0
     }
@@ -1419,7 +1670,7 @@ private fun AiUsageLineMiuix(
         }
         if (speed > 0) add(stringResource(R.string.ai_usage_tokens_per_sec, speed.toString()))
     }.joinToString(" · ")
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
         if (summary.isNotBlank()) Text(
             text = summary,
             style = MiuixTheme.textStyles.footnote1,
@@ -1442,47 +1693,221 @@ private fun AiUsageLineMiuix(
     if (showUsage) {
         OverlayDialog(
             show = true,
-            title = stringResource(R.string.ai_usage_title),
+            title = null,
             onDismissRequest = { showUsage = false },
             content = {
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    if (usage != null) {
-                        AiUsageDetailRowMiuix(R.string.ai_usage_input, formatCompactTokens(usage.inputTokens))
-                        AiUsageDetailRowMiuix(R.string.ai_usage_cached, formatCompactTokens(usage.cachedTokens))
-                        AiUsageDetailRowMiuix(R.string.ai_usage_output, formatCompactTokens(usage.outputTokens))
-                        if (usage.reasoningTokens > 0) {
-                            AiUsageDetailRowMiuix(R.string.ai_usage_reasoning, formatCompactTokens(usage.reasoningTokens))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.ai_usage_title),
+                            style = MiuixTheme.textStyles.title4,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (usage?.contextParts != null) {
+                            Text(
+                                text = stringResource(R.string.ai_usage_estimated),
+                                style = MiuixTheme.textStyles.footnote1,
+                                color = colorScheme.onSurfaceVariantSummary.copy(alpha = 0.6f),
+                                textAlign = TextAlign.End,
+                            )
                         }
-                        AiUsageDetailRowMiuix(R.string.ai_usage_total, formatCompactTokens(usage.totalTokens))
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    if (usage != null) {
+                        val contextTokens = usage.contextInputTokens.takeIf { it > 0 }
+                            ?: usage.inputTokens
+                        val contextPercent = if (contextWindow > 0) {
+                            (contextTokens * 100 / contextWindow).coerceIn(0, 999)
+                        } else {
+                            0
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.ai_usage_context),
+                                style = MiuixTheme.textStyles.footnote1,
+                                color = colorScheme.onSurfaceVariantSummary,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                text = if (contextWindow > 0) {
+                                    stringResource(
+                                        R.string.ai_usage_context_percent,
+                                        formatCompactTokens(contextTokens),
+                                        formatCompactTokens(contextWindow),
+                                        contextPercent,
+                                    )
+                                } else {
+                                    stringResource(
+                                        R.string.ai_usage_context_unknown,
+                                        formatCompactTokens(contextTokens),
+                                        stringResource(R.string.ai_usage_window_unknown),
+                                    )
+                                },
+                                style = MiuixTheme.textStyles.footnote1,
+                                color = if (contextPercent >= 90) colorScheme.error
+                                else colorScheme.onSurfaceVariantSummary,
+                            )
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        val partColors = listOf(
+                            colorScheme.primary,
+                            colorScheme.secondary,
+                            colorScheme.primary.copy(alpha = 0.7f),
+                            colorScheme.error,
+                            colorScheme.primary.copy(alpha = 0.45f),
+                        )
+                        val parts = usage.contextParts?.takeIf { it.total > 0 }
+                            ?.scaledTo(contextTokens)
+                        if (parts != null) {
+                            AiContextPartsBar(
+                                parts = parts,
+                                contextWindow = contextWindow,
+                                colors = partColors,
+                                trackColor = colorScheme.surfaceContainerHighest,
+                            )
+                            val legend = listOf(
+                                Triple(parts.system, partColors[0], R.string.ai_usage_context_system),
+                                Triple(parts.tools, partColors[1], R.string.ai_usage_context_tools),
+                                Triple(parts.history, partColors[2], R.string.ai_usage_context_history),
+                                Triple(parts.toolResults, partColors[3], R.string.ai_usage_context_tool_results),
+                                Triple(parts.user, partColors[4], R.string.ai_usage_context_user),
+                            )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier.padding(top = 8.dp),
+                            ) {
+                                legend.forEach { (tokens, color, labelRes) ->
+                                    if (tokens > 0) {
+                                        AiUsageLegendMiuix(color, stringResource(labelRes), tokens)
+                                    }
+                                }
+                            }
+                        } else {
+                            AiContextUsageBar(
+                                inputTokens = usage.inputTokens,
+                                cachedTokens = usage.cachedTokens,
+                                outputTokens = usage.outputTokens,
+                                contextWindow = contextWindow,
+                                cachedColor = colorScheme.primary,
+                                inputColor = colorScheme.primary.copy(alpha = 0.45f),
+                                outputColor = colorScheme.secondary,
+                                trackColor = colorScheme.surfaceContainerHighest,
+                            )
+                            val uncachedInput =
+                                (usage.inputTokens - usage.cachedTokens).coerceAtLeast(0)
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier.padding(top = 8.dp),
+                            ) {
+                                if (usage.cachedTokens > 0) {
+                                    AiUsageLegendMiuix(
+                                        colorScheme.primary,
+                                        stringResource(R.string.ai_usage_cached),
+                                        usage.cachedTokens,
+                                    )
+                                }
+                                if (uncachedInput > 0) {
+                                    AiUsageLegendMiuix(
+                                        colorScheme.primary.copy(alpha = 0.45f),
+                                        stringResource(R.string.ai_usage_input),
+                                        uncachedInput,
+                                    )
+                                }
+                                if (usage.outputTokens > 0) {
+                                    AiUsageLegendMiuix(
+                                        colorScheme.secondary,
+                                        stringResource(R.string.ai_usage_output),
+                                        usage.outputTokens,
+                                    )
+                                }
+                            }
+                        }
+                        HorizontalDivider(
+                            modifier = Modifier.padding(top = 10.dp, bottom = 6.dp),
+                        )
+                        AiUsageDetailRowMiuix(
+                            R.string.ai_usage_steps,
+                            toolCount.toString(),
+                        )
+                        AiUsageDetailRowMiuix(
+                            R.string.ai_usage_total_input,
+                            formatCompactTokens(usage.inputTokens),
+                        )
+                        val cachePercent = if (usage.inputTokens > 0) {
+                            (usage.cachedTokens * 100 / usage.inputTokens).coerceIn(0, 100)
+                        } else {
+                            0
+                        }
+                        AiUsageDetailRowMiuix(
+                            R.string.ai_usage_cache_hit,
+                            stringResource(
+                                R.string.ai_usage_cache_hit_value,
+                                cachePercent,
+                                formatCompactTokens(usage.cachedTokens),
+                            ),
+                        )
+                        AiUsageDetailRowMiuix(
+                            R.string.ai_usage_output,
+                            formatCompactTokens(usage.outputTokens),
+                        )
                         AiUsageDetailRowMiuix(
                             R.string.ai_usage_speed,
                             stringResource(R.string.ai_usage_tokens_per_sec, speed.toString()),
                         )
-                        if (message.generationMs > 0) {
-                            AiUsageDetailRowMiuix(
-                                R.string.ai_usage_duration,
-                                formatDurationShort(message.generationMs),
-                            )
-                        }
-                        if (contextWindow > 0) {
-                            AiUsageDetailRowMiuix(
-                                R.string.ai_usage_context,
-                                stringResource(
-                                    R.string.ai_usage_context_window,
-                                    formatCompactTokens(usage.inputTokens),
-                                    formatCompactTokens(contextWindow),
-                                ),
-                            )
-                        }
-                    }
-                    if (message.reasoningMs > 0) {
                         AiUsageDetailRowMiuix(
-                            R.string.ai_thought_process,
-                            formatDurationShort(message.reasoningMs),
+                            R.string.ai_usage_ttft,
+                            if (message.firstTokenMs > 0) {
+                                formatDurationShort(message.firstTokenMs)
+                            } else {
+                                "—"
+                            },
+                        )
+                        AiUsageDetailRowMiuix(
+                            R.string.ai_usage_generation,
+                            if (streamMs > 0) {
+                                formatDurationShort(streamMs)
+                            } else {
+                                "—"
+                            },
+                        )
+                        AiUsageDetailRowMiuix(
+                            R.string.ai_usage_duration,
+                            if (message.generationMs > 0) {
+                                formatDurationShort(message.generationMs)
+                            } else {
+                                "—"
+                            },
                         )
                     }
                 }
             },
+        )
+    }
+}
+
+@Composable
+private fun AiUsageLegendMiuix(color: Color, label: String, tokens: Int) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(6.dp)
+                .background(color, CircleShape),
+        )
+        Text(
+            text = stringResource(R.string.ai_usage_legend, label, formatCompactTokens(tokens)),
+            style = MiuixTheme.textStyles.footnote1,
+            color = colorScheme.onSurfaceVariantSummary,
         )
     }
 }
@@ -1521,7 +1946,13 @@ private fun AiComposerMiuix(
     onSend: () -> Unit,
     onStop: () -> Unit,
     onDismissError: () -> Unit,
+    question: AiUserQuestion?,
+    onAnswerQuestion: (String?) -> Unit,
+    backdrop: Backdrop? = null,
 ) {
+    var showFullScreen by remember { mutableStateOf(false) }
+    var inputFocused by remember { mutableStateOf(false) }
+    val haptics = rememberAiHaptics()
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -1529,6 +1960,10 @@ private fun AiComposerMiuix(
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        // 提问卡并入输入区排版：紧贴输入框上方，列表高度随之收缩。
+        question?.let {
+            AiQuestionPanelMiuix(question = it, onAnswer = onAnswerQuestion)
+        }
         AnimatedVisibility(visible = error != null) {
             AiAppCard(
                 modifier = Modifier.fillMaxWidth(),
@@ -1570,11 +2005,29 @@ private fun AiComposerMiuix(
                 onSetSearchEnabled = onSetSearchEnabled,
                 onOpenSettings = onOpenSettings,
             )
+            val inputShape = RoundedCornerShape(28.dp)
+            // 外层只负责悬浮承托：材质本身是纯色，不参与背后的渐隐过渡。
+            val inputSurface = if (backdrop != null) {
+                colorScheme.surfaceContainer
+            } else {
+                colorScheme.surfaceContainerHigh
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(colorScheme.surfaceContainerHigh)
+                    .padding(horizontal = 3.dp)
+                    .dropShadow(
+                        shape = inputShape,
+                        shadow = Shadow(
+                            radius = if (backdrop != null) 14.dp else 0.dp,
+                            spread = 0.dp,
+                            offset = DpOffset(0.dp, 7.dp),
+                            color = Color.Black,
+                            alpha = 0.16f,
+                        ),
+                    )
+                    .clip(inputShape)
+                    .background(inputSurface)
                     .padding(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1586,13 +2039,75 @@ private fun AiComposerMiuix(
                         color = colorScheme.primary,
                     )
                 }
-                TextField(
-                    value = value,
-                    onValueChange = onValueChange,
-                    label = stringResource(R.string.ai_chat_input_hint),
-                    useLabelAsPlaceholder = true,
-                    modifier = Modifier.weight(1f),
-                )
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(lerp(colorScheme.surfaceContainerHigh, Color.White, 0.45f))
+                        .border(
+                            width = if (inputFocused) 1.5.dp else 1.dp,
+                            color = if (inputFocused) {
+                                lerp(colorScheme.primary, Color.White, 0.22f)
+                            } else {
+                                colorScheme.outline.copy(alpha = 0.10f)
+                            },
+                            shape = RoundedCornerShape(22.dp),
+                        ),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(end = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        BasicTextField(
+                            value = value,
+                            onValueChange = onValueChange,
+                            modifier = Modifier
+                                .weight(1f)
+                                .onFocusChanged { inputFocused = it.isFocused },
+                            textStyle = MiuixTheme.textStyles.body1.copy(
+                                color = colorScheme.onSurface,
+                            ),
+                            cursorBrush = SolidColor(colorScheme.primary),
+                            maxLines = 6,
+                            decorationBox = { innerTextField ->
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+                                ) {
+                                    if (value.isEmpty()) {
+                                        Text(
+                                            text = stringResource(R.string.ai_chat_input_hint),
+                                            style = MiuixTheme.textStyles.body1,
+                                            color = colorScheme.onSurfaceVariantSummary.copy(alpha = 0.30f),
+                                        )
+                                    }
+                                    innerTextField()
+                                }
+                            },
+                        )
+                        if (inputFocused) {
+                            Box(
+                                modifier = Modifier
+                                    .size(24.dp)
+                                    .clip(CircleShape)
+                                    .clickable {
+                                        haptics.tap()
+                                        showFullScreen = true
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                AiExpandInputIcon(
+                                    contentDescription = stringResource(R.string.ai_input_fullscreen),
+                                    modifier = Modifier.size(16.dp),
+                                    tint = colorScheme.onSurfaceVariantSummary,
+                                )
+                            }
+                        } else {
+                            Spacer(Modifier.width(4.dp))
+                        }
+                    }
+                }
                 IconButton(
                     onClick = if (isSending) onStop else onSend,
                     enabled = isSending || value.isNotBlank(),
@@ -1607,6 +2122,92 @@ private fun AiComposerMiuix(
                 }
             }
         }
+    }
+    if (showFullScreen) {
+        AiFullScreenInputDialogMiuix(
+            value = value,
+            onValueChange = onValueChange,
+            onDismiss = { showFullScreen = false },
+        )
+    }
+}
+
+@Composable
+private fun AiFullScreenInputDialogMiuix(
+    value: String,
+    onValueChange: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val focusRequester = remember { FocusRequester() }
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+        ),
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .fillMaxHeight(0.9f)
+                    .imePadding()
+                    .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
+                    .background(colorScheme.surface)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.ai_input_fullscreen_title),
+                        style = MiuixTheme.textStyles.title3,
+                    )
+                    Spacer(modifier = Modifier.weight(1f))
+                    TextButton(
+                        text = stringResource(R.string.ai_done),
+                        onClick = onDismiss,
+                    )
+                }
+                BasicTextField(
+                    value = value,
+                    onValueChange = onValueChange,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .focusRequester(focusRequester)
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(colorScheme.surfaceContainerHigh)
+                        .border(
+                            width = 1.dp,
+                            color = colorScheme.outline.copy(alpha = 0.18f),
+                            shape = RoundedCornerShape(20.dp),
+                        )
+                        .padding(14.dp),
+                    textStyle = MiuixTheme.textStyles.body1.copy(color = colorScheme.onSurface),
+                    cursorBrush = SolidColor(colorScheme.primary),
+                    maxLines = Int.MAX_VALUE,
+                    decorationBox = { innerTextField ->
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            if (value.isEmpty()) {
+                                Text(
+                                    text = stringResource(R.string.ai_chat_input_hint),
+                                    style = MiuixTheme.textStyles.body1,
+                                    color = colorScheme.onSurfaceVariantSummary.copy(alpha = 0.55f),
+                                )
+                            }
+                            innerTextField()
+                        }
+                    },
+                )
+            }
+        }
+    }
+    LaunchedEffect(Unit) {
+        focusRequester.requestFocus()
     }
 }
 

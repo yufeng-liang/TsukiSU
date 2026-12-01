@@ -63,6 +63,7 @@ internal fun AiComposerQuickBarMaterial(
     var showModels by remember { mutableStateOf(false) }
     var showThinking by remember { mutableStateOf(false) }
     var showSearch by remember { mutableStateOf(false) }
+    val haptics = rememberAiHaptics()
 
     val models = config.quickModels()
     val modelLabel = config.quickModelLabel()
@@ -79,7 +80,10 @@ internal fun AiComposerQuickBarMaterial(
         Row(
             modifier = Modifier
                 .weight(1f)
-                .clickable { showModels = true }
+                .clickable {
+                    haptics.tap()
+                    showModels = true
+                }
                 // 纵向只留 2dp：整条要矮下来，贴近输入框
                 .padding(horizontal = 10.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -88,7 +92,7 @@ internal fun AiComposerQuickBarMaterial(
             Text(
                 text = modelLabel.ifBlank { stringResource(R.string.ai_model_not_selected) },
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.colorScheme.primary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -101,7 +105,10 @@ internal fun AiComposerQuickBarMaterial(
         }
         // 按钮固定 32dp、图标 18dp：比默认 48dp IconButton 明显更矮
         IconButton(
-            onClick = { showThinking = true },
+            onClick = {
+                haptics.tap()
+                showThinking = true
+            },
             modifier = Modifier.size(32.dp),
         ) {
             Icon(
@@ -116,7 +123,10 @@ internal fun AiComposerQuickBarMaterial(
             )
         }
         IconButton(
-            onClick = { showSearch = true },
+            onClick = {
+                haptics.tap()
+                showSearch = true
+            },
             modifier = Modifier.size(32.dp),
         ) {
             Icon(
@@ -152,6 +162,7 @@ internal fun AiComposerQuickBarMaterial(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable {
+                                        haptics.select()
                                         onSelectModel(entry.id)
                                         showModels = false
                                     }
@@ -184,12 +195,16 @@ internal fun AiComposerQuickBarMaterial(
                 }
             },
             confirmButton = {
-                Button(onClick = { showModels = false }) {
+                Button(onClick = {
+                    haptics.tap()
+                    showModels = false
+                }) {
                     Text(stringResource(R.string.ai_done))
                 }
             },
             dismissButton = {
                 TextButton(onClick = {
+                    haptics.tap()
                     showModels = false
                     onOpenSettings(AiSettingsTarget.Model)
                 }) {
@@ -262,7 +277,10 @@ internal fun AiComposerQuickBarMaterial(
                 }
             },
             confirmButton = {
-                Button(onClick = { showThinking = false }) {
+                Button(onClick = {
+                    haptics.tap()
+                    showThinking = false
+                }) {
                     Text(stringResource(R.string.ai_done))
                 }
             },
@@ -312,12 +330,16 @@ internal fun AiComposerQuickBarMaterial(
                 }
             },
             confirmButton = {
-                Button(onClick = { showSearch = false }) {
+                Button(onClick = {
+                    haptics.tap()
+                    showSearch = false
+                }) {
                     Text(stringResource(R.string.ai_done))
                 }
             },
             dismissButton = {
                 TextButton(onClick = {
+                    haptics.tap()
                     showSearch = false
                     onOpenSettings(AiSettingsTarget.Search)
                 }) {

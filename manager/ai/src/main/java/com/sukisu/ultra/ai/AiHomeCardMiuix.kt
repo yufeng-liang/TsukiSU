@@ -90,37 +90,9 @@ fun AiHomeCardMiuix(onOpenChat: () -> Unit) {
             stringResource(R.string.ai_status_error)
         else -> stringResource(
             R.string.ai_status_ready,
-            AiSettings.activeModel(config)?.name ?: config.model,
+            state.sessionTitle.ifBlank { stringResource(R.string.ai_session_untitled) },
         )
     }
-    val snippet = when {
-        state.pendingApproval != null -> state.pendingApproval?.request?.let {
-            compactSnippet("${it.title} · ${it.detail}")
-        }
-
-        state.pendingQuestion != null -> state.pendingQuestion?.let {
-            compactSnippet(it.question)
-        }
-
-        state.isSending -> {
-            val runningTool = state.messages.lastOrNull {
-                it.role == AiMessageRole.TOOL && it.streaming && it.content.isNotBlank()
-            }
-            val streamingAssistant = state.messages.lastOrNull {
-                it.role == AiMessageRole.ASSISTANT && it.streaming && it.content.isNotBlank()
-            }
-            when {
-                runningTool != null -> compactSnippet(runningTool.content)
-                streamingAssistant != null -> compactSnippet(streamingAssistant.content)
-                else -> stringResource(R.string.ai_thinking)
-            }
-        }
-
-        else -> state.messages.lastOrNull {
-            it.content.isNotBlank() && it.role != AiMessageRole.ERROR
-        }?.let { compactSnippet(it.content) }
-    }
-
     val rootView = LocalView.current
     AiAppCard(
         modifier = Modifier
@@ -190,15 +162,6 @@ fun AiHomeCardMiuix(onOpenChat: () -> Unit) {
                 }
             }
 
-            if (!snippet.isNullOrBlank()) {
-                Text(
-                    text = snippet,
-                    style = MiuixTheme.textStyles.body2,
-                    color = colorScheme.onSurfaceVariantSummary,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
         }
     }
 }
@@ -483,7 +446,17 @@ internal fun AiConfigEditorMiuix(
             },
             enabled = !testState.testing,
             modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.buttonColors(),
+            colors = when {
+                testState.message != null && testState.success -> ButtonDefaults.buttonColors(
+                    color = AiTestSuccessContainer,
+                    contentColor = AiTestSuccessContent,
+                )
+                testState.message != null -> ButtonDefaults.buttonColors(
+                    color = colorScheme.error,
+                    contentColor = colorScheme.onError,
+                )
+                else -> ButtonDefaults.buttonColors()
+            },
         ) {
             when {
                 testState.testing -> {
@@ -504,8 +477,6 @@ internal fun AiConfigEditorMiuix(
                     style = MiuixTheme.textStyles.button,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    color = if (testState.success) colorScheme.onPrimary
-                    else colorScheme.onError,
                 )
                 else -> Text(
                     text = stringResource(R.string.ai_test_connection),
@@ -541,7 +512,7 @@ internal fun AiConfigEditorMiuix(
         // 标题模型只选模型：推理强度固定关闭，不再让用户选。
         AiSelectFieldMiuix(
             label = stringResource(R.string.ai_title_model) + stringResource(R.string.ai_field_optional),
-            value = draft.titleModel,
+            value = draft.fastModel,
             placeholder = stringResource(R.string.ai_title_model_follow_main),
             onClick = { pickerTarget = MiuixModelPickerTarget.Title },
             modifier = Modifier.fillMaxWidth(),
@@ -902,6 +873,30 @@ internal fun AiConfigEditorMiuix(
             checked = draft.continueAsking,
             onCheckedChange = { onDraftChange(draft.copy(continueAsking = it)) },
         )
+        AiToggleRowMiuix(
+            title = stringResource(R.string.ai_show_thinking_content),
+            summary = stringResource(R.string.ai_show_thinking_content_summary),
+            checked = draft.showThinkingContent,
+            onCheckedChange = { onDraftChange(draft.copy(showThinkingContent = it)) },
+        )
+        AiToggleRowMiuix(
+            title = stringResource(R.string.ai_auto_close_thinking),
+            summary = stringResource(R.string.ai_auto_close_thinking_summary),
+            checked = draft.autoCloseThinking,
+            onCheckedChange = { onDraftChange(draft.copy(autoCloseThinking = it)) },
+        )
+        AiToggleRowMiuix(
+            title = stringResource(R.string.ai_show_token_usage),
+            summary = stringResource(R.string.ai_show_token_usage_summary),
+            checked = draft.showTokenUsage,
+            onCheckedChange = { onDraftChange(draft.copy(showTokenUsage = it)) },
+        )
+        AiToggleRowMiuix(
+            title = stringResource(R.string.ai_enable_auto_scroll),
+            summary = stringResource(R.string.ai_enable_auto_scroll_summary),
+            checked = draft.enableAutoScroll,
+            onCheckedChange = { onDraftChange(draft.copy(enableAutoScroll = it)) },
+        )
         }
     }
 
@@ -977,7 +972,7 @@ internal fun AiConfigEditorMiuix(
         val currentValue = when (target) {
             MiuixModelPickerTarget.Main -> selectedModel?.id ?: draft.model
             MiuixModelPickerTarget.Image -> draft.imageModel
-            MiuixModelPickerTarget.Title -> draft.titleModel
+            MiuixModelPickerTarget.Title -> draft.fastModel
         }
         AiModelPickerDialogMiuix(
             title = stringResource(
@@ -1012,7 +1007,7 @@ internal fun AiConfigEditorMiuix(
                         }
                     }
                     MiuixModelPickerTarget.Image -> onDraftChange(draft.copy(imageModel = id))
-                    MiuixModelPickerTarget.Title -> onDraftChange(draft.copy(titleModel = id))
+                    MiuixModelPickerTarget.Title -> onDraftChange(draft.copy(fastModel = id))
                 }
                 pickerTarget = null
             },

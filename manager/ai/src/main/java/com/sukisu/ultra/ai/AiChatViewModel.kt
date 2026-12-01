@@ -85,8 +85,12 @@ data class AiChatMessage(
     val reasoningMs: Long = 0,
     /** 本轮从发请求到收尾的耗时，毫秒；用于显示生成速度。 */
     val generationMs: Long = 0,
+    /** 从发出请求到收到第一个正文/思考 token 的耗时，毫秒；0 表示未记录。 */
+    val firstTokenMs: Long = 0,
     /** 本轮请求累计的 token 用量，仅助手消息会带。 */
     val usage: AiUsage? = null,
+    /** 当前工具回合的单轮 token 用量；用于计算本轮速度，避免多轮累计值高估。 */
+    val roundUsage: AiUsage? = null,
     /** 用户主动停止时置位，用来显示「已停止」而不是正常完成。 */
     val stopped: Boolean = false,
     /** 同一轮对话（含工具往返）共用的分组 id。 */
@@ -101,6 +105,12 @@ data class AiChatMessage(
     val imagePath: String? = null,
     /** MCP 工具返回的图片落盘路径（可能多张），只有工具消息会用到。 */
     val imagePaths: List<String> = emptyList(),
+    /** 思考开始时间（助手）或工具实际开始执行时间（工具），uptimeMillis；0 表示未记录。 */
+    val startedAt: Long = 0,
+    /** 思考结束时间（助手）或工具执行结束时间（工具），uptimeMillis；0 表示未记录。 */
+    val finishedAt: Long = 0,
+    /** 工具调用的原始参数 JSON，供底部详情面板展示。 */
+    val toolArguments: String = "",
 )
 
 enum class AiFilePickerMode { OPEN_IMAGE, CREATE_IMAGE, OPEN_FILE, CREATE_FILE }
@@ -156,6 +166,8 @@ class AiChatViewModel : ViewModel() {
     fun currentConfig(): AiConfig = uiState.value.config
 
     private var chatJob: Job? = null
+    /** 会话标题刷新任务；新一轮完成后取消上一轮，避免旧标题晚到覆盖新标题。 */
+    private var titleJob: Job? = null
 
     // 流式增量的中转站：攒够 50ms 才写一次 UI，避免每个 chunk 都触发全列表重排。
     private val streamBuffer = StringBuilder()
@@ -208,8 +220,24 @@ class AiChatViewModel : ViewModel() {
     private fun restoredMessages(turns: List<AiTurn>): List<AiChatMessage> = turns.map { turn ->
         AiChatMessage(
             id = newId(),
-            role = if (turn.role == "assistant") AiMessageRole.ASSISTANT else AiMessageRole.USER,
+            role = when (turn.role) {
+                "assistant" -> AiMessageRole.ASSISTANT
+                "tool" -> AiMessageRole.TOOL
+                else -> AiMessageRole.USER
+            },
             content = turn.content,
+            reasoning = turn.reasoning,
+            reasoningMs = turn.reasoningMs,
+            generationMs = turn.generationMs,
+            firstTokenMs = turn.firstTokenMs,
+            usage = turn.usage,
+            roundUsage = turn.roundUsage,
+            stopped = turn.stopped,
+            turnId = turn.turnId,
+            toolName = turn.toolName,
+            startedAt = turn.startedAt,
+            finishedAt = turn.finishedAt,
+            toolArguments = turn.toolArguments,
         )
     }
 
@@ -226,8 +254,9 @@ class AiChatViewModel : ViewModel() {
     )
 
     /** 真正创建一个新会话（删除当前会话时也要强制创建）。 */
-    private fun createNewSession() {
-        persistHistory()
+    private fun createNewSession(persistCurrent: Boolean = true) {
+        endActiveRunForSessionChange()
+        if (persistCurrent) persistHistory()
         val created = AiSessionStore.create(numberedSessionTitle())
         AiSessionStore.save(created)
         AiSessionStore.setActiveId(created.id)
@@ -244,6 +273,7 @@ class AiChatViewModel : ViewModel() {
     /** 切换会话：先落盘当前，再载入目标会话的轮次。 */
     fun switchSession(id: String) {
         if (id == _uiState.value.activeSessionId) return
+        endActiveRunForSessionChange()
         persistHistory()
         val target = AiSessionStore.load(id) ?: return
         AiSessionStore.setActiveId(id)
@@ -265,6 +295,7 @@ class AiChatViewModel : ViewModel() {
      */
     fun deleteSession(id: String) {
         val wasActive = id == _uiState.value.activeSessionId
+        if (wasActive) endActiveRunForSessionChange()
         AiSessionStore.delete(id)
         if (!wasActive) {
             _uiState.update { it.copy(sessions = AiSessionStore.visible(it.activeSessionId)) }
@@ -272,7 +303,7 @@ class AiChatViewModel : ViewModel() {
         }
         val fallback = AiSessionStore.list().firstOrNull { it.turns.isNotEmpty() }
         if (fallback == null) {
-            createNewSession()
+            createNewSession(persistCurrent = false)
             return
         }
         AiSessionStore.setActiveId(fallback.id)
@@ -429,11 +460,17 @@ class AiChatViewModel : ViewModel() {
     fun ensureSuggestions() {
         if (suggestionRequestedGeneration == suggestionGeneration) return
         suggestionRequestedGeneration = suggestionGeneration
-        refreshSuggestions()
+        // 首屏用默认快捷问法兜底，后台再换成模型生成的，不额外闪一个转圈。
+        refreshSuggestions(showSpinner = false)
     }
 
-    /** The shuffle action in the welcome card always asks the model again. */
-    fun refreshSuggestions() {
+    /**
+     * 生成 4 条聊天建议。
+     *
+     * @param showSpinner 只有用户手动点刷新时才显示转圈；回答结束后的自动生成
+     *   在后台完成，避免主回复已经结束、角落还在转圈。
+     */
+    fun refreshSuggestions(showSpinner: Boolean = true) {
         val config = AiSettings.load()
         val hasConversation = _uiState.value.messages.any {
             it.role == AiMessageRole.USER || it.role == AiMessageRole.ASSISTANT
@@ -456,7 +493,10 @@ class AiChatViewModel : ViewModel() {
             return
         }
         suggestionJob?.cancel()
-        _uiState.update { it.copy(suggestionsLoading = true) }
+        val requestGeneration = suggestionGeneration
+        _uiState.update { it.copy(suggestionsLoading = showSpinner) }
+        // 聊天建议与会话标题共用快速模型，避免占用主模型、也避免两处各配一份模型。
+        val fastTask = AiSettings.fastTask(config, temperature = 0.7f)
         suggestionJob = viewModelScope.launch {
             val recent = _uiState.value.messages
                 .filter { it.role == AiMessageRole.USER || it.role == AiMessageRole.ASSISTANT }
@@ -469,11 +509,7 @@ class AiChatViewModel : ViewModel() {
             val raw = try {
                 withTimeoutOrNull(SUGGESTION_TIMEOUT_MS.milliseconds) {
                     AiApiClient.complete(
-                        config = config.copy(
-                            streaming = false,
-                            toolCalling = false,
-                            thinkingMode = AiThinkingMode.OFF,
-                        ),
+                        config = fastTask.config,
                         messages = listOf(
                             AiApiMessage(
                                 "system",
@@ -484,6 +520,7 @@ class AiChatViewModel : ViewModel() {
                         tools = emptyList(),
                         useTools = false,
                         maxTokens = 700,
+                        modelIdOverride = fastTask.modelId,
                     ).text
                 }.orEmpty()
             } catch (cancelled: CancellationException) {
@@ -494,6 +531,7 @@ class AiChatViewModel : ViewModel() {
             val suggestions = (parseSuggestions(raw) + defaultSuggestions())
                 .distinct()
                 .take(4)
+            if (requestGeneration != suggestionGeneration) return@launch
             _uiState.update {
                 it.copy(suggestions = suggestions, suggestionsLoading = false)
             }
@@ -723,6 +761,16 @@ class AiChatViewModel : ViewModel() {
         }
     }
 
+    /** 切换/新建/删除会话前调用：旧协程即使晚到也不能再写新会话的状态或历史。 */
+    private fun endActiveRunForSessionChange() {
+        historyGeneration++
+        suggestionGeneration++
+        suggestionRequestedGeneration = -1
+        suggestionJob?.cancel()
+        titleJob?.cancel()
+        stop()
+    }
+
     /**
      * Decodes one picked image, downscales it and keeps it as pending input.
      *
@@ -771,7 +819,7 @@ class AiChatViewModel : ViewModel() {
         val kept = messages.subList(0, lastUserIndex + 1).toList()
         _uiState.update { it.copy(messages = kept, error = null) }
         persistHistory()
-        startSend(lastUser.content, emptyList())
+        startSend(lastUser.content, emptyList(), appendUserMessage = false)
     }
 
     /** Replaces one user message and re-runs everything after it. */
@@ -786,10 +834,10 @@ class AiChatViewModel : ViewModel() {
         val kept = messages.subList(0, index).toList() + edited
         _uiState.update { it.copy(messages = kept, error = null) }
         persistHistory()
-        startSend(trimmed, emptyList())
+        startSend(trimmed, emptyList(), appendUserMessage = false)
     }
 
-    private fun startSend(text: String, images: List<AiImage>) {
+    private fun startSend(text: String, images: List<AiImage>, appendUserMessage: Boolean = true) {
         val config = AiSettings.load()
         if (!config.enabled) {
             _uiState.update { it.copy(error = aiContext.getString(R.string.ai_error_disabled)) }
@@ -819,13 +867,16 @@ class AiChatViewModel : ViewModel() {
             text
         }
         // 本轮之前没有任何用户消息 = 首轮对话；只有首轮才生成会话标题。
-        val firstTurn = _uiState.value.messages.none { it.role == AiMessageRole.USER }
-        val userMessage = AiChatMessage(newId(), AiMessageRole.USER, bubbleText)
+        val userMessage = if (appendUserMessage) {
+            AiChatMessage(newId(), AiMessageRole.USER, bubbleText)
+        } else {
+            null
+        }
         _uiState.update {
             it.copy(
                 input = "",
                 pendingImages = emptyList(),
-                messages = it.messages + userMessage,
+                messages = if (userMessage != null) it.messages + userMessage else it.messages,
                 isSending = true,
                 error = null,
                 suggestionsLoading = false,
@@ -834,21 +885,25 @@ class AiChatViewModel : ViewModel() {
         val generation = historyGeneration
         chatJob = viewModelScope.launch {
             try {
-                runChat(config, text, generation, images, firstTurn)
+                runChat(config, text, generation, images)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                appendErrorMessage(error.message ?: error.javaClass.simpleName)
-            } finally {
-                _uiState.update { state ->
-                    state.copy(
-                        isSending = false,
-                        pendingApproval = null,
-                        pendingQuestion = null,
-                        messages = state.messages.map { it.copy(streaming = false) },
-                    )
+                if (generation == historyGeneration) {
+                    appendErrorMessage(error.message ?: error.javaClass.simpleName)
                 }
-                persistHistory(generation)
+            } finally {
+                if (generation == historyGeneration) {
+                    _uiState.update { state ->
+                        state.copy(
+                            isSending = false,
+                            pendingApproval = null,
+                            pendingQuestion = null,
+                            messages = state.messages.map { it.copy(streaming = false) },
+                        )
+                    }
+                    persistHistory(generation)
+                }
             }
         }
     }
@@ -858,7 +913,6 @@ class AiChatViewModel : ViewModel() {
         userText: String,
         generation: Int,
         images: List<AiImage> = emptyList(),
-        firstTurn: Boolean = false,
     ) {
         val apiMessages = buildInitialMessages(config, userText, images)
         var round = 0
@@ -866,18 +920,38 @@ class AiChatViewModel : ViewModel() {
         val turnId = newId()
         var turnUsage: AiUsage? = null
         while (true) {
+            if (generation != historyGeneration) return
             val assistantId = newId()
             appendAssistantPlaceholder(assistantId, turnId)
             var started = false
             val reasoningBuilder = StringBuilder()
-            val reasoningStartedAt = SystemClock.uptimeMillis()
-            val generationStartedAt = reasoningStartedAt
-            val reasoningSink: (String) -> Unit = { chunk ->
+            val generationStartedAt = SystemClock.uptimeMillis()
+            var firstTokenAt = 0L
+            var firstReasoningAt = 0L
+            var lastReasoningAt = 0L
+            var firstContentAt = 0L
+            fun markFirstToken() {
+                if (firstTokenAt == 0L) firstTokenAt = SystemClock.uptimeMillis()
+            }
+            val reasoningSink: (String) -> Unit = reasoningSink@{ chunk ->
+                if (generation != historyGeneration) return@reasoningSink
+                markFirstToken()
+                // 思考耗时从第一段推理算到正文开始，排队/建环境的时间不计进来；
+                // 这段等待由用量卡里的「首字延迟」单独展示。
+                val now = SystemClock.uptimeMillis()
+                if (firstReasoningAt == 0L) {
+                    firstReasoningAt = now
+                    updateAssistantReasoningStart(assistantId, now)
+                }
+                lastReasoningAt = now
                 reasoningBuilder.append(chunk)
                 appendAssistantReasoning(assistantId, chunk)
             }
             val tools = if (config.toolCalling) AiTools.specsFor(config) else emptyList()
-            val deltaSink: (String) -> Unit = { chunk ->
+            val deltaSink: (String) -> Unit = deltaSink@{ chunk ->
+                if (generation != historyGeneration) return@deltaSink
+                markFirstToken()
+                if (firstContentAt == 0L) firstContentAt = SystemClock.uptimeMillis()
                 started = true
                 appendAssistantDelta(assistantId, chunk)
             }
@@ -906,6 +980,8 @@ class AiChatViewModel : ViewModel() {
                 )
             }
 
+            if (generation != historyGeneration) return
+
             // 非流式返回要整段写，先把流式缓冲里剩的字补上，顺序才不会乱。
             flushAssistantDelta()
             flushAssistantReasoning()
@@ -913,17 +989,46 @@ class AiChatViewModel : ViewModel() {
             if (reasoningBuilder.isEmpty() && reasoningText.isNotBlank()) {
                 writeAssistantReasoning(assistantId, reasoningText)
             }
-            val reasoningMs = if (reasoningText.isNotBlank()) {
-                (SystemClock.uptimeMillis() - reasoningStartedAt).coerceAtLeast(0L)
+            val finishedAt = SystemClock.uptimeMillis()
+            // 非流式正文是在 complete() 返回后一次性写入的，这里补上首段正文时间。
+            if (firstContentAt == 0L) firstContentAt = finishedAt
+            // 思考耗时按首段推理到推理结束计算；正文开始只作为兜底终点。
+            // 供应商把推理缓冲到最后一次性返回时拿不到该区间，宁可显示「思考过程」也不虚报。
+            val reasoningEndAt = when {
+                lastReasoningAt > firstReasoningAt -> lastReasoningAt
+                firstReasoningAt > 0L -> firstContentAt
+                else -> 0L
+            }
+            val reasoningMs = if (reasoningText.isNotBlank() && firstReasoningAt > 0L) {
+                (reasoningEndAt - firstReasoningAt).coerceAtLeast(0L)
             } else {
                 0L
             }
-            turnUsage = mergeUsage(turnUsage, completion.usage)
+            val roundUsage = completion.usage?.let { usage ->
+                usage.copy(
+                    contextInputTokens = usage.inputTokens,
+                    // 没有真实 prompt token 时不挂估算值，否则会与累计输入对不上。
+                    contextParts = if (usage.inputTokens > 0) {
+                        estimateContextParts(apiMessages, tools, usage.inputTokens)
+                    } else {
+                        null
+                    },
+                )
+            }
+            turnUsage = mergeUsage(turnUsage, roundUsage)
             updateAssistantMeta(
                 assistantId,
                 reasoningMs,
-                (SystemClock.uptimeMillis() - generationStartedAt).coerceAtLeast(0L),
+                (finishedAt - generationStartedAt).coerceAtLeast(0L),
+                if (firstTokenAt > 0) {
+                    (firstTokenAt - generationStartedAt).coerceAtLeast(0L)
+                } else {
+                    (finishedAt - generationStartedAt).coerceAtLeast(0L)
+                },
                 turnUsage,
+                roundUsage = roundUsage,
+                startedAt = firstReasoningAt,
+                finishedAt = reasoningEndAt,
             )
             if (!started && completion.text.isNotBlank()) {
                 appendAssistantDelta(assistantId, completion.text)
@@ -950,11 +1055,13 @@ class AiChatViewModel : ViewModel() {
             )
 
             if (completion.toolCalls.isEmpty()) {
+                if (generation != historyGeneration) return
                 persistHistory(generation)
-                // Keep the follow-up chips coming after every completed answer.
-                refreshSuggestions()
-                // 标题生成独立协程执行，不阻塞 isSending 复位与主回复收尾。
-                if (firstTurn) maybeGenerateSessionTitle(config, userText, completion.text)
+                // 回答结束后后台换一批；不显示转圈，避免和主回复的结束状态打架。
+                refreshSuggestions(showSpinner = false)
+                // 标题刷新独立协程执行，不阻塞 isSending 复位与主回复收尾。
+                // 每轮都根据最新对话更新，让标题始终概括当前会话内容。
+                maybeRefreshSessionTitle(config)
                 return
             }
             if (!config.toolCalling) {
@@ -974,6 +1081,7 @@ class AiChatViewModel : ViewModel() {
             round++
 
             for (call in toolCalls) {
+                if (generation != historyGeneration) return
                 val callId = call.id
                 // The ask_user tool renders its own question panel and message;
                 // a "Running ask_user(...)" tool card would only add noise.
@@ -989,6 +1097,7 @@ class AiChatViewModel : ViewModel() {
                                 streaming = true,
                                 toolName = call.name,
                                 turnId = turnId,
+                                toolArguments = call.arguments,
                             )
                         )
                     }
@@ -1001,6 +1110,13 @@ class AiChatViewModel : ViewModel() {
                 var toolImages: List<AiImage> = emptyList()
                 var attempt = 0
                 var resultText: String? = null
+                var toolStartedAt = 0L
+                fun markToolStart() {
+                    toolStartedAt = SystemClock.uptimeMillis()
+                    toolMessageId?.let { updateToolStartedAt(it, toolStartedAt) }
+                }
+                // 先按进入执行计时；若中途弹出审批，批准后再重置起点，审批等待不计入工具耗时。
+                markToolStart()
                 while (resultText == null) {
                     // 每轮工具调用前清空：上一轮 MCP 工具留下的图片不能带到这一轮。
                     toolImages = emptyList()
@@ -1028,7 +1144,9 @@ class AiChatViewModel : ViewModel() {
                         ) { request ->
                             val approved = requestApproval(request)
                             // 等待审批期间用户改了设置：按新权限重新发起，不能沿用旧快照。
-                            approved && configRevision == configRevisionAtCall
+                            val allowed = approved && configRevision == configRevisionAtCall
+                            if (allowed) markToolStart()
+                            allowed
                         }
                     } catch (cancelled: CancellationException) {
                         throw cancelled
@@ -1080,6 +1198,7 @@ class AiChatViewModel : ViewModel() {
                     }
                 }
                 val result = resultText.orEmpty()
+                if (generation != historyGeneration) return
                 if (toolMessageId != null) {
                     _uiState.update { state ->
                         state.copy(
@@ -1092,6 +1211,8 @@ class AiChatViewModel : ViewModel() {
                                         navigationTitle = navTitle,
                                         capability = capability,
                                         imagePath = imagePath,
+                                        startedAt = toolStartedAt,
+                                        finishedAt = SystemClock.uptimeMillis(),
                                     )
                                 } else {
                                     message
@@ -1155,7 +1276,9 @@ class AiChatViewModel : ViewModel() {
         )
         val advanced = config.advancedOptions()
         val history = if (config.keepHistory) {
-            val turns = AiSettings.loadHistory().takeLast(advanced.maxHistoryTurns)
+            val turns = AiSettings.loadHistory()
+                .filter { it.role != "tool" }
+                .takeLast(advanced.maxHistoryTurns)
             var characters = 0
             val kept = mutableListOf<AiTurn>()
             for (turn in turns.asReversed()) {
@@ -1168,7 +1291,7 @@ class AiChatViewModel : ViewModel() {
             emptyList()
         }
         history.forEach { turn ->
-            if (turn.content.isNotBlank()) {
+            if (turn.role != "tool" && turn.content.isNotBlank()) {
                 messages += AiApiMessage(
                     role = if (turn.role == "assistant") "assistant" else "user",
                     content = turn.content,
@@ -1288,7 +1411,15 @@ class AiChatViewModel : ViewModel() {
     private fun appendAssistantPlaceholder(id: String, turnId: String) {
         _uiState.update { state ->
             state.copy(
-                messages = state.messages + AiChatMessage(
+                messages = state.messages.map { message ->
+                    // 同一回合可能因为工具调用产生多条助手消息。用量是回合累计值，
+                    // 只保留在最后一条上，避免每个「思考」卡片下面都重复一行用量。
+                    if (message.role == AiMessageRole.ASSISTANT && message.turnId == turnId) {
+                        message.copy(usage = null)
+                    } else {
+                        message
+                    }
+                } + AiChatMessage(
                     id = id,
                     role = AiMessageRole.ASSISTANT,
                     content = "",
@@ -1313,7 +1444,11 @@ class AiChatViewModel : ViewModel() {
         id: String,
         reasoningMs: Long,
         generationMs: Long,
+        firstTokenMs: Long,
         usage: AiUsage?,
+        roundUsage: AiUsage? = null,
+        startedAt: Long,
+        finishedAt: Long,
     ) {
         _uiState.update { state ->
             state.copy(messages = state.messages.map { message ->
@@ -1321,11 +1456,33 @@ class AiChatViewModel : ViewModel() {
                     message.copy(
                         reasoningMs = reasoningMs,
                         generationMs = generationMs,
+                        firstTokenMs = firstTokenMs,
                         usage = usage,
+                        roundUsage = roundUsage,
+                        startedAt = startedAt,
+                        finishedAt = finishedAt,
                     )
                 } else {
                     message
                 }
+            })
+        }
+    }
+
+    /** 第一段推理到达时记下起点，思考卡据此实时计时。 */
+    private fun updateAssistantReasoningStart(id: String, startedAt: Long) {
+        _uiState.update { state ->
+            state.copy(messages = state.messages.map { message ->
+                if (message.id == id) message.copy(startedAt = startedAt) else message
+            })
+        }
+    }
+
+    /** 工具开始执行（或审批通过后重新计时）时刷新起点。 */
+    private fun updateToolStartedAt(id: String, startedAt: Long) {
+        _uiState.update { state ->
+            state.copy(messages = state.messages.map { message ->
+                if (message.id == id) message.copy(startedAt = startedAt) else message
             })
         }
     }
@@ -1444,7 +1601,70 @@ class AiChatViewModel : ViewModel() {
             cachedTokens = current.cachedTokens + next.cachedTokens,
             reasoningTokens = current.reasoningTokens + next.reasoningTokens,
             totalTokens = current.totalTokens + next.totalTokens,
+            // 上下文看的是最后一次请求，不是工具往返的累计值。
+            contextInputTokens = next.contextInputTokens.takeIf { it > 0 }
+                ?: current.contextInputTokens,
+            contextParts = next.contextParts ?: current.contextParts,
         )
+    }
+
+    /**
+     * API 只返回 prompt 总 token，不会给系统提示、工具定义、历史消息的拆分。
+     * 这里按字符数估算各段占比，再归一化到真实 inputTokens；各项之和就是总输入，
+     * UI 上会标注「按字符估算」。
+     */
+    private fun estimateContextParts(
+        messages: List<AiApiMessage>,
+        tools: List<AiToolSpec>,
+        actualInput: Int,
+    ): AiContextParts {
+        val systemChars = messages.filter { it.role == "system" }.sumOf { it.content.length }
+        val toolChars = tools.sumOf {
+            it.name.length + it.description.length + it.parameters.toString().length + 24
+        } + 80
+        val lastUserIndex = messages.indexOfLast { it.role == "user" }
+        var historyChars = 0
+        var toolResultChars = 0
+        var userChars = 0
+        messages.forEachIndexed { index, message ->
+            when {
+                message.role == "system" -> Unit
+                message.role == "tool" -> toolResultChars += message.content.length + 16
+                index == lastUserIndex && message.role == "user" -> {
+                    userChars += message.content.length + message.images.size * 512
+                }
+                else -> {
+                    val calls = message.toolCalls.sumOf {
+                        it.name.length + it.arguments.length + 16
+                    }
+                    historyChars += message.content.length + calls + 8
+                }
+            }
+        }
+        fun tokens(chars: Int): Int = if (chars <= 0) 0 else (chars / 4).coerceAtLeast(1)
+        val raw = listOf(
+            tokens(systemChars),
+            tokens(toolChars),
+            tokens(historyChars),
+            tokens(toolResultChars),
+            tokens(userChars),
+        )
+        val rawTotal = raw.sum()
+        if (rawTotal <= 0) return AiContextParts()
+        if (actualInput <= 0) {
+            return AiContextParts(raw[0], raw[1], raw[2], raw[3], raw[4])
+        }
+        var assigned = 0
+        val scaled = raw.mapIndexed { index, value ->
+            if (index == raw.lastIndex) {
+                (actualInput - assigned).coerceAtLeast(0)
+            } else {
+                (value.toLong() * actualInput / rawTotal).toInt().coerceAtLeast(0).also {
+                    assigned += it
+                }
+            }
+        }
+        return AiContextParts(scaled[0], scaled[1], scaled[2], scaled[3], scaled[4])
     }
 
     private fun writeAssistantDelta(id: String, chunk: String) {
@@ -1480,7 +1700,8 @@ class AiChatViewModel : ViewModel() {
         _uiState.update { state ->
             state.copy(
                 messages = state.messages.filterNot {
-                    it.role == AiMessageRole.ASSISTANT && it.content.isBlank()
+                    it.role == AiMessageRole.ASSISTANT && it.streaming &&
+                        it.content.isBlank() && it.reasoning.isBlank()
                 } + AiChatMessage(
                     id = newId(),
                     role = AiMessageRole.ERROR,
@@ -1498,11 +1719,37 @@ class AiChatViewModel : ViewModel() {
             return
         }
         val turns = _uiState.value.messages
-            .filter { it.role == AiMessageRole.USER || it.role == AiMessageRole.ASSISTANT }
-            .filter { it.content.isNotBlank() }
+            .filter {
+                it.role == AiMessageRole.USER ||
+                    it.role == AiMessageRole.ASSISTANT ||
+                    it.role == AiMessageRole.TOOL
+            }
+            .filter { it.content.isNotBlank() || it.reasoning.isNotBlank() }
             .takeLast(config.advancedOptions().maxHistoryTurns)
-            .map { AiTurn(role = if (it.role == AiMessageRole.ASSISTANT) "assistant" else "user", content = it.content) }
-        AiSettings.saveHistory(turns)
+            .map {
+                AiTurn(
+                    role = when (it.role) {
+                        AiMessageRole.ASSISTANT -> "assistant"
+                        AiMessageRole.TOOL -> "tool"
+                        else -> "user"
+                    },
+                    content = it.content,
+                    reasoning = it.reasoning,
+                    reasoningMs = it.reasoningMs,
+                    generationMs = it.generationMs,
+                    firstTokenMs = it.firstTokenMs,
+                    toolName = it.toolName,
+                    startedAt = it.startedAt,
+                    finishedAt = it.finishedAt,
+                    toolArguments = it.toolArguments,
+                    turnId = it.turnId,
+                    stopped = it.stopped,
+                    usage = it.usage,
+                    roundUsage = it.roundUsage,
+                )
+            }
+        // API 历史只喂 user/assistant；工具卡内容留在会话 JSON 里供界面还原。
+        AiSettings.saveHistory(turns.filter { it.role != "tool" })
         val activeId = _uiState.value.activeSessionId
         if (activeId.isNotEmpty()) {
             val existing = AiSessionStore.load(activeId) ?: AiSessionStore.create(numberedSessionTitle())
@@ -1518,27 +1765,42 @@ class AiChatViewModel : ViewModel() {
     }
 
     /**
-     * 首轮回复完成后在后台生成会话标题。独立协程执行，失败静默；
-     * 标题生成绝不能影响主回复的 isSending 复位。
+     * 每轮回复完成后在后台刷新会话标题。
+     *
+     * 用最近几条 user/assistant 文本让模型判断是沿用旧标题还是改写；标题只是锦上添花，
+     * 失败静默，绝不影响主回复的 isSending 复位。新一轮开始时取消上一轮标题请求，
+     * 防止旧结果晚到覆盖新标题。
      */
-    private fun maybeGenerateSessionTitle(config: AiConfig, firstUser: String, firstReply: String) {
-        if (_uiState.value.sessionTitle.isNotBlank()) return
-        if (firstReply.isBlank()) return
+    private fun maybeRefreshSessionTitle(config: AiConfig) {
         val generation = historyGeneration
-        viewModelScope.launch {
-            val title = AiTitleGenerator.generate(config, firstUser, firstReply) ?: return@launch
-            // 生成期间用户可能已清空会话，不要在空会话上写回旧标题。
+        val turns = _uiState.value.messages
+            .filter { it.role == AiMessageRole.USER || it.role == AiMessageRole.ASSISTANT }
+            .filter { it.content.isNotBlank() }
+            .takeLast(8)
+            .map {
+                AiTurn(
+                    role = if (it.role == AiMessageRole.USER) "user" else "assistant",
+                    content = it.content,
+                )
+            }
+            .toList()
+        if (turns.none { it.role == "assistant" }) return
+        val previousTitle = _uiState.value.sessionTitle
+        titleJob?.cancel()
+        titleJob = viewModelScope.launch {
+            val title = AiTitleGenerator.refresh(config, previousTitle, turns) ?: return@launch
+            // 生成期间用户可能已清空或切换会话，不要把旧标题写回新会话。
             if (generation != historyGeneration) return@launch
-            if (_uiState.value.sessionTitle.isNotBlank()) return@launch
+            if (title == _uiState.value.sessionTitle) return@launch
             _uiState.update { it.copy(sessionTitle = title) }
             AiSettings.saveSessionTitle(title)
-        val activeId = _uiState.value.activeSessionId
-        if (activeId.isNotEmpty()) {
-            AiSessionStore.load(activeId)?.let { session ->
-                AiSessionStore.save(session.copy(title = title, updatedAt = System.currentTimeMillis()))
-                _uiState.update { it.copy(sessions = AiSessionStore.visible(it.activeSessionId)) }
+            val activeId = _uiState.value.activeSessionId
+            if (activeId.isNotEmpty()) {
+                AiSessionStore.load(activeId)?.let { session ->
+                    AiSessionStore.save(session.copy(title = title, updatedAt = System.currentTimeMillis()))
+                    _uiState.update { it.copy(sessions = AiSessionStore.visible(it.activeSessionId)) }
+                }
             }
-        }
         }
     }
 

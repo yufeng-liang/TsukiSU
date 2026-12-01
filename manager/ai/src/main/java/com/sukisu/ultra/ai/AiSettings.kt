@@ -173,9 +173,9 @@ data class AiConfig(
     val endpoint: String = "",
     val apiKey: String = "",
     val model: String = "",
-    /** 会话标题生成使用的模型。空 = 跟随主模型。 */
-    val titleModel: String = "",
-    /** 标题生成的推理强度；默认关，模型不支持时回落到最低档。 */
+    /** 快速模型：会话标题与聊天建议等后台小任务使用。空 = 跟随主模型。 */
+    val fastModel: String = "",
+    /** 快速任务的推理强度；默认关，模型不支持时回落到最低档。 */
     val titleEffort: AiThinkingMode = AiThinkingMode.OFF,
     /** Optional OpenAI-compatible image model. Blank disables image generation/editing. */
     val imageModel: String = "",
@@ -234,7 +234,15 @@ data class AiConfig(
     val toolCalling: Boolean = true,
     val keepHistory: Boolean = true,
     /** 回答完成后是否继续推荐几条可追问的内容。 */
-    val continueAsking: Boolean = true,
+    val continueAsking: Boolean = false,
+    /** 是否显示思考过程正文；关闭后只保留「思考了 N 秒」标题。 */
+    val showThinkingContent: Boolean = true,
+    /** 思考结束后是否自动折叠思考链。 */
+    val autoCloseThinking: Boolean = true,
+    /** 是否在助手消息下方显示 token 用量。 */
+    val showTokenUsage: Boolean = true,
+    /** 流式生成时是否自动跟随到底部。 */
+    val enableAutoScroll: Boolean = true,
     val temperature: Float = 0.7f,
     val systemPrompt: String = "",
     /** Expert mode; advanced fields are ignored until this is enabled. */
@@ -293,8 +301,36 @@ data class AiConfig(
         AiSettings.chatEndpointOf(AiSettings.resolveActiveProvider(this))
 }
 
+/** 快速任务（会话标题、聊天建议）解析出的模型 id 与请求配置。 */
+@Immutable
+data class AiFastTask(
+    val modelId: String,
+    val config: AiConfig,
+)
+
+/**
+ * 一条落盘的聊天消息。
+ *
+ * 除了正文，助手消息还要保留思考过程、工具名和用量；否则重进会话只剩正文，
+ * 思考卡与工具卡会整段消失。新字段都有默认值，旧版 JSON 仍能解码。
+ */
 @Serializable
-data class AiTurn(val role: String, val content: String)
+data class AiTurn(
+    val role: String,
+    val content: String,
+    val reasoning: String = "",
+    val reasoningMs: Long = 0,
+    val generationMs: Long = 0,
+    val firstTokenMs: Long = 0,
+    val toolName: String? = null,
+    val turnId: String = "",
+    val stopped: Boolean = false,
+    val usage: AiUsage? = null,
+    val roundUsage: AiUsage? = null,
+    val startedAt: Long = 0,
+    val finishedAt: Long = 0,
+    val toolArguments: String = "",
+)
 
 object AiSettings {
 
@@ -312,7 +348,8 @@ object AiSettings {
     private const val KEY_ENDPOINT = "endpoint"
     private const val KEY_API_KEY = "api_key"
     private const val KEY_MODEL = "model"
-    private const val KEY_TITLE_MODEL = "title_model"
+    // 沿用旧键名，升级后已选过的模型不会丢。
+    private const val KEY_FAST_MODEL = "title_model"
     private const val KEY_TITLE_EFFORT = "title_effort"
     private const val KEY_IMAGE_MODEL = "image_model"
     private const val KEY_FORMAT = "format"
@@ -369,7 +406,12 @@ object AiSettings {
     private const val KEY_STREAMING = "streaming"
     private const val KEY_TOOL_CALLING = "tool_calling"
     private const val KEY_KEEP_HISTORY = "keep_history"
-    private const val KEY_CONTINUE_ASKING = "continue_asking"
+    // v2：聊天建议改为默认关闭。换键名让旧版本写下的 true 不再命中，等同于一次迁移。
+    private const val KEY_CONTINUE_ASKING = "continue_asking_v2"
+    private const val KEY_SHOW_THINKING_CONTENT = "show_thinking_content"
+    private const val KEY_AUTO_CLOSE_THINKING = "auto_close_thinking"
+    private const val KEY_SHOW_TOKEN_USAGE = "show_token_usage"
+    private const val KEY_ENABLE_AUTO_SCROLL = "enable_auto_scroll"
     private const val KEY_TEMPERATURE = "temperature"
     private const val KEY_SYSTEM_PROMPT = "system_prompt"
     private const val KEY_ADVANCED_MODE = "advanced_mode"
@@ -425,8 +467,8 @@ object AiSettings {
             endpoint = p.getString(KEY_ENDPOINT, "").orEmpty(),
             apiKey = loadSecretString(KEY_API_KEY).orEmpty(),
             model = p.getString(KEY_MODEL, "").orEmpty(),
-            titleModel = p.getString(KEY_TITLE_MODEL, "").orEmpty(),
-            // 标题生成固定关闭推理：档位不再对用户开放，旧配置里残留的值也不再读。
+            fastModel = p.getString(KEY_FAST_MODEL, "").orEmpty(),
+            // 快速任务固定关闭推理：档位不再对用户开放，旧配置里残留的值也不再读。
             titleEffort = AiThinkingMode.OFF,
             imageModel = p.getString(KEY_IMAGE_MODEL, "").orEmpty(),
             format = AiProviderFormat.fromStored(p.getString(KEY_FORMAT, null)),
@@ -468,7 +510,11 @@ object AiSettings {
             streaming = p.getBoolean(KEY_STREAMING, true),
             toolCalling = p.getBoolean(KEY_TOOL_CALLING, true),
             keepHistory = p.getBoolean(KEY_KEEP_HISTORY, true),
-            continueAsking = p.getBoolean(KEY_CONTINUE_ASKING, true),
+            continueAsking = p.getBoolean(KEY_CONTINUE_ASKING, false),
+            showThinkingContent = p.getBoolean(KEY_SHOW_THINKING_CONTENT, true),
+            autoCloseThinking = p.getBoolean(KEY_AUTO_CLOSE_THINKING, true),
+            showTokenUsage = p.getBoolean(KEY_SHOW_TOKEN_USAGE, true),
+            enableAutoScroll = p.getBoolean(KEY_ENABLE_AUTO_SCROLL, true),
             temperature = p.getFloat(KEY_TEMPERATURE, 0.7f).coerceIn(0f, 2f),
             systemPrompt = p.getString(KEY_SYSTEM_PROMPT, "").orEmpty(),
             advancedMode = p.getBoolean(KEY_ADVANCED_MODE, false),
@@ -510,7 +556,7 @@ object AiSettings {
         prefs().edit {
             putString(KEY_ENDPOINT, config.endpoint.trim())
             putString(KEY_MODEL, config.model.trim())
-            putString(KEY_TITLE_MODEL, config.titleModel.trim())
+            putString(KEY_FAST_MODEL, config.fastModel.trim())
             putString(KEY_TITLE_EFFORT, config.titleEffort.name)
             putString(KEY_IMAGE_MODEL, config.imageModel.trim())
             putString(KEY_FORMAT, config.format.name)
@@ -551,6 +597,10 @@ object AiSettings {
             putBoolean(KEY_TOOL_CALLING, config.toolCalling)
             putBoolean(KEY_KEEP_HISTORY, config.keepHistory)
             putBoolean(KEY_CONTINUE_ASKING, config.continueAsking)
+            putBoolean(KEY_SHOW_THINKING_CONTENT, config.showThinkingContent)
+            putBoolean(KEY_AUTO_CLOSE_THINKING, config.autoCloseThinking)
+            putBoolean(KEY_SHOW_TOKEN_USAGE, config.showTokenUsage)
+            putBoolean(KEY_ENABLE_AUTO_SCROLL, config.enableAutoScroll)
             putFloat(KEY_TEMPERATURE, config.temperature.coerceIn(0f, 2f))
             putString(KEY_SYSTEM_PROMPT, config.systemPrompt)
             putBoolean(KEY_ADVANCED_MODE, config.advancedMode)
@@ -663,6 +713,29 @@ object AiSettings {
     fun resolveApiKey(config: AiConfig): String = resolveActiveProvider(config).apiKey
 
     fun resolveModel(config: AiConfig): String = resolveActiveProvider(config).modelId
+
+    /** 快速模型 id：设置里留空时跟随当前主模型。 */
+    fun fastModelId(config: AiConfig): String =
+        config.fastModel.trim().ifBlank { resolveModel(config) }
+
+    /**
+     * 组装快速任务（会话标题、聊天建议）使用的模型与请求配置。
+     * 请求时务必把 [AiFastTask.modelId] 作为 modelIdOverride 传入：
+     * [resolveActiveProvider] 会先看供应商自身的 modelId，只改 config.model 抢不过它。
+     */
+    fun fastTask(config: AiConfig, temperature: Float = 0.2f): AiFastTask {
+        val modelId = fastModelId(config)
+        return AiFastTask(
+            modelId = modelId,
+            config = config.copy(
+                model = modelId,
+                temperature = temperature,
+                streaming = false,
+                toolCalling = false,
+                thinkingMode = AiThinkingMode.OFF,
+            ),
+        )
+    }
 
     /** 按协议补全聊天请求地址；[ResolvedProvider.format] 保证不是 AUTO。 */
     fun chatEndpointOf(resolved: ResolvedProvider): String {

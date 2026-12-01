@@ -1,5 +1,7 @@
 package com.sukisu.ultra.ai
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -45,13 +47,22 @@ fun AiMarkdownMiuix(
     content: String,
     allowCodeExecution: Boolean,
     onRunCode: (String) -> Unit,
+    streaming: Boolean = false,
 ) {
     val linkColor = colorScheme.primary
     val codeBackground = colorScheme.surfaceContainerHighest
-    val blocks = remember(content, linkColor, codeBackground) {
-        parseAiMarkdown(content, linkColor, codeBackground)
+    val blocks = remember(content, streaming, linkColor, codeBackground) {
+        parseAiMarkdown(
+            if (streaming) stabilizeStreamingMarkdown(content) else content,
+            linkColor,
+            codeBackground,
+        )
     }
-    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+    // 流式时每次刷新都会让高度跳一下，做一次 180ms 的高度过渡，观感接近逐字渐显。
+    Column(
+        modifier = Modifier.animateContentSize(animationSpec = tween(180)),
+        verticalArrangement = Arrangement.spacedBy(7.dp),
+    ) {
         blocks.forEach { block ->
             AiMarkdownBlockMiuix(block, allowCodeExecution, onRunCode)
         }

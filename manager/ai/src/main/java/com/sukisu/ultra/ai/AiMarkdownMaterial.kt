@@ -1,5 +1,7 @@
 package com.sukisu.ultra.ai
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -44,13 +46,22 @@ fun AiMarkdownMaterial(
     content: String,
     allowCodeExecution: Boolean,
     onRunCode: (String) -> Unit,
+    streaming: Boolean = false,
 ) {
     val linkColor = MaterialTheme.colorScheme.primary
     val codeBackground = MaterialTheme.colorScheme.surfaceContainerLowest
-    val blocks = remember(content, linkColor, codeBackground) {
-        parseAiMarkdown(content, linkColor, codeBackground)
+    val blocks = remember(content, streaming, linkColor, codeBackground) {
+        parseAiMarkdown(
+            if (streaming) stabilizeStreamingMarkdown(content) else content,
+            linkColor,
+            codeBackground,
+        )
     }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    // 流式时每次刷新都会让高度跳一下，做一次 180ms 的高度过渡，观感接近逐字渐显。
+    Column(
+        modifier = Modifier.animateContentSize(animationSpec = tween(180)),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         blocks.forEach { block ->
             AiMarkdownBlockMaterial(block, allowCodeExecution, onRunCode)
         }
@@ -333,4 +344,20 @@ private fun CodeBadgeMaterial(text: String, active: Boolean) {
             style = MaterialTheme.typography.labelSmall,
         )
     }
+}
+
+/**
+ * 流式输出时补齐未闭合的围栏与强调标记。
+ *
+ * 模型逐字吐字时常出现代码围栏或粗体只写了一半的瞬间，直接交给解析器会把后续整段内容
+ * 都当成代码块或粗体，画面会突然变色。这里只做最小补全，完整语法原样返回。
+ */
+internal fun stabilizeStreamingMarkdown(text: String): String {
+    if (text.isEmpty()) return text
+    var result = text
+    val fences = Regex("\u0060\u0060\u0060").findAll(result).count()
+    if (fences % 2 == 1) result += "\n\u0060\u0060\u0060"
+    val bold = Regex("\\*\\*").findAll(result).count()
+    if (bold % 2 == 1) result += "**"
+    return result
 }
