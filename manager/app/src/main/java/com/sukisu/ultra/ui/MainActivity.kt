@@ -78,7 +78,6 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.ui.zIndex
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.Lifecycle
@@ -171,10 +170,6 @@ import com.sukisu.ultra.ui.theme.LocalEnableFloatingBottomBarBlur
 import com.sukisu.ultra.ui.theme.LocalEnableNavigationBadge
 import com.sukisu.ultra.ui.theme.LocalEnableProgressiveBlur
 import com.sukisu.ultra.ui.theme.LocalModuleDescriptionMaxLines
-import com.sukisu.ultra.ui.util.AiChatSharedPage
-import com.sukisu.ultra.ui.util.AiSharedTransition
-import com.sukisu.ultra.ui.util.LocalAiSharedScope
-import com.sukisu.ultra.ui.util.LocalAiSharedState
 import com.sukisu.ultra.ui.util.AiHomeBackgroundTransition
 import com.sukisu.ultra.ui.util.BackgroundNavTransition
 import com.sukisu.ultra.ui.util.ImageStorage
@@ -923,24 +918,14 @@ class MainActivity : ComponentActivity() {
                             }
                         }
 
-                        // 共享元素作用域要包住首页（卡片所在的 Main 路由）和聊天页路由，
-                        // 两者才能被 Compose 认成同一个元素做形变。
-                        SharedTransitionLayout {
-                            val aiSharedState = rememberSharedContentState(AiSharedTransition.KEY)
-                            androidx.compose.runtime.CompositionLocalProvider(
-                                LocalAiSharedScope provides this,
-                                LocalAiSharedState provides aiSharedState,
-                            ) {
-                                when (uiMode) {
-                                    UiMode.Material -> androidx.compose.material3.Scaffold(
-                                        containerColor = if (hasCustomBackground) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer
-                                    ) { navDisplay() }
+                        when (uiMode) {
+                            UiMode.Material -> androidx.compose.material3.Scaffold(
+                                containerColor = if (hasCustomBackground) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer
+                            ) { navDisplay() }
 
-                                    UiMode.Miuix -> Scaffold(
-                                        containerColor = if (hasCustomBackground) Color.Transparent else MiuixTheme.colorScheme.surface
-                                    ) { navDisplay() }
-                                }
-                            }
+                            UiMode.Miuix -> Scaffold(
+                                containerColor = if (hasCustomBackground) Color.Transparent else MiuixTheme.colorScheme.surface
+                            ) { navDisplay() }
                         }
 
                         // 自更新悬浮进度：固定在状态栏下方，跨首页/模块/设置页始终可见。

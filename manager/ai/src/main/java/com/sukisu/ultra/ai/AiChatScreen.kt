@@ -9,6 +9,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -63,12 +64,17 @@ fun AiChatScreen(
 ) {
     val model = rememberAiChatViewModel()
     val state by model.uiState.collectAsStateWithLifecycle()
+    val latestState = rememberUpdatedState(state)
+    val latestOnClose = rememberUpdatedState(onClose)
+    val latestOnOpenSettings = rememberUpdatedState(onOpenSettings)
+    val latestOnNavigate = rememberUpdatedState(onNavigate)
     val context = LocalContext.current
     val localNetworkPermissionDenied = stringResource(R.string.ai_local_network_permission_denied)
     val homeEntryEnabled = rememberShowAiHomeCard()
     var disclaimerAccepted by remember {
         mutableStateOf(AiDisclaimer.isAccepted(context))
     }
+    val latestDisclaimerAccepted = rememberUpdatedState(disclaimerAccepted)
 
     LaunchedEffect(homeEntryEnabled) {
         if (!homeEntryEnabled) {
@@ -133,12 +139,14 @@ fun AiChatScreen(
         }
         pendingNetworkAction = null
     }
-    val runWithLocalNetwork: (() -> Unit) -> Unit = { action ->
-        if (AiLocalNetwork.needsPermission(context, state.config)) {
-            pendingNetworkAction = action
-            networkPermissionLauncher.launch(AiLocalNetwork.PERMISSION)
-        } else {
-            action()
+    val runWithLocalNetwork: (() -> Unit) -> Unit = remember(context) {
+        { action ->
+            if (AiLocalNetwork.needsPermission(context, latestState.value.config)) {
+                pendingNetworkAction = action
+                networkPermissionLauncher.launch(AiLocalNetwork.PERMISSION)
+            } else {
+                action()
+            }
         }
     }
 
@@ -158,9 +166,11 @@ fun AiChatScreen(
     val runConfirm = stringResource(R.string.ai_run_code_confirm)
 
     // 快捷条要求落到设置页的某一组：先把目标登记进一次性信使，再交给宿主导航。
-    val openSettings: (AiSettingsTarget?) -> Unit = { target ->
-        if (target != null) AiSettingsFocus.request(target)
-        onOpenSettings()
+    val openSettings: (AiSettingsTarget?) -> Unit = remember {
+        { target ->
+            if (target != null) AiSettingsFocus.request(target)
+            latestOnOpenSettings.value()
+        }
     }
 
     // 所有由用户点击触发的动作统一在入口处震一下；输入框、滑杆等连续输入不包。
@@ -175,11 +185,12 @@ fun AiChatScreen(
         action(it)
     }
 
-    val actions = AiChatActions(
-        onBack = onClose,
+    val actions = remember(model, miuix, runDialog, runWithLocalNetwork, openSettings) {
+        AiChatActions(
+        onBack = { latestOnClose.value() },
         onInputChange = model::onInputChange,
         onSend = tapped {
-            if (disclaimerAccepted) {
+            if (latestDisclaimerAccepted.value) {
                 runWithLocalNetwork { model.send() }
             }
         },
@@ -208,7 +219,7 @@ fun AiChatScreen(
         onShareMessage = { id -> shareMessageId = id },
         onDismissError = tapped(model::clearError),
         onRefreshSuggestions = tapped {
-            if (disclaimerAccepted) {
+            if (latestDisclaimerAccepted.value) {
                 runWithLocalNetwork { model.refreshSuggestions() }
             }
         },
@@ -218,8 +229,9 @@ fun AiChatScreen(
         onSelectModel = model::selectModel,
         onSetThinkingMode = model::setThinkingMode,
         onSetSearchEnabled = model::setSearchEnabled,
-        onNavigate = tapped(onNavigate),
-    )
+        onNavigate = tapped { target -> latestOnNavigate.value(target) },
+        )
+    }
 
     if (miuix) {
         AiChatMiuix(state, actions)
@@ -260,6 +272,7 @@ fun AiChatScreen(
     }
 }
 
+@Immutable
 data class AiChatActions(
     val onBack: () -> Unit,
     val onInputChange: (String) -> Unit,

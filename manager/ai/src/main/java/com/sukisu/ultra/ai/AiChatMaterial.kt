@@ -258,10 +258,12 @@ fun AiChatMaterial(
     val topBarInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     // 顶栏不再显示模型名，标题最多两行，行高扩到 64dp。
     val topBarContentBottom = topBarInset + 64.dp
-    val topBarFadeTail = 25.dp
+    val topBarFadeTail = 12.dp
     val topBarTotal = topBarContentBottom + topBarFadeTail
     var composerHeightPx by remember { mutableIntStateOf(0) }
     val composerBottomPadding = with(LocalDensity.current) { composerHeightPx.toDp() } + 8.dp
+    // 底部渐隐/模糊的起点比输入层顶部再低 4dp，避开正文最后一行。
+    val bottomFadeStartPx = with(LocalDensity.current) { 4.dp.toPx() }
     AiExpressiveScaffold(
         containerColor = topBarSurface,
         topBar = {},
@@ -289,8 +291,7 @@ fun AiChatMaterial(
                             contentPadding = PaddingValues(
                                 start = 16.dp,
                                 end = 16.dp,
-                                top = topBarInset + 64.dp + 8.dp,
-                                // 按输入区实际高度留白，最后一条消息能滚到悬浮输入框上方。
+                                top = topBarTotal + 8.dp,
                                 bottom = composerBottomPadding,
                             ),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -332,7 +333,11 @@ fun AiChatMaterial(
                                     }
                                 }
                             }
-                            items(timeline, key = { it.key }) { entry ->
+                            items(
+                                timeline,
+                                key = { it.key },
+                                contentType = { if (it is AiTimelineEntry.Turn) "turn" else "single" },
+                            ) { entry ->
                                 when (entry) {
                                     is AiTimelineEntry.Single -> {
                                         // 用户与错误消息仍是单个气泡，正文交给系统文本选择器。
@@ -390,87 +395,6 @@ fun AiChatMaterial(
                 }
             }
 
-            // 顶栏浮在列表之上，列表内容从它背后滚过，形成渐进模糊的边带。
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .fillMaxWidth()
-                    .height(topBarTotal)
-                    .then(
-                        if (blurSupported) {
-                            Modifier.progressiveTextureBlur(
-                                backdrop = blurBackdrop,
-                                shape = RoundedCornerShape(0.dp),
-                                blurRadius = 22f,
-                                gradient = ProgressiveBlur(
-                                    angle = 90f,
-                                    startFraction = 0f,
-                                    endFraction = 1f,
-                                    curve = 2.2f,
-                                ),
-                            )
-                        } else {
-                            Modifier
-                        },
-                    )
-                    .background(
-                        Brush.verticalGradient(
-                            0f to topBarSurface.copy(alpha = 0.98f),
-                            0.55f to topBarSurface.copy(alpha = 0.92f),
-                            1f to topBarSurface.copy(alpha = 0.14f),
-                        ),
-                    ),
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .statusBarsPadding(),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(64.dp)
-                            .padding(horizontal = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        AiTopBarBackButton(onClick = actions.onBack)
-                        val titleText = if (sessionTitle.isEmpty()) {
-                            stringResource(R.string.ai_chat_title)
-                        } else {
-                            sessionTitle
-                        }
-                        val titleSize = aiTopBarTitleSize(titleText)
-                        Text(
-                            text = titleText,
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(horizontal = 8.dp),
-                            style = MaterialTheme.typography.titleLarge.copy(
-                                fontSize = titleSize,
-                                lineHeight = titleSize * 1.2f,
-                            ),
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        IconButton(onClick = {
-                            haptics.tap()
-                            showSessions = true
-                        }) {
-                            Icon(
-                                imageVector = Icons.Rounded.History,
-                                contentDescription = stringResource(R.string.ai_sessions),
-                            )
-                        }
-                        IconButton(onClick = { actions.onOpenSettings(null) }) {
-                            Icon(
-                                imageVector = Icons.Rounded.Tune,
-                                contentDescription = stringResource(R.string.ai_settings),
-                            )
-                        }
-                    }
-                }
-            }
-
             // 底部输入区：工具栏到输入框共享一层渐进模糊与连续渐变，输入框本体保持纯色悬浮材质。
             Box(
                 modifier = Modifier
@@ -482,6 +406,7 @@ fun AiChatMaterial(
                     Box(
                         modifier = Modifier
                             .matchParentSize()
+                            .padding(top = 4.dp)
                             .progressiveTextureBlur(
                                 backdrop = blurBackdrop,
                                 shape = RoundedCornerShape(0.dp),
@@ -490,7 +415,7 @@ fun AiChatMaterial(
                                     angle = 270f,
                                     startFraction = 0f,
                                     endFraction = 1f,
-                                    curve = 0.8f,
+                                    curve = 2.2f,
                                 ),
                             ),
                     )
@@ -501,13 +426,17 @@ fun AiChatMaterial(
                         .background(
                             Brush.verticalGradient(
                                 0.00f to Color.Transparent,
-                                0.04f to topBarSurface.copy(alpha = 0.35f),
-                                0.08f to topBarSurface.copy(alpha = 0.72f),
-                                0.14f to topBarSurface.copy(alpha = 0.86f),
-                                0.24f to topBarSurface.copy(alpha = 0.92f),
-                                0.42f to topBarSurface.copy(alpha = 0.95f),
-                                0.65f to topBarSurface.copy(alpha = 0.97f),
-                                1.00f to topBarSurface.copy(alpha = 0.98f),
+                                0.04f to topBarSurface.copy(alpha = 0.10f),
+                                0.08f to topBarSurface.copy(alpha = 0.26f),
+                                0.12f to topBarSurface.copy(alpha = 0.44f),
+                                0.16f to topBarSurface.copy(alpha = 0.60f),
+                                0.20f to topBarSurface.copy(alpha = 0.72f),
+                                0.28f to topBarSurface.copy(alpha = 0.80f),
+                                0.40f to topBarSurface.copy(alpha = 0.86f),
+                                0.58f to topBarSurface.copy(alpha = 0.91f),
+                                0.78f to topBarSurface.copy(alpha = 0.95f),
+                                1.00f to topBarSurface.copy(alpha = 0.97f),
+                                startY = bottomFadeStartPx,
                             ),
                         ),
                 )
@@ -542,8 +471,99 @@ fun AiChatMaterial(
                 }
             }
 
+            // 顶栏浮在列表之上，列表内容从它背后滚过，形成渐进模糊的边带。
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .height(topBarTotal)
+                    .then(
+                        if (blurSupported) {
+                            Modifier.progressiveTextureBlur(
+                                backdrop = blurBackdrop,
+                                shape = RoundedCornerShape(0.dp),
+                                blurRadius = 22f,
+                                gradient = ProgressiveBlur(
+                                    angle = 90f,
+                                    startFraction = 0f,
+                                    endFraction = 1f,
+                                    curve = 2.2f,
+                                ),
+                            )
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .background(
+                        Brush.verticalGradient(
+                            0f to topBarSurface.copy(alpha = 0.98f),
+                            0.55f to topBarSurface.copy(alpha = 0.90f),
+                            1f to Color.Transparent,
+                        ),
+                    ),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding(),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(64.dp)
+                            .padding(horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        AiTopBarBackButton(onClick = actions.onBack)
+                        val titleText = if (sessionTitle.isEmpty()) {
+                            stringResource(R.string.ai_chat_title)
+                        } else {
+                            sessionTitle
+                        }
+                        val titleSize = aiTopBarTitleSize(titleText)
+                        Text(
+                            text = titleText,
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(horizontal = 8.dp),
+                            style = MaterialTheme.typography.titleLarge.copy(
+                                fontSize = titleSize,
+                                lineHeight = titleSize * 1.2f,
+                                fontWeight = FontWeight.Bold,
+                            ),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        IconButton(onClick = {
+                            haptics.tap()
+                            showSessions = true
+                        }) {
+                            Icon(
+                                imageVector = Icons.Rounded.History,
+                                contentDescription = stringResource(R.string.ai_sessions),
+                            )
+                        }
+                        IconButton(onClick = { actions.onOpenSettings(null) }) {
+                            Icon(
+                                imageVector = Icons.Rounded.Tune,
+                                contentDescription = stringResource(R.string.ai_settings),
+                            )
+                        }
+                    }
+                }
+            }
+
             if (showJumpDown && state.messages.isNotEmpty()) {
-                val jumpSurface = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.78f)
+                // 玻璃质感：底色再压亮一点，边框用白→描边的斜向渐变做出高光，
+                // 在浅色与深色主题下都能看清按钮轮廓。
+                val jumpSurface = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f)
+                val jumpBorder = Brush.linearGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = 0.90f),
+                        Color.White.copy(alpha = 0.22f),
+                        MaterialTheme.colorScheme.outline.copy(alpha = 0.40f),
+                    ),
+                )
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
@@ -571,6 +591,15 @@ fun AiChatMaterial(
                             },
                         )
                         .clip(CircleShape)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    Color.White.copy(alpha = 0.16f),
+                                    Color.Transparent,
+                                    Color.Black.copy(alpha = 0.03f),
+                                ),
+                            ),
+                        )
                         .clickable {
                             haptics.tap()
                             followTail = true
@@ -579,15 +608,15 @@ fun AiChatMaterial(
                                 if (last >= 0) listState.animateScrollToItem(last)
                             }
                         }
-                        .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.18f), CircleShape)
-                        .size(44.dp),
+                        .border(1.dp, jumpBorder, CircleShape)
+                        .size(48.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.KeyboardArrowDown,
                         contentDescription = stringResource(R.string.ai_jump_bottom),
-                        modifier = Modifier.size(24.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(28.dp),
+                        tint = MaterialTheme.colorScheme.onSurface,
                     )
                 }
             }
@@ -652,6 +681,7 @@ fun AiChatMaterial(
                     }
                 }
             }
+
         }
     }
 

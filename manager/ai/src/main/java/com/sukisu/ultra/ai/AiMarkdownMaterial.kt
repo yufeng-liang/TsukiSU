@@ -57,9 +57,10 @@ fun AiMarkdownMaterial(
             codeBackground,
         )
     }
-    // 流式时每次刷新都会让高度跳一下，做一次 180ms 的高度过渡，观感接近逐字渐显。
+    // 流式时内容每 50ms 刷新一次，高度过渡会被不断重启，反而造成抖动；
+    // 所以只在非流式（历史消息、最终结果）启用 180ms 高度过渡。
     Column(
-        modifier = Modifier.animateContentSize(animationSpec = tween(180)),
+        modifier = if (streaming) Modifier else Modifier.animateContentSize(animationSpec = tween(180)),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         blocks.forEach { block ->
