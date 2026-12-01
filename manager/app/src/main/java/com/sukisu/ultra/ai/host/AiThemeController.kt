@@ -78,9 +78,11 @@ object AiThemeController : AiThemeService {
             put("top_bar_pill_fade", repo.topBarPillFade)
             put("navigation_badge", repo.enableNavigationBadge)
             put("page_scale", repo.pageScale)
-            put("enable_predictive_back", repo.enablePredictiveBack)
-            put("enable_swipe_dismiss", repo.enableSwipeDismiss)
-            put("pager_interception_mode", repo.pagerInterceptionMode)
+            // 与 set()/AiThemeFeature.forKey 的白名单对齐：read 返回的键必须能被 set 直接写回，
+            // 否则主题读取→回写会被判 Unknown theme key。
+            put("predictive_back", repo.enablePredictiveBack)
+            put("swipe_dismiss", repo.enableSwipeDismiss)
+            put("pager_mode", repo.pagerInterceptionMode)
             put("module_description_max_lines", repo.moduleDescriptionMaxLines)
             put("show_full_status", repo.showFullStatus)
             put("hide_home_warnings", repo.hideHomeWarnings)

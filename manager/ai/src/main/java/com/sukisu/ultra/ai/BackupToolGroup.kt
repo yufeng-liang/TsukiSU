@@ -11,7 +11,8 @@ import kotlinx.serialization.json.contentOrNull
  * - 四个写工具（run/restore/delete/import）一律 force 弹确认卡，scope 锁到具体条目或批次；
  * - restore 不带 entry_id 时只回清单、不弹卡；
  * - overview / list / cloud 只读，cloud 连 root 都不要；
- * - 本机后端的读、写、删都走 root shell，所以除 cloud 之外都要 root。
+ * - 本机后端（local）的读、写、删都走 root shell；模块与分区快照即使只写云端也要 root 读源，
+ *   其余「云端 + 纯应用私有数据（settings / repo / ai_settings / ai_chat）」不需要 root。
  */
 internal object BackupToolGroup : AiToolGroup {
 
@@ -149,7 +150,7 @@ internal object BackupToolGroup : AiToolGroup {
     private suspend fun runBackup(context: AiToolContext): String {
         val service = context.host.backup ?: return NO_SERVICE
         context.requireCapability(AiCapability.BACKUP)
-        context.requireRoot()
+        // root 不在入口无条件要：按下面算出的 needsRoot 决定，云端 + 纯应用私有数据的批次不碰 root。
         // 只有「压根没传」才走默认（六类全做，只写本机；没有源的 kind 由服务侧过滤并说明）。传了却含非法值就直接报错：
         // 以前是先 filter 掉非法项再 ifEmpty 回落，等于把写错的 kinds 悄悄放大成三类全做、
         // 写错的 origins 悄悄变成只写本机，用户看不出自己传错了。
@@ -171,6 +172,11 @@ internal object BackupToolGroup : AiToolGroup {
                 ". Supported: " + origins.joinToString(", ") + "."
         }
         val selectedOrigins = rawOrigins.distinct().ifEmpty { listOf("local") }
+        // 只有真正需要 root 的批次才要 root：本机后端写入走 root shell（LocalBackupStorage 用 ShellRootFiles），
+        // 模块与分区快照即便只写云端也要用 root 读源（SuFile / dd 直读块设备）。其余「云端 + 纯应用私有
+        // 数据（settings / repo / ai_settings / ai_chat）」不碰 root，就不该向用户要 root 授权。
+        val needsRoot = "local" in selectedOrigins || selectedKinds.any { it == "module" || it == "partition" }
+        if (needsRoot) context.requireRoot()
         val modules = context.args.stringList("modules").orEmpty()
             .map { it.trim() }
             .filter { it.isNotEmpty() }

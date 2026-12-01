@@ -78,6 +78,13 @@ object AiManagerData {
         val modules = ModuleRepositoryImpl().getModules().getOrThrow()
         buildJsonObject {
             put("count", modules.size)
+            // 明确告诉模型：pending_update 不是「有新版本可用」，本工具不联网，判断可用更新要另调 module_ops_check_updates。
+            put(
+                "update_check_note",
+                "pending_update only marks an update already staged for the next boot; it does NOT mean a " +
+                    "newer version is available. This tool does not check the network. To find modules with " +
+                    "available updates, call module_ops_check_updates.",
+            )
             put("ai_actions", buildJsonArray { aiModuleActions.forEach { add(it) } })
             put("manual_ui_actions", buildJsonArray { manualModuleActions.forEach { add(it) } })
             put("modules", buildJsonArray {
@@ -88,7 +95,8 @@ object AiManagerData {
                         put("version", module.version)
                         put("version_code", module.versionCode)
                         put("enabled", module.enabled)
-                        put("update", module.update)
+                        // pending_update 只是 ksud 的「已暂存待更新」标志（等重启安装），不是「有新版本可用」。
+                        put("pending_update", module.update)
                         put("remove", module.remove)
                         put("zygisk", module.zygisk)
                         put("metamodule", module.metamodule)

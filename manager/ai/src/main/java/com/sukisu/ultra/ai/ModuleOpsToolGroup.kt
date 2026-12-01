@@ -87,11 +87,11 @@ internal object ModuleOpsToolGroup : AiToolGroup {
         AiToolSpec(
             name = "module_ops_check_updates",
             description = "Check installed modules for available updates by fetching each " +
-                "module update JSON. Read-only and needs no root, no arguments. At most 20 " +
-                "modules are checked per call and each check gives up after 5 seconds. An empty " +
-                "result can also mean the fetch failed or the device is offline, so never claim a " +
-                "module is up to date from this output alone. Needs root access like the other " +
-                "module tools.",
+                "module update JSON. Read-only but still needs root access (the module list is " +
+                "read through a root shell), no arguments. At most 20 modules are checked per call " +
+                "and each check gives up after 5 seconds. An empty result can also mean the fetch " +
+                "failed or the device is offline, so never claim a module is up to date from this " +
+                "output alone.",
             parameters = AiTools.objectSchema(),
         ),
     )

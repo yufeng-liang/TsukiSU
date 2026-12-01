@@ -134,11 +134,20 @@ object AiEnvironment : AiEnvironmentService {
                                 put("name", module.optString("name"))
                                 put("version", module.optString("version"))
                                 put("enabled", module.optBoolean("enabled"))
-                                put("update", module.optBoolean("update"))
+                                // 语义对齐：ksud module list 的 update 是「已暂存改动、待重启生效」的标志，
+                                // 不是「有可用新版本」。字段改名 pending_update，避免模型误判为无更新。
+                                put("pending_update", module.optBoolean("update"))
                             })
                         }
                     }
                 })
+                put(
+                    "modules_update_hint",
+                    "pending_update marks a staged change that applies after reboot; it is NOT " +
+                        "whether a newer version exists. To check for newer versions call " +
+                        "module_ops_check_updates; an empty result there does not prove the modules " +
+                        "are up to date."
+                )
             }
             if (extensions != null) {
                 put("extensions", runCatching { json.parseToJsonElement(extensions) }
