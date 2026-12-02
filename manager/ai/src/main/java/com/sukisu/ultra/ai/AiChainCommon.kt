@@ -19,38 +19,102 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.ui.unit.dp
 
-// 项目没有 hugeicons，用 Material 的灯泡路径复刻 rikkahub 的 Idea01 观感。
-private const val AI_BULB_PATH =
-    "M9 21c0 .55.45 1 1 1h4c.55 0 1-.45 1-1v-1H9v1zm3-19C8.14 2 5 5.14 5 9c0 " +
-        "2.38 1.19 4.47 3 5.74V17c0 .55.45 1 1 1h6c.55 0 1-.45 1-1v-2.26c1.81-1.27 " +
-        "3-3.36 3-5.74 0-3.86-3.14-7-7-7z"
-
+// 项目没有 hugeicons，按 HugeIcons Idea01 的原始路径与描边参数复刻，保持与 rikkahub 一致的观感。
 internal val AiBulbIcon: ImageVector by lazy {
     ImageVector.Builder(
-        name = "AiBulb",
+        name = "AiIdea01",
         defaultWidth = 24.dp,
         defaultHeight = 24.dp,
         viewportWidth = 24f,
         viewportHeight = 24f,
-    ).addPath(
-        pathData = PathParser().parsePathString(AI_BULB_PATH).toNodes(),
-        fill = SolidColor(Color.Black),
-    ).build()
+    ).apply {
+        // 灯泡外轮廓
+        path(
+            fill = null,
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = 1.5f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Miter,
+        ) {
+            moveTo(8f, 16.4998f)
+            curveTo(6.7725f, 15.4011f, 6f, 13.7768f, 6f, 11.9998f)
+            curveTo(6f, 8.68605f, 8.68629f, 5.99976f, 12f, 5.99976f)
+            curveTo(15.3137f, 5.99976f, 18f, 8.68605f, 18f, 11.9998f)
+            curveTo(18f, 13.7768f, 17.2275f, 15.4011f, 16f, 16.4998f)
+        }
+        // 灯丝
+        path(
+            fill = null,
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = 1.5f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+        ) {
+            moveTo(12f, 11.9998f)
+            verticalLineTo(16.4998f)
+        }
+        // 灯座两条横线
+        path(
+            fill = null,
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = 1.5f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+        ) {
+            moveTo(9.5f, 18.9998f)
+            horizontalLineTo(14.5f)
+        }
+        path(
+            fill = null,
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = 1.5f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+        ) {
+            moveTo(10.5f, 21.4998f)
+            horizontalLineTo(13.5f)
+        }
+        // 顶部光线
+        path(
+            fill = null,
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = 1.5f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+        ) {
+            moveTo(3.5f, 11.9998f)
+            horizontalLineTo(2.5f)
+            moveTo(5.98438f, 5.97632f)
+            lineTo(5.23438f, 5.23022f)
+            moveTo(18.0195f, 5.97632f)
+            lineTo(18.7695f, 5.23022f)
+            moveTo(21.5f, 11.9998f)
+            horizontalLineTo(20.5f)
+            moveTo(12f, 2.49976f)
+            verticalLineTo(3.49976f)
+        }
+    }.build()
 }
 
 /**
  * 生成中的标题/耗时用一道扫过的亮带表示「还在动」。
- * 只画在已有文字上（SrcAtop），不会糊到卡片背景。
+ * 先把文字画进独立图层，再用 SrcAtop 只给文字叠一层高光，形成「字在发光」的效果，
+ * 不会在卡片背景上扫过一块矩形色块。
  */
-internal fun Modifier.aiShimmer(active: Boolean): Modifier = composed {
+internal fun Modifier.aiShimmer(active: Boolean, color: Color = Color.Unspecified): Modifier = composed {
     if (!active) return@composed this
-    val color = LocalContentColor.current
+    val shimmerColor = if (color == Color.Unspecified) LocalContentColor.current else color
     val transition = rememberInfiniteTransition(label = "aiShimmer")
     val progress by transition.animateFloat(
         initialValue = 0f,
@@ -61,26 +125,30 @@ internal fun Modifier.aiShimmer(active: Boolean): Modifier = composed {
         ),
         label = "aiShimmerProgress",
     )
-    drawWithContent {
-        drawContent()
-        // 亮带窄一点、两端多留一档渐隐，扫过时是「一道柔光」而不是一块灰矩形。
-        val band = size.width * 0.22f
-        val x = -band + progress * (size.width + band * 2f)
-        drawRect(
-            brush = Brush.horizontalGradient(
-                colors = listOf(
-                    Color.Transparent,
-                    color.copy(alpha = 0.14f),
-                    color.copy(alpha = 0.44f),
-                    color.copy(alpha = 0.14f),
-                    Color.Transparent,
+    this
+        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+        .drawWithContent {
+            drawContent()
+            // 亮带窄一点、两端多留一档渐隐，扫过时是文字亮度的柔光变化。
+            val band = size.width * 0.22f
+            val x = -band + progress * (size.width + band * 2f)
+            // 深色文字叠白光、浅色文字叠黑光，保证两套主题下都能看到流动的亮带。
+            val highlight = if (shimmerColor.luminance() > 0.5f) Color.Black else Color.White
+            drawRect(
+                brush = Brush.horizontalGradient(
+                    colors = listOf(
+                        Color.Transparent,
+                        highlight.copy(alpha = 0.18f),
+                        highlight.copy(alpha = 0.60f),
+                        highlight.copy(alpha = 0.18f),
+                        Color.Transparent,
+                    ),
+                    startX = x - band,
+                    endX = x + band,
                 ),
-                startX = x - band,
-                endX = x + band,
-            ),
-            blendMode = BlendMode.SrcAtop,
-        )
-    }
+                blendMode = BlendMode.SrcAtop,
+            )
+        }
 }
 
 /** 三个呼吸的小点，替代整圈转圈，和 rikkahub 的工具执行中状态一致。 */

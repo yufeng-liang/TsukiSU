@@ -208,7 +208,7 @@ object AiApiClient {
      * Fetches model ids from the configured endpoint. Supports OpenAI-compatible
      * `/models`, Ollama `/api/tags`, and Anthropic `/v1/models`.
      */
-    suspend fun fetchModels(config: AiConfig): List<String> {
+    suspend fun fetchModels(config: AiConfig): List<AiModelInfo> {
         val resolved = AiSettings.resolveActiveProvider(config)
         require(resolved.endpoint.isNotBlank()) { "API address is empty" }
         val format = resolved.format
@@ -248,11 +248,63 @@ object AiApiClient {
                 AiProviderFormat.OLLAMA -> root.arr("models")
                 else -> root.arr("data")
             } ?: throw AiApiException("Model list has no data")
-            array.mapNotNull { element ->
-                val item = element as? JsonObject ?: return@mapNotNull null
-                item.str("id") ?: item.str("name") ?: item.str("model")
-            }.filter { it.isNotBlank() }.distinct().sorted()
+            array.mapNotNull { element -> parseModelInfo(element, format) }
+                .distinctBy { it.id }
+                .sortedBy { it.id }
         }
+    }
+
+    /** 解析单个模型条目，尽量保留 /v1/models 已给出的能力字段。 */
+    private fun parseModelInfo(element: JsonElement, format: AiProviderFormat): AiModelInfo? {
+        if (element is JsonPrimitive) {
+            val id = element.contentOrNull?.trim().orEmpty()
+            return AiModelInfo(id = id).takeIf { it.id.isNotEmpty() }
+        }
+        val obj = element as? JsonObject ?: return null
+        val id = (obj.str("id") ?: obj.str("name") ?: obj.str("model")
+            ?: obj.str("model_id"))?.takeIf { it.isNotBlank() } ?: return null
+        if (format != AiProviderFormat.OPENAI && format != AiProviderFormat.AUTO) {
+            return AiModelInfo(id = id, name = obj.str("displayName") ?: id)
+        }
+        val modalities = obj.obj("modalities")
+        val inputModalities = modalities?.arr("input")
+            ?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+            ?: emptyList()
+        val levelsFromObjects = obj.arr("supported_reasoning_levels")
+            ?.mapNotNull { level -> (level as? JsonObject)?.str("effort") }
+            ?: emptyList()
+        val levelsFromStrings = obj.arr("reasoning_levels")
+            ?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+            ?: emptyList()
+        val levels = (levelsFromObjects + levelsFromStrings)
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+        val supportedParameters = obj.arr("supported_parameters")
+            ?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+            ?: emptyList()
+        val explicitReasoning = obj.bool("reasoning")
+        val reasoningParam = supportedParameters.any {
+            it.equals("reasoning", ignoreCase = true) || it.equals("reasoning_effort", ignoreCase = true)
+        }
+        val reasoningFlag = explicitReasoning ?: reasoningParam
+        val options = levels.takeIf { it.isNotEmpty() }
+            ?.let { listOf(AiReasoningOption(type = "effort", values = it)) }
+            ?: emptyList()
+        return AiModelInfo(
+            id = id,
+            name = obj.str("display_name") ?: obj.str("magpie_label")
+                ?: obj.str("displayName") ?: obj.str("name") ?: id,
+            contextWindow = listOf("context_window", "context_length", "max_input_tokens")
+                .mapNotNull { key -> obj.int(key) }
+                .firstOrNull { it > 0 } ?: 0,
+            maxOutput = obj.int("max_output_tokens")?.takeIf { it > 0 } ?: 0,
+            reasoning = reasoningFlag,
+            reasoningKnown = explicitReasoning != null || reasoningParam,
+            supportsImages = inputModalities.any { it.equals("image", ignoreCase = true) },
+            imagesKnown = modalities != null,
+            reasoningOptions = options,
+        )
     }
 
     // ------------------------------------------------------------------ OpenAI
@@ -281,12 +333,14 @@ object AiApiClient {
             }
             put("temperature", if (config.advancedMode) options.temperature else config.temperature)
             put("max_tokens", maxTokens)
-            when (thinkingMode) {
-                AiThinkingMode.OFF -> put("reasoning_effort", "none")
-                AiThinkingMode.LOW -> put("reasoning_effort", "low")
-                AiThinkingMode.MEDIUM -> put("reasoning_effort", "medium")
-                AiThinkingMode.HIGH -> put("reasoning_effort", "high")
-                AiThinkingMode.AUTO -> Unit
+            // 优先使用模型声明的真实档位名，保留 xhigh 等别名。
+            // 只有模型没有声明任何 effort 档位时才使用通用映射，避免向只有 xhigh 的网关发送 none。
+            val effortOption = resolved.model?.reasoningOptions
+                ?.firstOrNull { it.type.equals("effort", ignoreCase = true) }
+            val resolvedEffort = effortOption?.resolveEffort(thinkingMode)
+                ?: if (effortOption?.values.isNullOrEmpty()) thinkingMode.wireEffort() else null
+            if (resolvedEffort != null) {
+                put("reasoning_effort", resolvedEffort)
             }
             if (config.advancedMode) {
                 put("top_p", options.topP)

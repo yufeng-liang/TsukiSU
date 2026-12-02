@@ -126,6 +126,14 @@ data class AiPendingApproval(
     val request: AiApprovalRequest,
 )
 
+/** 生成中排队等待发送的一条消息；仅当前会话内存，不落盘。 */
+@Immutable
+data class AiQueuedMessage(
+    val id: String,
+    val text: String,
+    val images: List<AiImage> = emptyList(),
+)
+
 @Immutable
 data class AiChatUiState(
     val config: AiConfig = AiConfig(),
@@ -148,6 +156,10 @@ data class AiChatUiState(
     val rootGrantedForRequest: Boolean = false,
     /** Screenshots the user attached to the next message. */
     val pendingImages: List<AiImage> = emptyList(),
+    /** 生成中排队等待发送的消息（仅当前会话内存，不持久化）。 */
+    val queuedMessages: List<AiQueuedMessage> = emptyList(),
+    /** 用户停止生成后队列是否暂停，等待手动恢复。 */
+    val queuePaused: Boolean = false,
     /** 联网搜索配置：输入框下方的快捷入口要显示总开关与各服务商状态。 */
     val searchConfig: AiSearchConfig = AiSearchConfig(),
 )
@@ -166,6 +178,10 @@ class AiChatViewModel : ViewModel() {
     fun currentConfig(): AiConfig = uiState.value.config
 
     private var chatJob: Job? = null
+    /** 每次启动/停止生成递增；旧协程的 finally 不得覆盖新任务的状态。 */
+    private var sendToken = 0
+    /** 用户每主动停止一次生成就加一；job 的 finally 用它区分正常结束与用户停止。 */
+    private var stopEpoch = 0
     /** 会话标题刷新任务；新一轮完成后取消上一轮，避免旧标题晚到覆盖新标题。 */
     private var titleJob: Job? = null
 
@@ -266,6 +282,9 @@ class AiChatViewModel : ViewModel() {
                 sessionTitle = created.title,
                 activeSessionId = created.id,
                 sessions = AiSessionStore.visible(created.id),
+                // 队列只属于当前会话，新建会话必须清空，避免串消息。
+                queuedMessages = emptyList(),
+                queuePaused = false,
             )
         }
     }
@@ -283,6 +302,8 @@ class AiChatViewModel : ViewModel() {
                 sessionTitle = target.title,
                 activeSessionId = id,
                 sessions = AiSessionStore.visible(id),
+                queuedMessages = emptyList(),
+                queuePaused = false,
             )
         }
     }
@@ -313,6 +334,8 @@ class AiChatViewModel : ViewModel() {
                 sessionTitle = fallback.title,
                 activeSessionId = fallback.id,
                 sessions = AiSessionStore.visible(fallback.id),
+                queuedMessages = emptyList(),
+                queuePaused = false,
             )
         }
     }
@@ -659,6 +682,8 @@ class AiChatViewModel : ViewModel() {
                 sessionTitle = "",
                 input = "",
                 error = null,
+                queuedMessages = emptyList(),
+                queuePaused = false,
                 suggestions = defaultSuggestions(),
                 suggestionsLoading = false,
             )
@@ -732,6 +757,11 @@ class AiChatViewModel : ViewModel() {
     }
 
     fun stop() {
+        val wasSending = _uiState.value.isSending
+        if (chatJob != null) {
+            stopEpoch++
+            sendToken++
+        }
         chatJob?.cancel()
         chatJob = null
         suggestionJob?.cancel()
@@ -749,6 +779,12 @@ class AiChatViewModel : ViewModel() {
                 suggestionsLoading = false,
                 pendingApproval = null,
                 pendingQuestion = null,
+                // 用户停止生成时队列还有内容：保留队列并暂停，等用户手动继续。
+                queuePaused = when {
+                    wasSending && state.queuedMessages.isNotEmpty() -> true
+                    state.queuedMessages.isEmpty() -> false
+                    else -> state.queuePaused
+                },
                 messages = state.messages
                     // 停止时保留正在流式的空占位：它会被标成「已停止生成」，
                     // 用户点停止后仍能看到反馈，而不是消息凭空消失。
@@ -802,11 +838,76 @@ class AiChatViewModel : ViewModel() {
     }
 
     fun send() {
-        if (_uiState.value.isSending) return
-        val text = _uiState.value.input.trim()
-        val images = _uiState.value.pendingImages
+        val state = _uiState.value
+        val text = state.input.trim()
+        val images = state.pendingImages
         if (text.isEmpty() && images.isEmpty()) return
+        // 生成中再点发送 = 把当前输入排进队列，不打断当前生成。
+        if (state.isSending) {
+            enqueue()
+            return
+        }
         startSend(text, images)
+    }
+
+    /** 把当前输入与待发图片加入队列。 */
+    fun enqueue() {
+        val state = _uiState.value
+        val text = state.input.trim()
+        val images = state.pendingImages
+        if (text.isEmpty() && images.isEmpty()) return
+        val queued = AiQueuedMessage(id = newId(), text = text, images = images)
+        _uiState.update {
+            it.copy(
+                queuedMessages = it.queuedMessages + queued,
+                input = "",
+                pendingImages = emptyList(),
+                error = null,
+            )
+        }
+    }
+
+    fun removeQueued(id: String) {
+        _uiState.update { state ->
+            val remaining = state.queuedMessages.filterNot { it.id == id }
+            state.copy(
+                queuedMessages = remaining,
+                queuePaused = if (remaining.isEmpty()) false else state.queuePaused,
+            )
+        }
+    }
+
+    /** 编辑队列项只改文本；空文本不允许保存。 */
+    fun editQueued(id: String, text: String) {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) return
+        _uiState.update { state ->
+            state.copy(
+                queuedMessages = state.queuedMessages.map { queued ->
+                    if (queued.id == id) queued.copy(text = trimmed) else queued
+                },
+            )
+        }
+    }
+
+    /** 恢复暂停的队列：为空时什么都不做，正在生成时只清除暂停标记。 */
+    fun resumeQueue() {
+        val state = _uiState.value
+        if (state.queuedMessages.isEmpty()) return
+        _uiState.update { it.copy(queuePaused = false) }
+        if (!state.isSending) sendNextQueued()
+    }
+
+    /** 取队首自动开始下一轮；启动失败（配置缺失等）时暂停并保留该条。 */
+    private fun sendNextQueued() {
+        val state = _uiState.value
+        if (state.isSending || state.queuePaused) return
+        val next = state.queuedMessages.firstOrNull() ?: return
+        if (startSend(next.text, next.images, clearComposer = false)) {
+            _uiState.update { it.copy(queuedMessages = it.queuedMessages.filterNot { message -> message.id == next.id }) }
+        } else {
+            _uiState.update { it.copy(queuePaused = true) }
+        }
     }
 
     /** Re-runs the last user turn, dropping the assistant answer it produced. */
@@ -837,23 +938,28 @@ class AiChatViewModel : ViewModel() {
         startSend(trimmed, emptyList(), appendUserMessage = false)
     }
 
-    private fun startSend(text: String, images: List<AiImage>, appendUserMessage: Boolean = true) {
+    private fun startSend(
+        text: String,
+        images: List<AiImage>,
+        appendUserMessage: Boolean = true,
+        clearComposer: Boolean = true,
+    ): Boolean {
         val config = AiSettings.load()
         if (!config.enabled) {
             _uiState.update { it.copy(error = aiContext.getString(R.string.ai_error_disabled)) }
-            return
+            return false
         }
         // 显式解析当前供应商：多供应商配置下 endpoint/model 可能都不在 AiConfig 旧字段上。
         val resolved = AiSettings.resolveActiveProvider(config)
         if (resolved.endpoint.isBlank() || resolved.modelId.isBlank()) {
             _uiState.update { it.copy(error = aiContext.getString(R.string.ai_error_not_configured)) }
-            return
+            return false
         }
         if (AiLocalNetwork.needsPermission(aiContext, config)) {
             _uiState.update {
                 it.copy(error = aiContext.getString(R.string.ai_local_network_permission_denied))
             }
-            return
+            return false
         }
         autoApprovedGrants.clear()
         rootGrantedForRequest = false
@@ -874,8 +980,8 @@ class AiChatViewModel : ViewModel() {
         }
         _uiState.update {
             it.copy(
-                input = "",
-                pendingImages = emptyList(),
+                input = if (clearComposer) "" else it.input,
+                pendingImages = if (clearComposer) emptyList() else it.pendingImages,
                 messages = if (userMessage != null) it.messages + userMessage else it.messages,
                 isSending = true,
                 error = null,
@@ -883,6 +989,8 @@ class AiChatViewModel : ViewModel() {
             )
         }
         val generation = historyGeneration
+        val stopEpochAtLaunch = stopEpoch
+        val sendTokenAtLaunch = ++sendToken
         chatJob = viewModelScope.launch {
             try {
                 runChat(config, text, generation, images)
@@ -893,19 +1001,34 @@ class AiChatViewModel : ViewModel() {
                     appendErrorMessage(error.message ?: error.javaClass.simpleName)
                 }
             } finally {
+                // 仅当前任务可以收尾；用户停止后立刻发新消息时，旧 finally 不得把新任务的 isSending 改回 false。
                 if (generation == historyGeneration) {
-                    _uiState.update { state ->
-                        state.copy(
-                            isSending = false,
-                            pendingApproval = null,
-                            pendingQuestion = null,
-                            messages = state.messages.map { it.copy(streaming = false) },
-                        )
+                    if (sendTokenAtLaunch != sendToken) {
+                        // 用户停止后旧任务被新任务取代：只补落盘，不再改状态或续队。
+                        persistHistory(generation)
+                    } else {
+                        val stoppedByUser = stopEpoch != stopEpochAtLaunch
+                        _uiState.update { state ->
+                            state.copy(
+                                isSending = false,
+                                pendingApproval = null,
+                                pendingQuestion = null,
+                                messages = state.messages.map { it.copy(streaming = false) },
+                                queuePaused = when {
+                                    stoppedByUser && state.queuedMessages.isNotEmpty() -> true
+                                    state.queuedMessages.isEmpty() -> false
+                                    else -> state.queuePaused
+                                },
+                            )
+                        }
+                        persistHistory(generation)
+                        // 正常结束（成功/失败/空响应）才自动续队；用户停止时保持暂停。
+                        if (!stoppedByUser) sendNextQueued()
                     }
-                    persistHistory(generation)
                 }
             }
         }
+        return true
     }
 
     private suspend fun runChat(

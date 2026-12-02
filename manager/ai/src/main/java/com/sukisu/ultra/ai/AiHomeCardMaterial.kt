@@ -35,10 +35,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.ErrorOutline
@@ -334,7 +332,7 @@ internal fun AiConfigEditorMaterial(
         }
 
 
-        // ② AI 提供商：头部一行放切换/新增/删除，下面依次是名称、格式、地址、密钥、模型、图片模型、推理强度、提示、快速模型与测试
+        // ② AI 提供商：头部一行放切换/新增/删除，下面依次是主模型、测试连接、推理强度、快速模型、生图模型与高级选项
         SettingsSection(
             title = stringResource(R.string.ai_provider_group),
             titleTrailing = draft.providers.size.toString(),
@@ -377,7 +375,7 @@ internal fun AiConfigEditorMaterial(
                     showProviderEditor = true
                 },
                 modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.large,
+                shape = SettingsCardShape,
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Add,
@@ -390,65 +388,22 @@ internal fun AiConfigEditorMaterial(
                 )
             }
             // 主模型：候选就是「获取模型」拉到的目录，选中后记在当前供应商上。
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                AiDropdownField(
-                    label = stringResource(R.string.ai_main_model) + stringResource(R.string.ai_field_required),
-                    selectedLabel = selectedModel?.let { it.name.ifBlank { it.id } }
-                        ?: stringResource(R.string.ai_model_not_selected),
-                    // 只列文本模型，避免把生图模型设成聊天主模型。
-                    options = textModels.map { it.name.ifBlank { it.id } },
-                    onSelect = { index ->
-                        textModels.getOrNull(index)?.let { selectModel(it) }
-                    },
-                    // 展开走缓存；手动刷新按钮才强制请求。
-                    onExpand = { onFetchModels(false) },
-                    onManualEntry = { id -> applyModelId(id) },
-                    modifier = Modifier.weight(1f),
-                )
-                IconButton(
-                    onClick = {
-                        haptics.tap()
-                        onFetchModels(true)
-                    },
-                    enabled = !fetchingModels,
-                ) {
-                    if (fetchingModels) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(16.dp),
-                            strokeWidth = 2.dp,
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Rounded.CloudDownload,
-                            contentDescription = stringResource(R.string.ai_fetch_models),
-                        )
-                    }
-                }
-            }
-
-            // 快速模型也放在提供商分组里：属于模型配置，单独占一张卡太浪费空间。
-            HorizontalDivider(
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                modifier = Modifier.padding(vertical = 2.dp),
-            )
+            // 展开时自动拉取，加载态直接显示在下拉框里，不再单独放云朵下载按钮。
             AiDropdownField(
-                label = stringResource(R.string.ai_title_model) + stringResource(R.string.ai_field_optional),
-                selectedLabel = draft.fastModel.ifBlank {
-                    stringResource(R.string.ai_title_model_follow_main)
-                },
-                options = listOf(stringResource(R.string.ai_title_model_follow_main)) +
-                    textModels.map { it.name.ifBlank { it.id } },
+                label = stringResource(R.string.ai_main_model) + stringResource(R.string.ai_field_required),
+                selectedLabel = selectedModel?.let { it.name.ifBlank { it.id } }
+                    ?: stringResource(R.string.ai_model_not_selected),
+                // 只列文本模型，避免把生图模型设成聊天主模型。
+                options = textModels.map { it.name.ifBlank { it.id } },
                 onSelect = { index ->
-                    val picked = textModels.getOrNull(index - 1)
-                    onDraftChange(draft.copy(fastModel = picked?.id.orEmpty()))
+                    textModels.getOrNull(index)?.let { selectModel(it) }
                 },
                 onExpand = { onFetchModels(false) },
+                onManualEntry = { id -> applyModelId(id) },
+                loading = fetchingModels,
                 modifier = Modifier.fillMaxWidth(),
             )
+
             // 测试连接收成紧凑按钮：说明放左边，按钮靠右。
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -504,7 +459,35 @@ internal fun AiConfigEditorMaterial(
                 }
             }
 
-            // 生图模型与高级 API 模式紧跟测试连接，和 Miuix 同区：模型之外的额外能力放在一起
+            // 推理强度：与 Miuix 顺序一致，放在测试连接之后、快速模型之前。
+            ReasoningEffortSection(
+                selected = draft.thinkingMode,
+                supported = AiSettings.activeModel(draft)?.supportedReasoningModes()
+                    ?: AiThinkingMode.entries.toList(),
+                onSelect = { onDraftChange(draft.copy(thinkingMode = it)) },
+            )
+
+            // 快速模型也放在提供商分组里：属于模型配置，单独占一张卡太浪费空间。
+            // 用途直接写进标题括号里，M3 会把整句落在输入框上边框处。
+            HorizontalDivider(
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                modifier = Modifier.padding(vertical = 2.dp),
+            )
+            AiDropdownField(
+                label = stringResource(R.string.ai_title_model_with_usage),
+                selectedLabel = draft.fastModel.ifBlank {
+                    stringResource(R.string.ai_title_model_follow_main)
+                },
+                options = listOf(stringResource(R.string.ai_title_model_follow_main)) +
+                    textModels.map { it.name.ifBlank { it.id } },
+                onSelect = { index ->
+                    val picked = textModels.getOrNull(index - 1)
+                    onDraftChange(draft.copy(fastModel = picked?.id.orEmpty()))
+                },
+                onExpand = { onFetchModels(false) },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            // 生图模型与高级 API 模式紧跟快速模型：模型之外的额外能力放在一起
             AiDropdownField(
                 label = stringResource(R.string.ai_image_model) + stringResource(R.string.ai_field_optional),
                 selectedLabel = draft.imageModel.ifBlank {
@@ -690,9 +673,9 @@ internal fun AiConfigEditorMaterial(
                                 promptExpanded = true
                             },
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.AspectRatio,
+                            AiExpandInputIcon(
                                 contentDescription = stringResource(R.string.ai_system_prompt_expand),
+                                modifier = Modifier.size(24.dp),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
@@ -895,12 +878,36 @@ internal fun AiConfigEditorMaterial(
                 checked = draft.showTokenUsage,
                 onCheckedChange = { onDraftChange(draft.copy(showTokenUsage = it)) },
             )
-            AiToggleRow(
-                title = stringResource(R.string.ai_enable_auto_scroll),
-                summary = stringResource(R.string.ai_enable_auto_scroll_summary),
-                checked = draft.enableAutoScroll,
-                onCheckedChange = { onDraftChange(draft.copy(enableAutoScroll = it)) },
-            )
+            // 发送后滚动：置顶我的消息 / 跟随回复，替代旧的自动滚动开关。
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column {
+                    Text(
+                        text = stringResource(R.string.ai_chat_scroll_mode),
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                    Text(
+                        text = stringResource(R.string.ai_chat_scroll_mode_summary),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = draft.chatScrollMode == AiChatScrollMode.PIN_MESSAGE,
+                        onClick = {
+                            onDraftChange(draft.copy(chatScrollMode = AiChatScrollMode.PIN_MESSAGE))
+                        },
+                        label = { Text(stringResource(R.string.ai_chat_scroll_mode_pin)) },
+                    )
+                    FilterChip(
+                        selected = draft.chatScrollMode == AiChatScrollMode.FOLLOW_REPLY,
+                        onClick = {
+                            onDraftChange(draft.copy(chatScrollMode = AiChatScrollMode.FOLLOW_REPLY))
+                        },
+                        label = { Text(stringResource(R.string.ai_chat_scroll_mode_follow)) },
+                    )
+                }
+            }
         }
 
 
@@ -947,8 +954,8 @@ internal fun AiConfigEditorMaterial(
     }
 }
 
-/** 分组卡片圆角。 */
-private val SettingsCardShape = RoundedCornerShape(20.dp)
+/** 设置页分组卡片与组内子卡片统一使用的圆角。 */
+internal val SettingsCardShape = RoundedCornerShape(20.dp)
 
 /**
  * 设置页分组卡片：统一的圆角、内边距与标题样式，替代原先靠分隔线堆叠的长列表。
@@ -1031,6 +1038,7 @@ internal fun AiDropdownField(
     modifier: Modifier = Modifier,
     onExpand: (() -> Unit)? = null,
     onManualEntry: ((String) -> Unit)? = null,
+    loading: Boolean = false,
 ) {
     var expanded by remember { mutableStateOf(false) }
     val haptics = rememberAiHaptics()
@@ -1056,6 +1064,24 @@ internal fun AiDropdownField(
                 .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
         )
         ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            if (loading) {
+                DropdownMenuItem(
+                    text = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                            )
+                            Text(
+                                text = stringResource(R.string.ai_fetching_models),
+                                modifier = Modifier.padding(start = 8.dp),
+                            )
+                        }
+                    },
+                    onClick = {},
+                    enabled = false,
+                )
+            }
             options.forEachIndexed { index, option ->
                 DropdownMenuItem(
                     text = { Text(option) },
@@ -1200,14 +1226,6 @@ private fun AiToggleRow(
     }
 }
 
-private fun AiThinkingMode.titleEffortLabelRes(): Int = when (this) {
-    AiThinkingMode.AUTO -> R.string.ai_title_effort_auto
-    AiThinkingMode.OFF -> R.string.ai_title_effort_off
-    AiThinkingMode.LOW -> R.string.ai_title_effort_low
-    AiThinkingMode.MEDIUM -> R.string.ai_title_effort_medium
-    AiThinkingMode.HIGH -> R.string.ai_title_effort_high
-}
-
 /** 粗略识别「可生图」的模型：只看模型 id/展示名里的关键词，文本模型不会命中。 */
 internal fun AiModelInfo.looksLikeImageModel(): Boolean {
     val key = (id + " " + name).lowercase()
@@ -1238,87 +1256,37 @@ internal fun AiProvider.looksLikeLocalEndpoint(): Boolean {
         (parts[0] == 172 && parts[1] in 16..31)
 }
 
-/** 推理强度滑杆：档位随模型能力变化，每跨一档给一次轻触感。 */
+/** 推理强度：与 Miuix 一致，固定五档「自动 / 关闭 / 低 / 中 / 高」。 */
 @Composable
 private fun ReasoningEffortSection(
-    model: AiModelInfo?,
     selected: AiThinkingMode,
+    supported: List<AiThinkingMode>,
     onSelect: (AiThinkingMode) -> Unit,
 ) {
-    val modes = model.supportedReasoningModes()
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    val haptics = rememberAiHaptics()
+    val alwaysOn = setOf(AiThinkingMode.AUTO, AiThinkingMode.OFF)
+    val hasUnsupported = AiThinkingMode.entries.any { it !in alwaysOn && it !in supported }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
             text = stringResource(R.string.ai_main_effort_title),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        // 档位校验必须放在空档位分支之前：模型明确不支持推理时要把历史残留的档位清回 AUTO。
-        LaunchedEffect(model?.id) {
-            if (modes.isEmpty()) {
-                if (selected != AiThinkingMode.AUTO) onSelect(AiThinkingMode.AUTO)
-            } else if (selected !in modes) {
-                val nearest = modes.minByOrNull { kotlin.math.abs(it.ordinal - selected.ordinal) }
-                nearest?.let(onSelect)
-            }
-        }
-        if (modes.isEmpty()) {
-            Text(
-                text = stringResource(R.string.ai_reasoning_unsupported),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            return@Column
-        }
-        val haptic = LocalHapticFeedback.current
-        val index = modes.indexOf(selected).takeIf { it >= 0 } ?: 0
-        Slider(
-            value = index.toFloat(),
-            onValueChange = { value ->
-                val target = value.roundToInt().coerceIn(0, modes.lastIndex)
-                if (modes[target] != selected) {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onSelect(modes[target])
-                }
-            },
-            valueRange = 0f..modes.lastIndex.toFloat(),
-            steps = (modes.size - 2).coerceAtLeast(0),
-        )
-        // Slider 的轨道两端各内缩一个 thumb 半径（M3 默认 10dp），刻度圆点也按这个范围均分；
-        // 这里用同样的几何把每个文字的中心放到对应刻度圆点上（等宽单元格会把首尾拉偏）。
-        Layout(
-            content = {
-                modes.forEach { mode ->
-                    Text(
-                        text = stringResource(mode.labelRes()),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (mode == selected) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                    )
-                }
-            },
-            modifier = Modifier.fillMaxWidth(),
-        ) { measurables, constraints ->
-            val placeables = measurables.map { it.measure(Constraints()) }
-            val width = constraints.maxWidth
-            val pad = 10.dp.roundToPx()
-            val step = if (placeables.size > 1) {
-                (width - pad * 2).toFloat() / (placeables.size - 1)
-            } else {
-                0f
-            }
-            val height = placeables.maxOfOrNull { it.height } ?: 0
-            layout(width, height) {
-                placeables.forEachIndexed { index, placeable ->
-                    val centerX = pad + step * index
-                    placeable.place(
-                        x = (centerX - placeable.width / 2f).roundToInt()
-                            .coerceIn(0, (width - placeable.width).coerceAtLeast(0)),
-                        y = 0,
-                    )
-                }
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            AiThinkingMode.entries.forEach { mode ->
+                val enabled = mode in alwaysOn || mode in supported
+                FilterChip(
+                    enabled = enabled,
+                    selected = selected == mode,
+                    onClick = {
+                        haptics.tap()
+                        onSelect(mode)
+                    },
+                    label = { Text(stringResource(mode.labelRes())) },
+                )
             }
         }
         Text(
@@ -1326,6 +1294,13 @@ private fun ReasoningEffortSection(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        if (hasUnsupported) {
+            Text(
+                text = stringResource(R.string.ai_thinking_unsupported_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 
@@ -1351,7 +1326,7 @@ private fun AiProviderRowMaterial(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(MaterialTheme.shapes.large)
+            .clip(SettingsCardShape)
             .background(container)
             .clickable {
                 haptics.select()

@@ -27,6 +27,17 @@ enum class AiThinkingMode {
 }
 
 /**
+ * 发送后滚动模式：发送消息后视口停在哪里。
+ * - [PIN_MESSAGE]：把最后一条用户消息尽量置顶，流式期间不自动跟随；
+ * - [FOLLOW_REPLY]：始终跟随回复滚动到底部。
+ */
+@Serializable
+enum class AiChatScrollMode {
+    PIN_MESSAGE,
+    FOLLOW_REPLY,
+}
+
+/**
  * 该模型可选的推理强度档位：「自动」永远可选；模型明确不支持推理时返回空列表。
  * models.dev 的 reasoning_options 有三种形态：
  * - effort：直接给出档位名（none/low/medium/high/max），按它裁刻度；
@@ -35,13 +46,23 @@ enum class AiThinkingMode {
  */
 fun AiModelInfo?.supportedReasoningModes(): List<AiThinkingMode> {
     if (this == null) return AiThinkingMode.entries.toList()
+    // 只有模型明确声明“不支持推理”时才裁掉档位；能力未知时保留全部档位。
+    if (reasoningKnown && !reasoning) return emptyList()
     val options = reasoningOptions
     val effort = options.firstOrNull { it.type.equals("effort", ignoreCase = true) }
     if (effort != null && effort.values.isNotEmpty()) {
-        // 保留原有顺序并去重；无法识别的档位直接丢弃，避免多个不同名称挤到同一档。
+        // AUTO 是通用开关；OFF 只有在 provider 确实提供 none/off/disabled 别名时才显示。
+        // xhigh 等未知别名归到 HIGH，避免档位凭空消失。
         return buildList {
             add(AiThinkingMode.AUTO)
-            effort.values.mapNotNullTo(this) { it.toThinkingMode() }
+            if (effort.values.any { it.toThinkingMode() == AiThinkingMode.OFF }) {
+                add(AiThinkingMode.OFF)
+            }
+            effort.values.mapNotNullTo(this) { raw ->
+                raw.trim().takeIf {
+                    it.isNotBlank() && !it.equals("auto", ignoreCase = true)
+                }?.let { it.toThinkingMode() ?: AiThinkingMode.HIGH }
+            }
         }.distinct()
     }
     if (options.any { it.type.equals("toggle", ignoreCase = true) }) {
@@ -53,7 +74,6 @@ fun AiModelInfo?.supportedReasoningModes(): List<AiThinkingMode> {
             AiThinkingMode.MEDIUM, AiThinkingMode.HIGH,
         )
     }
-    if (!reasoning) return emptyList()
     return AiThinkingMode.entries.toList()
 }
 
@@ -62,8 +82,31 @@ fun String.toThinkingMode(): AiThinkingMode? = when (trim().lowercase()) {
     "none", "off", "disabled" -> AiThinkingMode.OFF
     "minimal", "low" -> AiThinkingMode.LOW
     "medium", "mid" -> AiThinkingMode.MEDIUM
-    "high", "max", "highest" -> AiThinkingMode.HIGH
+    "high", "xhigh", "max", "highest" -> AiThinkingMode.HIGH
     else -> null
+}
+
+/** 把推理强度还原成 provider 真正接受的 effort 字符串；AUTO 不发送该字段。 */
+fun AiThinkingMode.wireEffort(): String? = when (this) {
+    AiThinkingMode.AUTO -> null
+    AiThinkingMode.OFF -> "none"
+    AiThinkingMode.LOW -> "low"
+    AiThinkingMode.MEDIUM -> "medium"
+    AiThinkingMode.HIGH -> "high"
+}
+
+/** 用模型声明的真实档位名还原 effort，优先保留 xhigh 这类别名。 */
+fun AiReasoningOption.resolveEffort(mode: AiThinkingMode): String? {
+    // 原值透传：xhigh/max/highest 以及未知别名都按 provider 声明的字符串发送。
+    val raw = values.map { it.trim() }.filter { it.isNotBlank() }
+    return when (mode) {
+        AiThinkingMode.AUTO -> null
+        AiThinkingMode.OFF -> raw.firstOrNull { it.toThinkingMode() == AiThinkingMode.OFF }
+        AiThinkingMode.LOW -> raw.firstOrNull { it.toThinkingMode() == AiThinkingMode.LOW }
+        AiThinkingMode.MEDIUM -> raw.firstOrNull { it.toThinkingMode() == AiThinkingMode.MEDIUM }
+        AiThinkingMode.HIGH -> raw.firstOrNull { it.toThinkingMode() == AiThinkingMode.HIGH }
+            ?: raw.firstOrNull { it.toThinkingMode() == null }
+    }
 }
 
 @Serializable
@@ -118,8 +161,12 @@ data class AiModelInfo(
     val maxOutput: Int = 0,
     /** 是否支持推理（reasoning）能力。 */
     val reasoning: Boolean = false,
+    /** provider 是否明确给出推理字段；false 表示未知，允许 models.dev 补全。 */
+    val reasoningKnown: Boolean = false,
     /** 是否支持图片输入。 */
     val supportsImages: Boolean = false,
+    /** provider 是否明确给出模态字段；false 表示未知，允许 models.dev 补全。 */
+    val imagesKnown: Boolean = false,
     /** 模型支持的推理档位；空表示未知（按兼容档位回退）。 */
     val reasoningOptions: List<AiReasoningOption> = emptyList(),
 )
@@ -140,6 +187,8 @@ data class AiProvider(
     val modelsFetchedAt: Long = 0L,
     /** 该供应商下已选中的模型 id（多供应商各自记住自己的选择）。 */
     val modelId: String = "",
+    /** models.dev 目录里的 provider key；为空时按 id / 归一化名称兜底查找。 */
+    val modelsDevProviderKey: String = "",
     /** 该供应商当前选中的推理强度。 */
     val thinkingMode: AiThinkingMode = AiThinkingMode.AUTO,
 )
@@ -241,7 +290,9 @@ data class AiConfig(
     val autoCloseThinking: Boolean = true,
     /** 是否在助手消息下方显示 token 用量。 */
     val showTokenUsage: Boolean = true,
-    /** 流式生成时是否自动跟随到底部。 */
+    /** 发送后滚动模式：优先「跟随回复」，可选「置顶我的消息」。 */
+    val chatScrollMode: AiChatScrollMode = AiChatScrollMode.FOLLOW_REPLY,
+    /** 旧版自动滚动开关，仅用于配置迁移；UI 真值以 [chatScrollMode] 为准。 */
     val enableAutoScroll: Boolean = true,
     val temperature: Float = 0.7f,
     val systemPrompt: String = "",
@@ -412,6 +463,7 @@ object AiSettings {
     private const val KEY_AUTO_CLOSE_THINKING = "auto_close_thinking"
     private const val KEY_SHOW_TOKEN_USAGE = "show_token_usage"
     private const val KEY_ENABLE_AUTO_SCROLL = "enable_auto_scroll"
+    private const val KEY_CHAT_SCROLL_MODE = "chat_scroll_mode"
     private const val KEY_TEMPERATURE = "temperature"
     private const val KEY_SYSTEM_PROMPT = "system_prompt"
     private const val KEY_ADVANCED_MODE = "advanced_mode"
@@ -514,6 +566,14 @@ object AiSettings {
             showThinkingContent = p.getBoolean(KEY_SHOW_THINKING_CONTENT, true),
             autoCloseThinking = p.getBoolean(KEY_AUTO_CLOSE_THINKING, true),
             showTokenUsage = p.getBoolean(KEY_SHOW_TOKEN_USAGE, true),
+            chatScrollMode = p.getString(KEY_CHAT_SCROLL_MODE, null)?.let { stored ->
+                runCatching { AiChatScrollMode.valueOf(stored) }.getOrNull()
+            } ?: if (p.getBoolean(KEY_ENABLE_AUTO_SCROLL, true)) {
+                AiChatScrollMode.FOLLOW_REPLY
+            } else {
+                AiChatScrollMode.PIN_MESSAGE
+            },
+            // 旧开关只作为迁移来源读入，不再作为 UI 真值。
             enableAutoScroll = p.getBoolean(KEY_ENABLE_AUTO_SCROLL, true),
             temperature = p.getFloat(KEY_TEMPERATURE, 0.7f).coerceIn(0f, 2f),
             systemPrompt = p.getString(KEY_SYSTEM_PROMPT, "").orEmpty(),
@@ -600,7 +660,7 @@ object AiSettings {
             putBoolean(KEY_SHOW_THINKING_CONTENT, config.showThinkingContent)
             putBoolean(KEY_AUTO_CLOSE_THINKING, config.autoCloseThinking)
             putBoolean(KEY_SHOW_TOKEN_USAGE, config.showTokenUsage)
-            putBoolean(KEY_ENABLE_AUTO_SCROLL, config.enableAutoScroll)
+            putString(KEY_CHAT_SCROLL_MODE, config.chatScrollMode.name)
             putFloat(KEY_TEMPERATURE, config.temperature.coerceIn(0f, 2f))
             putString(KEY_SYSTEM_PROMPT, config.systemPrompt)
             putBoolean(KEY_ADVANCED_MODE, config.advancedMode)
@@ -650,7 +710,10 @@ object AiSettings {
             format = config.format,
             endpoint = config.endpoint,
             apiKey = config.apiKey,
-            models = listOf(AiModelInfo(id = config.model)),
+            // 旧配置只有模型 id，没有能力信息；留空模型目录并记住 id，等拉取后补全。
+            models = emptyList(),
+            modelId = config.model.trim(),
+            modelsDevProviderKey = inferModelsDevProviderKey(config.endpoint, name = hostOf(config.endpoint)),
         )
         return listOf(provider) to "legacy"
     }
@@ -670,7 +733,9 @@ object AiSettings {
             format = config.format,
             endpoint = config.endpoint,
             apiKey = config.apiKey,
-            models = listOf(AiModelInfo(id = config.model)),
+            models = emptyList(),
+            modelId = config.model.trim(),
+            modelsDevProviderKey = inferModelsDevProviderKey(config.endpoint, name = hostOf(config.endpoint)),
         )
     }
 
@@ -693,11 +758,15 @@ object AiSettings {
             config.currentModelId.trim().takeIf { it.isNotBlank() }?.let { add(it) }
             config.model.trim().takeIf { it.isNotBlank() }?.let { add(it) }
         }
-        // 候选 id 必须能在模型目录里找到；目录为空时保留候选字符串本身。
+        // 候选 id 必须能在模型目录里找到；手填的自定义 id 即使不在目录里也要按原样发送。
         val model = candidates.firstNotNullOfOrNull { id ->
             provider?.models?.firstOrNull { it.id == id || it.name == id }
-        } ?: provider?.models?.firstOrNull()
-        val modelId = model?.id?.takeIf { it.isNotBlank() } ?: candidates.firstOrNull().orEmpty()
+        }
+        val fallbackId = provider?.models?.firstOrNull()?.id?.takeIf { candidates.isEmpty() }
+        val modelId = model?.id?.takeIf { it.isNotBlank() }
+            ?: candidates.firstOrNull()
+            ?: fallbackId
+            ?: ""
         val rawFormat = provider?.format?.takeIf { it != AiProviderFormat.AUTO }
             ?: config.format.takeIf { it != AiProviderFormat.AUTO }
         val format = rawFormat ?: AiProviderFormat.detect(endpoint)
@@ -705,7 +774,10 @@ object AiSettings {
     }
 
     /** 当前模型：统一走 [resolveActiveProvider]，保证与请求实际使用的模型一致。 */
-    fun activeModel(config: AiConfig): AiModelInfo? = resolveActiveProvider(config).model
+    fun activeModel(config: AiConfig): AiModelInfo? = resolveActiveProvider(config).let { resolved ->
+        // 手填 id 时没有能力信息，也要把 id 带出去给快捷栏等 UI 显示。
+        resolved.model ?: resolved.modelId.takeIf { it.isNotBlank() }?.let { AiModelInfo(id = it) }
+    }
 
     /** 统一取值口：当前供应商优先，缺失时回落到旧 endpoint 字段。 */
     fun resolveEndpoint(config: AiConfig): String = resolveActiveProvider(config).endpoint
@@ -786,6 +858,24 @@ object AiSettings {
                 "http://$raw"
             }
         return runCatching { URI(withScheme).host.orEmpty() }.getOrDefault("")
+    }
+
+    /** 从 endpoint 主机名或名称推断 models.dev provider key；无法确定时留空，交给按 id 兜底。 */
+    fun inferModelsDevProviderKey(endpoint: String, name: String = ""): String {
+        val host = hostOf(endpoint).lowercase()
+        val prefix = host.substringBefore('.').removePrefix("api").removePrefix("www")
+        val candidate = prefix.ifBlank { name.trim().lowercase() }
+        return when {
+            candidate.contains("anthropic") -> "anthropic"
+            candidate.contains("openai") -> "openai"
+            candidate.contains("google") || candidate.contains("gemini") -> "google"
+            candidate.contains("deepseek") -> "deepseek"
+            candidate.contains("qwen") || candidate.contains("dashscope") -> "qwen"
+            candidate.contains("mistral") -> "mistral"
+            candidate.contains("moonshot") || candidate.contains("kimi") -> "moonshot"
+            candidate.isEmpty() -> ""
+            else -> candidate
+        }
     }
 
     fun loadHistory(): List<AiTurn> {

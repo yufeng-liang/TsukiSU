@@ -82,6 +82,12 @@ dependencies {
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.serialization.json)
 
+    implementation(platform("com.github.re-ovo.bettertext:bom:0.1.7"))
+    implementation("com.github.re-ovo.bettertext:text")
+    implementation("com.github.re-ovo.bettertext:latex")
+    implementation("com.github.re-ovo.bettertext:markdown")
+    implementation("com.github.re-ovo.bettertext:highlight")
+
     implementation(libs.commonmark)
     implementation(libs.commonmark.ext.gfm.tables)
     implementation(libs.commonmark.ext.gfm.strikethrough)

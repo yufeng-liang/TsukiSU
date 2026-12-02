@@ -1,38 +1,68 @@
 package com.sukisu.ultra.ai
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
-import com.sukisu.ultra.ai.R
-import top.yukonga.miuix.kmp.basic.HorizontalDivider
+import androidx.compose.ui.unit.em
+import me.rerere.bettertext.highlight.CODE_FONT_FEATURES
+import me.rerere.bettertext.highlight.HighlightTextColorPalette
+import me.rerere.bettertext.highlight.rememberHighlightedCode
+import me.rerere.bettertext.latex.LatexBlock
+import me.rerere.bettertext.latex.LatexInline
+import me.rerere.bettertext.markdown.LocalMarkdownTextStyle
+import me.rerere.bettertext.markdown.Markdown
+import me.rerere.bettertext.markdown.MarkdownBlock
+import me.rerere.bettertext.markdown.MarkdownComponents
+import me.rerere.bettertext.markdown.MarkdownInline
+import me.rerere.bettertext.markdown.MarkdownInlineContent
+import me.rerere.bettertext.markdown.MarkdownTheme
+import me.rerere.bettertext.text.BetterSelectionContainer
+import me.rerere.bettertext.text.BetterText
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Text
@@ -49,193 +79,123 @@ fun AiMarkdownMiuix(
     onRunCode: (String) -> Unit,
     streaming: Boolean = false,
 ) {
-    val linkColor = colorScheme.primary
-    val codeBackground = colorScheme.surfaceContainerHighest
-    val blocks = remember(content, streaming, linkColor, codeBackground) {
-        parseAiMarkdown(
-            if (streaming) stabilizeStreamingMarkdown(content) else content,
-            linkColor,
-            codeBackground,
+    val currentOnRunCode = rememberUpdatedState(onRunCode)
+    val theme = rememberMiuixMarkdownTheme()
+    val components = remember(colorScheme, MiuixTheme.textStyles, allowCodeExecution) {
+        miuixMarkdownComponents(
+            allowCodeExecution = allowCodeExecution,
+            onRunCode = { currentOnRunCode.value(it) },
         )
     }
-    // 流式时内容每 50ms 刷新一次，高度过渡会被不断重启，反而造成抖动；
-    // 所以只在非流式（历史消息、最终结果）启用 180ms 高度过渡。
-    Column(
-        modifier = if (streaming) Modifier else Modifier.animateContentSize(animationSpec = tween(180)),
-        verticalArrangement = Arrangement.spacedBy(7.dp),
-    ) {
-        blocks.forEach { block ->
-            AiMarkdownBlockMiuix(block, allowCodeExecution, onRunCode)
-        }
+    val display = rememberAiStreamingDisplay(content, streaming)
+
+    // 选择容器放在外层，保证长按可以跨段落选择文本。
+    BetterSelectionContainer(modifier = Modifier.fillMaxWidth()) {
+        Markdown(
+            content = display.text,
+            // 流式时内容每几十毫秒增长一次，高度动画会被不断重启反而造成抖动；
+            // 只在文本追平、进入稳定状态后保留 180ms 高度过渡。
+            modifier = Modifier.fillMaxWidth().then(
+                if (display.streaming) Modifier else Modifier.animateContentSize(animationSpec = tween(180)),
+            ),
+            style = MiuixTheme.textStyles.body1.copy(color = colorScheme.onSurface),
+            theme = theme,
+            components = components,
+            streaming = display.streaming,
+        )
     }
 }
 
 @Composable
-private fun AiMarkdownBlockMiuix(
-    block: AiMarkdownBlock,
+private fun rememberMiuixMarkdownTheme(): MarkdownTheme {
+    val colors = colorScheme
+    val textStyles = MiuixTheme.textStyles
+    return remember(colors, textStyles) {
+        MarkdownTheme(
+            headings = listOf(
+                textStyles.title2.copy(fontWeight = FontWeight.Bold),
+                textStyles.title3.copy(fontWeight = FontWeight.Bold),
+                textStyles.title4.copy(fontWeight = FontWeight.Bold),
+                textStyles.body1.copy(fontWeight = FontWeight.Bold),
+                textStyles.body2.copy(fontWeight = FontWeight.Bold),
+                textStyles.footnote1.copy(fontWeight = FontWeight.Bold),
+            ),
+            link = SpanStyle(
+                color = colors.primary,
+                textDecoration = TextDecoration.Underline,
+            ),
+            inlineCode = SpanStyle(
+                color = colors.primary,
+                fontFamily = FontFamily.Monospace,
+                fontSize = 0.9.em,
+                background = colors.surfaceContainerHigh,
+            ),
+            blockSpacing = 10.dp,
+            markerColor = colors.primary,
+            quoteColor = colors.dividerLine,
+            dividerColor = colors.dividerLine,
+        )
+    }
+}
+
+private fun miuixMarkdownComponents(
     allowCodeExecution: Boolean,
     onRunCode: (String) -> Unit,
-) {
-    when (block) {
-        is AiMarkdownBlock.Paragraph -> Text(
-            text = block.text,
-            style = MiuixTheme.textStyles.body1,
-            color = colorScheme.onSurface,
-        )
-
-        is AiMarkdownBlock.Heading -> Text(
-            text = block.text,
-            style = when (block.level) {
-                1 -> MiuixTheme.textStyles.title3
-                2 -> MiuixTheme.textStyles.title4
-                else -> MiuixTheme.textStyles.body1
-            },
-            fontWeight = FontWeight.Bold,
-            color = colorScheme.onSurface,
-        )
-
-        is AiMarkdownBlock.Code -> AiCodeBlockMiuix(
-            block = block,
-            allowCodeExecution = allowCodeExecution,
-            onRunCode = onRunCode,
-        )
-
-        is AiMarkdownBlock.ListBlock -> AiListBlockMiuix(
-            block = block,
-            allowCodeExecution = allowCodeExecution,
-            onRunCode = onRunCode,
-        )
-
-        is AiMarkdownBlock.Quote -> {
-            val quoteColor = colorScheme.primary.copy(alpha = 0.4f)
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .drawBehind {
-                        drawRect(
-                            color = quoteColor,
-                            topLeft = Offset.Zero,
-                            size = Size(3.dp.toPx(), size.height),
-                        )
-                    }
-                    .padding(start = 11.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                block.blocks.forEach { child ->
-                    AiMarkdownBlockMiuix(child, allowCodeExecution, onRunCode)
-                }
-            }
-        }
-
-        is AiMarkdownBlock.Table -> AiTableMiuix(block)
-
-        AiMarkdownBlock.Divider -> HorizontalDivider()
-    }
-}
-
-@Composable
-private fun AiListBlockMiuix(
-    block: AiMarkdownBlock.ListBlock,
-    allowCodeExecution: Boolean,
-    onRunCode: (String) -> Unit,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        block.items.forEachIndexed { index, item ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Top,
-            ) {
-                Text(
-                    text = if (block.ordered) "${block.start + index}." else "•",
-                    modifier = Modifier
-                        .widthIn(min = 21.dp)
-                        .padding(top = 1.dp),
-                    style = MiuixTheme.textStyles.body1,
-                    color = colorScheme.onSurfaceVariantSummary,
-                )
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(5.dp),
-                ) {
-                    item.blocks.forEach { child ->
-                        AiMarkdownBlockMiuix(child, allowCodeExecution, onRunCode)
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun AiTableMiuix(block: AiMarkdownBlock.Table) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(colorScheme.surfaceContainerHighest),
-    ) {
-        if (block.header.isNotEmpty()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(colorScheme.primary.copy(alpha = 0.10f)),
-            ) {
-                block.header.forEach { cell ->
-                    AiTableCellMiuix(
-                        text = cell,
-                        header = true,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            }
-        }
-        block.rows.forEach { row ->
-            HorizontalDivider()
-            Row(modifier = Modifier.fillMaxWidth()) {
-                row.forEach { cell ->
-                    AiTableCellMiuix(
-                        text = cell,
-                        header = false,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun AiTableCellMiuix(
-    text: AnnotatedString,
-    header: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    Text(
-        text = text,
-        modifier = modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-        style = if (header) MiuixTheme.textStyles.footnote1 else MiuixTheme.textStyles.body2,
-        fontWeight = if (header) FontWeight.Bold else FontWeight.Normal,
-        color = colorScheme.onSurface,
+): MarkdownComponents {
+    return MarkdownComponents(
+        codeBlock = { block ->
+            MiuixCodeBlock(
+                block = block,
+                allowCodeExecution = allowCodeExecution,
+                onRunCode = onRunCode,
+            )
+        },
+        table = { table -> MiuixMarkdownTable(table) },
+        image = { image, _ -> MiuixImagePlaceholder(image) },
+        mathBlock = { formula ->
+            val style = LocalMarkdownTextStyle.current
+            LatexBlock(
+                latex = formula,
+                fontSize = style.fontSize,
+                color = style.color,
+            )
+        },
+        details = { block, summary, detailsContent ->
+            MiuixCollapsibleDetails(
+                initiallyOpen = block.open,
+                summary = summary,
+                content = detailsContent,
+            )
+        },
+        inlineMath = { formula -> LatexInline.cached(formula, context) },
     )
 }
 
 @Composable
-private fun AiCodeBlockMiuix(
-    block: AiMarkdownBlock.Code,
+private fun MiuixCodeBlock(
+    block: MarkdownBlock.CodeBlock,
     allowCodeExecution: Boolean,
     onRunCode: (String) -> Unit,
 ) {
-    val copy = rememberAiCopyText()
+    val context = LocalContext.current
+    val copyText = rememberAiCopyText()
     val haptics = rememberAiHaptics()
-    val label = block.language.ifBlank { "text" }
-    val canRun = block.executable && allowCodeExecution
-    val horizontal = rememberScrollState()
-    val vertical = rememberScrollState()
+    val background = colorScheme.surfaceContainerHighest
+    val codeColors = if (background.luminance() < 0.5f) {
+        HighlightTextColorPalette.AtomOneDark
+    } else {
+        HighlightTextColorPalette.AtomOneLight
+    }
+    val highlighted = rememberHighlightedCode(block.code, block.language.orEmpty(), codeColors)
+    var expanded by rememberSaveable(block.code) { mutableStateOf(false) }
+    val executable = isExecutableLanguage(block.language)
+    val lineCount = block.code.trimEnd('\n').count { it == '\n' } + 1
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(colorScheme.surfaceContainerHighest, RoundedCornerShape(10.dp)),
+            .clip(RoundedCornerShape(10.dp))
+            .background(background),
     ) {
         Row(
             modifier = Modifier
@@ -246,7 +206,7 @@ private fun AiCodeBlockMiuix(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Text(
-                text = label,
+                text = block.language?.takeIf { it.isNotBlank() } ?: "text",
                 modifier = Modifier.weight(1f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -254,19 +214,26 @@ private fun AiCodeBlockMiuix(
                 fontFamily = FontFamily.Monospace,
                 color = colorScheme.onSurfaceVariantSummary,
             )
-            if (block.executable) {
-                CodeBadgeMiuix(
+            if (executable) {
+                Text(
                     text = stringResource(
                         if (allowCodeExecution) {
                             R.string.ai_code_executable
                         } else {
                             R.string.ai_code_execution_off
-                        }
+                        },
                     ),
-                    active = allowCodeExecution,
+                    modifier = Modifier
+                        .background(
+                            if (allowCodeExecution) colorScheme.primaryContainer else colorScheme.surfaceContainerHighest,
+                            RoundedCornerShape(5.dp),
+                        )
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = if (allowCodeExecution) colorScheme.onPrimaryContainer else colorScheme.onSurfaceVariantSummary,
                 )
             }
-            if (canRun) {
+            if (allowCodeExecution && executable) {
                 IconButton(
                     onClick = {
                         haptics.tap()
@@ -285,7 +252,7 @@ private fun AiCodeBlockMiuix(
             IconButton(
                 onClick = {
                     haptics.tap()
-                    copy(block.code)
+                    copyText(block.code)
                 },
                 modifier = Modifier.size(32.dp),
             ) {
@@ -296,21 +263,51 @@ private fun AiCodeBlockMiuix(
                     tint = colorScheme.onSurfaceVariantSummary,
                 )
             }
+            IconButton(
+                onClick = {
+                    haptics.tap()
+                    downloadCodeToDownloads(context, block.code, block.language)
+                },
+                modifier = Modifier.size(32.dp),
+            ) {
+                Icon(
+                    imageVector = AiDownloadIcon,
+                    contentDescription = stringResource(R.string.ai_code_download),
+                    modifier = Modifier.size(17.dp),
+                    tint = colorScheme.onSurfaceVariantSummary,
+                )
+            }
         }
-        SelectionContainer {
+        BetterText(
+            text = highlighted,
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 11.dp, vertical = 10.dp),
+            style = MiuixTheme.textStyles.body2.copy(
+                color = codeColors.fallback,
+                fontFamily = FontFamily.Monospace,
+                fontFeatureSettings = CODE_FONT_FEATURES,
+            ),
+            maxLines = if (!block.closed || expanded) Int.MAX_VALUE else AI_CODE_COLLAPSED_LINES,
+        )
+        if (block.closed && lineCount > AI_CODE_COLLAPSED_LINES) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 360.dp)
-                    .horizontalScroll(horizontal)
-                    .verticalScroll(vertical),
+                    .clickable {
+                        haptics.select()
+                        expanded = !expanded
+                    }
+                    .padding(vertical = 8.dp),
+                contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = block.code,
-                    modifier = Modifier.padding(11.dp),
-                    style = MiuixTheme.textStyles.body2,
-                    fontFamily = FontFamily.Monospace,
-                    color = colorScheme.onSurface,
+                    text = stringResource(
+                        if (expanded) R.string.ai_code_fold else R.string.ai_code_expand,
+                    ),
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = colorScheme.primary,
                 )
             }
         }
@@ -318,16 +315,152 @@ private fun AiCodeBlockMiuix(
 }
 
 @Composable
-private fun CodeBadgeMiuix(text: String, active: Boolean) {
-    Text(
-        text = text,
+private fun MiuixMarkdownTable(table: MarkdownBlock.Table) {
+    val rows = remember(table) { listOf(table.header) + table.rows }
+    val columns = remember(rows) { rows.maxOfOrNull { it.size } ?: 0 }
+    if (columns == 0) return
+    val grid = colorScheme.dividerLine
+    val lines = remember { arrayOf(IntArray(0), IntArray(0)) }
+    val shape = RoundedCornerShape(8.dp)
+
+    Box(
         modifier = Modifier
-            .background(
-                if (active) colorScheme.primaryContainer else colorScheme.surfaceContainerHighest,
-                RoundedCornerShape(5.dp),
+            .border(1.dp, grid, shape)
+            .clip(shape)
+            .horizontalScroll(rememberScrollState()),
+    ) {
+        Layout(
+            content = {
+                rows.forEachIndexed { rowIndex, row ->
+                    for (columnIndex in 0 until columns) {
+                        val cell = row.getOrNull(columnIndex)
+                        val align = cell?.style?.textAlign?.takeIf { it != TextAlign.Unspecified }
+                            ?: table.alignments.getOrNull(columnIndex)
+                            ?: TextAlign.Start
+                        Box(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            contentAlignment = when (align) {
+                                TextAlign.Center -> Alignment.Center
+                                TextAlign.End, TextAlign.Right -> Alignment.CenterEnd
+                                else -> Alignment.CenterStart
+                            },
+                        ) {
+                            if (cell != null) {
+                                MarkdownInlineContent(
+                                    content = cell.content,
+                                    style = TextStyle(
+                                        fontWeight = if (rowIndex == 0) FontWeight.SemiBold else null,
+                                    ).merge(cell.style),
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            modifier = Modifier.drawBehind {
+                val stroke = 1.dp.toPx()
+                for (index in 1 until lines[0].size - 1) {
+                    val x = lines[0][index].toFloat()
+                    drawLine(grid, Offset(x, 0f), Offset(x, size.height), stroke)
+                }
+                for (index in 1 until lines[1].size - 1) {
+                    val y = lines[1][index].toFloat()
+                    drawLine(grid, Offset(0f, y), Offset(size.width, y), stroke)
+                }
+            },
+        ) { measurables, _ ->
+            val minWidth = 80.dp.roundToPx()
+            val maxWidth = 200.dp.roundToPx()
+            val widths = IntArray(columns) { column ->
+                rows.indices.maxOf { row ->
+                    measurables[row * columns + column].maxIntrinsicWidth(Constraints.Infinity)
+                }.coerceIn(minWidth, maxWidth)
+            }
+            val placeables = measurables.mapIndexed { index, measurable ->
+                measurable.measure(Constraints.fixedWidth(widths[index % columns]))
+            }
+            val heights = IntArray(rows.size) { row ->
+                (0 until columns).maxOf { column -> placeables[row * columns + column].height }
+            }
+            val xs = IntArray(columns + 1)
+            for (column in 0 until columns) xs[column + 1] = xs[column] + widths[column]
+            val ys = IntArray(rows.size + 1)
+            for (row in rows.indices) ys[row + 1] = ys[row] + heights[row]
+            lines[0] = xs
+            lines[1] = ys
+            layout(xs.last(), ys.last()) {
+                placeables.forEachIndexed { index, placeable ->
+                    placeable.place(xs[index % columns], ys[index / columns])
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MiuixImagePlaceholder(image: MarkdownInline.Image) {
+    Box(
+        modifier = Modifier
+            .background(colorScheme.surfaceContainerHigh, RoundedCornerShape(8.dp))
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+    ) {
+        Text(
+            text = "🖼 " + (image.alt?.takeIf { it.isNotBlank() } ?: image.url),
+            style = MiuixTheme.textStyles.footnote1,
+            color = colorScheme.onSurfaceVariantSummary,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun MiuixCollapsibleDetails(
+    initiallyOpen: Boolean,
+    summary: @Composable () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    var expanded by rememberSaveable(initiallyOpen) { mutableStateOf(initiallyOpen) }
+    val rotation by animateFloatAsState(if (expanded) 90f else 0f)
+    val arrowColor = colorScheme.onSurfaceVariantSummary
+
+    Column {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(6.dp))
+                .clickable { expanded = !expanded }
+                .padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Spacer(
+                modifier = Modifier
+                    .size(18.dp)
+                    .rotate(rotation)
+                    .drawBehind {
+                        val path = Path().apply {
+                            moveTo(size.width * 0.4f, size.height * 0.25f)
+                            lineTo(size.width * 0.65f, size.height * 0.5f)
+                            lineTo(size.width * 0.4f, size.height * 0.75f)
+                        }
+                        drawPath(
+                            path = path,
+                            color = arrowColor,
+                            style = Stroke(
+                                width = 1.5.dp.toPx(),
+                                cap = StrokeCap.Round,
+                                join = StrokeJoin.Round,
+                            ),
+                        )
+                    },
             )
-            .padding(horizontal = 6.dp, vertical = 2.dp),
-        style = MiuixTheme.textStyles.footnote1,
-        color = if (active) colorScheme.onPrimaryContainer else colorScheme.onSurfaceVariantSummary,
-    )
+            summary()
+        }
+        AnimatedVisibility(visible = expanded) {
+            Box(Modifier.padding(start = 22.dp, top = 6.dp)) {
+                content()
+            }
+        }
+    }
 }

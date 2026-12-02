@@ -190,11 +190,47 @@ fun AiChatMaterial(
     // 才恢复跟随。这样流式输出不会和用户的下滑手势抢滚动位置。
     val isDragged by listState.interactionSource.collectIsDraggedAsState()
     var followTail by remember { mutableStateOf(true) }
+    // PIN_MESSAGE 下记录本次发送时最后一条用户消息在时间线中的下标；null 表示没有钉住。
+    var pinnedUserIndex by remember { mutableStateOf<Int?>(null) }
+    var wasSendingForPin by remember { mutableStateOf(false) }
     LaunchedEffect(isDragged) {
         if (isDragged) {
             followTail = false
+            // 用户上滑查看历史时清除钉住，避免后续布局变化把视口拉回用户消息。
+            pinnedUserIndex = null
         } else if (!listState.canScrollForward) {
             followTail = true
+        }
+    }
+    // 发送后滚动：PIN_MESSAGE 在 isSending 由 false 变 true 时，把最后一条用户消息
+    // 尽量钉在视口顶部；内容不足时自然留在可视区，不强行滚到底。
+    LaunchedEffect(state.isSending) {
+        if (!wasSendingForPin && state.isSending &&
+            state.config.chatScrollMode == AiChatScrollMode.PIN_MESSAGE
+        ) {
+            // 用户消息与 isSending=true 在同一次状态更新中写入，这里按最新消息计算下标。
+            val latestTimeline = buildAiTimeline(state.messages)
+            val userTimelineIndex = latestTimeline.indexOfLast { entry ->
+                entry is AiTimelineEntry.Single && entry.message.role == AiMessageRole.USER
+            }
+            if (userTimelineIndex >= 0) {
+                // setup 卡可能位于时间线之前，列表下标要加上它。
+                val setupCount = if (!state.config.isConfigured || !state.config.enabled) 1 else 0
+                val targetIndex = setupCount + userTimelineIndex
+                pinnedUserIndex = targetIndex
+                followTail = false
+                // 等下一帧把新消息量出来，再滚到目标位置。
+                withFrameNanos { }
+                val maxIndex = (listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)
+                listState.scrollToItem(targetIndex.coerceIn(0, maxIndex), scrollOffset = 0)
+            }
+        }
+        wasSendingForPin = state.isSending
+    }
+    // 从「置顶我的消息」切回「跟随回复」时清掉遗留的钉住状态，完全沿用原有跟随行为。
+    LaunchedEffect(state.config.chatScrollMode) {
+        if (state.config.chatScrollMode != AiChatScrollMode.PIN_MESSAGE) {
+            pinnedUserIndex = null
         }
     }
     LaunchedEffect(
@@ -206,8 +242,11 @@ fun AiChatMaterial(
         state.isSending,
         state.pendingQuestion,
         followTail,
+        pinnedUserIndex,
     ) {
-        if (followTail && state.messages.isNotEmpty()) {
+        if (followTail && state.config.chatScrollMode == AiChatScrollMode.FOLLOW_REPLY &&
+            pinnedUserIndex == null && state.messages.isNotEmpty()
+        ) {
             // 等这一帧把新增消息量出来，否则 totalItemsCount 还是旧值，会滚到倒数第二条。
             withFrameNanos { }
             val last = listState.layoutInfo.totalItemsCount - 1
@@ -221,7 +260,9 @@ fun AiChatMaterial(
     LaunchedEffect(listState) {
         snapshotFlow { listState.layoutInfo.visibleItemsInfo }
             .collect {
-                if (!followTail || listState.isScrollInProgress) return@collect
+                if (!followTail || state.config.chatScrollMode != AiChatScrollMode.FOLLOW_REPLY ||
+                    pinnedUserIndex != null || listState.isScrollInProgress
+                ) return@collect
                 if (state.messages.isEmpty()) return@collect
                 val info = listState.layoutInfo
                 val lastIndex = info.totalItemsCount - 1
@@ -238,7 +279,9 @@ fun AiChatMaterial(
     // canScrollForward 只在真实可滚动余量 > 0 时为 true，首屏放得下就为 false。
     val jumpScope = rememberCoroutineScope()
     val showJumpDown = remember(listState) { derivedStateOf {
-        listState.canScrollForward
+        // 自动跟随期间（followTail=true）内容增长会让 canScrollForward 短暂为 true，
+        // 若只看滚动余量，流式输出时按钮会一闪一闪；只有用户主动上滑离开底部才显示。
+        !followTail && listState.canScrollForward
     } }.value
 
     val fallbackTitle = remember(state.messages) {
@@ -284,7 +327,23 @@ fun AiChatMaterial(
                         val lastAssistantId = state.messages.lastOrNull {
                             it.role == AiMessageRole.ASSISTANT
                         }?.id
-                        val contextWindow = AiSettings.activeModel(state.config)?.contextWindow ?: 0
+                        val activeModel = AiSettings.activeModel(state.config)
+                        val contextProvider = AiSettings.activeProvider(state.config)
+                        val providerId = contextProvider?.id.orEmpty()
+                        val modelsDevProviderKey = contextProvider?.modelsDevProviderKey.orEmpty()
+                        var contextWindow by remember(activeModel?.id, providerId, modelsDevProviderKey) {
+                            mutableIntStateOf(activeModel?.contextWindow?.takeIf { it > 0 } ?: 0)
+                        }
+                        LaunchedEffect(activeModel?.id, providerId, modelsDevProviderKey) {
+                            if (contextWindow <= 0 && activeModel != null) {
+                                contextWindow = ModelCatalog.enrich(
+                                    listOf(activeModel),
+                                    providerId,
+                                    modelsDevProviderKey,
+                                )
+                                    .firstOrNull()?.contextWindow ?: 0
+                            }
+                        }
                         LazyColumn(
                             state = listState,
                             modifier = Modifier.fillMaxSize(),
@@ -322,6 +381,8 @@ fun AiChatMaterial(
                                                 suggestions = state.suggestions,
                                                 onSuggestion = { text ->
                                                     actions.onInputChange(text)
+                                                    // 发送前先收起键盘，保证滚动定位效果
+                                                    keyboardController?.hide()
                                                     actions.onSend()
                                                 },
                                                 onRefresh = actions.onRefreshSuggestions,
@@ -383,6 +444,8 @@ fun AiChatMaterial(
                                         loading = state.suggestionsLoading,
                                         onSuggestion = { text ->
                                             actions.onInputChange(text)
+                                            // 发送前先收起键盘，保证滚动定位效果
+                                            keyboardController?.hide()
                                             actions.onSend()
                                         },
                                         onRefresh = actions.onRefreshSuggestions,
@@ -455,9 +518,14 @@ fun AiChatMaterial(
                             onSend = actions.onSend,
                             onStop = actions.onStop,
                             pendingImages = state.pendingImages,
+                            queuedMessages = state.queuedMessages,
+                            queuePaused = state.queuePaused,
                             onAttachImage = actions.onAttachImage,
                             onRemoveImage = actions.onRemoveImage,
                             onDismissError = actions.onDismissError,
+                            onResumeQueue = actions.onResumeQueue,
+                            onEditQueued = actions.onEditQueued,
+                            onDeleteQueued = actions.onDeleteQueued,
                             config = state.config,
                             searchConfig = state.searchConfig,
                             onSelectModel = actions.onSelectModel,
@@ -603,6 +671,7 @@ fun AiChatMaterial(
                         .clickable {
                             haptics.tap()
                             followTail = true
+                            pinnedUserIndex = null
                             jumpScope.launch {
                                 val last = listState.layoutInfo.totalItemsCount - 1
                                 if (last >= 0) listState.animateScrollToItem(last)
@@ -837,6 +906,7 @@ private fun AiMessageBubbleMaterial(
     isLastAssistant: Boolean = false,
     isTurnFinal: Boolean = false,
     toolCount: Int = 0,
+    contextWindow: Int = 0,
     onRegenerate: () -> Unit = {},
     onShareMessage: (String) -> Unit = {},
     onEditResend: (String, String) -> Unit = { _, _ -> },
@@ -948,16 +1018,11 @@ private fun AiMessageBubbleMaterial(
                         content = message.content,
                         allowCodeExecution = config.allowCodeExecution,
                         onRunCode = onRunCode,
+                        streaming = message.streaming,
                     )
                 }
                 if (message.streaming && message.content.isBlank() && message.reasoning.isBlank()) {
                     AiSlowStatusTextMaterial()
-                }
-                if (message.streaming && message.content.isNotBlank()) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(14.dp),
-                        strokeWidth = 2.dp,
-                    )
                 }
                 if (message.stopped) {
                     Text(
@@ -1025,7 +1090,7 @@ private fun AiMessageBubbleMaterial(
                             AiUsageLineMaterial(
                                 message = message,
                                 toolCount = toolCount,
-                                contextWindow = AiSettings.activeModel(config)?.contextWindow ?: 0,
+                                contextWindow = contextWindow,
                                 showContinue = message.stopped && isLastAssistant,
                                 onContinue = onRegenerate,
                                 modifier = Modifier.padding(start = 2.dp),
@@ -1870,17 +1935,26 @@ private fun AiComposerMaterial(
     isSending: Boolean,
     error: String?,
     pendingImages: List<AiImage>,
+    queuedMessages: List<AiQueuedMessage>,
+    queuePaused: Boolean,
     onAttachImage: () -> Unit,
     onRemoveImage: (Int) -> Unit,
     onValueChange: (String) -> Unit,
     onSend: () -> Unit,
     onStop: () -> Unit,
+    onResumeQueue: () -> Unit,
+    onEditQueued: (String, String) -> Unit,
+    onDeleteQueued: (String) -> Unit,
     onDismissError: () -> Unit,
     question: AiUserQuestion?,
     onAnswerQuestion: (String?) -> Unit,
 ) {
     var showFullScreen by remember { mutableStateOf(false) }
     var inputFocused by remember { mutableStateOf(false) }
+    val keyboardController = LocalSoftwareKeyboardController.current
+    // 生成中：输入框为空且没有待发图片时，发送键才变成「停止」；有内容时仍是「发送」（入队）。
+    val hasInput = value.isNotBlank() || pendingImages.isNotEmpty()
+    val showStop = isSending && !hasInput
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -1920,6 +1994,15 @@ private fun AiComposerMaterial(
                 }
             }
         }
+        if (queuedMessages.isNotEmpty()) {
+            AiQueuedMessagesPanelMaterial(
+                messages = queuedMessages,
+                paused = queuePaused,
+                onResume = onResumeQueue,
+                onEdit = onEditQueued,
+                onDelete = onDeleteQueued,
+            )
+        }
         PendingImagesRow(images = pendingImages, onRemove = onRemoveImage)
         // 快捷条与输入框包成一组，间距只有 3dp：快捷条紧贴输入框，不再被 8dp 撑开。
         Column(
@@ -1957,7 +2040,6 @@ private fun AiComposerMaterial(
             ) {
                     IconButton(
                         onClick = onAttachImage,
-                        enabled = !isSending,
                     ) {
                         // 加号用 headlineMedium(28sp) 撑起来：22sp 时在 48dp 按钮里显得又小又飘，
                         // 28sp 刚好填住按钮视觉重心，但没有大到抢输入框的注意力。
@@ -1992,28 +2074,43 @@ private fun AiComposerMaterial(
                             .onFocusChanged { inputFocused = it.isFocused },
                         trailingIcon = {
                             if (inputFocused) {
-                                IconButton(
-                                    onClick = { showFullScreen = true },
-                                    modifier = Modifier.size(32.dp),
+                                // 全屏编辑图标贴输入框右下角：多行时落在最后一行右侧，单行时同样右对齐。
+                                Column(
+                                    modifier = Modifier.fillMaxHeight(),
+                                    verticalArrangement = Arrangement.Bottom,
+                                    horizontalAlignment = Alignment.End,
                                 ) {
-                                    AiExpandInputIcon(
-                                        contentDescription = stringResource(R.string.ai_input_fullscreen),
-                                        modifier = Modifier.size(20.dp),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
+                                    IconButton(
+                                        onClick = { showFullScreen = true },
+                                        modifier = Modifier.size(32.dp),
+                                    ) {
+                                        AiExpandInputIcon(
+                                            contentDescription = stringResource(R.string.ai_input_fullscreen),
+                                            modifier = Modifier.size(20.dp),
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
                                 }
                             }
                         },
                     )
                     FilledIconButton(
-                        onClick = if (isSending) onStop else onSend,
-                        enabled = isSending || value.isNotBlank(),
+                        onClick = {
+                            if (showStop) {
+                                onStop()
+                            } else {
+                                // 发送前先收起键盘，避免输入法遮住刚置顶的用户消息
+                                keyboardController?.hide()
+                                onSend()
+                            }
+                        },
+                        enabled = showStop || hasInput,
                         modifier = Modifier.padding(6.dp).size(48.dp),
                     ) {
                         Icon(
-                            imageVector = if (isSending) Icons.Rounded.Stop else Icons.AutoMirrored.Rounded.Send,
+                            imageVector = if (showStop) Icons.Rounded.Stop else Icons.AutoMirrored.Rounded.Send,
                             contentDescription = stringResource(
-                                if (isSending) R.string.ai_stop else R.string.ai_send
+                                if (showStop) R.string.ai_stop else R.string.ai_send
                             ),
                         )
                     }

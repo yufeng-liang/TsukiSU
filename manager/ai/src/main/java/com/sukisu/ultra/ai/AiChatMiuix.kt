@@ -189,6 +189,9 @@ fun AiChatMiuix(
     // 才恢复跟随。这样流式输出不会和用户的下滑手势抢滚动位置。
     val isDragged by listState.interactionSource.collectIsDraggedAsState()
     var followTail by remember { mutableStateOf(true) }
+    // PIN_MESSAGE 下记录本次发送时最后一条用户消息在时间线中的下标；null 表示没有钉住。
+    var pinnedUserIndex by remember { mutableStateOf<Int?>(null) }
+    var wasSendingForPin by remember { mutableStateOf(false) }
     // 输入区高度：列表尾部留白与回到底部按钮位置按它动态计算。
     var composerHeightPx by remember { mutableIntStateOf(0) }
     val composerBottomPadding = with(LocalDensity.current) { composerHeightPx.toDp() } + 8.dp
@@ -197,8 +200,41 @@ fun AiChatMiuix(
     LaunchedEffect(isDragged) {
         if (isDragged) {
             followTail = false
+            // 用户上滑查看历史时清除钉住，避免后续布局变化把视口拉回用户消息。
+            pinnedUserIndex = null
         } else if (!listState.canScrollForward) {
             followTail = true
+        }
+    }
+    // 发送后滚动：PIN_MESSAGE 在 isSending 由 false 变 true 时，把最后一条用户消息
+    // 尽量钉在视口顶部；内容不足时自然留在可视区，不强行滚到底。
+    LaunchedEffect(state.isSending) {
+        if (!wasSendingForPin && state.isSending &&
+            state.config.chatScrollMode == AiChatScrollMode.PIN_MESSAGE
+        ) {
+            // 用户消息与 isSending=true 在同一次状态更新中写入，这里按最新消息计算下标。
+            val latestTimeline = buildAiTimeline(state.messages)
+            val userTimelineIndex = latestTimeline.indexOfLast { entry ->
+                entry is AiTimelineEntry.Single && entry.message.role == AiMessageRole.USER
+            }
+            if (userTimelineIndex >= 0) {
+                // setup 卡可能位于时间线之前，列表下标要加上它。
+                val setupCount = if (!state.config.isConfigured || !state.config.enabled) 1 else 0
+                val targetIndex = setupCount + userTimelineIndex
+                pinnedUserIndex = targetIndex
+                followTail = false
+                // 等下一帧把新消息量出来，再滚到目标位置。
+                withFrameNanos { }
+                val maxIndex = (listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)
+                listState.scrollToItem(targetIndex.coerceIn(0, maxIndex), scrollOffset = 0)
+            }
+        }
+        wasSendingForPin = state.isSending
+    }
+    // 从「置顶我的消息」切回「跟随回复」时清掉遗留的钉住状态，完全沿用原有跟随行为。
+    LaunchedEffect(state.config.chatScrollMode) {
+        if (state.config.chatScrollMode != AiChatScrollMode.PIN_MESSAGE) {
+            pinnedUserIndex = null
         }
     }
     LaunchedEffect(
@@ -210,8 +246,11 @@ fun AiChatMiuix(
         state.isSending,
         state.pendingQuestion,
         followTail,
+        pinnedUserIndex,
     ) {
-        if (followTail && state.messages.isNotEmpty()) {
+        if (followTail && state.config.chatScrollMode == AiChatScrollMode.FOLLOW_REPLY &&
+            pinnedUserIndex == null && state.messages.isNotEmpty()
+        ) {
             // 等这一帧把新增消息量出来，否则 totalItemsCount 还是旧值，会滚到倒数第二条。
             withFrameNanos { }
             val last = listState.layoutInfo.totalItemsCount - 1
@@ -225,7 +264,9 @@ fun AiChatMiuix(
     LaunchedEffect(listState) {
         snapshotFlow { listState.layoutInfo.visibleItemsInfo }
             .collect {
-                if (!followTail || listState.isScrollInProgress) return@collect
+                if (!followTail || state.config.chatScrollMode != AiChatScrollMode.FOLLOW_REPLY ||
+                    pinnedUserIndex != null || listState.isScrollInProgress
+                ) return@collect
                 if (state.messages.isEmpty()) return@collect
                 val info = listState.layoutInfo
                 val lastIndex = info.totalItemsCount - 1
@@ -242,7 +283,9 @@ fun AiChatMiuix(
     // canScrollForward 只在真实可滚动余量 > 0 时为 true，首屏放得下就为 false。
     val jumpScope = rememberCoroutineScope()
     val showJumpDown = remember(listState) { derivedStateOf {
-        listState.canScrollForward
+        // 自动跟随期间（followTail=true）内容增长会让 canScrollForward 短暂为 true，
+        // 若只看滚动余量，流式输出时按钮会一闪一闪；只有用户主动上滑离开底部才显示。
+        !followTail && listState.canScrollForward
     } }.value
     val fallbackTitle = remember(state.messages) {
         state.messages.firstOrNull { it.role == AiMessageRole.USER }
@@ -288,7 +331,23 @@ fun AiChatMiuix(
             val lastAssistantId = state.messages.lastOrNull {
                 it.role == AiMessageRole.ASSISTANT
             }?.id
-            val contextWindow = AiSettings.activeModel(state.config)?.contextWindow ?: 0
+            val activeModel = AiSettings.activeModel(state.config)
+            val contextProvider = AiSettings.activeProvider(state.config)
+            val providerId = contextProvider?.id.orEmpty()
+            val modelsDevProviderKey = contextProvider?.modelsDevProviderKey.orEmpty()
+            var contextWindow by remember(activeModel?.id, providerId, modelsDevProviderKey) {
+                mutableIntStateOf(activeModel?.contextWindow?.takeIf { it > 0 } ?: 0)
+            }
+            LaunchedEffect(activeModel?.id, providerId, modelsDevProviderKey) {
+                if (contextWindow <= 0 && activeModel != null) {
+                    contextWindow = ModelCatalog.enrich(
+                        listOf(activeModel),
+                        providerId,
+                        modelsDevProviderKey,
+                    )
+                        .firstOrNull()?.contextWindow ?: 0
+                }
+            }
             // 发送后继续跟随到底：以前这里会把本轮提问强行顶到屏幕上方并关掉跟随，
             // 导致回复越长越看不见、右下角「回到底部」常驻。现在只在用户自己拖动时暂停跟随。
 
@@ -320,6 +379,8 @@ fun AiChatMiuix(
                         AiWelcomeMiuix(
                             onSuggestion = { text ->
                                 actions.onInputChange(text)
+                                // 发送前先收起键盘，保证滚动定位效果
+                                keyboardController?.hide()
                                 actions.onSend()
                             },
                             onRefresh = actions.onRefreshSuggestions,
@@ -376,6 +437,8 @@ fun AiChatMiuix(
                             loading = state.suggestionsLoading,
                             onSuggestion = { text ->
                                 actions.onInputChange(text)
+                                // 发送前先收起键盘，保证滚动定位效果
+                                keyboardController?.hide()
                                 actions.onSend()
                             },
                             onRefresh = actions.onRefreshSuggestions,
@@ -446,11 +509,16 @@ fun AiChatMiuix(
                         isSending = state.isSending,
                         error = state.error,
                         pendingImages = state.pendingImages,
+                        queuedMessages = state.queuedMessages,
+                        queuePaused = state.queuePaused,
                         onAttachImage = actions.onAttachImage,
                         onRemoveImage = actions.onRemoveImage,
                         onValueChange = actions.onInputChange,
                         onSend = actions.onSend,
                         onStop = actions.onStop,
+                        onResumeQueue = actions.onResumeQueue,
+                        onEditQueued = actions.onEditQueued,
+                        onDeleteQueued = actions.onDeleteQueued,
                         onDismissError = actions.onDismissError,
                         config = state.config,
                         searchConfig = state.searchConfig,
@@ -618,6 +686,7 @@ fun AiChatMiuix(
                     .clickable {
                         haptics.tap()
                         followTail = true
+                        pinnedUserIndex = null
                         jumpScope.launch {
                             val last = listState.layoutInfo.totalItemsCount - 1
                             if (last >= 0) listState.animateScrollToItem(last)
@@ -933,6 +1002,7 @@ private fun AiMessageBubbleMiuix(
     isLastAssistant: Boolean = false,
     isTurnFinal: Boolean = false,
     toolCount: Int = 0,
+    contextWindow: Int = 0,
     onRegenerate: () -> Unit = {},
     onShareMessage: (String) -> Unit = {},
     onEditResend: (String, String) -> Unit = { _, _ -> },
@@ -1068,17 +1138,11 @@ private fun AiMessageBubbleMiuix(
                         content = message.content,
                         allowCodeExecution = config.allowCodeExecution,
                         onRunCode = onRunCode,
+                        streaming = message.streaming,
                     )
                 }
                 if (message.streaming && message.content.isBlank() && message.reasoning.isBlank()) {
                     AiSlowStatusTextMiuix()
-                }
-                if (message.streaming && message.content.isNotBlank()) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(14.dp),
-                        size = 14.dp,
-                        strokeWidth = 2.dp,
-                    )
                 }
                 if (message.stopped) {
                     Text(
@@ -1146,7 +1210,7 @@ private fun AiMessageBubbleMiuix(
                             AiUsageLineMiuix(
                                 message = message,
                                 toolCount = toolCount,
-                                contextWindow = AiSettings.activeModel(config)?.contextWindow ?: 0,
+                                contextWindow = contextWindow,
                                 showContinue = message.stopped && isLastAssistant,
                                 onContinue = onRegenerate,
                                 modifier = Modifier.padding(start = 2.dp),
@@ -1968,11 +2032,16 @@ private fun AiComposerMiuix(
     isSending: Boolean,
     error: String?,
     pendingImages: List<AiImage>,
+    queuedMessages: List<AiQueuedMessage>,
+    queuePaused: Boolean,
     onAttachImage: () -> Unit,
     onRemoveImage: (Int) -> Unit,
     onValueChange: (String) -> Unit,
     onSend: () -> Unit,
     onStop: () -> Unit,
+    onResumeQueue: () -> Unit,
+    onEditQueued: (String, String) -> Unit,
+    onDeleteQueued: (String) -> Unit,
     onDismissError: () -> Unit,
     question: AiUserQuestion?,
     onAnswerQuestion: (String?) -> Unit,
@@ -1981,6 +2050,10 @@ private fun AiComposerMiuix(
     var showFullScreen by remember { mutableStateOf(false) }
     var inputFocused by remember { mutableStateOf(false) }
     val haptics = rememberAiHaptics()
+    val keyboardController = LocalSoftwareKeyboardController.current
+    // 生成中：输入框为空且没有待发图片时，发送键才变成「停止」；有内容时仍是「发送」（入队）。
+    val hasInput = value.isNotBlank() || pendingImages.isNotEmpty()
+    val showStop = isSending && !hasInput
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -2017,6 +2090,15 @@ private fun AiComposerMiuix(
                     }
                 }
             }
+        }
+        if (queuedMessages.isNotEmpty()) {
+            AiQueuedMessagesPanelMiuix(
+                messages = queuedMessages,
+                paused = queuePaused,
+                onResume = onResumeQueue,
+                onEdit = onEditQueued,
+                onDelete = onDeleteQueued,
+            )
         }
         PendingImagesRow(images = pendingImages, onRemove = onRemoveImage)
         // 快捷控制条与输入框放进同一个窄间距 Column，让这一行明显贴近输入框
@@ -2060,7 +2142,7 @@ private fun AiComposerMiuix(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                IconButton(onClick = onAttachImage, enabled = !isSending) {
+                IconButton(onClick = onAttachImage) {
                     Text(
                         text = "+",
                         style = MiuixTheme.textStyles.title1,
@@ -2082,15 +2164,14 @@ private fun AiComposerMiuix(
                             shape = RoundedCornerShape(22.dp),
                         ),
                 ) {
-                    Row(
+                    Box(
                         modifier = Modifier.fillMaxWidth().padding(end = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
                     ) {
                         BasicTextField(
                             value = value,
                             onValueChange = onValueChange,
                             modifier = Modifier
-                                .weight(1f)
+                                .fillMaxWidth()
                                 .onFocusChanged { inputFocused = it.isFocused },
                             textStyle = MiuixTheme.textStyles.body1.copy(
                                 color = colorScheme.onSurface,
@@ -2101,7 +2182,13 @@ private fun AiComposerMiuix(
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+                                        .padding(
+                                            start = 12.dp,
+                                            // 聚焦时给右下角的全屏图标留位，避免正文压到图标。
+                                            end = if (inputFocused) 40.dp else 4.dp,
+                                            top = 10.dp,
+                                            bottom = 10.dp,
+                                        ),
                                 ) {
                                     if (value.isEmpty()) {
                                         Text(
@@ -2115,8 +2202,11 @@ private fun AiComposerMiuix(
                             },
                         )
                         if (inputFocused) {
+                            // 图标固定贴输入框右下角：多行时跟随最后一行右侧，单行时同样右对齐。
                             Box(
                                 modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .padding(end = 4.dp, bottom = 6.dp)
                                     .size(24.dp)
                                     .clip(CircleShape)
                                     .clickable {
@@ -2131,19 +2221,25 @@ private fun AiComposerMiuix(
                                     tint = colorScheme.onSurfaceVariantSummary,
                                 )
                             }
-                        } else {
-                            Spacer(Modifier.width(4.dp))
                         }
                     }
                 }
                 IconButton(
-                    onClick = if (isSending) onStop else onSend,
-                    enabled = isSending || value.isNotBlank(),
+                    onClick = {
+                        if (showStop) {
+                            onStop()
+                        } else {
+                            // 发送前先收起键盘，避免输入法遮住刚置顶的用户消息
+                            keyboardController?.hide()
+                            onSend()
+                        }
+                    },
+                    enabled = showStop || hasInput,
                 ) {
                     Icon(
-                        imageVector = if (isSending) Icons.Rounded.Stop else Icons.AutoMirrored.Rounded.Send,
+                        imageVector = if (showStop) Icons.Rounded.Stop else Icons.AutoMirrored.Rounded.Send,
                         contentDescription = stringResource(
-                            if (isSending) R.string.ai_stop else R.string.ai_send
+                            if (showStop) R.string.ai_stop else R.string.ai_send
                         ),
                         tint = colorScheme.primary,
                     )

@@ -39,6 +39,9 @@ internal object ModelCatalog {
     /** models.dev 目录缓存有效期：24 小时。 */
     private const val CACHE_TTL_MS = 24L * 60 * 60 * 1000
 
+    /** 解析后的 models.dev 目录，按 provider 分组，进程内只加载一次。 */
+    private var catalogCache: Map<String, Map<String, ModelCapabilities>> = emptyMap()
+
     private const val LIST_TIMEOUT_SECONDS = 20L
     private const val CATALOG_TIMEOUT_SECONDS = 60L
     private const val CONNECT_TIMEOUT_SECONDS = 15L
@@ -93,13 +96,18 @@ internal object ModelCatalog {
      * 对拿到的模型按 models.dev 补全上下文 / 最大输出 / 推理 / 图片能力；
      * 已有非零值不覆盖。失败返回原列表，不抛异常。
      */
-    suspend fun enrich(models: List<AiModelInfo>): List<AiModelInfo> {
+    suspend fun enrich(
+        models: List<AiModelInfo>,
+        providerId: String = "",
+        providerKey: String = "",
+        force: Boolean = false,
+    ): List<AiModelInfo> {
         if (models.isEmpty()) return models
         return withContext(Dispatchers.IO) {
             try {
-                val catalog = loadCatalog()
+                val catalog = loadCatalog(force)
                 if (catalog.isEmpty()) return@withContext models
-                models.map { model -> fillFromCatalog(model, catalog) }
+                models.map { model -> fillFromCatalog(model, catalog, providerId, providerKey) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -169,24 +177,53 @@ internal object ModelCatalog {
         return parseGoogleModels(body)
     }
 
-    private fun parseOpenAiModels(body: String): List<AiModelInfo> {
+    internal fun parseOpenAiModels(body: String): List<AiModelInfo> {
         val root = parseJsonObject(body) ?: return emptyList()
         // 标准 OpenAI 是 data；部分兼容实现直接返回 models。
         val array = (root["data"] as? JsonArray) ?: (root["models"] as? JsonArray)
             ?: return emptyList()
         return array.mapNotNull { element ->
-            val id = when (element) {
-                is JsonObject -> element.string("id")
-                    ?: element.string("name")
-                    ?: element.string("model")
-
-                is JsonPrimitive -> element.contentOrNull
-                else -> null
-            }?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
-            val displayName = (element as? JsonObject)?.string("displayName")
-                ?: (element as? JsonObject)?.string("name")
-                ?: id
-            AiModelInfo(id = id, name = displayName)
+            if (element is JsonPrimitive) {
+                val id = element.contentOrNull?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                return@mapNotNull AiModelInfo(id = id)
+            }
+            val obj = element as? JsonObject ?: return@mapNotNull null
+            val id = (obj.string("id") ?: obj.string("name") ?: obj.string("model"))
+                ?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val modalities = obj["modalities"] as? JsonObject
+            val input = (modalities?.get("input") as? JsonArray)
+                ?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+                ?: emptyList()
+            val levels = ((obj["supported_reasoning_levels"] as? JsonArray)
+                ?.mapNotNull { (it as? JsonObject)?.string("effort") } ?: emptyList()) +
+                ((obj["reasoning_levels"] as? JsonArray)
+                    ?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull } ?: emptyList())
+            val options = levels.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+                .takeIf { it.isNotEmpty() }
+                ?.let { listOf(AiReasoningOption(type = "effort", values = it)) }
+                ?: emptyList()
+            val explicitReasoning = (obj["reasoning"] as? JsonPrimitive)?.contentOrNull
+                ?.equals("true", ignoreCase = true)
+            val supportedParameters = (obj["supported_parameters"] as? JsonArray)
+                ?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+                ?: emptyList()
+            val reasoningParam = supportedParameters.any {
+                it.equals("reasoning", ignoreCase = true) || it.equals("reasoning_effort", ignoreCase = true)
+            }
+            AiModelInfo(
+                id = id,
+                name = obj.string("display_name") ?: obj.string("magpie_label")
+                    ?: obj.string("displayName") ?: obj.string("name") ?: id,
+                contextWindow = listOf("context_window", "context_length", "max_input_tokens")
+                    .mapNotNull { key -> obj.int(key) }
+                    .firstOrNull { it > 0 } ?: 0,
+                maxOutput = obj.int("max_output_tokens").takeIf { it > 0 } ?: 0,
+                reasoning = explicitReasoning ?: reasoningParam,
+                reasoningKnown = explicitReasoning != null || reasoningParam,
+                supportsImages = input.any { it.equals("image", ignoreCase = true) },
+                imagesKnown = modalities != null,
+                reasoningOptions = options,
+            )
         }.distinctBy { it.id }
     }
 
@@ -222,34 +259,46 @@ internal object ModelCatalog {
     // enrich：models.dev 缓存、解析与字段填充
     // ---------------------------------------------------------------------
 
-    private fun fillFromCatalog(
+    internal fun fillFromCatalog(
         model: AiModelInfo,
-        catalog: Map<String, ModelCapabilities>,
+        catalog: Map<String, Map<String, ModelCapabilities>>,
+        providerId: String,
+        providerKey: String = "",
     ): AiModelInfo {
-        val capabilities = catalog[model.id]
-            ?: model.id.substringAfter('/', "")
-                .takeIf { it.isNotEmpty() && it != model.id }
-                ?.let(catalog::get)
-            ?: return model
+        val fromCatalog = resolve(model.id, providerId, catalog, providerKey) ?: return model
+        val merged = ModelCapabilities(
+            contextWindow = maxOf(model.contextWindow, fromCatalog.contextWindow),
+            maxOutput = maxOf(model.maxOutput, fromCatalog.maxOutput),
+            reasoning = model.reasoning || fromCatalog.reasoning,
+            supportsImages = model.supportsImages || fromCatalog.supportsImages,
+            reasoningOptions = model.reasoningOptions.ifEmpty { fromCatalog.reasoningOptions },
+        )
+        // provider 显式给出的布尔值优先；未知时才让 models.dev 补全。
+        val reasoning = if (model.reasoningKnown) model.reasoning else merged.reasoning
+        val supportsImages = if (model.imagesKnown) model.supportsImages else merged.supportsImages
         return model.copy(
-            contextWindow = if (model.contextWindow != 0) {
-                model.contextWindow
-            } else {
-                capabilities.contextWindow
-            },
-            maxOutput = if (model.maxOutput != 0) model.maxOutput else capabilities.maxOutput,
-            reasoning = model.reasoning || capabilities.reasoning,
-            supportsImages = model.supportsImages || capabilities.supportsImages,
-            reasoningOptions = model.reasoningOptions.ifEmpty { capabilities.reasoningOptions },
+            contextWindow = merged.contextWindow,
+            maxOutput = merged.maxOutput,
+            reasoning = reasoning,
+            supportsImages = supportsImages,
+            // 明确不支持推理时不继承目录里的档位，否则 UI 会显示假的可选项。
+            reasoningOptions = if (reasoning) merged.reasoningOptions else emptyList(),
         )
     }
 
-    private suspend fun loadCatalog(): Map<String, ModelCapabilities> = catalogMutex.withLock {
+    private suspend fun loadCatalog(force: Boolean = false): Map<String, Map<String, ModelCapabilities>> =
+        catalogMutex.withLock {
+        // 手动刷新必须绕过进程内缓存和磁盘缓存，重新拉取 models.dev。
+        if (force) catalogCache = emptyMap()
+        if (catalogCache.isNotEmpty()) return@withLock catalogCache
         val cacheFile = File(aiContext.cacheDir, CACHE_FILE_NAME)
         val age = System.currentTimeMillis() - cacheFile.lastModified()
-        if (cacheFile.isFile && age in 0L until CACHE_TTL_MS) {
+        if (!force && cacheFile.isFile && age in 0L until CACHE_TTL_MS) {
             val cached = runCatching { parseCatalog(cacheFile.readText()) }.getOrNull()
-            if (cached != null) return@withLock cached
+            if (cached != null) {
+                catalogCache = indexCatalog(cached)
+                return@withLock catalogCache
+            }
             // 文件损坏：删掉后按未命中处理，重新下载。
             cacheFile.delete()
         }
@@ -257,9 +306,10 @@ internal object ModelCatalog {
         val body = downloadCatalog() ?: return@withLock emptyMap()
         val parsed = runCatching { parseCatalog(body) }.getOrNull()
             ?: return@withLock emptyMap()
+        catalogCache = indexCatalog(parsed)
         runCatching { writeCacheAtomically(cacheFile, body) }
             .onFailure { Log.w(TAG, "写入 models.dev 缓存失败", it) }
-        parsed
+        catalogCache
     }
 
     private fun downloadCatalog(): String? {
@@ -274,35 +324,83 @@ internal object ModelCatalog {
      * 同一个 model id 会出现在多个 provider 下，取能力字段的并集：
      * context/output 取最大值，布尔值取或。
      */
-    private fun parseCatalog(body: String): Map<String, ModelCapabilities> {
-        val providers = json.decodeFromString<Map<String, ModelsDevProvider>>(body)
-        val index = HashMap<String, ModelCapabilities>(4096)
-        for (provider in providers.values) {
-            for ((modelId, model) in provider.models) {
-                val capabilities = ModelCapabilities(
-                    contextWindow = model.limit?.context.toTokenCount(),
-                    maxOutput = model.limit?.output.toTokenCount(),
-                    reasoning = model.reasoning == true,
-                    supportsImages = model.modalities?.input
-                        ?.any { it.equals("image", ignoreCase = true) } == true,
-                    reasoningOptions = model.reasoningOptions.map { option ->
-                        AiReasoningOption(
-                            type = option.type.orEmpty(),
-                            values = option.values,
-                            min = (option.min ?: 0L).coerceAtLeast(0L).toInt(),
-                            max = (option.max ?: 0L).coerceAtLeast(0L).toInt(),
-                        )
-                    },
-                )
-                val existing = index[modelId]
-                index[modelId] = if (existing == null) {
-                    capabilities
-                } else {
-                    existing.merge(capabilities)
-                }
-            }
+    private fun parseCatalog(body: String): Map<String, ModelsDevProvider> =
+        json.decodeFromString(body)
+
+    private fun indexCatalog(
+        providers: Map<String, ModelsDevProvider>,
+    ): Map<String, Map<String, ModelCapabilities>> = providers
+        .mapKeys { (providerId, _) -> normalizeCatalogKey(providerId) }
+        .mapValues { (_, provider) ->
+        provider.models.mapKeys { (modelId, _) -> normalizeCatalogKey(modelId) }
+            .mapValues { (_, model) ->
+            ModelCapabilities(
+                contextWindow = model.limit?.context.toTokenCount(),
+                maxOutput = model.limit?.output.toTokenCount(),
+                reasoning = model.reasoning == true,
+                supportsImages = model.modalities?.input
+                    ?.any { it.equals("image", ignoreCase = true) } == true,
+                reasoningOptions = model.reasoningOptions.map { option ->
+                    AiReasoningOption(
+                        type = option.type.orEmpty(),
+                        values = option.values,
+                        min = (option.min ?: 0L).coerceAtLeast(0L).toInt(),
+                        max = (option.max ?: 0L).coerceAtLeast(0L).toInt(),
+                    )
+                },
+            )
         }
-        return index
+    }
+
+    /** provider key / 模型 id 统一小写并把下划线、空格归一成连字符，匹配 models.dev 的 key 风格。 */
+    internal fun normalizeCatalogKey(value: String): String =
+        value.trim().lowercase().replace('_', '-').replace(' ', '-')
+
+    /** 手填 id、短 id、下划线别名都尝试匹配，避免 models.dev 的 key 风格差异。 */
+    internal fun catalogCandidates(
+        id: String,
+        providerId: String,
+        providerKey: String = "",
+    ): List<String> {
+        val short = id.substringAfterLast('/', id)
+        val normalizedId = normalizeCatalogKey(short)
+        val preferredProvider = providerKey.takeIf { it.isNotBlank() } ?: providerId
+        val normalizedProvider = normalizeCatalogKey(preferredProvider)
+        return listOf(
+            "$preferredProvider/$id", "$normalizedProvider/$normalizedId",
+            id, short, normalizedId,
+        ).distinct()
+    }
+
+    internal fun resolve(
+        id: String,
+        providerId: String,
+        catalog: Map<String, Map<String, ModelCapabilities>>,
+        providerKey: String = "",
+    ): ModelCapabilities? {
+        val keys = catalogCandidates(id, providerId, providerKey)
+        // 优先用显式 provider key，其次用供应商 id；两者都按归一化 key 查。
+        val preferredKeys = listOf(providerKey, providerId).map(::normalizeCatalogKey).distinct()
+        preferredKeys.firstNotNullOfOrNull { catalog[it] }?.let { providerModels ->
+            keys.firstNotNullOfOrNull { key ->
+                providerModels[normalizeCatalogKey(key.substringAfterLast('/', key))]
+            }?.let { return it }
+        }
+        // 候选里带 provider 前缀时，按前缀精确匹配目录。
+        keys.firstNotNullOfOrNull { key ->
+            val parts = key.split('/', limit = 2)
+            if (parts.size == 2) {
+                catalog[normalizeCatalogKey(parts[0])]?.get(normalizeCatalogKey(parts[1]))
+            } else {
+                null
+            }
+        }?.let { return it }
+        // 跨 provider 兜底：同一个 id 可能出现在多个目录，把匹配项的能力全部合并。
+        val idCandidates = listOf(id, id.substringAfterLast('/', id), normalizeCatalogKey(id)).distinct()
+        val matches = catalog.values.flatMap { models ->
+            idCandidates.mapNotNull { key -> models[normalizeCatalogKey(key)] }
+        }
+        return matches.reduceOrNull { acc, capabilities -> acc.merge(capabilities) }
     }
 
     private fun writeCacheAtomically(target: File, content: String) {
@@ -419,8 +517,8 @@ private data class ModelsDevLimit(
     val output: Long? = null,
 )
 
-/** 一个 model id 在 models.dev 里的能力摘要（跨 provider 合并后）。 */
-private data class ModelCapabilities(
+/** 一个 model id 在 models.dev 里的能力摘要。 */
+internal data class ModelCapabilities(
     val contextWindow: Int = 0,
     val maxOutput: Int = 0,
     val reasoning: Boolean = false,

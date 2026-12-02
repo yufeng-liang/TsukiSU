@@ -2,20 +2,23 @@ package com.sukisu.ultra.ai
 
 import android.os.SystemClock
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -27,7 +30,6 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -47,9 +49,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
@@ -57,7 +60,6 @@ import androidx.compose.ui.unit.dp
 import com.sukisu.ultra.ai.api.AiNavigationTarget
 import com.sukisu.ultra.ai.api.AiSettingsFocus
 import kotlinx.coroutines.delay
-import kotlin.math.roundToInt
 
 /**
  * 一整轮助手回复：思考链 + 正文 + 工具能力卡 + 操作行。
@@ -92,7 +94,9 @@ internal fun AiTurnBlockMaterial(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        if (turn.hasThinking && (config.showThinkingContent || turn.toolMessages.isNotEmpty())) {
+        if ((turn.reasoningText.isNotBlank() || turn.reasoningMs > 0L || turn.toolMessages.isNotEmpty()) &&
+            (config.showThinkingContent || turn.toolMessages.isNotEmpty())
+        ) {
             AiThinkingChainMaterial(
                 turn = turn,
                 config = config,
@@ -111,13 +115,8 @@ internal fun AiTurnBlockMaterial(
         }
 
         if (turn.streaming) {
-            if (turn.reasoningText.isBlank() && turn.contentMessages.isEmpty()) {
+            if (turn.reasoningText.isBlank() && turn.contentMessages.none { it.content.isNotBlank() }) {
                 AiSlowStatusTextMaterial()
-            } else {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(14.dp),
-                    strokeWidth = 2.dp,
-                )
             }
         }
 
@@ -242,6 +241,44 @@ internal fun AiTurnBlockMaterial(
     }
 }
 
+private val AiChainRailWidth = 22.dp
+private val AiChainTrailingWidth = 16.dp
+
+// 左侧纵向时间线轨道：竖线穿过每个步骤，首尾节点不画多余线段。
+@Composable
+private fun AiChainRailMaterial(
+    first: Boolean,
+    last: Boolean,
+    content: @Composable () -> Unit,
+) {
+    val lineColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+    Box(
+        modifier = Modifier
+            .width(AiChainRailWidth)
+            .fillMaxHeight()
+            .drawBehind {
+                val centerX = size.width / 2f
+                val centerY = 9.dp.toPx()
+                val nodeHalf = 8.dp.toPx()
+                val stroke = 1.dp.toPx()
+                if (!first) {
+                    drawLine(lineColor, Offset(centerX, 0f), Offset(centerX, centerY - nodeHalf), stroke)
+                }
+                if (!last) {
+                    drawLine(lineColor, Offset(centerX, centerY + nodeHalf), Offset(centerX, size.height), stroke)
+                }
+            },
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        Box(
+            modifier = Modifier.padding(top = 1.dp).size(16.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            content()
+        }
+    }
+}
+
 @Composable
 private fun AiThinkingChainMaterial(
     turn: AiTurnView,
@@ -251,80 +288,166 @@ private fun AiThinkingChainMaterial(
 ) {
     val haptics = rememberAiHaptics()
     val scheme = MaterialTheme.colorScheme
-    var expanded by remember(turn.turnId) { mutableStateOf(!config.autoCloseThinking) }
+    var expanded by remember(turn.turnId) { mutableStateOf(turn.streaming || !config.autoCloseThinking) }
     LaunchedEffect(turn.streaming, config.autoCloseThinking) {
-        if (turn.streaming) {
-            expanded = false
-        } else {
-            expanded = !config.autoCloseThinking
-        }
+        // 流式生成时保持展开，结束后再按 autoCloseThinking 决定默认折叠状态。
+        expanded = if (turn.streaming) true else !config.autoCloseThinking
     }
     val tools = turn.toolMessages
-    val visibleTools = when {
-        expanded || tools.size <= 2 || turn.pendingApproval -> tools
-        else -> tools.takeLast(2)
-    }
-    val hiddenCount = (tools.size - visibleTools.size).coerceAtLeast(0)
-    val reasoningScroll = rememberScrollState()
+    val hasReasoning = turn.reasoningText.isNotBlank() || turn.reasoningMs > 0L
+    val thinkingStepCount = if (hasReasoning) 1 else 0
+    val totalSteps = thinkingStepCount + tools.size
+    // 与 rikkahub 一致：包含思考步骤在内超过两步才折叠，折叠时只保留最后两步。
+    val canCollapse = totalSteps > 2
+    val visibleStart = if (expanded || !canCollapse) 0 else totalSteps - 2
+    val visibleTools = tools.filterIndexed { index, _ -> thinkingStepCount + index >= visibleStart }
+    val showThinkingStep = hasReasoning && visibleStart == 0
+    val hiddenCount = if (expanded || !canCollapse) 0 else totalSteps - 2
     val reasoningDuration = rememberReasoningDuration(turn, paused)
 
-    Surface(
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
-        color = scheme.surfaceContainerHigh,
-        modifier = Modifier.fillMaxWidth(),
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .animateContentSize(animationSpec = tween(220)),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
+        // 只有步骤超过两步时才显示折叠控制；单个思考步骤不再额外加一行摘要。
+        if (canCollapse) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable {
+                        haptics.select()
+                        expanded = !expanded
+                    }
+                    .padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Box(
+                    modifier = Modifier.width(AiChainRailWidth),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                        tint = scheme.primary,
+                    )
+                }
+                Text(
+                    text = if (expanded) {
+                        stringResource(R.string.ai_chain_collapse)
+                    } else {
+                        stringResource(R.string.ai_chain_expand_remaining, hiddenCount)
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = scheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+
+        if (totalSteps > 0) {
+            Column {
+                if (showThinkingStep && hasReasoning) {
+                    AiThinkingStepMaterial(
+                        turn = turn,
+                        config = config,
+                        expanded = expanded,
+                        first = true,
+                        last = visibleTools.isEmpty(),
+                        reasoningDuration = reasoningDuration,
+                        onToggle = {
+                            haptics.tap()
+                            expanded = !expanded
+                        },
+                    )
+                }
+                visibleTools.forEachIndexed { index, tool ->
+                    AiToolStepMaterial(
+                        tool = tool,
+                        paused = paused,
+                        first = !(showThinkingStep && hasReasoning) && index == 0,
+                        last = index == visibleTools.lastIndex,
+                        onClick = { onOpenTool(tool) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AiThinkingStepMaterial(
+    turn: AiTurnView,
+    config: AiConfig,
+    expanded: Boolean,
+    first: Boolean,
+    last: Boolean,
+    reasoningDuration: Long,
+    onToggle: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val reasoningScroll = rememberScrollState()
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(IntrinsicSize.Min),
+        verticalAlignment = Alignment.Top,
+    ) {
+        AiChainRailMaterial(first = first, last = last) {
+            Icon(
+                imageVector = AiBulbIcon,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+                tint = scheme.secondary,
+            )
+        }
         Column(
             modifier = Modifier
-                .animateContentSize(animationSpec = tween(220))
-                .padding(horizontal = 12.dp, vertical = 7.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+                .weight(1f)
+                .padding(start = 7.dp, bottom = 6.dp),
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable(enabled = turn.reasoningText.isNotBlank()) {
-                        haptics.select()
-                        expanded = !expanded
-                    },
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(onClick = onToggle)
+                    .padding(vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Icon(
-                    imageVector = AiBulbIcon,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                    tint = scheme.secondary,
-                )
                 Text(
-                    text = if (turn.streaming && reasoningDuration <= 0L) {
-                        stringResource(R.string.ai_thought_process)
-                    } else {
-                        stringResource(R.string.ai_thought_for, formatDurationShort(reasoningDuration))
-                    },
-                    style = MaterialTheme.typography.titleSmall,
-                    color = scheme.secondary,
+                    text = stringResource(
+                        R.string.ai_chain_thinking_done,
+                        formatDurationShort(reasoningDuration),
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurface,
                     modifier = Modifier
-                        .weight(1f, fill = false)
-                        .aiShimmer(turn.streaming),
+                        .weight(1f)
+                        .aiShimmer(turn.streaming, scheme.onSurface),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (turn.reasoningText.isNotBlank()) {
-                    Icon(
-                        imageVector = if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
-                        contentDescription = stringResource(
-                            if (expanded) R.string.ai_chain_collapse else R.string.ai_tool_expand
-                        ),
-                        modifier = Modifier.size(18.dp),
-                        tint = scheme.onSurfaceVariant,
-                    )
+                Box(
+                    modifier = Modifier.width(AiChainTrailingWidth),
+                    contentAlignment = Alignment.CenterEnd,
+                ) {
+                    if (turn.reasoningText.isNotBlank()) {
+                        Icon(
+                            imageVector = if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                            contentDescription = stringResource(if (expanded) R.string.ai_chain_collapse else R.string.ai_tool_expand),
+                            modifier = Modifier.size(16.dp),
+                            tint = scheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
-
-            val showPreview = config.showThinkingContent &&
-                turn.reasoningText.isNotBlank() &&
-                (turn.streaming || expanded)
-            if (showPreview) {
+            if (expanded && config.showThinkingContent && turn.reasoningText.isNotBlank()) {
                 LaunchedEffect(turn.reasoningText.length) {
                     if (turn.streaming) reasoningScroll.animateScrollTo(reasoningScroll.maxValue)
                 }
@@ -338,44 +461,15 @@ private fun AiThinkingChainMaterial(
                             text = turn.reasoningText,
                             modifier = Modifier
                                 .fillMaxWidth()
+                                // 思考区滚到边缘后吃掉手势，避免外层聊天列表跟着滑动。
+                                .consumeScrollAtEdge(reasoningScroll)
                                 .verticalScroll(reasoningScroll)
                                 .padding(vertical = 2.dp),
                             style = MaterialTheme.typography.bodySmall,
                             color = scheme.onSurfaceVariant,
                         )
                     }
-                    // 上下各留一道同色渐隐，长思考在 100dp 内看起来是「继续滚动」而不是被硬切。
-                    Box(
-                        Modifier
-                            .matchParentSize()
-                            .background(
-                                Brush.verticalGradient(
-                                    0f to scheme.surfaceContainerHigh,
-                                    0.18f to scheme.surfaceContainerHigh.copy(alpha = 0f),
-                                    0.82f to scheme.surfaceContainerHigh.copy(alpha = 0f),
-                                    1f to scheme.surfaceContainerHigh,
-                                )
-                            )
-                    )
                 }
-            }
-
-            if (hiddenCount > 0) {
-                TextButton(
-                    onClick = {
-                        haptics.tap()
-                        expanded = true
-                    },
-                    modifier = Modifier.heightIn(min = 28.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.ai_chain_expand_remaining, hiddenCount),
-                        style = MaterialTheme.typography.labelMedium,
-                    )
-                }
-            }
-            visibleTools.forEach { tool ->
-                AiToolStepMaterial(tool = tool, paused = paused, onClick = { onOpenTool(tool) })
             }
         }
     }
@@ -444,55 +538,97 @@ private fun rememberToolDuration(message: AiChatMessage, paused: Boolean = false
 private fun AiToolStepMaterial(
     tool: AiChatMessage,
     paused: Boolean,
+    first: Boolean,
+    last: Boolean,
     onClick: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
     val duration = rememberToolDuration(tool, paused)
+    val denied = isToolDenied(tool)
+    val statusRes = aiToolStatusRes(tool)
+    val statusColor = when {
+        denied -> scheme.error
+        tool.streaming -> scheme.secondary
+        else -> scheme.onSurfaceVariant
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(7.dp),
+            .height(IntrinsicSize.Min),
+        verticalAlignment = Alignment.Top,
     ) {
-        if (tool.streaming) {
-            AiDotLoading(modifier = Modifier.size(width = 16.dp, height = 16.dp), color = scheme.secondary)
-        } else {
-            Icon(
-                imageVector = Icons.Rounded.Terminal,
-                contentDescription = null,
-                modifier = Modifier.size(15.dp),
-                tint = scheme.secondary,
-            )
+        AiChainRailMaterial(first = first, last = last) {
+            if (tool.streaming) {
+                AiDotLoading(
+                    modifier = Modifier.size(width = 14.dp, height = 14.dp),
+                    color = scheme.secondary,
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.Rounded.Terminal,
+                    contentDescription = null,
+                    modifier = Modifier.size(15.dp),
+                    tint = if (denied) scheme.error else scheme.secondary,
+                )
+            }
         }
-        Text(
-            text = tool.toolName ?: stringResource(R.string.ai_tool),
-            style = MaterialTheme.typography.bodySmall,
-            color = scheme.onSurface,
+        Row(
             modifier = Modifier
-                .weight(1f, fill = false)
-                .aiShimmer(tool.streaming),
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Spacer(modifier = Modifier.weight(1f))
-        if (duration >= 100L) {
-            Text(
-                text = formatDurationShort(duration),
-                style = MaterialTheme.typography.labelSmall,
-                color = scheme.onSurfaceVariant,
-            )
+                .weight(1f)
+                .padding(start = 7.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .clickable(onClick = onClick)
+                .padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = tool.toolName ?: stringResource(R.string.ai_tool),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurface,
+                    modifier = Modifier.aiShimmer(tool.streaming, scheme.onSurface),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = stringResource(statusRes),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = statusColor,
+                        modifier = Modifier.aiShimmer(tool.streaming, statusColor),
+                    )
+                    if (duration >= 100L) {
+                        Text(
+                            text = "· " + formatDurationShort(duration),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = scheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+            Box(
+                modifier = Modifier.width(AiChainTrailingWidth),
+                contentAlignment = Alignment.CenterEnd,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.KeyboardArrowDown,
+                    contentDescription = stringResource(R.string.ai_tool_details_title),
+                    modifier = Modifier.size(16.dp).rotate(-90f),
+                    tint = scheme.onSurfaceVariant,
+                )
+            }
         }
-        Icon(
-            imageVector = Icons.Rounded.KeyboardArrowDown,
-            contentDescription = stringResource(R.string.ai_tool_details_title),
-            modifier = Modifier
-                .size(16.dp)
-                .rotate(-90f),
-            tint = scheme.onSurfaceVariant,
-        )
     }
+}
+
+private fun isToolDenied(message: AiChatMessage): Boolean =
+    message.content.startsWith(AI_DENIED_MESSAGE)
+
+private fun aiToolStatusRes(message: AiChatMessage): Int = when {
+    isToolDenied(message) -> R.string.ai_tool_status_denied
+    message.streaming -> R.string.ai_tool_status_running
+    else -> R.string.ai_tool_status_done
 }
 
 @Composable
@@ -618,13 +754,13 @@ private fun AiToolDetailSheetMaterial(
                     modifier = Modifier.weight(1f),
                 )
                 Text(
-                    text = if (message.streaming) {
-                        stringResource(R.string.ai_tool_status_running)
-                    } else {
-                        stringResource(R.string.ai_tool_status_done)
-                    },
+                    text = stringResource(aiToolStatusRes(message)),
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (isToolDenied(message)) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
                 )
             }
             if (duration >= 100L) {

@@ -162,4 +162,152 @@ class AiSettingsLogicTest {
         // 用户把模板改过之后，删不掉也不能炸，原样返回。
         assertEquals("回答用中文", removePromptPreset("回答用中文", first))
     }
+
+    // ------------------------------------------------------------ 连接测试结果失效
+
+    private fun providerConfig(modelId: String) = AiConfig(
+        providers = listOf(
+            AiProvider(id = "p1", endpoint = "https://a.example.com", apiKey = "k", modelId = modelId)
+        ),
+        currentProviderId = "p1",
+    )
+
+    @Test
+    fun connectionTestKeyChangesWhenTheModelChanges() {
+        // 换了模型，归属键必须变，这样旧的 OK 才会失效、按钮回到「测试连接」。
+        assertTrue(connectionTestKey(providerConfig("model-a")) != connectionTestKey(providerConfig("model-b")))
+        // 同样的连接参数重复计算必须稳定，否则每次重组都会把测试结果冲掉。
+        assertEquals(connectionTestKey(providerConfig("model-a")), connectionTestKey(providerConfig("model-a")))
+    }
+
+    @Test
+    fun connectionTestKeyTracksEndpointKeyAndFormat() {
+        val base = providerConfig("model-a")
+        val first = base.providers.first()
+        assertTrue(connectionTestKey(base) != connectionTestKey(base.copy(providers = listOf(first.copy(endpoint = "https://b.example.com")))))
+        assertTrue(connectionTestKey(base) != connectionTestKey(base.copy(providers = listOf(first.copy(apiKey = "other")))))
+        assertTrue(connectionTestKey(base) != connectionTestKey(base.copy(providers = listOf(first.copy(format = AiProviderFormat.OLLAMA)))))
+    }
+
+    @Test
+    fun connectionTestKeyIgnoresUnrelatedSettings() {
+        // 只改与连接无关的行为开关，不应让测试结果失效。
+        val base = providerConfig("model-a")
+        assertEquals(connectionTestKey(base), connectionTestKey(base.copy(showTokenUsage = !base.showTokenUsage)))
+    }
+
+    @Test
+    fun supportedReasoningModesKeepsHighestAliasWithoutFakeOff() {
+        val model = AiModelInfo(
+            id = "model-a",
+            reasoningOptions = listOf(
+                AiReasoningOption(type = "effort", values = listOf("low", "xhigh")),
+            ),
+        )
+        // 没有 none/off/disabled 别名时不能凭空造出 OFF，xhigh 仍按 HIGH 显示。
+        assertEquals(
+            listOf(AiThinkingMode.AUTO, AiThinkingMode.LOW, AiThinkingMode.HIGH),
+            model.supportedReasoningModes(),
+        )
+    }
+
+    @Test
+    fun supportedReasoningModesRespectsExplicitCapability() {
+        val unknown = AiModelInfo(id = "model-a", reasoning = false, reasoningKnown = false)
+        assertEquals(AiThinkingMode.entries.toList(), unknown.supportedReasoningModes())
+
+        val disabled = AiModelInfo(id = "model-a", reasoning = false, reasoningKnown = true)
+        assertTrue(disabled.supportedReasoningModes().isEmpty())
+
+        val toggle = AiModelInfo(
+            id = "model-a",
+            reasoningOptions = listOf(AiReasoningOption(type = "toggle", values = emptyList())),
+        )
+        assertEquals(
+            listOf(AiThinkingMode.AUTO, AiThinkingMode.OFF, AiThinkingMode.LOW),
+            toggle.supportedReasoningModes(),
+        )
+
+        val budget = AiModelInfo(
+            id = "model-a",
+            reasoningOptions = listOf(AiReasoningOption(type = "budget_tokens", values = emptyList())),
+        )
+        assertEquals(
+            listOf(
+                AiThinkingMode.AUTO, AiThinkingMode.OFF, AiThinkingMode.LOW,
+                AiThinkingMode.MEDIUM, AiThinkingMode.HIGH,
+            ),
+            budget.supportedReasoningModes(),
+        )
+    }
+
+    @Test
+    fun effortAliasesKeepOriginalValuesAndOffNeedsAlias() {
+        val withOff = AiReasoningOption(type = "effort", values = listOf("none", "xhigh"))
+        assertEquals("none", withOff.resolveEffort(AiThinkingMode.OFF))
+        assertEquals("xhigh", withOff.resolveEffort(AiThinkingMode.HIGH))
+        assertEquals(
+            listOf(AiThinkingMode.AUTO, AiThinkingMode.OFF, AiThinkingMode.HIGH),
+            withOff.let { AiModelInfo(id = "model-a", reasoningOptions = listOf(it)) }.supportedReasoningModes(),
+        )
+
+        val noOff = AiReasoningOption(type = "effort", values = listOf("low", "xhigh"))
+        assertNull(noOff.resolveEffort(AiThinkingMode.OFF))
+        assertEquals("low", noOff.resolveEffort(AiThinkingMode.LOW))
+
+        // 未知别名按 provider 原值透传，不硬编码成 high。
+        val unknownAlias = AiReasoningOption(type = "effort", values = listOf("ultra"))
+        assertEquals("ultra", unknownAlias.resolveEffort(AiThinkingMode.HIGH))
+        assertNull(unknownAlias.resolveEffort(AiThinkingMode.LOW))
+
+        assertEquals("high", AiThinkingMode.HIGH.wireEffort())
+        assertEquals("medium", AiThinkingMode.MEDIUM.wireEffort())
+        assertEquals("none", AiThinkingMode.OFF.wireEffort())
+        assertNull(AiThinkingMode.AUTO.wireEffort())
+    }
+
+    @Test
+    fun customModelIdSurvivesCatalogMismatch() {
+        val provider = AiProvider(
+            id = "p1",
+            endpoint = "https://a.example.com",
+            apiKey = "k",
+            modelId = "my-custom",
+            models = listOf(AiModelInfo(id = "catalog-a")),
+        )
+        val config = AiConfig(providers = listOf(provider), currentProviderId = "p1")
+        val resolved = AiSettings.resolveActiveProvider(config)
+        assertEquals("my-custom", resolved.modelId)
+        assertNull(resolved.model)
+        assertEquals("my-custom", AiSettings.activeModel(config)?.id)
+    }
+
+    @Test
+    fun legacyMigrationKeepsModelIdWithoutStubCapabilities() {
+        val config = AiConfig(endpoint = "https://api.openai.com", model = "gpt-x")
+        val (providers, current) = AiSettings.migrateLegacyToProviders(config)
+        assertEquals("legacy", current)
+        assertTrue(providers.first().models.isEmpty())
+        assertEquals("gpt-x", providers.first().modelId)
+        assertEquals("openai", providers.first().modelsDevProviderKey)
+    }
+
+    @Test
+    fun modelInfoKeepsProviderMetadataFlags() {
+        val model = AiModelInfo(
+            id = "model-a",
+            contextWindow = 200000,
+            maxOutput = 32000,
+            reasoning = true,
+            reasoningKnown = true,
+            supportsImages = true,
+            imagesKnown = true,
+        )
+        assertEquals(200000, model.contextWindow)
+        assertEquals(32000, model.maxOutput)
+        assertTrue(model.reasoning)
+        assertTrue(model.reasoningKnown)
+        assertTrue(model.supportsImages)
+        assertTrue(model.imagesKnown)
+    }
 }

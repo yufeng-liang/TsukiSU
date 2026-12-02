@@ -324,11 +324,11 @@ internal fun CoolapkAuthCard(modifier: Modifier = Modifier) {
         else -> stringResource(R.string.ai_coolapk_auth_offline_hint)
     }
 
-    // 容器不再描边：改用高一档的容器色 + 更大的圆角，让它在「MCP 服务器」大卡片里读起来是一块分组，
+    // 容器不再描边：改用高一档的容器色 + 与分组卡片一致的 20dp 圆角，让它在「MCP 服务器」大卡片里读起来是一块分组，
     // 而不是又套一个同样粗细的边框盒子（描边在动态取色下还会发灰）。
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.extraLarge,
+        shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         Column(
@@ -386,7 +386,7 @@ internal fun CoolapkAuthCard(modifier: Modifier = Modifier) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
+                    .clip(RoundedCornerShape(20.dp))
                     .background(panelColor)
                     .heightIn(min = 56.dp)
                     .padding(horizontal = 14.dp, vertical = 10.dp),

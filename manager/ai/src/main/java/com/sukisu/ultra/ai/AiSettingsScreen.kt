@@ -86,7 +86,10 @@ fun AiSettingsScreen(
     val localNetworkPermissionDenied = stringResource(R.string.ai_local_network_permission_denied)
     val scope = rememberCoroutineScope()
     var draft by remember(config) { mutableStateOf(config) }
-    var testState by remember { mutableStateOf(AiTestState()) }
+    // 连接测试结果只对「被测试的那套参数」有效：地址/密钥/模型/格式一变就作废，
+    // 让按钮回到初始的「测试连接」，避免切到模型 B 后仍显示模型 A 的 OK 结果。
+    val testKey = remember(draft) { connectionTestKey(draft) }
+    var testState by remember(testKey) { mutableStateOf(AiTestState()) }
     var fetchingModels by remember { mutableStateOf(false) }
     var pendingNetworkAction by remember { mutableStateOf<(() -> Unit)?>(null) }
 
@@ -144,8 +147,16 @@ fun AiSettingsScreen(
         if (!fetchingModels) {
             // 模型目录有缓存：短时间重复点开下拉不重复打接口，手动刷新按钮传 force=true 绕过。
             val activeProvider = AiSettings.activeProvider(draft)
+            // 旧配置迁移出来的模型只有 id（contextWindow=0 等全空），必须重新拉取补全。
+            val onlyStubModels = activeProvider?.models?.isNotEmpty() == true &&
+                activeProvider.models.all { model ->
+                    model.contextWindow == 0 && model.maxOutput == 0 &&
+                        !model.reasoningKnown && !model.imagesKnown && model.reasoningOptions.isEmpty()
+                }
             val cacheFresh = activeProvider != null &&
                 activeProvider.models.isNotEmpty() &&
+                activeProvider.modelsFetchedAt > 0L &&
+                !onlyStubModels &&
                 System.currentTimeMillis() - activeProvider.modelsFetchedAt < MODEL_CACHE_TTL_MS
             if (!force && cacheFresh) return@fetch
             if (resolvedDraft.endpoint.isBlank()) {
@@ -160,8 +171,13 @@ fun AiSettingsScreen(
                                 Toast.makeText(context, R.string.ai_no_models, Toast.LENGTH_SHORT).show()
                             } else {
                                 // 拉到的目录直接写回当前供应商，主模型/生图/标题三个下拉框共用。
-                                val enriched = ModelCatalog.enrich(models.map { AiModelInfo(id = it) })
                                 val provider = AiSettings.activeProvider(draft)
+                                val enriched = ModelCatalog.enrich(
+                                    models,
+                                    provider?.id.orEmpty(),
+                                    provider?.modelsDevProviderKey.orEmpty(),
+                                    force = force,
+                                )
                                 val format = provider?.format ?: draft.format
                                 val resolvedFormat = if (format == AiProviderFormat.AUTO) {
                                     AiProviderFormat.detect(AiSettings.resolveEndpoint(draft))
@@ -169,13 +185,22 @@ fun AiSettingsScreen(
                                     format
                                 }
                                 val firstId = enriched.firstOrNull()?.id.orEmpty()
-                                val updated = (provider ?: AiProvider(id = "p" + System.currentTimeMillis()))
+                                // 手填/自定义模型 id 即使不在新目录里也要保留，不能被第一个模型顶掉。
+                                val previousId = provider?.modelId?.takeIf { it.isNotBlank() }
+                                    ?: draft.currentModelId.takeIf { it.isNotBlank() }
+                                    ?: draft.model.takeIf { it.isNotBlank() }
+                                val updated = (provider ?: AiProvider(
+                                    id = "p" + System.currentTimeMillis(),
+                                    modelsDevProviderKey = AiSettings.inferModelsDevProviderKey(
+                                        resolvedDraft.endpoint,
+                                        draft.providers.firstOrNull()?.name.orEmpty(),
+                                    ),
+                                ))
                                     .copy(
                                         format = resolvedFormat,
                                         models = enriched,
                                         modelsFetchedAt = System.currentTimeMillis(),
-                                        modelId = provider?.modelId?.takeIf { id -> enriched.any { it.id == id } }
-                                            ?: firstId,
+                                        modelId = previousId ?: firstId,
                                     )
                                 draft = draft.copy(
                                     providers = if (provider != null && draft.providers.any { it.id == provider.id }) {

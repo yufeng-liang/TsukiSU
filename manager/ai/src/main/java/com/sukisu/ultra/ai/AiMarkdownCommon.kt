@@ -1,0 +1,104 @@
+package com.sukisu.ultra.ai
+
+import android.content.ContentValues
+import android.content.Context
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.unit.dp
+import java.io.File
+
+/** 代码块折叠时默认显示的行数。 */
+internal const val AI_CODE_COLLAPSED_LINES = 10
+
+/** 判断代码块语言是否支持直接执行。 */
+internal fun isExecutableLanguage(language: String?): Boolean {
+    return language?.trim()?.lowercase() in setOf(
+        "sh", "shell", "bash", "zsh", "ash", "dash", "ksh", "ksu", "su",
+    )
+}
+
+/** 按语言选择下载文件的扩展名。 */
+internal fun codeFileExtension(language: String?): String {
+    return when (language?.trim()?.lowercase()?.removePrefix("language-").orEmpty()) {
+        "kotlin", "kt" -> "kt"
+        "java" -> "java"
+        "python", "py" -> "py"
+        "javascript", "js" -> "js"
+        "typescript", "ts" -> "ts"
+        "json" -> "json"
+        "xml" -> "xml"
+        "html" -> "html"
+        "css" -> "css"
+        "shell", "bash", "sh", "zsh", "ash", "dash", "ksh" -> "sh"
+        "sql" -> "sql"
+        "c" -> "c"
+        "cpp", "c++" -> "cpp"
+        "rust", "rs" -> "rs"
+        "go" -> "go"
+        "yaml", "yml" -> "yml"
+        "markdown", "md" -> "md"
+        else -> "txt"
+    }
+}
+
+/**
+ * 把代码文本写入系统下载目录。
+ *
+ * Android 10 及以上通过 MediaStore 写入 Downloads，低版本回退到外部存储；
+ * 任意一步失败都只返回 false，不向调用方抛异常。
+ */
+internal fun downloadCodeToDownloads(context: Context, code: String, language: String?): Boolean = runCatching {
+    val fileName = "ai-code-${System.currentTimeMillis()}.${codeFileExtension(language)}"
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        val values = ContentValues().apply {
+            put(MediaStore.Downloads.DISPLAY_NAME, fileName)
+            put(MediaStore.Downloads.MIME_TYPE, "text/plain")
+            put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+            put(MediaStore.Downloads.IS_PENDING, 1)
+        }
+        val resolver = context.contentResolver
+        val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+            ?: return@runCatching false
+        val stream = resolver.openOutputStream(uri)
+        if (stream == null) {
+            resolver.delete(uri, null, null)
+            return@runCatching false
+        }
+        stream.use { output -> output.write(code.toByteArray(Charsets.UTF_8)) }
+        values.clear()
+        values.put(MediaStore.Downloads.IS_PENDING, 0)
+        resolver.update(uri, values, null, null)
+    } else {
+        @Suppress("DEPRECATION")
+        val downloads = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+        if (!downloads.exists() && !downloads.mkdirs()) return@runCatching false
+        File(downloads, fileName).writeText(code, Charsets.UTF_8)
+    }
+    true
+}.getOrDefault(false)
+
+/** 代码块下载按钮使用的矢量图标，避免依赖运行期可能缺失的 extended 图标。 */
+internal val AiDownloadIcon: ImageVector by lazy {
+    ImageVector.Builder(
+        name = "AiDownload",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f,
+    ).addPath(
+        pathData = PathParser().parsePathString(AI_DOWNLOAD_PATH).toNodes(),
+        stroke = SolidColor(Color.Black),
+        strokeLineWidth = 2f,
+        strokeLineCap = StrokeCap.Round,
+        strokeLineJoin = StrokeJoin.Round,
+    ).build()
+}
+
+private const val AI_DOWNLOAD_PATH = "M12,3 L12,15 M7,10 L12,15 L17,10 M5,19 L19,19"

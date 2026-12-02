@@ -151,7 +151,7 @@ internal fun AiMcpSettingsSection(
                 showAddServer = true
             },
             modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.large,
+            shape = SettingsCardShape,
         ) {
             Icon(
                 imageVector = Icons.Rounded.Add,

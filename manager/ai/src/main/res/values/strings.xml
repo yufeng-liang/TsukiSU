@@ -24,12 +24,8 @@
     <string name="ai_image_model_hint">OpenAI-compatible model for /v1/images/generations; leave empty to disable</string>
     <string name="ai_title_model">Fast model</string>
     <string name="ai_title_model_hint">Used for session titles and chat suggestions. Blank = follow the main model.</string>
-    <string name="ai_title_effort">Reasoning effort</string>
-    <string name="ai_title_effort_auto">Auto</string>
-    <string name="ai_title_effort_off">Off</string>
-    <string name="ai_title_effort_low">Low</string>
-    <string name="ai_title_effort_medium">Medium</string>
-    <string name="ai_title_effort_high">High</string>
+    <string name="ai_title_model_with_usage">Fast model (for session titles and chat suggestions)</string>
+    <string name="ai_thinking_unsupported_hint">Some levels are not supported by this model.</string>
     <string name="ai_format">API format</string>
     <string name="ai_format_auto">Auto</string>
     <string name="ai_format_openai">OpenAI compatible</string>
@@ -81,6 +77,16 @@
     <string name="ai_input_fullscreen">Expand input</string>
     <string name="ai_send">Send</string>
     <string name="ai_stop">Stop</string>
+    <string name="ai_queue_title">%1$d queued</string>
+    <string name="ai_queue_paused">Paused</string>
+    <string name="ai_queue_resume">Resume</string>
+    <string name="ai_queue_edit">Edit</string>
+    <string name="ai_queue_delete">Delete</string>
+    <string name="ai_queue_edit_title">Edit queued message</string>
+    <string name="ai_queue_save">Save</string>
+    <string name="ai_queue_cancel">Cancel</string>
+    <string name="ai_queue_image_count">%1$d image(s)</string>
+    <string name="ai_queue_empty">Queue is empty</string>
     <string name="ai_new_chat">New chat</string>
     <string name="ai_clear_history_confirm">Clear</string>
     <string name="ai_welcome_title">How can I help?</string>
@@ -626,7 +632,7 @@
     <string name="ai_coolapk_auth_blob_source">How to get it: a block of data extracted from the Coolapk APK installed on this phone. Extracting it needs one root grant.</string>
 
     <!-- AI 生成体验 / 用量与继续提问 -->
-    <string name="ai_continue_asking">Continue asking</string>
+    <string name="ai_continue_asking">Chat suggestions</string>
     <string name="ai_continue_asking_summary">Show suggested follow-up questions after each answer.</string>
     <string name="ai_thought_for">Thought for %1$s</string>
     <string name="ai_thought_process">Thinking process</string>
@@ -700,14 +706,24 @@
     <string name="ai_show_token_usage_summary">Show tokens, speed and context under each answer. Tap the line for details.</string>
     <string name="ai_enable_auto_scroll">Auto-scroll</string>
     <string name="ai_enable_auto_scroll_summary">Follow new output while the answer streams. Scrolling up pauses it until you return to the bottom.</string>
+    <string name="ai_chat_scroll_mode">Scroll after sending</string>
+    <string name="ai_chat_scroll_mode_summary">Keep your message at the top of the screen and let the reply grow below it, or follow the reply as it streams.</string>
+    <string name="ai_chat_scroll_mode_pin">Pin my message</string>
+    <string name="ai_chat_scroll_mode_follow">Follow the reply</string>
     <string name="ai_chain_expand_remaining">Show %1$d more steps</string>
     <string name="ai_chain_collapse">Collapse</string>
     <string name="ai_chain_step_reasoning">Thinking</string>
+    <string name="ai_chain_thinking_done">Thought for %1$s</string>
+    <string name="ai_chain_processed">Processed %1$s</string>
     <string name="ai_chain_pending">Waiting for approval</string>
     <string name="ai_tool_details_title">Tool details</string>
     <string name="ai_tool_arguments">Arguments</string>
     <string name="ai_tool_output">Output</string>
     <string name="ai_tool_status_running">Running</string>
     <string name="ai_tool_status_done">Done</string>
+    <string name="ai_tool_status_denied">Denied</string>
     <string name="ai_tool_no_output">No output</string>
+    <string name="ai_code_download">Download</string>
+    <string name="ai_code_fold">Collapse code</string>
+    <string name="ai_code_expand">Expand code</string>
 </resources>

@@ -23,12 +23,8 @@
     <string name="ai_image_model_hint">用于 /v1/images/generations 的 OpenAI 兼容模型；留空则关闭生图/改图</string>
     <string name="ai_title_model">快速模型</string>
     <string name="ai_title_model_hint">用于生成会话标题与聊天建议；留空则跟随主模型。</string>
-    <string name="ai_title_effort">推理强度</string>
-    <string name="ai_title_effort_auto">自动</string>
-    <string name="ai_title_effort_off">关闭</string>
-    <string name="ai_title_effort_low">低</string>
-    <string name="ai_title_effort_medium">中</string>
-    <string name="ai_title_effort_high">高</string>
+    <string name="ai_title_model_with_usage">快速模型（用于会话标题、聊天建议）</string>
+    <string name="ai_thinking_unsupported_hint">当前模型不支持该档位。</string>
     <string name="ai_format">接口格式</string>
     <string name="ai_format_auto">自动</string>
     <string name="ai_format_openai">OpenAI 兼容</string>
@@ -80,6 +76,16 @@
     <string name="ai_input_fullscreen">放大输入</string>
     <string name="ai_send">发送</string>
     <string name="ai_stop">停止</string>
+    <string name="ai_queue_title">待发送 %1$d 条</string>
+    <string name="ai_queue_paused">已暂停</string>
+    <string name="ai_queue_resume">继续发送</string>
+    <string name="ai_queue_edit">编辑</string>
+    <string name="ai_queue_delete">删除</string>
+    <string name="ai_queue_edit_title">编辑待发送消息</string>
+    <string name="ai_queue_save">保存</string>
+    <string name="ai_queue_cancel">取消</string>
+    <string name="ai_queue_image_count">%1$d 张图片</string>
+    <string name="ai_queue_empty">队列为空</string>
     <string name="ai_new_chat">新对话</string>
     <string name="ai_clear_history_confirm">清空</string>
     <string name="ai_welcome_title">有什么可以帮你？</string>
@@ -625,7 +631,7 @@
     <string name="ai_coolapk_auth_blob_source">如何获取：本机已安装的酷安 APK 里的一段数据，提取过程需要 root 权限。</string>
 
     <!-- AI 生成体验 / 用量与继续提问 -->
-    <string name="ai_continue_asking">继续提问</string>
+    <string name="ai_continue_asking">聊天建议</string>
     <string name="ai_continue_asking_summary">回答完成后显示可继续追问的建议。</string>
     <string name="ai_thought_for">思考了 %1$s</string>
     <string name="ai_thought_process">思考过程</string>
@@ -699,14 +705,24 @@
     <string name="ai_show_token_usage_summary">在每条回答下方显示 token、速度与上下文；点击可查看明细。</string>
     <string name="ai_enable_auto_scroll">自动滚动</string>
     <string name="ai_enable_auto_scroll_summary">生成时跟随最新内容；向上滚动会暂停，回到底部后恢复。</string>
+    <string name="ai_chat_scroll_mode">发送后滚动</string>
+    <string name="ai_chat_scroll_mode_summary">选择发送后把我的消息置顶、让回复在下方展开，或跟随正在生成的回复。</string>
+    <string name="ai_chat_scroll_mode_pin">置顶我的消息</string>
+    <string name="ai_chat_scroll_mode_follow">跟随回复</string>
     <string name="ai_chain_expand_remaining">展开剩余 %1$d 步</string>
     <string name="ai_chain_collapse">收起</string>
     <string name="ai_chain_step_reasoning">思考</string>
+    <string name="ai_chain_thinking_done">已深度思考（用时 %1$s）</string>
+    <string name="ai_chain_processed">已处理 %1$s</string>
     <string name="ai_chain_pending">等待授权</string>
     <string name="ai_tool_details_title">工具详情</string>
     <string name="ai_tool_arguments">参数</string>
     <string name="ai_tool_output">输出</string>
     <string name="ai_tool_status_running">执行中</string>
     <string name="ai_tool_status_done">已完成</string>
+    <string name="ai_tool_status_denied">已拒绝</string>
     <string name="ai_tool_no_output">没有输出</string>
+    <string name="ai_code_download">下载</string>
+    <string name="ai_code_fold">折叠代码</string>
+    <string name="ai_code_expand">展开代码</string>
 </resources>

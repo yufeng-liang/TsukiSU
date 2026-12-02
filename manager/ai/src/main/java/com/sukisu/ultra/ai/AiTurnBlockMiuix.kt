@@ -7,12 +7,16 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -33,8 +37,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
@@ -43,7 +48,6 @@ import com.sukisu.ultra.ai.api.AiNavigationTarget
 import com.sukisu.ultra.ai.api.AiSettingsFocus
 import kotlinx.coroutines.delay
 import top.yukonga.miuix.kmp.basic.Button
-import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
@@ -86,7 +90,9 @@ internal fun AiTurnBlockMiuix(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        if (turn.hasThinking && (config.showThinkingContent || turn.toolMessages.isNotEmpty())) {
+        if ((turn.reasoningText.isNotBlank() || turn.reasoningMs > 0L || turn.toolMessages.isNotEmpty()) &&
+            (config.showThinkingContent || turn.toolMessages.isNotEmpty())
+        ) {
             AiThinkingChainMiuix(
                 turn = turn,
                 config = config,
@@ -105,14 +111,8 @@ internal fun AiTurnBlockMiuix(
         }
 
         if (turn.streaming) {
-            if (turn.reasoningText.isBlank() && turn.contentMessages.isEmpty()) {
+            if (turn.reasoningText.isBlank() && turn.contentMessages.none { it.content.isNotBlank() }) {
                 AiSlowStatusTextMiuix()
-            } else {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(14.dp),
-                    size = 14.dp,
-                    strokeWidth = 2.dp,
-                )
             }
         }
 
@@ -236,6 +236,44 @@ internal fun AiTurnBlockMiuix(
     }
 }
 
+private val AiChainRailWidth = 22.dp
+private val AiChainTrailingWidth = 16.dp
+
+// 左侧纵向时间线轨道：竖线穿过每个步骤，首尾节点不画多余线段。
+@Composable
+private fun AiChainRailMiuix(
+    first: Boolean,
+    last: Boolean,
+    content: @Composable () -> Unit,
+) {
+    val lineColor = colorScheme.outline.copy(alpha = 0.4f)
+    Box(
+        modifier = Modifier
+            .width(AiChainRailWidth)
+            .fillMaxHeight()
+            .drawBehind {
+                val centerX = size.width / 2f
+                val centerY = 9.dp.toPx()
+                val nodeHalf = 8.dp.toPx()
+                val stroke = 1.dp.toPx()
+                if (!first) {
+                    drawLine(lineColor, Offset(centerX, 0f), Offset(centerX, centerY - nodeHalf), stroke)
+                }
+                if (!last) {
+                    drawLine(lineColor, Offset(centerX, centerY + nodeHalf), Offset(centerX, size.height), stroke)
+                }
+            },
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        Box(
+            modifier = Modifier.padding(top = 1.dp).size(16.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            content()
+        }
+    }
+}
+
 @Composable
 private fun AiThinkingChainMiuix(
     turn: AiTurnView,
@@ -244,124 +282,189 @@ private fun AiThinkingChainMiuix(
     onOpenTool: (AiChatMessage) -> Unit,
 ) {
     val haptics = rememberAiHaptics()
-    var expanded by remember(turn.turnId) { mutableStateOf(!config.autoCloseThinking) }
+    var expanded by remember(turn.turnId) { mutableStateOf(turn.streaming || !config.autoCloseThinking) }
     LaunchedEffect(turn.streaming, config.autoCloseThinking) {
-        if (turn.streaming) {
-            expanded = false
-        } else {
-            expanded = !config.autoCloseThinking
-        }
+        // 流式生成时保持展开，结束后再按 autoCloseThinking 决定默认折叠状态。
+        expanded = if (turn.streaming) true else !config.autoCloseThinking
     }
     val tools = turn.toolMessages
-    val visibleTools = when {
-        expanded || tools.size <= 2 || turn.pendingApproval -> tools
-        else -> tools.takeLast(2)
-    }
-    val hiddenCount = (tools.size - visibleTools.size).coerceAtLeast(0)
-    val reasoningScroll = rememberScrollState()
+    val hasReasoning = turn.reasoningText.isNotBlank() || turn.reasoningMs > 0L
+    val thinkingStepCount = if (hasReasoning) 1 else 0
+    val totalSteps = thinkingStepCount + tools.size
+    // 与 rikkahub 一致：包含思考步骤在内超过两步才折叠，折叠时只保留最后两步。
+    val canCollapse = totalSteps > 2
+    val visibleStart = if (expanded || !canCollapse) 0 else totalSteps - 2
+    val visibleTools = tools.filterIndexed { index, _ -> thinkingStepCount + index >= visibleStart }
+    val showThinkingStep = hasReasoning && visibleStart == 0
+    val hiddenCount = if (expanded || !canCollapse) 0 else totalSteps - 2
     val reasoningDuration = rememberReasoningDurationMiuix(turn, paused)
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(colorScheme.surfaceContainerHigh)
-            .animateContentSize()
-            .padding(horizontal = 12.dp, vertical = 7.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+            .animateContentSize(),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(enabled = turn.reasoningText.isNotBlank()) {
-                    haptics.select()
-                    expanded = !expanded
-                },
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
+        // 只有步骤超过两步时才显示折叠控制；单个思考步骤不再额外加一行摘要。
+        if (canCollapse) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable {
+                        haptics.select()
+                        expanded = !expanded
+                    }
+                    .padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Box(
+                    modifier = Modifier.width(AiChainRailWidth),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                        tint = colorScheme.primary,
+                    )
+                }
+                Text(
+                    text = if (expanded) {
+                        stringResource(R.string.ai_chain_collapse)
+                    } else {
+                        stringResource(R.string.ai_chain_expand_remaining, hiddenCount)
+                    },
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+
+        if (totalSteps > 0) {
+            Column {
+                if (showThinkingStep && hasReasoning) {
+                    AiThinkingStepMiuix(
+                        turn = turn,
+                        config = config,
+                        expanded = expanded,
+                        first = true,
+                        last = visibleTools.isEmpty(),
+                        reasoningDuration = reasoningDuration,
+                        onToggle = {
+                            haptics.tap()
+                            expanded = !expanded
+                        },
+                    )
+                }
+                visibleTools.forEachIndexed { index, tool ->
+                    AiToolStepMiuix(
+                        tool = tool,
+                        paused = paused,
+                        first = !(showThinkingStep && hasReasoning) && index == 0,
+                        last = index == visibleTools.lastIndex,
+                        onClick = { onOpenTool(tool) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AiThinkingStepMiuix(
+    turn: AiTurnView,
+    config: AiConfig,
+    expanded: Boolean,
+    first: Boolean,
+    last: Boolean,
+    reasoningDuration: Long,
+    onToggle: () -> Unit,
+) {
+    val reasoningScroll = rememberScrollState()
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(IntrinsicSize.Min),
+        verticalAlignment = Alignment.Top,
+    ) {
+        AiChainRailMiuix(first = first, last = last) {
             Icon(
                 imageVector = AiBulbIcon,
                 contentDescription = null,
                 modifier = Modifier.size(16.dp),
-                tint = colorScheme.secondary,
+                // Miuix 的 secondary 在浅色背景下偏淡，改用更深的正文色（75%），保证灯泡在浅色卡片上清楚可见。
+                tint = colorScheme.onSurface.copy(alpha = 0.75f),
             )
-            Text(
-                text = if (turn.streaming && reasoningDuration <= 0L) {
-                    stringResource(R.string.ai_thought_process)
-                } else {
-                    stringResource(R.string.ai_thought_for, formatDurationShort(reasoningDuration))
-                },
-                style = MiuixTheme.textStyles.title4,
-                color = colorScheme.secondary,
-                modifier = Modifier
-                    .weight(1f, fill = false)
-                    .aiShimmer(turn.streaming),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (turn.reasoningText.isNotBlank()) {
-                Icon(
-                    imageVector = if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
-                    contentDescription = stringResource(
-                        if (expanded) R.string.ai_chain_collapse else R.string.ai_tool_expand
-                    ),
-                    modifier = Modifier.size(18.dp),
-                    tint = colorScheme.onSurfaceVariantSummary,
-                )
-            }
         }
-
-        val showPreview = config.showThinkingContent &&
-            turn.reasoningText.isNotBlank() &&
-            (turn.streaming || expanded)
-        if (showPreview) {
-            LaunchedEffect(turn.reasoningText.length) {
-                if (turn.streaming) reasoningScroll.animateScrollTo(reasoningScroll.maxValue)
-            }
-            Box(
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(start = 7.dp, bottom = 6.dp),
+        ) {
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 100.dp),
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(onClick = onToggle)
+                    .padding(vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                SelectionContainer {
-                    Text(
-                        text = turn.reasoningText,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .verticalScroll(reasoningScroll)
-                            .padding(vertical = 2.dp),
-                        style = MiuixTheme.textStyles.body2,
-                        color = colorScheme.onSurfaceVariantSummary,
-                    )
+                Text(
+                    text = stringResource(
+                        R.string.ai_chain_thinking_done,
+                        formatDurationShort(reasoningDuration),
+                    ),
+                    style = MiuixTheme.textStyles.body2,
+                    color = colorScheme.onSurface,
+                    modifier = Modifier
+                        .weight(1f)
+                        .aiShimmer(turn.streaming, colorScheme.onSurface),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Box(
+                    modifier = Modifier.width(AiChainTrailingWidth),
+                    contentAlignment = Alignment.CenterEnd,
+                ) {
+                    if (turn.reasoningText.isNotBlank()) {
+                        Icon(
+                            imageVector = if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                            contentDescription = stringResource(if (expanded) R.string.ai_chain_collapse else R.string.ai_tool_expand),
+                            modifier = Modifier.size(16.dp),
+                            tint = colorScheme.onSurfaceVariantSummary,
+                        )
+                    }
+                }
+            }
+            if (expanded && config.showThinkingContent && turn.reasoningText.isNotBlank()) {
+                LaunchedEffect(turn.reasoningText.length) {
+                    if (turn.streaming) reasoningScroll.animateScrollTo(reasoningScroll.maxValue)
                 }
                 Box(
-                    Modifier
-                        .matchParentSize()
-                        .background(
-                            Brush.verticalGradient(
-                                0f to colorScheme.surfaceContainerHigh,
-                                0.18f to colorScheme.surfaceContainerHigh.copy(alpha = 0f),
-                                0.82f to colorScheme.surfaceContainerHigh.copy(alpha = 0f),
-                                1f to colorScheme.surfaceContainerHigh,
-                            )
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 100.dp),
+                ) {
+                    SelectionContainer {
+                        Text(
+                            text = turn.reasoningText,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                // 思考区滚到边缘后吃掉手势，避免外层聊天列表跟着滑动。
+                                .consumeScrollAtEdge(reasoningScroll)
+                                .verticalScroll(reasoningScroll)
+                                .padding(vertical = 2.dp),
+                            style = MiuixTheme.textStyles.body2,
+                            color = colorScheme.onSurfaceVariantSummary,
                         )
-                )
+                    }
+                }
             }
-        }
-
-        if (hiddenCount > 0) {
-            TextButton(
-                text = stringResource(R.string.ai_chain_expand_remaining, hiddenCount),
-                onClick = {
-                    haptics.tap()
-                    expanded = true
-                },
-                modifier = Modifier.heightIn(min = 28.dp),
-            )
-        }
-        visibleTools.forEach { tool ->
-            AiToolStepMiuix(tool = tool, paused = paused, onClick = { onOpenTool(tool) })
         }
     }
 }
@@ -428,54 +531,96 @@ private fun rememberToolDurationMiuix(message: AiChatMessage, paused: Boolean = 
 private fun AiToolStepMiuix(
     tool: AiChatMessage,
     paused: Boolean,
+    first: Boolean,
+    last: Boolean,
     onClick: () -> Unit,
 ) {
     val duration = rememberToolDurationMiuix(tool, paused)
+    val denied = isToolDeniedMiuix(tool)
+    val statusRes = aiToolStatusResMiuix(tool)
+    val statusColor = when {
+        denied -> colorScheme.error
+        tool.streaming -> colorScheme.secondary
+        else -> colorScheme.onSurfaceVariantSummary
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(7.dp),
+            .height(IntrinsicSize.Min),
+        verticalAlignment = Alignment.Top,
     ) {
-        if (tool.streaming) {
-            AiDotLoading(modifier = Modifier.size(width = 16.dp, height = 16.dp), color = colorScheme.secondary)
-        } else {
-            Icon(
-                imageVector = Icons.Rounded.Terminal,
-                contentDescription = null,
-                modifier = Modifier.size(15.dp),
-                tint = colorScheme.secondary,
-            )
+        AiChainRailMiuix(first = first, last = last) {
+            if (tool.streaming) {
+                AiDotLoading(
+                    modifier = Modifier.size(width = 14.dp, height = 14.dp),
+                    color = colorScheme.secondary,
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.Rounded.Terminal,
+                    contentDescription = null,
+                    modifier = Modifier.size(15.dp),
+                    tint = if (denied) colorScheme.error else colorScheme.secondary,
+                )
+            }
         }
-        Text(
-            text = tool.toolName ?: stringResource(R.string.ai_tool),
-            style = MiuixTheme.textStyles.body2,
-            color = colorScheme.onSurface,
+        Row(
             modifier = Modifier
-                .weight(1f, fill = false)
-                .aiShimmer(tool.streaming),
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Spacer(modifier = Modifier.weight(1f))
-        if (duration >= 100L) {
-            Text(
-                text = formatDurationShort(duration),
-                style = MiuixTheme.textStyles.footnote1,
-                color = colorScheme.onSurfaceVariantSummary,
-            )
+                .weight(1f)
+                .padding(start = 7.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .clickable(onClick = onClick)
+                .padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = tool.toolName ?: stringResource(R.string.ai_tool),
+                    style = MiuixTheme.textStyles.body2,
+                    color = colorScheme.onSurface,
+                    modifier = Modifier.aiShimmer(tool.streaming, colorScheme.onSurface),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = stringResource(statusRes),
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = statusColor,
+                        modifier = Modifier.aiShimmer(tool.streaming, statusColor),
+                    )
+                    if (duration >= 100L) {
+                        Text(
+                            text = "· " + formatDurationShort(duration),
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = colorScheme.onSurfaceVariantSummary,
+                        )
+                    }
+                }
+            }
+            Box(
+                modifier = Modifier.width(AiChainTrailingWidth),
+                contentAlignment = Alignment.CenterEnd,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.KeyboardArrowDown,
+                    contentDescription = stringResource(R.string.ai_tool_details_title),
+                    modifier = Modifier.size(16.dp).rotate(-90f),
+                    tint = colorScheme.onSurfaceVariantSummary,
+                )
+            }
         }
-        Icon(
-            imageVector = Icons.Rounded.KeyboardArrowDown,
-            contentDescription = stringResource(R.string.ai_tool_details_title),
-            modifier = Modifier
-                .size(16.dp)
-                .rotate(-90f),
-            tint = colorScheme.onSurfaceVariantSummary,
-        )
     }
+}
+
+private fun isToolDeniedMiuix(message: AiChatMessage): Boolean =
+    message.content.startsWith(AI_DENIED_MESSAGE)
+
+private fun aiToolStatusResMiuix(message: AiChatMessage): Int = when {
+    isToolDeniedMiuix(message) -> R.string.ai_tool_status_denied
+    message.streaming -> R.string.ai_tool_status_running
+    else -> R.string.ai_tool_status_done
 }
 
 @Composable
@@ -594,13 +739,9 @@ private fun AiToolDetailDialogMiuix(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = if (message.streaming) {
-                            stringResource(R.string.ai_tool_status_running)
-                        } else {
-                            stringResource(R.string.ai_tool_status_done)
-                        },
+                        text = stringResource(aiToolStatusResMiuix(message)),
                         style = MiuixTheme.textStyles.footnote1,
-                        color = colorScheme.onSurfaceVariantSummary,
+                        color = if (isToolDeniedMiuix(message)) colorScheme.error else colorScheme.onSurfaceVariantSummary,
                         modifier = Modifier.weight(1f),
                     )
                     if (duration >= 100L) {
@@ -650,7 +791,7 @@ private fun AiToolDetailDialogMiuix(
                         text = message.content.ifBlank { stringResource(R.string.ai_tool_no_output) },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(max = 280.dp)
+                            .heightIn(max = 320.dp)
                             .verticalScroll(rememberScrollState()),
                         style = MiuixTheme.textStyles.body2,
                         fontFamily = FontFamily.Monospace,

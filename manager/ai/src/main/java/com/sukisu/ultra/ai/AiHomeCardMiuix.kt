@@ -29,7 +29,6 @@ import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Visibility
@@ -53,6 +52,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -355,24 +355,14 @@ internal fun AiConfigEditorMiuix(
             modifier = focusCard,
             highlighted = highlight == AiSettingsTarget.Model,
         ) {
-        Text(
-            text = stringResource(R.string.ai_connection_section),
-            style = MiuixTheme.textStyles.title4,
-        )
-        Text(
-            text = stringResource(R.string.ai_connection_trust),
-            style = MiuixTheme.textStyles.footnote1,
-            color = colorScheme.onSurfaceVariantSummary,
-        )
-        // 提供商平铺在卡片里：点一行切换当前提供商，右侧直接编辑或删除，新增复用同一个编辑弹窗。
+        // 分组标题与 M3 对齐：标题右侧直接给出提供商数量，不再单独占一行「提供商」。
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
-                text = stringResource(R.string.ai_provider_section),
-                style = MiuixTheme.textStyles.body1,
-                color = colorScheme.onBackground,
+                text = stringResource(R.string.ai_provider_group),
+                style = MiuixTheme.textStyles.title4,
             )
             Text(
                 text = draft.providers.size.toString(),
@@ -380,6 +370,11 @@ internal fun AiConfigEditorMiuix(
                 color = colorScheme.onSurfaceVariantSummary,
             )
         }
+        Text(
+            text = stringResource(R.string.ai_connection_trust),
+            style = MiuixTheme.textStyles.footnote1,
+            color = colorScheme.onSurfaceVariantSummary,
+        )
         draft.providers.forEach { provider ->
             AiProviderRowMiuix(
                 provider = provider,
@@ -486,19 +481,26 @@ internal fun AiConfigEditorMiuix(
         }
 
         Text(
-            text = stringResource(R.string.ai_thinking_mode),
+            text = stringResource(R.string.ai_main_effort_title),
             style = MiuixTheme.textStyles.footnote1,
             color = colorScheme.onSurfaceVariantSummary,
         )
+        val effortSupported = AiSettings.activeModel(draft)?.supportedReasoningModes()
+            ?: AiThinkingMode.entries.toList()
+        val alwaysOnEffort = setOf(AiThinkingMode.AUTO, AiThinkingMode.OFF)
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             AiThinkingMode.entries.forEach { mode ->
+                val enabled = mode in alwaysOnEffort || mode in effortSupported
                 MiuixFormatChip(
                     selected = draft.thinkingMode == mode,
+                    enabled = enabled,
                     text = stringResource(mode.labelRes()),
-                    onClick = { onDraftChange(draft.copy(thinkingMode = mode)) },
+                    onClick = {
+                        if (enabled) onDraftChange(draft.copy(thinkingMode = mode))
+                    },
                 )
             }
         }
@@ -507,11 +509,18 @@ internal fun AiConfigEditorMiuix(
             style = MiuixTheme.textStyles.footnote1,
             color = colorScheme.onSurfaceVariantSummary,
         )
+        if (AiThinkingMode.entries.any { it !in alwaysOnEffort && it !in effortSupported }) {
+            Text(
+                text = stringResource(R.string.ai_thinking_unsupported_hint),
+                style = MiuixTheme.textStyles.footnote1,
+                color = colorScheme.onSurfaceVariantSummary,
+            )
+        }
 
 
         // 标题模型只选模型：推理强度固定关闭，不再让用户选。
         AiSelectFieldMiuix(
-            label = stringResource(R.string.ai_title_model) + stringResource(R.string.ai_field_optional),
+            label = stringResource(R.string.ai_title_model_with_usage),
             value = draft.fastModel,
             placeholder = stringResource(R.string.ai_title_model_follow_main),
             onClick = { pickerTarget = MiuixModelPickerTarget.Title },
@@ -669,9 +678,9 @@ internal fun AiConfigEditorMiuix(
                             promptExpanded = true
                         },
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.AspectRatio,
+                        AiExpandInputIcon(
                             contentDescription = stringResource(R.string.ai_system_prompt_expand),
+                            modifier = Modifier.size(24.dp),
                             tint = colorScheme.onSurfaceVariantActions,
                         )
                     }
@@ -891,12 +900,37 @@ internal fun AiConfigEditorMiuix(
             checked = draft.showTokenUsage,
             onCheckedChange = { onDraftChange(draft.copy(showTokenUsage = it)) },
         )
-        AiToggleRowMiuix(
-            title = stringResource(R.string.ai_enable_auto_scroll),
-            summary = stringResource(R.string.ai_enable_auto_scroll_summary),
-            checked = draft.enableAutoScroll,
-            onCheckedChange = { onDraftChange(draft.copy(enableAutoScroll = it)) },
-        )
+        // 发送后滚动：置顶我的消息 / 跟随回复，替代旧的自动滚动开关。
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column {
+                Text(
+                    text = stringResource(R.string.ai_chat_scroll_mode),
+                    style = MiuixTheme.textStyles.body1,
+                    color = colorScheme.onBackground,
+                )
+                Text(
+                    text = stringResource(R.string.ai_chat_scroll_mode_summary),
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = colorScheme.onSurfaceVariantSummary,
+                )
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MiuixFormatChip(
+                    selected = draft.chatScrollMode == AiChatScrollMode.PIN_MESSAGE,
+                    text = stringResource(R.string.ai_chat_scroll_mode_pin),
+                    onClick = {
+                        onDraftChange(draft.copy(chatScrollMode = AiChatScrollMode.PIN_MESSAGE))
+                    },
+                )
+                MiuixFormatChip(
+                    selected = draft.chatScrollMode == AiChatScrollMode.FOLLOW_REPLY,
+                    text = stringResource(R.string.ai_chat_scroll_mode_follow),
+                    onClick = {
+                        onDraftChange(draft.copy(chatScrollMode = AiChatScrollMode.FOLLOW_REPLY))
+                    },
+                )
+            }
+        }
         }
     }
 
@@ -1038,17 +1072,26 @@ internal fun AiConfigEditorMiuix(
 internal fun MiuixFormatChip(
     selected: Boolean,
     text: String,
+    enabled: Boolean = true,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val haptics = rememberAiHaptics()
-    val background = if (selected) colorScheme.primary else colorScheme.secondaryContainer
-    val content = if (selected) colorScheme.onPrimary else colorScheme.onSecondaryContainer
+    val background = when {
+        !enabled -> colorScheme.secondaryContainer.copy(alpha = 0.35f)
+        selected -> colorScheme.primary
+        else -> colorScheme.secondaryContainer
+    }
+    val content = when {
+        !enabled -> colorScheme.onSurfaceVariantSummary.copy(alpha = 0.4f)
+        selected -> colorScheme.onPrimary
+        else -> colorScheme.onSecondaryContainer
+    }
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(50))
             .background(background)
-            .clickable {
+            .clickable(enabled = enabled) {
                 haptics.tap()
                 onClick()
             }
@@ -1159,14 +1202,6 @@ private fun AiToggleRowMiuix(
         }
         Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
-}
-
-private fun AiThinkingMode.titleEffortLabelRes(): Int = when (this) {
-    AiThinkingMode.AUTO -> R.string.ai_title_effort_auto
-    AiThinkingMode.OFF -> R.string.ai_title_effort_off
-    AiThinkingMode.LOW -> R.string.ai_title_effort_low
-    AiThinkingMode.MEDIUM -> R.string.ai_title_effort_medium
-    AiThinkingMode.HIGH -> R.string.ai_title_effort_high
 }
 
 /** 下拉选择行：左边标签 + 当前值，右边展开箭头，整行点击打开选项弹窗。 */

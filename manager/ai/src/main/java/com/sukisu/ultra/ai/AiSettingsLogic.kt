@@ -213,3 +213,22 @@ internal fun removePromptPreset(current: String, preset: String): String {
 /** 点一下填入模板，再点一下连内容一起撤掉——芯片的选中态与输入框内容始终一致。 */
 internal fun togglePromptPreset(current: String, preset: String): String =
     if (hasPromptPreset(current, preset)) removePromptPreset(current, preset) else mergePromptPreset(current, preset)
+
+// ---------------------------------------------------------------- 连接测试
+
+/**
+ * 连接测试结果的归属键：地址、密钥、模型或请求格式任一发生变化，旧的测试结果就不该再显示。
+ * 设置页拿它当 testState 的 remember key——切到别的模型后，按钮会自动回到「测试连接」，
+ * 而不是继续显示上一个模型测出来的 OK。
+ */
+internal fun connectionTestKey(config: AiConfig): String {
+    val resolved = AiSettings.resolveActiveProvider(config)
+    return buildString {
+        append(resolved.endpoint).append('\u0000')
+        append(resolved.apiKey).append('\u0000')
+        append(resolved.modelId).append('\u0000')
+        append(resolved.format.name).append('\u0000')
+        append(config.advancedMode).append('\u0000')
+        append(config.advancedOptionsJson)
+    }
+}

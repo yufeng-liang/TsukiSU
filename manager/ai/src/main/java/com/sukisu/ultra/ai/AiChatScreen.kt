@@ -225,6 +225,9 @@ fun AiChatScreen(
         },
         onAttachImage = tapped { attachScreenshotLauncher.launch(arrayOf("image/*")) },
         onRemoveImage = tapped(model::removePendingImage),
+        onResumeQueue = tapped(model::resumeQueue),
+        onEditQueued = model::editQueued,
+        onDeleteQueued = tapped(model::removeQueued),
         onSetCapability = model::setCapability,
         onSelectModel = model::selectModel,
         onSetThinkingMode = model::setThinkingMode,
@@ -303,6 +306,12 @@ data class AiChatActions(
     val onAttachImage: () -> Unit,
     /** Removes one attached screenshot by index. */
     val onRemoveImage: (Int) -> Unit,
+    /** 继续发送被暂停的待发送队列。 */
+    val onResumeQueue: () -> Unit = {},
+    /** 编辑一条待发送消息的文本。 */
+    val onEditQueued: (String, String) -> Unit = { _, _ -> },
+    /** 删除一条待发送消息。 */
+    val onDeleteQueued: (String) -> Unit = {},
     /** 输入框里的模型快捷切换。 */
     val onSelectModel: (String) -> Unit = {},
     /** 输入框里的推理强度快捷切换。 */

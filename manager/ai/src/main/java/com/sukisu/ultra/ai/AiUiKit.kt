@@ -58,7 +58,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -740,8 +745,47 @@ internal fun aiTopBarTitleSize(title: String): TextUnit {
 }
 
 /**
- * 极简「放大输入」图标：只画四个角的折线，不画外框，视觉上比 AspectRatio 更轻。
- * 放在输入框尾部，仅在输入框获得焦点时出现。
+ * HugeIcons Fullscreen 的本地 ImageVector 版本。
+ *
+ * rikkahub 用的是 HugeIcons 的 Fullscreen；本项目没有引入 hugeicons 依赖，
+ * 所以按它 24×24、1.5dp 圆头描边的原始路径手抄一份，保证观感一致。
+ */
+internal val AiFullscreenIcon: ImageVector = ImageVector.Builder(
+    name = "AiFullscreen",
+    defaultWidth = 24.dp,
+    defaultHeight = 24.dp,
+    viewportWidth = 24f,
+    viewportHeight = 24f,
+).apply {
+    path(
+        fill = null,
+        stroke = SolidColor(Color.Black),
+        strokeLineWidth = 1.5f,
+        strokeLineCap = StrokeCap.Round,
+        strokeLineJoin = StrokeJoin.Round,
+        pathFillType = PathFillType.NonZero,
+    ) {
+        moveTo(17f, 3f)
+        curveTo(17.4644f, 3f, 17.6966f, 3f, 17.8919f, 3.02201f)
+        curveTo(19.5145f, 3.20484f, 20.7952f, 4.48545f, 20.978f, 6.10812f)
+        curveTo(21f, 6.30344f, 21f, 6.53563f, 21f, 7f)
+        moveTo(17f, 21f)
+        curveTo(17.4644f, 21f, 17.6966f, 21f, 17.8919f, 20.978f)
+        curveTo(19.5145f, 20.7952f, 20.7952f, 19.5145f, 20.978f, 17.8919f)
+        curveTo(21f, 17.6966f, 21f, 17.4644f, 21f, 17f)
+        moveTo(7f, 3f)
+        curveTo(6.53563f, 3f, 6.30344f, 3f, 6.10812f, 3.02201f)
+        curveTo(4.48545f, 3.20484f, 3.20484f, 4.48545f, 3.02201f, 6.10812f)
+        curveTo(3f, 6.30344f, 3f, 6.53563f, 3f, 7f)
+        moveTo(7f, 21f)
+        curveTo(6.53563f, 21f, 6.30344f, 21f, 6.10812f, 20.978f)
+        curveTo(4.48545f, 20.7952f, 3.20484f, 19.5145f, 3.02201f, 17.8919f)
+        curveTo(3f, 17.6966f, 3f, 17.4644f, 3f, 17f)
+    }
+}.build()
+
+/**
+ * 输入框右下角的「全屏编辑」入口，统一使用 HugeIcons Fullscreen 造型。
  */
 @Composable
 internal fun AiExpandInputIcon(
@@ -749,34 +793,10 @@ internal fun AiExpandInputIcon(
     modifier: Modifier = Modifier,
     tint: Color = LocalContentColor.current,
 ) {
-    Canvas(
-        modifier = modifier.semantics { this.contentDescription = contentDescription },
-    ) {
-        val stroke = 1.6.dp.toPx()
-        val corner = stroke / 2f
-        val arm = size.minDimension * 0.34f
-        val right = size.width - corner
-        val bottom = size.height - corner
-        fun segment(x1: Float, y1: Float, x2: Float, y2: Float) {
-            drawLine(
-                color = tint,
-                start = Offset(x1, y1),
-                end = Offset(x2, y2),
-                strokeWidth = stroke,
-                cap = StrokeCap.Round,
-            )
-        }
-        // 左上
-        segment(corner, corner, corner + arm, corner)
-        segment(corner, corner, corner, corner + arm)
-        // 右上
-        segment(right, corner, right - arm, corner)
-        segment(right, corner, right, corner + arm)
-        // 左下
-        segment(corner, bottom, corner + arm, bottom)
-        segment(corner, bottom, corner, bottom - arm)
-        // 右下
-        segment(right, bottom, right - arm, bottom)
-        segment(right, bottom, right, bottom - arm)
-    }
+    Icon(
+        imageVector = AiFullscreenIcon,
+        contentDescription = contentDescription,
+        modifier = modifier,
+        tint = tint,
+    )
 }
