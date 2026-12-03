@@ -405,6 +405,7 @@ private fun SubmitBarMiuix(
                 onClick = onSubmit,
                 enabled = canSubmit,
                 cornerRadius = 12.dp,
+                colors = ButtonDefaults.buttonColorsPrimary(),
             ) {
                 if (submitting || preparing) {
                     CircularProgressIndicator(progress = null, size = 18.dp, strokeWidth = 2.dp)
@@ -854,12 +855,14 @@ private fun UploadZipCardMiuix(
                     onClick = onApplyToAll,
                     enabled = enabled &&
                         ModuleUploadRules.sourceProblem(item.source) == ModuleUploadRules.SourceProblem.OK,
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
                 )
                 TextButton(
                     text = stringResource(R.string.module_upload_apply_repo_all),
                     onClick = onApplyRepoToAll,
                     enabled = enabled &&
                         ModuleUploadRules.repoProblem(item.repoUrl) == ModuleUploadRules.RepoProblem.OK,
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
                 )
             }
         }

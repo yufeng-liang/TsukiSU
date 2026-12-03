@@ -733,6 +733,7 @@ internal fun AiConfigEditorMiuix(
                                 promptExpanded = false
                             },
                             modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.textButtonColorsPrimary(),
                         )
                     }
                 },

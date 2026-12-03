@@ -1096,6 +1096,7 @@ private fun RepoEmptyPrompt(hint: String?, actionLabel: String? = null, onAction
                 modifier = Modifier.padding(horizontal = 24.dp),
                 text = actionLabel,
                 onClick = onAction,
+                colors = MiuixButtonDefaults.textButtonColorsPrimary(),
             )
         }
     }
