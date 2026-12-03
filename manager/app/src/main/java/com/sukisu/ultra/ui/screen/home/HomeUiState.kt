@@ -208,6 +208,7 @@ data class HomeActions(
     val onReleaseUpdateClick: () -> Unit = {},
     val onOpenVersionSpoof: () -> Unit = {},
     val onOpenAi: () -> Unit = {},
+    val onOpenDonate: () -> Unit = {},
     val onOpenHideEnv: () -> Unit = {},
     val onOpenThemeStore: () -> Unit = {},
 )

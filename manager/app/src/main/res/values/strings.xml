@@ -3013,4 +3013,23 @@
     <string name="kmod_unmanaged_remove_dependents">\n\nLoaded modules that depend on it: %1$s.</string>
     <!-- 关于页：提需求 / Bug 反馈入口 -->
     <string name="about_issue_feedback">Feature requests and bug reports</string>
+    <string name="donate_title">Support development</string>
+    <string name="donate_back">Back</string>
+    <string name="donate_subtitle">If TsukiSU has been useful to you, you can treat the developer here.</string>
+    <string name="donate_channel_wechat">WeChat</string>
+    <string name="donate_channel_alipay">Alipay</string>
+    <string name="donate_swipe_hint">Swipe left or right, or tap the card, to switch between WeChat and Alipay</string>
+    <string name="donate_switch_action">Switch between WeChat and Alipay</string>
+    <string name="donate_save">Save to gallery</string>
+    <string name="donate_saved">Saved</string>
+    <string name="donate_save_success">Donation QR code saved to your gallery</string>
+    <string name="donate_save_failed">Could not save the image, check gallery permission and try again</string>
+    <string name="donate_identity_title">Check the developer</string>
+    <string name="donate_identity_body">WeChat shows null(**锋), Alipay shows 211烤肉店(**锋): the bracket hides the same last character 锋.</string>
+    <string name="donate_identity_repo">The app repository is personal and the author name also uses feng, so both have to match to be the real developer.</string>
+    <string name="donate_identity_repo_link">github.com/yufeng-liang/TsukiSU</string>
+    <string name="donate_thanks_title">Thank you ❤️</string>
+    <string name="donate_thanks_body">Every feature stays free without donating; a tip only says thanks for the work.</string>
+    <string name="home_support_developer">Support development</string>
+    <string name="home_support_developer_summary">TsukiSU stays free and open source; donate to support the developer.</string>
 </resources>

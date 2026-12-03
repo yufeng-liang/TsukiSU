@@ -139,6 +139,7 @@ fun HomePager(
         onReleaseUpdateClick = { startUpdate() },
         onOpenVersionSpoof = { navigator.push(Route.VersionSpoof) },
         onOpenAi = { navigator.push(Route.AiAssistant) },
+        onOpenDonate = { navigator.push(Route.Donate) },
         // 「接着进行」直接回到具体专题的下一步；没有进行中的就去看刚完成的专栏详情。
         onOpenHideEnv = {
             val running = ColumnProgressStore.latest()

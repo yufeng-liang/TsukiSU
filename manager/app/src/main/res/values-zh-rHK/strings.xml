@@ -1019,4 +1019,21 @@
     <!-- 关于页：提需求 / Bug 反馈入口 -->
     <string name="about_issue_feedback">提需求 / Bug 回報</string>
     <string name="ai_page_kernel_module_installer">核心模組安裝器</string>
+    <string name="donate_title">支持開發者</string>
+    <string name="donate_back">返回</string>
+    <string name="donate_subtitle">如果 TsukiSU 幫到了你，可以在這裡請開發者喝一杯。</string>
+    <string name="donate_channel_wechat">微信</string>
+    <string name="donate_channel_alipay">支付寶</string>
+    <string name="donate_swipe_hint">左右滑動、或點一下卡片，切換「微信 / 支付寶」</string>
+    <string name="donate_switch_action">切換微信 / 支付寶讚賞碼</string>
+    <string name="donate_save">儲存到相簿</string>
+    <string name="donate_saved">已儲存</string>
+    <string name="donate_save_success">讚賞碼已存到相簿</string>
+    <string name="donate_save_failed">儲存失敗，請檢查相簿權限後重試</string>
+    <string name="donate_identity_title">認準開發者資訊</string>
+    <string name="donate_identity_body">微信顯示 null(**锋)，支付寶顯示 211烤肉店(**锋)，括號裡都是同一個「锋」字。</string>
+    <string name="donate_identity_repo">本 APP 的倉庫是個人倉庫，作者拼音也帶 feng，兩處對得上才是開發者本人。</string>
+    <string name="donate_identity_repo_link">github.com/yufeng-liang/TsukiSU</string>
+    <string name="donate_thanks_title">謝謝你的支持 ❤️</string>
+    <string name="donate_thanks_body">不打賞也能用全部功能，所有功能永久免費；打賞只是對開發者勞動成果的一點心意。</string>
 </resources>

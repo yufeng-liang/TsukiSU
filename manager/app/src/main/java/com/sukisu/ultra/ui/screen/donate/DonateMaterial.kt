@@ -1,0 +1,368 @@
+package com.sukisu.ultra.ui.screen.donate
+
+import android.widget.Toast
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberTopAppBarState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
+import com.sukisu.ultra.R
+import com.sukisu.ultra.ui.component.material.ExpressiveScaffold
+import com.sukisu.ultra.ui.component.material.LargeFlexibleTopAppBar
+import com.sukisu.ultra.ui.component.material.TonalCard
+import com.sukisu.ultra.ui.component.material.TopBarBackButton
+import com.sukisu.ultra.ui.component.material.expressiveTopAppBarColors
+import com.sukisu.ultra.ui.util.saveDonateCardToGallery
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+@Composable
+internal fun DonateMaterial(onBack: () -> Unit) {
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
+    // 牌堆状态放在页面级：LazyColumn 回收 item 后也要记住当前是哪一张。
+    val deck = rememberDonateDeckState()
+    ExpressiveScaffold(
+        topBar = {
+            LargeFlexibleTopAppBar(
+                title = { Text(stringResource(R.string.donate_title)) },
+                navigationIcon = { TopBarBackButton(onClick = onBack) },
+                colors = expressiveTopAppBarColors(),
+                scrollBehavior = scrollBehavior,
+            )
+        },
+    ) { innerPadding ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .nestedScroll(scrollBehavior.nestedScrollConnection),
+            contentPadding = PaddingValues(top = 4.dp, bottom = 32.dp),
+        ) {
+            item { DonateIntro() }
+            item { DonateThanks() }
+            item { DonateCodes(deck) }
+            item { DonateIdentity() }
+        }
+    }
+}
+
+/** 顶部一句说明。 */
+@Composable
+private fun DonateIntro() {
+    Text(
+        text = stringResource(R.string.donate_subtitle),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 12.dp),
+    )
+}
+
+/** 感谢与「不打赏也全免费」的承诺，紧跟开场白，先交代清楚再给码。 */
+@Composable
+private fun DonateThanks() {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.donate_thanks_title),
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = stringResource(R.string.donate_thanks_body),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            lineHeight = 20.sp,
+        )
+    }
+}
+
+/**
+ * 赞赏码：两张卡像一副牌那样叠着，后一张以底边为轴向右旋开一截，只从右下角露出来。
+ *
+ * 换牌时前面那张先向左甩出去，再绕过牌堆底部回到后面，另一张顺势顶上来；
+ * 拖动时卡片贴着手指走，松手后按行程决定甩出去还是弹回来；全过程走弧线，不做水平平移。
+ */
+@Composable
+private fun DonateCodes(deck: DonateDeckState) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val tossShift = with(LocalDensity.current) { (-80).dp.toPx() }
+    val tossLift = with(LocalDensity.current) { 16.dp.toPx() }
+    val switchLabel = stringResource(R.string.donate_switch_action)
+    // 用计数器驱动：连点保存时重新计时，不让上一次的 2 秒把刚变的文案提前改回去。
+    var savedTick by remember { mutableIntStateOf(0) }
+    val savedRecently = savedTick > 0
+    LaunchedEffect(savedTick) {
+        if (savedTick > 0) {
+            delay(2000)
+            savedTick = 0
+        }
+    }
+    // 只有两张卡，只需要「后卡是否已经压到上面」这一位，避免每帧重组整张卡。
+    val crossed by remember { derivedStateOf { deck.progress > DeckCrossPoint } }
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 32.dp, bottom = 4.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 56.dp)
+                .semantics {
+                    // 读屏用户没法做手势，这里补一个等价的点击动作。
+                    onClick(label = switchLabel) {
+                        scope.launch { deck.settle(true) }
+                        true
+                    }
+                }
+                .donateDeckGestures(deck),
+        ) {
+            donateChannels.indices.forEach { index ->
+                val isFront = index == deck.front
+                DonateCard(
+                    channel = donateChannels[index],
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        // 交叉前前卡在上，交叉后后卡在上。
+                        .zIndex(if (isFront == crossed) 0f else 1f)
+                        .graphicsLayer {
+                            // 每帧变化的量都在 draw 阶段读，不触发重组。
+                            val visual = donateDeckVisual(
+                                progress = deck.progress,
+                                incoming = !isFront,
+                                tossShift = tossShift,
+                                tossLift = tossLift,
+                                sign = deck.sign,
+                            )
+                            transformOrigin = TransformOrigin(0.5f, 1f)
+                            rotationZ = visual.rotationZ
+                            scaleX = visual.scale
+                            scaleY = visual.scale
+                            translationX = visual.translationX
+                            translationY = visual.translationY
+                            alpha = visual.alpha
+                        },
+                )
+            }
+        }
+        Spacer(Modifier.height(32.dp))
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            donateChannels.indices.forEach { index ->
+                val active = index == deck.front
+                Box(
+                    Modifier
+                        .size(if (active) 8.dp else 6.dp)
+                        .background(
+                            color = if (active) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.outlineVariant
+                            },
+                            shape = CircleShape,
+                        ),
+                )
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = stringResource(R.string.donate_swipe_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp),
+        )
+        Spacer(Modifier.height(16.dp))
+        Button(
+            onClick = {
+                val channel = donateChannels[deck.front]
+                val label = context.getString(channel.labelRes)
+                // 文件名带时间戳，连存同一张也不会在相册里互相覆盖。
+                val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
+                scope.launch {
+                    val saved = withContext(Dispatchers.IO) {
+                        saveDonateCardToGallery(
+                            context = context,
+                            qrRes = channel.imageRes,
+                            logoRes = channel.logoRes,
+                            label = label,
+                            brandColor = channel.brandColor.toArgb(),
+                            displayName = "${channel.fileName}-$stamp",
+                        )
+                    }
+                    Toast.makeText(
+                        context,
+                        if (saved) R.string.donate_save_success else R.string.donate_save_failed,
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                    if (saved) savedTick++
+                }
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .height(48.dp),
+        ) {
+            Text(
+                text = stringResource(if (savedRecently) R.string.donate_saved else R.string.donate_save),
+                style = MaterialTheme.typography.titleSmall,
+            )
+        }
+    }
+}
+
+/** 一张赞赏码卡片：白底方图 + 品牌色底条，底条上写渠道名。 */
+@Composable
+private fun DonateCard(channel: DonateChannel, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(24.dp))
+            // 二维码需要白底留白才扫得出来，卡片底色固定白色，不跟随主题。
+            .background(Color.White),
+    ) {
+        Image(
+            painter = painterResource(channel.imageRes),
+            contentDescription = stringResource(channel.labelRes),
+            contentScale = ContentScale.Fit,
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(1f),
+        )
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(42.dp)
+                .background(channel.brandColor),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Image(
+                    painter = painterResource(channel.logoRes),
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = stringResource(channel.labelRes),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Medium,
+                    color = Color.White,
+                )
+            }
+        }
+    }
+}
+
+/** 核对被打赏人：说明收款人显示名与仓库作者一致。 */
+@Composable
+private fun DonateIdentity() {
+    val uriHandler = LocalUriHandler.current
+    TonalCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 20.dp),
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(
+                text = stringResource(R.string.donate_identity_title),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = stringResource(R.string.donate_identity_body),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                lineHeight = 20.sp,
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = stringResource(R.string.donate_identity_repo),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                lineHeight = 20.sp,
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = stringResource(R.string.donate_identity_repo_link),
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.primary,
+                textDecoration = TextDecoration.Underline,
+                modifier = Modifier
+                    .clickable { uriHandler.openUri(donateRepoUrl) }
+                    .padding(vertical = 2.dp),
+            )
+        }
+    }
+}

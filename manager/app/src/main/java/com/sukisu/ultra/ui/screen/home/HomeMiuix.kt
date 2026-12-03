@@ -243,6 +243,7 @@ fun HomePagerMiuix(
                         )
                         SupportLinks(
                             onOpenUrl = actions.onOpenUrl,
+                            onOpenDonate = actions.onOpenDonate,
                             modifier = Modifier.fillMaxWidth(),
                         )
                         Spacer(
@@ -795,6 +796,7 @@ private fun StatsRow(
 @Composable
 private fun SupportLinks(
     onOpenUrl: (String) -> Unit,
+    onOpenDonate: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val learnMoreUrl = stringResource(R.string.home_learn_kernelsu_url)
@@ -803,6 +805,19 @@ private fun SupportLinks(
         modifier = modifier,
         colors = backgroundAwareCardColors(),
     ) {
+        ArrowPreference(
+            title = stringResource(R.string.home_support_developer),
+            summary = stringResource(R.string.home_support_developer_summary),
+            startAction = {
+                Icon(
+                    imageVector = Icons.Filled.VolunteerActivism,
+                    contentDescription = stringResource(R.string.home_support_developer),
+                    modifier = Modifier.padding(end = 6.dp),
+                    tint = colorScheme.onBackground,
+                )
+            },
+            onClick = onOpenDonate,
+        )
         ArrowPreference(
             title = stringResource(R.string.home_learn_kernelsu),
             summary = stringResource(R.string.home_click_to_learn_kernelsu),

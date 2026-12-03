@@ -212,7 +212,10 @@ fun HomePagerMaterial(
             }
             StatsRow(state = state, actions = actions)
             InfoCard(systemInfo = state.systemInfo, showFullStatus = state.showFullStatus)
-            SupportLinks(onOpenUrl = actions.onOpenUrl)
+            SupportLinks(
+                onOpenUrl = actions.onOpenUrl,
+                onOpenDonate = actions.onOpenDonate,
+            )
             Spacer(
                 Modifier.height(
                     bottomInnerPadding + if (!Natives.isFullFeatured())
@@ -745,11 +748,23 @@ private fun WarningCard(
 @Composable
 private fun SupportLinks(
     onOpenUrl: (String) -> Unit,
+    onOpenDonate: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val learnMoreUrl = stringResource(R.string.home_learn_kernelsu_url)
 
     SegmentedColumn(modifier = modifier.fillMaxWidth()) {
+        item {
+            SegmentedListItem(
+                onClick = onOpenDonate,
+                headlineContent = { Text(stringResource(R.string.home_support_developer)) },
+                supportingContent = { Text(stringResource(R.string.home_support_developer_summary)) },
+                leadingContent = {
+                    IconTile(Icons.Filled.VolunteerActivism, stringResource(R.string.home_support_developer))
+                },
+                trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null) },
+            )
+        }
         item {
             SegmentedListItem(
                 onClick = { onOpenUrl(learnMoreUrl) },

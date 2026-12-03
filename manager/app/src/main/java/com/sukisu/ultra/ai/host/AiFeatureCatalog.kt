@@ -732,6 +732,13 @@ object AiFeatureCatalog : AiFeatureService {
                 solution = "Open Module Repository, search for the script and select Run.",
             ),
             entry(
+                id = "donate",
+                title = "Support development",
+                summary = "Tip the developer: WeChat and Alipay QR codes with save to gallery, plus how to check the payee. " +
+                    "Every feature stays free without donating.",
+                target = ManagerAiTarget.Push(Route.Donate),
+            ),
+            entry(
                 id = "about",
                 title = "About",
                 summary = "Version information, contributors and project links.",
