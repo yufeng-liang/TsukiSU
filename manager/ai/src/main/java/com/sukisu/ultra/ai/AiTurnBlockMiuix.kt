@@ -89,6 +89,9 @@ internal fun AiTurnBlockMiuix(
     var pendingRootGrant by remember { mutableStateOf(false) }
     val finalAssistant = turn.finalAssistant
     val actionMessage = turn.contentMessages.lastOrNull { it.content.isNotBlank() }
+    // 数据层 streaming 转 false 后，正文逐字动画还要跑几百毫秒；操作行必须等显示层追平再出现，
+    // 否则「复制/分享」会比最后几个字先冒出来。初始为 true，历史消息不挂回调，视为已追平。
+    var contentSettled by remember(turn.turnId) { mutableStateOf(true) }
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -105,12 +108,18 @@ internal fun AiTurnBlockMiuix(
             )
         }
 
-        turn.contentMessages.forEach { message ->
+        turn.contentMessages.forEachIndexed { index, message ->
             AiMarkdownMiuix(
                 content = message.content,
                 allowCodeExecution = config.allowCodeExecution,
                 onRunCode = onRunCode,
                 streaming = message.streaming,
+                // 只让最后一条正文上报：历史消息若也上报，会把门控永久卡在未追平状态。
+                onStreamingSettled = if (index == turn.contentMessages.lastIndex) {
+                    { settled -> contentSettled = settled }
+                } else {
+                    null
+                },
             )
         }
 
@@ -147,7 +156,8 @@ internal fun AiTurnBlockMiuix(
             )
         }
 
-        if (!turn.streaming && finalAssistant != null && isLastAssistant && actionMessage != null) {
+        // 历史轮次也保留复制/分享与用量行，只有「重新生成」继续限定最后一条。
+        if (!turn.streaming && contentSettled && finalAssistant != null && actionMessage != null) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,

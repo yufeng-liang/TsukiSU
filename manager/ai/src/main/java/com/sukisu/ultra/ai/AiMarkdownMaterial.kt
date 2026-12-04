@@ -29,6 +29,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -80,6 +81,7 @@ fun AiMarkdownMaterial(
     allowCodeExecution: Boolean,
     onRunCode: (String) -> Unit,
     streaming: Boolean = false,
+    onStreamingSettled: ((Boolean) -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val typography = MaterialTheme.typography
@@ -94,6 +96,11 @@ fun AiMarkdownMaterial(
         )
     }
     val display = rememberAiStreamingDisplay(content, streaming)
+    // 把「显示层是否已经追平」上报给上层：数据层 streaming 转 false 之后，逐字动画还要跑几百毫秒，
+    // 操作行（复制/分享）要等这里追平再出现，否则按钮会先于最后几个字冒出来。
+    val currentOnStreamingSettled = rememberUpdatedState(onStreamingSettled)
+    val settled = !display.streaming
+    SideEffect { currentOnStreamingSettled.value?.invoke(settled) }
 
     // 选择容器放在外层，保证长按可以跨段落选择文本。
     BetterSelectionContainer(modifier = Modifier.fillMaxWidth()) {
