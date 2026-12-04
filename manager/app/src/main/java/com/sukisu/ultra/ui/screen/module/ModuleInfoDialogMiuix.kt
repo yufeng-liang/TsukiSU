@@ -1,5 +1,9 @@
 package com.sukisu.ultra.ui.screen.module
 
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.*
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
+
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -43,8 +47,8 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Copy
+
+
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles
@@ -258,7 +262,7 @@ private fun ModuleInfoRowMiuix(
                     minWidth = 36.dp,
                 ) {
                     Icon(
-                        imageVector = MiuixIcons.Copy,
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Copy),
                         contentDescription = stringResource(R.string.module_info_copy),
                         modifier = Modifier.size(18.dp),
                         tint = colorScheme.primary,

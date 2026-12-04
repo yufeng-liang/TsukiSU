@@ -1,5 +1,9 @@
 package com.sukisu.ultra.ui.screen.upload
 
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.*
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -73,8 +77,8 @@ import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton as MiuixTextButton
 import top.yukonga.miuix.kmp.basic.TopAppBar
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Back
+
+
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
@@ -357,7 +361,7 @@ private fun MyCommentsScreenMiuix(viewModel: ModuleMyCommentsViewModel) {
                     scrollBehavior = scrollBehavior,
                     navigationIcon = {
                         IconButton(onClick = { navigator.pop() }) {
-                            Icon(imageVector = MiuixIcons.Back, contentDescription = stringResource(R.string.action_back))
+                            Icon(painter = rememberSymbolPainter(MiuixIcons.Symbol.Back), contentDescription = stringResource(R.string.action_back))
                         }
                     },
                 )

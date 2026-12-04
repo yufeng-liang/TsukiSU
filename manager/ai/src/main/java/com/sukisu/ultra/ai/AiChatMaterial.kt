@@ -1,7 +1,9 @@
 package com.sukisu.ultra.ai
 
+import android.util.Log
 import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.foundation.lazy.items
 
@@ -9,7 +11,10 @@ import com.sukisu.ultra.ai.api.AiNavigationTarget
 import com.sukisu.ultra.ai.api.AiSettingsFocus
 import com.sukisu.ultra.ai.api.AiSettingsTarget
 
+import androidx.navigationevent.NavigationEventInfo
 import androidx.activity.compose.BackHandler
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -62,6 +67,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -87,6 +93,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -106,6 +113,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -122,6 +130,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.shadow.Shadow
@@ -129,7 +139,10 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.text.font.FontFamily
@@ -140,7 +153,6 @@ import androidx.compose.ui.unit.DpOffset
 import top.yukonga.miuix.kmp.blur.ProgressiveBlur
 import top.yukonga.miuix.kmp.blur.blur
 import top.yukonga.miuix.kmp.blur.drawBackdrop
-import top.yukonga.miuix.kmp.blur.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.progressiveTextureBlur
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
@@ -152,11 +164,21 @@ import java.io.File
 fun AiChatMaterial(
     state: AiChatUiState,
     actions: AiChatActions,
+    imageInputSupport: AiImageInputSupport = AiImageInputSupport.Unknown,
+    imageInputChecking: Boolean = false,
 ) {
     // 冷启动直接落在会话末尾：先组合顶部再 scrollToItem 会先渲染一屏旧消息，
     // 长会话进入时既闪一下又白做一次布局。这里按首帧的 item 结构算好末项下标。
     val timeline = remember(state.messages) { buildAiTimeline(state.messages) }
-    val initialItemIndex = remember {
+    val initialItemIndex = remember(
+        state.activeSessionId,
+        state.config.isConfigured,
+        state.config.enabled,
+        state.messages.isNotEmpty(),
+        state.isSending,
+        state.suggestions,
+        state.suggestionsLoading,
+    ) {
         if (state.messages.isEmpty()) {
             0
         } else {
@@ -168,8 +190,14 @@ fun AiChatMaterial(
         }
     }
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = initialItemIndex)
+    // LaunchedEffect(listState) 只启动一次，必须通过 rememberUpdatedState 读取最新配置与消息。
+    val latestState by rememberUpdatedState(state)
     val haptics = rememberAiHaptics()
     var wasSending by remember { mutableStateOf(false) }
+    var showPlusSheet by remember { mutableStateOf(false) }
+    var plusPage by remember { mutableStateOf(AiPlusSheetPage.MAIN) }
+    val enabledMcpIds = state.mcpServers.map { it.id }.toSet()
+    val selectedMcpIds = effectiveSessionMcpIds(state.sessionMcpServerIds, enabledMcpIds)
     LaunchedEffect(state.isSending) {
         // 只在「正在生成 → 结束」时震一次；工具往返期间 isSending 不会变 false。
         if (wasSending && !state.isSending) haptics.select()
@@ -179,9 +207,22 @@ fun AiChatMaterial(
     var showSessions by remember { mutableStateOf(false) }
     // 点删除图标先弹确认，确认后才真正删掉会话。
     var sessionToDelete by remember { mutableStateOf<AiSession?>(null) }
-    BackHandler(enabled = state.pendingQuestion != null) {
-        actions.onAnswerQuestion(null)
-    }
+    // AI 页是独立路由，必须自己接 NavigationEvent；旧 activity BackHandler
+    // 在当前壳层不会收到事件，页面级返回会整个失效。
+    NavigationBackHandler(
+        state = rememberNavigationEventState(NavigationEventInfo.None),
+        isBackEnabled = true,
+        onBackCompleted = {
+            Log.d("AiNavBack", "page handler pending=${state.pendingQuestion != null} plus=$showPlusSheet page=$plusPage")
+            if (state.pendingQuestion != null) {
+                actions.onAnswerQuestion(null)
+            } else if (showPlusSheet) {
+                plusPage.previousPage()?.let { plusPage = it } ?: run { showPlusSheet = false }
+            } else {
+                actions.onBack()
+            }
+        },
+    )
     val keyboardController = LocalSoftwareKeyboardController.current
     LaunchedEffect(state.pendingQuestion) {
         if (state.pendingQuestion != null) keyboardController?.hide()
@@ -192,7 +233,8 @@ fun AiChatMaterial(
     var followTail by remember { mutableStateOf(true) }
     // PIN_MESSAGE 下记录本次发送时最后一条用户消息在时间线中的下标；null 表示没有钉住。
     var pinnedUserIndex by remember { mutableStateOf<Int?>(null) }
-    var wasSendingForPin by remember { mutableStateOf(false) }
+    // 进入会话时可能正好在生成中，这不算「本次发送」，不能按 PIN_MESSAGE 把用户消息钉到顶部。
+    var wasSendingForPin by remember { mutableStateOf(state.isSending) }
     LaunchedEffect(isDragged) {
         if (isDragged) {
             followTail = false
@@ -260,10 +302,10 @@ fun AiChatMaterial(
     LaunchedEffect(listState) {
         snapshotFlow { listState.layoutInfo.visibleItemsInfo }
             .collect {
-                if (!followTail || state.config.chatScrollMode != AiChatScrollMode.FOLLOW_REPLY ||
+                if (!followTail || latestState.config.chatScrollMode != AiChatScrollMode.FOLLOW_REPLY ||
                     pinnedUserIndex != null || listState.isScrollInProgress
                 ) return@collect
-                if (state.messages.isEmpty()) return@collect
+                if (latestState.messages.isEmpty()) return@collect
                 val info = listState.layoutInfo
                 val lastIndex = info.totalItemsCount - 1
                 val lastVisible = info.visibleItemsInfo.lastOrNull() ?: return@collect
@@ -273,16 +315,42 @@ fun AiChatMaterial(
             }
     }
 
+    // 键盘收起、输入区高度变化后，列表可能只差几像素没贴底，canScrollForward 一旦为 true
+    // 就会让「回到底部」按钮误出现。这里同时盯滚动状态：等惯性/动画真正停下后再补一次贴底，
+    // 避免 canScrollForward 变 true 的瞬间 isScrollInProgress 仍为 true 被跳过、之后不再重试。
+    // 另外，用户手动滑到最底部时（canScrollForward 变 false）恢复跟随，防止 followTail 停留在 false。
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.canScrollForward to listState.isScrollInProgress }
+            .collect { (canScroll, scrolling) ->
+                if (scrolling) return@collect
+                if (!canScroll) {
+                    if (latestState.config.chatScrollMode == AiChatScrollMode.FOLLOW_REPLY &&
+                        pinnedUserIndex == null
+                    ) {
+                        followTail = true
+                    }
+                    return@collect
+                }
+                if (!followTail ||
+                    latestState.config.chatScrollMode != AiChatScrollMode.FOLLOW_REPLY ||
+                    pinnedUserIndex != null || latestState.messages.isEmpty()
+                ) return@collect
+                val last = listState.layoutInfo.totalItemsCount - 1
+                if (last >= 0) listState.scrollToItem(last)
+            }
+    }
+
     // 真的还能往下滚时才显示「回到底部」按钮。
     // 旧判据「最后可见项 index < 总项数-1」会被列表末尾那个永远滚不进可视区的
     // bottom Spacer 骗到：欢迎页内容占满一屏时首屏就常驻一个点不动的下滑按钮。
     // canScrollForward 只在真实可滚动余量 > 0 时为 true，首屏放得下就为 false。
     val jumpScope = rememberCoroutineScope()
-    val showJumpDown = remember(listState) { derivedStateOf {
-        // 自动跟随期间（followTail=true）内容增长会让 canScrollForward 短暂为 true，
-        // 若只看滚动余量，流式输出时按钮会一闪一闪；只有用户主动上滑离开底部才显示。
-        !followTail && listState.canScrollForward
-    } }.value
+    val canScrollForward by remember(listState) {
+        derivedStateOf { listState.canScrollForward }
+    }
+    // 只有用户主动离开末尾（followTail=false）且确实还能往下滚时才显示。
+    // 键盘/输入区高度变化造成的瞬时 canScrollForward 不应让按钮冒出来。
+    val showJumpDown = canScrollForward && !followTail
 
     val fallbackTitle = remember(state.messages) {
         state.messages.firstOrNull { it.role == AiMessageRole.USER }
@@ -305,6 +373,20 @@ fun AiChatMaterial(
     val topBarTotal = topBarContentBottom + topBarFadeTail
     var composerHeightPx by remember { mutableIntStateOf(0) }
     val composerBottomPadding = with(LocalDensity.current) { composerHeightPx.toDp() } + 8.dp
+    // 首次进入时输入区高度从 0 撑开，列表底部 contentPadding 变大会额外产生可滚动余量；
+    // 只靠 initialFirstVisibleItemIndex 会停在差一点到底的位置，这里等测量完成后补一次滚动。
+    var didInitialScroll by remember { mutableStateOf(false) }
+    LaunchedEffect(composerHeightPx, state.messages.isNotEmpty()) {
+        if (didInitialScroll || !followTail || pinnedUserIndex != null ||
+            composerHeightPx <= 0 || state.messages.isEmpty()
+        ) return@LaunchedEffect
+        withFrameNanos { }
+        val last = listState.layoutInfo.totalItemsCount - 1
+        if (last >= 0) {
+            listState.scrollToItem(last)
+            didInitialScroll = true
+        }
+    }
     // 底部渐隐/模糊的起点比输入层顶部再低 4dp，避开正文最后一行。
     val bottomFadeStartPx = with(LocalDensity.current) { 4.dp.toPx() }
     AiExpressiveScaffold(
@@ -351,6 +433,7 @@ fun AiChatMaterial(
                                 start = 16.dp,
                                 end = 16.dp,
                                 top = topBarTotal + 8.dp,
+                                // 底部留白按输入区高度预留，列表内容不会被输入区遮住。
                                 bottom = composerBottomPadding,
                             ),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -452,19 +535,23 @@ fun AiChatMaterial(
                                     )
                                 }
                             }
-                            item(key = "bottom") { Spacer(Modifier.height(4.dp)) }
+                            item(key = "bottom") {
+                                Spacer(Modifier.height(4.dp))
+                            }
                         }
                     }
                 }
             }
 
             // 底部输入区：工具栏到输入框共享一层渐进模糊与连续渐变，输入框本体保持纯色悬浮材质。
-            Box(
+            Column(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .imePadding(),
             ) {
+                // 背景只随输入区本身伸缩；imePadding 留在外层，避免键盘弹起时把渐隐层一起拉高、导致快捷栏透出消息文字。
+                Box(modifier = Modifier.fillMaxWidth()) {
                 if (blurSupported) {
                     Box(
                         modifier = Modifier
@@ -508,7 +595,12 @@ fun AiChatMaterial(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .onSizeChanged { composerHeightPx = it.height },
+                            .onSizeChanged {
+                                // 键盘弹起时导航栏 inset 被 IME 顶掉，输入区实测高度会少 53px；
+                                // 如果底部留白跟着缩小，列表会回缩，键盘收起后永久差一截贴不到底。
+                                // 留白只增不减，保证收起/展开键盘时列表可滚动范围稳定。
+                                composerHeightPx = maxOf(composerHeightPx, it.height)
+                            },
                     ) {
                         AiComposerMaterial(
                             value = state.input,
@@ -522,6 +614,12 @@ fun AiChatMaterial(
                             queuePaused = state.queuePaused,
                             onAttachImage = actions.onAttachImage,
                             onRemoveImage = actions.onRemoveImage,
+                            pendingFiles = state.pendingFiles,
+                            onRemoveFile = actions.onRemoveFile,
+                            onPlusClick = {
+                                plusPage = AiPlusSheetPage.MAIN
+                                showPlusSheet = true
+                            },
                             onDismissError = actions.onDismissError,
                             onResumeQueue = actions.onResumeQueue,
                             onEditQueued = actions.onEditQueued,
@@ -536,6 +634,7 @@ fun AiChatMaterial(
                             onAnswerQuestion = actions.onAnswerQuestion,
                         )
                     }
+                }
                 }
             }
 
@@ -692,11 +791,91 @@ fun AiChatMaterial(
         }
     }
 
+    if (showPlusSheet) {
+        ModalBottomSheet(
+            onDismissRequest = {
+                // 点击外部只关闭弹层；系统返回由内容层逐级处理。
+                showPlusSheet = false
+                plusPage = AiPlusSheetPage.MAIN
+            },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            properties = ModalBottomSheetProperties(shouldDismissOnBackPress = false),
+            // 对齐 app 设置页：弹层用 surfaceContainer，内部卡片用 surfaceBright 拉开层次。
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            dragHandle = { AiCompactSheetDragHandle() },
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).offset(y = (-4).dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (plusPage != AiPlusSheetPage.MAIN) {
+                    IconButton(onClick = {
+                        val previous = plusPage.previousPage()
+                        if (previous == null) {
+                            showPlusSheet = false
+                        } else {
+                            plusPage = previous
+                        }
+                    }) {
+                        Icon(
+                            painter = painterResource(R.drawable.ai_ic_plus_back),
+                            contentDescription = stringResource(R.string.ai_plus_back),
+                        )
+                    }
+                } else {
+                    Spacer(Modifier.size(48.dp))
+                }
+                Box(
+                    modifier = Modifier.weight(1f),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = stringResource(plusPage.titleRes()),
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                }
+                Spacer(Modifier.size(48.dp))
+            }
+            AiPlusSheetMaterialContent(
+                page = plusPage,
+                servers = state.mcpServers,
+                selectedIds = selectedMcpIds,
+                onPageChange = { plusPage = it },
+                onPickImage = {
+                    actions.onPickImage()
+                    showPlusSheet = false
+                    plusPage = AiPlusSheetPage.MAIN
+                },
+                onPickFile = {
+                    actions.onPickFile()
+                    showPlusSheet = false
+                    plusPage = AiPlusSheetPage.MAIN
+                },
+                onToggleMcp = actions.onToggleSessionMcp,
+                onAddMcp = actions.onAddMcpServer,
+                onDismiss = {
+                    showPlusSheet = false
+                    plusPage = AiPlusSheetPage.MAIN
+                },
+                imageInputSupport = imageInputSupport,
+                imageInputChecking = imageInputChecking,
+                onOpenSettings = {
+                    actions.onOpenSettings(AiSettingsTarget.Mcp)
+                    showPlusSheet = false
+                    plusPage = AiPlusSheetPage.MAIN
+                },
+            )
+        }
+    }
+
     if (showSessions) {
         ModalBottomSheet(
             onDismissRequest = { showSessions = false },
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            dragHandle = { AiCompactSheetDragHandle() },
         ) {
+            DialogBackDispatcher(onBack = { showSessions = false }) {
             // 底部留出系统手势条与一点空隙，否则最后一行会贴着屏幕底。
             Column(
                 modifier = Modifier
@@ -704,16 +883,23 @@ fun AiChatMaterial(
                     .navigationBarsPadding()
                     .padding(start = 16.dp, end = 16.dp, bottom = 20.dp),
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .offset(y = (-4).dp),
+                ) {
                     Text(
                         text = stringResource(R.string.ai_sessions),
                         style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.align(Alignment.Center),
                     )
-                    TextButton(onClick = {
-                        actions.onNewSession()
-                        showSessions = false
-                    }) { Text(stringResource(R.string.ai_new_chat)) }
+                    TextButton(
+                        onClick = {
+                            actions.onNewSession()
+                            showSessions = false
+                        },
+                        modifier = Modifier.align(Alignment.CenterEnd),
+                    ) { Text(stringResource(R.string.ai_new_chat)) }
                 }
                 LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
                     items(state.sessions, key = { it.id }) { session ->
@@ -751,6 +937,7 @@ fun AiChatMaterial(
                 }
             }
 
+            }
         }
     }
 
@@ -928,11 +1115,15 @@ private fun AiMessageBubbleMaterial(
                     color = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
                 ) {
-                    Text(
-                        text = message.content,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                        style = MaterialTheme.typography.bodyLarge,
-                    )
+                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                        if (message.content.isNotBlank()) {
+                            Text(
+                                text = message.content,
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                        }
+                        SentImagesRow(images = message.images)
+                    }
                 }
                 Row(
                     modifier = Modifier.padding(top = 2.dp),
@@ -1935,10 +2126,13 @@ private fun AiComposerMaterial(
     isSending: Boolean,
     error: String?,
     pendingImages: List<AiImage>,
+    pendingFiles: List<AiFileAttachment>,
     queuedMessages: List<AiQueuedMessage>,
     queuePaused: Boolean,
     onAttachImage: () -> Unit,
     onRemoveImage: (Int) -> Unit,
+    onRemoveFile: (Int) -> Unit,
+    onPlusClick: () -> Unit,
     onValueChange: (String) -> Unit,
     onSend: () -> Unit,
     onStop: () -> Unit,
@@ -1951,9 +2145,11 @@ private fun AiComposerMaterial(
 ) {
     var showFullScreen by remember { mutableStateOf(false) }
     var inputFocused by remember { mutableStateOf(false) }
+    // 记录正文实际行数：只有超过一行时才把全屏图标放右下角，单行仍在本行右对齐。
+    var inputLineCount by remember { mutableStateOf(1) }
     val keyboardController = LocalSoftwareKeyboardController.current
     // 生成中：输入框为空且没有待发图片时，发送键才变成「停止」；有内容时仍是「发送」（入队）。
-    val hasInput = value.isNotBlank() || pendingImages.isNotEmpty()
+    val hasInput = value.isNotBlank() || pendingImages.isNotEmpty() || pendingFiles.isNotEmpty()
     val showStop = isSending && !hasInput
     Column(
         modifier = Modifier
@@ -2004,6 +2200,7 @@ private fun AiComposerMaterial(
             )
         }
         PendingImagesRow(images = pendingImages, onRemove = onRemoveImage)
+        PendingFilesRow(files = pendingFiles, onRemove = onRemoveFile)
         // 快捷条与输入框包成一组，间距只有 3dp：快捷条紧贴输入框，不再被 8dp 撑开。
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -2039,61 +2236,102 @@ private fun AiComposerMaterial(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                     IconButton(
-                        onClick = onAttachImage,
+                        onClick = onPlusClick,
                     ) {
                         // 加号用 headlineMedium(28sp) 撑起来：22sp 时在 48dp 按钮里显得又小又飘，
                         // 28sp 刚好填住按钮视觉重心，但没有大到抢输入框的注意力。
+                        val addAttachmentDescription = stringResource(R.string.ai_add_attachment)
                         Text(
                             text = "+",
                             style = MaterialTheme.typography.headlineMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.semantics {
+                                contentDescription = addAttachmentDescription
+                            },
                         )
                     }
-                    OutlinedTextField(
-                        value = value,
-                        onValueChange = onValueChange,
-                        placeholder = {
-                            Text(
-                                text = stringResource(R.string.ai_chat_input_hint),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.30f),
-                            )
-                        },
-                        maxLines = 5,
-                        shape = RoundedCornerShape(22.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            // 内部输入框自带填充色：与外层悬浮材质形成区分度，聚焦只换边框。
-                            focusedContainerColor = lerp(MaterialTheme.colorScheme.surfaceContainerHigh, Color.White, 0.45f),
-                            unfocusedContainerColor = lerp(MaterialTheme.colorScheme.surfaceContainerHigh, Color.White, 0.45f),
-                            focusedBorderColor = lerp(MaterialTheme.colorScheme.primary, Color.White, 0.22f),
-                            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.10f),
-                        ),
+                    Box(
                         modifier = Modifier
                             .weight(1f)
-                            .onFocusChanged { inputFocused = it.isFocused },
-                        trailingIcon = {
-                            if (inputFocused) {
-                                // 全屏编辑图标贴输入框右下角：多行时落在最后一行右侧，单行时同样右对齐。
-                                Column(
-                                    modifier = Modifier.fillMaxHeight(),
-                                    verticalArrangement = Arrangement.Bottom,
-                                    horizontalAlignment = Alignment.End,
+                            .clip(RoundedCornerShape(22.dp))
+                            .background(
+                                // 暗色主题下不能把底色向白色混太多，否则会变成浅灰底配白字，正文难读。
+                                // 亮色保持原来的柔和白，暗色只用极轻的提亮，维持深色输入框。
+                                lerp(
+                                    MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    Color.White,
+                                    if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) 0.06f else 0.45f,
+                                ),
+                            )
+                            .border(
+                                width = if (inputFocused) 1.5.dp else 1.dp,
+                                color = if (inputFocused) {
+                                    lerp(MaterialTheme.colorScheme.primary, Color.White, 0.22f)
+                                } else {
+                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.10f)
+                                },
+                                shape = RoundedCornerShape(22.dp),
+                            ),
+                    ) {
+                        BasicTextField(
+                            value = value,
+                            onValueChange = onValueChange,
+                            onTextLayout = { inputLineCount = it.lineCount },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .onFocusChanged { inputFocused = it.isFocused },
+                            textStyle = MaterialTheme.typography.bodyLarge.copy(
+                                color = MaterialTheme.colorScheme.onSurface,
+                            ),
+                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                            maxLines = 5,
+                            decorationBox = { innerTextField ->
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(
+                                            start = 16.dp,
+                                            // 单行时图标与正文同一行，右侧要给图标让位；多行时图标在底部带里，正文可用满宽。
+                                            end = if (inputFocused && inputLineCount <= 1) 42.dp else 16.dp,
+                                            top = 10.dp,
+                                            // 多行时才在底部留出图标带；单行不需要额外高度。
+                                            bottom = if (inputFocused && inputLineCount > 1) 32.dp else 10.dp,
+                                        ),
                                 ) {
-                                    IconButton(
-                                        onClick = { showFullScreen = true },
-                                        modifier = Modifier.size(32.dp),
-                                    ) {
-                                        AiExpandInputIcon(
-                                            contentDescription = stringResource(R.string.ai_input_fullscreen),
-                                            modifier = Modifier.size(20.dp),
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    if (value.isEmpty()) {
+                                        Text(
+                                            text = stringResource(R.string.ai_chat_input_hint),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.30f),
                                         )
                                     }
+                                    innerTextField()
                                 }
+                            },
+                        )
+                        if (inputFocused) {
+                            // 单行时在本行右侧；多行时才贴到最后一行右下角。
+                            IconButton(
+                                onClick = { showFullScreen = true },
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    // 单行时图标视觉右边距要等于正文左边距：按钮内 6dp、图标路径再内缩 2.25dp，
+                                    // 所以按钮外留 8dp（8 + 6 + 2.25 ≈ 16dp）；多行仍贴右下角。
+                                    .padding(
+                                        end = if (inputFocused && inputLineCount <= 1) 8.dp else 4.dp,
+                                        bottom = 4.dp,
+                                    )
+                                    .size(30.dp),
+                            ) {
+                                AiExpandInputIcon(
+                                    contentDescription = stringResource(R.string.ai_input_fullscreen),
+                                    modifier = Modifier.size(18.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                             }
-                        },
-                    )
+                        }
+                    }
                     FilledIconButton(
                         onClick = {
                             if (showStop) {
@@ -2106,6 +2344,14 @@ private fun AiComposerMaterial(
                         },
                         enabled = showStop || hasInput,
                         modifier = Modifier.padding(6.dp).size(48.dp),
+                        colors = if (showStop) {
+                            IconButtonDefaults.filledIconButtonColors(
+                                containerColor = MaterialTheme.colorScheme.error,
+                                contentColor = MaterialTheme.colorScheme.onError,
+                            )
+                        } else {
+                            IconButtonDefaults.filledIconButtonColors()
+                        },
                     ) {
                         Icon(
                             imageVector = if (showStop) Icons.Rounded.Stop else Icons.AutoMirrored.Rounded.Send,
@@ -2148,7 +2394,7 @@ private fun AiFullScreenInputDialogMaterial(
                     .fillMaxHeight(0.9f)
                     .imePadding(),
                 shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                color = MaterialTheme.colorScheme.surfaceContainer,
                 tonalElevation = 3.dp,
             ) {
                 Column(
@@ -2209,7 +2455,7 @@ private fun AiApprovalDialogMaterial(
                 Text(pending.request.title, style = MaterialTheme.typography.bodyLarge)
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                    color = MaterialTheme.colorScheme.surfaceBright,
                 ) {
                     SelectionContainer {
                         Text(

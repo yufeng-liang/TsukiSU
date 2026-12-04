@@ -1,5 +1,9 @@
 package com.sukisu.ultra.ui.kernelFlash
 
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.*
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -50,9 +54,9 @@ import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import com.sukisu.ultra.ui.component.miuix.SmallTopAppBar
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.layerBackdrop
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Back
-import top.yukonga.miuix.kmp.icon.extended.FileDownloads
+
+
+
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
@@ -101,7 +105,7 @@ fun KernelFlashMiuix(
                                 modifier = Modifier.graphicsLayer {
                                     if (layoutDirection == LayoutDirection.Rtl) scaleX = -1f
                                 },
-                                imageVector = MiuixIcons.Back,
+                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
                                 contentDescription = null,
                                 tint = colorScheme.onBackground
                             )
@@ -113,7 +117,7 @@ fun KernelFlashMiuix(
                             onClick = { actions.onSaveLog(logText) }
                         ) {
                             Icon(
-                                imageVector = MiuixIcons.FileDownloads,
+                                painter = rememberSymbolPainter(MiuixIcons.Symbol.FileDownloads),
                                 contentDescription = stringResource(id = R.string.save_log),
                                 tint = colorScheme.onBackground
                             )

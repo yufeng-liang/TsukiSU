@@ -729,7 +729,8 @@ private fun AiToolDetailSheetMaterial(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        dragHandle = { AiCompactSheetDragHandle() },
     ) {
         Column(
             modifier = Modifier

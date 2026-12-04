@@ -1,5 +1,9 @@
 package com.sukisu.ultra.ui.screen.appprofile
 
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.*
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
+
 import androidx.core.content.pm.PackageInfoCompat
 import com.sukisu.ultra.ui.component.miuix.AppCard
 import com.sukisu.ultra.ui.component.miuix.AppScaffold
@@ -99,9 +103,9 @@ import top.yukonga.miuix.kmp.basic.Text
 import com.sukisu.ultra.ui.component.miuix.TopAppBar
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Back
-import top.yukonga.miuix.kmp.icon.extended.MoreCircle
+
+
+
 import top.yukonga.miuix.kmp.overlay.OverlayListPopup
 import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
@@ -526,7 +530,7 @@ private fun TopBar(
                         modifier = Modifier.graphicsLayer {
                             if (layoutDirection == LayoutDirection.Rtl) scaleX = -1f
                         },
-                        imageVector = MiuixIcons.Back,
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
                         contentDescription = null,
                         tint = colorScheme.onBackground
                     )
@@ -540,7 +544,7 @@ private fun TopBar(
                         holdDownState = showTopPopup.value
                     ) {
                         Icon(
-                            imageVector = MiuixIcons.MoreCircle,
+                            painter = rememberSymbolPainter(MiuixIcons.Symbol.MoreCircle),
                             tint = colorScheme.onSurface,
                             contentDescription = stringResource(id = R.string.settings)
                         )

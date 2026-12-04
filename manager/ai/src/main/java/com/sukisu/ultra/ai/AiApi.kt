@@ -2,6 +2,7 @@ package com.sukisu.ultra.ai
 
 import android.util.Log
 import java.io.IOException
+import java.util.Base64
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -49,6 +50,8 @@ data class AiApiMessage(
      * 因为 OpenAI 不接受 assistant 消息里混图片。
      */
     val images: List<AiImage> = emptyList(),
+    /** 任意文件附件；Anthropic 用 document block，其他供应商降级为文本 data URI。 */
+    val files: List<AiFileAttachment> = emptyList(),
     val toolCalls: List<AiToolCall> = emptyList(),
     val toolCallId: String? = null,
     val toolName: String? = null,
@@ -56,6 +59,15 @@ data class AiApiMessage(
 
 /** One inline image attached to a user message. Encoded as base64 without the data-URL prefix. */
 data class AiImage(val mimeType: String, val base64: String)
+
+/** One arbitrary file attached to a user message. Base64 has no data-URL prefix. */
+data class AiFileAttachment(
+    val name: String,
+    val mimeType: String,
+    val base64: String,
+    /** 解码后的原始字节数，用来和 UI 的 10 MB 上限统一口径；旧调用方默认 0。 */
+    val sizeBytes: Long = 0,
+)
 
 data class AiToolSpec(
     val name: String,
@@ -141,10 +153,17 @@ object AiApiClient {
     private const val LOG_TAG = "AiApi"
 
     /** 单条消息最多携带的图片数量（超出部分丢弃）。 */
-    private const val MAX_IMAGES_PER_MESSAGE = 4
+    private const val MAX_IMAGES_PER_MESSAGE = 5
 
     /** 单张图片 base64 的长度上限；base64 全是 ASCII，字符数即字节数。 */
     private const val MAX_IMAGE_BASE64_BYTES = 4 * 1024 * 1024
+
+    /** 单条消息最多携带的文件数量；原始文件上限与 UI 保持一致。 */
+    private const val MAX_FILES_PER_MESSAGE = 5
+    private const val MAX_FILE_BYTES = 10 * 1024 * 1024
+    private const val MAX_FILE_BASE64_BYTES = 4 * ((MAX_FILE_BYTES + 2) / 3)
+    /** 文本类文件降级进 prompt 时最多保留的字符数，避免完整 base64 吃掉 token。 */
+    private const val MAX_TEXT_FILE_CHARS = 8 * 1024
 
     private val defaultClient = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
@@ -263,8 +282,16 @@ object AiApiClient {
         val obj = element as? JsonObject ?: return null
         val id = (obj.str("id") ?: obj.str("name") ?: obj.str("model")
             ?: obj.str("model_id"))?.takeIf { it.isNotBlank() } ?: return null
+        // owned_by 是新网关给出的真实服务来源；magpie_label 只在带来源后缀时兜底。
+        val magpieLabel = obj.str("magpie_label")
+        val labelProvider = magpieLabel?.takeIf { it.contains(" · ") }
+            ?.substringAfterLast(" · ")
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+        val modelProvider = obj.str("owned_by")?.trim()?.takeIf { it.isNotEmpty() }
+            ?: labelProvider.orEmpty()
         if (format != AiProviderFormat.OPENAI && format != AiProviderFormat.AUTO) {
-            return AiModelInfo(id = id, name = obj.str("displayName") ?: id)
+            return AiModelInfo(id = id, name = obj.str("displayName") ?: id, provider = modelProvider)
         }
         val modalities = obj.obj("modalities")
         val inputModalities = modalities?.arr("input")
@@ -295,6 +322,7 @@ object AiApiClient {
             id = id,
             name = obj.str("display_name") ?: obj.str("magpie_label")
                 ?: obj.str("displayName") ?: obj.str("name") ?: id,
+            provider = modelProvider,
             contextWindow = listOf("context_window", "context_length", "max_input_tokens")
                 .mapNotNull { key -> obj.int(key) }
                 .firstOrNull { it > 0 } ?: 0,
@@ -302,7 +330,7 @@ object AiApiClient {
             reasoning = reasoningFlag,
             reasoningKnown = explicitReasoning != null || reasoningParam,
             supportsImages = inputModalities.any { it.equals("image", ignoreCase = true) },
-            imagesKnown = modalities != null,
+            imagesKnown = modalities?.arr("input") != null,
             reasoningOptions = options,
         )
     }
@@ -569,12 +597,18 @@ object AiApiClient {
 
                     else -> {
                         val images = message.usableImages()
-                        if (images.isEmpty()) {
+                        val files = message.usableFiles()
+                        val text = buildString {
+                            append(message.content)
+                            if (files.isNotEmpty()) {
+                                append("\n\n")
+                                append(files.fileDataUriText())
+                            }
+                        }
+                        if (images.isEmpty() && files.isEmpty()) {
                             put("content", message.content)
                         } else {
-                            // 带图时 content 从纯字符串换成 part 数组：文本在前、图片在后，
-                            // 不带图的消息保持纯字符串，避免影响现有行为。
-                            put("content", openAiContentParts(message.content, images))
+                            put("content", openAiContentParts(text, images))
                         }
                     }
                 }
@@ -621,7 +655,15 @@ object AiApiClient {
                 messages.forEach { message ->
                     addJsonObject {
                         put("role", message.role)
-                        put("content", message.content)
+                        val files = message.usableFiles()
+                        put(
+                            "content",
+                            if (files.isEmpty()) message.content else buildString {
+                                append(message.content)
+                                append("\n\n")
+                                append(files.fileDataUriText())
+                            },
+                        )
                         // Ollama 的 images 只接受裸 base64：不带 data: 前缀、也不带 mime，
                         // 且只对 user 消息生效。
                         val images = message.usableImages()
@@ -887,14 +929,14 @@ object AiApiClient {
 
                 else -> {
                     val images = message.usableImages()
-                    if (images.isEmpty()) {
+                    val files = message.usableFiles()
+                    if (images.isEmpty() && files.isEmpty()) {
                         append("user", textBlock(message.content))
                     } else {
-                        // 带图消息不参与合并：并进上一条同 role 消息会把图片块塞到别人的文本后面，
-                        // 图片与它自己的文本被拆开、顺序还会随合并漂移。Anthropic 还要求同一条
-                        // 消息里图片在前、文本在后，所以图片块先加、文本后加。
+                        // 带附件消息不参与合并，避免附件块和文本块被拆散。
                         val blocks = buildList {
                             images.forEach { add(anthropicImageBlock(it)) }
+                            files.forEach { add(anthropicFileBlock(it)) }
                             if (message.content.isNotBlank()) add(textBlock(message.content))
                         }
                         grouped.add("user" to blocks.toMutableList())
@@ -926,6 +968,34 @@ object AiApiClient {
             put("media_type", image.mimeType)
             put("data", image.base64)
         }
+    }
+
+    /** Anthropic 按 MIME 分流：图片走 image，PDF/文本走 document，其余降级为文本说明。 */
+    private fun anthropicFileBlock(file: AiFileAttachment): JsonObject = when {
+        file.mimeType.startsWith("image/", ignoreCase = true) -> anthropicImageBlock(AiImage(file.mimeType, file.base64))
+        file.mimeType.equals("application/pdf", ignoreCase = true) || file.isTextLike() -> anthropicDocumentBlock(file)
+        else -> textBlock("Attached file: " + file.name + " (" + file.mimeType + "). Binary preview omitted.")
+    }
+
+    /** Anthropic 文件块，source 使用 base64，并带文件名便于模型引用。 */
+    private fun anthropicDocumentBlock(file: AiFileAttachment): JsonObject = buildJsonObject {
+        put("type", "document")
+        put("title", file.name)
+        putJsonObject("source") {
+            put("type", "base64")
+            put("media_type", file.mimeType)
+            put("data", file.base64)
+        }
+    }
+
+    /** 文本类 MIME 才能安全地解码成 prompt 文本；其余二进制不塞完整 base64。 */
+    private fun AiFileAttachment.isTextLike(): Boolean {
+        val lower = mimeType.lowercase()
+        return lower.startsWith("text/") || lower in setOf(
+            "application/json", "application/xml", "application/javascript",
+            "application/x-javascript", "application/typescript", "application/csv",
+            "application/x-yaml", "application/yaml", "application/toml",
+        )
     }
 
     private fun parseAnthropicStream(
@@ -1303,6 +1373,55 @@ object AiApiClient {
                     )
 
                 else -> accepted += image
+            }
+        }
+        return accepted
+    }
+
+    /** 文件附件兜底格式：文本类解码后截断，二进制只给元数据，避免浪费 token。 */
+    private fun List<AiFileAttachment>.fileDataUriText(): String = buildString {
+        this@fileDataUriText.forEachIndexed { index, file ->
+            if (isNotEmpty()) append("\n\n")
+            append("File ").append(index + 1).append(": ").append(file.name)
+            append(" (").append(file.mimeType).append(")")
+            if (file.isTextLike()) {
+                val decoded = runCatching { Base64.getDecoder().decode(file.base64) }.getOrNull()
+                    ?.toString(Charsets.UTF_8)
+                val text = decoded ?: file.base64
+                append("\n").append(text.take(MAX_TEXT_FILE_CHARS))
+                if (text.length > MAX_TEXT_FILE_CHARS) append("\n[truncated]")
+            } else {
+                append("\nBinary attachment omitted from text payload; ask the model to use a document-capable provider.")
+            }
+        }
+    }
+
+    /** 过滤出真正要发送的文件：只有 user 消息会带文件，单条最多 5 个。 */
+    private fun AiApiMessage.usableFiles(): List<AiFileAttachment> {
+        if (role != "user" || files.isEmpty()) return emptyList()
+        if (files.size > MAX_FILES_PER_MESSAGE) {
+            Log.w(
+                LOG_TAG,
+                "Dropping " + (files.size - MAX_FILES_PER_MESSAGE) + " file(s): at most " +
+                    MAX_FILES_PER_MESSAGE + " per message",
+            )
+        }
+        val accepted = ArrayList<AiFileAttachment>(minOf(files.size, MAX_FILES_PER_MESSAGE))
+        files.forEachIndexed { index, file ->
+            when {
+                index >= MAX_FILES_PER_MESSAGE -> Unit
+                file.base64.isBlank() -> Log.w(LOG_TAG, "Dropping file #" + index + ": empty base64 payload")
+                file.sizeBytes > MAX_FILE_BYTES -> Log.w(
+                    LOG_TAG,
+                    "Dropping file #" + index + " (" + file.name + "): " + file.sizeBytes +
+                        " raw bytes exceeds " + MAX_FILE_BYTES,
+                )
+                file.sizeBytes <= 0L && file.base64.length > MAX_FILE_BASE64_BYTES -> Log.w(
+                    LOG_TAG,
+                    "Dropping file #" + index + " (" + file.name + "): " + file.base64.length +
+                        " chars exceeds " + MAX_FILE_BASE64_BYTES,
+                )
+                else -> accepted += file
             }
         }
         return accepted

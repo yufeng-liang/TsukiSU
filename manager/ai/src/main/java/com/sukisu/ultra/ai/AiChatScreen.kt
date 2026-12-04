@@ -6,12 +6,14 @@ import com.sukisu.ultra.ai.api.AiSettingsTarget
 
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -64,6 +66,40 @@ fun AiChatScreen(
 ) {
     val model = rememberAiChatViewModel()
     val state by model.uiState.collectAsStateWithLifecycle()
+    // 用与实际发送相同的解析路径，避免 currentProviderId 无 key 时检测到别的供应商。
+    val activeResolved = AiSettings.resolveActiveProvider(state.config)
+    val activeProvider = activeResolved.provider
+    val activeModel = activeResolved.model
+    val imageModelId = activeResolved.modelId
+    val imageModelKey = listOf(
+        imageModelId,
+        activeProvider?.id,
+        activeProvider?.endpoint,
+        activeProvider?.modelsDevProviderKey,
+        activeModel?.imagesKnown,
+        activeModel?.imagesResolved,
+        activeModel?.supportsImages,
+    )
+    val initialImageSupport = remember(imageModelKey) {
+        ModelCatalog.cachedImageInputSupport(activeProvider, imageModelId)
+    }
+    var imageInputSupport by remember(imageModelKey) { mutableStateOf(initialImageSupport) }
+    var imageInputChecking by remember(imageModelKey) {
+        mutableStateOf(initialImageSupport == AiImageInputSupport.Unknown)
+    }
+    LaunchedEffect(imageModelKey) {
+        val current = ModelCatalog.cachedImageInputSupport(activeProvider, imageModelId)
+        imageInputSupport = current
+        imageInputChecking = current == AiImageInputSupport.Unknown
+        if (current == AiImageInputSupport.Unknown) {
+            val resolved = ModelCatalog.imageInputSupport(activeProvider, imageModelId)
+            imageInputSupport = resolved
+            imageInputChecking = false
+            if (resolved != AiImageInputSupport.Unknown) {
+                model.rememberImageInputSupport(resolved)
+            }
+        }
+    }
     val latestState = rememberUpdatedState(state)
     val latestOnClose = rememberUpdatedState(onClose)
     val latestOnOpenSettings = rememberUpdatedState(onOpenSettings)
@@ -100,8 +136,11 @@ fun AiChatScreen(
     }
 
     val attachScreenshotLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument()
+        ActivityResultContracts.PickVisualMedia()
     ) { uri -> uri?.let { model.attachImage(it) } }
+    val attachFileLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri -> uri?.let { model.attachFile(it) } }
     val openImageLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri -> model.onFilePicked(uri) }
@@ -223,8 +262,20 @@ fun AiChatScreen(
                 runWithLocalNetwork { model.refreshSuggestions() }
             }
         },
-        onAttachImage = tapped { attachScreenshotLauncher.launch(arrayOf("image/*")) },
+        onAttachImage = tapped {
+            attachScreenshotLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+        },
         onRemoveImage = tapped(model::removePendingImage),
+        onPickImage = tapped {
+            attachScreenshotLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+        },
+        onPickFile = tapped { attachFileLauncher.launch(arrayOf("*/*")) },
+        onRemoveFile = tapped(model::removePendingFile),
+        onToggleSessionMcp = { id, enabled ->
+            haptics.tap()
+            model.setSessionMcpEnabled(id, enabled)
+        },
+        onAddMcpServer = model::addMcpServer,
         onResumeQueue = tapped(model::resumeQueue),
         onEditQueued = model::editQueued,
         onDeleteQueued = tapped(model::removeQueued),
@@ -236,10 +287,23 @@ fun AiChatScreen(
         )
     }
 
-    if (miuix) {
-        AiChatMiuix(state, actions)
-    } else {
-        AiChatMaterial(state, actions)
+    // 会话切换时重建聊天子树，滚动位置、跟随状态、钉住状态不能跨会话沿用。
+    key(state.activeSessionId) {
+        if (miuix) {
+            AiChatMiuix(
+                state = state,
+                actions = actions,
+                imageInputSupport = imageInputSupport,
+                imageInputChecking = imageInputChecking,
+            )
+        } else {
+            AiChatMaterial(
+                state = state,
+                actions = actions,
+                imageInputSupport = imageInputSupport,
+                imageInputChecking = imageInputChecking,
+            )
+        }
     }
 
     val shareMessage = shareMessageId?.let { id ->
@@ -306,6 +370,16 @@ data class AiChatActions(
     val onAttachImage: () -> Unit,
     /** Removes one attached screenshot by index. */
     val onRemoveImage: (Int) -> Unit,
+    /** 加号弹层里的图片入口：打开系统选图并作为图片附件。 */
+    val onPickImage: () -> Unit = {},
+    /** 加号弹层里的文件入口：打开系统文件选择器并作为文件附件。 */
+    val onPickFile: () -> Unit = {},
+    /** 移除一个待发送文件附件。 */
+    val onRemoveFile: (Int) -> Unit = {},
+    /** 切换当前会话是否启用某个 MCP 服务。 */
+    val onToggleSessionMcp: (String, Boolean) -> Unit = { _, _ -> },
+    /** 从聊天页加号弹层新增一个 MCP 服务器（写库并刷新列表）。 */
+    val onAddMcpServer: (AiMcpServer) -> Unit = {},
     /** 继续发送被暂停的待发送队列。 */
     val onResumeQueue: () -> Unit = {},
     /** 编辑一条待发送消息的文本。 */

@@ -1,5 +1,9 @@
 package com.sukisu.ultra.ai
 
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.*
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
+
 import android.Manifest
 import android.content.ContentValues
 import android.content.Context
@@ -79,8 +83,8 @@ import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
 import top.yukonga.miuix.kmp.basic.IconButton as MiuixIconButton
 import top.yukonga.miuix.kmp.basic.Switch as MiuixSwitch
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Close
+
+
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.io.File
 import java.io.FileOutputStream
@@ -273,7 +277,7 @@ private fun AiShareDialogContentMaterial(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.surface)
+            .background(MaterialTheme.colorScheme.surfaceContainer)
             .statusBarsPadding()
             .navigationBarsPadding(),
     ) {
@@ -304,7 +308,7 @@ private fun AiShareDialogContentMaterial(
                 generating = generating,
                 error = error,
                 onRetry = onRetry,
-                background = MaterialTheme.colorScheme.surfaceContainerHigh,
+                background = MaterialTheme.colorScheme.surfaceBright,
                 contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
@@ -408,7 +412,7 @@ private fun AiShareDialogContentMiuix(
         ) {
             MiuixIconButton(onClick = onDismiss) {
                 MiuixIcon(
-                    imageVector = MiuixIcons.Close,
+                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Clear),
                     contentDescription = stringResource(R.string.ai_close),
                     tint = MiuixTheme.colorScheme.onSurface,
                 )
@@ -497,7 +501,7 @@ private fun AiShareDialogContentMiuix(
                     onClick = onSave,
                     modifier = Modifier.weight(1f),
                     enabled = result != null && !generating,
-                    colors = MiuixButtonDefaults.buttonColors(),
+                    colors = MiuixButtonDefaults.buttonColorsPrimary(),
                 ) {
                     MiuixText(stringResource(R.string.ai_share_save))
                 }

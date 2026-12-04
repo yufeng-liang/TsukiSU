@@ -14,7 +14,9 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -42,6 +44,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -56,6 +59,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import sh.calvin.reorderable.ReorderableColumn
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
@@ -64,10 +69,11 @@ import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.icon.MiuixIcons
+
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
+import top.yukonga.miuix.kmp.utils.PressFeedbackType
 
 /**
  * Miuix 设置页的分组卡片。
@@ -535,7 +541,8 @@ private fun SearchProviderDetailDialogMiuix(
                 )
             }
             TextButton(
-                text = stringResource(R.string.ai_close),
+                text = stringResource(R.string.ai_provider_save),
+                colors = ButtonDefaults.textButtonColorsPrimary(),
                 onClick = {
                     haptics.tap()
                     onDismiss()
@@ -904,7 +911,6 @@ private fun McpAddChoiceDialogMiuix(
     onImport: () -> Unit,
     onForm: () -> Unit,
 ) {
-    val haptics = rememberAiHaptics()
     OverlayDialog(
         show = true,
         title = stringResource(R.string.ai_mcp_add_choose_title),
@@ -912,49 +918,51 @@ private fun McpAddChoiceDialogMiuix(
         content = {
             Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 McpAddChoiceRowMiuix(
+                    icon = R.drawable.ai_ic_plus_file,
                     title = stringResource(R.string.ai_mcp_add_import),
                     subtitle = stringResource(R.string.ai_mcp_add_import_desc),
                     onClick = onImport,
                 )
                 McpAddChoiceRowMiuix(
+                    icon = R.drawable.ai_ic_mcp_manual,
                     title = stringResource(R.string.ai_mcp_add_form),
                     subtitle = stringResource(R.string.ai_mcp_add_form_desc),
                     onClick = onForm,
                 )
             }
-            TextButton(
-                text = stringResource(R.string.ai_mcp_cancel),
-                onClick = {
-                    haptics.tap()
-                    onDismiss()
-                },
-                modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-            )
         },
     )
 }
 
 /** 一个可点整行的入口：标题 + 一行说明，两行并排看比两个按钮更清楚。 */
 @Composable
-private fun McpAddChoiceRowMiuix(title: String, subtitle: String, onClick: () -> Unit) {
+private fun McpAddChoiceRowMiuix(icon: Int, title: String, subtitle: String, onClick: () -> Unit) {
     val haptics = rememberAiHaptics()
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = {
-                haptics.tap()
-                onClick()
-            })
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+    val colorScheme = MiuixTheme.colorScheme
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        insideMargin = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        colors = CardDefaults.defaultColors(color = colorScheme.surface),
+        pressFeedbackType = PressFeedbackType.Sink,
+        showIndication = true,
+        onClick = {
+            haptics.tap()
+            onClick()
+        },
     ) {
-        Text(text = title, style = MiuixTheme.textStyles.body1, color = colorScheme.primary)
-        Text(
-            text = subtitle,
-            style = MiuixTheme.textStyles.footnote1,
-            color = colorScheme.onSurfaceVariantSummary,
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                painter = painterResource(icon),
+                contentDescription = null,
+                modifier = Modifier.size(24.dp),
+                tint = colorScheme.primary,
+            )
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(text = title, style = MiuixTheme.textStyles.body1, color = colorScheme.onSurface)
+                Text(text = subtitle, style = MiuixTheme.textStyles.footnote1, color = colorScheme.onSurfaceVariantSummary)
+            }
+        }
     }
 }
 
@@ -1125,4 +1133,3 @@ private fun McpServerAddDialogMiuix(
         },
     )
 }
-

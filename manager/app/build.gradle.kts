@@ -340,7 +340,8 @@ dependencies {
     implementation(libs.hiddenapibypass)
 
     implementation(libs.miuix.ui)
-    implementation(libs.miuix.icons)
+
+    implementation(libs.miuix.icons.symbol)
     implementation(libs.miuix.nav)
     implementation(libs.miuix.preference)
     implementation(libs.miuix.blur)
@@ -351,6 +352,10 @@ dependencies {
     implementation(libs.okhttp)
 
     implementation(libs.material.kolor)
+
+    // 与 miuix 0.9.5-rc03 在运行期解析到的 material-color-utilities 版本对齐（6.1.0），
+    // 避免 material-kolor 5.0.1 编译期引用旧包 com.materialkolor.scheme.DynamicScheme 造成的 NoClassDefFoundError。
+    implementation("com.materialkolor:material-color-utilities:6.1.0")
 
     implementation(libs.appiconloader)
 

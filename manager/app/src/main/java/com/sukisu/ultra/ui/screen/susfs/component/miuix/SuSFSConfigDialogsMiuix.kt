@@ -320,7 +320,8 @@ fun AddPathDialogMiuix(
                             enabled = newPath.isNotBlank() && !isLoading,
                             modifier = Modifier
                                 .weight(1f)
-                                .heightIn(min = 48.dp)
+                                .heightIn(min = 48.dp),
+                            colors = MiuixButtonDefaults.buttonColorsPrimary(),
                         ) {
                             Text(
                                 text = stringResource(

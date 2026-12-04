@@ -1,5 +1,9 @@
 package com.sukisu.ultra.ui.screen.pkgrename
 
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.*
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -60,10 +64,10 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.blur.layerBackdrop
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Back
-import top.yukonga.miuix.kmp.icon.extended.Ok
-import top.yukonga.miuix.kmp.icon.extended.Refresh
+
+
+
+
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
@@ -93,7 +97,7 @@ internal fun PackageRenameMiuix(
                     navigationIcon = {
                         IconButton(onClick = actions.onBack) {
                             Icon(
-                                imageVector = MiuixIcons.Back,
+                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
                                 tint = colorScheme.onSurface,
                                 contentDescription = stringResource(R.string.pkg_rename_back),
                             )
@@ -230,7 +234,7 @@ internal fun PackageRenameMiuix(
                         Column(modifier = Modifier.padding(16.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(
-                                    imageVector = MiuixIcons.Ok,
+                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Ok),
                                     contentDescription = null,
                                     tint = colorScheme.onPrimaryContainer,
                                     modifier = Modifier
@@ -439,7 +443,7 @@ private fun TargetPackageCard(
             if (canReroll) {
                 IconButton(onClick = actions.onReroll) {
                     Icon(
-                        imageVector = MiuixIcons.Refresh,
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Refresh),
                         tint = colorScheme.onPrimaryContainer,
                         contentDescription = stringResource(R.string.pkg_rename_reroll),
                     )

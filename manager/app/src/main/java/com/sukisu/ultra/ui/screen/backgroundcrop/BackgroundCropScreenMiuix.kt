@@ -1,5 +1,9 @@
 package com.sukisu.ultra.ui.screen.backgroundcrop
 
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.*
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -49,8 +53,8 @@ import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import com.sukisu.ultra.ui.component.miuix.SmallTopAppBar
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Close
+
+
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 
 @Composable
@@ -73,7 +77,7 @@ fun BackgroundCropScreenMiuix(
                         enabled = !state.saving,
                     ) {
                         Icon(
-                            imageVector = MiuixIcons.Close,
+                            painter = rememberSymbolPainter(MiuixIcons.Symbol.Clear),
                             contentDescription = stringResource(android.R.string.cancel),
                             tint = colorScheme.onSurface,
                         )

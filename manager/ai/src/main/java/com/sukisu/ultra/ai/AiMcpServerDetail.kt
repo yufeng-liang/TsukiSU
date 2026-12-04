@@ -1,5 +1,9 @@
 package com.sukisu.ultra.ai
 
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.*
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
@@ -88,9 +92,9 @@ import top.yukonga.miuix.kmp.basic.TopAppBar as MiuixTopAppBar
 import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
 import top.yukonga.miuix.kmp.basic.IconButton as MiuixIconButton
 import top.yukonga.miuix.kmp.basic.Switch as MiuixSwitch
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Back
-import top.yukonga.miuix.kmp.icon.extended.Info
+
+
+
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 
@@ -402,7 +406,7 @@ private fun McpSectionMaterial(
         modifier = Modifier.fillMaxWidth(),
         shape = McpCardShape,
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            containerColor = MaterialTheme.colorScheme.surfaceBright,
         ),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
@@ -1340,7 +1344,7 @@ private fun McpServerDetailPageMiuix(
                 navigationIcon = {
                     MiuixIconButton(onClick = { haptics.tap(); onDismiss() }) {
                         MiuixIcon(
-                            imageVector = MiuixIcons.Back,
+                            painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
                             contentDescription = null,
                             tint = colorScheme.onBackground,
                         )

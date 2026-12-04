@@ -202,12 +202,9 @@ import top.yukonga.miuix.kmp.nav.core.NavDisplayEffects
 import top.yukonga.miuix.kmp.nav.core.rememberNavSystemCornerRadius
 import top.yukonga.miuix.kmp.nav.transition.NavSwipeDirection
 import top.yukonga.miuix.kmp.nav.transition.NavTransitions
-import top.yukonga.miuix.kmp.shader.isRuntimeShaderSupported
+import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.utils.PagerGestureNestedScrollConnection
-import top.yukonga.miuix.kmp.utils.PagerInterceptionMode
 import top.yukonga.miuix.kmp.utils.PagerNavigationSpringSpec
-import top.yukonga.miuix.kmp.utils.pagerGestureOverride
 import androidx.core.graphics.drawable.toDrawable
 import com.sukisu.ultra.R
 
@@ -966,7 +963,8 @@ val LocalMainPagerState = staticCompositionLocalOf<MainPagerState> { error("Loca
 @Composable
 fun MainScreen(
     initialPage: Int = 0,
-    pagerInterceptionMode: Int = PagerInterceptionMode.CrossAxisInterceptor.ordinal,
+    // 兼容旧设置项：0=Native，1=CrossAxis，2=IosLike（新版已移除专用拦截器）。
+    pagerInterceptionMode: Int = 1,
     onPageChanged: (Int) -> Unit = {},
 ) {
     val navController = LocalNavigator.current
@@ -988,10 +986,8 @@ fun MainScreen(
         }
     }
     val isFullFeatured = Natives.isFullFeatured()
-    val pagerMode = PagerInterceptionMode.entries.getOrElse(pagerInterceptionMode) {
-        PagerInterceptionMode.Native
-    }
-    val interceptPagerGestures = pagerMode == PagerInterceptionMode.CrossAxisInterceptor
+    // miuix 0.9.5-rc03 已移除旧分页拦截器；新版默认分页手势会保留子列表的跨轴滚动。
+    // 保留 pagerInterceptionMode 仅用于兼容调用方和已保存的设置值，不再注入已删除的 API。
     var userScrollEnabled by remember(isFullFeatured) { mutableStateOf(isFullFeatured) }
 
     val enableNavigationBadge = LocalEnableNavigationBadge.current
@@ -1099,25 +1095,16 @@ fun MainScreen(
             Box(modifier = if (blurBackdrop != null) Modifier.layerBackdrop(blurBackdrop) else Modifier) {
                 HorizontalPager(
                     modifier = Modifier
-                        .pagerGestureOverride(
-                            pagerState = mainPagerState.pagerState,
-                            mode = pagerMode,
-                            enabled = userScrollEnabled,
-                        )
                         // Material always floats its bar, so only the glass/progressive band matters there.
                         .then(if (needsBottomBarBackdrop) Modifier.layerBackdrop(backdrop) else Modifier),
                     state = mainPagerState.pagerState,
                     beyondViewportPageCount = if (contentReady) 3 else 0,
                     overscrollEffect = null,
-                    userScrollEnabled = userScrollEnabled && !interceptPagerGestures,
-                    pageNestedScrollConnection = if (interceptPagerGestures) {
-                        PagerGestureNestedScrollConnection
-                    } else {
-                        pageNestedScrollConnection(
-                            state = mainPagerState.pagerState,
-                            orientation = androidx.compose.foundation.gestures.Orientation.Horizontal,
-                        )
-                    },
+                    userScrollEnabled = userScrollEnabled,
+                    pageNestedScrollConnection = pageNestedScrollConnection(
+                        state = mainPagerState.pagerState,
+                        orientation = androidx.compose.foundation.gestures.Orientation.Horizontal,
+                    ),
                     flingBehavior = flingBehavior(
                         state = mainPagerState.pagerState,
                         snapAnimationSpec = PagerNavigationSpringSpec,

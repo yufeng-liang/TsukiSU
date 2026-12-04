@@ -1,5 +1,9 @@
 package com.sukisu.ultra.ui.screen.module
 
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.*
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
+
 import android.annotation.SuppressLint
 import android.app.Activity.RESULT_OK
 import android.content.ClipData
@@ -160,12 +164,12 @@ import top.yukonga.miuix.kmp.basic.TextField
 import com.sukisu.ultra.ui.component.miuix.TopAppBar
 import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
 import top.yukonga.miuix.kmp.blur.layerBackdrop
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Delete
-import top.yukonga.miuix.kmp.icon.extended.Store
-import top.yukonga.miuix.kmp.icon.extended.Sort
-import top.yukonga.miuix.kmp.icon.extended.Undo
-import top.yukonga.miuix.kmp.icon.extended.FileDownloads
+
+
+
+
+
+
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.overlay.OverlayListPopup
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
@@ -380,7 +384,7 @@ fun ModulePagerMiuix(
                                     holdDownState = showTopPopup.value
                                 ) {
                                     Icon(
-                                        imageVector = MiuixIcons.Sort,
+                                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Filter),
                                         tint = colorScheme.onSurface,
                                         contentDescription = null
                                     )
@@ -484,7 +488,7 @@ fun ModulePagerMiuix(
                                 onClick = actions.onOpenRepo,
                             ) {
                                 Icon(
-                                    imageVector = MiuixIcons.Store,
+                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Store),
                                     tint = colorScheme.onSurface,
                                     contentDescription = null
                                 )
@@ -795,7 +799,7 @@ private fun ModuleShortcutDialog(
                             modifier = Modifier.padding(start = 12.dp)
                         ) {
                             Icon(
-                                imageVector = MiuixIcons.Undo,
+                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Undo),
                                 contentDescription = null,
                                 tint = colorScheme.onSurface,
                                 modifier = Modifier.size(28.dp),
@@ -1250,7 +1254,7 @@ fun ModuleItem(
                             ) {
                                 Icon(
                                     modifier = Modifier.size(20.dp),
-                                    imageVector = MiuixIcons.FileDownloads,
+                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.FileDownloads),
                                     tint = updateTint,
                                     contentDescription = stringResource(R.string.module_update),
                                 )
@@ -1277,7 +1281,7 @@ fun ModuleItem(
                                 ) {
                                     Icon(
                                         modifier = Modifier.size(16.dp),
-                                        imageVector = MiuixIcons.FileDownloads,
+                                        painter = rememberSymbolPainter(MiuixIcons.Symbol.FileDownloads),
                                         tint = pillContentColor,
                                         contentDescription = null,
                                     )
@@ -1313,10 +1317,10 @@ fun ModuleItem(
                     ) {
                         Icon(
                             modifier = Modifier.size(20.dp),
-                            imageVector = if (module.remove) {
-                                MiuixIcons.Undo
+                            painter = if (module.remove) {
+                                rememberSymbolPainter(MiuixIcons.Symbol.Undo)
                             } else {
-                                MiuixIcons.Delete
+                                rememberSymbolPainter(MiuixIcons.Symbol.Delete)
                             },
                             tint = actionIconTint,
                             contentDescription = null

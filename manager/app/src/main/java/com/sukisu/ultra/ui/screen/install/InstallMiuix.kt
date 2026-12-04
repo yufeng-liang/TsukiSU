@@ -1,5 +1,9 @@
 package com.sukisu.ultra.ui.screen.install
 
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.*
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
+
 import com.sukisu.ultra.ui.component.miuix.AppCard
 import com.sukisu.ultra.ui.component.miuix.AppScaffold
 import com.sukisu.ultra.ui.kernelFlash.KpmPatchOption
@@ -85,14 +89,15 @@ import top.yukonga.miuix.kmp.basic.TextButton
 import com.sukisu.ultra.ui.component.miuix.TopAppBar
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.basic.ArrowRight
-import top.yukonga.miuix.kmp.icon.extended.Back
-import top.yukonga.miuix.kmp.icon.extended.Close
-import top.yukonga.miuix.kmp.icon.extended.ConvertFile
-import top.yukonga.miuix.kmp.icon.extended.ExpandLess
-import top.yukonga.miuix.kmp.icon.extended.ExpandMore
-import top.yukonga.miuix.kmp.icon.extended.MoveFile
+
+import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
+
+
+
+
+
+
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.CheckboxPreference
 import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
@@ -200,7 +205,7 @@ internal fun InstallScreenMiuix(
                                 onSelectedIndexChange = actions.onSelectPartition,
                                 startAction = {
                                     Icon(
-                                        MiuixIcons.ConvertFile,
+                                        rememberSymbolPainter(MiuixIcons.Symbol.ConvertFile),
                                         tint = colorScheme.onSurface,
                                         modifier = Modifier.padding(end = 12.dp),
                                         contentDescription = null
@@ -243,7 +248,7 @@ internal fun InstallScreenMiuix(
                                 },
                                 startAction = {
                                     Icon(
-                                        MiuixIcons.MoveFile,
+                                        rememberSymbolPainter(MiuixIcons.Symbol.MoveFile),
                                         tint = colorScheme.onSurface,
                                         modifier = Modifier.padding(end = 12.dp),
                                         contentDescription = null
@@ -256,7 +261,7 @@ internal fun InstallScreenMiuix(
                                             actions.onClearLkm()
                                         }) {
                                             Icon(
-                                                MiuixIcons.Close,
+                                                rememberSymbolPainter(MiuixIcons.Symbol.Clear),
                                                 modifier = Modifier.size(16.dp),
                                                 contentDescription = stringResource(android.R.string.cancel),
                                                 tint = colorScheme.onSurfaceVariantActions
@@ -272,7 +277,7 @@ internal fun InstallScreenMiuix(
                                                         if (layoutDirection == LayoutDirection.Rtl) -1f else 1f
                                                 }
                                                 .align(Alignment.CenterVertically),
-                                            imageVector = MiuixIcons.Basic.ArrowRight,
+                                            painter = rememberSymbolPainter(MiuixIcons.Symbol.ChevronForward),
                                             contentDescription = null,
                                             tint = colorScheme.onSurfaceVariantActions,
                                         )
@@ -373,7 +378,7 @@ internal fun InstallScreenMiuix(
                                                     haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                                     actions.onClearKpmKernelModule()
                                                 }) {
-                                                    Icon(MiuixIcons.Close, stringResource(R.string.install_kpm_module_clear))
+                                                    Icon(rememberSymbolPainter(MiuixIcons.Symbol.Clear), stringResource(R.string.install_kpm_module_clear))
                                                 }
                                             }
                                         },
@@ -401,7 +406,7 @@ internal fun InstallScreenMiuix(
                                         },
                                         endActions = {
                                             Icon(
-                                                if (uiState.kpmBootExpanded) MiuixIcons.ExpandLess else MiuixIcons.ExpandMore,
+                                                rememberSymbolPainter(if (uiState.kpmBootExpanded) MiuixIcons.Symbol.ExpandLess else MiuixIcons.Symbol.ArrowDown),
                                                 contentDescription = stringResource(R.string.expand),
                                                 modifier = Modifier.size(16.dp),
                                             )
@@ -446,7 +451,7 @@ internal fun InstallScreenMiuix(
                             },
                             endActions = {
                                 Icon(
-                                    if (uiState.advancedOptionsShown) MiuixIcons.ExpandLess else MiuixIcons.ExpandMore,
+                                    rememberSymbolPainter(if (uiState.advancedOptionsShown) MiuixIcons.Symbol.ExpandLess else MiuixIcons.Symbol.ArrowDown),
                                     modifier = Modifier.size(16.dp),
                                     tint = colorScheme.onSurfaceVariantActions,
                                     contentDescription = stringResource(R.string.expand),
@@ -591,7 +596,7 @@ internal fun InstallScreenMiuix(
                             WindowInsets.navigationBars.asPaddingValues()
                                 .calculateBottomPadding() +
                                     WindowInsets.captionBar.asPaddingValues()
-                                        .calculateBottomPadding()
+                                        .calculateBottomPadding() + 12.dp
                         )
                     )
                 }
@@ -758,7 +763,7 @@ private fun TopBar(
                         modifier = Modifier.graphicsLayer {
                             if (layoutDirection == LayoutDirection.Rtl) scaleX = -1f
                         },
-                        imageVector = MiuixIcons.Back,
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
                         tint = colorScheme.onSurface,
                         contentDescription = null,
                     )

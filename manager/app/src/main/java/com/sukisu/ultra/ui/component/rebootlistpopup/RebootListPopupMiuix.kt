@@ -1,5 +1,9 @@
 package com.sukisu.ultra.ui.component.rebootlistpopup
 
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.*
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
+
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
@@ -14,8 +18,8 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.ListPopupColumn
 import top.yukonga.miuix.kmp.basic.PopupPositionProvider
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Close2
+
+
 import top.yukonga.miuix.kmp.overlay.OverlayListPopup
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import com.sukisu.ultra.ui.component.miuix.DropdownItem
@@ -34,7 +38,7 @@ fun RebootListPopupMiuix(
             holdDownState = showTopPopup.value
         ) {
             Icon(
-                imageVector = MiuixIcons.Close2,
+                painter = rememberSymbolPainter(MiuixIcons.Symbol.Close2),
                 contentDescription = stringResource(id = R.string.reboot),
                 tint = colorScheme.onBackground
             )

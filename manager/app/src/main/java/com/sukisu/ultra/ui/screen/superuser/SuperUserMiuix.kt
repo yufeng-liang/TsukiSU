@@ -1,5 +1,9 @@
 package com.sukisu.ultra.ui.screen.superuser
 
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.*
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -106,11 +110,12 @@ import top.yukonga.miuix.kmp.basic.Text
 import com.sukisu.ultra.ui.component.miuix.TopAppBar
 import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
 import top.yukonga.miuix.kmp.blur.layerBackdrop
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.basic.ArrowRight
-import top.yukonga.miuix.kmp.icon.extended.MoreCircle
-import top.yukonga.miuix.kmp.icon.extended.Notes
-import top.yukonga.miuix.kmp.icon.extended.Sort
+
+import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
+
+
+
 import top.yukonga.miuix.kmp.overlay.OverlayListPopup
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
@@ -209,7 +214,7 @@ fun SuperUserPagerMiuix(
                                 onClick = actions.onOpenSulog,
                             ) {
                                 Icon(
-                                    imageVector = MiuixIcons.Notes,
+                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Notes),
                                     tint = colorScheme.onSurface,
                                     contentDescription = stringResource(R.string.settings_sulog)
                                 )
@@ -271,7 +276,7 @@ fun SuperUserPagerMiuix(
                                     holdDownState = showSortPopup.value,
                                 ) {
                                     Icon(
-                                        imageVector = MiuixIcons.Sort,
+                                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Filter),
                                         tint = colorScheme.onSurface,
                                         contentDescription = stringResource(R.string.menu_sort)
                                     )
@@ -323,7 +328,7 @@ fun SuperUserPagerMiuix(
                                     holdDownState = showTopPopup.value
                                 ) {
                                     Icon(
-                                        imageVector = MiuixIcons.MoreCircle,
+                                        painter = rememberSymbolPainter(MiuixIcons.Symbol.MoreCircle),
                                         tint = colorScheme.onSurface,
                                         contentDescription = null
                                     )
@@ -715,7 +720,7 @@ private fun GroupItem(
                     }
                     .padding(start = 8.dp)
                     .size(width = 10.dp, height = 16.dp),
-                imageVector = MiuixIcons.Basic.ArrowRight,
+                painter = rememberSymbolPainter(MiuixIcons.Symbol.ChevronForward),
                 contentDescription = null,
                 colorFilter = ColorFilter.tint(colorScheme.onSurfaceVariantActions),
             )

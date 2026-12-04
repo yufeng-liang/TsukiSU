@@ -20,11 +20,14 @@ import androidx.compose.material.icons.rounded.Language
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -220,6 +223,10 @@ internal fun AiComposerQuickBarMiuix(
             mutableFloatStateOf(modes.indexOf(thinking).coerceAtLeast(0).toFloat())
         }
         val currentMode = modes.getOrElse(sliderValue.roundToInt()) { modes.first() }
+        // 每跨一个档位震一下，连续拖动不会变成持续嗡鸣。
+        val feedback = LocalHapticFeedback.current
+        val view = LocalView.current
+        var lastIndex by remember { mutableIntStateOf(sliderValue.roundToInt()) }
         OverlayDialog(
             show = true,
             title = stringResource(R.string.ai_quick_thinking_title),
@@ -238,13 +245,18 @@ internal fun AiComposerQuickBarMiuix(
                         value = sliderValue,
                         onValueChange = {
                             sliderValue = it
-                            modes.getOrNull(it.roundToInt())?.let(onSetThinkingMode)
+                            val index = it.roundToInt()
+                            if (index != lastIndex) {
+                                lastIndex = index
+                                view.performSliderTick(feedback)
+                            }
+                            modes.getOrNull(index)?.let(onSetThinkingMode)
                         },
                         valueRange = 0f..maxIndex,
                         // 每个档位画一个刻度点，滑到档位时手上有一下反馈，不用盯着屏幕看数字。
                         steps = (modes.size - 2).coerceAtLeast(0),
                         showKeyPoints = true,
-                        hapticEffect = SliderDefaults.SliderHapticEffect.Step,
+                        hapticEffect = SliderDefaults.SliderHapticEffect.None,
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth(),

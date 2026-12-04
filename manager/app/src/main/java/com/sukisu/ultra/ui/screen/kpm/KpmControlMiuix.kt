@@ -1,5 +1,9 @@
 package com.sukisu.ultra.ui.screen.kpm
 
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.*
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -51,8 +55,8 @@ import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Copy
+
+
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles
@@ -703,7 +707,7 @@ private fun KpmMiuixArgumentPreview(
                     minWidth = 36.dp,
                 ) {
                     Icon(
-                        imageVector = MiuixIcons.Copy,
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Copy),
                         contentDescription = stringResource(R.string.module_info_copy),
                         modifier = Modifier.size(18.dp),
                         tint = colorScheme.primary,
@@ -736,7 +740,7 @@ private fun KpmMiuixCodeCard(
                 minWidth = 36.dp,
             ) {
                 Icon(
-                    imageVector = MiuixIcons.Copy,
+                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Copy),
                     contentDescription = stringResource(copyLabel),
                     modifier = Modifier.size(18.dp),
                     tint = colorScheme.primary,

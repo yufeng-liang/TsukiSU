@@ -20,17 +20,41 @@ internal data class AiQuickSearchProvider(
 )
 
 /** 当前供应商下能聊天的模型；图片模型不参与对话，不出现在切换列表里。 */
-internal fun AiConfig.quickModels(): List<AiQuickModel> =
-    AiSettings.activeProvider(this)?.models.orEmpty()
+internal fun AiConfig.quickModels(): List<AiQuickModel> {
+    val resolved = AiSettings.resolveActiveProvider(this)
+    return resolved.provider?.models.orEmpty()
         .filterNot { it.looksLikeImageModel() }
-        .map { AiQuickModel(it.id, it.name.ifBlank { it.id }) }
+        .map { AiQuickModel(it.id, it.displayLabel()) }
+}
 
-/** 输入框上显示的模型名：优先展示名，其次 id；都没配就是空串。 */
+/** 输入框上的模型名与列表选中口径统一，走 [displayLabel]。 */
 internal fun AiConfig.quickModelLabel(): String {
     val resolved = AiSettings.resolveActiveProvider(this)
-    val name = resolved.model?.name?.takeIf { it.isNotBlank() }
-    return name ?: resolved.modelId.ifBlank { resolved.model?.id.orEmpty() }
+    val model = resolved.model ?: resolved.provider?.models?.firstOrNull { it.id == resolved.modelId }
+    return model?.displayLabel()?.takeIf { it.isNotBlank() }
+        ?: resolved.modelId.ifBlank { model?.id.orEmpty() }
 }
+
+/**
+ * 模型显示标签：display_name + 从 id 前缀自动派生的短分组（如 "GLM-5.3-Flash · qwenwork"）。
+ *
+ * 规则：
+ * - id 形如 "前缀/模型"，取第一个 "/" 前的前缀作为分组；auto、group 等前缀也照常显示，
+ *   以便区分大量同名的 display_name；
+ * - display_name 为空时直接回退 id（此时 id 已含前缀，不再重复追加）；
+ * - 少数只有中文名的条目补上产品名，避免裸「标准 / 高级」。
+ */
+internal fun AiModelInfo.displayLabel(): String {
+    val base = name.trim().takeIf { it.isNotBlank() } ?: return id
+    val cleaned = CLEAN_MODEL_NAMES[base] ?: base
+    val group = id.substringBefore("/", missingDelimiterValue = "").trim()
+    return if (group.isEmpty()) cleaned else "$cleaned · $group"
+}
+
+private val CLEAN_MODEL_NAMES = mapOf(
+    "标准" to "QwenWork 标准",
+    "高级" to "QwenWork 高级",
+)
 
 /** 该模型支持的推理档位；模型未知或明确不支持推理时只有「自动」。 */
 internal fun AiConfig.quickThinkingModes(): List<AiThinkingMode> {

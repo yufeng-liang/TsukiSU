@@ -1,10 +1,16 @@
 package com.sukisu.ultra.ai
 
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.*
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
+
 import com.sukisu.ultra.ai.api.AiNavigationTarget
 import com.sukisu.ultra.ai.api.AiSettingsFocus
 import com.sukisu.ultra.ai.api.AiSettingsTarget
 
-import androidx.activity.compose.BackHandler
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
@@ -60,7 +66,7 @@ import top.yukonga.miuix.kmp.blur.drawBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.progressiveTextureBlur
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
-import top.yukonga.miuix.kmp.blur.isRuntimeShaderSupported
+import top.yukonga.miuix.kmp.glass.GlassBottomSheet
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -87,6 +93,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -97,6 +104,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.shadow.Shadow
@@ -112,7 +120,10 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.state.ToggleableState
@@ -138,10 +149,10 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.basic.TextFieldDefaults
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Back
-import top.yukonga.miuix.kmp.icon.extended.Copy
-import top.yukonga.miuix.kmp.icon.extended.Share
+
+
+
+
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
@@ -153,11 +164,21 @@ import java.io.File
 fun AiChatMiuix(
     state: AiChatUiState,
     actions: AiChatActions,
+    imageInputSupport: AiImageInputSupport = AiImageInputSupport.Unknown,
+    imageInputChecking: Boolean = false,
 ) {
     // 冷启动直接落在会话末尾：先组合顶部再 scrollToItem 会先渲染一屏旧消息，
     // 长会话进入时既闪一下又白做一次布局。这里按首帧的 item 结构算好末项下标。
     val timeline = remember(state.messages) { buildAiTimeline(state.messages) }
-    val initialItemIndex = remember {
+    val initialItemIndex = remember(
+        state.activeSessionId,
+        state.config.isConfigured,
+        state.config.enabled,
+        state.messages.isNotEmpty(),
+        state.isSending,
+        state.suggestions,
+        state.suggestionsLoading,
+    ) {
         if (state.messages.isEmpty()) {
             0
         } else {
@@ -169,15 +190,33 @@ fun AiChatMiuix(
         }
     }
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = initialItemIndex)
+    // LaunchedEffect(listState) 只启动一次，必须通过 rememberUpdatedState 读取最新配置与消息。
+    val latestState by rememberUpdatedState(state)
     val haptics = rememberAiHaptics()
     var wasSending by remember { mutableStateOf(false) }
+    var showPlusSheet by remember { mutableStateOf(false) }
+    var plusPage by remember { mutableStateOf(AiPlusSheetPage.MAIN) }
+    val enabledMcpIds = state.mcpServers.map { it.id }.toSet()
+    val selectedMcpIds = effectiveSessionMcpIds(state.sessionMcpServerIds, enabledMcpIds)
     LaunchedEffect(state.isSending) {
         if (wasSending && !state.isSending) haptics.select()
         wasSending = state.isSending
     }
-    BackHandler(enabled = state.pendingQuestion != null) {
-        actions.onAnswerQuestion(null)
-    }
+    // 同 Material 分支：AI 路由单独接 NavigationEvent，负责 sheet 逐级回退与页面关闭。
+    NavigationBackHandler(
+        state = rememberNavigationEventState(NavigationEventInfo.None),
+        isBackEnabled = true,
+        onBackCompleted = {
+            android.util.Log.d("AiNavBack", "page handler pending=${state.pendingQuestion != null} plus=$showPlusSheet page=$plusPage")
+            if (state.pendingQuestion != null) {
+                actions.onAnswerQuestion(null)
+            } else if (showPlusSheet) {
+                plusPage.previousPage()?.let { plusPage = it } ?: run { showPlusSheet = false }
+            } else {
+                actions.onBack()
+            }
+        },
+    )
     val keyboardController = LocalSoftwareKeyboardController.current
     LaunchedEffect(state.pendingQuestion) {
         if (state.pendingQuestion != null) keyboardController?.hide()
@@ -191,10 +230,25 @@ fun AiChatMiuix(
     var followTail by remember { mutableStateOf(true) }
     // PIN_MESSAGE 下记录本次发送时最后一条用户消息在时间线中的下标；null 表示没有钉住。
     var pinnedUserIndex by remember { mutableStateOf<Int?>(null) }
-    var wasSendingForPin by remember { mutableStateOf(false) }
+    // 进入会话时可能正好在生成中，这不算「本次发送」，不能按 PIN_MESSAGE 把用户消息钉到顶部。
+    var wasSendingForPin by remember { mutableStateOf(state.isSending) }
     // 输入区高度：列表尾部留白与回到底部按钮位置按它动态计算。
     var composerHeightPx by remember { mutableIntStateOf(0) }
     val composerBottomPadding = with(LocalDensity.current) { composerHeightPx.toDp() } + 8.dp
+    // 首次进入时输入区高度从 0 撑开，列表底部 contentPadding 变大会额外产生可滚动余量；
+    // 只靠 initialFirstVisibleItemIndex 会停在差一点到底的位置，这里等测量完成后补一次滚动。
+    var didInitialScroll by remember { mutableStateOf(false) }
+    LaunchedEffect(composerHeightPx, state.messages.isNotEmpty()) {
+        if (didInitialScroll || !followTail || pinnedUserIndex != null ||
+            composerHeightPx <= 0 || state.messages.isEmpty()
+        ) return@LaunchedEffect
+        withFrameNanos { }
+        val last = listState.layoutInfo.totalItemsCount - 1
+        if (last >= 0) {
+            listState.scrollToItem(last)
+            didInitialScroll = true
+        }
+    }
     // 底部渐隐/模糊的起点比输入层顶部再低 4dp，避开正文最后一行。
     val bottomFadeStartPx = with(LocalDensity.current) { 4.dp.toPx() }
     LaunchedEffect(isDragged) {
@@ -264,10 +318,10 @@ fun AiChatMiuix(
     LaunchedEffect(listState) {
         snapshotFlow { listState.layoutInfo.visibleItemsInfo }
             .collect {
-                if (!followTail || state.config.chatScrollMode != AiChatScrollMode.FOLLOW_REPLY ||
+                if (!followTail || latestState.config.chatScrollMode != AiChatScrollMode.FOLLOW_REPLY ||
                     pinnedUserIndex != null || listState.isScrollInProgress
                 ) return@collect
-                if (state.messages.isEmpty()) return@collect
+                if (latestState.messages.isEmpty()) return@collect
                 val info = listState.layoutInfo
                 val lastIndex = info.totalItemsCount - 1
                 val lastVisible = info.visibleItemsInfo.lastOrNull() ?: return@collect
@@ -277,16 +331,43 @@ fun AiChatMiuix(
             }
     }
 
+    // 键盘收起、输入区高度变化后，列表可能只差几像素没贴底，canScrollForward 一旦为 true
+    // 就会让「回到底部」按钮误出现。这里同时盯滚动状态：等惯性/动画真正停下后再补一次贴底，
+    // 避免 canScrollForward 变 true 的瞬间 isScrollInProgress 仍为 true 被跳过、之后不再重试。
+    // 另外，用户手动滑到最底部时（canScrollForward 变 false）恢复跟随，防止 followTail 停留在 false。
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.canScrollForward to listState.isScrollInProgress }
+            .collect { (canScroll, scrolling) ->
+                if (scrolling) return@collect
+                if (!canScroll) {
+                    if (latestState.config.chatScrollMode == AiChatScrollMode.FOLLOW_REPLY &&
+                        pinnedUserIndex == null
+                    ) {
+                        followTail = true
+                    }
+                    return@collect
+                }
+                if (!followTail ||
+                    latestState.config.chatScrollMode != AiChatScrollMode.FOLLOW_REPLY ||
+                    pinnedUserIndex != null || latestState.messages.isEmpty()
+                ) return@collect
+                withFrameNanos { }
+                val last = listState.layoutInfo.totalItemsCount - 1
+                if (last >= 0) listState.scrollToItem(last)
+            }
+    }
+
     // 真的还能往下滚时才显示「回到底部」按钮。
     // 旧判据「最后可见项 index < 总项数-1」会被列表末尾那个永远滚不进可视区的
     // bottom Spacer 骗到：欢迎页内容占满一屏时首屏就常驻一个点不动的下滑按钮。
     // canScrollForward 只在真实可滚动余量 > 0 时为 true，首屏放得下就为 false。
     val jumpScope = rememberCoroutineScope()
-    val showJumpDown = remember(listState) { derivedStateOf {
-        // 自动跟随期间（followTail=true）内容增长会让 canScrollForward 短暂为 true，
-        // 若只看滚动余量，流式输出时按钮会一闪一闪；只有用户主动上滑离开底部才显示。
-        !followTail && listState.canScrollForward
-    } }.value
+    val canScrollForward by remember(listState) {
+        derivedStateOf { listState.canScrollForward }
+    }
+    // 只有用户主动离开末尾（followTail=false）且确实还能往下滚时才显示。
+    // 键盘/输入区高度变化造成的瞬时 canScrollForward 不应让按钮冒出来。
+    val showJumpDown = canScrollForward && !followTail
     val fallbackTitle = remember(state.messages) {
         state.messages.firstOrNull { it.role == AiMessageRole.USER }
             ?.content?.trim()?.replace('\n', ' ')?.take(18).orEmpty()
@@ -453,12 +534,14 @@ fun AiChatMiuix(
 
         // 底部输入区：工具栏到输入框共享一层渐进模糊与连续渐变，保证快捷栏文字可读；
         // 输入框自身保留半透明悬浮外观，不再单独 drawBackdrop，避免两层模糊叠在一起。
-        Box(
+        Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .imePadding(),
         ) {
+            // 背景只随输入区本身伸缩；imePadding 留在外层，避免键盘弹起时把渐隐层一起拉高、导致快捷栏透出消息文字。
+            Box(modifier = Modifier.fillMaxWidth()) {
             if (blurSupported) {
                 Box(
                     modifier = Modifier
@@ -502,7 +585,11 @@ fun AiChatMiuix(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .onSizeChanged { composerHeightPx = it.height },
+                        .onSizeChanged {
+                            // 键盘弹起时导航栏 inset 被 IME 顶掉，输入区实测高度会少 53px；
+                            // 底部留白只增不减，避免键盘收起后列表永久差一截贴不到底。
+                            composerHeightPx = maxOf(composerHeightPx, it.height)
+                        },
                 ) {
                     AiComposerMiuix(
                         value = state.input,
@@ -513,6 +600,12 @@ fun AiChatMiuix(
                         queuePaused = state.queuePaused,
                         onAttachImage = actions.onAttachImage,
                         onRemoveImage = actions.onRemoveImage,
+                        pendingFiles = state.pendingFiles,
+                        onRemoveFile = actions.onRemoveFile,
+                        onPlusClick = {
+                            plusPage = AiPlusSheetPage.MAIN
+                            showPlusSheet = true
+                        },
                         onValueChange = actions.onInputChange,
                         onSend = actions.onSend,
                         onStop = actions.onStop,
@@ -531,6 +624,7 @@ fun AiChatMiuix(
                         backdrop = if (blurSupported) blurBackdrop else null,
                     )
                 }
+            }
             }
         }
 
@@ -585,7 +679,7 @@ fun AiChatMiuix(
                         actions.onBack()
                     }) {
                         Icon(
-                            imageVector = MiuixIcons.Back,
+                            painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
                             contentDescription = null,
                             tint = colorScheme.onBackground,
                         )
@@ -703,6 +797,65 @@ fun AiChatMiuix(
                     tint = colorScheme.onSurface,
                 )
             }
+        }
+        GlassBottomSheet(
+            show = showPlusSheet,
+            onDismissRequest = {
+                // 外部点击/下拉直接关闭；系统返回由内容层 DialogBackDispatcher 按页逐级处理。
+                android.util.Log.d("AiNavBack", "miuix sheet onDismissRequest page=$plusPage")
+                showPlusSheet = false
+                plusPage = AiPlusSheetPage.MAIN
+            },
+            backdrop = if (blurSupported) blurBackdrop else null,
+            title = stringResource(plusPage.titleRes()),
+            startAction = if (plusPage != AiPlusSheetPage.MAIN) {
+                {
+                    IconButton(onClick = {
+                        val previous = plusPage.previousPage()
+                        if (previous == null) {
+                            showPlusSheet = false
+                        } else {
+                            plusPage = previous
+                        }
+                    }) {
+                        Icon(
+                            painter = painterResource(R.drawable.ai_ic_plus_back),
+                            contentDescription = stringResource(R.string.ai_plus_back),
+                            tint = MiuixTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
+            } else null,
+        ) {
+            AiPlusSheetMiuixContent(
+                page = plusPage,
+                servers = state.mcpServers,
+                selectedIds = selectedMcpIds,
+                onPageChange = { plusPage = it },
+                onPickImage = {
+                    actions.onPickImage()
+                    showPlusSheet = false
+                    plusPage = AiPlusSheetPage.MAIN
+                },
+                onPickFile = {
+                    actions.onPickFile()
+                    showPlusSheet = false
+                    plusPage = AiPlusSheetPage.MAIN
+                },
+                onToggleMcp = actions.onToggleSessionMcp,
+                onAddMcp = actions.onAddMcpServer,
+                imageInputSupport = imageInputSupport,
+                imageInputChecking = imageInputChecking,
+                onOpenSettings = {
+                    actions.onOpenSettings(AiSettingsTarget.Mcp)
+                    showPlusSheet = false
+                    plusPage = AiPlusSheetPage.MAIN
+                },
+                onDismiss = {
+                    showPlusSheet = false
+                    plusPage = AiPlusSheetPage.MAIN
+                },
+            )
         }
         }
     }
@@ -1033,11 +1186,16 @@ private fun AiMessageBubbleMiuix(
                         .background(colorScheme.primary)
                         .padding(horizontal = 14.dp, vertical = 10.dp),
                 ) {
-                    Text(
-                        text = message.content,
-                        style = MiuixTheme.textStyles.body1,
-                        color = colorScheme.onPrimary,
-                    )
+                    Column {
+                        if (message.content.isNotBlank()) {
+                            Text(
+                                text = message.content,
+                                style = MiuixTheme.textStyles.body1,
+                                color = colorScheme.onPrimary,
+                            )
+                        }
+                        SentImagesRowMiuix(images = message.images)
+                    }
                 }
                 // 气泡下方一行操作：编辑、复制
                 Row(
@@ -1067,7 +1225,7 @@ private fun AiMessageBubbleMiuix(
                         modifier = Modifier.size(34.dp),
                     ) {
                         Icon(
-                            imageVector = MiuixIcons.Copy,
+                            painter = rememberSymbolPainter(MiuixIcons.Symbol.Copy),
                             contentDescription = stringResource(R.string.ai_copy),
                             modifier = Modifier.size(18.dp),
                             tint = colorScheme.onSurfaceVariantSummary,
@@ -1182,7 +1340,7 @@ private fun AiMessageBubbleMiuix(
                                 modifier = Modifier.size(34.dp),
                             ) {
                                 Icon(
-                                    imageVector = MiuixIcons.Copy,
+                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Copy),
                                     contentDescription = stringResource(R.string.ai_copy),
                                     modifier = Modifier.size(18.dp),
                                     tint = colorScheme.onSurfaceVariantSummary,
@@ -1198,7 +1356,7 @@ private fun AiMessageBubbleMiuix(
                                     modifier = Modifier.size(34.dp),
                                 ) {
                                     Icon(
-                                        imageVector = MiuixIcons.Share,
+                                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Share),
                                         contentDescription = stringResource(R.string.ai_share),
                                         modifier = Modifier.size(18.dp),
                                         tint = colorScheme.onSurfaceVariantSummary,
@@ -1288,7 +1446,7 @@ private fun AiMessageBubbleMiuix(
                                 modifier = Modifier.size(34.dp),
                             ) {
                                 Icon(
-                                    imageVector = MiuixIcons.Copy,
+                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Copy),
                                     contentDescription = stringResource(R.string.ai_copy),
                                     modifier = Modifier.size(18.dp),
                                     tint = colorScheme.onSecondaryContainer,
@@ -1526,7 +1684,8 @@ private fun AiCapabilityCardsMiuix(
             val title = stringResource(titleRes)
             val prompt = stringResource(promptRes)
             AiAppCard(
-                modifier = Modifier.weight(1f).clickable { onSuggestion(prompt) },
+                modifier = Modifier.weight(1f),
+                onClick = { onSuggestion(prompt) },
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(10.dp),
@@ -2032,10 +2191,13 @@ private fun AiComposerMiuix(
     isSending: Boolean,
     error: String?,
     pendingImages: List<AiImage>,
+    pendingFiles: List<AiFileAttachment>,
     queuedMessages: List<AiQueuedMessage>,
     queuePaused: Boolean,
     onAttachImage: () -> Unit,
     onRemoveImage: (Int) -> Unit,
+    onRemoveFile: (Int) -> Unit,
+    onPlusClick: () -> Unit,
     onValueChange: (String) -> Unit,
     onSend: () -> Unit,
     onStop: () -> Unit,
@@ -2049,10 +2211,12 @@ private fun AiComposerMiuix(
 ) {
     var showFullScreen by remember { mutableStateOf(false) }
     var inputFocused by remember { mutableStateOf(false) }
+    // 记录正文实际行数：只有超过一行时才把全屏图标放右下角，单行仍在本行右对齐。
+    var inputLineCount by remember { mutableStateOf(1) }
     val haptics = rememberAiHaptics()
     val keyboardController = LocalSoftwareKeyboardController.current
     // 生成中：输入框为空且没有待发图片时，发送键才变成「停止」；有内容时仍是「发送」（入队）。
-    val hasInput = value.isNotBlank() || pendingImages.isNotEmpty()
+    val hasInput = value.isNotBlank() || pendingImages.isNotEmpty() || pendingFiles.isNotEmpty()
     val showStop = isSending && !hasInput
     Column(
         modifier = Modifier
@@ -2100,7 +2264,8 @@ private fun AiComposerMiuix(
                 onDelete = onDeleteQueued,
             )
         }
-        PendingImagesRow(images = pendingImages, onRemove = onRemoveImage)
+        PendingImagesRowMiuix(images = pendingImages, onRemove = onRemoveImage)
+        PendingFilesRowMiuix(files = pendingFiles, onRemove = onRemoveFile)
         // 快捷控制条与输入框放进同一个窄间距 Column，让这一行明显贴近输入框
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -2142,18 +2307,30 @@ private fun AiComposerMiuix(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                IconButton(onClick = onAttachImage) {
+                IconButton(onClick = onPlusClick) {
+                    val addAttachmentDescription = stringResource(R.string.ai_add_attachment)
                     Text(
                         text = "+",
                         style = MiuixTheme.textStyles.title1,
                         color = colorScheme.primary,
+                        modifier = Modifier.semantics {
+                            contentDescription = addAttachmentDescription
+                        },
                     )
                 }
                 Box(
                     modifier = Modifier
                         .weight(1f)
                         .clip(RoundedCornerShape(22.dp))
-                        .background(lerp(colorScheme.surfaceContainerHigh, Color.White, 0.45f))
+                        // 暗色主题下不能把底色向白色混太多，否则会变成浅灰底配白字，正文难读。
+                        // 亮色保持原来的柔和白，暗色只用极轻的提亮，维持深色输入框。
+                        .background(
+                            lerp(
+                                colorScheme.surfaceContainerHigh,
+                                Color.White,
+                                if (colorScheme.surface.luminance() < 0.5f) 0.06f else 0.45f,
+                            ),
+                        )
                         .border(
                             width = if (inputFocused) 1.5.dp else 1.dp,
                             color = if (inputFocused) {
@@ -2165,11 +2342,12 @@ private fun AiComposerMiuix(
                         ),
                 ) {
                     Box(
-                        modifier = Modifier.fillMaxWidth().padding(end = 8.dp),
+                        modifier = Modifier.fillMaxWidth().padding(end = 6.dp),
                     ) {
                         BasicTextField(
                             value = value,
                             onValueChange = onValueChange,
+                            onTextLayout = { inputLineCount = it.lineCount },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .onFocusChanged { inputFocused = it.isFocused },
@@ -2184,10 +2362,11 @@ private fun AiComposerMiuix(
                                         .fillMaxWidth()
                                         .padding(
                                             start = 12.dp,
-                                            // 聚焦时给右下角的全屏图标留位，避免正文压到图标。
-                                            end = if (inputFocused) 40.dp else 4.dp,
+                                            // 单行时图标与正文同一行，右侧要给图标让位；多行时图标在底部带里，正文可用满宽。
+                                            end = if (inputFocused && inputLineCount <= 1) 30.dp else 4.dp,
                                             top = 10.dp,
-                                            bottom = 10.dp,
+                                            // 多行时才在底部留出图标带；单行不需要额外高度。
+                                            bottom = if (inputFocused && inputLineCount > 1) 30.dp else 10.dp,
                                         ),
                                 ) {
                                     if (value.isEmpty()) {
@@ -2202,11 +2381,16 @@ private fun AiComposerMiuix(
                             },
                         )
                         if (inputFocused) {
-                            // 图标固定贴输入框右下角：多行时跟随最后一行右侧，单行时同样右对齐。
+                            // 单行时在本行右侧；多行时才贴到最后一行右下角。
                             Box(
                                 modifier = Modifier
                                     .align(Alignment.BottomEnd)
-                                    .padding(end = 4.dp, bottom = 6.dp)
+                                    // 外层 Box 已有 6dp 右边距，按钮内 4dp、图标路径再内缩 2dp；
+                                    // 单行时按钮外不再留空（6 + 4 + 2 = 12dp），与正文左边距一致；多行仍贴右下角。
+                                    .padding(
+                                        end = if (inputFocused && inputLineCount <= 1) 0.dp else 4.dp,
+                                        bottom = 6.dp,
+                                    )
                                     .size(24.dp)
                                     .clip(CircleShape)
                                     .clickable {
@@ -2241,7 +2425,7 @@ private fun AiComposerMiuix(
                         contentDescription = stringResource(
                             if (showStop) R.string.ai_stop else R.string.ai_send
                         ),
-                        tint = colorScheme.primary,
+                        tint = if (showStop) colorScheme.error else colorScheme.primary,
                     )
                 }
             }
@@ -2294,6 +2478,7 @@ private fun AiFullScreenInputDialogMiuix(
                     TextButton(
                         text = stringResource(R.string.ai_done),
                         onClick = onDismiss,
+                        colors = ButtonDefaults.textButtonColorsPrimary(),
                     )
                 }
                 BasicTextField(

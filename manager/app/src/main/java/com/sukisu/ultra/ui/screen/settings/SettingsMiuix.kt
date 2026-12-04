@@ -1,5 +1,9 @@
 package com.sukisu.ultra.ui.screen.settings
 
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.*
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
+
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -64,8 +68,9 @@ import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import com.sukisu.ultra.ui.component.miuix.TopAppBar
 import top.yukonga.miuix.kmp.blur.layerBackdrop
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.basic.Search
+
+import top.yukonga.miuix.kmp.icon.symbol.Search
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
@@ -124,7 +129,7 @@ fun SettingPagerMiuix(
                         // 模块 tab 顶栏的排序按钮就是这么写的
                         IconButton(onClick = actions.onOpenSearch) {
                             Icon(
-                                imageVector = MiuixIcons.Basic.Search,
+                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Search),
                                 contentDescription = stringResource(R.string.settings_search_title),
                                 tint = colorScheme.onBackground,
                             )

@@ -16,6 +16,8 @@ data class AiSession(
     val title: String = "",
     val updatedAt: Long = 0L,
     val turns: List<AiTurn> = emptyList(),
+    /** 本会话选择的 MCP 服务；null 表示默认全选全局启用的服务。 */
+    val mcpServerIds: Set<String>? = null,
 )
 
 /**

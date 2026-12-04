@@ -17,7 +17,9 @@ materialKolor = "5.0.1"
 ndk = "29.0.14206865"
 libsu = "6.0.0"
 apksign = "1.5"
-miuix = "0.9.4"
+miuix = "0.9.5-rc03"
+
+miuix-icons-symbol = "0.9.5-rc03"
 reorderable = "3.1.0"
 okhttp = "5.5.1"
 org-json = "20240303"
@@ -86,10 +88,12 @@ commonmark-ext-task-list-items = { module = "org.commonmark:commonmark-ext-task-
 lsposed-cxx = { module = "org.lsposed.libcxx:libcxx", version.ref = "ndk" }
 
 miuix-ui = { module = "top.yukonga.miuix.kmp:miuix-ui-android", version.ref = "miuix" }
-miuix-icons = { module = "top.yukonga.miuix.kmp:miuix-icons-android", version.ref = "miuix" }
+
+miuix-icons-symbol = { module = "top.yukonga.miuix.kmp:miuix-icons-symbol-android", version.ref = "miuix-icons-symbol" }
 miuix-nav = { module = "top.yukonga.miuix.kmp:miuix-nav-android", version.ref = "miuix" }
 miuix-preference = { module = "top.yukonga.miuix.kmp:miuix-preference-android", version.ref = "miuix" }
 miuix-blur = { module = "top.yukonga.miuix.kmp:miuix-blur-android", version.ref = "miuix" }
+miuix-glass = { module = "top.yukonga.miuix.kmp:miuix-glass-android", version.ref = "miuix" }
 
 reorderable = { module = "sh.calvin.reorderable:reorderable", version.ref = "reorderable" }
 

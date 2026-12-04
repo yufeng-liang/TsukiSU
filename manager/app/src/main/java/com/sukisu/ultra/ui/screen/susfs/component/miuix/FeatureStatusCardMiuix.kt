@@ -19,6 +19,7 @@ import com.sukisu.ultra.ui.screen.susfs.util.EnabledFeature
 import com.sukisu.ultra.ui.screen.susfs.util.SuSFSManager
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Button
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.window.WindowDialog
 import top.yukonga.miuix.kmp.preference.SwitchPreference
@@ -98,7 +99,8 @@ fun FeatureStatusCardMiuix(
                             },
                             modifier = Modifier
                                 .weight(1f)
-                                .heightIn(min = 48.dp)
+                                .heightIn(min = 48.dp),
+                            colors = ButtonDefaults.buttonColorsPrimary(),
                         ) {
                             Text(
                                 text = stringResource(R.string.susfs_apply)
@@ -110,20 +112,21 @@ fun FeatureStatusCardMiuix(
         )
     }
 
+    val onCardClick: (() -> Unit)? = if (feature.canConfigure) {
+        {
+            coroutineScope.launch { logEnabled = SuSFSManager.getEnableLogState() }
+            showLogConfigDialog = true
+        }
+    } else {
+        null
+    }
+
     AppCard(
         modifier = modifier
             .fillMaxWidth()
-            .padding(vertical = 1.dp)
-            .then(
-                if (feature.canConfigure) {
-                    Modifier.clickable {
-                        coroutineScope.launch { logEnabled = SuSFSManager.getEnableLogState() }
-                        showLogConfigDialog = true
-                    }
-                } else {
-                    Modifier
-                }
-            ),
+            .padding(vertical = 1.dp),
+        showIndication = true,
+        onClick = onCardClick,
     ) {
         Row(
             modifier = Modifier

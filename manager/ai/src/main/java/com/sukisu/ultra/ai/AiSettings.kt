@@ -148,6 +148,13 @@ data class AiReasoningOption(
     val max: Int = 0,
 )
 
+/** 模型对图片/视觉输入的支持情况；Unknown 表示 provider 与目录都没有可信结论。 */
+enum class AiImageInputSupport {
+    Supported,
+    Unsupported,
+    Unknown,
+}
+
 /**
  * 单个模型的能力信息。id 是请求里使用的模型标识，name 是界面展示名。
  */
@@ -155,6 +162,8 @@ data class AiReasoningOption(
 data class AiModelInfo(
     val id: String,
     val name: String = "",
+    /** 模型所属服务来源（如 owned_by）；为空时回落到供应商名。 */
+    val provider: String = "",
     /** 上下文窗口（token），0 表示未知/不限制。 */
     val contextWindow: Int = 0,
     /** 单次最大输出（token），0 表示未知/不限制。 */
@@ -167,6 +176,8 @@ data class AiModelInfo(
     val supportsImages: Boolean = false,
     /** provider 是否明确给出模态字段；false 表示未知，允许 models.dev 补全。 */
     val imagesKnown: Boolean = false,
+    /** provider 或 models.dev 已给出可信的图片能力；false 表示仍未知。 */
+    val imagesResolved: Boolean = false,
     /** 模型支持的推理档位；空表示未知（按兼容档位回退）。 */
     val reasoningOptions: List<AiReasoningOption> = emptyList(),
 )

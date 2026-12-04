@@ -1,5 +1,9 @@
 package com.sukisu.ultra.ui.screen.modulerepo
 
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.*
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -35,9 +39,9 @@ import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Add
-import top.yukonga.miuix.kmp.icon.extended.Delete
+
+
+
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 
@@ -120,7 +124,7 @@ fun ManageSourcesDialogMiuix(
                                 modifier = Modifier.padding(start = 4.dp),
                             ) {
                                 Icon(
-                                    imageVector = MiuixIcons.Delete,
+                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Delete),
                                     contentDescription = stringResource(R.string.delete),
                                     tint = colorScheme.onSurface,
                                     modifier = Modifier.size(20.dp),
@@ -171,7 +175,7 @@ fun ManageSourcesDialogMiuix(
                             )
                         }
                         Icon(
-                            imageVector = MiuixIcons.Add,
+                            painter = rememberSymbolPainter(MiuixIcons.Symbol.Add),
                             contentDescription = stringResource(R.string.module_repo_coolapk_restore),
                             tint = colorScheme.primary,
                             modifier = Modifier

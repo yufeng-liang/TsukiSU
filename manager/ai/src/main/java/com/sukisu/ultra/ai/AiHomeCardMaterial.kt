@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
@@ -391,10 +392,10 @@ internal fun AiConfigEditorMaterial(
             // 展开时自动拉取，加载态直接显示在下拉框里，不再单独放云朵下载按钮。
             AiDropdownField(
                 label = stringResource(R.string.ai_main_model) + stringResource(R.string.ai_field_required),
-                selectedLabel = selectedModel?.let { it.name.ifBlank { it.id } }
+                selectedLabel = selectedModel?.displayLabel()
                     ?: stringResource(R.string.ai_model_not_selected),
                 // 只列文本模型，避免把生图模型设成聊天主模型。
-                options = textModels.map { it.name.ifBlank { it.id } },
+                options = textModels.map { it.displayLabel() },
                 onSelect = { index ->
                     textModels.getOrNull(index)?.let { selectModel(it) }
                 },
@@ -414,7 +415,7 @@ internal fun AiConfigEditorMaterial(
                     text = stringResource(
                         R.string.ai_provider_test_hint,
                         currentProvider?.name ?: defaultProviderName,
-                        selectedModel?.let { it.name.ifBlank { it.id } }
+                        selectedModel?.displayLabel()
                             ?: stringResource(R.string.ai_model_not_selected),
                     ),
                     style = MaterialTheme.typography.bodySmall,
@@ -479,7 +480,7 @@ internal fun AiConfigEditorMaterial(
                     stringResource(R.string.ai_title_model_follow_main)
                 },
                 options = listOf(stringResource(R.string.ai_title_model_follow_main)) +
-                    textModels.map { it.name.ifBlank { it.id } },
+                    textModels.map { it.displayLabel() },
                 onSelect = { index ->
                     val picked = textModels.getOrNull(index - 1)
                     onDraftChange(draft.copy(fastModel = picked?.id.orEmpty()))
@@ -494,7 +495,7 @@ internal fun AiConfigEditorMaterial(
                     stringResource(R.string.ai_image_model_none)
                 },
                 options = listOf(stringResource(R.string.ai_image_model_none)) +
-                    imageModels.map { it.name.ifBlank { it.id } },
+                    imageModels.map { it.displayLabel() },
                 onSelect = { index ->
                     val picked = imageModels.getOrNull(index - 1)
                     onDraftChange(draft.copy(imageModel = picked?.id.orEmpty()))
@@ -637,52 +638,59 @@ internal fun AiConfigEditorMaterial(
             var promptExpanded by remember { mutableStateOf(false) }
             val promptHint = stringResource(R.string.ai_system_prompt_hint)
             val clearLabel = stringResource(R.string.ai_system_prompt_clear)
-            OutlinedTextField(
-                value = draft.systemPrompt,
-                onValueChange = { onDraftChange(draft.copy(systemPrompt = it)) },
-                label = { Text(stringResource(R.string.ai_system_prompt)) },
-                placeholder = { Text(promptHint) },
-                minLines = 2,
-                maxLines = 6,
-                shape = MaterialTheme.shapes.large,
-                trailingIcon = {
-                    // 图标贴输入框右下角，不占正文行宽。
-                    Column(
-                        modifier = Modifier.fillMaxHeight(),
-                        verticalArrangement = Arrangement.Bottom,
-                        horizontalAlignment = Alignment.End,
-                    ) {
-                        if (draft.systemPrompt.isNotBlank()) {
-                            IconButton(
-                                onClick = {
-                                    haptics.tap()
-                                    onDraftChange(draft.copy(systemPrompt = ""))
-                                },
-                                modifier = Modifier.semantics { contentDescription = clearLabel },
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Close,
-                                    contentDescription = clearLabel,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
+            Box(modifier = Modifier.fillMaxWidth()) {
+                OutlinedTextField(
+                    value = draft.systemPrompt,
+                    onValueChange = { onDraftChange(draft.copy(systemPrompt = it)) },
+                    label = { Text(stringResource(R.string.ai_system_prompt)) },
+                    placeholder = { Text(promptHint) },
+                    minLines = 2,
+                    maxLines = 6,
+                    shape = MaterialTheme.shapes.large,
+                    trailingIcon = {
+                        // 只为正文预留右侧宽度；图标由外层 Box 贴底右对齐，避免 trailingIcon 槽位强制居中。
+                        Spacer(Modifier.width(96.dp))
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (draft.systemPrompt.isNotBlank()) {
                         IconButton(
                             onClick = {
                                 haptics.tap()
-                                promptExpanded = true
+                                onDraftChange(draft.copy(systemPrompt = ""))
                             },
+                            modifier = Modifier
+                                .size(40.dp)
+                                .semantics { contentDescription = clearLabel },
                         ) {
-                            AiExpandInputIcon(
-                                contentDescription = stringResource(R.string.ai_system_prompt_expand),
-                                modifier = Modifier.size(24.dp),
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = clearLabel,
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     }
-                },
-                modifier = Modifier.fillMaxWidth(),
-            )
+                    IconButton(
+                        onClick = {
+                            haptics.tap()
+                            promptExpanded = true
+                        },
+                        modifier = Modifier.size(40.dp),
+                    ) {
+                        AiExpandInputIcon(
+                            contentDescription = stringResource(R.string.ai_system_prompt_expand),
+                            modifier = Modifier.size(24.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
             Text(
                 text = promptHint,
                 style = MaterialTheme.typography.bodySmall,
@@ -980,7 +988,7 @@ private fun SettingsSection(
             .aiFocusRing(highlighted, SettingsCardShape, MaterialTheme.colorScheme.primary),
         shape = SettingsCardShape,
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            containerColor = MaterialTheme.colorScheme.surfaceBright,
         ),
         // 设置页用无阴影、无描边的平面卡片，和 Miuix 外壳的观感保持一致。
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),

@@ -1,5 +1,9 @@
 package com.sukisu.ultra.ui.screen.upload
 
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.*
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
+
 import android.content.ClipData
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
@@ -87,12 +91,12 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.basic.TopAppBar
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Back
-import top.yukonga.miuix.kmp.icon.extended.Close2
-import top.yukonga.miuix.kmp.icon.extended.File
-import top.yukonga.miuix.kmp.icon.extended.Ok
-import top.yukonga.miuix.kmp.icon.extended.UploadCloud
+
+
+
+
+
+
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
@@ -158,7 +162,7 @@ fun ModuleUploadFormMiuix(
                                     modifier = Modifier.graphicsLayer {
                                         if (layoutDirection == LayoutDirection.Rtl) scaleX = -1f
                                     },
-                                    imageVector = MiuixIcons.Back,
+                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
                                     contentDescription = stringResource(R.string.action_back),
                                 )
                             }
@@ -324,7 +328,7 @@ private fun BatchSummaryMiuix(
             ) {
                 Icon(
                     modifier = Modifier.size(18.dp),
-                    imageVector = MiuixIcons.File,
+                    painter = rememberSymbolPainter(MiuixIcons.Symbol.File),
                     contentDescription = null,
                     tint = colorScheme.onSecondaryContainer,
                 )
@@ -411,7 +415,7 @@ private fun SubmitBarMiuix(
                     CircularProgressIndicator(progress = null, size = 18.dp, strokeWidth = 2.dp)
                 } else {
                     Icon(
-                        imageVector = MiuixIcons.UploadCloud,
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.UploadCloud),
                         contentDescription = null,
                         modifier = Modifier.padding(end = 6.dp),
                     )
@@ -495,7 +499,7 @@ private fun OutcomeMiuix(
                         modifier = Modifier
                             .padding(top = 2.dp)
                             .size(18.dp),
-                        imageVector = MiuixIcons.Close2,
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Close2),
                         contentDescription = null,
                         tint = colorScheme.onErrorContainer,
                     )
@@ -525,7 +529,7 @@ private fun OutcomeMiuix(
                         modifier = Modifier
                             .padding(top = 2.dp)
                             .size(18.dp),
-                        imageVector = MiuixIcons.Ok,
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Ok),
                         contentDescription = null,
                         tint = colorScheme.onPrimaryContainer,
                     )

@@ -6,6 +6,7 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import android.widget.Toast
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -17,6 +18,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -94,6 +96,39 @@ internal fun AiImagePreviewHost(paths: List<String>, initialIndex: Int?, onDismi
                     .padding(horizontal = 24.dp, vertical = 12.dp),
             ) {
                 Text(text = saveLabel, color = Color.White)
+            }
+        }
+    }
+}
+
+/**
+ * 待发送图片的全屏预览宿主：base64 直接解码显示，复用同一个 [AiFullscreenPagerDialog]，
+ * 同一条待发消息里的多张图可左右滑动，与已发送图片的看图体验一致。
+ */
+@Composable
+internal fun AiPendingImagePreviewHost(
+    images: List<AiImage>,
+    initialIndex: Int?,
+    onDismiss: () -> Unit,
+) {
+    if (initialIndex == null || images.isEmpty()) return
+    AiFullscreenPagerDialog(
+        show = true,
+        pageCount = images.size,
+        initialPage = initialIndex,
+        closeLabel = stringResource(R.string.ai_image_close),
+        onDismiss = onDismiss,
+    ) { modifier, page ->
+        val image = images[page.coerceIn(0, images.lastIndex)]
+        val bitmap = remember(image.base64) { decodeAiFullImage(image.base64) }
+        Box(modifier = modifier) {
+            if (bitmap != null) {
+                Image(
+                    bitmap = bitmap,
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize().padding(8.dp),
+                )
             }
         }
     }

@@ -1,5 +1,9 @@
 package com.sukisu.ultra.ai
 
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.*
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
+
 import android.os.SystemClock
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
@@ -54,9 +58,9 @@ import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Copy
-import top.yukonga.miuix.kmp.icon.extended.Share
+
+
+
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
@@ -173,7 +177,7 @@ internal fun AiTurnBlockMiuix(
                     modifier = Modifier.size(34.dp),
                 ) {
                     Icon(
-                        imageVector = MiuixIcons.Copy,
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Copy),
                         contentDescription = stringResource(R.string.ai_copy),
                         modifier = Modifier.size(18.dp),
                         tint = colorScheme.onSurfaceVariantSummary,
@@ -187,7 +191,7 @@ internal fun AiTurnBlockMiuix(
                     modifier = Modifier.size(34.dp),
                 ) {
                     Icon(
-                        imageVector = MiuixIcons.Share,
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Share),
                         contentDescription = stringResource(R.string.ai_share),
                         modifier = Modifier.size(18.dp),
                         tint = colorScheme.onSurfaceVariantSummary,

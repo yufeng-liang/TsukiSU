@@ -6,6 +6,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.provider.OpenableColumns
 import android.util.Base64
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -29,6 +30,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.net.URLConnection
 import java.util.UUID
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -36,7 +38,13 @@ import kotlin.time.Duration.Companion.milliseconds
 private const val MAX_IMAGE_EDGE = 1568
 
 /** How many screenshots may be attached to a single message. */
-private const val MAX_PENDING_IMAGES = 4
+private const val MAX_PENDING_IMAGES = 5
+
+/** How many arbitrary files may be attached to a single message. */
+private const val MAX_PENDING_FILES = 5
+
+/** 10 MB raw file cap; base64 is checked again when building the API payload. */
+private const val MAX_FILE_BYTES = 10 * 1024 * 1024
 
 /**
  * Downscales a picked image and re-encodes it as JPEG/80 before base64.
@@ -101,6 +109,10 @@ data class AiChatMessage(
     val navigationTitle: String? = null,
     /** Set when a write tool was blocked by a disabled capability. */
     val capability: AiCapability? = null,
+    /** 用户消息随文发送的图片；只存在当前会话内存，不写入历史。 */
+    val images: List<AiImage> = emptyList(),
+    /** 用户消息随文发送的文件；重发时带上，仍不写入历史。 */
+    val files: List<AiFileAttachment> = emptyList(),
     /** Local image produced or selected by an image tool. */
     val imagePath: String? = null,
     /** MCP 工具返回的图片落盘路径（可能多张），只有工具消息会用到。 */
@@ -132,7 +144,12 @@ data class AiQueuedMessage(
     val id: String,
     val text: String,
     val images: List<AiImage> = emptyList(),
+    val files: List<AiFileAttachment> = emptyList(),
 )
+
+/** 会话里保存的 MCP 勾选可能含已停用服务，执行与 UI 都只认交集。 */
+internal fun effectiveSessionMcpIds(sessionIds: Set<String>?, enabledIds: Set<String>): Set<String> =
+    (sessionIds ?: enabledIds) intersect enabledIds
 
 @Immutable
 data class AiChatUiState(
@@ -156,6 +173,12 @@ data class AiChatUiState(
     val rootGrantedForRequest: Boolean = false,
     /** Screenshots the user attached to the next message. */
     val pendingImages: List<AiImage> = emptyList(),
+    /** Arbitrary files attached to the next message. */
+    val pendingFiles: List<AiFileAttachment> = emptyList(),
+    /** MCP servers enabled globally in assistant settings. */
+    val mcpServers: List<AiMcpServer> = emptyList(),
+    /** 当前会话选择的 MCP 服务；null 表示默认全选全局启用的服务。 */
+    val sessionMcpServerIds: Set<String>? = null,
     /** 生成中排队等待发送的消息（仅当前会话内存，不持久化）。 */
     val queuedMessages: List<AiQueuedMessage> = emptyList(),
     /** 用户停止生成后队列是否暂停，等待手动恢复。 */
@@ -228,6 +251,8 @@ class AiChatViewModel : ViewModel() {
             activeSessionId = session.id,
             sessionTitle = if (config.keepHistory) session.title else "",
             suggestions = defaultSuggestions(),
+            mcpServers = AiMcpSettings.list().filter { it.enabled },
+            sessionMcpServerIds = session.mcpServerIds,
         )
     }
 
@@ -285,6 +310,10 @@ class AiChatViewModel : ViewModel() {
                 // 队列只属于当前会话，新建会话必须清空，避免串消息。
                 queuedMessages = emptyList(),
                 queuePaused = false,
+                sessionMcpServerIds = null,
+                input = "",
+                pendingImages = emptyList(),
+                pendingFiles = emptyList(),
             )
         }
     }
@@ -304,6 +333,10 @@ class AiChatViewModel : ViewModel() {
                 sessions = AiSessionStore.visible(id),
                 queuedMessages = emptyList(),
                 queuePaused = false,
+                sessionMcpServerIds = target.mcpServerIds,
+                input = "",
+                pendingImages = emptyList(),
+                pendingFiles = emptyList(),
             )
         }
     }
@@ -336,15 +369,97 @@ class AiChatViewModel : ViewModel() {
                 sessions = AiSessionStore.visible(fallback.id),
                 queuedMessages = emptyList(),
                 queuePaused = false,
+                sessionMcpServerIds = fallback.mcpServerIds,
             )
         }
     }
 
+    /** 当前实际请求目标的稳定身份，用于判断切换模型/供应商。 */
+    private fun activeModelIdentity(config: AiConfig): String {
+        val resolved = AiSettings.resolveActiveProvider(config)
+        return listOf(
+            resolved.provider?.id.orEmpty(),
+            resolved.endpoint,
+            resolved.modelId,
+        ).joinToString("\u0000")
+    }
+
+    /** 图片能力不足时的用户提示；Supported 返回 null。 */
+    private fun imageInputError(support: AiImageInputSupport): String? = when (support) {
+        AiImageInputSupport.Supported -> null
+        AiImageInputSupport.Unsupported -> aiContext.getString(R.string.ai_plus_image_unsupported)
+        AiImageInputSupport.Unknown -> aiContext.getString(R.string.ai_plus_image_unknown)
+    }
+
+    /** 把已确认的图片能力写回当前供应商目录，供发送前的同步硬校验使用。 */
+    private fun persistImageInputSupport(support: AiImageInputSupport) {
+        val config = AiSettings.load()
+        val resolved = AiSettings.resolveActiveProvider(config)
+        val provider = resolved.provider ?: return
+        val modelId = resolved.modelId.takeIf { it.isNotBlank() } ?: return
+        if (config.providers.none { it.id == provider.id }) return
+        val supportsImages = support == AiImageInputSupport.Supported
+        val providers = config.providers.map { candidate ->
+            if (candidate.id != provider.id) {
+                candidate
+            } else if (candidate.models.any { it.id == modelId }) {
+                candidate.copy(
+                    models = candidate.models.map { model ->
+                        if (model.id == modelId) {
+                            model.copy(supportsImages = supportsImages, imagesResolved = true)
+                        } else {
+                            model
+                        }
+                    },
+                )
+            } else {
+                candidate.copy(
+                    models = candidate.models + AiModelInfo(
+                        id = modelId,
+                        supportsImages = supportsImages,
+                        imagesResolved = true,
+                    ),
+                )
+            }
+        }
+        val updated = config.copy(providers = providers)
+        if (updated == config) return
+        AiSettings.save(updated)
+        _uiState.update { it.copy(config = updated) }
+    }
+
+    /** 聊天页异步检测完成后回写；Unknown 不落盘，下次仍会重新检测。 */
+    fun rememberImageInputSupport(support: AiImageInputSupport) {
+        if (support != AiImageInputSupport.Unknown) persistImageInputSupport(support)
+    }
+
     fun refreshConfig() {
         configRevision++
+        val previous = _uiState.value.config
         val config = AiSettings.load()
         val search = AiSearchSettings.load()
-        _uiState.update { it.copy(config = config, searchConfig = search) }
+        val modelChanged = activeModelIdentity(previous) != activeModelIdentity(config)
+        _uiState.update {
+            it.copy(
+                config = config,
+                searchConfig = search,
+                mcpServers = AiMcpSettings.list().filter { server -> server.enabled },
+                pendingImages = if (modelChanged) emptyList() else it.pendingImages,
+                error = if (modelChanged && it.pendingImages.isNotEmpty()) {
+                    aiContext.getString(R.string.ai_pending_images_cleared)
+                } else {
+                    it.error
+                },
+            )
+        }
+    }
+
+    /** 从聊天页新增 MCP 服务器：写库后刷新会话可见的服务器列表。 */
+    fun addMcpServer(server: AiMcpServer) {
+        viewModelScope.launch(Dispatchers.IO) {
+            AiMcpSettings.add(server)
+            refreshConfig()
+        }
     }
 
     /** Persist edits from the settings page without starting a chat turn. */
@@ -353,7 +468,18 @@ class AiChatViewModel : ViewModel() {
         configRevision++
         AiSettings.save(config)
         if (previous.keepHistory && !config.keepHistory) AiSettings.clearHistory()
-        _uiState.update { it.copy(config = config) }
+        val modelChanged = activeModelIdentity(previous) != activeModelIdentity(config)
+        _uiState.update {
+            it.copy(
+                config = config,
+                pendingImages = if (modelChanged) emptyList() else it.pendingImages,
+                error = if (modelChanged && it.pendingImages.isNotEmpty()) {
+                    aiContext.getString(R.string.ai_pending_images_cleared)
+                } else {
+                    it.error
+                },
+            )
+        }
     }
 
     /**
@@ -815,7 +941,35 @@ class AiChatViewModel : ViewModel() {
      * request body small enough for mobile networks.
      */
     fun attachImage(uri: Uri) {
+        val config = AiSettings.load()
+        val resolved = AiSettings.resolveActiveProvider(config)
+        val cached = ModelCatalog.cachedImageInputSupport(resolved.provider, resolved.modelId)
+        if (cached == AiImageInputSupport.Unsupported) {
+            _uiState.update { it.copy(error = imageInputError(cached)) }
+            return
+        }
         viewModelScope.launch(Dispatchers.IO) {
+            val support = if (cached == AiImageInputSupport.Supported) {
+                cached
+            } else {
+                ModelCatalog.imageInputSupport(resolved.provider, resolved.modelId)
+            }
+            imageInputError(support)?.let { error ->
+                _uiState.update { it.copy(error = error) }
+                return@launch
+            }
+            // 选图/检测期间切换了模型：不要把图片挂到新模型上。
+            val current = AiSettings.resolveActiveProvider(AiSettings.load())
+            if (current.provider?.id != resolved.provider?.id ||
+                current.endpoint != resolved.endpoint ||
+                current.modelId != resolved.modelId
+            ) {
+                _uiState.update { it.copy(error = aiContext.getString(R.string.ai_image_model_changed)) }
+                return@launch
+            }
+            if (cached != AiImageInputSupport.Supported) {
+                persistImageInputSupport(support)
+            }
             val image = runCatching { decodeForUpload(aiContext, uri) }.getOrNull()
                 ?: run {
                     _uiState.update { it.copy(error = aiContext.getString(R.string.ai_image_unreadable)) }
@@ -837,17 +991,90 @@ class AiChatViewModel : ViewModel() {
         }
     }
 
+    /** Attach an arbitrary local file (≤10 MB) as base64 for the next message. */
+    fun attachFile(uri: Uri) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val resolver = aiContext.contentResolver
+            var name = "attachment"
+            var declaredSize = -1L
+            runCatching {
+                resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)
+                    ?.use { cursor ->
+                        if (cursor.moveToFirst()) {
+                            name = cursor.getString(0)?.takeIf { it.isNotBlank() } ?: name
+                            declaredSize = cursor.getLong(1)
+                        }
+                    }
+            }
+            if (declaredSize > MAX_FILE_BYTES) {
+                _uiState.update { it.copy(error = aiContext.getString(R.string.ai_file_too_large)) }
+                return@launch
+            }
+            val bytes = runCatching { resolver.openInputStream(uri)?.use { input -> input.readBytes() } }
+                .getOrNull()
+                ?: run {
+                    _uiState.update { it.copy(error = aiContext.getString(R.string.ai_file_unreadable)) }
+                    return@launch
+                }
+            if (bytes.size > MAX_FILE_BYTES) {
+                _uiState.update { it.copy(error = aiContext.getString(R.string.ai_file_too_large)) }
+                return@launch
+            }
+            val mime = resolver.getType(uri)?.takeIf { it.isNotBlank() }
+                ?: URLConnection.guessContentTypeFromName(name)
+                ?: "application/octet-stream"
+            val attachment = AiFileAttachment(name, mime, Base64.encodeToString(bytes, Base64.NO_WRAP), bytes.size.toLong())
+            _uiState.update { state ->
+                if (state.pendingFiles.size >= MAX_PENDING_FILES) {
+                    state.copy(error = aiContext.getString(R.string.ai_file_limit, MAX_PENDING_FILES))
+                } else {
+                    state.copy(pendingFiles = state.pendingFiles + attachment, error = null)
+                }
+            }
+        }
+    }
+
+    fun removePendingFile(index: Int) {
+        _uiState.update { state ->
+            state.copy(pendingFiles = state.pendingFiles.filterIndexed { i, _ -> i != index })
+        }
+    }
+
+    /** 当前会话真正可用的 MCP：null=全局启用全集，否则与全局启用集合取交集。 */
+    private fun effectiveMcpServerIds(): Set<String> {
+        val global = AiMcpSettings.list().filter { it.enabled }.map { it.id }.toSet()
+        val chosen = _uiState.value.sessionMcpServerIds ?: return global
+        return chosen intersect global
+    }
+
+    fun setSessionMcpEnabled(serverId: String, enabled: Boolean) {
+        val state = _uiState.value
+        val global = AiMcpSettings.list().filter { it.enabled }.map { it.id }.toSet()
+        if (serverId !in global) return
+        val current = effectiveSessionMcpIds(state.sessionMcpServerIds, global)
+        val next = (if (enabled) current + serverId else current - serverId) intersect global
+        val session = AiSessionStore.load(state.activeSessionId) ?: AiSessionStore.create()
+        AiSessionStore.save(session.copy(mcpServerIds = next))
+        _uiState.update {
+            it.copy(
+                sessionMcpServerIds = next,
+                sessions = AiSessionStore.visible(it.activeSessionId),
+            )
+        }
+    }
+
     fun send() {
         val state = _uiState.value
         val text = state.input.trim()
         val images = state.pendingImages
-        if (text.isEmpty() && images.isEmpty()) return
+        val files = state.pendingFiles
+        if (text.isEmpty() && images.isEmpty() && files.isEmpty()) return
         // 生成中再点发送 = 把当前输入排进队列，不打断当前生成。
         if (state.isSending) {
             enqueue()
             return
         }
-        startSend(text, images)
+        startSend(text, images, files)
     }
 
     /** 把当前输入与待发图片加入队列。 */
@@ -855,13 +1082,23 @@ class AiChatViewModel : ViewModel() {
         val state = _uiState.value
         val text = state.input.trim()
         val images = state.pendingImages
-        if (text.isEmpty() && images.isEmpty()) return
-        val queued = AiQueuedMessage(id = newId(), text = text, images = images)
+        val files = state.pendingFiles
+        if (text.isEmpty() && images.isEmpty() && files.isEmpty()) return
+        if (images.isNotEmpty()) {
+            val resolved = AiSettings.resolveActiveProvider(AiSettings.load())
+            val support = ModelCatalog.cachedImageInputSupport(resolved.provider, resolved.modelId)
+            imageInputError(support)?.let { error ->
+                _uiState.update { it.copy(error = error) }
+                return
+            }
+        }
+        val queued = AiQueuedMessage(id = newId(), text = text, images = images, files = files)
         _uiState.update {
             it.copy(
                 queuedMessages = it.queuedMessages + queued,
                 input = "",
                 pendingImages = emptyList(),
+                pendingFiles = emptyList(),
                 error = null,
             )
         }
@@ -903,7 +1140,7 @@ class AiChatViewModel : ViewModel() {
         val state = _uiState.value
         if (state.isSending || state.queuePaused) return
         val next = state.queuedMessages.firstOrNull() ?: return
-        if (startSend(next.text, next.images, clearComposer = false)) {
+        if (startSend(next.text, next.images, next.files, clearComposer = false)) {
             _uiState.update { it.copy(queuedMessages = it.queuedMessages.filterNot { message -> message.id == next.id }) }
         } else {
             _uiState.update { it.copy(queuePaused = true) }
@@ -920,7 +1157,12 @@ class AiChatViewModel : ViewModel() {
         val kept = messages.subList(0, lastUserIndex + 1).toList()
         _uiState.update { it.copy(messages = kept, error = null) }
         persistHistory()
-        startSend(lastUser.content, emptyList(), appendUserMessage = false)
+        startSend(
+            lastUser.content,
+            lastUser.images,
+            lastUser.files,
+            appendUserMessage = false,
+        )
     }
 
     /** Replaces one user message and re-runs everything after it. */
@@ -931,16 +1173,23 @@ class AiChatViewModel : ViewModel() {
         if (index < 0) return
         val trimmed = newText.trim()
         if (trimmed.isEmpty()) return
-        val edited = messages[index].copy(content = trimmed, streaming = false)
+        val original = messages[index]
+        val edited = original.copy(content = trimmed, streaming = false)
         val kept = messages.subList(0, index).toList() + edited
         _uiState.update { it.copy(messages = kept, error = null) }
         persistHistory()
-        startSend(trimmed, emptyList(), appendUserMessage = false)
+        startSend(
+            trimmed,
+            edited.images,
+            edited.files,
+            appendUserMessage = false,
+        )
     }
 
     private fun startSend(
         text: String,
         images: List<AiImage>,
+        files: List<AiFileAttachment> = emptyList(),
         appendUserMessage: Boolean = true,
         clearComposer: Boolean = true,
     ): Boolean {
@@ -955,6 +1204,13 @@ class AiChatViewModel : ViewModel() {
             _uiState.update { it.copy(error = aiContext.getString(R.string.ai_error_not_configured)) }
             return false
         }
+        if (images.isNotEmpty()) {
+            val support = ModelCatalog.cachedImageInputSupport(resolved.provider, resolved.modelId)
+            imageInputError(support)?.let { error ->
+                _uiState.update { it.copy(error = error) }
+                return false
+            }
+        }
         if (AiLocalNetwork.needsPermission(aiContext, config)) {
             _uiState.update {
                 it.copy(error = aiContext.getString(R.string.ai_local_network_permission_denied))
@@ -967,14 +1223,14 @@ class AiChatViewModel : ViewModel() {
         rootRequestDeferred = null
         _uiState.update { it.copy(rootGrantedForRequest = false) }
         suggestionJob?.cancel()
-        val bubbleText = if (text.isEmpty()) {
-            aiContext.getString(R.string.ai_image_only_message, images.size)
-        } else {
-            text
+        val bubbleText = when {
+            text.isNotEmpty() -> text
+            files.isNotEmpty() -> aiContext.getString(R.string.ai_file_only_message, files.size)
+            else -> ""
         }
         // 本轮之前没有任何用户消息 = 首轮对话；只有首轮才生成会话标题。
         val userMessage = if (appendUserMessage) {
-            AiChatMessage(newId(), AiMessageRole.USER, bubbleText)
+            AiChatMessage(newId(), AiMessageRole.USER, bubbleText, images = images)
         } else {
             null
         }
@@ -982,6 +1238,7 @@ class AiChatViewModel : ViewModel() {
             it.copy(
                 input = if (clearComposer) "" else it.input,
                 pendingImages = if (clearComposer) emptyList() else it.pendingImages,
+                pendingFiles = if (clearComposer) emptyList() else it.pendingFiles,
                 messages = if (userMessage != null) it.messages + userMessage else it.messages,
                 isSending = true,
                 error = null,
@@ -993,7 +1250,7 @@ class AiChatViewModel : ViewModel() {
         val sendTokenAtLaunch = ++sendToken
         chatJob = viewModelScope.launch {
             try {
-                runChat(config, text, generation, images)
+                runChat(config, text, generation, images, files, appendUserMessage)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -1036,8 +1293,10 @@ class AiChatViewModel : ViewModel() {
         userText: String,
         generation: Int,
         images: List<AiImage> = emptyList(),
+        files: List<AiFileAttachment> = emptyList(),
+        appendCurrentUser: Boolean = true,
     ) {
-        val apiMessages = buildInitialMessages(config, userText, images)
+        val apiMessages = buildInitialMessages(config, userText, images, files, appendCurrentUser)
         var round = 0
         var actionRounds = 0
         val turnId = newId()
@@ -1264,6 +1523,7 @@ class AiChatViewModel : ViewModel() {
                             },
                             ask = { question -> requestQuestion(question) },
                             onConfigChanged = { refreshConfig() },
+                            sessionMcpServerIds = effectiveMcpServerIds(),
                         ) { request ->
                             val approved = requestApproval(request)
                             // 等待审批期间用户改了设置：按新权限重新发起，不能沿用旧快照。
@@ -1388,6 +1648,8 @@ class AiChatViewModel : ViewModel() {
         config: AiConfig,
         userText: String,
         images: List<AiImage> = emptyList(),
+        files: List<AiFileAttachment> = emptyList(),
+        appendCurrentUser: Boolean = true,
     ): MutableList<AiApiMessage> {
         val environment = if (config.includeContext) {
             runCatching { AiAssistant.requireHost().environment.snapshot(config.toEnvironmentScopes()) }.getOrNull()
@@ -1421,7 +1683,9 @@ class AiChatViewModel : ViewModel() {
                 )
             }
         }
-        messages += AiApiMessage(role = "user", content = userText, images = images)
+        if (appendCurrentUser) {
+            messages += AiApiMessage(role = "user", content = userText, images = images, files = files)
+        }
         return messages
     }
 

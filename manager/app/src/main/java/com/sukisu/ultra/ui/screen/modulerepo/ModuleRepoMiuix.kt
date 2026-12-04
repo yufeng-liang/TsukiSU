@@ -1,5 +1,9 @@
 package com.sukisu.ultra.ui.screen.modulerepo
 
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.*
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
+
 import android.annotation.SuppressLint
 import android.content.Context
 import android.net.Uri
@@ -167,15 +171,15 @@ import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Back
-import top.yukonga.miuix.kmp.icon.extended.Close
-import top.yukonga.miuix.kmp.icon.extended.FileDownloads
-import top.yukonga.miuix.kmp.icon.extended.HorizontalSplit
-import top.yukonga.miuix.kmp.icon.extended.Link
-import top.yukonga.miuix.kmp.icon.extended.MoreCircle
-import top.yukonga.miuix.kmp.icon.extended.Sort
-import top.yukonga.miuix.kmp.icon.extended.TopDownloads
+
+
+
+
+
+
+
+
+
 import top.yukonga.miuix.kmp.overlay.OverlayListPopup
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
@@ -226,7 +230,7 @@ fun ModuleRepoScreenMiuix(
                                 onClick = { showSourcesDialog.value = true }
                             ) {
                                 Icon(
-                                    imageVector = MiuixIcons.MoreCircle,
+                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.MoreCircle),
                                     tint = colorScheme.onSurface,
                                     contentDescription = stringResource(R.string.module_repo_manage_sources),
                                 )
@@ -263,7 +267,7 @@ fun ModuleRepoScreenMiuix(
                                 holdDownState = showSortPopup.value
                             ) {
                                 Icon(
-                                    imageVector = MiuixIcons.Sort,
+                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Filter),
                                     tint = colorScheme.onSurface,
                                     contentDescription = stringResource(R.string.menu_sort),
                                 )
@@ -278,7 +282,7 @@ fun ModuleRepoScreenMiuix(
                                     modifier = Modifier.graphicsLayer {
                                         if (layoutDirection == LayoutDirection.Rtl) scaleX = -1f
                                     },
-                                    imageVector = MiuixIcons.Back,
+                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
                                     contentDescription = null,
                                     tint = colorScheme.onSurface
                                 )
@@ -436,7 +440,7 @@ fun ModuleRepoScreenMiuix(
                                         if (module.stargazerCount > 0) {
                                             Row(verticalAlignment = Alignment.CenterVertically) {
                                                 Icon(
-                                                    imageVector = MiuixIcons.TopDownloads,
+                                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.TopDownloads),
                                                     contentDescription = stringResource(R.string.module_repo_stars_cd),
                                                     tint = colorScheme.onSurfaceVariantSummary,
                                                     modifier = Modifier.size(16.dp)
@@ -658,7 +662,7 @@ fun ModuleRepoScreenMiuix(
                                                 action = {
                                                     IconButton(onClick = { actions.onDismissSourceError(group.message) }) {
                                                         Icon(
-                                                            imageVector = MiuixIcons.Close,
+                                                            painter = rememberSymbolPainter(MiuixIcons.Symbol.Clear),
                                                             contentDescription = stringResource(R.string.close),
                                                             tint = colorScheme.onSurfaceVariantSummary,
                                                         )
@@ -851,7 +855,7 @@ fun ModuleRepoScreenMiuix(
                                             if (module.stargazerCount > 0) {
                                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                                     Icon(
-                                                        imageVector = MiuixIcons.TopDownloads,
+                                                        painter = rememberSymbolPainter(MiuixIcons.Symbol.TopDownloads),
                                                         contentDescription = stringResource(R.string.module_repo_stars_cd),
                                                         tint = colorScheme.onSurfaceVariantSummary,
                                                         modifier = Modifier.size(14.dp)
@@ -1407,7 +1411,7 @@ fun ReleasesPage(
                                                     ) {
                                                         Icon(
                                                             modifier = Modifier.size(20.dp),
-                                                            imageVector = MiuixIcons.FileDownloads,
+                                                            painter = rememberSymbolPainter(MiuixIcons.Symbol.FileDownloads),
                                                             tint = actionIconTint,
                                                             contentDescription = stringResource(R.string.install)
                                                         )
@@ -1436,7 +1440,7 @@ fun ReleasesPage(
                                                         ) {
                                                             Icon(
                                                                 modifier = Modifier.size(20.dp),
-                                                                imageVector = MiuixIcons.FileDownloads,
+                                                                painter = rememberSymbolPainter(MiuixIcons.Symbol.FileDownloads),
                                                                 tint = actionIconTint,
                                                                 contentDescription = stringResource(R.string.download)
                                                             )
@@ -1463,7 +1467,7 @@ fun ReleasesPage(
                                                             ) {
                                                                 Icon(
                                                                     modifier = Modifier.size(16.dp),
-                                                                    imageVector = MiuixIcons.FileDownloads,
+                                                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.FileDownloads),
                                                                     tint = pillContentColor,
                                                                     contentDescription = null,
                                                                 )
@@ -1602,7 +1606,7 @@ fun InfoPage(
                                     ) {
                                         Icon(
                                             modifier = Modifier.size(20.dp),
-                                            imageVector = MiuixIcons.Link,
+                                            painter = rememberSymbolPainter(MiuixIcons.Symbol.Link),
                                             tint = tint,
                                             contentDescription = null
                                         )
@@ -1655,7 +1659,7 @@ fun InfoPage(
                             ) {
                                 Icon(
                                     modifier = Modifier.size(20.dp),
-                                    imageVector = MiuixIcons.Link,
+                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Link),
                                     tint = actionIconTint,
                                     contentDescription = null
                                 )
@@ -1805,7 +1809,7 @@ private fun CoolapkInfoPageMiuix(
                             ) {
                                 Icon(
                                     modifier = Modifier.size(20.dp),
-                                    imageVector = MiuixIcons.Link,
+                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Link),
                                     tint = actionIconTint,
                                     contentDescription = null
                                 )
@@ -1848,7 +1852,7 @@ private fun CoolapkInfoPageMiuix(
                                 ) {
                                     Icon(
                                         modifier = Modifier.size(20.dp),
-                                        imageVector = MiuixIcons.Link,
+                                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Link),
                                         tint = actionIconTint,
                                         contentDescription = null
                                     )
@@ -1922,7 +1926,7 @@ private fun AuthorLinkRowMiuix(
         ) {
             Icon(
                 modifier = Modifier.size(20.dp),
-                imageVector = MiuixIcons.Link,
+                painter = rememberSymbolPainter(MiuixIcons.Symbol.Link),
                 tint = actionIconTint,
                 contentDescription = null
             )
@@ -2026,7 +2030,7 @@ fun ModuleRepoDetailScreenMiuix(
                         Icon(
                             modifier = Modifier.graphicsLayer {
                                 if (layoutDirection == LayoutDirection.Rtl) scaleX = -1f
-                            }, imageVector = MiuixIcons.Back, contentDescription = null, tint = colorScheme.onSurface
+                            }, painter = rememberSymbolPainter(MiuixIcons.Symbol.Back), contentDescription = null, tint = colorScheme.onSurface
                         )
                     }
                 }, actions = {
@@ -2037,7 +2041,7 @@ fun ModuleRepoDetailScreenMiuix(
                             onClick = actions.onOpenWebUrl
                         ) {
                             Icon(
-                                imageVector = MiuixIcons.HorizontalSplit, contentDescription = null, tint = colorScheme.onBackground
+                                painter = rememberSymbolPainter(MiuixIcons.Symbol.HorizontalSplit), contentDescription = null, tint = colorScheme.onBackground
                             )
                         }
                     }
@@ -2212,7 +2216,7 @@ private fun LazyListScope.sourceEvidenceItemsMiuix(
                             ) {
                                 Icon(
                                     modifier = Modifier.size(20.dp),
-                                    imageVector = MiuixIcons.Link,
+                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Link),
                                     contentDescription = null
                                 )
                             }

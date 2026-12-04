@@ -117,6 +117,46 @@ internal object ModelCatalog {
         }
     }
 
+    /**
+     * 只查本地已缓存的能力，不发起网络请求；供 UI 初值和发送前硬校验使用。
+     * 旧配置没有 imagesResolved 时，只把 supportsImages=true 当作正向证据，
+     * false 仍视为未知，避免把历史目录数据误判成“不支持”。
+     */
+    internal fun cachedImageInputSupport(provider: AiProvider?, modelId: String): AiImageInputSupport {
+        if (provider == null || modelId.isBlank()) return AiImageInputSupport.Unknown
+        return modelImageInputSupport(provider.models.firstOrNull { it.id == modelId })
+    }
+
+    /** 判断指定模型的图片输入能力：provider 模态字段优先，其次 models.dev；两边都查不到时返回 Unknown。 */
+    suspend fun imageInputSupport(provider: AiProvider?, modelId: String): AiImageInputSupport {
+        if (provider == null || modelId.isBlank()) return AiImageInputSupport.Unknown
+        val cached = cachedImageInputSupport(provider, modelId)
+        if (cached != AiImageInputSupport.Unknown) return cached
+        val fromProvider = listModels(provider).firstOrNull { it.id == modelId }
+        val fromProviderSupport = modelImageInputSupport(fromProvider)
+        if (fromProviderSupport != AiImageInputSupport.Unknown) return fromProviderSupport
+        return withContext(Dispatchers.IO) {
+            try {
+                val catalog = loadCatalog()
+                resolve(modelId, provider.id, catalog, provider.modelsDevProviderKey)?.imageSupport
+                    ?: AiImageInputSupport.Unknown
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "判断模型图片能力失败", e)
+                AiImageInputSupport.Unknown
+            }
+        }
+    }
+
+    private fun modelImageInputSupport(model: AiModelInfo?): AiImageInputSupport {
+        if (model == null) return AiImageInputSupport.Unknown
+        if (model.imagesKnown || model.imagesResolved) {
+            return if (model.supportsImages) AiImageInputSupport.Supported else AiImageInputSupport.Unsupported
+        }
+        return if (model.supportsImages) AiImageInputSupport.Supported else AiImageInputSupport.Unknown
+    }
+
     // ---------------------------------------------------------------------
     // listModels：各格式的请求与解析
     // ---------------------------------------------------------------------
@@ -221,7 +261,7 @@ internal object ModelCatalog {
                 reasoning = explicitReasoning ?: reasoningParam,
                 reasoningKnown = explicitReasoning != null || reasoningParam,
                 supportsImages = input.any { it.equals("image", ignoreCase = true) },
-                imagesKnown = modalities != null,
+                imagesKnown = modalities?.get("input") is JsonArray,
                 reasoningOptions = options,
             )
         }.distinctBy { it.id }
@@ -270,17 +310,21 @@ internal object ModelCatalog {
             contextWindow = maxOf(model.contextWindow, fromCatalog.contextWindow),
             maxOutput = maxOf(model.maxOutput, fromCatalog.maxOutput),
             reasoning = model.reasoning || fromCatalog.reasoning,
-            supportsImages = model.supportsImages || fromCatalog.supportsImages,
             reasoningOptions = model.reasoningOptions.ifEmpty { fromCatalog.reasoningOptions },
         )
         // provider 显式给出的布尔值优先；未知时才让 models.dev 补全。
         val reasoning = if (model.reasoningKnown) model.reasoning else merged.reasoning
-        val supportsImages = if (model.imagesKnown) model.supportsImages else merged.supportsImages
+        val imageSupport = if (model.imagesKnown) {
+            if (model.supportsImages) AiImageInputSupport.Supported else AiImageInputSupport.Unsupported
+        } else {
+            fromCatalog.imageSupport
+        }
         return model.copy(
             contextWindow = merged.contextWindow,
             maxOutput = merged.maxOutput,
             reasoning = reasoning,
-            supportsImages = supportsImages,
+            supportsImages = imageSupport == AiImageInputSupport.Supported,
+            imagesResolved = imageSupport != AiImageInputSupport.Unknown,
             // 明确不支持推理时不继承目录里的档位，否则 UI 会显示假的可选项。
             reasoningOptions = if (reasoning) merged.reasoningOptions else emptyList(),
         )
@@ -334,12 +378,17 @@ internal object ModelCatalog {
         .mapValues { (_, provider) ->
         provider.models.mapKeys { (modelId, _) -> normalizeCatalogKey(modelId) }
             .mapValues { (_, model) ->
+            val inputModalities = model.modalities?.input
             ModelCapabilities(
                 contextWindow = model.limit?.context.toTokenCount(),
                 maxOutput = model.limit?.output.toTokenCount(),
                 reasoning = model.reasoning == true,
-                supportsImages = model.modalities?.input
-                    ?.any { it.equals("image", ignoreCase = true) } == true,
+                imageSupport = when {
+                    inputModalities == null -> AiImageInputSupport.Unknown
+                    inputModalities.any { it.equals("image", ignoreCase = true) } ->
+                        AiImageInputSupport.Supported
+                    else -> AiImageInputSupport.Unsupported
+                },
                 reasoningOptions = model.reasoningOptions.map { option ->
                     AiReasoningOption(
                         type = option.type.orEmpty(),
@@ -522,14 +571,22 @@ internal data class ModelCapabilities(
     val contextWindow: Int = 0,
     val maxOutput: Int = 0,
     val reasoning: Boolean = false,
-    val supportsImages: Boolean = false,
+    val imageSupport: AiImageInputSupport = AiImageInputSupport.Unknown,
     val reasoningOptions: List<AiReasoningOption> = emptyList(),
 ) {
     fun merge(other: ModelCapabilities): ModelCapabilities = ModelCapabilities(
         contextWindow = maxOf(contextWindow, other.contextWindow),
         maxOutput = maxOf(maxOutput, other.maxOutput),
         reasoning = reasoning || other.reasoning,
-        supportsImages = supportsImages || other.supportsImages,
+        imageSupport = when {
+            imageSupport == AiImageInputSupport.Unsupported ||
+                other.imageSupport == AiImageInputSupport.Unsupported ->
+                AiImageInputSupport.Unsupported
+            imageSupport == AiImageInputSupport.Supported &&
+                other.imageSupport == AiImageInputSupport.Supported ->
+                AiImageInputSupport.Supported
+            else -> AiImageInputSupport.Unknown
+        },
         reasoningOptions = if (reasoningOptions.isNotEmpty()) reasoningOptions else other.reasoningOptions,
     )
 }

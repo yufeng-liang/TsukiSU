@@ -1,5 +1,9 @@
 package com.sukisu.ultra.ui.screen.templateeditor
 
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.*
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
+
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -45,10 +49,10 @@ import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import com.sukisu.ultra.ui.component.miuix.TopAppBar
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Back
-import top.yukonga.miuix.kmp.icon.extended.Delete
-import top.yukonga.miuix.kmp.icon.extended.Ok
+
+
+
+
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
@@ -201,7 +205,7 @@ private fun TopBar(
                         modifier = Modifier.graphicsLayer {
                             if (layoutDirection == LayoutDirection.Rtl) scaleX = -1f
                         },
-                        imageVector = MiuixIcons.Back,
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
                         contentDescription = null,
                         tint = colorScheme.onSurface
                     )
@@ -214,7 +218,7 @@ private fun TopBar(
                             onClick = onDelete
                         ) {
                             Icon(
-                                imageVector = MiuixIcons.Delete,
+                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Delete),
                                 contentDescription = stringResource(id = R.string.app_profile_template_delete),
                                 tint = colorScheme.onBackground
                             )
@@ -226,7 +230,7 @@ private fun TopBar(
                             onClick = onSave
                         ) {
                             Icon(
-                                imageVector = MiuixIcons.Ok,
+                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Ok),
                                 contentDescription = stringResource(id = R.string.app_profile_template_save),
                                 tint = colorScheme.onBackground
                             )

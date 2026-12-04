@@ -102,7 +102,8 @@ fun SendLogBottomSheet(
     }
     ModalBottomSheet(
         onDismissRequest = { dismiss() },
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+        dragHandle = { CompactSheetDragHandle() },
         content = {
             WindowNavigationEventBridge()
             Row(

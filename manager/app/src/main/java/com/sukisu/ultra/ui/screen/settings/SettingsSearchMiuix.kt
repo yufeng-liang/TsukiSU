@@ -1,5 +1,9 @@
 package com.sukisu.ultra.ui.screen.settings
 
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.*
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -70,11 +74,12 @@ import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.blur.layerBackdrop
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.basic.ArrowRight
-import top.yukonga.miuix.kmp.icon.basic.Search
-import top.yukonga.miuix.kmp.icon.basic.SearchCleanup
-import top.yukonga.miuix.kmp.icon.extended.Back
+
+import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
+import top.yukonga.miuix.kmp.icon.symbol.Search
+import top.yukonga.miuix.kmp.icon.symbol.SearchBoxClear
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
+
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
@@ -148,7 +153,7 @@ internal fun SettingsSearchMiuix(
                                     // miuix 的返回箭头在 RTL 下要镜像，跟其它页面保持一致
                                     if (layoutDirection == LayoutDirection.Rtl) scaleX = -1f
                                 },
-                                imageVector = MiuixIcons.Back,
+                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
                                 contentDescription = null,
                                 tint = colorScheme.onBackground,
                             )
@@ -238,7 +243,7 @@ internal fun SettingsSearchMiuix(
                                         endActions = {
                                             // 设置页列表行都有右箭头，搜索行以前没有，两种皮肤看着不一样
                                             Icon(
-                                                imageVector = MiuixIcons.Basic.ArrowRight,
+                                                painter = rememberSymbolPainter(MiuixIcons.Symbol.ChevronForward),
                                                 contentDescription = null,
                                                 modifier = Modifier.size(width = 10.dp, height = 16.dp),
                                                 tint = colorScheme.onSurfaceVariantActions,
@@ -297,7 +302,7 @@ private fun SettingsSearchFieldMiuix(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
-                    imageVector = MiuixIcons.Basic.Search,
+                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Search),
                     contentDescription = null,
                     modifier = Modifier
                         .size(44.dp)
@@ -317,7 +322,7 @@ private fun SettingsSearchFieldMiuix(
                 }
                 if (query.isNotEmpty()) {
                     Icon(
-                        imageVector = MiuixIcons.Basic.SearchCleanup,
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.SearchBoxClear),
                         contentDescription = null,
                         tint = colorScheme.onSurface,
                         modifier = Modifier

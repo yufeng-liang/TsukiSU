@@ -1,5 +1,9 @@
 package com.sukisu.ultra.ui.screen.flash
 
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.*
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
+
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Box
@@ -52,9 +56,9 @@ import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import com.sukisu.ultra.ui.component.miuix.SmallTopAppBar
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Back
-import top.yukonga.miuix.kmp.icon.extended.Share
+
+
+
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
@@ -196,7 +200,7 @@ private fun TopBar(
                         modifier = Modifier.graphicsLayer {
                             if (layoutDirection == LayoutDirection.Rtl) scaleX = -1f
                         },
-                        imageVector = MiuixIcons.Back,
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
                         contentDescription = null,
                         tint = colorScheme.onBackground
                     )
@@ -207,7 +211,7 @@ private fun TopBar(
                     onClick = onSave
                 ) {
                     Icon(
-                        imageVector = MiuixIcons.Share,
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Share),
                         contentDescription = stringResource(id = R.string.save_log),
                         tint = colorScheme.onBackground
                     )

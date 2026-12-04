@@ -7,11 +7,23 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import com.materialkolor.PaletteStyle
 import com.materialkolor.dynamiccolor.ColorSpec
-import com.materialkolor.rememberDynamicColorScheme
+import com.materialkolor.dynamiccolor.DynamicScheme
+import com.materialkolor.hct.Hct
+import com.materialkolor.scheme.SchemeContent
+import com.materialkolor.scheme.SchemeExpressive
+import com.materialkolor.scheme.SchemeFidelity
+import com.materialkolor.scheme.SchemeFruitSalad
+import com.materialkolor.scheme.SchemeMonochrome
+import com.materialkolor.scheme.SchemeNeutral
+import com.materialkolor.scheme.SchemeRainbow
+import com.materialkolor.scheme.SchemeTonalSpot
+import com.materialkolor.scheme.SchemeVibrant
 
 fun ColorScheme.amoledBackground(amoled: Boolean): ColorScheme =
     if (!amoled) this
@@ -41,13 +53,89 @@ fun rememberKernelSUColorScheme(
             (if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)).primary
         else -> FallbackSeedColor
     }
-    return rememberDynamicColorScheme(
-        seedColor = seed,
-        isDark = isDark,
-        isAmoled = isAmoled,
-        style = paletteStyle,
-        specVersion = colorSpec.effectiveFor(paletteStyle),
-    ).amoledBackground(isAmoled)
+    val specVersion = colorSpec.effectiveFor(paletteStyle)
+    val seedArgb = seed.toArgb()
+    // 直接调用 material-color-utilities 6.x 的 scheme API：
+    // material-kolor 5.0.1 的 rememberDynamicColorScheme 编译期引用旧包
+    // com.materialkolor.scheme.DynamicScheme$Platform，而 miuix 0.9.5-rc03 把
+    // material-color-utilities 顶到了 6.1.0（DynamicScheme 迁移到 dynamiccolor 包），
+    // 二者类布局不兼容，运行时会 NoClassDefFoundError。这里绕开旧封装自行组装。
+    return remember(seedArgb, isDark, isAmoled, paletteStyle, specVersion) {
+        buildDynamicColorScheme(seedArgb, isDark, paletteStyle, specVersion)
+            .amoledBackground(isAmoled)
+    }
+}
+
+/** 用 MCPU 6.x 的 SchemeXxx 生成 Material3 ColorScheme；paletteStyle 映射到对应 scheme。 */
+private fun buildDynamicColorScheme(
+    seedArgb: Int,
+    isDark: Boolean,
+    paletteStyle: PaletteStyle,
+    specVersion: ColorSpec.SpecVersion,
+): ColorScheme {
+    val hct = Hct.fromInt(seedArgb)
+    val platform = DynamicScheme.Platform.PHONE
+    val scheme = when (paletteStyle) {
+        PaletteStyle.TonalSpot -> SchemeTonalSpot(hct, isDark, 0.0, specVersion, platform)
+        PaletteStyle.Neutral -> SchemeNeutral(hct, isDark, 0.0, specVersion, platform)
+        PaletteStyle.Vibrant -> SchemeVibrant(hct, isDark, 0.0, specVersion, platform)
+        PaletteStyle.Expressive -> SchemeExpressive(hct, isDark, 0.0, specVersion, platform)
+        PaletteStyle.Rainbow -> SchemeRainbow(hct, isDark, 0.0, specVersion, platform)
+        PaletteStyle.FruitSalad -> SchemeFruitSalad(hct, isDark, 0.0, specVersion, platform)
+        PaletteStyle.Monochrome -> SchemeMonochrome(hct, isDark, 0.0, specVersion, platform)
+        PaletteStyle.Fidelity -> SchemeFidelity(hct, isDark, 0.0, specVersion, platform)
+        PaletteStyle.Content -> SchemeContent(hct, isDark, 0.0, specVersion, platform)
+    }
+    return ColorScheme(
+        primary = Color(scheme.primary),
+        onPrimary = Color(scheme.onPrimary),
+        primaryContainer = Color(scheme.primaryContainer),
+        onPrimaryContainer = Color(scheme.onPrimaryContainer),
+        inversePrimary = Color(scheme.inversePrimary),
+        secondary = Color(scheme.secondary),
+        onSecondary = Color(scheme.onSecondary),
+        secondaryContainer = Color(scheme.secondaryContainer),
+        onSecondaryContainer = Color(scheme.onSecondaryContainer),
+        tertiary = Color(scheme.tertiary),
+        onTertiary = Color(scheme.onTertiary),
+        tertiaryContainer = Color(scheme.tertiaryContainer),
+        onTertiaryContainer = Color(scheme.onTertiaryContainer),
+        background = Color(scheme.background),
+        onBackground = Color(scheme.onBackground),
+        surface = Color(scheme.surface),
+        onSurface = Color(scheme.onSurface),
+        surfaceVariant = Color(scheme.surfaceVariant),
+        onSurfaceVariant = Color(scheme.onSurfaceVariant),
+        surfaceTint = Color(scheme.surfaceTint),
+        inverseSurface = Color(scheme.inverseSurface),
+        inverseOnSurface = Color(scheme.inverseOnSurface),
+        error = Color(scheme.error),
+        onError = Color(scheme.onError),
+        errorContainer = Color(scheme.errorContainer),
+        onErrorContainer = Color(scheme.onErrorContainer),
+        outline = Color(scheme.outline),
+        outlineVariant = Color(scheme.outlineVariant),
+        scrim = Color(scheme.scrim),
+        surfaceBright = Color(scheme.surfaceBright),
+        surfaceDim = Color(scheme.surfaceDim),
+        surfaceContainer = Color(scheme.surfaceContainer),
+        surfaceContainerHigh = Color(scheme.surfaceContainerHigh),
+        surfaceContainerHighest = Color(scheme.surfaceContainerHighest),
+        surfaceContainerLow = Color(scheme.surfaceContainerLow),
+        surfaceContainerLowest = Color(scheme.surfaceContainerLowest),
+        primaryFixed = Color(scheme.primaryFixed),
+        primaryFixedDim = Color(scheme.primaryFixedDim),
+        onPrimaryFixed = Color(scheme.onPrimaryFixed),
+        onPrimaryFixedVariant = Color(scheme.onPrimaryFixedVariant),
+        secondaryFixed = Color(scheme.secondaryFixed),
+        secondaryFixedDim = Color(scheme.secondaryFixedDim),
+        onSecondaryFixed = Color(scheme.onSecondaryFixed),
+        onSecondaryFixedVariant = Color(scheme.onSecondaryFixedVariant),
+        tertiaryFixed = Color(scheme.tertiaryFixed),
+        tertiaryFixedDim = Color(scheme.tertiaryFixedDim),
+        onTertiaryFixed = Color(scheme.onTertiaryFixed),
+        onTertiaryFixedVariant = Color(scheme.onTertiaryFixedVariant),
+    )
 }
 
 @Composable

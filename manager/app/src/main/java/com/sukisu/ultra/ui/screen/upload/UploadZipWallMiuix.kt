@@ -1,5 +1,9 @@
 package com.sukisu.ultra.ui.screen.upload
 
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.*
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
+
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -33,9 +37,9 @@ import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.util.CheckStatus
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Add
-import top.yukonga.miuix.kmp.icon.extended.File
+
+
+
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import kotlin.math.roundToInt
 
@@ -151,7 +155,7 @@ private fun ZipTileMiuix(
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    imageVector = MiuixIcons.File,
+                    painter = rememberSymbolPainter(MiuixIcons.Symbol.File),
                     contentDescription = null,
                     modifier = Modifier.size(26.dp),
                     tint = if (selected) colorScheme.primary else colorScheme.onSurfaceVariantSummary,
@@ -222,7 +226,7 @@ private fun AddTileMiuix(enabled: Boolean, onClick: () -> Unit) {
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                imageVector = MiuixIcons.Add,
+                painter = rememberSymbolPainter(MiuixIcons.Symbol.Add),
                 contentDescription = null,
                 modifier = Modifier.size(22.dp),
                 tint = colorScheme.onSurfaceVariantSummary,

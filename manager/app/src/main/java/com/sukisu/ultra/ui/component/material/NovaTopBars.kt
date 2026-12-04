@@ -52,7 +52,7 @@ import com.sukisu.ultra.ui.theme.LocalTopBarBandProgress
 import com.sukisu.ultra.ui.theme.LocalTopBarPillFade
 import com.sukisu.ultra.ui.theme.LocalTopBarStyle
 import kotlin.math.roundToInt
-import top.yukonga.miuix.kmp.shader.isRuntimeShaderSupported
+import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 
 /**
  * Style-aware replacement for the Material 3 small [MaterialTopAppBar].

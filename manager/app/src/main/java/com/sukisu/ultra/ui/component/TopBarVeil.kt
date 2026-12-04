@@ -22,7 +22,7 @@ import com.sukisu.ultra.ui.util.FloatingBarBlurRadius
 import com.sukisu.ultra.ui.util.GlassBarBlurRadius
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.ProgressiveBlur
-import top.yukonga.miuix.kmp.shader.isRuntimeShaderSupported
+import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 
 /**
  * The backdrop treatment behind a transparent top bar.

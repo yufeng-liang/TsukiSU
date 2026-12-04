@@ -1,5 +1,9 @@
 package com.sukisu.ultra.ui.screen.settings.backup
 
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.*
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -50,8 +54,8 @@ import top.yukonga.miuix.kmp.basic.SnackbarHostState
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TopAppBar
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Back
+
+
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
@@ -94,7 +98,7 @@ fun BackupDetailMiuix(
                             scrollBehavior = scrollBehavior,
                             navigationIcon = {
                                 IconButton(onClick = actions.onCloseGroup, enabled = state.restoreRun?.done != false) {
-                                    Icon(imageVector = MiuixIcons.Back, contentDescription = null)
+                                    Icon(painter = rememberSymbolPainter(MiuixIcons.Symbol.Back), contentDescription = null)
                                 }
                             }
                         )

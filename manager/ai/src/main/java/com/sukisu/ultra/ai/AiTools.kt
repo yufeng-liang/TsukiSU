@@ -228,6 +228,7 @@ object AiTools {
         onPickFile: suspend (AiFilePickerMode, String, String) -> Uri? = { _, _, _ -> null },
         ask: suspend (AiUserQuestion) -> String? = { null },
         onConfigChanged: () -> Unit = {},
+        sessionMcpServerIds: Set<String>? = null,
         approve: suspend (AiApprovalRequest) -> Boolean,
     ): String {
         val args = parseToolArguments(call.arguments)
@@ -249,6 +250,7 @@ object AiTools {
                     ask = ask,
                     onConfigChanged = onConfigChanged,
                     approve = approve,
+                    sessionMcpServerIds = sessionMcpServerIds,
                 ),
             )
         }
@@ -1220,13 +1222,17 @@ object AiTools {
             }
 
             MCP_LIST_TOOL -> {
-                // 内置本地 MCP 服务可能被系统回收或用户手动关掉：每次调用前确保它在跑（幂等）。
-                LocalMcpServer.ensureStarted()
                 requirePermission(config.allowWebAccess, AiCapability.WEB)
-                val servers = AiMcpSettings.list().filter { it.enabled }
+                val effectiveIds = sessionMcpServerIds ?: AiMcpSettings.list()
+                    .filter { it.enabled }
+                    .map { it.id }
+                    .toSet()
+                val servers = AiMcpSettings.list().filter { it.enabled && it.id in effectiveIds }
                 if (servers.isEmpty()) {
                     return "No MCP servers are configured. Ask the user to add one in the assistant settings."
                 }
+                // 权限、服务开关与会话选择都通过后，才启动本地 MCP 服务（幂等）。
+                LocalMcpServer.ensureStarted()
                 buildString {
                     servers.forEach { server ->
                         appendLine("Server ${server.name} (${server.id}):")
@@ -1249,8 +1255,6 @@ object AiTools {
             }
 
             MCP_CALL_TOOL -> {
-                // 内置本地 MCP 服务可能被系统回收或用户手动关掉：每次调用前确保它在跑（幂等）。
-                LocalMcpServer.ensureStarted()
                 requirePermission(config.allowWebAccess, AiCapability.WEB)
                 val serverId = args.requiredString("server")
                 val toolName = args.requiredString("tool")
@@ -1261,10 +1265,19 @@ object AiTools {
                 if (!server.enabled) {
                     throw IllegalArgumentException("MCP server '$serverId' is disabled in the assistant settings")
                 }
+                val effectiveIds = sessionMcpServerIds ?: AiMcpSettings.list()
+                    .filter { it.enabled }
+                    .map { it.id }
+                    .toSet()
+                if (serverId !in effectiveIds) {
+                    throw IllegalArgumentException("MCP server '$serverId' is not selected for this chat session")
+                }
                 // 设置页关掉的工具直接拒绝，别让它绕过开关。
                 if (toolName in server.disabledTools) {
                     throw IllegalArgumentException("MCP tool '$toolName' is disabled in the assistant settings")
                 }
+                // 权限、服务开关、会话选择与工具开关都通过后，才启动本地 MCP 服务（幂等）。
+                LocalMcpServer.ensureStarted()
                 // 图片 block 不能塞进工具结果文本：先在这里做体积/数量保护，
                 // 再通过 onToolImages 交给 ViewModel 变成一条带图的 user 消息。
                 val rich = AiMcpClient.callToolRich(server, toolName, argumentsJson)

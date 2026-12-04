@@ -1,5 +1,9 @@
 package com.sukisu.ultra.ui.component.miuix
 
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.*
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
@@ -77,9 +81,10 @@ import com.sukisu.ultra.ui.theme.LocalTopBarStyle
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.InputField
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.basic.Search
-import top.yukonga.miuix.kmp.icon.basic.SearchCleanup
+
+import top.yukonga.miuix.kmp.icon.symbol.Search
+import top.yukonga.miuix.kmp.icon.symbol.SearchBoxClear
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 
 
@@ -301,7 +306,7 @@ fun SearchBar(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(
-                    imageVector = MiuixIcons.Basic.Search,
+                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Search),
                     contentDescription = "search",
                     modifier = Modifier
                         .size(44.dp)
@@ -317,7 +322,7 @@ fun SearchBar(
                     exit = fadeOut() + scaleOut(),
                 ) {
                     Icon(
-                        imageVector = MiuixIcons.Basic.SearchCleanup,
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.SearchBoxClear),
                         tint = colorScheme.onSurface,
                         contentDescription = "Clean",
                         modifier = Modifier
@@ -361,7 +366,7 @@ fun SearchBarFake(
             label = label,
             leadingIcon = {
                 Icon(
-                    imageVector = MiuixIcons.Basic.Search,
+                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Search),
                     contentDescription = "Clean",
                     modifier = Modifier
                         .size(44.dp)

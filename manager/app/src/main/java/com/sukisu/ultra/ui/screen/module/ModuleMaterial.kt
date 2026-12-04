@@ -1,4 +1,5 @@
 package com.sukisu.ultra.ui.screen.module
+import com.sukisu.ultra.ui.component.material.CompactSheetDragHandle
 
 import android.annotation.SuppressLint
 import android.app.Activity.RESULT_OK
@@ -798,6 +799,8 @@ private fun ModuleShortcutSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+        dragHandle = { CompactSheetDragHandle() },
         sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded))
     ) {
         WindowNavigationEventBridge()
@@ -806,7 +809,7 @@ private fun ModuleShortcutSheet(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(24.dp)
+                .padding(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 24.dp)
                 .verticalScroll(rememberScrollState())
         ) {
             Text(

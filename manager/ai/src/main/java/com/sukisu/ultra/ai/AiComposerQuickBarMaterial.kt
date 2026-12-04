@@ -36,8 +36,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -223,6 +223,7 @@ internal fun AiComposerQuickBarMaterial(
         val currentMode = modes.getOrElse(sliderValue.roundToInt()) { modes.first() }
         // 档位变化才震一下：拖动过程里每一帧都反馈会变成持续的嗡嗡声。
         val haptic = LocalHapticFeedback.current
+        val view = LocalView.current
         var lastIndex by remember { mutableIntStateOf(sliderValue.roundToInt()) }
         AlertDialog(
             onDismissRequest = { showThinking = false },
@@ -245,7 +246,7 @@ internal fun AiComposerQuickBarMaterial(
                                 val index = it.roundToInt()
                                 if (index != lastIndex) {
                                     lastIndex = index
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    view.performSliderTick(haptic)
                                 }
                                 modes.getOrNull(index)?.let(onSetThinkingMode)
                             },

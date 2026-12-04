@@ -62,7 +62,7 @@ fun AiQueuedMessagesPanelMaterial(
     var editing by remember { mutableStateOf<AiQueuedMessage?>(null) }
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = MaterialTheme.colorScheme.surfaceContainer,
         modifier = Modifier.fillMaxWidth().heightIn(max = 180.dp),
     ) {
         Column(
@@ -97,7 +97,7 @@ fun AiQueuedMessagesPanelMaterial(
                 items(messages, key = { it.id }) { message ->
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                        color = MaterialTheme.colorScheme.surfaceBright,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Row(

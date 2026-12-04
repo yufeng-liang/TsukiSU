@@ -1,5 +1,9 @@
 package com.sukisu.ultra.ui.screen.settings.backup
 
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.*
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
+
 import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -99,10 +103,10 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.basic.TopAppBar
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Back
-import top.yukonga.miuix.kmp.icon.extended.Close
-import top.yukonga.miuix.kmp.icon.extended.Delete
+
+
+
+
 import top.yukonga.miuix.kmp.preference.CheckboxPreference
 import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
@@ -161,14 +165,14 @@ fun BackupMiuix(
                                         haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                         actions.onClearSelection()
                                     }) {
-                                        Icon(imageVector = MiuixIcons.Close, contentDescription = null)
+                                        Icon(painter = rememberSymbolPainter(MiuixIcons.Symbol.Clear), contentDescription = null)
                                     }
                                 } else {
                                     IconButton(onClick = {
                                         haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                         actions.onBack()
                                     }) {
-                                        Icon(imageVector = MiuixIcons.Back, contentDescription = null)
+                                        Icon(painter = rememberSymbolPainter(MiuixIcons.Symbol.Back), contentDescription = null)
                                     }
                                 }
                             },
@@ -187,7 +191,7 @@ fun BackupMiuix(
                                         enabled = state.selectedGroups.isNotEmpty() && !state.loading,
                                     ) {
                                         Icon(
-                                            imageVector = MiuixIcons.Delete,
+                                            painter = rememberSymbolPainter(MiuixIcons.Symbol.Delete),
                                             contentDescription = stringResource(R.string.backup_selection_delete),
                                             tint = colorScheme.error,
                                         )

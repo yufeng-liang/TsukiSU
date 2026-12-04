@@ -23,9 +23,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -51,8 +53,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sukisu.ultra.ai.local.LocalMcpServer
@@ -332,59 +334,60 @@ private fun McpAddChoiceDialog(
     onImport: () -> Unit,
     onForm: () -> Unit,
 ) {
-    val haptics = rememberAiHaptics()
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.ai_mcp_add_choose_title)) },
         text = {
             Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 McpAddChoiceRow(
+                    icon = R.drawable.ai_ic_plus_file,
                     title = stringResource(R.string.ai_mcp_add_import),
                     subtitle = stringResource(R.string.ai_mcp_add_import_desc),
                     onClick = onImport,
                 )
                 McpAddChoiceRow(
+                    icon = R.drawable.ai_ic_mcp_manual,
                     title = stringResource(R.string.ai_mcp_add_form),
                     subtitle = stringResource(R.string.ai_mcp_add_form_desc),
                     onClick = onForm,
                 )
             }
         },
-        confirmButton = {
-            TextButton(onClick = {
-                haptics.tap()
-                onDismiss()
-            }) { Text(stringResource(R.string.ai_mcp_cancel)) }
-        },
+        confirmButton = {},
     )
 }
 
 /** 一个可点整行的入口：标题 + 一行说明，两行并排看比两个按钮更清楚。 */
 @Composable
-private fun McpAddChoiceRow(title: String, subtitle: String, onClick: () -> Unit) {
+private fun McpAddChoiceRow(icon: Int, title: String, subtitle: String, onClick: () -> Unit) {
     val haptics = rememberAiHaptics()
-    Column(
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surface,
         modifier = Modifier
             .fillMaxWidth()
-            .clip(SettingsRowShape)
+            .clip(RoundedCornerShape(18.dp))
             .clickable(onClick = {
                 haptics.tap()
                 onClick()
-            })
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+            }),
     ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.primary,
-        )
-        Text(
-            text = subtitle,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                painter = painterResource(icon),
+                contentDescription = null,
+                modifier = Modifier.size(24.dp),
+                tint = MaterialTheme.colorScheme.primary,
+            )
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
     }
 }
 

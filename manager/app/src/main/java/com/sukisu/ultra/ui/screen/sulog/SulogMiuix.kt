@@ -1,5 +1,9 @@
 package com.sukisu.ultra.ui.screen.sulog
 
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.*
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
+
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -93,11 +97,12 @@ import top.yukonga.miuix.kmp.basic.TextButton
 import com.sukisu.ultra.ui.component.miuix.TopAppBar
 import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
 import top.yukonga.miuix.kmp.blur.layerBackdrop
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.basic.ArrowRight
-import top.yukonga.miuix.kmp.icon.extended.Back
-import top.yukonga.miuix.kmp.icon.extended.Delete
-import top.yukonga.miuix.kmp.icon.extended.Filter
+
+import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
+
+
+
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.overlay.OverlayListPopup
 import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
@@ -172,7 +177,7 @@ fun SulogScreenMiuix(
                                     modifier = Modifier.graphicsLayer {
                                         if (layoutDirection == LayoutDirection.Rtl) scaleX = -1f
                                     },
-                                    imageVector = MiuixIcons.Back,
+                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
                                     contentDescription = null,
                                     tint = colorScheme.onSurface,
                                 )
@@ -184,7 +189,7 @@ fun SulogScreenMiuix(
                                 onClick = actions.onCleanFile,
                             ) {
                                 Icon(
-                                    imageVector = MiuixIcons.Delete,
+                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Delete),
                                     tint = colorScheme.onSurface,
                                     contentDescription = stringResource(R.string.sulog_clean_title),
                                 )
@@ -220,7 +225,7 @@ fun SulogScreenMiuix(
                                     holdDownState = showFilterPopup.value,
                                 ) {
                                     Icon(
-                                        imageVector = MiuixIcons.Filter,
+                                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Filter),
                                         tint = colorScheme.onSurface,
                                         contentDescription = stringResource(R.string.sulog_filter_title),
                                     )
@@ -531,7 +536,7 @@ private fun SulogEntryCard(
                     }
                     .padding(start = 8.dp)
                     .size(width = 10.dp, height = 16.dp),
-                imageVector = MiuixIcons.Basic.ArrowRight,
+                painter = rememberSymbolPainter(MiuixIcons.Symbol.ChevronForward),
                 contentDescription = null,
                 colorFilter = ColorFilter.tint(colorScheme.onSurfaceVariantActions),
             )

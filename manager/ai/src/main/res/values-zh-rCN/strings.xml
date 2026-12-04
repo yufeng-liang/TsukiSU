@@ -306,6 +306,7 @@
     <string name="ai_image_only_message">发送了 %1$d 张图片</string>
     <string name="ai_image_unreadable">这张图读不出来。</string>
     <string name="ai_image_limit">每条消息最多附 %1$d 张图片。</string>
+    <string name="ai_image_preview">已附加图片预览</string>
     <string name="ai_image_remove">移除图片</string>
     <string name="ai_home_card_device">查查这台设备</string>
     <string name="ai_home_card_device_prompt">帮我看看当前设备的隐藏环境状态，有哪些没配好</string>
@@ -364,7 +365,7 @@
     <string name="ai_mcp_add_form_desc">逐项填写名称、地址和认证方式</string>
     <string name="ai_mcp_import_confirm">导入</string>
     <string name="ai_mcp_import_skipped">跳过 %1$d 个非 HTTP 服务器</string>
-    <string name="ai_mcp_add">添加服务器</string>
+    <string name="ai_mcp_add">添加 MCP 服务器</string>
     <string name="ai_mcp_remove">删除</string>
     <string name="ai_mcp_name">名称</string>
     <string name="ai_mcp_url">地址（https://...）</string>
@@ -487,6 +488,7 @@
     <string name="ai_field_optional">（可选）</string>
     <string name="ai_mcp_transport">传输方式</string>
         <string name="ai_mcp_tool_count">%1$d 个工具</string>
+        <string name="ai_mcp_enabled_tools_count">已启用 %1$d 个工具</string>
         <string name="ai_mcp_detail_delete">删除服务器</string>
     <string name="ai_allow_theme_store_read">允许读取主题商店</string>
     <string name="ai_allow_theme_store_read_summary">浏览目录、已下载的主题包、浏览与下载历史，以及你的账号状态。密码与令牌不会被读取。</string>
@@ -725,4 +727,26 @@
     <string name="ai_code_download">下载</string>
     <string name="ai_code_fold">折叠代码</string>
     <string name="ai_code_expand">展开代码</string>
+
+    <!-- 聊天输入框加号弹层 -->
+    <string name="ai_plus_sheet_title">添加到对话</string>
+    <string name="ai_plus_pick_image">图片</string>
+    <string name="ai_plus_image_unsupported">当前模型不支持识图能力</string>
+    <string name="ai_plus_image_checking">正在检测识图能力...</string>
+    <string name="ai_plus_image_unknown">无法确认当前模型是否支持识图能力</string>
+    <string name="ai_pending_images_cleared">模型已切换，待发图片已清空</string>
+    <string name="ai_image_model_changed">模型已切换，本次选择的图片未加入</string>
+    <string name="ai_plus_pick_file">文件</string>
+    <string name="ai_plus_mcp">MCP 服务</string>
+    <string name="ai_plus_mcp_count">已选 %1$d 个</string>
+    <string name="ai_plus_mcp_empty">当前没有可用的 MCP 服务，请到助手设置里添加或启用。</string>
+    <string name="ai_plus_mcp_open_settings">打开助手设置</string>
+    <string name="ai_plus_mcp_title">MCP 服务</string>
+    <string name="ai_plus_back">返回</string>
+    <string name="ai_add_attachment">添加图片、文件或 MCP 服务</string>
+    <string name="ai_file_only_message">已发送 %1$d 个文件</string>
+    <string name="ai_file_unreadable">无法读取该文件。</string>
+    <string name="ai_file_limit">每条消息最多附加 %1$d 个文件。</string>
+    <string name="ai_file_too_large">单个附件不能超过 10 MB。</string>
+    <string name="ai_file_remove">移除文件</string>
 </resources>

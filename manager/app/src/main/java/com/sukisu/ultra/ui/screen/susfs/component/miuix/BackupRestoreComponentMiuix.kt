@@ -267,7 +267,8 @@ private fun BackupDialogMiuix(
                             enabled = !isLoading,
                             modifier = Modifier
                                 .weight(1f)
-                                .heightIn(min = 48.dp)
+                                .heightIn(min = 48.dp),
+                            colors = ButtonDefaults.buttonColorsPrimary(),
                         ) {
                             Text(stringResource(R.string.susfs_backup_create))
                         }
@@ -402,7 +403,8 @@ private fun RestoreConfirmDialogMiuix(
                             enabled = !isLoading,
                             modifier = Modifier
                                 .weight(1f)
-                                .heightIn(min = 48.dp)
+                                .heightIn(min = 48.dp),
+                            colors = ButtonDefaults.buttonColorsPrimary(),
                         ) {
                             Text(stringResource(R.string.susfs_restore_confirm))
                         }

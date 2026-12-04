@@ -307,6 +307,7 @@
     <string name="ai_image_only_message">Sent %1$d image(s)</string>
     <string name="ai_image_unreadable">That image could not be read.</string>
     <string name="ai_image_limit">You can attach at most %1$d images per message.</string>
+    <string name="ai_image_preview">Attached image preview</string>
     <string name="ai_image_remove">Remove image</string>
     <string name="ai_home_card_device">Check this device</string>
     <string name="ai_home_card_device_prompt">Check my current hide-environment status</string>
@@ -365,7 +366,7 @@
     <string name="ai_mcp_add_form_desc">Enter the name, URL and auth yourself</string>
     <string name="ai_mcp_import_confirm">Import</string>
     <string name="ai_mcp_import_skipped">Skipped %1$d non-HTTP servers</string>
-    <string name="ai_mcp_add">Add server</string>
+    <string name="ai_mcp_add">Add MCP server</string>
     <string name="ai_mcp_remove">Remove</string>
     <string name="ai_mcp_name">Name</string>
     <string name="ai_mcp_url">URL (https://...)</string>
@@ -488,6 +489,7 @@
     <string name="ai_field_optional">(optional)</string>
     <string name="ai_mcp_transport">Transport</string>
         <string name="ai_mcp_tool_count">%1$d tools</string>
+        <string name="ai_mcp_enabled_tools_count">%1$d tools enabled</string>
         <string name="ai_mcp_detail_delete">Delete server</string>
     <string name="ai_allow_theme_store_read">Allow reading the theme store</string>
     <string name="ai_allow_theme_store_read_summary">Browse the catalog, downloaded packages, history and your account state. Passwords and tokens are never read.</string>
@@ -726,4 +728,26 @@
     <string name="ai_code_download">Download</string>
     <string name="ai_code_fold">Collapse code</string>
     <string name="ai_code_expand">Expand code</string>
+
+    <!-- 聊天输入框加号弹层 -->
+    <string name="ai_plus_sheet_title">Add to chat</string>
+    <string name="ai_plus_pick_image">Image</string>
+    <string name="ai_plus_image_unsupported">The current model does not support vision capabilities.</string>
+    <string name="ai_plus_image_checking">Checking vision support...</string>
+    <string name="ai_plus_image_unknown">Could not determine whether the current model supports vision capabilities.</string>
+    <string name="ai_pending_images_cleared">Model changed; pending images were removed.</string>
+    <string name="ai_image_model_changed">Model changed; the selected image was not added.</string>
+    <string name="ai_plus_pick_file">File</string>
+    <string name="ai_plus_mcp">MCP servers</string>
+    <string name="ai_plus_mcp_count">%1$d selected</string>
+    <string name="ai_plus_mcp_empty">No available MCP servers. Add or enable one in assistant settings.</string>
+    <string name="ai_plus_mcp_open_settings">Open assistant settings</string>
+    <string name="ai_plus_mcp_title">MCP servers</string>
+    <string name="ai_plus_back">Back</string>
+    <string name="ai_add_attachment">Add images, files, or MCP servers</string>
+    <string name="ai_file_only_message">Sent %1$d file(s)</string>
+    <string name="ai_file_unreadable">That file could not be read.</string>
+    <string name="ai_file_limit">You can attach at most %1$d files per message.</string>
+    <string name="ai_file_too_large">Each attached file must be 10 MB or smaller.</string>
+    <string name="ai_file_remove">Remove file</string>
 </resources>

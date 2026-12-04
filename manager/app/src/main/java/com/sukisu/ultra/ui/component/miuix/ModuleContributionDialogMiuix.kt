@@ -1,5 +1,9 @@
 package com.sukisu.ultra.ui.component.miuix
 
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.*
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -41,9 +45,9 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Close
-import top.yukonga.miuix.kmp.icon.extended.Ok
+
+
+
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 
@@ -247,7 +251,7 @@ fun ModuleContributionDialogMiuix(
 private fun UidStatusRow(form: ContributionForm, onRetry: () -> Unit) {
     when (val state = form.uidState) {
         is CoolapkUidState.Verified -> StatusLine(
-            icon = MiuixIcons.Ok,
+            icon = rememberSymbolPainter(MiuixIcons.Symbol.Ok),
             text = stringResource(R.string.module_contribution_uid_verified, state.nickname),
             color = colorScheme.primary,
         )
@@ -265,7 +269,7 @@ private fun UidStatusRow(form: ContributionForm, onRetry: () -> Unit) {
         }
 
         CoolapkUidState.NotFound -> StatusLine(
-            icon = MiuixIcons.Close,
+            icon = rememberSymbolPainter(MiuixIcons.Symbol.Clear),
             text = stringResource(R.string.module_contribution_uid_not_found),
             color = colorScheme.error,
         )
@@ -348,14 +352,14 @@ private fun ProofRow(form: ContributionForm, id: String, zipSha: String) {
 }
 
 @Composable
-private fun StatusLine(icon: ImageVector, text: String, color: androidx.compose.ui.graphics.Color) {
+private fun StatusLine(icon: androidx.compose.ui.graphics.painter.Painter, text: String, color: androidx.compose.ui.graphics.Color) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Icon(
             modifier = Modifier.size(16.dp),
-            imageVector = icon,
+            painter = icon,
             tint = color,
             contentDescription = null,
         )

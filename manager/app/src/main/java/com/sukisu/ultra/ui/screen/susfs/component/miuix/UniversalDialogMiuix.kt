@@ -162,7 +162,8 @@ fun UniversalDialogMiuix(
                             Button(
                                 onClick = confirmAction,
                                 enabled = isConfirmEnabled && !isLoading,
-                                modifier = confirmModifier
+                                modifier = confirmModifier,
+                                colors = ButtonDefaults.buttonColorsPrimary(),
                             ) {
                                 Text(
                                     text = stringResource(confirmTextRes)

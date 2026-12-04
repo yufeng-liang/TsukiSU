@@ -1,5 +1,9 @@
 package com.sukisu.ultra.ui.screen.upload
 
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.*
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
+
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ScrollState
@@ -100,16 +104,16 @@ import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TopAppBar
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Back
-import top.yukonga.miuix.kmp.icon.extended.Filter
-import top.yukonga.miuix.kmp.icon.extended.Layers
-import top.yukonga.miuix.kmp.icon.extended.More
-import top.yukonga.miuix.kmp.icon.extended.MoreCircle
-import top.yukonga.miuix.kmp.icon.extended.Notes
-import top.yukonga.miuix.kmp.icon.extended.Recent
-import top.yukonga.miuix.kmp.icon.extended.Store
-import top.yukonga.miuix.kmp.icon.extended.UploadCloud
+
+
+
+
+
+
+
+
+
+
 import top.yukonga.miuix.kmp.overlay.OverlayListPopup
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
@@ -203,7 +207,7 @@ fun ModuleUploadListMiuix(
                                     modifier = Modifier.graphicsLayer {
                                         if (layoutDirection == LayoutDirection.Rtl) scaleX = -1f
                                     },
-                                    imageVector = MiuixIcons.Back,
+                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
                                     contentDescription = null,
                                 )
                             }
@@ -218,7 +222,7 @@ fun ModuleUploadListMiuix(
                             IconButton(onClick = onOpenHistory) {
                                 if (avatarUrl.isEmpty()) {
                                     Icon(
-                                        imageVector = MiuixIcons.Recent,
+                                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Recent),
                                         contentDescription = stringResource(R.string.module_upload_history_open),
                                         tint = colorScheme.onSurface,
                                     )
@@ -251,7 +255,7 @@ fun ModuleUploadListMiuix(
                                     enabled = !state.loading && !state.refreshing,
                                 ) {
                                     Icon(
-                                        imageVector = MiuixIcons.More,
+                                        painter = rememberSymbolPainter(MiuixIcons.Symbol.More),
                                         contentDescription = stringResource(R.string.module_upload_more),
                                         tint = colorScheme.onSurface,
                                     )
@@ -281,7 +285,7 @@ fun ModuleUploadListMiuix(
                                             BasicComponent(
                                                 startAction = {
                                                     Icon(
-                                                        imageVector = MiuixIcons.Store,
+                                                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Store),
                                                         contentDescription = null,
                                                         tint = colorScheme.onSurface,
                                                         modifier = Modifier.padding(end = 12.dp),
@@ -516,7 +520,7 @@ fun ModuleUploadListMiuix(
                                 summary = stringResource(R.string.module_upload_pick_zip_summary),
                                 startAction = {
                                     Icon(
-                                        MiuixIcons.UploadCloud,
+                                        rememberSymbolPainter(MiuixIcons.Symbol.UploadCloud),
                                         modifier = Modifier.padding(end = 6.dp),
                                         // 这一行的标题就是「选择 zip 上传」，图标再报一遍会被 TalkBack 念两次。
                                         contentDescription = null,
@@ -713,7 +717,7 @@ private fun EmptyStateMiuix(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Icon(
-            imageVector = if (filtered) MiuixIcons.Filter else MiuixIcons.Layers,
+            painter = rememberSymbolPainter(if (filtered) MiuixIcons.Symbol.Filter else MiuixIcons.Symbol.Layers),
             // 下面两行字已经把话说完了，图标不再重复念一遍。
             contentDescription = null,
             modifier = Modifier.size(32.dp),
@@ -986,7 +990,7 @@ internal fun RowIconTileMiuix() {
         contentAlignment = Alignment.Center,
     ) {
         Icon(
-            imageVector = MiuixIcons.Layers,
+            painter = rememberSymbolPainter(MiuixIcons.Symbol.Layers),
             // 名字就在右边，图标再报一遍是噪音。
             contentDescription = null,
             modifier = Modifier.size(20.dp),

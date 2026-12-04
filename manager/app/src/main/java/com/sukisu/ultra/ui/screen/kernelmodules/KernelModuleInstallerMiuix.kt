@@ -1,5 +1,9 @@
 package com.sukisu.ultra.ui.screen.kernelmodules
 
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.*
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -84,11 +88,11 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.blur.layerBackdrop
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Back
-import top.yukonga.miuix.kmp.icon.extended.ExpandLess
-import top.yukonga.miuix.kmp.icon.extended.ExpandMore
-import top.yukonga.miuix.kmp.icon.extended.Refresh
+
+
+
+
+
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
@@ -139,7 +143,7 @@ internal fun KernelModuleInstallerMiuix(
                                 modifier = Modifier.graphicsLayer {
                                     if (layoutDirection == LayoutDirection.Rtl) scaleX = -1f
                                 },
-                                imageVector = MiuixIcons.Back,
+                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
                                 contentDescription = null,
                                 tint = colorScheme.onBackground,
                             )
@@ -154,7 +158,7 @@ internal fun KernelModuleInstallerMiuix(
                             enabled = !state.isLoading && !state.busy,
                         ) {
                             Icon(
-                                imageVector = MiuixIcons.Refresh,
+                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Refresh),
                                 contentDescription = stringResource(R.string.refresh),
                                 tint = colorScheme.onBackground,
                             )
@@ -607,7 +611,7 @@ private fun ManagedCardMiuix(
                 )
                 Spacer(Modifier.width(6.dp))
                 Icon(
-                    imageVector = if (expanded) MiuixIcons.ExpandLess else MiuixIcons.ExpandMore,
+                    painter = rememberSymbolPainter(if (expanded) MiuixIcons.Symbol.ExpandLess else MiuixIcons.Symbol.ArrowDown),
                     contentDescription = null,
                     modifier = Modifier.size(16.dp),
                     tint = colorScheme.onSurfaceVariantActions,
@@ -978,7 +982,7 @@ private fun UnmanagedHeaderMiuix(
             summary = stringResource(R.string.kmod_unmanaged_count, count),
             endActions = {
                 Icon(
-                    imageVector = if (expanded) MiuixIcons.ExpandLess else MiuixIcons.ExpandMore,
+                    painter = rememberSymbolPainter(if (expanded) MiuixIcons.Symbol.ExpandLess else MiuixIcons.Symbol.ArrowDown),
                     contentDescription = null,
                     modifier = Modifier.size(16.dp),
                     tint = colorScheme.onSurfaceVariantActions,
@@ -1008,7 +1012,7 @@ private fun UnmanagedCardMiuix(
             summary = stringResource(R.string.kmod_unmanaged_refcount, item.module.refCount),
             endActions = {
                 Icon(
-                    imageVector = if (expanded) MiuixIcons.ExpandLess else MiuixIcons.ExpandMore,
+                    painter = rememberSymbolPainter(if (expanded) MiuixIcons.Symbol.ExpandLess else MiuixIcons.Symbol.ArrowDown),
                     contentDescription = null,
                     modifier = Modifier.size(16.dp),
                     tint = colorScheme.onSurfaceVariantActions,

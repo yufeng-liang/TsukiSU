@@ -207,14 +207,14 @@ class AiApiImageTest {
     @Test
     fun imagesBeyondThePerMessageLimitAreDropped() = runBlocking {
         val port = startServer("""{"choices":[{"message":{"content":"ok"},"finish_reason":"stop"}]}""")
-        val five = (1..5).map { AiImage("image/png", "IMG$it") }
+        val six = (1..6).map { AiImage("image/png", "IMG$it") }
         AiApiClient.complete(
             config = config(port, AiProviderFormat.OPENAI),
-            messages = listOf(AiApiMessage("user", "many", images = five)),
+            messages = listOf(AiApiMessage("user", "many", images = six)),
         )
         val parts = sentMessages()[0]!!.jsonObject.requireArray("content")
-        // 1 个 text part + 最多 4 个图片 part。
-        assertEquals(5, parts.size)
+        // 1 个 text part + 最多 5 个图片 part。
+        assertEquals(6, parts.size)
         val urls = parts.drop(1).map { it.jsonObject["image_url"]!!.jsonObject.string("url") }
         assertEquals(
             listOf(
@@ -222,6 +222,7 @@ class AiApiImageTest {
                 "data:image/png;base64,IMG2",
                 "data:image/png;base64,IMG3",
                 "data:image/png;base64,IMG4",
+                "data:image/png;base64,IMG5",
             ),
             urls,
         )

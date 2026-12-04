@@ -1,5 +1,9 @@
 package com.sukisu.ultra.ai
 
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.*
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
@@ -66,9 +70,9 @@ import me.rerere.bettertext.text.BetterText
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Copy
-import top.yukonga.miuix.kmp.icon.extended.Play
+
+
+
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 
@@ -242,7 +246,7 @@ private fun MiuixCodeBlock(
                     modifier = Modifier.size(32.dp),
                 ) {
                     Icon(
-                        imageVector = MiuixIcons.Play,
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Play),
                         contentDescription = stringResource(R.string.ai_code_run),
                         modifier = Modifier.size(16.dp),
                         tint = colorScheme.primary,
@@ -257,7 +261,7 @@ private fun MiuixCodeBlock(
                 modifier = Modifier.size(32.dp),
             ) {
                 Icon(
-                    imageVector = MiuixIcons.Copy,
+                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Copy),
                     contentDescription = stringResource(R.string.ai_code_copy),
                     modifier = Modifier.size(15.dp),
                     tint = colorScheme.onSurfaceVariantSummary,

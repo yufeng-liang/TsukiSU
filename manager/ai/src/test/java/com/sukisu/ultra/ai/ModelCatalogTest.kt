@@ -25,7 +25,7 @@ class ModelCatalogTest {
                 contextWindow = 128000,
                 maxOutput = 32000,
                 reasoning = true,
-                supportsImages = true,
+                imageSupport = AiImageInputSupport.Supported,
                 reasoningOptions = listOf(AiReasoningOption(type = "effort", values = listOf("none", "high"))),
             ),
         )
@@ -41,6 +41,7 @@ class ModelCatalogTest {
         assertEquals(32000, filled.maxOutput)
         assertFalse(filled.reasoning)
         assertFalse(filled.supportsImages)
+        assertTrue(filled.imagesResolved)
         assertTrue(filled.reasoningOptions.isEmpty())
     }
 
@@ -52,7 +53,7 @@ class ModelCatalogTest {
             ModelCapabilities(
                 contextWindow = 128000,
                 reasoning = true,
-                supportsImages = true,
+                imageSupport = AiImageInputSupport.Supported,
                 reasoningOptions = listOf(AiReasoningOption(type = "effort", values = listOf("xhigh"))),
             ),
         )
@@ -60,6 +61,7 @@ class ModelCatalogTest {
         assertEquals(128000, filled.contextWindow)
         assertTrue(filled.reasoning)
         assertTrue(filled.supportsImages)
+        assertTrue(filled.imagesResolved)
         assertEquals(listOf("xhigh"), filled.reasoningOptions.firstOrNull()?.values)
     }
 
@@ -82,11 +84,17 @@ class ModelCatalogTest {
     fun resolveCrossProviderMergesAllMatches() {
         val option = AiReasoningOption(type = "effort", values = listOf("high"))
         val catalog: Map<String, Map<String, ModelCapabilities>> = mapOf(
-            "openai" to mapOf("shared" to ModelCapabilities(contextWindow = 1000, reasoning = true)),
+            "openai" to mapOf(
+                "shared" to ModelCapabilities(
+                    contextWindow = 1000,
+                    reasoning = true,
+                    imageSupport = AiImageInputSupport.Supported,
+                ),
+            ),
             "azure" to mapOf(
                 "shared" to ModelCapabilities(
                     maxOutput = 500,
-                    supportsImages = true,
+                    imageSupport = AiImageInputSupport.Supported,
                     reasoningOptions = listOf(option),
                 ),
             ),
@@ -95,8 +103,57 @@ class ModelCatalogTest {
         assertEquals(1000, resolved?.contextWindow)
         assertEquals(500, resolved?.maxOutput)
         assertEquals(true, resolved?.reasoning)
-        assertEquals(true, resolved?.supportsImages)
+        assertEquals(AiImageInputSupport.Supported, resolved?.imageSupport)
         assertEquals(listOf("high"), resolved?.reasoningOptions?.firstOrNull()?.values)
     }
-}
 
+    @Test
+    fun resolveCrossProviderStaysUnknownWhenAnyMatchIsUnknown() {
+        val catalog: Map<String, Map<String, ModelCapabilities>> = mapOf(
+            "openai" to mapOf("shared" to ModelCapabilities(reasoning = true)),
+            "azure" to mapOf(
+                "shared" to ModelCapabilities(imageSupport = AiImageInputSupport.Supported),
+            ),
+        )
+        val resolved = ModelCatalog.resolve("shared", "unknown-provider", catalog)
+        assertEquals(AiImageInputSupport.Unknown, resolved?.imageSupport)
+    }
+
+    @Test
+    fun resolveCrossProviderUnsupportedWins() {
+        val catalog: Map<String, Map<String, ModelCapabilities>> = mapOf(
+            "openai" to mapOf(
+                "shared" to ModelCapabilities(imageSupport = AiImageInputSupport.Unsupported),
+            ),
+            "azure" to mapOf(
+                "shared" to ModelCapabilities(imageSupport = AiImageInputSupport.Supported),
+            ),
+        )
+        val resolved = ModelCatalog.resolve("shared", "unknown-provider", catalog)
+        assertEquals(AiImageInputSupport.Unsupported, resolved?.imageSupport)
+    }
+
+    @Test
+    fun openAiModalitiesDecideImageInput() {
+        val body = """
+            {
+              "data": [
+                { "id": "vision", "modalities": { "input": ["text", "image"] } },
+                { "id": "text-only", "modalities": { "input": ["text"] } },
+                { "id": "output-only", "modalities": { "output": ["text"] } },
+                { "id": "unknown" }
+              ]
+            }
+        """.trimIndent()
+        val models = ModelCatalog.parseOpenAiModels(body)
+        assertEquals(4, models.size)
+        assertTrue(models[0].imagesKnown)
+        assertTrue(models[0].supportsImages)
+        assertTrue(models[1].imagesKnown)
+        assertFalse(models[1].supportsImages)
+        assertFalse(models[2].imagesKnown)
+        assertFalse(models[2].supportsImages)
+        assertFalse(models[3].imagesKnown)
+        assertFalse(models[3].supportsImages)
+    }
+}

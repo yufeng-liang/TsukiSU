@@ -1,5 +1,9 @@
 package com.sukisu.ultra.ui.screen.dynamicwallpaper
 
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.*
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
+
 import android.text.format.Formatter
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -63,8 +67,8 @@ import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Back
+
+
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.window.WindowDialog
 
@@ -138,7 +142,7 @@ fun DynamicWallpaperScreenMiuix(
                         modifier = Modifier.graphicsLayer {
                             if (layoutDirection == LayoutDirection.Rtl) scaleX = -1f
                         },
-                        imageVector = MiuixIcons.Back,
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
                         contentDescription = stringResource(R.string.log_viewer_back),
                         tint = topBarContentColor,
                     )
@@ -414,6 +418,7 @@ fun DynamicWallpaperScreenMiuix(
                                 onClick = actions.onApply,
                                 enabled = !state.busy,
                                 modifier = Modifier.weight(1f),
+                                colors = ButtonDefaults.buttonColorsPrimary(),
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.CheckCircleOutline,

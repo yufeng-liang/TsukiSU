@@ -103,6 +103,7 @@ fun FeatureStatusCardMaterial(
         modifier = modifier
             .fillMaxWidth()
             .padding(vertical = 1.dp)
+            .clip(CardDefaults.shape)
             .then(
                 if (feature.canConfigure) {
                     Modifier.clickable {

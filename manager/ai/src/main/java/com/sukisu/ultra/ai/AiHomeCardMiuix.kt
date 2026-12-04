@@ -235,7 +235,7 @@ internal fun AiConfigEditorMiuix(
 
     /** 名称优先显示人类可读的名字，手填 ID 时就显示 ID 本身。 */
     fun modelLabelOf(model: AiModelInfo?, fallbackId: String): String =
-        model?.name?.ifBlank { null } ?: fallbackId
+        model?.displayLabel()?.ifBlank { null } ?: fallbackId
 
     /** 手填的模型 ID 直接落库，不要求它出现在拉取回来的列表里。 */
     fun applyModelId(id: String) {
@@ -643,51 +643,58 @@ internal fun AiConfigEditorMiuix(
         var promptExpanded by remember { mutableStateOf(false) }
         val promptHint = stringResource(R.string.ai_system_prompt_hint)
         val clearLabel = stringResource(R.string.ai_system_prompt_clear)
-        TextField(
-            value = draft.systemPrompt,
-            onValueChange = { onDraftChange(draft.copy(systemPrompt = it)) },
-            label = stringResource(R.string.ai_system_prompt),
-            useLabelAsPlaceholder = true,
-            minLines = 2,
-            maxLines = 6,
-            trailingIcon = {
-                // 图标贴在输入框右下角，不占正文行宽。
-                Column(
-                    modifier = Modifier.fillMaxHeight(),
-                    verticalArrangement = Arrangement.Bottom,
-                    horizontalAlignment = Alignment.End,
-                ) {
-                    if (draft.systemPrompt.isNotBlank()) {
-                        IconButton(
-                            onClick = {
-                                haptics.tap()
-                                onDraftChange(draft.copy(systemPrompt = ""))
-                            },
-                            modifier = Modifier.semantics { contentDescription = clearLabel },
-                        ) {
-                            Text(
-                                text = "×",
-                                style = MiuixTheme.textStyles.title3,
-                                color = colorScheme.onSurfaceVariantActions,
-                            )
-                        }
-                    }
+        Box(modifier = Modifier.fillMaxWidth()) {
+            TextField(
+                value = draft.systemPrompt,
+                onValueChange = { onDraftChange(draft.copy(systemPrompt = it)) },
+                label = stringResource(R.string.ai_system_prompt),
+                useLabelAsPlaceholder = true,
+                minLines = 2,
+                maxLines = 6,
+                trailingIcon = {
+                    // 只为正文预留右侧宽度；图标由外层 Box 贴底右对齐，避免 trailingIcon 槽位强制居中。
+                    Spacer(Modifier.width(96.dp))
+                },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 4.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (draft.systemPrompt.isNotBlank()) {
                     IconButton(
                         onClick = {
                             haptics.tap()
-                            promptExpanded = true
+                            onDraftChange(draft.copy(systemPrompt = ""))
                         },
+                        modifier = Modifier
+                            .size(40.dp)
+                            .semantics { contentDescription = clearLabel },
                     ) {
-                        AiExpandInputIcon(
-                            contentDescription = stringResource(R.string.ai_system_prompt_expand),
-                            modifier = Modifier.size(24.dp),
-                            tint = colorScheme.onSurfaceVariantActions,
+                        Text(
+                            text = "×",
+                            style = MiuixTheme.textStyles.title3,
+                            color = colorScheme.onSurfaceVariantActions,
                         )
                     }
                 }
-            },
-            modifier = Modifier.fillMaxWidth(),
-        )
+                IconButton(
+                    onClick = {
+                        haptics.tap()
+                        promptExpanded = true
+                    },
+                    modifier = Modifier.size(40.dp),
+                ) {
+                    AiExpandInputIcon(
+                        contentDescription = stringResource(R.string.ai_system_prompt_expand),
+                        modifier = Modifier.size(24.dp),
+                        tint = colorScheme.onSurfaceVariantActions,
+                    )
+                }
+            }
+        }
         Text(
             text = promptHint,
             style = MiuixTheme.textStyles.footnote1,
@@ -1339,7 +1346,7 @@ private fun AiModelPickerDialogMiuix(
                 }
                 options.forEach { model ->
                     AiModelOptionRow(
-                        text = model.name.ifBlank { model.id },
+                        text = model.displayLabel(),
                         selected = model.id == selectedId,
                         onClick = { onPick(model.id) },
                     )

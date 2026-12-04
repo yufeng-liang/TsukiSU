@@ -31,6 +31,8 @@ internal class AiToolContext(
     val onConfigChanged: () -> Unit,
     /** 弹确认卡；返回用户是否批准。 */
     val approve: suspend (AiApprovalRequest) -> Boolean,
+    /** 当前会话选择的 MCP 服务；null 表示默认全选全局启用的服务。 */
+    val sessionMcpServerIds: Set<String>? = null,
 ) {
     /** 工具名。 */
     val name: String get() = call.name

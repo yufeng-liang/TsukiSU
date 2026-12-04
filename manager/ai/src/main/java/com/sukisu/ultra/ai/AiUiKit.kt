@@ -278,15 +278,29 @@ fun AiAppCard(
     cornerRadius: Dp = MiuixCardDefaults.CornerRadius,
     insideMargin: PaddingValues = MiuixCardDefaults.InsideMargin,
     colors: CardColors = aiBackgroundAwareCardColors(),
+    onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    MiuixCard(
-        modifier = modifier,
-        cornerRadius = cornerRadius,
-        insideMargin = insideMargin,
-        colors = colors,
-        content = content,
-    )
+    if (onClick == null) {
+        MiuixCard(
+            modifier = modifier,
+            cornerRadius = cornerRadius,
+            insideMargin = insideMargin,
+            colors = colors,
+            content = content,
+        )
+    } else {
+        // 交互卡片交给 miuix 自己处理按压反馈，避免外挂 clickable 的水波纹越过圆角。
+        MiuixCard(
+            modifier = modifier,
+            cornerRadius = cornerRadius,
+            insideMargin = insideMargin,
+            colors = colors,
+            showIndication = true,
+            onClick = onClick,
+            content = content,
+        )
+    }
 }
 
 @Composable

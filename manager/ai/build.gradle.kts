@@ -67,6 +67,8 @@ dependencies {
 
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.core.ktx)
+    // 系统返回统一走 NavigationEvent，和 app 壳层的 NavigationBackHandler 同一套分发。
+    implementation(libs.androidx.navigationevent.compose)
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.material3)
@@ -95,8 +97,10 @@ dependencies {
     implementation(libs.commonmark.ext.task.list.items)
 
     implementation(libs.miuix.ui)
-    implementation(libs.miuix.icons)
+
+    implementation(libs.miuix.icons.symbol)
     implementation(libs.miuix.blur)
+    implementation(libs.miuix.glass)
     // 搜索服务与模块列表共用同一套拖拽排序（带位移与让位动画）。
     implementation(libs.reorderable)
 
