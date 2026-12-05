@@ -269,6 +269,33 @@ data class AiModuleCleanupResult(
 }
 
 /**
+ * 模块源解析结果：确认卡要在用户点「允许」之前就把这些东西摆出来。
+ *
+ * 以前确认卡只有用户原话（「module: A」），解析出的模块 id、来源仓库、版本、下载主机
+ * 与体积全在确认之后才知道，用户等于在盲签：说「A」实际可能装的是名字里含 A 的另一个模块。
+ */
+data class AiModuleFlashPreview(
+    /** 索引里的模块 id，最终会与 zip 内 module.prop 的 id 对照。 */
+    val moduleId: String,
+    /** 模块显示名，用于确认卡标题。 */
+    val moduleName: String,
+    /** 命中的来源仓库名；索引没给源名时为空串。 */
+    val sourceName: String = "",
+    /** 选中的 release 版本（tag 或 name）；源只给最新版时可能是空串。 */
+    val version: String = "",
+    /** 下载地址的主机名，确认卡据此让用户看清包是从哪台机器上取的。 */
+    val downloadHost: String = "",
+    /** 源声明的 zip 体积；0 表示源没给。 */
+    val sizeBytes: Long = 0,
+    /** 源声明的 SHA-256；空表示没有。 */
+    val sha256: String = "",
+    /** 按名字「包含」匹配到的（不是 id 或名字全等），卡面要显式标注。 */
+    val looseMatch: Boolean = false,
+    /** 建议的展示名（模块名 + 版本），工具层直接拿来当任务名。 */
+    val displayName: String = "",
+)
+
+/**
  * 模块刷入服务。
  *
  * 刷入执行器在 :app 里（ksud 只有 app 能调），所以 :ai 侧只能通过这个契约反向调用。
@@ -312,6 +339,17 @@ interface AiModuleFlashService {
      * 找不到模块、源里没有可下载资产、或下载地址判定不通过时抛 [AiModuleFlashRejected]。
      */
     suspend fun startRepo(module: String, version: String?, displayName: String): String
+
+    /**
+     * 只解析不下载：在已启用的模块源里找到模块、挑出版本与资产，把要装的东西交给确认卡。
+     *
+     * 工具层在弹确认卡之前调它，卡面因此能写出模块真名、id、来源、版本、下载主机与体积；
+     * 用户看到的就是将要装的那个包，而不是自己刚说的一句话。
+     *
+     * 找不到、多个候选、只有网盘链接时抛 [AiModuleFlashRejected]，消息直接给模型当行动指引。
+     * 同一模块短时间内重复解析会复用缓存，避免「预览一次、启动再查一次」打两遍源。
+     */
+    suspend fun previewRepo(module: String, version: String?): AiModuleFlashPreview
 
     /** 等任务结束，返回给模型的结果摘要。 */
     suspend fun await(id: String): String

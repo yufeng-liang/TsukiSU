@@ -58,6 +58,20 @@ suspend fun download(
     expected: ExpectedFile? = null,
     onFailed: (DownloadManager.DownloadState) -> Unit = {},
     onEnqueued: (Int) -> Unit = {},
+    /**
+     * 单文件体积上限，原样透传给 [DownloadManager]。
+     *
+     * 模块源那条路以前不传，服务层 [DownloadService] 的两道体积拦截对它就失效了：
+     * 源索引给出的地址可以先写满磁盘，再在落盘后被判非法。
+     */
+    maxBytes: Long? = null,
+    /**
+     * 覆盖「按体积估算」的等待上限。
+     *
+     * 调用方自己有总预算时必须传：内外两层各算一套，先到的那层永远赢，
+     * 另一层的上限等于写了不算数。
+     */
+    timeoutMs: Long? = null,
 ) {
     onDownloading()
 
@@ -77,6 +91,7 @@ suspend fun download(
             proxyBase = ProxyUrl.entryOf(candidate, proxies)?.baseUrl,
             // 只有最后一个候选才弹失败通知：串行撞 4 个代理、每个都弹一条，等于把用户埋掉。
             notifyOnFailure = index == candidates.lastIndex,
+            maxBytes = maxBytes,
         )
         // 把真实的下载 id 交出去：调用方取消任务时要靠它去撤 DownloadService 里的下载，
         // 否则协程停了、文件还在后台下完，最后还弹一条「下载完成」。
@@ -84,7 +99,7 @@ suspend fun download(
         // 服务没起来（-1）：换下一个候选，别空等一个永远不会出现的状态。
         if (downloadId < 0) continue
 
-        val state = withTimeoutOrNull(downloadWaitTimeoutMs(expected)) {
+        val state = withTimeoutOrNull(timeoutMs ?: downloadWaitTimeoutMs(expected)) {
             DownloadManager.downloads
                 .onEach { map -> map[downloadId]?.let { onProgress(it.progress) } }
                 .first { map ->

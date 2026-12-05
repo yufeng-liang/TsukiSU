@@ -803,4 +803,15 @@
     <string name="ai_module_flash_scan_warning">Static scan found %1$d risky pattern(s) (confidence about %2$d%%):</string>
     <string name="ai_module_flash_scan_invalid">This file is not a valid module package: %1$s</string>
     <string name="ai_module_flash_scan_unreadable">Could not read this file: %1$s</string>
+    <string name="ai_module_flash_failed_hint">Open the install log for the details. If the module did not install, use Uninstall leftover to remove what it left behind.</string>
+    <string name="ai_module_flash_repo_preview_module">Module: %1$s (%2$s)</string>
+    <string name="ai_module_flash_repo_preview_source">Source: %1$s</string>
+    <string name="ai_module_flash_repo_preview_version">Version: %1$s</string>
+    <string name="ai_module_flash_repo_preview_newest">Version: the newest release that publishes a zip</string>
+    <string name="ai_module_flash_repo_preview_download">Download: %1$s from %2$s</string>
+    <string name="ai_module_flash_repo_preview_size_unknown">Download: from %1$s (the source declares no size)</string>
+    <string name="ai_module_flash_repo_preview_loose">Matched by name: \"%1$s\" is not an exact module id or name, so check that this is the module you meant.</string>
+    <string name="ai_module_flash_repo_preview_unverified">This source publishes no SHA-256, so only the size and the ZIP header are verified after download.</string>
+    <string name="ai_module_flash_repo_resolving">Looking up %1$s in the module sources…</string>
+    <string name="ai_module_flash_cancel_too_late">Too late to cancel: the installer already started, so this flash has to finish</string>
 </resources>

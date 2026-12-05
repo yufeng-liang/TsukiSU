@@ -14,7 +14,7 @@
 
 | 维度 | 计划写的 | 代码里的 |
 | --- | --- | --- |
-| 工具数量 | 5 个 | **6 个**，多出 `module_flash_repo`（第三阶段「模块商店」追加） |
+| 工具数量 | 5 个 | **7 个**，多出 `module_flash_repo`（第三阶段「模块商店」追加）与 `module_flash_status`（只读回读最近一次任务） |
 | 工具返回 | `AiModuleFlashHandle` 句柄 | `String` 任务 id |
 | 状态观察 | `observe(): StateFlow<…>` | `observe(listener): AutoCloseable` |
 | 工具等待 | 计划未写 | `await(id)` 阻塞到任务收尾 |
@@ -27,18 +27,21 @@
 
 逐条证据：
 
+> 引用一律用**符号锚点**（文件 + 符号名），不写行号：行号会随每次改动错位，`grep 符号名` 永远找得到。
+
 | 维度 | 证据 |
 | --- | --- |
-| 6 个工具 | `ai/src/main/java/com/sukisu/ultra/ai/ModuleFlashToolGroup.kt:34-131`（`module_flash_repo` 在 `:75`） |
-| 返回任务 id | `ai-api/src/main/java/com/sukisu/ultra/ai/api/AiHostDomains.kt:276`、`:283`、`:292` |
-| `observe(listener)` | `AiHostDomains.kt:268`；实现 `app/src/main/java/com/sukisu/ultra/ai/host/AiModuleFlashController.kt:26-36` |
-| `await(id)` | `AiHostDomains.kt:295`；工具侧 `ModuleFlashToolGroup.kt:253-274` |
-| `reboot()` / `softRebootPreferred()` | `AiHostDomains.kt:304`、`:307`；实现 `AiModuleFlashController.kt:56-60` |
-| `AiModuleCleanupResult` | `AiHostDomains.kt:242-255`、`:301` |
-| 音量键正则 | `app/src/main/java/com/sukisu/ultra/ai/host/ModuleFlashManager.kt:88-91` |
-| 快照 | `ai/src/main/java/com/sukisu/ultra/ai/AiSettings.kt:407`、`:410-430`、`:466-478`（`toFlashSnapshot`）、`:432-447`（`toFlashState`） |
-| 已清理态 | `AiChatViewModel.kt:206`、`:340`；卡片 `AiModuleFlashCardMaterial.kt:204-237` |
-| 接管状态 | `AiChatViewModel.kt:251-257`；调用 `AiTurnBlockMaterial.kt:695`、`:699-702` |
+| 7 个工具 | `ModuleFlashToolGroup.kt` 的 `override val tools`：`module_flash_local` / `_url` / `_repo` / `_status` / `_cancel` / `_uninstall` / `_reboot` |
+| 返回任务 id | `AiHostDomains.kt` 的 `AiModuleFlashService.startLocal` / `startUrl` / `startRepo`（返回 `String`） |
+| `observe(listener)` | `AiHostDomains.kt` 的 `AiModuleFlashService.observe`；实现 `AiModuleFlashController.observe` |
+| `previewRepo` | `AiHostDomains.kt` 的 `AiModuleFlashService.previewRepo`；实现 `ModuleFlashManager.previewRepo`（确认卡用它先解析后确认） |
+| `await(id)` | `AiHostDomains.kt` 的 `AiModuleFlashService.await`；工具侧 `ModuleFlashToolGroup.startAndAwait` |
+| `reboot()` / `softRebootPreferred()` | `AiHostDomains.kt` 的同名声明；实现 `AiModuleFlashController.reboot` / `softRebootPreferred` |
+| `AiModuleCleanupResult` | `AiHostDomains.kt` 的 `AiModuleCleanupResult` 与 `uninstallResidue` |
+| 音量键正则 | `ModuleFlashManager.kt` 的 `AWAITING_KEY` |
+| 快照 | `AiSettings.kt` 的 `AiChatMessage.flashId` / `.flash`、`AiFlashSnapshot`、`toFlashState` / `toFlashSnapshot` |
+| 已清理态 | `AiChatViewModel.kt` 的 `flashCleanedIds`；卡片 `AiModuleFlashCardMaterial.kt` 的 `cleaned` 分支 |
+| 接管状态 | `AiChatViewModel.kt` 的 `adoptFlashState`；调用点 `AiTurnBlockMaterial.kt` 的 `AiToolExtrasMaterial` |
 
 ### 计划完全没写的三个机制
 
@@ -86,8 +89,8 @@ interface AiModuleFlashService {
 
 新建 `app/src/main/java/com/sukisu/ultra/ai/host/ModuleFlashManager.kt`：
 - `object`，持有 `MutableStateFlow<AiModuleFlashState?>`，与 `DownloadManager` 同构（[DownloadManager.kt:56-57](</H:/sukisu/SukiSU-Ultra/manager/app/src/main/java/com/sukisu/ultra/ui/util/DownloadManager.kt#L56-L57>)）。
-- 实际是**三个**入口，不是两个：`suspend fun startLocal(uri, rawPath, displayName)` / `startUrl(url, displayName)` / `startRepo(module, version, displayName)`，都先 `reserveSlot()` 再 `startTask(...)`，返回 `String` 任务 id（[ModuleFlashManager.kt:130-198](</H:/sukisu/SukiSU-Ultra/manager/app/src/main/java/com/sukisu/ultra/ai/host/ModuleFlashManager.kt#L130-L198>)）。启动前台服务 → `withContext(Dispatchers.IO)` 调 `flashModule(uri, onStdout, onStderr, ...)`；stdout / stderr 每行先喂 `CappedLog`（`STDOUT_LIMIT = 12_000`，按行丢最旧的），再经 `publishTail` 更新 `text`（尾部 4000 字）与 `awaitingKey`（[ModuleFlashManager.kt:547-582](</H:/sukisu/SukiSU-Ultra/manager/app/src/main/java/com/sukisu/ultra/ai/host/ModuleFlashManager.kt#L547-L582>)、[`:887-893`](</H:/sukisu/SukiSU-Ultra/manager/app/src/main/java/com/sukisu/ultra/ai/host/ModuleFlashManager.kt#L887-L893>)）。
-- 音量键匹配正则：**实际比计划宽**——`Regex("(音量|volume|按键|key).{0,16}(上|下|up|down|选择|choose)", RegexOption.IGNORE_CASE)`（[ModuleFlashManager.kt:88-91](</H:/sukisu/SukiSU-Ultra/manager/app/src/main/java/com/sukisu/ultra/ai/host/ModuleFlashManager.kt#L88-L91>)）：第一组多了「按键」、窗口从 12 放宽到 16 个字符（脚本里「音量键：按上选择」这类写法中间隔得比较远）。命中即 `awaitingKey = true`。
+- 实际是**三个**入口，不是两个：`suspend fun startLocal(uri, rawPath, displayName)` / `startUrl(url, displayName)` / `startRepo(module, version, displayName)`，都先 `reserveSlot()` 再 `startTask(...)`，返回 `String` 任务 id。另有 `previewRepo(module, version)`：只做索引查询与直链探测、不下载不改设备，供确认卡先展示解析结果。启动前台服务 → `withContext(Dispatchers.IO)` 调 `flashModule(uri, onStdout, onStderr, ...)`；stdout / stderr 每行先喂 `CappedLog`（`STDOUT_LIMIT = 12_000`，按行丢最旧的），再经 `publishTail` 更新 `text`（尾部 4000 字）与 `awaitingKey`（`ModuleFlashManager.publishTail` / `update`）。
+- 音量键匹配正则：**实际比计划宽**——`AWAITING_KEY = Regex("(音量|volume|按键|key|电源|power).{0,16}(上|下|up|down|选择|choose|键|key|button)", IGNORE_CASE)`（`ModuleFlashManager.AWAITING_KEY`）：第一组多了「按键」「电源」「power」（不少模块脚本用「电源键确认」当默认项），第二组多了「键」「key」「button」，窗口从 12 放宽到 16 个字符。命中即 `awaitingKey = true`。
 
 新建 `app/src/main/java/com/sukisu/ultra/ai/host/ModuleFlashService.kt`：
 - `foregroundServiceType="dataSync"`，照 [DownloadService.kt:127-134](</H:/sukisu/SukiSU-Ultra/manager/app/src/main/java/com/sukisu/ultra/ui/util/DownloadService.kt#L127-L134>) 的三参数 `startForeground(id, notification, FOREGROUND_SERVICE_TYPE_DATA_SYNC)` 分支写（实际实现在 [ModuleFlashService.kt:70-83](</H:/sukisu/SukiSU-Ultra/manager/app/src/main/java/com/sukisu/ultra/ai/host/ModuleFlashService.kt#L70-L83>)）。
@@ -108,12 +111,12 @@ interface AiModuleFlashService {
 
 | 加的那道闸 | 代码 |
 | --- | --- |
-| 地址本身只允许 http(s)，且拒绝回环 / 私网 / 链路本地（`169.254.169.254` 这类云元数据地址） | `ModuleFlashGuards.schemeAllowed` / `privateHost`（[ModuleFlashGuards.kt:25-65](</H:/sukisu/SukiSU-Ultra/manager/app/src/main/java/com/sukisu/ultra/ai/host/ModuleFlashGuards.kt#L25-L65>)），入口 `probeDirectLink` 先调一次（[ModuleFlashManager.kt:606](</H:/sukisu/SukiSU-Ultra/manager/app/src/main/java/com/sukisu/ultra/ai/host/ModuleFlashManager.kt#L606>)），重定向每一跳再校验一次（[`:707`](</H:/sukisu/SukiSU-Ultra/manager/app/src/main/java/com/sukisu/ultra/ai/host/ModuleFlashManager.kt#L707>)） |
-| **空 Content-Type 判否**（没有类型就没法证明它是 zip），而不是放行 | `ModuleFlashGuards.contentTypeAllowed`（[ModuleFlashGuards.kt:68-71](</H:/sukisu/SukiSU-Ultra/manager/app/src/main/java/com/sukisu/ultra/ai/host/ModuleFlashGuards.kt#L68-L71>)）、`validateHeaders`（[ModuleFlashManager.kt:679-693](</H:/sukisu/SukiSU-Ultra/manager/app/src/main/java/com/sukisu/ultra/ai/host/ModuleFlashManager.kt#L679-L693>)） |
+| 地址本身只允许 http(s)，且拒绝回环 / 私网 / 链路本地（`169.254.169.254` 这类云元数据地址） | `ModuleFlashGuards.schemeAllowed` / `privateHost`，入口 `ModuleFlashManager.probeDirectLink` 先调一次，重定向每一跳（`followRedirects`）再校验一次；`module_flash_repo` 这条路也走同一套探测（`ModuleFlashManager.resolveRepo`） |
+| **空 Content-Type 判否**（没有类型就没法证明它是 zip），而不是放行 | `ModuleFlashGuards.contentTypeAllowed`、`ModuleFlashManager.validateHeaders` |
 
-任一不满足 → 抛 `AiModuleFlashRejected(原因)`（**不是计划里的 `NotDirectLink`**，那个类不存在），工具层原样回给模型，让 AI 告诉用户「这个需要登录，你自己下载后把文件给我」（[AiHostDomains.kt:228-234](</H:/sukisu/SukiSU-Ultra/manager/ai-api/src/main/java/com/sukisu/ultra/ai/api/AiHostDomains.kt#L228-L234>)）。
+任一不满足 → 抛 `AiModuleFlashRejected(原因)`（**不是计划里的 `NotDirectLink`**，那个类不存在），工具层原样回给模型，让 AI 告诉用户「这个需要登录，你自己下载后把文件给我」（`AiHostDomains.kt` 的 `AiModuleFlashRejected`）。
 
-**本地路径**：`rawPath` 以 `/` 开头时，先跑 `[ -f <path> ]` 校验；存在则 `su cp` 到 `cacheDir` 再转 `file://` URI（因为 [AndroidManifest 没有存储权限](</H:/sukisu/SukiSU-Ultra/manager/app/src/main/AndroidManifest.xml>)）。实现比计划多三步（[ModuleFlashManager.kt:752-786](</H:/sukisu/SukiSU-Ultra/manager/app/src/main/java/com/sukisu/ultra/ai/host/ModuleFlashManager.kt#L752-L786>)）：
+**本地路径**：`rawPath` 以 `/` 开头时，先跑 `[ -f <path> ]` 校验；存在则 `su cp` 到 `cacheDir` 再转 `file://` URI（因为 [AndroidManifest 没有存储权限](</H:/sukisu/SukiSU-Ultra/manager/app/src/main/AndroidManifest.xml>)）。实现比计划多三步（`ModuleFlashManager.rootFileUri` / `rootStatSize` / `zipProblemOf`）：
 
 1. `rootExit` 三态判断——0 存在、1 不存在、其它说明 root shell 本身没起来，三种情况文案不同（`:756-765`）；
 2. 复制前用 `stat -c %s` 量体积，超 256MB 直接拒（`:767-772`）；
@@ -129,20 +132,21 @@ interface AiModuleFlashService {
 
 | 工具 | 参数 | 说明 | 现状 |
 |---|---|---|---|
-| `module_flash_local` | `path?`, `pick?` | 有 path 直接刷，无 path 弹文件选择器 | ✅ 已实现（`ModuleFlashToolGroup.kt:36`） |
-| `module_flash_url` | `url`, `name?` | 先判定直链，直链才下载刷入 | ✅ 已实现（`:56`） |
-| `module_flash_repo` | `module`, `version?`, `name?` | **计划外追加（第三阶段·模块商店）**：在用户启用的模块源里按 id / 名称找模块，取它发布的 zip 下载后刷入 | ✅ 已实现（`:75`） |
-| `module_flash_cancel` | `id?` | 取消**下载阶段**；已开始刷入时返回 `false`（避免半装） | ✅ 已实现（`:100`） |
-| `module_flash_uninstall` | `module_id` | 卸载失败残留 | ✅ 已实现（`:112`） |
-| `module_flash_reboot` | — | 读 `isSoftRebootPreferred()` 决定软/硬 | ✅ 已实现（`:125`） |
+| `module_flash_local` | `path?`, `pick?` | 有 path 直接刷，无 path 弹文件选择器 | ✅ 已实现 |
+| `module_flash_url` | `url`, `name?` | 先判定直链，直链才下载刷入 | ✅ 已实现 |
+| `module_flash_repo` | `module`, `version?`, `name?` | **计划外追加（第三阶段·模块商店）**：在用户启用的模块源里按 id / 名称找模块，取它发布的 zip 下载后刷入；确认卡先列解析结果 | ✅ 已实现 |
+| `module_flash_status` | — | **计划外追加**：只读回读最近一次任务（阶段 / 退出码 / module id / 是否需重启），补上「刷完下一轮模型不知道结果」的缺口 | ✅ 已实现 |
+| `module_flash_cancel` | `id?` | 取消**下载阶段**；已开始刷入时返回 `false`（避免半装） | ✅ 已实现 |
+| `module_flash_uninstall` | `module_id` | 卸载失败残留 | ✅ 已实现 |
+| `module_flash_reboot` | — | 读 `isSoftRebootPreferred()` 决定软/硬 | ✅ 已实现 |
 
-实际是 **6 个**，不是计划里的 5 个。`module_flash_repo` 是第三阶段（模块商店）落地时追加的，计划成文时还没有这个阶段。
+实际是 **7 个**，不是计划里的 5 个。`module_flash_repo` 是第三阶段（模块商店）落地时追加的，`module_flash_status` 是四路审查后补的只读回读工具（见「审查修复」一节）。
 
-每个写操作前调 `confirm(force = true)`，且**不允许记住**（`allowRemember = false`），5 个写工具各自一个 scope：`module_flash_local:<name>`（[`:170-176`](</H:/sukisu/SukiSU-Ultra/manager/ai/src/main/java/com/sukisu/ultra/ai/ModuleFlashToolGroup.kt#L170-L176>)）、`module_flash_url:<url>`（[`:197-203`](</H:/sukisu/SukiSU-Ultra/manager/ai/src/main/java/com/sukisu/ultra/ai/ModuleFlashToolGroup.kt#L197-L203>)、`module_flash_repo:<module>[@version]`（[`:232-239`](</H:/sukisu/SukiSU-Ultra/manager/ai/src/main/java/com/sukisu/ultra/ai/ModuleFlashToolGroup.kt#L232-L239>)、`module_flash_uninstall:<moduleId>`（[`:297-306`](</H:/sukisu/SukiSU-Ultra/manager/ai/src/main/java/com/sukisu/ultra/ai/ModuleFlashToolGroup.kt#L297-L306>)、`module_flash_reboot`（[`:343-349`](</H:/sukisu/SukiSU-Ultra/manager/ai/src/main/java/com/sukisu/ultra/ai/ModuleFlashToolGroup.kt#L343-L349>)，五处都是 `force = true` + `allowRemember = false`。`module_flash_cancel` 不弹确认卡（只取消下载，不改设备）。
+每个写操作前调 `confirm(force = true)`，且**不允许记住**（`allowRemember = false`），5 个写工具各自一个 scope：`module_flash_local:<name>`、`module_flash_url:<url>`、`module_flash_repo:<moduleId>[@version]`（确认卡里的解析结果，不是用户原话）、`module_flash_uninstall:<moduleId>`、`module_flash_reboot`，五处都是 `force = true` + `allowRemember = false`。`module_flash_cancel` 与 `module_flash_status` 不弹确认卡（只取消下载 / 只读，不改设备）。
 
 文案（都已落地）：`ai_approval_module_flash` / `_local` / `_reboot` / `_uninstall`（`ai/src/main/res/values/strings.xml:759-762`）、`ai_module_flash_unverified`（`:766`，未提供校验值时的提示）、`ai_approval_module_flash_repo` / `ai_module_flash_repo_detail`（`:796-797`）。
 
-**权限门槛**：6 个工具都 `requireCapability(MODULE_FLASH)`（`ModuleFlashToolGroup.kt:147`、`:185`、`:217`、`:279`、`:292`、`:339`）；`module_flash_local` / `module_flash_url` / `module_flash_repo` / `module_flash_uninstall` / `module_flash_reboot` 还要 `requireRoot()`（[`:148`](</H:/sukisu/SukiSU-Ultra/manager/ai/src/main/java/com/sukisu/ultra/ai/ModuleFlashToolGroup.kt#L148>)、[`:186`](</H:/sukisu/SukiSU-Ultra/manager/ai/src/main/java/com/sukisu/ultra/ai/ModuleFlashToolGroup.kt#L186>)、[`:220`](</H:/sukisu/SukiSU-Ultra/manager/ai/src/main/java/com/sukisu/ultra/ai/ModuleFlashToolGroup.kt#L220>)、[`:293`](</H:/sukisu/SukiSU-Ultra/manager/ai/src/main/java/com/sukisu/ultra/ai/ModuleFlashToolGroup.kt#L293>)、[`:341`](</H:/sukisu/SukiSU-Ultra/manager/ai/src/main/java/com/sukisu/ultra/ai/ModuleFlashToolGroup.kt#L341>)）；`module_flash_repo` 另外要求 `MODULE_DATA`（读源索引）+ `MODULES`（装完等于装模块）（[`:218-219`](</H:/sukisu/SukiSU-Ultra/manager/ai/src/main/java/com/sukisu/ultra/ai/ModuleFlashToolGroup.kt#L218-L219>)）。`module_flash_cancel` 只有能力检查，不要求 root（它只取消下载，不改设备）。
+**权限门槛**：7 个工具都 `requireCapability(MODULE_FLASH)`（各自实现方法开头）；`module_flash_local` / `module_flash_url` / `module_flash_repo` / `module_flash_uninstall` / `module_flash_reboot` 还要 `requireRoot()`；`module_flash_repo` 另外要求 `MODULE_DATA`（读源索引）+ `MODULES`（装完等于装模块）。`module_flash_cancel` 与 `module_flash_status` 只有能力检查，不要求 root（一个只取消下载、一个只读，都不改设备）。
 
 **能力开关**：`AiCapabilityRegistry.kt` 新增 `AiCapability.MODULE_FLASH`，同时在 `byCapability`（`ai/src/main/java/com/sukisu/ultra/ai/AiCapabilityRegistry.kt:350-352`，缺分支会 `error()`）和 `capabilityLabelRes`（`:365-386`，`MODULE_FLASH` 分支在 `:386`）加分支。登记项本体在 `:329-339`：`configKey = allowModuleFlash`、`prefKey = AiSettings.PREF_ALLOW_MODULE_FLASH`、`risk = AiRiskKind.MODULE_FLASH`、`section = WRITE`。
 
@@ -191,7 +195,7 @@ interface AiModuleFlashService {
 | 文件选择器链路 | ✅ 已验（`pick = true`） |
 | 酷安 MCP 端到端（搜索 → 抓评论链接 → 刷入） | ✅ 已验 |
 | 快速连点两次刷入 | ✅ 已修（`reserveSlot` 在锁里同时查空闲与占位，[ModuleFlashManager.kt:456-478](</H:/sukisu/SukiSU-Ultra/manager/app/src/main/java/com/sukisu/ultra/ai/host/ModuleFlashManager.kt#L456-L478>)） |
-| 刷入中点取消 | ⚠️ 协程能取消，但下载器里的任务不撤，见「已知缺口」M19 |
+| 刷入中点取消 | ✅ 已修（`downloadIds` 记下载 id，`cancel` 先撤 `DownloadService` 里的任务再停协程） |
 | `adb logcat` 确认前台服务不被杀 | ✅ 已修（结束态 `detachForeground` + `stopSelf`，[ModuleFlashService.kt:85-104](</H:/sukisu/SukiSU-Ultra/manager/app/src/main/java/com/sukisu/ultra/ai/host/ModuleFlashService.kt#L85-L104>)） |
 
 ## 已知缺口
@@ -200,7 +204,7 @@ interface AiModuleFlashService {
 
 | 编号 | 缺口 | 证据 | 影响 |
 | --- | --- | --- | --- |
-| F′ | 只有纯逻辑与快照转换有测试，状态机 / 前台服务 / ViewModel 仍无回归网 | `ModuleFlashGuardsTest.kt` 已覆盖 `schemeAllowed` / `privateHost` / `contentTypeAllowed` / `sizeAllowed` / `looksLikeZip` / `moduleIdSafe` / `CappedLog`，共 8 个用例（[ModuleFlashGuardsTest.kt:14-96](</H:/sukisu/SukiSU-Ultra/manager/app/src/test/java/com/sukisu/ultra/ai/host/ModuleFlashGuardsTest.kt#L14-L96>)）；`reserveSlot`（[ModuleFlashManager.kt:456-478](</H:/sukisu/SukiSU-Ultra/manager/app/src/main/java/com/sukisu/ultra/ai/host/ModuleFlashManager.kt#L456-L478>)）、`persistState`（[`:912-935`](</H:/sukisu/SukiSU-Ultra/manager/app/src/main/java/com/sukisu/ultra/ai/host/ModuleFlashManager.kt#L912-L935>)）、`cancel`（[`:353-360`](</H:/sukisu/SukiSU-Ultra/manager/app/src/main/java/com/sukisu/ultra/ai/host/ModuleFlashManager.kt#L353-L360>)）、`ModuleFlashService` 生命周期、`adoptFlashState` / `flashCleanedIds`（`AiChatViewModel.kt:251-257`、`:206`）都还没有测试；快照往返另有 5 个用例（`ai/src/test/java/com/sukisu/ultra/ai/AiFlashSnapshotTest.kt:16-81`，覆盖终态还原 / 未知 phase / 运行中阶段 / `cleaned` 标记） | 这几处正是审查里出过问题的地方（B1 / B3 / B4 / C4 / D3），改动仍靠手工验 |
+| F′ | 状态机 / 前台服务 / ViewModel 仍无回归网（纯逻辑层已覆盖） | `ModuleFlashGuardsTest.kt` 共 16 个用例：早期 8 个覆盖 `schemeAllowed` / `privateHost` / `contentTypeAllowed` / `sizeAllowed` / `looksLikeZip` / `moduleIdSafe` / `CappedLog`，2026-12-05 四路审查后又补 8 个覆盖 `matchRepo`（精确 id → 精确名 → 单条包含 → 多候选全列 → 空/未知）、`filterReleases`、`describeVersions`、`describeExit`、`bootEpochChanged`；快照往返另有 5 个用例（`ai/src/test/java/com/sukisu/ultra/ai/AiFlashSnapshotTest.kt`，覆盖终态还原 / 未知 phase / 运行中阶段 / `cleaned` 标记）。仍未覆盖：`reserveSlot`、`persistState` / `restorePersistedState`、`cancel`、`ModuleFlashService` 生命周期、`adoptFlashState` / `flashCleanedIds` | 这几处正是审查里出过问题的地方（B1 / B3 / B4 / C4 / D3），改动仍靠手工验 |
 
 还有两个不算缺口、但值得记一笔的取舍：
 
@@ -210,6 +214,8 @@ interface AiModuleFlashService {
 | 快照里 `progress = 100` / `awaitingKey = false` 写死（未知 phase 的处理已修，见下表 D3） | `toFlashState`（[AiSettings.kt:432-447](</H:/sukisu/SukiSU-Ultra/manager/ai/src/main/java/com/sukisu/ultra/ai/AiSettings.kt#L432-L447>)） | 快照只存终态，进度满格是有意的；真正会误报的是「未知 phase 被当成功」，那一条已经修掉 |
 
 ### 已修清单（对照审查快照时不要重复报）
+
+> 下表是 2026-12-05 当时的记录，**行号已随后续改动漂移，不要照抄**；查代码请用符号名 grep。
 
 | 编号 | 当时的问题 | 现在的做法 |
 | --- | --- | --- |
@@ -231,13 +237,39 @@ interface AiModuleFlashService {
 | M19 | 用户主动取消下载只 `job.cancel()`，不撤 DownloadManager 里的任务 | `downloadIds` 映射（[ModuleFlashManager.kt:110](</H:/sukisu/SukiSU-Ultra/manager/app/src/main/java/com/sukisu/ultra/ai/host/ModuleFlashManager.kt#L110>)）记下下载 id，`cancel` 先 `DownloadService.cancel` 再停协程（[`:358-368`](</H:/sukisu/SukiSU-Ultra/manager/app/src/main/java/com/sukisu/ultra/ai/host/ModuleFlashManager.kt#L358-L368>)），`finally` 一并清映射 |
 | B2 | 取消覆盖已写终态 | `catch (CancellationException)` 里先判 `!it.isRunning`，刷入已结束就保留原终态（[ModuleFlashManager.kt:517-538](</H:/sukisu/SukiSU-Ultra/manager/app/src/main/java/com/sukisu/ultra/ai/host/ModuleFlashManager.kt#L517-L538>)） |
 | D3 | 快照 → 状态把未知 phase 当成功 | `resolvedPhase()`：未知 phase 按 `FAILED`、运行中阶段按 `CANCELLED`（[AiSettings.kt:456-463](</H:/sukisu/SukiSU-Ultra/manager/ai/src/main/java/com/sukisu/ultra/ai/AiSettings.kt#L456-L463>)）；`progress = 100` / `awaitingKey = false` 保留是有意的，快照只存终态（`:432-447`） |
-| F | `ModuleFlashGuards` 抽出来却一直没有测试 | 已补 `ModuleFlashGuardsTest.kt`，8 个用例覆盖 scheme / 私网 / Content-Type / 体积 / 魔数 / 模块 id / 日志尾巴（[ModuleFlashGuardsTest.kt:14-96](</H:/sukisu/SukiSU-Ultra/manager/app/src/test/java/com/sukisu/ultra/ai/host/ModuleFlashGuardsTest.kt#L14-L96>)）；状态机与 UI 层仍未覆盖，见「已知缺口」F′ |
+| F | `ModuleFlashGuards` 抽出来却一直没有测试 | 已补 `ModuleFlashGuardsTest.kt`，16 个用例覆盖 scheme / 私网 / Content-Type / 体积 / 魔数 / 模块 id / 日志尾巴（[ModuleFlashGuardsTest.kt:14-96](</H:/sukisu/SukiSU-Ultra/manager/app/src/test/java/com/sukisu/ultra/ai/host/ModuleFlashGuardsTest.kt#L14-L96>)）；状态机与 UI 层仍未覆盖，见「已知缺口」F′ |
 | M3 / M9 / M11 / M13 / M17 / M24 | 更早一轮已修 | cancel 描述不再声称返回 task id、`flashSnapshot` 已落盘、Miuix 的 FAILED / CANCELLED 图标已分开、Miuix 卡片取 `background`、CANCELLED 态已有按钮、工具层文案全走字符串资源 |
+
+### 2026-12-05 四路审查修复（P0–P3 全修）
+
+审查报告：`docs/reports/2026-12-05-module-flash-repo-review.md`。四条根因都在 repo 这条路上，改完后的落点：
+
+| 报告条目 | 问题 | 现在的做法 | 落点（符号锚点） |
+| --- | --- | --- | --- |
+| P0-1 | repo 路径跳过直链四项校验、无体积上限 | 解析后先 `probeDirectLink`（HEAD + Range 取 PK 魔数 + Content-Type + 逐跳私网/网盘检查）；下载显式传 `maxBytes = MAX_MODULE_BYTES`、`timeoutMs = DOWNLOAD_TIMEOUT_MS` | `ModuleFlashManager.resolveRepo`、`downloadRepoAsset`；`Downloader.download` 新增 `maxBytes` / `timeoutMs` 尾参 |
+| P0-2 | 成功下载被 2 秒宽限误判失败 | 宽限期内不再只等回调：`completedUriOf(downloadId)` 直接读 `DownloadManager.downloads` 的 `resultUri` 兜底 | `ModuleFlashManager.downloadRepoAsset` / `completedUriOf` |
+| P1-3 | 确认卡不呈现解析结果、宽松单命中不回报 | 新增 `previewRepo`：确认**之前**先解析，卡面列模块名 / moduleId / 来源源名 / 版本 / 下载 host / 体积，宽松命中与无哈希各自加标注；确认 scope 用解析后的 moduleId | `AiModuleFlashService.previewRepo`、`ModuleFlashManager.previewRepo`、`ModuleFlashToolGroup.flashRepo` / `previewSummary`、`ai_module_flash_repo_preview_*` 文案 |
+| P1-4 | repo 路径不回填真实 module id | 下载后 `readModuleId(uri)` 回填，与直链路径对齐 | `ModuleFlashManager.startRepo` 的 produce 块 |
+| P1-5 | 失败文案是 ksud stderr 原文 | 按退出码映射人话（`describeExit`）+ 固定下一步建议（重试 / 换源 / 用本地 zip / 清残留） | `ModuleFlashGuards.describeExit`、`ModuleFlashManager.runFlash`、`ai_module_flash_failed_hint` |
+| P1-6 | 全链路零单测 | 把三级匹配、版本过滤、候选格式化、退出码文案、开机纪元判定抽成纯函数并补 8 个表驱动用例 | `ModuleFlashGuards.matchRepo` / `filterReleases` / `describeVersions` / `describeExit` / `bootEpochChanged`；`ModuleFlashGuardsTest.kt` |
+| P2 第三方源 sha256 被丢弃 | 非 GitHub 源给了哈希也不校验 | 非白名单源改由本地算 SHA-256 比对，不符即删文件并拒绝刷入 | `ModuleFlashManager.verifyRepoHash` |
+| P2 多候选只抛英文 | 用户看不到候选 | 候选由 `describeCandidates` 统一格式化，且确认卡先给解析结果（多候选在解析阶段就拦下并列出） | `ModuleFlashGuards.describeCandidates` / `matchRepo` |
+| P2 描述承诺 30 分钟 | 实际 3 分钟 | 三处工具描述不再写死数值，改为「等待有上限」 | `ModuleFlashToolGroup.tools` |
+| P2 取消失败静默 | `cancelFlash()` 无反馈 | 补 toast | `AiChatViewModel.cancelFlash` |
+| P2 结果不进模型上下文 | 下一轮模型不知道刚刷了什么 | 新增只读工具 `module_flash_status` | `ModuleFlashToolGroup.status` |
+| P2 计划文档行号错位 | 引用全对不上 | 本文件改为符号锚点 | 本文件 |
+| P2 指南 zh 399/400 | 任何微调都红 | 压到 393，并把 `module_flash_status` 写进 `covers.tools` 与正文 | `ai/src/main/assets/ai/assistant-guide.json` 的 `capabilities-module-flash` |
+| P3-1 | 「需重启」跨重启不清除 | `bootEpochChanged` 判定开机纪元变化即让「需重启」失效 | `ModuleFlashGuards.bootEpochChanged`、`ModuleFlashManager.persistState` / `restorePersistedState` |
+| P3-2 | 高危扫描拒绝后不删已下载文件 | 命中高危先删文件再拒绝 | `ModuleFlashManager.scanDownloadedOrReject` |
+| P3-3 | 取消在索引阶段有盲区 | 索引与资产解析挪进 `startTask` 的任务体，解析阶段就能取消 | `ModuleFlashManager.startRepo` / `resolveRepo` |
+| P3-4 | 安全模式抛 `IllegalStateException` 与 SPI 不符 | 统一 `requireFlashable()` 抛 `AiModuleFlashRejected` | `ModuleFlashManager.requireFlashable` |
+
+有意保留：`await` 仍是 3 分钟上限（`ModuleFlashManager.await` 的默认参数）。压短会让长任务过早返回、拉长会阻塞对话更久，3 分钟是当前取舍；超时只返回「还在后台跑」，不影响任务本身。
 
 ## 风险与不做的事
 
-- **不做**：从网盘自动下载（需登录态，无解）——代码里确实没有网盘下载路径，`CLOUD_HOSTS` 只用来**拒绝**（`ModuleFlashManager.kt:93-100`，判定在 `collectHops :696-710`）。
-- **不做**：多模块队列（脚本等按键时用户分不清在给哪个模块选）——单槽位占位 `reserveSlot` / `releaseSlot` 只允许一个任务（`:462-478`，三个入口 `:131`、`:151`、`:182` 各占一次），没有队列结构。
+- **不做**：从网盘自动下载（需登录态，无解）——代码里确实没有网盘下载路径，`CLOUD_HOSTS` 只用来**拒绝**（`ModuleFlashManager.CLOUD_HOSTS`，判定在 `followRedirects` / `resolveRepoTarget`）。
+- **不做**：多模块队列（脚本等按键时用户分不清在给哪个模块选）——单槽位占位 `ModuleFlashManager.reserveSlot` / `releaseSlot` 只允许一个任务（三个入口 `startLocal` / `startUrl` / `startRepo` 各占一次），没有队列结构。
 - **不做**：失败自动回滚（可能破坏已装好的状态，只给按钮）——失败后只有 `module_flash_uninstall` 与卡片按钮，没有自动回滚代码。
 - **不做**：boot 镜像刷入（本次只做模块 zip）——没有 boot / 分区相关代码。
 

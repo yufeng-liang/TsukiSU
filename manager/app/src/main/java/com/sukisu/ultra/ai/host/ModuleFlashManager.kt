@@ -6,6 +6,7 @@ import android.util.Log
 import com.sukisu.ultra.Natives
 import com.sukisu.ultra.ai.api.AiModuleCleanupResult
 import com.sukisu.ultra.ai.api.AiModuleFlashPhase
+import com.sukisu.ultra.ai.api.AiModuleFlashPreview
 import com.sukisu.ultra.ai.api.AiModuleFlashRejected
 import com.sukisu.ultra.ai.api.AiModuleFlashState
 import com.sukisu.ultra.ai.api.AiModuleScanResult
@@ -31,10 +32,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -73,6 +76,14 @@ object ModuleFlashManager {
     /** 卡片与浮层只展示尾部这些字符，够看当前在干什么。 */
     private const val VISIBLE_TAIL = 4_000
 
+    /**
+     * 日志尾巴的推送节流窗口。
+     *
+     * 刷入脚本是逐行吐输出的，以前每来一行就 update 一次状态：卡片上的日志盒每次都长高一点，
+     * 一秒能跳十几下。把推送合并进 120ms 一窗、窗口结束时补发最后一帧，既有实时感又不抖。
+     */
+    private const val TAIL_THROTTLE_MS = 120L
+
     private const val DOWNLOAD_TIMEOUT_MS = 10 * 60 * 1000L
 
     /** 已安装模块目录；ksud 的 uninstall 只在这里打 remove 标记。 */
@@ -83,6 +94,19 @@ object ModuleFlashManager {
 
     /** 下载成功后回调是主线程 post 的，给它这么长时间追上 download() 的返回。 */
     private const val SUCCESS_CALLBACK_GRACE_MS = 2_000L
+
+    /**
+     * 模块源解析结果的缓存有效期。
+     *
+     * 预览与启动是两次调用，中间只隔着用户点确认：缓存太久会让用户确认的是一个过期的版本，
+     * 太短又等于每次都重查索引与详情。两分钟够走完一次确认，也短到不会装上一个早被替换的包。
+     */
+    private const val REPO_CACHE_TTL_MS = 2 * 60 * 1000L
+
+    /** 解析结果缓存：键是「模块名或 id + 版本」，值是解析出来的目标与写入时刻。 */
+    private class CachedTarget(val target: RepoFlashTarget, val at: Long)
+
+    private val repoCache = ConcurrentHashMap<String, CachedTarget>()
 
     /** 下载后静态扫描的拦截阈值：只挡清盘/喂 shell/写块设备这类高权重规则。 */
     private const val HIGH_RISK_SCAN_CONFIDENCE = 60
@@ -135,6 +159,20 @@ object ModuleFlashManager {
     private val downloadIds = ConcurrentHashMap<String, Int>()
 
     /**
+     * 每个任务的日志推送节流状态。
+     *
+     * [latest] 存最近一次写入的日志缓冲，窗口结束时用它补发，保证最后几行不会丢；
+     * [pending] 是已排好还没执行的补发协程，同一时刻只留一个。
+     */
+    private class TailPump {
+        var lastAt: Long = 0L
+        var pending: Job? = null
+        var latest: CappedLog? = null
+    }
+
+    private val tailPumps = ConcurrentHashMap<String, TailPump>()
+
+    /**
      * 终态落盘用的偏好文件。
      *
      * 进程被回收后内存状态就没了，而聊天记录里还留着 flashId：不落盘的话卡片整条消失，
@@ -158,7 +196,7 @@ object ModuleFlashManager {
     suspend fun startLocal(uri: Uri?, rawPath: String?, displayName: String): String {
         reserveSlot()
         try {
-            check(!Natives.isSafeMode) { "Module flashing is disabled in safe mode." }
+            requireFlashable()
             val trimmedPath = rawPath?.trim().orEmpty()
             val localUri = when {
                 uri != null -> uri
@@ -183,9 +221,9 @@ object ModuleFlashManager {
     }
 
     suspend fun startUrl(url: String, displayName: String): String {
-        reserveSlot()
-        try {
-            check(!Natives.isSafeMode) { "Module flashing is disabled in safe mode." }
+            reserveSlot()
+            try {
+            requireFlashable()
             val trimmed = url.trim()
             if (trimmed.isEmpty()) throw AiModuleFlashRejected("No download link was provided.")
             probeDirectLink(trimmed)
@@ -217,16 +255,35 @@ object ModuleFlashManager {
     suspend fun startRepo(module: String, version: String?, displayName: String): String {
         reserveSlot()
         try {
-            check(!Natives.isSafeMode) { "Module flashing is disabled in safe mode." }
+            requireFlashable()
             val query = module.trim()
             if (query.isEmpty()) throw AiModuleFlashRejected("No module id or name was provided.")
-            val entry = findRepoModule(query)
-            val target = resolveRepoTarget(entry, version)
-            val name = displayName.trim().ifBlank { target.displayName }
-            return startTask(name, target.moduleId, download = true) { id, onProgress ->
+            // 预览已经解析过就直接用（工具层在确认卡之前调过 previewRepo）；
+            // 没有预览时把索引与详情查询放进任务体里做——这样「取消」能中断它，
+            // 而不是像以前那样卡在 startTask 之前，用户点取消什么也停不下来。
+            val prepared = cachedTarget(query, version)
+            val name = displayName.trim().ifBlank { prepared?.displayName.orEmpty() }.ifBlank { query }
+            return startTask(name, prepared?.moduleId.orEmpty(), download = true) { id, onProgress ->
+                val target = prepared ?: resolveRepo(query, version).also { resolved ->
+                    update(id) { state ->
+                        state.copy(
+                            moduleId = resolved.moduleId,
+                            displayName = state.displayName.ifBlank { resolved.displayName },
+                        )
+                    }
+                }
                 val uri = downloadRepoAsset(id, target.asset, name, onProgress)
                 verifyDownloadedZip(uri)
+                // 非白名单源带着 expected 会被服务层当场拒掉，所以它的哈希只能在这里补校验：
+                // 源声明了 SHA-256 却不校验，等于把「有校验值」变成了纯装饰。
+                verifyRepoHash(uri, target.asset)
                 scanDownloadedOrReject(uri)
+                // 索引里的 id 可能与 zip 里 module.prop 写的不是同一个（源可以随便写）：
+                // 刷入与残留清理都按真实 id 走，否则会回报错 id、清错目录。
+                val downloadedId = readModuleId(uri)
+                if (downloadedId.isNotBlank() && downloadedId != target.moduleId) {
+                    update(id) { it.copy(moduleId = downloadedId) }
+                }
                 uri
             }
         } finally {
@@ -234,19 +291,90 @@ object ModuleFlashManager {
         }
     }
 
-    /** 一次刷入要用的三样东西：模块 id（用于回报与残留清理）、显示名、以及具体资产。 */
+    /**
+     * 只解析不下载，把「将要装的那个包」交给确认卡。
+     *
+     * 这一步会联网（查索引、读详情、探测下载地址），所以必须在用户点「允许」之前完成：
+     * 卡面写的是解析结果而不是用户的原话，用户才知道自己到底在批准什么。
+     */
+    suspend fun previewRepo(module: String, version: String?): AiModuleFlashPreview {
+        val query = module.trim()
+        if (query.isEmpty()) throw AiModuleFlashRejected("No module id or name was provided.")
+        val target = cachedTarget(query, version) ?: resolveRepo(query, version)
+        return AiModuleFlashPreview(
+            moduleId = target.moduleId,
+            moduleName = target.moduleName,
+            sourceName = target.sourceName,
+            version = target.version,
+            downloadHost = target.downloadHost,
+            sizeBytes = target.asset.size,
+            sha256 = target.asset.sha256,
+            looseMatch = target.looseMatch,
+            displayName = target.displayName,
+        )
+    }
+
+    /**
+     * 解析并缓存一次模块源查询结果。
+     *
+     * 预览与启动是两次调用，中间隔着用户点确认：不缓存就会对同一个源连查两遍（索引一次、
+     * 详情一次、直链探测两次），慢且没必要。缓存只在很短的时间内有效，用户确认完就能命中。
+     */
+    private suspend fun resolveRepo(query: String, version: String?): RepoFlashTarget {
+        val match = findRepoModule(query)
+        val target = resolveRepoTarget(match.module, version, match.loose)
+        // 与 module_flash_url 走同一套直链判定：Content-Type、体积、重定向链、PK 魔数。
+        // 模块源给的地址同样可能指向网盘或一个 HTML 页面，不能因为它「来自索引」就免检。
+        probeDirectLink(target.asset.downloadUrl.trim())
+        repoCache[cacheKey(query, version)] = CachedTarget(target, System.currentTimeMillis())
+        return target
+    }
+
+    private fun cachedTarget(query: String, version: String?): RepoFlashTarget? {
+        val hit = repoCache[cacheKey(query, version)] ?: return null
+        if (System.currentTimeMillis() - hit.at > REPO_CACHE_TTL_MS) return null
+        return hit.target
+    }
+
+    private fun cacheKey(query: String, version: String?): String =
+        query.trim().lowercase() + "|" + version?.trim().orEmpty().lowercase()
+
+    /** 安全模式要按「请求被拒」处理，而不是 IllegalStateException：后者会被工具层加 "Error:" 前缀当成程序故障。 */
+    private fun requireFlashable() {
+        if (Natives.isSafeMode) {
+            throw AiModuleFlashRejected(
+                "Module flashing is disabled in safe mode. Ask the user to reboot normally, then try again.",
+            )
+        }
+    }
+
+    /**
+     * 一次刷入要用到的东西：模块 id（回报与残留清理）、来源信息（确认卡展示）、具体资产。
+     *
+     * 除 [asset] 之外全是展示与核对用的：以前只有一个 id 与文件名，确认卡想写「从哪来的、什么版本、
+     * 多大」都拿不到，只能把用户原话再抄一遍。
+     */
+    /** 索引匹配的结果：命中的模块，以及这次命中是不是靠「包含关键词」撞上的。 */
+    private class RepoMatch(val module: RepoModule, val loose: Boolean)
+
     private class RepoFlashTarget(
         val moduleId: String,
+        val moduleName: String,
         val displayName: String,
+        val sourceName: String,
+        val version: String,
+        val downloadHost: String,
+        val looseMatch: Boolean,
         val asset: ReleaseAssetInfo,
     )
 
     /**
-     * 在已启用的模块源索引里找模块：先认 id，再认完整名字，最后才做包含匹配。
+     * 在已启用的模块源索引里找模块，匹配规则本身在 [ModuleFlashGuards.matchRepo]。
      *
-     * 包含匹配命中多条时不替用户挑，直接把候选交给模型去问，避免刷错模块。
+     * 这里只负责两件与网络有关的事：把源索引拉下来，以及把「没找到 / 多个候选」翻成
+     * 给模型看的行动指引。
      */
-    private suspend fun findRepoModule(query: String): RepoModule {
+    private suspend fun findRepoModule(query: String): RepoMatch {
         val fetched = ModuleRepoRepositoryImpl().fetchModules().getOrElse { error ->
             throw AiModuleFlashRejected(
                 "Could not read the enabled module sources: " +
@@ -264,46 +392,35 @@ object ModuleFlashManager {
                     " Ask the user to check the module sources in the settings.",
             )
         }
-        modules.firstOrNull { it.moduleId.equals(query, ignoreCase = true) }?.let { return it }
-        modules.firstOrNull { it.moduleName.equals(query, ignoreCase = true) }?.let { return it }
-        val loose = modules.filter {
-            it.moduleName.contains(query, ignoreCase = true) ||
-                it.moduleId.contains(query, ignoreCase = true)
-        }
-        if (loose.size == 1) return loose.first()
-        if (loose.isEmpty()) {
-            throw AiModuleFlashRejected(
+        return when (val match = ModuleFlashGuards.matchRepo(modules, query)) {
+            is ModuleFlashGuards.RepoMatch.Hit -> RepoMatch(match.module, match.loose)
+            ModuleFlashGuards.RepoMatch.Miss -> throw AiModuleFlashRejected(
                 "No module matching \"$query\" exists in the enabled module sources. " +
                     "Run module_search first to get the exact module id.",
             )
+            is ModuleFlashGuards.RepoMatch.Ambiguous -> throw AiModuleFlashRejected(
+                "Several modules match \"$query\": " +
+                    ModuleFlashGuards.describeCandidates(match.candidates) +
+                    ". Ask the user which one they mean, then call again with the exact module id.",
+            )
         }
-        val names = loose.take(8).joinToString(", ") { "${it.moduleName} (${it.moduleId})" }
-        throw AiModuleFlashRejected(
-            "Several modules match \"$query\": $names. " +
-                "Ask the user which one they mean, then call again with the exact module id.",
-        )
     }
 
-    /** 解析详情，挑出用户指定版本（不指定就取最新的一个）里第一个带下载地址的资产。 */
-    private suspend fun resolveRepoTarget(entry: RepoModule, version: String?): RepoFlashTarget {
+    /**
+     * 解析详情，挑出用户指定版本（不指定就取最新的一个）里第一个带下载地址的资产。
+     *
+     * [loose] 来自索引匹配：宽松命中要在确认卡上标出来，让用户看清「按名字包含匹配到的是这个」。
+     */
+    private suspend fun resolveRepoTarget(entry: RepoModule, version: String?, loose: Boolean): RepoFlashTarget {
         val detail = fetchModuleDetail(entry.toRepoModuleArg())
             ?: throw AiModuleFlashRejected(
                 "Could not load the details of " + entry.moduleId + " from its module source. " +
                     "Ask the user to check the network, or download the zip themselves and flash it with module_flash_local.",
             )
         val wanted = version?.trim().orEmpty()
-        val releases = if (wanted.isEmpty()) {
-            detail.releases
-        } else {
-            detail.releases.filter {
-                it.tagName.equals(wanted, ignoreCase = true) || it.name.equals(wanted, ignoreCase = true)
-            }
-        }
+        val releases = ModuleFlashGuards.filterReleases(detail.releases, wanted)
         if (wanted.isNotEmpty() && releases.isEmpty()) {
-            val available = detail.releases.map { it.tagName.ifBlank { it.name } }
-                .filter { it.isNotBlank() }
-                .take(8)
-                .joinToString(", ")
+            val available = ModuleFlashGuards.describeVersions(detail.releases)
             throw AiModuleFlashRejected(
                 "The module source does not list the version " + wanted + " of " + entry.moduleId +
                     (if (available.isEmpty()) "." else " (available: $available).") +
@@ -324,7 +441,12 @@ object ModuleFlashManager {
             val suffix = release.tagName.ifBlank { release.name }
             return RepoFlashTarget(
                 moduleId = entry.moduleId,
+                moduleName = label,
                 displayName = if (suffix.isBlank()) "$label.zip" else "$label-$suffix.zip",
+                sourceName = entry.sourceName,
+                version = suffix,
+                downloadHost = host,
+                looseMatch = loose,
                 asset = asset,
             )
         }
@@ -351,8 +473,12 @@ object ModuleFlashManager {
         if (url.isEmpty()) throw AiModuleFlashRejected("The module source did not publish a download link.")
         // 只有 GitHub Release 白名单里的地址能带哈希：其它 host 带 expected 会被当场判 URL_NOT_ALLOWED。
         val expected = ExpectedFile.parse(asset.size, asset.sha256)
+            // 带 expected 的下载在 DownloadService 里只放行白名单 host，非白名单源带着它
+            // 会被当场判 URL_NOT_ALLOWED；这类源的哈希改在下载后本地校验（见 verifyRepoHash）。
             ?.takeIf { RegistryUrls.isAllowedReleaseDownloadUrl(url) }
         val outcome = CompletableDeferred<Result<Uri>>()
+        // 下载 id 由 onEnqueued 交出来；成功判定除了回调，还要能直接读下载状态。
+        var lastDownloadId = -1
         return coroutineScope {
             launch {
                 download(
@@ -360,11 +486,20 @@ object ModuleFlashManager {
                     fileName = sanitizeFileName(fileName),
                     altUrl = asset.downloadUrlFallback,
                     expected = expected,
+                    // 体积上限必须显式传：不传时 DownloadService 的两道拦截对这条路完全失效，
+                    // 索引给个无限流就能把手机写满，最后才报「不是 zip」。
+                    maxBytes = MAX_MODULE_BYTES,
+                    // 外层已经有一份总预算，内层别再按体积另算一套：两层各算各的，
+                    // 先到的那层永远赢，另一层的上限等于写了不算数。
+                    timeoutMs = DOWNLOAD_TIMEOUT_MS,
                     onDownloaded = { uri -> outcome.complete(Result.success(uri)) },
                     onProgress = onProgress,
                     // 记下 DownloadService 的下载 id：模块仓库这条路径以前没记，
                     // 用户点「取消」只能停掉协程，下载服务照样下完并把 zip 留在下载目录里。
-                    onEnqueued = { downloadId -> downloadIds[taskId] = downloadId },
+                    onEnqueued = { downloadId ->
+                        lastDownloadId = downloadId
+                        downloadIds[taskId] = downloadId
+                    },
                     onFailed = { state ->
                         val reason = state.error
                             ?: state.verificationFailure?.name
@@ -372,9 +507,14 @@ object ModuleFlashManager {
                         outcome.complete(Result.failure(IllegalStateException(reason)))
                     },
                 )
-                // 成功回调由主线程 post 出来，可能晚于 download() 的返回，先给它一点宽限再下结论。
+                // 成功回调由主线程 post 出来，可能晚于 download() 的返回：先给它一点宽限，
+                // 宽限结束仍没回调就直接读下载状态里的 resultUri 兜底。只等回调的话，
+                // 主线程忙过这 2 秒就会把一次成功的下载判成「没有回报文件」。
                 if (!outcome.isCompleted) {
                     withTimeoutOrNull(SUCCESS_CALLBACK_GRACE_MS.milliseconds) { outcome.join() }
+                }
+                if (!outcome.isCompleted) {
+                    completedUriOf(lastDownloadId)?.let { uri -> outcome.complete(Result.success(uri)) }
                 }
                 // 一条候选都没能入队时 download() 不会回调任何一方，这里补一个结论，别让等待悬空。
                 outcome.complete(
@@ -396,6 +536,19 @@ object ModuleFlashManager {
     }
 
     /** 撤掉这条任务在 DownloadService 里的下载；没有记录（还没入队）就什么也不做。 */
+    /**
+     * 直接问下载状态要「已经落盘的文件」。
+     *
+     * 成功回调是主线程 post 的，`download()` 拿到 COMPLETED 就返回了，两者之间有窗口；
+     * 只等回调会把成功误判成失败（文件其实已经下好并留在下载目录里）。
+     */
+    private fun completedUriOf(downloadId: Int): Uri? {
+        if (downloadId < 0) return null
+        val state = DownloadManager.downloads.value[downloadId] ?: return null
+        if (state.status != DownloadManager.Status.COMPLETED) return null
+        return state.resultUri
+    }
+
     private fun cancelDownloadOf(taskId: String) {
         downloadIds.remove(taskId)?.let { downloadId ->
             runCatching { com.sukisu.ultra.ui.util.DownloadService.cancel(ksuApp, downloadId) }
@@ -614,6 +767,8 @@ object ModuleFlashManager {
             } finally {
                 jobs.remove(id)
                 downloadIds.remove(id)
+                // 补发协程还在窗口里等着的话，任务已收尾，它醒来只会往终态上盖一层运行中的日志。
+                tailPumps.remove(id)?.pending?.cancel()
                 // 停服只由 ModuleFlashService 自己观察终态后做（notify → 摘前台 → stopSelf）。
                 // 这里再发一次 stopService 会走 onDestroy 直接砍掉 collectJob，
                 // 终态通知来不及发出，用户只看到通知凭空消失。
@@ -628,7 +783,9 @@ object ModuleFlashManager {
     }
 
     private suspend fun runFlash(id: String, uri: Uri, displayName: String) {
-        update(id) { it.copy(phase = AiModuleFlashPhase.FLASHING, progress = 100, text = "") }
+        // 这里不清 text：下载阶段本来写不进日志，清空只是心理安慰；万一以后下载阶段开始写 text，
+        // 清空会让日志盒先塌下去再长回来，又是一次跳变。
+        update(id) { it.copy(phase = AiModuleFlashPhase.FLASHING, progress = 100) }
         // 按行丢最旧的：旧实现触顶后直接丢弃后续行，用户永远看不到最新进度。
         val stdout = CappedLog(STDOUT_LIMIT)
         val stderr = CappedLog(STDERR_LIMIT)
@@ -655,7 +812,9 @@ object ModuleFlashManager {
                 progress = 100,
                 exitCode = result.code,
                 needsReboot = succeeded && result.showReboot,
-                error = if (succeeded) "" else errorText.ifBlank { output }.take(1_200),
+                // 卡片上只放一句人话，ksud 的原始 stderr 留在日志盒里：直接把 stderr 铺在
+                // 卡片上，用户看到的是英文技术输出，也不知道下一步该做什么。
+                error = if (succeeded) "" else ModuleFlashGuards.describeExit(result.code),
                 text = output.ifBlank { errorText }.take(VISIBLE_TAIL),
                 awaitingKey = false,
                 finishedAt = System.currentTimeMillis(),
@@ -843,10 +1002,17 @@ object ModuleFlashManager {
         // 记下来，用户点「取消」时才能把这条下载一起撤掉。
         downloadIds[taskId] = downloadId
         val finalState = withTimeoutOrNull(DOWNLOAD_TIMEOUT_MS.milliseconds) {
-            DownloadManager.downloads.first { map ->
-                val status = map[downloadId]?.status
-                status == DownloadManager.Status.COMPLETED || status == DownloadManager.Status.FAILED
-            }[downloadId]
+            DownloadManager.downloads
+                // 直链这条以前只在结束时补一次 100：进度条整段时间停在 0%，最后一帧跳到 100。
+                // 下载服务本来就逐帧推 progress，这里顺手转发；100 留给结束态，避免先到 100 再等落盘。
+                .onEach { map ->
+                    val percent = map[downloadId]?.progress ?: 0
+                    if (percent in 1..99) onProgress(percent)
+                }
+                .first { map ->
+                    val status = map[downloadId]?.status
+                    status == DownloadManager.Status.COMPLETED || status == DownloadManager.Status.FAILED
+                }[downloadId]
         } ?: run {
             // 超时后要把下载服务里的任务撤掉，否则它会在后台继续下完并留在通知栏。
             cancelDownloadOf(taskId)
@@ -1026,6 +1192,11 @@ object ModuleFlashManager {
     private fun scanDownloadedOrReject(uri: Uri) {
         val report = ModuleFlashScanner.scan(ksuApp, uri)
         if (!report.suspicious || report.confidence < HIGH_RISK_SCAN_CONFIDENCE) return
+        // 判定为高危就直接把下载的文件删掉：它不会再被刷入，留着只会在下载目录里
+        // 变成用户以后误点安装的东西，而卡片上已经写着「什么都没刷」。
+        runCatching { ksuApp.contentResolver.delete(uri, null, null) }.onFailure {
+            Log.w(TAG, "could not delete the rejected download", it)
+        }
         val evidence = report.findings.take(5)
             .joinToString("\n") { "  - ${it.file}:${it.line} ${it.label} - ${it.snippet}" }
         throw IllegalStateException(
@@ -1034,6 +1205,41 @@ object ModuleFlashManager {
                 "Ask the user to review the package first. If they still want it, have them download it " +
                 "themselves and use module_flash_local, which shows the scan result on the confirmation card " +
                 "before anything is flashed.",
+        )
+    }
+
+    /**
+     * 源声明了 SHA-256 就校验一遍落盘文件。
+     *
+     * 白名单 host（GitHub Release）的哈希由下载服务流式校验，这里只补非白名单源：
+     * 那些地址带着 expected 会被服务层判 URL_NOT_ALLOWED，只能等文件落盘后再算。
+     * 校验不过就删文件再抛，与 [verifyDownloadedZip] 的处理保持一致。
+     */
+    private fun verifyRepoHash(uri: Uri, asset: ReleaseAssetInfo) {
+        val expected = ExpectedFile.parse(asset.size, asset.sha256) ?: return
+        if (expected.sha256.isBlank()) return
+        if (RegistryUrls.isAllowedReleaseDownloadUrl(asset.downloadUrl.trim())) return
+        val actual = runCatching {
+            ksuApp.contentResolver.openInputStream(uri)?.use { input ->
+                val digest = java.security.MessageDigest.getInstance("SHA-256")
+                val buffer = ByteArray(64 * 1024)
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read <= 0) break
+                    digest.update(buffer, 0, read)
+                }
+                digest.digest().joinToString("") { "%02x".format(it) }
+            }.orEmpty()
+        }.getOrDefault("")
+        if (actual.isNotBlank() && actual.equals(expected.sha256, ignoreCase = true)) return
+        runCatching {
+            ksuApp.contentResolver.delete(uri, null, null)
+        }.onFailure {
+            Log.w(TAG, "could not delete the mismatched download", it)
+        }
+        throw IllegalStateException(
+            "The downloaded file does not match the SHA-256 published by the module source. " +
+                "Nothing was flashed.",
         )
     }
 
@@ -1106,7 +1312,38 @@ object ModuleFlashManager {
         .map { if (ModuleFlashGuards.moduleIdSafe(it)) it else "" }
         .getOrDefault("")
 
+    /**
+     * 脚本每吐一行就调一次。
+     *
+     * 这里做 120ms 时间窗节流：窗口内只留最后一帧，窗口结束时补发。补发用独立协程，
+     * 因为 publishTail 是从 flashModule 的阻塞回调里调进来的，不能在这里挂起。
+     */
     private fun publishTail(id: String, buffer: CappedLog) {
+        val pump = tailPumps.getOrPut(id) { TailPump() }
+        synchronized(pump) {
+            pump.latest = buffer
+            val now = System.currentTimeMillis()
+            val wait = TAIL_THROTTLE_MS - (now - pump.lastAt)
+            if (wait <= 0L) {
+                pump.lastAt = now
+                flushTail(id, buffer)
+                return
+            }
+            // 窗口内的后续行只覆盖 latest，不再新建补发协程：一次输出爆发只留一个尾随帧。
+            if (pump.pending == null) {
+                pump.pending = scope.launch {
+                    delay(wait)
+                    synchronized(pump) {
+                        pump.pending = null
+                        pump.lastAt = System.currentTimeMillis()
+                        pump.latest?.let { flushTail(id, it) }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun flushTail(id: String, buffer: CappedLog) {
         val tail = buffer.tail(VISIBLE_TAIL)
         val awaiting = AWAITING_KEY.containsMatchIn(tail)
         // 任务已收尾就只保留日志尾巴，不再回写 awaitingKey：脚本退出前最后几行常常还带着
@@ -1152,6 +1389,8 @@ object ModuleFlashManager {
             put("moduleId", snapshot.moduleId)
             put("startedAt", snapshot.startedAt)
             put("finishedAt", snapshot.finishedAt)
+            // 记下「这次刷入发生在哪一次开机」：重启后要判断「需重启」是否已经过期。
+            put("bootEpoch", currentBootEpoch())
         }
         runCatching { prefs.edit().putString(KEY_STATE, json.toString()).apply() }
     }
@@ -1180,8 +1419,29 @@ object ModuleFlashManager {
             )
         }.getOrNull() ?: return
         if (snapshot.id.isBlank() || snapshot.isRunning) return
-        _state.value = snapshot
+        // 上一次落盘发生在另一次开机之前：设备已经重启过，「重启后生效」这个结论就过期了。
+        // 不清掉的话卡片会永远挂着重启按钮，用户会以为模块一直没生效。
+        val recordedBootEpoch = runCatching {
+            JSONObject(raw).optLong("bootEpoch")
+        }.getOrDefault(0L)
+        _state.value = if (
+            snapshot.needsReboot &&
+            ModuleFlashGuards.bootEpochChanged(recordedBootEpoch, currentBootEpoch())
+        ) {
+            snapshot.copy(needsReboot = false)
+        } else {
+            snapshot
+        }
     }
+
+    /**
+     * 本次开机的时刻（毫秒时间戳）。
+     *
+     * 用「现在 - 开机以来毫秒」反推：两次开机得到的值相差整个开机时长，足以判断
+     * 落盘的那条「需重启」是不是上一次开机留下的。
+     */
+    private fun currentBootEpoch(): Long =
+        System.currentTimeMillis() - android.os.SystemClock.elapsedRealtime()
 
     private fun describe(snapshot: AiModuleFlashState): String = buildString {
         append("Flash task ")
@@ -1208,6 +1468,14 @@ object ModuleFlashManager {
             append("error: ")
             append(snapshot.error.take(600))
             append(". ")
+        }
+        // 失败后最该告诉模型「还能做什么」：模块目录可能已经建了一半，
+        // 不说清楚它只会把 stderr 原样念给用户听。
+        if (snapshot.phase == AiModuleFlashPhase.FAILED && snapshot.moduleId.isNotBlank()) {
+            append("If the module must not stay on the device, call module_flash_uninstall with ")
+            append("module_id ")
+            append(snapshot.moduleId)
+            append(" to remove what it left behind. ")
         }
         val tail = snapshot.text.trim()
         if (tail.isNotEmpty()) {

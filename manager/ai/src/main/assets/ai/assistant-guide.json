@@ -1466,8 +1466,8 @@
         ]
       },
       "body": {
-        "en": "Two routes. A, module store: module_flash_repo looks the module up by id or name in the sources the user enabled and flashes it, returning candidates when several match; it also needs the Module data/search and Module download/install scopes. B, Coolapk community: coolapk_search finds posts by keyword, coolapk_feed_detail with with_replies, all_replies and comment_keyword pulls the comments for a download link, then module_flash_url takes over; a link is auto-downloaded only when it is provably a direct file, otherwise it is refused and the user downloads it. module_flash_local flashes a zip already on the device. module_flash_cancel only stops the download stage, never a running installer; module_flash_uninstall cleans leftovers; module_flash_reboot reboots to apply, which the assistant never does on its own. The group needs allowModuleFlash and every flash shows a confirmation card.",
-        "zh": "模块刷入两条路。A 模块商店：module_flash_repo 按 id 或名字在已启用源里查并刷入，命中多个返回候选；它还要 Module data 与 Module download/install 两个开关。B 酷安：coolapk_search 搜帖，coolapk_feed_detail 带 with_replies、all_replies、comment_keyword 抓评论区取链接，再交 module_flash_url；直链校验通过才自动下载，网盘让用户自己下。本地 zip 用 module_flash_local。module_flash_cancel 只在下载阶段能取消，脚本启动后不能停；module_flash_uninstall 清残留；module_flash_reboot 重启生效，助手不自己重启。整组受 allowModuleFlash 控制，弹确认卡。"
+        "en": "Two routes. A, module store: module_flash_repo looks the module up by id or name in the sources the user enabled and flashes it; the confirmation card lists the resolved name, source, version and size, and several matches come back as candidates; it needs the Module data and Module download/install scopes. B, Coolapk community: coolapk_search finds posts by keyword, coolapk_feed_detail with with_replies, all_replies and comment_keyword pulls the comments for a download link, then module_flash_url takes over; a link is auto-downloaded only when it is provably a direct file, otherwise it is refused and the user downloads it. module_flash_local flashes a zip already on the device. module_flash_status reads the last task back without changing anything; module_flash_cancel only stops the download stage, never a running installer; module_flash_uninstall cleans leftovers; module_flash_reboot reboots to apply, which the assistant never does on its own. The group needs allowModuleFlash and every flash shows a confirmation card.",
+        "zh": "模块刷入两条路。A 模块商店：module_flash_repo 按 id 或名字在已启用源里查并刷入，确认卡列模块名、源、版本、大小；需 Module data 与 download/install 开关。B 酷安：coolapk_search 搜帖，coolapk_feed_detail 带 with_replies、all_replies、comment_keyword 抓评论取链接，再交 module_flash_url；直链才自动下载，网盘让用户自己下。本地 zip 用 module_flash_local。module_flash_status 只读看最近任务；module_flash_cancel 仅下载阶段可取消；module_flash_uninstall 清残留；module_flash_reboot 重启生效。受 allowModuleFlash 控制。"
       },
       "related": [
         "capabilities-modules",
@@ -1479,6 +1479,7 @@
           "module_flash_local",
           "module_flash_url",
           "module_flash_repo",
+          "module_flash_status",
           "module_flash_cancel",
           "module_flash_uninstall",
           "module_flash_reboot"

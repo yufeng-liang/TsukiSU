@@ -3,6 +3,7 @@ package com.sukisu.ultra.ai.host
 import android.net.Uri
 import com.sukisu.ultra.ai.api.AiModuleCleanupResult
 import com.sukisu.ultra.ai.api.AiModuleFlashService
+import com.sukisu.ultra.ai.api.AiModuleFlashPreview
 import com.sukisu.ultra.ai.api.AiModuleFlashState
 import com.sukisu.ultra.ai.api.AiModuleScanResult
 import com.sukisu.ultra.data.repository.isSoftRebootPreferred
@@ -47,6 +48,9 @@ object AiModuleFlashController : AiModuleFlashService {
 
     override suspend fun startRepo(module: String, version: String?, displayName: String): String =
         ModuleFlashManager.startRepo(module, version, displayName)
+
+    override suspend fun previewRepo(module: String, version: String?): AiModuleFlashPreview =
+        ModuleFlashManager.previewRepo(module, version)
 
     override suspend fun await(id: String): String = ModuleFlashManager.await(id)
 

@@ -1,5 +1,7 @@
 package com.sukisu.ultra.ai.host
 
+import com.sukisu.ultra.data.model.RepoModule
+import com.sukisu.ultra.ui.util.module.ReleaseInfo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -94,5 +96,107 @@ class ModuleFlashGuardsTest {
         val log = CappedLog(10)
         log.append("x".repeat(100))
         assertEquals(10, log.tail().length)
+    }
+
+    // ------------------------------------------------------------ 模块源匹配
+
+    private fun module(id: String, name: String) = RepoModule(
+        moduleId = id,
+        moduleName = name,
+        authors = "tester",
+        authorList = emptyList(),
+        summary = "",
+        metamodule = false,
+        stargazerCount = 0,
+        updatedAt = "",
+        createdAt = "",
+        latestRelease = "",
+        latestReleaseTime = "",
+        latestVersionCode = 0L,
+        latestAsset = null,
+    )
+
+    private fun release(tag: String, name: String = "") = ReleaseInfo(
+        name = name,
+        tagName = tag,
+        publishedAt = "",
+        descriptionHTML = "",
+        assets = emptyList(),
+    )
+
+    @Test
+    fun matchRepoPrefersExactIdThenExactName() {
+        val modules = listOf(module("demo", "Demo Module"), module("demo-extra", "Demo Extra"))
+        val byId = ModuleFlashGuards.matchRepo(modules, "DEMO")
+        assertTrue(byId is ModuleFlashGuards.RepoMatch.Hit)
+        assertEquals("demo", (byId as ModuleFlashGuards.RepoMatch.Hit).module.moduleId)
+        assertFalse("id 全等不该被标成宽松匹配", byId.loose)
+        val byName = ModuleFlashGuards.matchRepo(modules, "demo module")
+        assertEquals("demo", (byName as ModuleFlashGuards.RepoMatch.Hit).module.moduleId)
+        assertFalse(byName.loose)
+    }
+
+    @Test
+    fun matchRepoFallsBackToASingleContains() {
+        val modules = listOf(module("demo", "Demo Module"), module("other", "Something Else"))
+        val hit = ModuleFlashGuards.matchRepo(modules, "Something")
+        assertTrue(hit is ModuleFlashGuards.RepoMatch.Hit)
+        assertTrue("包含匹配必须标成宽松，界面要提醒用户核对", (hit as ModuleFlashGuards.RepoMatch.Hit).loose)
+        assertEquals("other", hit.module.moduleId)
+    }
+
+    @Test
+    fun matchRepoReportsEveryCandidateInsteadOfPickingOne() {
+        val modules = listOf(module("demo-a", "Demo A"), module("demo-b", "Demo B"))
+        val ambiguous = ModuleFlashGuards.matchRepo(modules, "demo")
+        assertTrue(ambiguous is ModuleFlashGuards.RepoMatch.Ambiguous)
+        assertEquals(2, (ambiguous as ModuleFlashGuards.RepoMatch.Ambiguous).candidates.size)
+        val text = ModuleFlashGuards.describeCandidates(ambiguous.candidates)
+        assertTrue(text.contains("Demo A (demo-a)"))
+        assertTrue(text.contains("Demo B (demo-b)"))
+    }
+
+    @Test
+    fun matchRepoMissesOnEmptyOrUnknownQuery() {
+        val modules = listOf(module("demo", "Demo Module"))
+        assertTrue(ModuleFlashGuards.matchRepo(modules, "  ") is ModuleFlashGuards.RepoMatch.Miss)
+        assertTrue(ModuleFlashGuards.matchRepo(modules, "nothing") is ModuleFlashGuards.RepoMatch.Miss)
+        assertTrue(ModuleFlashGuards.matchRepo(emptyList(), "demo") is ModuleFlashGuards.RepoMatch.Miss)
+    }
+
+    @Test
+    fun filterReleasesAcceptsBothTagAndNameAndKeepsSourceOrder() {
+        val releases = listOf(release("v1.2", "1.2.0"), release("v1.1", "1.1.0"))
+        assertEquals(2, ModuleFlashGuards.filterReleases(releases, "").size)
+        val byTag = ModuleFlashGuards.filterReleases(releases, "V1.2")
+        assertEquals(1, byTag.size)
+        assertEquals("v1.2", byTag.first().tagName)
+        val byName = ModuleFlashGuards.filterReleases(releases, "1.1.0")
+        assertEquals(1, byName.size)
+        assertEquals("v1.1", byName.first().tagName)
+        assertTrue(ModuleFlashGuards.filterReleases(releases, "v9").isEmpty())
+    }
+
+    @Test
+    fun describeVersionsSkipsBlankEntries() {
+        val releases = listOf(release("v2", ""), release("", "nightly"), release("", ""))
+        assertEquals("v2, nightly", ModuleFlashGuards.describeVersions(releases))
+    }
+
+    @Test
+    fun describeExitTranslatesTheCommonCodes() {
+        assertTrue(ModuleFlashGuards.describeExit(0).contains("successfully"))
+        assertTrue(ModuleFlashGuards.describeExit(1).contains("rejected"))
+        assertTrue(ModuleFlashGuards.describeExit(2).contains("free space"))
+        assertEquals("The installer exited with code 7.", ModuleFlashGuards.describeExit(7))
+    }
+
+    @Test
+    fun bootEpochChangedOnlyAfterAnotherBoot() {
+        val recorded = 1_700_000_000_000L
+        assertFalse("同一次开机不该让「需重启」失效", ModuleFlashGuards.bootEpochChanged(recorded, recorded + 30_000L))
+        assertTrue(ModuleFlashGuards.bootEpochChanged(recorded, recorded + 10 * 60_000L))
+        assertFalse("旧记录没写开机时刻时不要乱判", ModuleFlashGuards.bootEpochChanged(0L, recorded))
+        assertFalse(ModuleFlashGuards.bootEpochChanged(recorded, 0L))
     }
 }

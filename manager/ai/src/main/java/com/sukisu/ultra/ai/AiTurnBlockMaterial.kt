@@ -1,8 +1,13 @@
 package com.sukisu.ultra.ai
 
 import android.os.SystemClock
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -699,20 +704,32 @@ private fun AiToolExtrasMaterial(
     // 宿主状态只活在进程内存里，进程被回收后重进会话就查不到这条任务；
     // 这时退回消息里落盘的终态快照，卡片仍然画得出来。
     val flash = live ?: message.flashSnapshot?.toFlashState()
-    if (flash != null) {
-        // 点历史卡片上的按钮时先把它接管成当前状态，浮层与「卸载残留」才读得到模块 id。
-        val adopt = { if (live == null) onFlashAdopt(flash) }
-        AiModuleFlashCardMaterial(
-            state = flash,
-            softReboot = flashSoftReboot,
-            onOpen = { adopt(); onFlashOpen() },
-            onReboot = onFlashReboot,
-            onUninstall = { moduleId -> adopt(); onFlashUninstall(moduleId) },
-            onAsk = { adopt(); onFlashAsk() },
-            onCancel = onFlashCancel,
-            // 这条工具消息记下的刷入任务清理过了，按钮就换成不可点的「已清理」。
-            cleaned = message.flashId != null && message.flashId in flashCleanedIds,
-        )
+    // 卡片是任务跑起来之后才出现的，原来直接 if 插入会让下面内容瞬间顶开一截；
+    // 这里做纵向展开 + 淡入。历史消息首次组合时 visible 已经是 true，不会重放动画。
+    // 收起时内容要留最后一次的卡片：跟着 flash 一起变 null 的话内容先空掉，收起动画来不及演。
+    // 用普通数组做持有器而不是 snapshot state：在组合期写 state 会多触发一轮重组。
+    val lastFlash = remember(message.id) { arrayOfNulls<AiModuleFlashState>(1) }
+    if (flash != null) lastFlash[0] = flash
+    AnimatedVisibility(
+        visible = flash != null,
+        enter = expandVertically() + fadeIn(),
+        exit = shrinkVertically() + fadeOut(),
+    ) {
+        (flash ?: lastFlash[0])?.let { state ->
+            // 点历史卡片上的按钮时先把它接管成当前状态，浮层与「卸载残留」才读得到模块 id。
+            val adopt = { if (live == null) onFlashAdopt(state) }
+            AiModuleFlashCardMaterial(
+                state = state,
+                softReboot = flashSoftReboot,
+                onOpen = { adopt(); onFlashOpen() },
+                onReboot = onFlashReboot,
+                onUninstall = { moduleId -> adopt(); onFlashUninstall(moduleId) },
+                onAsk = { adopt(); onFlashAsk() },
+                onCancel = onFlashCancel,
+                // 这条工具消息记下的刷入任务清理过了，按钮就换成不可点的「已清理」。
+                cleaned = message.flashId != null && message.flashId in flashCleanedIds,
+            )
+        }
     }
     if (shotPaths.isNotEmpty()) {
         AiImageStrip(paths = shotPaths, onPreview = { previewIndex = it })

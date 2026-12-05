@@ -1,5 +1,8 @@
 package com.sukisu.ultra.ai.host
 
+import com.sukisu.ultra.data.model.RepoModule
+import com.sukisu.ultra.ui.util.module.ReleaseInfo
+
 /**
  * 刷入链路上所有「不依赖 Android 环境就能判断」的纯逻辑。
  *
@@ -184,6 +187,91 @@ internal object ModuleFlashGuards {
     }
 
     fun moduleIdSafe(id: String): Boolean = MODULE_ID_PATTERN.matches(id)
+
+    // ------------------------------------------------------------ 模块源匹配
+
+    /** 索引匹配的三种结局：命中、没找到、多个候选。 */
+    internal sealed interface RepoMatch {
+        /** [loose] 为真表示是靠「名字或 id 包含关键词」撞上的，不是 id 或名字全等。 */
+        data class Hit(val module: RepoModule, val loose: Boolean) : RepoMatch
+        data object Miss : RepoMatch
+        data class Ambiguous(val candidates: List<RepoModule>) : RepoMatch
+    }
+
+    /**
+     * 三级匹配：id 全等 → 名字全等 → 名字或 id 包含关键词。
+     *
+     * 抽成纯函数是因为这是「刷错模块」的唯一入口：改一行匹配顺序或 ignoreCase 就会让
+     * 用户说「A」却装上含 A 的另一个模块，而这种错在界面上完全看不出来。
+     */
+    fun matchRepo(modules: List<RepoModule>, query: String): RepoMatch {
+        val wanted = query.trim()
+        if (wanted.isEmpty()) return RepoMatch.Miss
+        modules.firstOrNull { it.moduleId.equals(wanted, ignoreCase = true) }
+            ?.let { return RepoMatch.Hit(it, loose = false) }
+        modules.firstOrNull { it.moduleName.equals(wanted, ignoreCase = true) }
+            ?.let { return RepoMatch.Hit(it, loose = false) }
+        val loose = modules.filter {
+            it.moduleName.contains(wanted, ignoreCase = true) ||
+                it.moduleId.contains(wanted, ignoreCase = true)
+        }
+        return when {
+            loose.isEmpty() -> RepoMatch.Miss
+            loose.size == 1 -> RepoMatch.Hit(loose.first(), loose = true)
+            else -> RepoMatch.Ambiguous(loose)
+        }
+    }
+
+    /** 把候选列成「模块名 (id)」，最多 [limit] 条，供模型转述给用户挑。 */
+    fun describeCandidates(candidates: List<RepoModule>, limit: Int = 8): String =
+        candidates.take(limit).joinToString(", ") { "${it.moduleName} (${it.moduleId})" }
+
+    /**
+     * 按用户给的版本挑 release：空表示不筛，取源给的顺序（源自己按新到旧排）。
+     *
+     * tag 与 name 都认：不同源把版本号放在不同字段里，只认一个会漏掉一半的源。
+     */
+    fun filterReleases(releases: List<ReleaseInfo>, wanted: String): List<ReleaseInfo> {
+        val version = wanted.trim()
+        if (version.isEmpty()) return releases
+        return releases.filter {
+            it.tagName.equals(version, ignoreCase = true) || it.name.equals(version, ignoreCase = true)
+        }
+    }
+
+    /** 可用版本清单，最多 [limit] 个，用于「源里没有这个版本」的报错。 */
+    fun describeVersions(releases: List<ReleaseInfo>, limit: Int = 8): String =
+        releases.map { it.tagName.ifBlank { it.name } }
+            .filter { it.isNotBlank() }
+            .take(limit)
+            .joinToString(", ")
+
+    // ------------------------------------------------------------ 失败与重启
+
+    /**
+     * 把 ksud 的退出码翻成一句人话。
+     *
+     * 卡片以前直接把 stderr 原文（英文技术输出）铺给用户看，既看不懂也不知道下一步做什么；
+     * 原始输出仍留在日志盒里，这里只补一句「发生了什么」。
+     */
+    fun describeExit(exitCode: Int): String = when (exitCode) {
+        0 -> "The installer finished successfully."
+        // ksud 对「包结构不对 / 缺安装脚本」统一用 1，无法再细分，只能给出方向。
+        1 -> "The installer rejected the package. It may be corrupt, not a module, or missing its installer script."
+        2 -> "The installer could not write to the module directories. Check free space on /data."
+        else -> "The installer exited with code $exitCode."
+    }
+
+    /**
+     * 重启是否让「需要重启」这个结论过期。
+     *
+     * 开机时刻用 `当前时间 - 开机以来毫秒` 估算；与记录值差超过一分钟就认为是另一次开机。
+     * 不这么判，卡片会永远显示「重启后生效」，而用户其实已经重启过了。
+     */
+    fun bootEpochChanged(recordedBootEpoch: Long, currentBootEpoch: Long, toleranceMs: Long = 60_000L): Boolean {
+        if (recordedBootEpoch <= 0L || currentBootEpoch <= 0L) return false
+        return kotlin.math.abs(currentBootEpoch - recordedBootEpoch) > toleranceMs
+    }
 }
 
 /**

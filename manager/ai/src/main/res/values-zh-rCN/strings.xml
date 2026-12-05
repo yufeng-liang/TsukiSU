@@ -802,4 +802,15 @@
     <string name="ai_module_flash_scan_warning">静态扫描发现 %1$d 处可疑行为（置信度约 %2$d%%）：</string>
     <string name="ai_module_flash_scan_invalid">这个文件不是有效的模块包：%1$s</string>
     <string name="ai_module_flash_scan_unreadable">无法读取这个文件的内容：%1$s</string>
+    <string name="ai_module_flash_failed_hint">展开安装日志可以看到具体原因。如果模块没装上，可以用「卸载残留」清掉它留下的目录。</string>
+    <string name="ai_module_flash_repo_preview_module">模块：%1$s（%2$s）</string>
+    <string name="ai_module_flash_repo_preview_source">来源：%1$s</string>
+    <string name="ai_module_flash_repo_preview_version">版本：%1$s</string>
+    <string name="ai_module_flash_repo_preview_newest">版本：最新一个提供 zip 的版本</string>
+    <string name="ai_module_flash_repo_preview_download">下载：%1$s，来自 %2$s</string>
+    <string name="ai_module_flash_repo_preview_size_unknown">下载：来自 %1$s（源没有声明体积）</string>
+    <string name="ai_module_flash_repo_preview_loose">按名字匹配：「%1$s」不是精确的模块 id 或名字，请确认这就是你要的模块。</string>
+    <string name="ai_module_flash_repo_preview_unverified">这个源没有提供 SHA-256，下载后只校验体积与 ZIP 头。</string>
+    <string name="ai_module_flash_repo_resolving">正在模块源里查找 %1$s…</string>
+    <string name="ai_module_flash_cancel_too_late">已经来不及取消了：安装脚本已开始执行，这次刷入必须走完</string>
 </resources>

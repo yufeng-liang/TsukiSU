@@ -395,7 +395,14 @@ class AiChatViewModel : ViewModel() {
     /** 取消下载中的任务；已经进入刷入阶段后不允许中断。 */
     fun cancelFlash() {
         val id = _uiState.value.flashState?.id ?: return
-        runCatching { AiAssistant.requireHost().moduleFlash?.cancel(id) }
+        // 以前这里把结果整个吞掉：服务返回 false（已经进入刷入阶段、或已经结束）时，
+        // 用户点了取消、按钮没反应、也没有任何提示，只能反复点。失败必须说出来。
+        val cancelled = runCatching {
+            AiAssistant.requireHost().moduleFlash?.cancel(id) ?: false
+        }.getOrDefault(false)
+        if (!cancelled) {
+            showToast(aiContext.getString(R.string.ai_module_flash_cancel_too_late))
+        }
     }
 
     /** 「让助手看看」：把刷入结果带回对话，由模型解读下一步。 */

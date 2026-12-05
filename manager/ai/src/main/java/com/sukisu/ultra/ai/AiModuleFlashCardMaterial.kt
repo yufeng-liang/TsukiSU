@@ -3,6 +3,8 @@ package com.sukisu.ultra.ai
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -87,7 +89,13 @@ internal fun AiModuleFlashCardMaterial(
                 },
             ),
     ) {
-        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+        // 阶段切换会同时换掉进度条、日志盒与按钮行：整块高度一次跳完太硬，交给内容动画过渡。
+        // 口径与思考链卡片（AiTurnBlockMaterial 的 tween(220)）一致，避免同一条消息里两种节奏。
+        Column(
+            modifier = Modifier
+                .padding(horizontal = 14.dp, vertical = 12.dp)
+                .animateContentSize(animationSpec = tween(220)),
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 // 阶段图标块：用阶段容器色做底，一眼分辨「下载中 / 刷入中 / 成功 / 失败」。
                 Box(
@@ -177,6 +185,12 @@ internal fun AiModuleFlashCardMaterial(
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                 )
+                // 退出码只能说明「装失败了」，下一步该干什么得有人告诉用户，否则只能干看着红字。
+                Text(
+                    text = stringResource(R.string.ai_module_flash_failed_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
             val tail = aiModuleFlashLogTailMaterial(state.text)
             if (tail.isNotEmpty()) {
@@ -194,6 +208,10 @@ internal fun AiModuleFlashCardMaterial(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontFamily = FontFamily.Monospace,
+                        // 跑的时候至少占满 4 行：脚本每吐一行都让盒子长高一点，聊天气泡跟着跳一下，
+                        // 是之前最刺眼的抖动来源。4 行以内高度不变，超过 4 行由外层
+                        // animateContentSize 平滑长到 6 行封顶。跑完就不再撑高，历史卡片不留大片空白。
+                        minLines = if (state.isRunning) 4 else 1,
                         maxLines = 6,
                         overflow = TextOverflow.Ellipsis,
                     )
