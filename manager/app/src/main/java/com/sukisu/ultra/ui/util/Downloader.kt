@@ -57,6 +57,7 @@ suspend fun download(
     onProgress: (Int) -> Unit = {},
     expected: ExpectedFile? = null,
     onFailed: (DownloadManager.DownloadState) -> Unit = {},
+    onEnqueued: (Int) -> Unit = {},
 ) {
     onDownloading()
 
@@ -77,6 +78,9 @@ suspend fun download(
             // 只有最后一个候选才弹失败通知：串行撞 4 个代理、每个都弹一条，等于把用户埋掉。
             notifyOnFailure = index == candidates.lastIndex,
         )
+        // 把真实的下载 id 交出去：调用方取消任务时要靠它去撤 DownloadService 里的下载，
+        // 否则协程停了、文件还在后台下完，最后还弹一条「下载完成」。
+        if (downloadId >= 0) onEnqueued(downloadId)
         // 服务没起来（-1）：换下一个候选，别空等一个永远不会出现的状态。
         if (downloadId < 0) continue
 

@@ -782,6 +782,7 @@
     <string name="ai_module_flash_cleanup_failed">清理 %1$s 失败，可以展开安装日志看详情</string>
     <string name="ai_module_flash_cleanup_no_id">这次刷入没有记录模块 id，无法清理</string>
     <string name="ai_module_flash_cleanup_no_service">刷入服务当前不可用</string>
+    <string name="ai_module_flash_busy">另一个刷入任务还在进行，等它结束后再操作这条记录</string>
     <string name="ai_module_flash_reboot_failed">重启失败，请检查 root 权限后重试</string>
     <string name="ai_module_flash_ask_assistant">发送给AI</string>
     <string name="ai_module_flash_close">关闭</string>
@@ -797,6 +798,7 @@
     <string name="ai_code_download_saved">已保存到下载目录</string>
     <string name="ai_code_download_failed">保存失败，请检查存储权限</string>
     <string name="ai_module_flash_scan_clean">已检查模块包结构，没有发现明显可疑行为。</string>
+    <string name="ai_module_flash_scan_after_download">包下载完成后会先做一次静态扫描，发现高危脚本动作就不会刷入。</string>
     <string name="ai_module_flash_scan_warning">静态扫描发现 %1$d 处可疑行为（置信度约 %2$d%%）：</string>
     <string name="ai_module_flash_scan_invalid">这个文件不是有效的模块包：%1$s</string>
     <string name="ai_module_flash_scan_unreadable">无法读取这个文件的内容：%1$s</string>

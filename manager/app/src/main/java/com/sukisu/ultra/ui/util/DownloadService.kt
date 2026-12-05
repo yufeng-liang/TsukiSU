@@ -63,6 +63,14 @@ class DownloadService : Service() {
         const val EXTRA_MODULE_URI = "moduleUri"
         const val EXTRA_EXPECTED_SIZE = "expectedSize"
         const val EXTRA_EXPECTED_SHA256 = "expectedSha256"
+
+        /**
+         * 本次下载允许的最大字节数，-1 表示不限。
+         *
+         * 没有哈希的下载（例如助手刷模块时的直链）拿不到 ExpectedFile，
+         * 只能靠这个上限兜住「服务器返回一个超大流把存储写满」。
+         */
+        const val EXTRA_MAX_BYTES = "maxBytes"
         const val EXTRA_TARGET_PATH = "targetPath"
         const val EXTRA_MIME_TYPE = "mimeType"
         const val EXTRA_COOKIE = "cookie"
@@ -136,12 +144,14 @@ class DownloadService : Service() {
                 val expectedSha256 = intent.getStringExtra(EXTRA_EXPECTED_SHA256)
                 val expectedSize = intent.getLongExtra(EXTRA_EXPECTED_SIZE, -1L)
                 val expected = expectedSha256?.let { ExpectedFile(expectedSize, it) }
+                val maxBytes = intent.getLongExtra(EXTRA_MAX_BYTES, -1L).takeIf { it > 0 }
                 // 代理前缀是入队那一刻的快照，服务端不再重新读远程清单；中间候选失败不弹通知。
                 val proxyBase = intent.getStringExtra(EXTRA_PROXY_BASE)
                 val notifyOnFailure = intent.getBooleanExtra(EXTRA_NOTIFY_ON_FAILURE, true)
                 startDownload(
                     downloadId, url, fileName, mimeType, cookie, userAgent,
                     completionAction, expected, proxyBase, silentFailure = !notifyOnFailure,
+                    maxBytes = maxBytes,
                 )
             }
 
@@ -223,6 +233,7 @@ class DownloadService : Service() {
         expected: ExpectedFile?,
         proxyBase: String?,
         silentFailure: Boolean,
+        maxBytes: Long? = null,
     ) {
         val job = serviceScope.launch(start = CoroutineStart.LAZY) {
             var pendingUri: Uri? = null
@@ -256,6 +267,13 @@ class DownloadService : Service() {
                         if (!resp.isSuccessful) throw IOException("HTTP ${resp.code}")
                         val body = resp.body
                         val total = body.contentLength()
+                        // 先看 Content-Length：能提前拒掉就别把磁盘写满再报错。
+                        if (maxBytes != null && total > maxBytes) {
+                            throw DownloadVerificationException(
+                                DownloadVerificationException.Reason.SIZE_MISMATCH,
+                                "Download is larger than the $maxBytes byte limit: $total bytes",
+                            )
+                        }
 
                         ensureActive()
                         val destination = DownloadDestination.create(
@@ -278,6 +296,13 @@ class DownloadService : Service() {
                                 if (read == -1) break
                                 fos.write(buf, 0, read)
                                 soFar += read
+                                // 服务器可以不发 Content-Length，所以边写边卡，超限立刻停。
+                                if (maxBytes != null && soFar > maxBytes) {
+                                    throw DownloadVerificationException(
+                                        DownloadVerificationException.Reason.SIZE_MISMATCH,
+                                        "Download is larger than the $maxBytes byte limit",
+                                    )
+                                }
                                 progress.report(soFar)
                             }
                             fos.flush()

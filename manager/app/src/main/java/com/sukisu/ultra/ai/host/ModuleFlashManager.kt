@@ -26,6 +26,7 @@ import com.sukisu.ultra.ui.util.withNewRootShell
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -38,6 +39,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Request
 import org.json.JSONObject
 import java.io.BufferedInputStream
@@ -82,6 +84,9 @@ object ModuleFlashManager {
     /** 下载成功后回调是主线程 post 的，给它这么长时间追上 download() 的返回。 */
     private const val SUCCESS_CALLBACK_GRACE_MS = 2_000L
 
+    /** 下载后静态扫描的拦截阈值：只挡清盘/喂 shell/写块设备这类高权重规则。 */
+    private const val HIGH_RISK_SCAN_CONFIDENCE = 60
+
     /**
      * 脚本在等用户按键时的提示。按键本身由脚本直接读 /dev/input，不经过 App，
      * 这里只能靠输出文本猜它停下来了，猜错也只是多亮个提示，不会影响刷入。
@@ -102,6 +107,22 @@ object ModuleFlashManager {
         "lanzou", "lanzt",
         "drive.uc.cn", "weiyun.com",
     )
+
+    /** 直链探测最多跟几跳重定向：正常 CDN 一两跳，绕成这样基本是可疑地址。 */
+    private const val MAX_PROBE_HOPS = 5
+
+    /**
+     * 探测专用 client：关掉自动跟随重定向。
+     *
+     * 全局 client 会自动跟随，第一跳就可能把请求送到内网，事后再验响应链已经来不及；
+     * 这里每跳自己校验一次地址再发下一个请求。
+     */
+    private val probeClient by lazy {
+        ksuApp.okhttpClient.newBuilder()
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .build()
+    }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -176,6 +197,7 @@ object ModuleFlashManager {
             return startTask(name, moduleId = "", download = true) { id, onProgress ->
                 val uri = downloadDirect(id, trimmed, name, onProgress)
                 verifyDownloadedZip(uri)
+                scanDownloadedOrReject(uri)
                 val downloadedId = readModuleId(uri)
                 if (downloadedId.isNotBlank()) update(id) { it.copy(moduleId = downloadedId) }
                 uri
@@ -201,9 +223,10 @@ object ModuleFlashManager {
             val entry = findRepoModule(query)
             val target = resolveRepoTarget(entry, version)
             val name = displayName.trim().ifBlank { target.displayName }
-            return startTask(name, target.moduleId, download = true) { _, onProgress ->
-                val uri = downloadRepoAsset(target.asset, name, onProgress)
+            return startTask(name, target.moduleId, download = true) { id, onProgress ->
+                val uri = downloadRepoAsset(id, target.asset, name, onProgress)
                 verifyDownloadedZip(uri)
+                scanDownloadedOrReject(uri)
                 uri
             }
         } finally {
@@ -319,6 +342,7 @@ object ModuleFlashManager {
      * onDownloaded、彻底失败时回调 onFailed，所以这里用一个 deferred 把两条路收成一个结果。
      */
     private suspend fun downloadRepoAsset(
+        taskId: String,
         asset: ReleaseAssetInfo,
         fileName: String,
         onProgress: (Int) -> Unit,
@@ -338,6 +362,9 @@ object ModuleFlashManager {
                     expected = expected,
                     onDownloaded = { uri -> outcome.complete(Result.success(uri)) },
                     onProgress = onProgress,
+                    // 记下 DownloadService 的下载 id：模块仓库这条路径以前没记，
+                    // 用户点「取消」只能停掉协程，下载服务照样下完并把 zip 留在下载目录里。
+                    onEnqueued = { downloadId -> downloadIds[taskId] = downloadId },
                     onFailed = { state ->
                         val reason = state.error
                             ?: state.verificationFailure?.name
@@ -355,12 +382,23 @@ object ModuleFlashManager {
                 )
             }
             val result = withTimeoutOrNull(DOWNLOAD_TIMEOUT_MS.milliseconds) { outcome.await() }
-                ?: throw IllegalStateException("Download timed out: $fileName")
+                ?: run {
+                    cancelDownloadOf(taskId)
+                    throw IllegalStateException("Download timed out: $fileName")
+                }
             result.getOrElse { error ->
+                cancelDownloadOf(taskId)
                 throw IllegalStateException(
                     "Download failed: $fileName" + (error.message?.let { "\n$it" } ?: ""),
                 )
             }
+        }
+    }
+
+    /** 撤掉这条任务在 DownloadService 里的下载；没有记录（还没入队）就什么也不做。 */
+    private fun cancelDownloadOf(taskId: String) {
+        downloadIds.remove(taskId)?.let { downloadId ->
+            runCatching { com.sukisu.ultra.ui.util.DownloadService.cancel(ksuApp, downloadId) }
         }
     }
 
@@ -370,17 +408,27 @@ object ModuleFlashManager {
         if (snapshot.phase != AiModuleFlashPhase.DOWNLOADING) return false
         val job = jobs[id] ?: return false
         // job.cancel() 只停协程，下载服务那边会继续把文件下完并留在通知栏，所以要单独撤。
-        downloadIds.remove(id)?.let { downloadId ->
-            runCatching { com.sukisu.ultra.ui.util.DownloadService.cancel(ksuApp, downloadId) }
-        }
+        cancelDownloadOf(id)
         job.cancel()
         return true
     }
 
-    suspend fun await(id: String, timeoutMs: Long = 30 * 60 * 1000L): String {
+    /**
+     * 等任务收尾，最多 [timeoutMs]。
+     *
+     * 上限压到 3 分钟是刻意的：工具是阻塞的，等待期间整条对话被占住（isSending 为真，
+     * 用户发不出新消息）。以前设 30 分钟，「脚本等音量键」这类任务会把对话锁死半小时。
+     * 超时不代表任务失败——后台照跑，卡片照更新，用户随时可以点「发送给AI」再问结果。
+     */
+    suspend fun await(id: String, timeoutMs: Long = 3 * 60 * 1000L): String {
         val snapshot = withTimeoutOrNull(timeoutMs.milliseconds) {
             state.first { it != null && it.id == id && !it.isRunning }
-        } ?: return "Flash task $id is still running. Ask the user to check the card for progress."
+        } ?: run {
+            // 别把内部 id 抛给模型：用户说的是模块名，模型只能照抄 id 说「任务 flash-17... 还在跑」。
+            val name = state.value?.takeIf { it.id == id }?.displayName.orEmpty().ifBlank { "The module" }
+            return "$name is still running in the background. Tell the user the card keeps updating, " +
+                "and that they can tap \"Send to AI\" on the card once it finishes to get the result."
+        }
         return describe(snapshot)
     }
 
@@ -480,7 +528,10 @@ object ModuleFlashManager {
     private fun reserveSlot() {
         synchronized(slotLock) {
             val snapshot = _state.value
-            if (slotTaken || (snapshot != null && snapshot.isRunning)) {
+            // 第三道闸看 jobs 而不是只看 isRunning：取消落到 FLASHING 阶段时状态会立刻变成
+            // CANCELLED（isRunning 转假），可底层 ksud 还在跑。这时放新任务进来会覆盖旧 id，
+            // 旧任务真正结束时的结果被 id 过滤掉，用户永久丢失那一次的真实结果。
+            if (slotTaken || jobs.isNotEmpty() || (snapshot != null && snapshot.isRunning)) {
                 throw AiModuleFlashRejected(
                     "Another module is being flashed right now (${snapshot?.displayName.orEmpty()}). " +
                         "Wait for it to finish before starting a new one.",
@@ -519,7 +570,10 @@ object ModuleFlashManager {
             startedAt = System.currentTimeMillis(),
         )
         ModuleFlashService.start(ksuApp, id)
-        val job = scope.launch {
+        // LAZY 起步：先把 job 放进 jobs 再 start。否则任务体可能在 jobs[id] = job 之前就结束
+        // （探测失败、enqueue 返回 -1、zip 校验失败都是微秒级），finally 移除的是不存在的 key，
+        // 这个已完成的 job 反而永久留在 map 里，之后整个进程内 jobs.isEmpty() 恒假。
+        val job = scope.launch(start = CoroutineStart.LAZY) {
             try {
                 val uri = produce(id) { percent ->
                     update(id) { it.copy(progress = percent.coerceIn(0, 100)) }
@@ -560,12 +614,16 @@ object ModuleFlashManager {
             } finally {
                 jobs.remove(id)
                 downloadIds.remove(id)
-                // 只有真的没有任务在跑时才撤前台服务，否则会掐掉另一个任务的保活。
-                if (jobs.isEmpty()) ModuleFlashService.stop(ksuApp)
+                // 停服只由 ModuleFlashService 自己观察终态后做（notify → 摘前台 → stopSelf）。
+                // 这里再发一次 stopService 会走 onDestroy 直接砍掉 collectJob，
+                // 终态通知来不及发出，用户只看到通知凭空消失。
             }
         }
         jobs[id] = job
-        persistState(_state.value)
+        job.start()
+        // 新任务一开始就把上一次的终态从磁盘上抹掉：进程若在刷入途中被杀，冷启动会读回那个
+        // 旧终态，界面上「上一次刷入成功」其实不是这一次的结果。
+        persistState(null)
         return id
     }
 
@@ -617,26 +675,20 @@ object ModuleFlashManager {
     /**
      * 判定「能不能由助手直接下载」。
      *
-     * 四条同时满足才算直链：Content-Type 是 zip、体积在 (0, 256MB)、重定向链上没有网盘域名、
+     * 四条同时满足才算直链：Content-Type 是 zip、体积在 (0, 256MB)、重定向链上没有网盘与内网地址、
      * 响应体前 4 字节是 PK\x03\x04。判定失败一律抛 [AiModuleFlashRejected]，让模型去引导用户
      * 自己下载——误判成直链会把 HTML 当 zip 装进系统，代价比多问一句大得多。
      */
     private suspend fun probeDirectLink(url: String) = withContext(Dispatchers.IO) {
-        // 先过一遍地址本身：非 http(s) 与内网/回环地址一律不探，否则等于给模型开了一个
-        // 打内网的探测口（169.254.169.254 这类云元数据地址尤其危险）。
-        val request = runCatching { Request.Builder().url(url).head().build() }.getOrNull()
-            ?: throw AiModuleFlashRejected(
-                "The link is not a valid http(s) URL: $url. Ask the user for a direct .zip link.",
-            )
-        requireSafeTarget(request.url.scheme, request.url.host, url)
+        // 先过一遍地址本身：非 http(s)、内网/回环地址、解析到内网的域名一律不探，
+        // 否则等于给模型开了一个打内网的探测口（169.254.169.254 这类云元数据地址尤其危险）。
+        requireSafeTarget(url)
 
-        val client = ksuApp.okhttpClient
         val head = runCatching {
-            client.newCall(request).execute().use { response ->
-                collectHops(response)
+            followRedirects(url) { current -> Request.Builder().url(current).head().build() }.use { response ->
                 Triple(
                     response.code,
-                    response.header("Content-Type")?.substringBefore(';')?.trim()?.lowercase().orEmpty(),
+                    contentTypeOf(response),
                     response.header("Content-Length")?.toLongOrNull(),
                 )
             }
@@ -646,10 +698,9 @@ object ModuleFlashManager {
         if (head != null && head.first in 200..299) validateHeaders(url, head.second, head.third)
 
         val ranged = runCatching {
-            client.newCall(
-                Request.Builder().url(url).header("Range", "bytes=0-3").get().build(),
-            ).execute().use { response ->
-                collectHops(response)
+            followRedirects(url) { current ->
+                Request.Builder().url(current).header("Range", "bytes=0-3").get().build()
+            }.use { response ->
                 val total = response.header("Content-Range")?.substringAfterLast('/')?.toLongOrNull()
                 val header = response.body?.let { body ->
                     val buffer = ByteArray(4)
@@ -666,7 +717,7 @@ object ModuleFlashManager {
                 } ?: ByteArray(0)
                 Triple(
                     response.code,
-                    response.header("Content-Type")?.substringBefore(';')?.trim()?.lowercase().orEmpty(),
+                    contentTypeOf(response),
                     total ?: response.header("Content-Length")?.toLongOrNull(),
                 ) to header
             }
@@ -686,7 +737,60 @@ object ModuleFlashManager {
         }
     }
 
-    /** 地址白名单：只允许 http(s)，且不许指向回环/私网/链路本地。 */
+    private fun contentTypeOf(response: okhttp3.Response): String =
+        response.header("Content-Type")?.substringBefore(';')?.trim()?.lowercase().orEmpty()
+
+    /**
+     * 自己跟重定向，最多 [MAX_PROBE_HOPS] 跳。
+     *
+     * 全局 [ksuApp] 的 client 默认自动跟随重定向，那样第一跳就能把请求送到内网，
+     * 事后再检查响应链已经晚了。这里关掉自动跟随，每跳先校验再发下一个请求。
+     */
+    private fun followRedirects(startUrl: String, build: (String) -> Request): okhttp3.Response {
+        var current = startUrl
+        repeat(MAX_PROBE_HOPS) {
+            val response = probeClient.newCall(build(current)).execute()
+            if (response.code !in 300..399) return response
+            val location = response.header("Location")
+            response.close()
+            val next = location?.let { current.toHttpUrlOrNull()?.resolve(it) }
+                ?: throw AiModuleFlashRejected(
+                    "The link redirects to an address the assistant cannot follow: $current. " +
+                        "Ask the user to download the file themselves.",
+                )
+            val host = next.host.lowercase()
+            if (CLOUD_HOSTS.any { host.contains(it) }) {
+                throw AiModuleFlashRejected(
+                    "The link redirects to a cloud drive ($host), which needs a signed-in session: $next. " +
+                        "Ask the user to download the file themselves.",
+                )
+            }
+            requireSafeTarget(next.toString())
+            current = next.toString()
+        }
+        throw AiModuleFlashRejected(
+            "The link redirects more than $MAX_PROBE_HOPS times: $startUrl. " +
+                "Ask the user to download the file themselves.",
+        )
+    }
+
+    /** 地址白名单：只允许 http(s)，且不许指向回环/私网/链路本地（字面量与 DNS 解析都要查）。 */
+    private fun requireSafeTarget(url: String) {
+        val parsed = url.toHttpUrlOrNull() ?: throw AiModuleFlashRejected(
+            "The link is not a valid http(s) URL: $url. Ask the user for a direct .zip link.",
+        )
+        requireSafeTarget(parsed.scheme, parsed.host, url)
+        // 字面量过了不代表安全：example.com 完全可能解析到 127.0.0.1。这里解析一次再判，
+        // 与真正建连之间仍有 DNS rebinding 的窗口，所以落盘后还有大小与魔数校验兜底。
+        val resolved = runCatching { java.net.InetAddress.getAllByName(parsed.host) }.getOrNull()
+        resolved?.firstOrNull { ModuleFlashGuards.privateAddress(it) }?.let { address ->
+            throw AiModuleFlashRejected(
+                "The link resolves to a local or private address (${address.hostAddress}): $url. " +
+                    "Ask the user to download the file themselves and hand it over as a local file.",
+            )
+        }
+    }
+
     private fun requireSafeTarget(scheme: String?, host: String?, url: String) {
         if (!ModuleFlashGuards.schemeAllowed(scheme)) {
             throw AiModuleFlashRejected(
@@ -703,6 +807,7 @@ object ModuleFlashManager {
 
     private fun validateHeaders(url: String, contentType: String, length: Long?) {
         // 空 Content-Type 也算不通过：没有类型就没法证明它是 zip。
+        // octet-stream 放行是因为它只说明「二进制」，后面必然还会验 PK 魔数。
         if (!ModuleFlashGuards.contentTypeAllowed(contentType)) {
             val shown = contentType.ifBlank { "none" }
             throw AiModuleFlashRejected(
@@ -710,27 +815,13 @@ object ModuleFlashManager {
                     "Ask the user to download the file themselves, then hand it over as a local file.",
             )
         }
-        if (!ModuleFlashGuards.sizeAllowed(length)) {
+        // 长度未知（HEAD 没报 Content-Length）时跳过这一步：sizeAllowed(null) 现在判否，
+        // 直接传进来会把「服务端不报长度」误判成体积异常。真正的上限由下载时的
+        // maxBytes 与落盘后的复检兜住。
+        if (length != null && !ModuleFlashGuards.sizeAllowed(length)) {
             throw AiModuleFlashRejected(
                 "The file size reported by the link is $length bytes, which is outside the accepted range: $url.",
             )
-        }
-    }
-
-    /** 重定向链上任何一跳是网盘或内网地址就判失败：网盘要登录态，内网属于越权探测。 */
-    private fun collectHops(response: okhttp3.Response) {
-        var current: okhttp3.Response? = response
-        while (current != null) {
-            val hop = current.request.url
-            val host = hop.host.lowercase()
-            if (CLOUD_HOSTS.any { host.contains(it) }) {
-                throw AiModuleFlashRejected(
-                    "The link redirects to a cloud drive ($host), which needs a signed-in session: " +
-                        "${response.request.url}. Ask the user to download the file themselves.",
-                )
-            }
-            requireSafeTarget(hop.scheme, host, hop.toString())
-            current = current.priorResponse
         }
     }
 
@@ -745,6 +836,8 @@ object ModuleFlashManager {
             url = url,
             fileName = sanitizeFileName(fileName),
             completionAction = com.sukisu.ultra.ui.util.DownloadCompletionAction.OPEN_FILE,
+            // 直链没有哈希可校，只能靠体积上限兜住「服务端返回一个超大流把存储写满」。
+            maxBytes = ModuleFlashGuards.MAX_MODULE_BYTES,
         )
         if (downloadId == -1) throw IllegalStateException("Could not start the download: $url")
         // 记下来，用户点「取消」时才能把这条下载一起撤掉。
@@ -756,11 +849,11 @@ object ModuleFlashManager {
             }[downloadId]
         } ?: run {
             // 超时后要把下载服务里的任务撤掉，否则它会在后台继续下完并留在通知栏。
-            runCatching { com.sukisu.ultra.ui.util.DownloadService.cancel(ksuApp, downloadId) }
+            cancelDownloadOf(taskId)
             throw IllegalStateException("Download timed out: $fileName")
         }
         if (finalState.status == DownloadManager.Status.FAILED) {
-            runCatching { com.sukisu.ultra.ui.util.DownloadService.cancel(ksuApp, downloadId) }
+            cancelDownloadOf(taskId)
             throw IllegalStateException(
                 "Download failed: $fileName" + (finalState.error?.let { "\n$it" } ?: ""),
             )
@@ -882,12 +975,23 @@ object ModuleFlashManager {
         else -> throw AiModuleFlashRejected("No file was provided. Ask the user for a path or pick one through the file picker.")
     }
 
-    /** file:// 与 content:// 都能验的魔数检查；file:// 额外查体积。 */
+    /** file:// 与 content:// 都能验的体积与魔数检查。 */
     private fun zipProblemOf(uri: Uri): String? {
         if (uri.scheme == "file") {
             val file = uri.path?.let(::File) ?: return "has no readable path."
             if (!file.isFile) return "is not a file."
             return zipProblem(file)
+        }
+        // content:// 在 Android 10+ 指向 MediaStore 里的条目，uri.path 是
+        // /external_primary/Download/xxx.zip 这种虚拟路径，File 永远不存在，
+        // 所以体积只能问 contentResolver 要，不能靠 File.length()。
+        val size = runCatching {
+            ksuApp.contentResolver.openAssetFileDescriptor(uri, "r")?.use { descriptor ->
+                descriptor.length.takeIf { it > 0 }
+            }
+        }.getOrNull()
+        if (size != null && !ModuleFlashGuards.sizeAllowed(size)) {
+            return "is $size bytes, which is outside the accepted range for a module zip."
         }
         val header = ByteArray(4)
         val read = runCatching {
@@ -907,13 +1011,41 @@ object ModuleFlashManager {
         return null
     }
 
-    /** 下载回来的包在交给 ksud 之前再过一遍大小与魔数。 */
+    /**
+     * 下载回来的包在交给 ksud 之前再过一遍大小与魔数。
+     *
+     * 走 [zipProblemOf] 而不是直接 File(uri.path)：下载在 Android 10+ 落进 MediaStore，
+     * File 版本会静默跳过校验，等于没有这道关。
+     */
+    /**
+     * 直链与模块源的包在用户点「允许」时还没落地，卡面里写不出脚本扫描结论，只能等下载完补一道。
+     *
+     * 只拦高置信度的破坏性动作（清盘、把下载内容直接喂给 shell、写块设备）：普通模块也常用
+     * 联网、remount 之类的动作，一律拦下会把正常模块全挡掉，反而逼用户去关掉整个刷入能力。
+     */
+    private fun scanDownloadedOrReject(uri: Uri) {
+        val report = ModuleFlashScanner.scan(ksuApp, uri)
+        if (!report.suspicious || report.confidence < HIGH_RISK_SCAN_CONFIDENCE) return
+        val evidence = report.findings.take(5)
+            .joinToString("\n") { "  - ${it.file}:${it.line} ${it.label} - ${it.snippet}" }
+        throw IllegalStateException(
+            "The downloaded package contains high-risk installer commands (" + report.confidence +
+                "% confidence). Nothing was flashed.\n" + evidence + "\n" +
+                "Ask the user to review the package first. If they still want it, have them download it " +
+                "themselves and use module_flash_local, which shows the scan result on the confirmation card " +
+                "before anything is flashed.",
+        )
+    }
+
     private fun verifyDownloadedZip(uri: Uri) {
-        val file = runCatching { File(uri.path ?: return) }.getOrNull() ?: return
-        if (!file.isFile) return
-        val problem = zipProblem(file) ?: return
-        runCatching { file.delete() }
-        throw IllegalStateException("The downloaded file ${file.name} $problem")
+        val problem = zipProblemOf(uri) ?: return
+        runCatching {
+            ksuApp.contentResolver.delete(uri, null, null)
+        }.onFailure {
+            // 删不掉不影响结论：文件已经判定为不可用，抛出后任务直接失败。
+            Log.w(TAG, "could not delete the rejected download", it)
+        }
+        throw IllegalStateException("The downloaded file $problem")
     }
 
     private fun rootExit(command: String): Int = runCatching {
@@ -1056,7 +1188,9 @@ object ModuleFlashManager {
         append(snapshot.displayName)
         append(": ")
         append(snapshot.phase.name)
-        if (snapshot.phase == AiModuleFlashPhase.FAILED) {
+        // 退出码在成功时也要给：工具描述承诺返回它，只给失败态会让模型对着一句
+        // 「已成功但不知道退出码」的回话继续追问用户。
+        if (snapshot.phase == AiModuleFlashPhase.FAILED || snapshot.phase == AiModuleFlashPhase.SUCCESS) {
             append(" (exit ")
             append(snapshot.exitCode)
             append(")")

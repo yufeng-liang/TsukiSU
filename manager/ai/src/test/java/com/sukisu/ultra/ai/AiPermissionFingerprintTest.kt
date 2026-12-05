@@ -53,6 +53,11 @@ class AiPermissionFingerprintTest {
             "allowSettingsWrite" to { copy(allowSettingsWrite = !allowSettingsWrite) },
             "allowMaintenanceWrite" to { copy(allowMaintenanceWrite = !allowMaintenanceWrite) },
             "allowPackageRename" to { copy(allowPackageRename = !allowPackageRename) },
+            // 下面四个不是「能力开关」而是运行时总闸：它们同样会让等待中的审批失去意义。
+            "enabled" to { copy(enabled = !enabled) },
+            "toolCalling" to { copy(toolCalling = !toolCalling) },
+            "requireConfirmation" to { copy(requireConfirmation = !requireConfirmation) },
+            "allowCodeExecution" to { copy(allowCodeExecution = !allowCodeExecution) },
         )
         val base = AiPermissionFingerprint.of(AiConfig())
         val missing = toggles.filter { (_, toggle) -> AiPermissionFingerprint.of(AiConfig().toggle()) == base }

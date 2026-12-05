@@ -71,14 +71,12 @@ internal fun AiModuleFlashDialogMaterial(
     softReboot: Boolean,
     onDismiss: () -> Unit,
     onReboot: () -> Unit,
-    onUninstall: () -> Unit,
+    onUninstall: (String) -> Unit,
     onCancel: () -> Unit,
     onAsk: () -> Unit,
     cleaned: Boolean = false,
 ) {
     if (!show) return
-    // 浮层开着且任务在跑时保持常亮，理由同卡片：等按键的几十秒里屏幕不能自己黑。
-    AiKeepScreenOn(active = state?.isRunning == true)
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(
@@ -88,6 +86,8 @@ internal fun AiModuleFlashDialogMaterial(
             // 日志是唯一的进度来源，一按返回就丢了，用户会以为任务也没了。
             // 没有任务时（state == null）照常允许返回，别拦着一个空浮层。
             dismissOnBackPress = state?.isRunning != true,
+            // 点浮层外部同样不关：刷入时误触外面一下就丢掉进度，比误触关闭按钮更容易发生。
+            dismissOnClickOutside = state?.isRunning != true,
         ),
     ) {
         // 不铺满全屏：外层先让开系统栏、再留 20dp 呼吸位，里面是一张圆角卡片。
@@ -115,7 +115,9 @@ internal fun AiModuleFlashDialogMaterial(
                         style = MaterialTheme.typography.titleMedium,
                         modifier = Modifier.weight(1f),
                     )
-                    IconButton(onClick = onDismiss) {
+                    // 刷入进行中把关闭按钮也禁掉，与「返回键 / 点外部都不关」保持一致，
+                    // 否则用户仍能从这里把正在跑的进度关掉。
+                    IconButton(onClick = onDismiss, enabled = state?.isRunning != true) {
                         Icon(
                             imageVector = Icons.Rounded.Close,
                             contentDescription = stringResource(R.string.ai_module_flash_close),
@@ -167,7 +169,7 @@ internal fun AiModuleFlashDialogMaterial(
                                 // 其余阶段沿用正文色。
                                 color = when (state.phase) {
                                     // 深浅两套主题各取一档绿：浅色底用更深的 0xFF2E7D32 才够对比度（M16）。
-                                    AiModuleFlashPhase.SUCCESS -> aiModuleFlashSuccessLabelColor()
+                                    AiModuleFlashPhase.SUCCESS -> aiModuleFlashSuccessLabelColor(MaterialTheme.colorScheme.surfaceContainerLow)
                                     AiModuleFlashPhase.FAILED -> MaterialTheme.colorScheme.error
                                     else -> MaterialTheme.colorScheme.onSurface
                                 },
@@ -281,7 +283,7 @@ internal fun AiModuleFlashDialogMaterial(
                         }
                         if (state.phase == AiModuleFlashPhase.FAILED) {
                             // 清理过之后换成不可点的「已清理」+ 对勾，和卡片上的处理保持一致（M10）。
-                            OutlinedButton(onClick = onUninstall, enabled = !cleaned) {
+                            OutlinedButton(onClick = { onUninstall(state.moduleId) }, enabled = !cleaned) {
                                 Icon(
                                     imageVector = if (cleaned) {
                                         Icons.Rounded.CheckCircle

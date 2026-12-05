@@ -1,6 +1,7 @@
 package com.sukisu.ultra.ai
 
 import com.sukisu.ultra.ai.api.AiNavigationTarget
+import com.sukisu.ultra.ai.api.AiModuleFlashService
 import com.sukisu.ultra.ai.api.AiModuleFlashState
 
 import android.content.Context
@@ -249,7 +250,12 @@ class AiChatViewModel : ViewModel() {
      * 有任务正在跑时不动，避免把运行中的状态顶掉。
      */
     fun adoptFlashState(state: AiModuleFlashState) {
-        if (_uiState.value.flashState?.isRunning == true) return
+        // 有任务正在跑时不接管历史卡片：接管会让「卸载残留」「打开日志」读到另一个任务的
+        // 模块 id 与日志。但静默返回等于用户点了没反应，必须给一句可见提示。
+        if (_uiState.value.flashState?.isRunning == true) {
+            showToast(aiContext.getString(R.string.ai_module_flash_busy))
+            return
+        }
         if (_uiState.value.flashState?.id == state.id) return
         // 历史卡片只在当前会话里有意义：接管前先把它记到当前会话名下，
         // 切到别的会话时这个归属对不上，浮层就不会拿着别的会话的日志弹出来。
@@ -266,9 +272,10 @@ class AiChatViewModel : ViewModel() {
         if (id.isNullOrBlank()) return null
         val current = runCatching { AiAssistant.requireHost().moduleFlash?.current() }.getOrNull() ?: return null
         if (current.id != id) return null
-        // 运行中的任务不落快照：await 超时（30 分钟）时工具照样收尾，
-        // 那时把 DOWNLOADING/FLASHING 存下来，下次打开会话就会看到「下载中 100%」永不结束。
-        if (current.isRunning) return null
+        // 运行中也要落快照。以前这里 return null，结果是「等按键」类任务在 await 超时收尾后
+        // 消息既没有 live 也没有快照，用户此时强杀进程再进来，整张卡片连同日志一起消失。
+        // 读回时 resolvedPhase() 会把运行态映射成 CANCELLED，界面显示的是保守结论
+        // （「结果未确认」），不会假装成功，也不会永远转圈。
         return current.toFlashSnapshot(cleaned = id in _uiState.value.flashCleanedIds)
     }
 
@@ -279,6 +286,9 @@ class AiChatViewModel : ViewModel() {
         // 从历史卡片接管来的状态只属于那个会话：归属对不上就不弹，避免串日志。
         val owner = state.flashOwnerSessionId
         if (owner != null && owner != state.activeSessionId) return
+        // owner 为 null 说明这条状态是进程重启后从磁盘恢复的（没有会话来源）。
+        // 这时只认「当前会话里确实有这条刷入的消息」，否则任何会话点开都能看到别的日志。
+        if (owner == null && state.messages.none { it.flashId == flash.id }) return
         if (flash.id.isBlank()) return
         _uiState.update { it.copy(flashDialogVisible = true) }
     }
@@ -307,9 +317,13 @@ class AiChatViewModel : ViewModel() {
      * 每一步都要有可见反馈：以前是静默 runCatching，用户点了按钮什么都没发生，
      * 分不清是没点到、没残留、还是真失败了。
      */
-    fun uninstallFlashResidue() {
-        val moduleId = _uiState.value.flashState?.moduleId.orEmpty()
-        if (moduleId.isBlank()) {
+    fun uninstallFlashResidue(moduleId: String? = null) {
+        // 优先用卡片自己那条刷入的模块 id：全局 flashState 可能已被另一个任务覆盖，
+        // 那样点历史卡片 A 会去删任务 B 的目录，属于危险写操作打错目标。
+        val resolved = moduleId?.trim().orEmpty().ifBlank {
+            _uiState.value.flashState?.moduleId.orEmpty()
+        }
+        if (resolved.isBlank()) {
             // 从历史快照恢复的卡片可能没有 id（module.prop 没读到），这时要说明白而不是没反应。
             showToast(aiContext.getString(R.string.ai_module_flash_cleanup_no_id))
             return
@@ -319,41 +333,58 @@ class AiChatViewModel : ViewModel() {
             showToast(aiContext.getString(R.string.ai_module_flash_cleanup_no_service))
             return
         }
+        // 连点会发两次清理请求：第一次把目录删掉，第二次回「没有找到残留」，
+        // 用户看到的是互相矛盾的两条提示。用一次性的闸把它挡住。
+        if (cleaningModuleId != null) return
+        cleaningModuleId = resolved
         viewModelScope.launch {
-            val result = runCatching { service.uninstallResidue(moduleId) }.getOrNull()
-            val message = when {
-                result == null || result.failed ->
-                    aiContext.getString(R.string.ai_module_flash_cleanup_failed, moduleId)
-                result.markedInstalledForRemoval ->
-                    aiContext.getString(R.string.ai_module_flash_cleanup_marked, moduleId)
-                result.removedPendingDir ->
-                    aiContext.getString(R.string.ai_module_flash_cleanup_removed, moduleId)
-                else -> aiContext.getString(R.string.ai_module_flash_cleanup_none, moduleId)
+            try {
+                cleanupResidue(service, resolved)
+            } finally {
+                cleaningModuleId = null
             }
-            // 清掉了 / 本来就干净 / 已打上卸载标记，都算这件事办完了：记下 id，
-            // 卡片上的「卸载残留」随即变成不可点的「已清理」，用户不必再点第二次。
-            if (result != null && !result.failed) {
-                val flashId = _uiState.value.flashState?.id
-                if (flashId != null) {
-                    _uiState.update { state ->
-                        state.copy(
-                            flashCleanedIds = state.flashCleanedIds + flashId,
-                            // 顺手把标记写进消息快照：只留内存的话，重启 App 后历史卡片
-                            // 又会变回可点的「卸载残留」，用户以为上一次白点了。
-                            messages = state.messages.map { message ->
-                                if (message.flashId == flashId && message.flashSnapshot != null) {
-                                    message.copy(flashSnapshot = message.flashSnapshot.copy(cleaned = true))
-                                } else {
-                                    message
-                                }
-                            },
-                        )
-                    }
-                    persistHistory()
-                }
-            }
-            showToast(message)
         }
+    }
+
+    private suspend fun cleanupResidue(service: AiModuleFlashService, resolved: String) {
+        val result = runCatching { service.uninstallResidue(resolved) }.getOrNull()
+        val message = when {
+            result == null || result.failed ->
+                aiContext.getString(R.string.ai_module_flash_cleanup_failed, resolved)
+            result.markedInstalledForRemoval ->
+                aiContext.getString(R.string.ai_module_flash_cleanup_marked, resolved)
+            result.removedPendingDir ->
+                aiContext.getString(R.string.ai_module_flash_cleanup_removed, resolved)
+            else -> aiContext.getString(R.string.ai_module_flash_cleanup_none, resolved)
+        }
+        // 清掉了 / 本来就干净 / 已打上卸载标记，都算这件事办完了：记下 id，
+        // 卡片上的「卸载残留」随即变成不可点的「已清理」，用户不必再点第二次。
+        if (result != null && !result.failed) {
+            // 要标的是「这条模块 id 对应的那次刷入」，不是全局当前任务：
+            // 用户可能正在看另一次刷入，按全局 id 标会把它的按钮也变成「已清理」。
+            val flashId = _uiState.value.messages
+                .lastOrNull { it.flashSnapshot?.moduleId == resolved }
+                ?.flashId
+                ?: _uiState.value.flashState?.takeIf { it.moduleId == resolved }?.id
+            if (flashId != null) {
+                _uiState.update { state ->
+                    state.copy(
+                        flashCleanedIds = state.flashCleanedIds + flashId,
+                        // 顺手把标记写进消息快照：只留内存的话，重启 App 后历史卡片
+                        // 又会变回可点的「卸载残留」，用户以为上一次白点了。
+                        messages = state.messages.map { message ->
+                            if (message.flashId == flashId && message.flashSnapshot != null) {
+                                message.copy(flashSnapshot = message.flashSnapshot.copy(cleaned = true))
+                            } else {
+                                message
+                            }
+                        },
+                    )
+                }
+                persistHistory()
+            }
+        }
+        showToast(message)
     }
 
     /** 轻提示：刷入相关的即时结果（清理成功/失败）不值得占用对话流。 */
@@ -412,6 +443,9 @@ class AiChatViewModel : ViewModel() {
     private var rootRequestDeferred: CompletableDeferred<Boolean>? = null
     /** 宿主刷入状态的订阅；只建一次，跟着 ViewModel 活。 */
     private var flashSubscription: AutoCloseable? = null
+
+    /** 正在清理的模块 id：非空表示有一次清理没结束，用来挡住连点。 */
+    private var cleaningModuleId: String? = null
 
     private fun initialState(): AiChatUiState {
         val config = AiSettings.load()
@@ -2458,6 +2492,18 @@ class AiChatViewModel : ViewModel() {
         }
     }
     private fun newId(): String = UUID.randomUUID().toString()
+
+    /**
+     * 释放宿主刷入状态的订阅。
+     *
+     * 以前没有这一步：订阅一直挂着，它持有的 lambda 又把 ViewModel 钉住，
+     * 聊天页退出后整个 ViewModel 连带消息历史都留在内存里，直到进程结束。
+     */
+    override fun onCleared() {
+        flashSubscription?.let { runCatching { it.close() } }
+        flashSubscription = null
+        super.onCleared()
+    }
 
     private companion object {
         const val SUGGESTION_TIMEOUT_MS = 30_000L

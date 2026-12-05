@@ -53,7 +53,8 @@ internal fun AiModuleFlashCardMiuix(
     softReboot: Boolean,
     onOpen: () -> Unit,
     onReboot: () -> Unit,
-    onUninstall: () -> Unit,
+    /** 带上这条刷入自己的模块 id：全局 flashState 可能已被别的任务覆盖，删错目标代价很大。 */
+    onUninstall: (String) -> Unit,
     onAsk: () -> Unit,
     onCancel: () -> Unit,
     cleaned: Boolean = false,
@@ -66,9 +67,9 @@ internal fun AiModuleFlashCardMiuix(
         onClick = onOpen,
         cornerRadius = 16.dp,
         insideMargin = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-        // 聊天页背景本身就是 surface：卡片再取 surface 会完全融进背景，深色下看不出这是浮起的一张卡。
-        // 取 background 比页面底色低一档，深浅两套主题下都能拉出边界（M13）。
-        colors = CardDefaults.defaultColors(color = colorScheme.background),
+        // 聊天页背景是 surface：卡片取 surfaceContainer 比它高一档，深浅两套主题下都能拉出边界。
+        // 与 Material 侧（AiModuleFlashCardMaterial 用 surfaceContainer）保持同一方向，避免一套凸一套凹。
+        colors = CardDefaults.defaultColors(color = colorScheme.surfaceContainer),
         pressFeedbackType = PressFeedbackType.Sink,
         showIndication = true,
         modifier = Modifier
@@ -88,8 +89,6 @@ internal fun AiModuleFlashCardMiuix(
                 },
             ),
     ) {
-        // 刷入期间屏幕不能自己熄：脚本常停在「按音量键继续」，黑屏后用户看不到提示。
-        AiKeepScreenOn(active = state.isRunning)
         Row(verticalAlignment = Alignment.CenterVertically) {
             // 阶段图标块：用阶段容器色做底，一眼分辨「下载中 / 刷入中 / 成功 / 失败」。
             Box(
@@ -157,6 +156,17 @@ internal fun AiModuleFlashCardMiuix(
                 color = colorScheme.primary,
             )
         }
+        if (state.phase == AiModuleFlashPhase.FAILED && state.error.isNotBlank()) {
+            Spacer(modifier = Modifier.height(8.dp))
+            // 失败原因以前只在浮层里能看到：卡片上只有红字「失败」，用户不点开就不知道错在哪。
+            Text(
+                text = state.error,
+                style = MiuixTheme.textStyles.footnote1,
+                color = colorScheme.error,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
         val tail = aiModuleFlashLogTailMiuix(state.text)
         if (tail.isNotEmpty()) {
             Spacer(modifier = Modifier.height(8.dp))
@@ -195,7 +205,7 @@ internal fun AiModuleFlashCardMiuix(
                     // 失败后最常见的是「残留要清掉」，用次要色按钮 + 错误色文字，避免误触成主操作。
                     // 清完就换成不可点的「已清理」+ 对勾：让用户看得见这件事已经办过，不必再点。
                     Button(
-                        onClick = onUninstall,
+                        onClick = { onUninstall(state.moduleId) },
                         enabled = !cleaned,
                         colors = ButtonDefaults.buttonColors(),
                         insideMargin = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
@@ -339,7 +349,7 @@ internal fun aiModuleFlashAccentMiuix(phase: AiModuleFlashPhase): AiModuleFlashA
             AiModuleFlashSuccessContainer,
             AiModuleFlashSuccessContent,
             // 成功态阶段文字色分深浅两套，集中在 AiUiKit.kt 里，见 aiModuleFlashSuccessLabelColor()。
-            aiModuleFlashSuccessLabelColor(),
+            aiModuleFlashSuccessLabelColor(colorScheme.surfaceContainer),
         )
 
         // 失败态图标与文字都用纯 error 红：onErrorContainer 在深色主题下接近白/浅红，

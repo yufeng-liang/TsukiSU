@@ -33,20 +33,23 @@ internal object ModuleFlashScanner {
     /** 一条规则：命中即累加 [weight]，最终置信度取和并截到 100。 */
     private class Rule(val label: String, val weight: Int, val regex: Regex)
 
+    /** 扫描预算耗尽时补的告警：结论必须从「干净」变成「可疑」。 */
+    private val TRUNCATED_FINDING = Finding("", 0, "scan-truncated", "the rest of the package was not scanned")
+
     private val RULES = listOf(
-        Rule("wipe-filesystem", 60, Regex("""rm\\s+-[a-zA-Z]*[rf][a-zA-Z]*\\s+(/\\s|/\\*|\\s/\\s|\\s/\\*|/data/adb/modules?\\s*$)""", RegexOption.MULTILINE)),
-        Rule("pipe-download-to-shell", 60, Regex("""(curl|wget)\\b[^\\n|]*\\|\\s*(sh|bash|ash)\\b""")),
-        Rule("decode-then-run", 55, Regex("""(base64\\s+(-d|--decode)|xxd\\s+-r)\\b[^\\n]*\\|\\s*(sh|bash|ash)\\b""")),
-        Rule("eval-from-variable", 45, Regex("""eval\\s+\\\$\(?""")),
-        Rule("write-block-device", 60, Regex("""\\bdd\\s+[^\\n]*of=/dev/block""")),
-        Rule("remount-system-rw", 50, Regex("""mount\\s+-o\\s+[^\\n]*rw[^\\n]*(/system|/vendor|/product)""")),
-        Rule("write-system-partition", 50, Regex(""">>?\\s*/(system|vendor|product)/""")),
-        Rule("disable-selinux", 45, Regex("""setenforce\\s+0""")),
-        Rule("chmod-world-writable", 35, Regex("""chmod\\s+(-R\\s+)?777""")),
-        Rule("uninstall-or-disable-packages", 40, Regex("""pm\\s+(uninstall|disable-user)\\b""")),
-        Rule("silent-network-fetch", 25, Regex("""https?://[^\\s\"']+""")),
-        Rule("kill-superuser", 35, Regex("""(rm|mv)\\s+[^\\n]*(magisk|ksud|kernelsu)""", RegexOption.IGNORE_CASE)),
-        Rule("run-as-root-helper", 20, Regex("""\\bsu\\s+-c\\b""")),
+        Rule("wipe-filesystem", 60, Regex("""rm\s+-[a-zA-Z]*[rf][a-zA-Z]*\s+(/\s|/\*|\s/\s|\s/\*|/data/adb/modules?\s*$)""", RegexOption.MULTILINE)),
+        Rule("pipe-download-to-shell", 60, Regex("""(curl|wget)\b[^\n|]*\|\s*(sh|bash|ash)\b""")),
+        Rule("decode-then-run", 55, Regex("""(base64\s+(-d|--decode)|xxd\s+-r)\b[^\n]*\|\s*(sh|bash|ash)\b""")),
+        Rule("eval-from-variable", 45, Regex("""eval\s+\$\(?""")),
+        Rule("write-block-device", 60, Regex("""\bdd\s+[^\n]*of=/dev/block""")),
+        Rule("remount-system-rw", 50, Regex("""mount\s+-o\s+[^\n]*rw[^\n]*(/system|/vendor|/product)""")),
+        Rule("write-system-partition", 50, Regex(""">>?\s*/(system|vendor|product)/""")),
+        Rule("disable-selinux", 45, Regex("""setenforce\s+0""")),
+        Rule("chmod-world-writable", 35, Regex("""chmod\s+(-R\s+)?777""")),
+        Rule("uninstall-or-disable-packages", 40, Regex("""pm\s+(uninstall|disable-user)\b""")),
+        Rule("silent-network-fetch", 25, Regex("""https?://[^\s\"']+""")),
+        Rule("kill-superuser", 35, Regex("""(rm|mv)\s+[^\n]*(magisk|ksud|kernelsu)""", RegexOption.IGNORE_CASE)),
+        Rule("run-as-root-helper", 20, Regex("""\bsu\s+-c\b""")),
     )
 
     /** 命中一条规则。行号从 1 开始，方便用户在编辑器里定位。 */
@@ -87,6 +90,8 @@ internal object ModuleFlashScanner {
             budget -= text.length
             findings += matchIn(name, text)
         }
+        // 超出扫描预算时不能静默：前 1MB 干净、后面塞危险动作是最省事的绕过方式。
+        if (budget <= 0) findings += TRUNCATED_FINDING
         return Report(findings, confidenceOf(findings), scanned)
     }
 
@@ -108,13 +113,18 @@ internal object ModuleFlashScanner {
             }
             entry = zip.nextEntry
         }
+        if (budget <= 0) findings += TRUNCATED_FINDING
         return Report(findings, confidenceOf(findings), scanned)
     }
 
     private fun wanted(name: String): Boolean {
         if (name.endsWith("/")) return false
         if (name.contains("..")) return false
-        return TEXT_SUFFIXES.any { name.endsWith(it, ignoreCase = true) }
+        if (TEXT_SUFFIXES.any { name.endsWith(it, ignoreCase = true) }) return true
+        // 无后缀的可执行文件同样是模块行为的落点：customize.sh 一行 sh ./bin/daemon 就能
+        // 把逻辑藏进扫描器看不到的地方，所以 bin/ 与 system/bin/ 下的无后缀条目也要扫。
+        val base = name.substringAfterLast('/')
+        return !base.contains('.') && (name.startsWith("bin/") || name.startsWith("system/bin/"))
     }
 
     private fun readCapped(input: java.io.InputStream, budget: Int): String {

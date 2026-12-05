@@ -144,7 +144,8 @@ fun AiChatScreen(
             if (stoppedInBackground) {
                 stoppedInBackground = false
                 // 清焦点后输入法不会再被重连，键盘保持收起；再次点输入框仍能正常弹出。
-                focusManager.clearFocus(force = true)
+                // 不用 force：force 会连带清掉输入框自身的焦点态，回来点输入框可能要先点两下。
+                focusManager.clearFocus()
                 keyboardController?.hide()
             }
         }
@@ -314,6 +315,11 @@ fun AiChatScreen(
         )
     }
 
+    // 刷入期间屏幕不能自己熄：脚本常停在「按音量键继续」，黑屏后用户看不到提示。
+    // 挂在 Activity Window 上而不是某个卡片 View 上：卡片滚出视口会被 LazyColumn 回收，
+    // 挂在卡片上的常亮会跟着失效，而刷入其实还在跑。
+    AiKeepScreenOn(active = state.flashState?.isRunning == true)
+
     // 会话切换时重建聊天子树，滚动位置、跟随状态、钉住状态不能跨会话沿用。
     key(state.activeSessionId) {
         if (miuix) {
@@ -456,8 +462,8 @@ data class AiChatActions(
     val onFlashClose: () -> Unit = {},
     /** 刷入完成后直接重启（软/硬由设置里的软重启偏好决定）。 */
     val onFlashReboot: () -> Unit = {},
-    /** 刷入失败后卸载残留模块。 */
-    val onFlashUninstall: () -> Unit = {},
+    /** 刷入失败后卸载残留模块；参数是这条刷入自己的模块 id。 */
+    val onFlashUninstall: (String) -> Unit = {},
     /** 取消还在下载阶段的刷入任务。 */
     val onFlashCancel: () -> Unit = {},
     /** 把刷入结果带回对话，让助手解读。 */

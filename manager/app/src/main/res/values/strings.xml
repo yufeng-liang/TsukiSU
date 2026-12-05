@@ -2804,6 +2804,8 @@
     <!-- 模块刷入前台服务：通知栏文案（ModuleFlashService） -->
     <string name="ai_module_flash_notification_channel">Module flashing</string>
     <string name="ai_module_flash_notification_title">Flashing %1$s</string>
+    <string name="ai_module_flash_notification_progress">Downloaded %1$d%%</string>
+    <string name="ai_module_flash_notification_starting">Preparing the module flash</string>
     <string name="ai_module_flash_notification_done">Finished flashing %1$s</string>
     <string name="ai_module_flash_phase_flashing">Flashing</string>
     <string name="ai_module_flash_awaiting_key_hint">The installer is waiting: press Volume Up or Volume Down on the device.</string>

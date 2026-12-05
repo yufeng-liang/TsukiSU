@@ -4,6 +4,7 @@ import android.net.Uri
 import com.sukisu.ultra.ai.api.AiModuleFlashRejected
 import com.sukisu.ultra.ai.api.AiModuleFlashService
 import com.sukisu.ultra.ai.api.AiModuleScanResult
+import kotlinx.coroutines.CancellationException
 
 /**
  * 模块刷入工具组：把 [AiModuleFlashService] 的六个动作暴露成模型工具。
@@ -32,6 +33,16 @@ internal object ModuleFlashToolGroup : AiToolGroup {
         "Gated by the Module flashing scope (allowModuleFlash), which is separate from " +
         "Module download/install: that one being disabled does not block flashing."
 
+    /**
+     * 模块源那条路还要额外过两个读/写开关。
+     *
+     * 描述里只写「已启用的模块源」，模型就会只让用户打开刷入开关，调用后连撞两次权限错误，
+     * 用户被要求分三次去开三个开关。
+     */
+    private const val REPO_SCOPE_NOTE =
+        "This one also needs the Module data/search scope (allowModuleAccess) to read the module " +
+        "sources and the Module download/install scope (allowModuleInstall) to download from them."
+
     override val tools: List<AiToolSpec> = listOf(
         AiToolSpec(
             name = "module_flash_local",
@@ -39,9 +50,13 @@ internal object ModuleFlashToolGroup : AiToolGroup {
                 "user gave an absolute path; leave it empty to open the file picker so the user can " +
                 "choose the zip themselves. The installer script may ask the user to pick options " +
                 "with the volume keys: those key events are read by the script directly, so tell " +
-                "the user to press them on the device and keep the app open. This call waits until " +
-                "the flash finishes and returns the exit code, the module id and whether a reboot " +
-                "is required. Ask the user before calling this. " +
+                "the user to press them on the device and keep the app open. The manager first runs " +
+                "a static pre-check on the package (PK signature, size, installer-script scan): a " +
+                "file that is not a zip, or a package with no installer script, is rejected before " +
+                "anything is flashed, and the confirmation card carries the scan result. This call " +
+                "waits until the flash finishes and returns the exit code, the module id and whether " +
+                "a reboot is required; if the flash is still running after 30 minutes it returns that " +
+                "it is still running instead of failing. Ask the user before calling this. " +
                 SCOPE_NOTE,
             parameters = AiTools.objectSchema(
                 "path" to AiTools.stringSchema(
@@ -60,8 +75,10 @@ internal object ModuleFlashToolGroup : AiToolGroup {
                 "ZIP magic bytes, and rejects cloud-drive share pages (Baidu, Quark, 123pan, " +
                 "Aliyun, Lanzou, UC) because they need a login. When the link is rejected, ask the " +
                 "user to download the file themselves and hand it over as a local file instead. " +
-                "This call waits until the download and the flash finish. Ask the user before " +
-                "calling this. " + SCOPE_NOTE,
+                "This call waits until the download and the flash finish and returns the exit code, " +
+                "the module id and whether a reboot is required; if the task is still running after " +
+                "30 minutes it returns that it is still running instead of failing. Ask the user " +
+                "before calling this. " + SCOPE_NOTE,
             parameters = AiTools.objectSchema(
                 "url" to AiTools.stringSchema(
                     "Direct https link to a .zip module package. Cloud-drive share pages are rejected.",
@@ -82,7 +99,9 @@ internal object ModuleFlashToolGroup : AiToolGroup {
                 "the call fails with the candidates or the reason: ask the user which module they " +
                 "mean, or have them download the file and use module_flash_local instead. This call " +
                 "waits until the download and the flash finish and returns the exit code, the " +
-                "module id and whether a reboot is required. Ask the user before calling this.",
+                "module id and whether a reboot is required; if the task is still running after " +
+                "30 minutes it returns that it is still running instead of failing. Ask the user " +
+                "before calling this. " + SCOPE_NOTE + " " + REPO_SCOPE_NOTE,
             parameters = AiTools.objectSchema(
                 "module" to AiTools.stringSchema(
                     "Module id or name as the user said it, for example bindhosts. A name that " +
@@ -100,8 +119,10 @@ internal object ModuleFlashToolGroup : AiToolGroup {
         AiToolSpec(
             name = "module_flash_cancel",
             description = "Cancel the download of a running module flash. It only works while the " +
-                "task is still downloading; once the installer started, cancelling would leave a " +
-                "half-flashed module, so it returns false. Nothing on the device changes.",
+                "task is still downloading; once the installer started the flash cannot be stopped " +
+                "(the installer runs as a blocking native call, and killing it would leave a " +
+                "half-flashed module), so the call returns a sentence saying it is too late. " +
+                "Nothing on the device changes either way.",
             parameters = AiTools.objectSchema(
                 "id" to AiTools.stringSchema(
                     "Task id of the running flash. You normally do not have one: omit it to " +
@@ -220,6 +241,9 @@ internal object ModuleFlashToolGroup : AiToolGroup {
             add("link: " + url)
             // 直链判定要联网，放在确认卡之后：用户没同意之前不该向那个地址发请求。
             add(aiContext.getString(R.string.ai_module_flash_unverified))
+            // 直链下载完会先跑静态扫描，高危包当场丢弃：确认卡要说清这一步，否则用户
+            // 以为点完就直接进安装脚本了。
+            add(aiContext.getString(R.string.ai_module_flash_scan_after_download))
             add(aiContext.getString(R.string.ai_risk_body_module_flash))
         }.joinToString("\n")
         val approved = context.confirm(
@@ -255,6 +279,7 @@ internal object ModuleFlashToolGroup : AiToolGroup {
             add("module: " + module + if (version.isEmpty()) "" else " @ " + version)
             // 具体下载地址要联网查模块源，放在确认卡之后：用户没同意之前不该向源发请求。
             add(aiContext.getString(R.string.ai_module_flash_repo_detail))
+            add(aiContext.getString(R.string.ai_module_flash_scan_after_download))
             add(aiContext.getString(R.string.ai_risk_body_module_flash))
         }.joinToString("\n")
         val approved = context.confirm(
@@ -288,6 +313,10 @@ internal object ModuleFlashToolGroup : AiToolGroup {
             start()
         } catch (rejected: AiModuleFlashRejected) {
             return rejected.message.orEmpty()
+        } catch (cancelled: CancellationException) {
+            // 用户点了停止生成：取消必须继续往上抛，否则这里会把它变成一句普通的工具结果，
+            // 聊天记录里多出一条假的「刷入失败」，模型下一轮还会读到它。
+            throw cancelled
         } catch (error: Exception) {
             return "Error: " + (error.message ?: error.javaClass.simpleName)
         }
@@ -296,6 +325,8 @@ internal object ModuleFlashToolGroup : AiToolGroup {
         context.onProgress(aiContext.getString(R.string.ai_module_flash_started, displayName))
         return try {
             service.await(id)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (error: Exception) {
             "Error: " + (error.message ?: error.javaClass.simpleName)
         }

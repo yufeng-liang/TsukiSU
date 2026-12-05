@@ -115,9 +115,12 @@ class ModuleFlashService : Service() {
         lastTitle = title
         lastPhase = snapshot?.phase
         val text = when {
-            snapshot == null -> getString(R.string.ai_module_flash_phase_flashing)
+            // 没有任务时别说「正在刷入」：这条通知只在服务刚起来、状态还没写进
+            // ModuleFlashManager 的瞬间出现，说正在刷入会让用户以为后台真在装东西。
+            snapshot == null -> getString(R.string.ai_module_flash_notification_starting)
             snapshot.awaitingKey -> getString(R.string.ai_module_flash_awaiting_key_hint)
-            snapshot.phase == AiModuleFlashPhase.DOWNLOADING -> "${snapshot.progress}%"
+            snapshot.phase == AiModuleFlashPhase.DOWNLOADING ->
+                getString(R.string.ai_module_flash_notification_progress, snapshot.progress.coerceIn(0, 100))
             snapshot.text.isNotBlank() -> snapshot.text.trim().lineSequence().lastOrNull().orEmpty().take(120)
             else -> getString(R.string.ai_module_flash_phase_flashing)
         }
@@ -134,6 +137,8 @@ class ModuleFlashService : Service() {
             .setContentTitle(title)
             .setContentText(text)
             .setOngoing(snapshot?.isRunning == true)
+            // 终态通知要能划掉：刷入结束后它没有常驻的理由，留着只会堆在通知栏里。
+            .setAutoCancel(snapshot?.isRunning != true)
             .setOnlyAlertOnce(true)
             .setContentIntent(pending)
         if (snapshot?.phase == AiModuleFlashPhase.DOWNLOADING) {

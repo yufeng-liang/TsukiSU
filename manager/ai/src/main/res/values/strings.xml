@@ -783,6 +783,7 @@
     <string name="ai_module_flash_cleanup_failed">Could not clean up %1$s; open the install log for details</string>
     <string name="ai_module_flash_cleanup_no_id">This flash task has no module id recorded, so nothing can be cleaned up</string>
     <string name="ai_module_flash_cleanup_no_service">The flashing service is not available right now</string>
+    <string name="ai_module_flash_busy">Another flash task is still running; try this record once it finishes</string>
     <string name="ai_module_flash_reboot_failed">Could not restart the device; check root access and try again</string>
     <string name="ai_module_flash_ask_assistant">Send to AI</string>
     <string name="ai_module_flash_close">Close</string>
@@ -798,6 +799,7 @@
     <string name="ai_code_download_saved">Saved to Downloads</string>
     <string name="ai_code_download_failed">Could not save the file; check storage permission</string>
     <string name="ai_module_flash_scan_clean">The module package structure looks normal; no obvious risky behaviour was found.</string>
+    <string name="ai_module_flash_scan_after_download">The package is scanned once it is downloaded; a package with high-risk installer commands is not flashed.</string>
     <string name="ai_module_flash_scan_warning">Static scan found %1$d risky pattern(s) (confidence about %2$d%%):</string>
     <string name="ai_module_flash_scan_invalid">This file is not a valid module package: %1$s</string>
     <string name="ai_module_flash_scan_unreadable">Could not read this file: %1$s</string>

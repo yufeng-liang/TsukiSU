@@ -89,7 +89,7 @@ internal fun AiTurnBlockMaterial(
     onFlashAdopt: (AiModuleFlashState) -> Unit = {},
     onFlashOpen: () -> Unit = {},
     onFlashReboot: () -> Unit = {},
-    onFlashUninstall: () -> Unit = {},
+    onFlashUninstall: (String) -> Unit = {},
     onFlashAsk: () -> Unit = {},
     onFlashCancel: () -> Unit = {},
     paused: Boolean = false,
@@ -429,7 +429,10 @@ private fun AiThinkingStepMaterial(
     val lastAssistant = remember(turn.messages) {
         turn.messages.lastOrNull { it.role == AiMessageRole.ASSISTANT }
     }
-    val reasoningLive = lastAssistant?.let { it.streaming && it.startedAt > 0L && it.content.isBlank() } == true
+    // 等用户审批工具时模型并没有在思考，标题不该继续流光；正文一吐字也算思考结束。
+    val reasoningLive = lastAssistant?.let {
+        it.streaming && it.startedAt > 0L && it.content.isBlank() && !turn.pendingApproval
+    } == true
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -684,7 +687,7 @@ private fun AiToolExtrasMaterial(
     onFlashAdopt: (AiModuleFlashState) -> Unit = {},
     onFlashOpen: () -> Unit = {},
     onFlashReboot: () -> Unit = {},
-    onFlashUninstall: () -> Unit = {},
+    onFlashUninstall: (String) -> Unit = {},
     onFlashAsk: () -> Unit = {},
     onFlashCancel: () -> Unit = {},
 ) {
@@ -704,7 +707,7 @@ private fun AiToolExtrasMaterial(
             softReboot = flashSoftReboot,
             onOpen = { adopt(); onFlashOpen() },
             onReboot = onFlashReboot,
-            onUninstall = { adopt(); onFlashUninstall() },
+            onUninstall = { moduleId -> adopt(); onFlashUninstall(moduleId) },
             onAsk = { adopt(); onFlashAsk() },
             onCancel = onFlashCancel,
             // 这条工具消息记下的刷入任务清理过了，按钮就换成不可点的「已清理」。

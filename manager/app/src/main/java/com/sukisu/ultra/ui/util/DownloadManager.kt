@@ -93,6 +93,8 @@ object DownloadManager {
         proxyBase: String? = null,
         /** 失败时是否弹通知。一条候选链只有最后一条该弹。 */
         notifyOnFailure: Boolean = true,
+        /** 本次下载允许的最大字节数，null 表示不限（有 expected 时以 expected.size 为准）。 */
+        maxBytes: Long? = null,
     ): Int {
         // Only share an in-flight download that is verified exactly like this request.
         val existing = _downloads.value.values.find {
@@ -146,6 +148,9 @@ object DownloadManager {
             if (expected != null) {
                 putExtra(DownloadService.EXTRA_EXPECTED_SIZE, expected.size)
                 putExtra(DownloadService.EXTRA_EXPECTED_SHA256, expected.sha256)
+            }
+            if (maxBytes != null) {
+                putExtra(DownloadService.EXTRA_MAX_BYTES, maxBytes)
             }
             putExtra(DownloadService.EXTRA_TARGET_PATH, targetPath)
             putExtra(DownloadService.EXTRA_MIME_TYPE, mimeType)

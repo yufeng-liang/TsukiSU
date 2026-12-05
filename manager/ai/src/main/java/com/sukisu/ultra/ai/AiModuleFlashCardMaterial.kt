@@ -58,7 +58,8 @@ internal fun AiModuleFlashCardMaterial(
     softReboot: Boolean,
     onOpen: () -> Unit,
     onReboot: () -> Unit,
-    onUninstall: () -> Unit,
+    /** 带上这条刷入自己的模块 id：全局 flashState 可能已被别的任务覆盖，删错目标代价很大。 */
+    onUninstall: (String) -> Unit,
     onAsk: () -> Unit,
     onCancel: () -> Unit,
     cleaned: Boolean = false,
@@ -86,8 +87,6 @@ internal fun AiModuleFlashCardMaterial(
                 },
             ),
     ) {
-        // 刷入期间屏幕不能自己熄：脚本常停在「按音量键继续」，黑屏后用户看不到提示。
-        AiKeepScreenOn(active = state.isRunning)
         Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 // 阶段图标块：用阶段容器色做底，一眼分辨「下载中 / 刷入中 / 成功 / 失败」。
@@ -168,6 +167,17 @@ internal fun AiModuleFlashCardMaterial(
                     color = MaterialTheme.colorScheme.primary,
                 )
             }
+            if (state.phase == AiModuleFlashPhase.FAILED && state.error.isNotBlank()) {
+                Spacer(modifier = Modifier.height(8.dp))
+                // 失败原因以前只在浮层里能看到：卡片上只有红字「失败」，用户不点开就不知道错在哪。
+                Text(
+                    text = state.error,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             val tail = aiModuleFlashLogTailMaterial(state.text)
             if (tail.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(8.dp))
@@ -206,7 +216,7 @@ internal fun AiModuleFlashCardMaterial(
                     if (state.phase == AiModuleFlashPhase.FAILED) {
                         // 失败后最常见的是「残留要清掉」，用描边按钮 + 错误色，避免误触成主操作。
                         // 清完就换成不可点的「已清理」+ 对勾：让用户看得见这件事已经办过，不必再点。
-                        OutlinedButton(onClick = onUninstall, enabled = !cleaned) {
+                        OutlinedButton(onClick = { onUninstall(state.moduleId) }, enabled = !cleaned) {
                             Icon(
                                 imageVector = if (cleaned) {
                                     Icons.Rounded.CheckCircle
@@ -321,7 +331,7 @@ internal fun aiModuleFlashAccentMaterial(phase: AiModuleFlashPhase): AiModuleFla
             AiModuleFlashSuccessContainer,
             AiModuleFlashSuccessContent,
             // 成功态阶段文字色分深浅两套，集中在 AiUiKit.kt 里，见 aiModuleFlashSuccessLabelColor()。
-            aiModuleFlashSuccessLabelColor(),
+            aiModuleFlashSuccessLabelColor(MaterialTheme.colorScheme.surfaceContainer),
         )
 
         // 失败态图标与文字都用纯 error 红：onErrorContainer 在深色主题下接近白/浅红，

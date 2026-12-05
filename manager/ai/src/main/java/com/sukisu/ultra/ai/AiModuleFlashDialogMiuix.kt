@@ -67,14 +67,12 @@ internal fun AiModuleFlashDialogMiuix(
     softReboot: Boolean,
     onDismiss: () -> Unit,
     onReboot: () -> Unit,
-    onUninstall: () -> Unit,
+    onUninstall: (String) -> Unit,
     onCancel: () -> Unit,
     onAsk: () -> Unit,
     cleaned: Boolean = false,
 ) {
     if (!show) return
-    // 浮层开着且任务在跑时保持常亮，理由同卡片：等按键的几十秒里屏幕不能自己黑。
-    AiKeepScreenOn(active = state?.isRunning == true)
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(
@@ -84,6 +82,8 @@ internal fun AiModuleFlashDialogMiuix(
             // 日志是唯一的进度来源，一按返回就丢了，用户会以为任务也没了。
             // 没有任务时（state == null）照常允许返回，别拦着一个空浮层。
             dismissOnBackPress = state?.isRunning != true,
+            // 点浮层外部同样不关：刷入时误触外面一下就丢掉进度，比误触关闭按钮更容易发生。
+            dismissOnClickOutside = state?.isRunning != true,
         ),
     ) {
         // 不铺满全屏：外层让开系统栏再留 16dp 呼吸位，里面是 squircle 圆角卡片，
@@ -111,7 +111,8 @@ internal fun AiModuleFlashDialogMiuix(
                 )
                 // 关闭图标用 Material 的 X：miuix 的 Symbol.Close2 在 0.9.5-rc04 里画的是电源符号，
                 // Symbol.Clear 是橡皮擦，两者都不是「关闭」语义。FlashMiuix.kt:130 已有同款混用先例。
-                IconButton(onClick = onDismiss) {
+                // 刷入进行中把关闭按钮也禁掉，与「返回键 / 点外部都不关」保持一致。
+                IconButton(onClick = onDismiss, enabled = state?.isRunning != true) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
                         contentDescription = stringResource(R.string.ai_module_flash_close),
@@ -170,7 +171,7 @@ internal fun AiModuleFlashDialogMiuix(
                             // 其余阶段沿用正文色。
                             color = when (state.phase) {
                                 // 深浅两套主题各取一档绿：浅色底用更深的 0xFF2E7D32 才够对比度（M16）。
-                                AiModuleFlashPhase.SUCCESS -> aiModuleFlashSuccessLabelColor()
+                                AiModuleFlashPhase.SUCCESS -> aiModuleFlashSuccessLabelColor(colorScheme.surface)
                                 AiModuleFlashPhase.FAILED -> colorScheme.error
                                 else -> colorScheme.onBackground
                             },
@@ -299,7 +300,7 @@ internal fun AiModuleFlashDialogMiuix(
                     if (state.phase == AiModuleFlashPhase.FAILED) {
                         // 清理过之后换成不可点的「已清理」+ 对勾，和卡片上的处理保持一致（M10）。
                         Button(
-                            onClick = onUninstall,
+                            onClick = { onUninstall(state.moduleId) },
                             enabled = !cleaned,
                             colors = ButtonDefaults.buttonColors(),
                             insideMargin = PaddingValues(horizontal = 14.dp, vertical = 8.dp),

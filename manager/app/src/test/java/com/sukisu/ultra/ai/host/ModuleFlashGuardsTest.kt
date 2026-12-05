@@ -48,7 +48,8 @@ class ModuleFlashGuardsTest {
 
     @Test
     fun sizeLimitIsInclusiveOfOneAndExcludesUnknown() {
-        assertTrue(ModuleFlashGuards.sizeAllowed(null))
+        // 未知体积一律判不通过：服务端不报 Content-Length 时以前是放行的，等于绕过了上限。
+        assertFalse(ModuleFlashGuards.sizeAllowed(null))
         assertTrue(ModuleFlashGuards.sizeAllowed(1))
         assertTrue(ModuleFlashGuards.sizeAllowed(ModuleFlashGuards.MAX_MODULE_BYTES))
         assertFalse(ModuleFlashGuards.sizeAllowed(0))
@@ -60,8 +61,9 @@ class ModuleFlashGuardsTest {
     fun zipMagicIsRequired() {
         assertTrue(ModuleFlashGuards.looksLikeZip(byteArrayOf(0x50, 0x4B, 0x03, 0x04)))
         assertTrue(ModuleFlashGuards.looksLikeZip(byteArrayOf(0x50, 0x4B, 0x03, 0x04, 0x14, 0x00)))
-        // 空包（PK\u0005\u0006）、纯 HTML、太短的响应都不是模块。
-        assertFalse(ModuleFlashGuards.looksLikeZip(byteArrayOf(0x50, 0x4B, 0x05, 0x06)))
+        // 空包（PK\u0005\u0006）放行：让它走到后面的结构检查，由「没有安装脚本」给出更准确的报错。
+        assertTrue(ModuleFlashGuards.looksLikeZip(byteArrayOf(0x50, 0x4B, 0x05, 0x06)))
+        // 纯 HTML、太短的响应都不是模块。
         assertFalse(ModuleFlashGuards.looksLikeZip("<html>".toByteArray()))
         assertFalse(ModuleFlashGuards.looksLikeZip(byteArrayOf(0x50, 0x4B)))
         assertFalse(ModuleFlashGuards.looksLikeZip(ByteArray(0)))

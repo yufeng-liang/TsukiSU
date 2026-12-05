@@ -5,7 +5,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -63,6 +62,7 @@ import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.graphics.Shape
@@ -629,12 +629,14 @@ internal val AiModuleFlashSuccessContent = Color(0xFFFFFFFF)
  * 刷入成功态的阶段文字色（直接排在卡片/浮层背景上的那行绿字）。
  *
  * 必须分深浅两套：0xFF4CAF50 在浅色背景上对比度只有约 2.8:1，达不到 WCAG AA 的 4.5:1；
- * 深色背景上反过来需要更亮的一档才看得清，所以这里按 isSystemInDarkTheme() 切换，
- * 色值仍然集中在本文件，四个刷入 UI 只调这个函数、不各自散落色值。
+ * 深色背景上反过来需要更亮的一档才看得清。
+ *
+ * 判据不能用 isSystemInDarkTheme()：MD3 调色板由设置的「颜色模式」决定，用户可以「强制浅色 +
+ * 系统深色」，那时系统判深但卡片其实是浅色，会取到亮绿落在浅底上。所以由调用方把真正铺在
+ * 下面的背景色传进来，按亮度判；miuix 与 Material 各自传自己的 surface，互不串味。
  */
-@Composable
-internal fun aiModuleFlashSuccessLabelColor(): Color =
-    if (isSystemInDarkTheme()) Color(0xFF4CAF50) else Color(0xFF2E7D32)
+internal fun aiModuleFlashSuccessLabelColor(surface: Color): Color =
+    if (surface.luminance() < 0.5f) Color(0xFF4CAF50) else Color(0xFF2E7D32)
 
 /** 取思考内容的最后一行做标题行滚动预览，去掉 Markdown 前缀与代码围栏。 */
 internal fun latestThoughtLine(reasoning: String): String {

@@ -14,6 +14,13 @@ internal object ModuleFlashGuards {
     /** 模块 id 只允许安全字符，防止把 ../ 之类拼进 rm -rf。 */
     private val MODULE_ID_PATTERN = Regex("^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 
+    /**
+     * 可以接受的 Content-Type。
+     *
+     * octet-stream 看着等于「任意二进制」，但类型只是第一道粗筛：真正决定能不能装的是
+     * [looksLikeZip] 的魔数校验与落盘后的复检，静态文件服务器（GitHub Release、对象存储）
+     * 对 .zip 普遍就返回这个类型，去掉它会把大量正常直链挡掉。
+     */
     private val ALLOWED_CONTENT_TYPES = setOf(
         "application/zip",
         "application/octet-stream",
@@ -38,30 +45,114 @@ internal object ModuleFlashGuards {
         val value = host?.trim()?.lowercase()?.trim('[', ']').orEmpty()
         if (value.isEmpty()) return true
         if (value == "localhost" || value.endsWith(".localhost") || value.endsWith(".local")) return true
-        if (value.contains(':')) {
-            // IPv6：::1 回环、fc00::/7 唯一本地、fe80::/10 链路本地
-            if (value == "::1" || value == "::") return true
-            return value.startsWith("fc") || value.startsWith("fd") || value.startsWith("fe8") ||
-                value.startsWith("fe9") || value.startsWith("fea") || value.startsWith("feb")
-        }
+        // 必须按 inet_aton 的写法解析，不能只认「点分十进制四段」：2130706433、0x7f000001、
+        // 0177.0.0.1 都是 127.0.0.1 的合法写法，只切四段会把它们全放行。
+        parseIpv4(value)?.let { return privateIpv4(it) }
+        parseIpv6(value)?.let { return privateIpv6(it) }
+        // 主机名解析到哪个地址要等 DNS，这里判不了：发请求前还会用 [privateAddress] 再查一次。
+        return false
+    }
+
+    /** 已经解析出来的地址是不是内网/回环/链路本地——DNS 那一层查完用它复判。 */
+    fun privateAddress(address: java.net.InetAddress): Boolean =
+        address.isLoopbackAddress ||
+            address.isLinkLocalAddress ||
+            address.isSiteLocalAddress ||
+            address.isAnyLocalAddress ||
+            address.isMulticastAddress
+
+    /** 解析 inet_aton 允许的 IPv4 写法：1-4 段，每段可以是十进制、0 开头的八进制或 0x 十六进制。 */
+    private fun parseIpv4(value: String): Long? {
         val parts = value.split('.')
-        if (parts.size != 4) return false
-        val octets = IntArray(4)
-        for (index in 0 until 4) {
-            val octet = parts[index].toIntOrNull() ?: return false
-            if (octet !in 0..255) return false
-            octets[index] = octet
+        if (parts.size !in 1..4) return null
+        val numbers = LongArray(parts.size)
+        for ((index, part) in parts.withIndex()) {
+            numbers[index] = parseIpv4Part(part) ?: return null
         }
-        val first = octets[0]
-        val second = octets[1]
+        return when (numbers.size) {
+            1 -> numbers[0].takeIf { it <= 0xFFFFFFFFL }
+            2 -> if (numbers[0] <= 0xFF && numbers[1] <= 0xFFFFFF) {
+                (numbers[0] shl 24) or numbers[1]
+            } else null
+            3 -> if (numbers[0] <= 0xFF && numbers[1] <= 0xFF && numbers[2] <= 0xFFFF) {
+                (numbers[0] shl 24) or (numbers[1] shl 16) or numbers[2]
+            } else null
+            else -> if (numbers.all { it <= 0xFF }) {
+                (numbers[0] shl 24) or (numbers[1] shl 16) or (numbers[2] shl 8) or numbers[3]
+            } else null
+        }
+    }
+
+    private fun parseIpv4Part(part: String): Long? {
+        if (part.isEmpty()) return null
+        return when {
+            part.startsWith("0x") -> part.drop(2).ifEmpty { "0" }.toLongOrNull(16)
+            part.length > 1 && part.startsWith("0") -> part.drop(1).toLongOrNull(8)
+            else -> part.toLongOrNull()
+        }
+    }
+
+    private fun privateIpv4(address: Long): Boolean {
+        val first = ((address shr 24) and 0xFF).toInt()
+        val second = ((address shr 16) and 0xFF).toInt()
         return when {
             first == 0 || first == 10 || first == 127 -> true
             first == 169 && second == 254 -> true
             first == 172 && second in 16..31 -> true
             first == 192 && second == 168 -> true
             first == 100 && second in 64..127 -> true
+            // 组播与保留段也不该被助手访问
+            first >= 224 -> true
             else -> false
         }
+    }
+
+    /** IPv6 解析成 8 组 16 位整数：支持 `::` 展开与末尾内嵌 IPv4。 */
+    private fun parseIpv6(value: String): IntArray? {
+        val text = value.substringBefore('%')
+        if (!text.contains(':')) return null
+        val halves = text.split("::")
+        if (halves.size > 2) return null
+        val head = if (halves[0].isEmpty()) emptyList() else halves[0].split(':')
+        val tail = if (halves.size == 2 && halves[1].isNotEmpty()) halves[1].split(':') else emptyList()
+        val groups = ArrayList<Int>(8)
+        fun addAll(tokens: List<String>, atEnd: Boolean): Boolean {
+            for ((index, token) in tokens.withIndex()) {
+                val isLast = atEnd && index == tokens.size - 1
+                if (isLast && token.contains('.')) {
+                    val v4 = parseIpv4(token) ?: return false
+                    groups.add(((v4 shr 16) and 0xFFFF).toInt())
+                    groups.add((v4 and 0xFFFF).toInt())
+                } else {
+                    val group = token.toIntOrNull(16) ?: return false
+                    if (group !in 0..0xFFFF) return false
+                    groups.add(group)
+                }
+            }
+            return true
+        }
+        if (!addAll(head, atEnd = halves.size == 1)) return null
+        if (halves.size == 2) {
+            val fill = 8 - groups.size - tail.size
+            if (fill < 0) return null
+            repeat(fill) { groups.add(0) }
+            if (!addAll(tail, atEnd = true)) return null
+        }
+        if (groups.size != 8) return null
+        return groups.toIntArray()
+    }
+
+    private fun privateIpv6(groups: IntArray): Boolean {
+        val loopback = groups.take(7).all { it == 0 } && groups[7] == 1
+        if (loopback || groups.all { it == 0 }) return true
+        // IPv4-mapped（::ffff:a.b.c.d）要按内嵌的 IPv4 判，否则 ::ffff:127.0.0.1 会漏过。
+        if (groups.take(5).all { it == 0 } && groups[5] == 0xFFFF) {
+            val mapped = (groups[6].toLong() shl 16) or groups[7].toLong()
+            return privateIpv4(mapped)
+        }
+        if ((groups[0] and 0xFE00) == 0xFC00) return true // fc00::/7 唯一本地
+        if ((groups[0] and 0xFFC0) == 0xFE80) return true // fe80::/10 链路本地
+        return false
     }
 
     /** Content-Type 缺失也算不通过：没有类型就没法证明它是 zip。 */
@@ -70,13 +161,27 @@ internal object ModuleFlashGuards {
         return value in ALLOWED_CONTENT_TYPES
     }
 
-    /** 体积未知时先放行：真正的上限靠下载落盘后的复查兜住。 */
-    fun sizeAllowed(size: Long?): Boolean = size == null || size in 1..MAX_MODULE_BYTES
+    /**
+     * 体积是否在可接受区间。
+     *
+     * 未知体积一律判不通过：以前 null 放行，等于「服务端不报 Content-Length 就绕过体积上限」，
+     * 一个无限流就能把手机写满。确实拿不到长度的调用点（HEAD 探测）自己判空跳过这一步。
+     */
+    fun sizeAllowed(size: Long?): Boolean = size != null && size in 1..MAX_MODULE_BYTES
 
-    /** zip 头：PK\x03\x04。空包（PK\x05\x06）不是模块，同样判否。 */
-    fun looksLikeZip(header: ByteArray): Boolean =
-        header.size >= 4 && header[0] == 0x50.toByte() && header[1] == 0x4B.toByte() &&
-            header[2] == 0x03.toByte() && header[3] == 0x04.toByte()
+    /**
+     * zip 头：本地文件头 PK\x03\x04，或空归档结束记录 PK\x05\x06。
+     *
+     * 空包也放行，是为了让「这是个 zip 但没有模块内容」走到后面的结构检查去报
+     * 「不是有效模块包」，而不是在这里被误报成「根本不是 zip」。
+     */
+    fun looksLikeZip(header: ByteArray): Boolean {
+        if (header.size < 4) return false
+        if (header[0] != 0x50.toByte() || header[1] != 0x4B.toByte()) return false
+        val third = header[2].toInt()
+        val fourth = header[3].toInt()
+        return (third == 0x03 && fourth == 0x04) || (third == 0x05 && fourth == 0x06)
+    }
 
     fun moduleIdSafe(id: String): Boolean = MODULE_ID_PATTERN.matches(id)
 }
@@ -94,7 +199,9 @@ internal class CappedLog(private val limit: Int) {
 
     fun append(line: String) {
         // 单行就超长时只留它的尾部，否则一条巨型行会把整个窗口占满。
-        val trimmed = if (line.length > limit) line.takeLast(limit) else line
+        // 截断处补一个省略号：不留痕迹的话，读者会以为那一行本来就这么开头，
+        // 而危险信息往往就藏在被切掉的前半段里。
+        val trimmed = if (line.length > limit) "…" + line.takeLast(limit - 1) else line
         lines.addLast(trimmed)
         chars += trimmed.length + 1
         while (chars > limit && lines.size > 1) {
