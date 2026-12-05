@@ -1,12 +1,10 @@
 package com.sukisu.ultra.ai
 
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.*
-import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
-
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +23,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -46,6 +45,8 @@ import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
 
 
+import top.yukonga.miuix.kmp.squircle.squircleBackground
+import top.yukonga.miuix.kmp.squircle.squircleBorder
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 
@@ -92,7 +93,7 @@ fun AiQuestionPanelMiuix(
                 modifier = Modifier.size(28.dp),
             ) {
                 Icon(
-                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Clear),
+                    imageVector = Icons.Rounded.Close,
                     contentDescription = stringResource(R.string.ai_question_dismiss),
                     modifier = Modifier.size(16.dp),
                     tint = colorScheme.onSurfaceVariantSummary,
@@ -109,20 +110,47 @@ fun AiQuestionPanelMiuix(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             question.options.forEach { option ->
+                // 选项做成 chip 观感：squircle 圆角 + 细描边，按下时换底色与描边色，
+                // 与 Material 侧 SuggestionChip 的形态、反馈保持一致。
+                val interaction = remember(option) { MutableInteractionSource() }
+                val pressed by interaction.collectIsPressedAsState()
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(colorScheme.surfaceContainerHighest)
-                        .clickable {
+                        .squircleBackground(
+                            color = if (pressed) {
+                                colorScheme.primaryContainer
+                            } else {
+                                colorScheme.surfaceContainerHighest
+                            },
+                            cornerRadius = 10.dp,
+                        )
+                        .squircleBorder(
+                            width = 1.dp,
+                            color = if (pressed) {
+                                colorScheme.primary
+                            } else {
+                                colorScheme.outline.copy(alpha = 0.45f)
+                            },
+                            cornerRadius = 10.dp,
+                        )
+                        .clickable(
+                            interactionSource = interaction,
+                            // 涟漪是方角、会被 squircle 边缘切出来，按下态配色即反馈。
+                            indication = null,
+                        ) {
                             haptics.tap()
                             onAnswer(option)
                         }
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                        .padding(horizontal = 14.dp, vertical = 6.dp),
                 ) {
                     Text(
                         text = option,
-                        style = MiuixTheme.textStyles.body1,
-                        color = colorScheme.onSurface,
+                        style = MiuixTheme.textStyles.body2,
+                        color = if (pressed) {
+                            colorScheme.onPrimaryContainer
+                        } else {
+                            colorScheme.onSurface
+                        },
                     )
                 }
             }

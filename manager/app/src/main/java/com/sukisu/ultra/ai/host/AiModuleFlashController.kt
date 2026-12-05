@@ -1,8 +1,10 @@
 package com.sukisu.ultra.ai.host
 
 import android.net.Uri
+import com.sukisu.ultra.ai.api.AiModuleCleanupResult
 import com.sukisu.ultra.ai.api.AiModuleFlashService
 import com.sukisu.ultra.ai.api.AiModuleFlashState
+import com.sukisu.ultra.ai.api.AiModuleScanResult
 import com.sukisu.ultra.data.repository.isSoftRebootPreferred
 import com.sukisu.ultra.ui.util.reboot
 import kotlinx.coroutines.CoroutineScope
@@ -37,6 +39,9 @@ object AiModuleFlashController : AiModuleFlashService {
     override suspend fun startLocal(uri: Uri?, rawPath: String?, displayName: String): String =
         ModuleFlashManager.startLocal(uri, rawPath, displayName)
 
+    override suspend fun scanLocal(uri: Uri?, rawPath: String?): AiModuleScanResult =
+        ModuleFlashManager.scanLocal(uri, rawPath)
+
     override suspend fun startUrl(url: String, displayName: String): String =
         ModuleFlashManager.startUrl(url, displayName)
 
@@ -47,7 +52,7 @@ object AiModuleFlashController : AiModuleFlashService {
 
     override fun cancel(id: String): Boolean = ModuleFlashManager.cancel(id)
 
-    override suspend fun uninstallResidue(moduleId: String): String =
+    override suspend fun uninstallResidue(moduleId: String): AiModuleCleanupResult =
         ModuleFlashManager.uninstallResidue(moduleId)
 
     override fun softRebootPreferred(): Boolean = isSoftRebootPreferred()

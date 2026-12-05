@@ -61,6 +61,7 @@ internal fun AiModuleFlashCardMaterial(
     onUninstall: () -> Unit,
     onAsk: () -> Unit,
     onCancel: () -> Unit,
+    cleaned: Boolean = false,
 ) {
     val shape = RoundedCornerShape(16.dp)
     // 等待用户按键时整卡高亮描边：这是唯一「现在必须人动手」的时刻，要在聊天流里一眼看见。
@@ -74,7 +75,9 @@ internal fun AiModuleFlashCardMaterial(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp)
+            // 水平边距交给聊天列表的 contentPadding（Material 16.dp）：工具执行卡与设置卡都不自己加，
+            // 这里再叠一层会让刷入卡片比正文窄一圈。
+            .padding(horizontal = 0.dp, vertical = 6.dp)
             .then(
                 if (highlight) {
                     Modifier.border(2.dp, MaterialTheme.colorScheme.primary, shape)
@@ -83,6 +86,8 @@ internal fun AiModuleFlashCardMaterial(
                 },
             ),
     ) {
+        // 刷入期间屏幕不能自己熄：脚本常停在「按音量键继续」，黑屏后用户看不到提示。
+        AiKeepScreenOn(active = state.isRunning)
         Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 // 阶段图标块：用阶段容器色做底，一眼分辨「下载中 / 刷入中 / 成功 / 失败」。
@@ -184,9 +189,12 @@ internal fun AiModuleFlashCardMaterial(
                     )
                 }
             }
+            // CANCELLED 也要给按钮：进程被中断（后台被杀/用户取消）同样是终态，
+            // 用户需要能把它交给 AI 分析，之前这一态整卡没有任何操作入口（D3/M17）。
             if (
                 state.phase == AiModuleFlashPhase.SUCCESS ||
                 state.phase == AiModuleFlashPhase.FAILED ||
+                state.phase == AiModuleFlashPhase.CANCELLED ||
                 state.phase == AiModuleFlashPhase.DOWNLOADING
             ) {
                 Spacer(modifier = Modifier.height(10.dp))
@@ -197,17 +205,36 @@ internal fun AiModuleFlashCardMaterial(
                 ) {
                     if (state.phase == AiModuleFlashPhase.FAILED) {
                         // 失败后最常见的是「残留要清掉」，用描边按钮 + 错误色，避免误触成主操作。
-                        OutlinedButton(onClick = onUninstall) {
+                        // 清完就换成不可点的「已清理」+ 对勾：让用户看得见这件事已经办过，不必再点。
+                        OutlinedButton(onClick = onUninstall, enabled = !cleaned) {
                             Icon(
-                                imageVector = Icons.Rounded.DeleteOutline,
+                                imageVector = if (cleaned) {
+                                    Icons.Rounded.CheckCircle
+                                } else {
+                                    Icons.Rounded.DeleteOutline
+                                },
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
-                                tint = MaterialTheme.colorScheme.error,
+                                tint = if (cleaned) {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                } else {
+                                    MaterialTheme.colorScheme.error
+                                },
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = stringResource(R.string.ai_module_flash_uninstall_residue),
-                                color = MaterialTheme.colorScheme.error,
+                                text = stringResource(
+                                    if (cleaned) {
+                                        R.string.ai_module_flash_cleanup_done
+                                    } else {
+                                        R.string.ai_module_flash_uninstall_residue
+                                    },
+                                ),
+                                color = if (cleaned) {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                } else {
+                                    MaterialTheme.colorScheme.error
+                                },
                             )
                         }
                     }
@@ -222,7 +249,11 @@ internal fun AiModuleFlashCardMaterial(
                             Text(text = stringResource(R.string.ai_module_flash_cancel))
                         }
                     }
-                    if (state.phase == AiModuleFlashPhase.SUCCESS || state.phase == AiModuleFlashPhase.FAILED) {
+                    if (
+                        state.phase == AiModuleFlashPhase.SUCCESS ||
+                        state.phase == AiModuleFlashPhase.FAILED ||
+                        state.phase == AiModuleFlashPhase.CANCELLED
+                    ) {
                         FilledTonalButton(onClick = onAsk) {
                             Icon(
                                 imageVector = Icons.Rounded.Search,
@@ -289,12 +320,16 @@ internal fun aiModuleFlashAccentMaterial(phase: AiModuleFlashPhase): AiModuleFla
         AiModuleFlashPhase.SUCCESS -> AiModuleFlashAccentMaterial(
             AiModuleFlashSuccessContainer,
             AiModuleFlashSuccessContent,
-            AiModuleFlashSuccessLabel,
+            // 成功态阶段文字色分深浅两套，集中在 AiUiKit.kt 里，见 aiModuleFlashSuccessLabelColor()。
+            aiModuleFlashSuccessLabelColor(),
         )
 
+        // 失败态图标与文字都用纯 error 红：onErrorContainer 在深色主题下接近白/浅红，
+        // 一眼看不出是错误，用户反馈「叉号不够红、错误文字也不红」。
         AiModuleFlashPhase.FAILED -> AiModuleFlashAccentMaterial(
             MaterialTheme.colorScheme.errorContainer,
-            MaterialTheme.colorScheme.onErrorContainer,
+            MaterialTheme.colorScheme.error,
+            MaterialTheme.colorScheme.error,
         )
 
         AiModuleFlashPhase.CANCELLED -> AiModuleFlashAccentMaterial(

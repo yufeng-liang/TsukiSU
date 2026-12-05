@@ -28,7 +28,6 @@ class AiFeatureCatalogCapabilityTest {
         AiCapability.WEB,
         AiCapability.THEME,
         AiCapability.EXTENSIONS,
-        AiCapability.MODULE_FLASH,
     )
 
     /** 全部开关打开的配置：按登记表的写入函数逐项打开，避免手写字段清单。 */

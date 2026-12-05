@@ -1087,6 +1087,20 @@ object AiFeatureCatalog : AiFeatureService {
                 summary = "Chat, inspect the manager environment, and use scoped theme/extension/module/superuser tools.",
                 target = ManagerAiTarget.Push(Route.AiAssistant),
             ),
+            // 模块刷入没有独立页面：进度卡片与全屏浮层长在聊天页里，落点就是助手本身。
+            // 挂上 MODULE_FLASH 让目录如实反映「这个能力有落点」，而不是在测试的豁免名单里留一条例外。
+            entry(
+                id = "ai_module_flash",
+                capability = AiCapability.MODULE_FLASH,
+                title = "Module flashing in chat",
+                summary = "Flash a module zip from a local path, the file picker, a direct link or the module " +
+                    "registry without leaving the chat: the card shows progress, installer output and a " +
+                    "volume-key prompt, and the full-screen sheet shows the log with a restart button.",
+                target = ManagerAiTarget.Push(Route.AiAssistant),
+                supported = kernelReady,
+                reason = rootReason(a, manager),
+                solution = rootSolution(a, manager),
+            ),
             entry(
                 id = "ai_settings",
                 title = "Assistant settings",

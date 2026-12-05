@@ -425,13 +425,16 @@ data class AiFlashSnapshot(
     val moduleId: String = "",
     val startedAt: Long = 0,
     val finishedAt: Long = 0,
+    /** 残留是否已经清理过：历史卡片要据此把「卸载残留」画成不可点的「已清理」。 */
+    val cleaned: Boolean = false,
 )
 
 /** 快照 → 宿主状态：历史卡片与浮层按同一套字段渲染。 */
 fun AiFlashSnapshot.toFlashState(): AiModuleFlashState = AiModuleFlashState(
     id = id,
-    phase = AiModuleFlashPhase.entries.firstOrNull { it.name == phase } ?: AiModuleFlashPhase.SUCCESS,
+    phase = resolvedPhase(),
     displayName = displayName,
+    // 快照只存终态，进度按已完成画；运行中状态另由宿主实时推送。
     progress = 100,
     text = text,
     awaitingKey = false,
@@ -443,8 +446,24 @@ fun AiFlashSnapshot.toFlashState(): AiModuleFlashState = AiModuleFlashState(
     finishedAt = finishedAt,
 )
 
+/**
+ * 快照里的阶段还原成枚举。
+ *
+ * 两条兜底都不能省：未知阶段说明是更早/更新的版本写的，宁可按失败展示也不能伪装成
+ * 绿色「已完成」；运行中的阶段落盘本身就是异常（快照只该存终态），按已取消展示，
+ * 免得卡片永远停在「下载中 100%」。
+ */
+private fun AiFlashSnapshot.resolvedPhase(): AiModuleFlashPhase {
+    val parsed = AiModuleFlashPhase.entries.firstOrNull { it.name == phase } ?: return AiModuleFlashPhase.FAILED
+    return if (parsed == AiModuleFlashPhase.DOWNLOADING || parsed == AiModuleFlashPhase.FLASHING) {
+        AiModuleFlashPhase.CANCELLED
+    } else {
+        parsed
+    }
+}
+
 /** 宿主状态 → 快照：只抄终态要展示的字段。 */
-fun AiModuleFlashState.toFlashSnapshot(): AiFlashSnapshot = AiFlashSnapshot(
+fun AiModuleFlashState.toFlashSnapshot(cleaned: Boolean = false): AiFlashSnapshot = AiFlashSnapshot(
     id = id,
     phase = phase.name,
     displayName = displayName,
@@ -455,6 +474,7 @@ fun AiModuleFlashState.toFlashSnapshot(): AiFlashSnapshot = AiFlashSnapshot(
     moduleId = moduleId,
     startedAt = startedAt,
     finishedAt = finishedAt,
+    cleaned = cleaned,
 )
 
 object AiSettings {

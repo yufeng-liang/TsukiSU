@@ -4,6 +4,7 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.*
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 
+import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
@@ -191,6 +192,8 @@ private fun MiuixCodeBlock(
     val context = LocalContext.current
     val copyText = rememberAiCopyText()
     val haptics = rememberAiHaptics()
+    val downloadSaved = stringResource(R.string.ai_code_download_saved)
+    val downloadFailed = stringResource(R.string.ai_code_download_failed)
     val background = colorScheme.surfaceContainerHighest
     val codeColors = if (background.luminance() < 0.5f) {
         HighlightTextColorPalette.AtomOneDark
@@ -277,7 +280,13 @@ private fun MiuixCodeBlock(
             IconButton(
                 onClick = {
                     haptics.tap()
-                    downloadCodeToDownloads(context, block.code, block.language)
+                    // 接住写入结果：失败多为存储权限问题，必须给可见反馈。
+                    val saved = downloadCodeToDownloads(context, block.code, block.language)
+                    Toast.makeText(
+                        context,
+                        if (saved) downloadSaved else downloadFailed,
+                        Toast.LENGTH_SHORT,
+                    ).show()
                 },
                 modifier = Modifier.size(32.dp),
             ) {

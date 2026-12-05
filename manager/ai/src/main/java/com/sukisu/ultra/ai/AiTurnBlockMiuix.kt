@@ -83,6 +83,8 @@ internal fun AiTurnBlockMiuix(
     /** 宿主当前的刷入状态；只有 id 与本条工具消息的 flashId 相同才渲染卡片。 */
     flashState: AiModuleFlashState? = null,
     flashSoftReboot: Boolean = false,
+    /** 已经清理过残留的刷入任务 id：这些卡片上的「卸载残留」要显示成不可点的「已清理」。 */
+    flashCleanedIds: Set<String> = emptySet(),
     /** 点历史卡片时把快照接管成当前状态，浮层与「卸载残留」才读得到模块 id。 */
     onFlashAdopt: (AiModuleFlashState) -> Unit = {},
     onFlashOpen: () -> Unit = {},
@@ -166,6 +168,7 @@ internal fun AiTurnBlockMiuix(
                 onGrantRoot = { pendingRootGrant = true },
                 flashState = flashState,
                 flashSoftReboot = flashSoftReboot,
+                flashCleanedIds = flashCleanedIds,
                 onFlashAdopt = onFlashAdopt,
                 onFlashOpen = onFlashOpen,
                 onFlashReboot = onFlashReboot,
@@ -418,6 +421,12 @@ private fun AiThinkingStepMiuix(
     onToggle: () -> Unit,
 ) {
     val reasoningScroll = rememberScrollState()
+    // 流光只在「这段思考自身还在生成」时出现：turn.streaming 表示整轮回复还在流式输出，
+    // 正文一开始吐字思考就已经结束，标题必须立刻静止，否则会一直闪到整轮结束。
+    val lastAssistant = remember(turn.messages) {
+        turn.messages.lastOrNull { it.role == AiMessageRole.ASSISTANT }
+    }
+    val reasoningLive = lastAssistant?.let { it.streaming && it.startedAt > 0L && it.content.isBlank() } == true
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -456,7 +465,7 @@ private fun AiThinkingStepMiuix(
                     color = colorScheme.onSurface,
                     modifier = Modifier
                         .weight(1f)
-                        .aiShimmer(turn.streaming, colorScheme.onSurface),
+                        .aiShimmer(reasoningLive, colorScheme.onSurface),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -476,7 +485,7 @@ private fun AiThinkingStepMiuix(
             }
             if (expanded && config.showThinkingContent && turn.reasoningText.isNotBlank()) {
                 LaunchedEffect(turn.reasoningText.length) {
-                    if (turn.streaming) reasoningScroll.animateScrollTo(reasoningScroll.maxValue)
+                    if (reasoningLive) reasoningScroll.animateScrollTo(reasoningScroll.maxValue)
                 }
                 Box(
                     modifier = Modifier
@@ -667,6 +676,7 @@ private fun AiToolExtrasMiuix(
     /** 刷入状态与回调；由调用方从 ViewModel 传进来。 */
     flashState: AiModuleFlashState? = null,
     flashSoftReboot: Boolean = false,
+    flashCleanedIds: Set<String> = emptySet(),
     onFlashAdopt: (AiModuleFlashState) -> Unit = {},
     onFlashOpen: () -> Unit = {},
     onFlashReboot: () -> Unit = {},
@@ -693,6 +703,8 @@ private fun AiToolExtrasMiuix(
             onUninstall = { adopt(); onFlashUninstall() },
             onAsk = { adopt(); onFlashAsk() },
             onCancel = onFlashCancel,
+            // 这条工具消息记下的刷入任务清理过了，按钮就换成不可点的「已清理」。
+            cleaned = message.flashId != null && message.flashId in flashCleanedIds,
         )
     }
     if (shotPaths.isNotEmpty()) {

@@ -1581,29 +1581,20 @@ object AiTools {
         )
         appendLine()
         appendLine("Capabilities enabled by the user:")
-        appendLine("- Root access: ${onOff(config.allowRootAccess)}")
-        appendLine("- Superuser data: ${onOff(config.allowSuperuserAccess)}")
-        appendLine("- Permanent app root control: ${onOff(config.allowSuperuserRootControl)}")
-        appendLine("- Temporary app root control: ${onOff(config.allowSuperuserTemporaryRoot)}")
-        appendLine("- Global su switch: ${onOff(config.allowSuperuserSwitch)}")
-        appendLine("- Module data/search: ${onOff(config.allowModuleAccess)}")
-        appendLine("- Extension data: ${onOff(config.allowExtensionAccess)}")
-        appendLine("- Web/GitHub search: ${onOff(config.allowWebAccess)}")
-        appendLine("- Theme data: ${onOff(config.allowThemeRead)}")
-        appendLine("- Module download/install: ${onOff(config.allowModuleInstall)}")
-        // 全部统一成「- 名称: on/off」。早期几个写权限只在开启时整行出现，
-        // 模型无法区分「关着」和「这条不存在」，也就没法在用户问起时准确复述。
-        appendLine("- Backup and restore: ${onOff(config.allowBackupWrite)}")
-        appendLine("- Theme store browsing: ${onOff(config.allowThemeStoreRead)}")
-        appendLine("- Theme store actions: ${onOff(config.allowThemeStoreWrite)}")
-        appendLine("- GitHub proxy: ${onOff(config.allowProxyWrite)}")
-        appendLine("- Module actions: ${onOff(config.allowModuleOps)}")
-        appendLine("- Manager settings: ${onOff(config.allowSettingsWrite)}")
-        appendLine("- Maintenance: ${onOff(config.allowMaintenanceWrite)}")
-        appendLine("- Package rename: ${onOff(config.allowPackageRename)}")
+        // 这一整段必须由能力登记表生成：以前是手写 21 行，新增能力时忘了补一行，
+        // 模型就完全不知道那个能力存在（刷入功能当初因此被误判成「被禁用」而拒绝调用）。
+        // 登记项的 promptLabel 没有默认值，漏写编译不过；AiCapabilityPromptTest 再兜一层。
+        AiCapabilityRegistry.entries.forEach { spec ->
+            // 带子特性开关的两项（主题写入 / 扩展写入）要给出具体开了哪些子项，
+            // 只写 enabled 模型就不知道能改哪一块；其余项统一 on/off。
+            val value = when (spec.capability) {
+                AiCapability.THEME -> enabledThemeFeatures(config)
+                AiCapability.EXTENSIONS -> enabledExtensionFeatures(config)
+                else -> onOff(spec.read(config))
+            }
+            appendLine("- " + spec.promptLabel + ": " + value)
+        }
         appendLine("- Per-action confirmation: ${onOff(config.requireConfirmation)}")
-        appendLine("- Theme write features: ${enabledThemeFeatures(config)}")
-        appendLine("- Extension write features: ${enabledExtensionFeatures(config)}")
         appendLine("- When a scope is disabled, the tool returns a permission-required result and the user sees an inline switch. Do not claim you accessed or changed that scope.")
         appendLine("- Before acting on an extension feature, call extension_capabilities; before superuser changes, call superuser_capabilities. Only use commands reported as available.")
         if (!config.toolCalling) {
@@ -2433,12 +2424,21 @@ object AiTools {
         "allowSuperuserSwitch" to { config: AiConfig -> config.allowSuperuserSwitch },
         "allowModuleAccess" to { config: AiConfig -> config.allowModuleAccess },
         "allowModuleInstall" to { config: AiConfig -> config.allowModuleInstall },
+        // 刷入是独立开关：上面那个关着也可能允许刷入，模型曾因此误判成「刷入被禁用」。
+        "allowModuleFlash" to { config: AiConfig -> config.allowModuleFlash },
+        "allowModuleOps" to { config: AiConfig -> config.allowModuleOps },
         "allowBackupWrite" to { config: AiConfig -> config.allowBackupWrite },
         "allowExtensionAccess" to { config: AiConfig -> config.allowExtensionAccess },
         "allowWebAccess" to { config: AiConfig -> config.allowWebAccess },
         "allowThemeRead" to { config: AiConfig -> config.allowThemeRead },
         "allowThemeWrite" to { config: AiConfig -> config.allowThemeWrite },
+        "allowThemeStoreRead" to { config: AiConfig -> config.allowThemeStoreRead },
+        "allowThemeStoreWrite" to { config: AiConfig -> config.allowThemeStoreWrite },
         "allowExtensionWrite" to { config: AiConfig -> config.allowExtensionWrite },
+        "allowProxyWrite" to { config: AiConfig -> config.allowProxyWrite },
+        "allowSettingsWrite" to { config: AiConfig -> config.allowSettingsWrite },
+        "allowMaintenanceWrite" to { config: AiConfig -> config.allowMaintenanceWrite },
+        "allowPackageRename" to { config: AiConfig -> config.allowPackageRename },
     )
 
     private fun scopeSnapshot(config: AiConfig): String = buildString {

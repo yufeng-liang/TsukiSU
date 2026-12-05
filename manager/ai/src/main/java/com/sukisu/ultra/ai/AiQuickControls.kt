@@ -59,7 +59,13 @@ private val CLEAN_MODEL_NAMES = mapOf(
 /** 该模型支持的推理档位；模型未知或明确不支持推理时只有「自动」。 */
 internal fun AiConfig.quickThinkingModes(): List<AiThinkingMode> {
     val modes = AiSettings.activeModel(this).supportedReasoningModes()
-    return modes.ifEmpty { listOf(AiThinkingMode.AUTO) }
+    if (modes.isEmpty()) return listOf(AiThinkingMode.AUTO)
+    // 与设置页口径对齐：只要模型支持推理，「关闭」就必须可选，
+    // 否则聊天页无法临时关掉推理（模型能力枚举里本来没有 OFF 这一项）。
+    if (AiThinkingMode.OFF in modes) return modes
+    val autoIndex = modes.indexOf(AiThinkingMode.AUTO)
+    if (autoIndex < 0) return listOf(AiThinkingMode.AUTO, AiThinkingMode.OFF) + modes
+    return modes.toMutableList().apply { add(autoIndex + 1, AiThinkingMode.OFF) }
 }
 
 /** 当前档位：不在支持列表里就显示「自动」，和请求侧的回落口径一致。 */

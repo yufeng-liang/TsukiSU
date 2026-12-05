@@ -3,6 +3,7 @@ package com.sukisu.ultra.ai
 import android.net.Uri
 import com.sukisu.ultra.ai.api.AiModuleFlashRejected
 import com.sukisu.ultra.ai.api.AiModuleFlashService
+import com.sukisu.ultra.ai.api.AiModuleScanResult
 
 /**
  * 模块刷入工具组：把 [AiModuleFlashService] 的六个动作暴露成模型工具。
@@ -23,6 +24,14 @@ internal object ModuleFlashToolGroup : AiToolGroup {
     private const val NO_SERVICE =
         "This manager build does not support module flashing. Tell the user to update the manager app."
 
+    /**
+     * 刷入走的是独立的「Module flashing」开关，和「Module download/install」不是同一个。
+     * 模型曾因为后者关着就断言刷入被禁用、连工具都不调，所以在描述里写死这一点。
+     */
+    private const val SCOPE_NOTE =
+        "Gated by the Module flashing scope (allowModuleFlash), which is separate from " +
+        "Module download/install: that one being disabled does not block flashing."
+
     override val tools: List<AiToolSpec> = listOf(
         AiToolSpec(
             name = "module_flash_local",
@@ -32,7 +41,8 @@ internal object ModuleFlashToolGroup : AiToolGroup {
                 "with the volume keys: those key events are read by the script directly, so tell " +
                 "the user to press them on the device and keep the app open. This call waits until " +
                 "the flash finishes and returns the exit code, the module id and whether a reboot " +
-                "is required. Ask the user before calling this.",
+                "is required. Ask the user before calling this. " +
+                SCOPE_NOTE,
             parameters = AiTools.objectSchema(
                 "path" to AiTools.stringSchema(
                     "Absolute path of the module zip, for example /sdcard/Download/module.zip. " +
@@ -51,7 +61,7 @@ internal object ModuleFlashToolGroup : AiToolGroup {
                 "Aliyun, Lanzou, UC) because they need a login. When the link is rejected, ask the " +
                 "user to download the file themselves and hand it over as a local file instead. " +
                 "This call waits until the download and the flash finish. Ask the user before " +
-                "calling this.",
+                "calling this. " + SCOPE_NOTE,
             parameters = AiTools.objectSchema(
                 "url" to AiTools.stringSchema(
                     "Direct https link to a .zip module package. Cloud-drive share pages are rejected.",
@@ -94,7 +104,8 @@ internal object ModuleFlashToolGroup : AiToolGroup {
                 "half-flashed module, so it returns false. Nothing on the device changes.",
             parameters = AiTools.objectSchema(
                 "id" to AiTools.stringSchema(
-                    "Task id returned by module_flash_local or module_flash_url. Omit it to cancel the current task.",
+                    "Task id of the running flash. You normally do not have one: omit it to " +
+                        "cancel whatever is running right now.",
                 ),
             ),
         ),
@@ -151,8 +162,18 @@ internal object ModuleFlashToolGroup : AiToolGroup {
         val name = (uri?.lastPathSegment?.substringAfterLast('/').orEmpty())
             .ifBlank { rawPath.substringAfterLast('/') }
             .ifBlank { "module.zip" }
+        // 用户可能误选了图片/安装包，也可能拿到的就是带后门的包：确认卡之前先静态预检一次，
+        // 把「这不是模块包」或「脚本里有危险动作」直接摆在用户眼前，而不是等 ksud 失败。
+        context.onProgress("Checking the module package…")
+        val scan = runCatching { service.scanLocal(uri, rawPath.ifEmpty { null }) }.getOrNull()
+        if (scan != null && scan.unreadable.isNotBlank()) {
+            return aiContext.getString(R.string.ai_module_flash_scan_unreadable, scan.unreadable)
+        }
         val detail = buildList {
-            add("file: " + (uri?.toString() ?: rawPath))
+            // 选择器给的是 content://...%2FDownload%2Fxxx.zip，直接铺在确认卡上没法看，
+            // 能查到真实文件名就显示文件名，查不到才退回原始 uri。
+            add("file: " + (uri?.let { displayNameOf(it).ifBlank { it.toString() } } ?: rawPath))
+            if (scan != null) add(scanSummary(scan))
             add(aiContext.getString(R.string.ai_risk_body_module_flash))
         }.joinToString("\n")
         val approved = context.confirm(
@@ -166,6 +187,25 @@ internal object ModuleFlashToolGroup : AiToolGroup {
         if (!approved) return context.denied()
         return startAndAwait(context, service, name) {
             service.startLocal(uri, rawPath.ifEmpty { null }, name)
+        }
+    }
+
+    /**
+     * 把静态预检结果拼成确认卡上的一段文字。
+     *
+     * 命中时逐条列出「文件:行号 规则 — 原始代码」，让用户自己判断；没命中也要写清楚
+     * 「只做了静态扫描」，避免被当成安全背书。
+     */
+    private fun scanSummary(scan: AiModuleScanResult): String = buildString {
+        if (scan.suspicious) {
+            append(aiContext.getString(R.string.ai_module_flash_scan_warning, scan.findings.size, scan.confidence))
+            scan.findings.take(8).forEach { finding -> append('\n').append("  • ").append(finding) }
+            if (scan.findings.size > 8) append('\n').append("  …")
+        } else if (scan.scannedFiles == 0) {
+            // 包里没有脚本时不能说「没发现危险动作」，只能说没东西可扫。
+            append(aiContext.getString(R.string.ai_module_flash_scan_invalid, "no installer script found"))
+        } else {
+            append(aiContext.getString(R.string.ai_module_flash_scan_clean))
         }
     }
 
@@ -293,11 +333,40 @@ internal object ModuleFlashToolGroup : AiToolGroup {
             scope = "module_flash_uninstall:" + moduleId,
         )
         if (!approved) return context.denied()
-        return service.uninstallResidue(moduleId)
+        val result = service.uninstallResidue(moduleId)
+        // failed 与「本来就没有残留」是两件事：前者要让模型告诉用户去查日志，
+        // 不能笼统说成「没有需要清理的东西」。
+        if (result.failed) {
+            return buildString {
+                append("Cleaning up ")
+                append(moduleId)
+                append(" did not fully succeed.\n")
+                append(result.detail)
+            }.trim()
+        }
+        return buildString {
+            append(if (result.changed) "Cleaned up leftovers of " else "Nothing to clean up for ")
+            append(moduleId)
+            append(".\n")
+            if (result.markedInstalledForRemoval) {
+                append("The installed module is marked for removal and disappears after the next reboot.\n")
+            }
+            append(result.detail)
+        }.trim()
     }
+
+    /** 从 content uri 查真实文件名；查不到返回空串，由调用方退回原始 uri。 */
+    private fun displayNameOf(uri: Uri): String = runCatching {
+        aiContext.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+            val index = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+            if (index >= 0 && cursor.moveToFirst()) cursor.getString(index).orEmpty() else ""
+        }.orEmpty()
+    }.getOrDefault("")
 
     private suspend fun reboot(context: AiToolContext): String {
         context.requireCapability(AiCapability.MODULE_FLASH)
+        // 重启是 root 动作，和刷入一样要过 requireRoot：缺了这一步，安全模式下也能把设备重启。
+        context.requireRoot()
         val service = context.host.moduleFlash ?: return NO_SERVICE
         val approved = context.confirm(
             title = aiContext.getString(R.string.ai_approval_module_flash_reboot),

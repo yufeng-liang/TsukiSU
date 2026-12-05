@@ -2,6 +2,7 @@ package com.sukisu.ultra.ai
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -23,6 +25,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -33,6 +40,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.sukisu.ultra.ai.api.AiModuleFlashPhase
 import com.sukisu.ultra.ai.api.AiModuleFlashState
+import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Icon
@@ -61,13 +69,21 @@ internal fun AiModuleFlashDialogMiuix(
     onReboot: () -> Unit,
     onUninstall: () -> Unit,
     onCancel: () -> Unit,
+    onAsk: () -> Unit,
+    cleaned: Boolean = false,
 ) {
     if (!show) return
+    // 浮层开着且任务在跑时保持常亮，理由同卡片：等按键的几十秒里屏幕不能自己黑。
+    AiKeepScreenOn(active = state?.isRunning == true)
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
             decorFitsSystemWindows = false,
+            // 刷入进行中（含等用户按音量键）禁止返回键关浮层：
+            // 日志是唯一的进度来源，一按返回就丢了，用户会以为任务也没了。
+            // 没有任务时（state == null）照常允许返回，别拦着一个空浮层。
+            dismissOnBackPress = state?.isRunning != true,
         ),
     ) {
         // 不铺满全屏：外层让开系统栏再留 16dp 呼吸位，里面是 squircle 圆角卡片，
@@ -150,11 +166,13 @@ internal fun AiModuleFlashDialogMiuix(
                         Text(
                             text = stringResource(aiModuleFlashPhaseLabelResMiuix(state.phase)),
                             style = MiuixTheme.textStyles.title2,
-                            // 成功态的阶段名用语义绿，和卡片里的「已完成」保持一致。
-                            color = if (state.phase == AiModuleFlashPhase.SUCCESS) {
-                                AiModuleFlashSuccessLabel
-                            } else {
-                                colorScheme.onBackground
+                            // 成功态用语义绿、失败态用 error 红，和卡片里的阶段文字一致；
+                            // 其余阶段沿用正文色。
+                            color = when (state.phase) {
+                                // 深浅两套主题各取一档绿：浅色底用更深的 0xFF2E7D32 才够对比度（M16）。
+                                AiModuleFlashPhase.SUCCESS -> aiModuleFlashSuccessLabelColor()
+                                AiModuleFlashPhase.FAILED -> colorScheme.error
+                                else -> colorScheme.onBackground
                             },
                         )
                         Spacer(modifier = Modifier.height(2.dp))
@@ -189,6 +207,9 @@ internal fun AiModuleFlashDialogMiuix(
                         text = state.error,
                         style = MiuixTheme.textStyles.footnote1,
                         color = colorScheme.error,
+                        // 错误原文可能很长，限 3 行省略，避免把日志和按钮挤出屏幕（M15）。
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
                 Spacer(modifier = Modifier.height(14.dp))
@@ -200,24 +221,54 @@ internal fun AiModuleFlashDialogMiuix(
                 Spacer(modifier = Modifier.height(6.dp))
                 val logText = state.text.trim()
                 val scrollState = rememberScrollState()
-                // 日志实时增长：每次内容变化都贴到底部。
-                LaunchedEffect(logText, scrollState.maxValue) {
-                    scrollState.scrollTo(scrollState.maxValue)
+                val scope = rememberCoroutineScope()
+                // 只在用户本来就贴着底部时才自动跟随新日志：
+                // 之前每次内容变化都无条件 scrollTo(maxValue)，用户上滑去读 Error 会被不停拽回底部（D2）。
+                var followTail by remember { mutableStateOf(true) }
+                LaunchedEffect(scrollState.isScrollInProgress) {
+                    // 手指离开屏幕时记下这一刻是否还在底部，作为后续日志要不要跟随的依据。
+                    if (!scrollState.isScrollInProgress) {
+                        followTail = scrollState.maxValue - scrollState.value < 48
+                    }
                 }
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .squircleBackground(color = colorScheme.surfaceContainer, cornerRadius = 12.dp)
-                        .verticalScroll(scrollState)
-                        .padding(12.dp),
-                ) {
-                    Text(
-                        text = if (logText.isEmpty()) idleLabel else logText,
-                        style = MiuixTheme.textStyles.footnote1,
-                        fontFamily = FontFamily.Monospace,
-                        color = colorScheme.onSurfaceVariantSummary,
-                    )
+                LaunchedEffect(logText, scrollState.maxValue) {
+                    if (followTail) scrollState.scrollTo(scrollState.maxValue)
+                }
+                Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            // 横屏下 weight 分到的剩余高度可能极小，给个下限保证至少看得到几行日志（M14）。
+                            // 不能配 fillMaxSize：那样高度被 weight 的固定约束锁死，下限会被夹回 0。
+                            .heightIn(min = 96.dp)
+                            .squircleBackground(color = colorScheme.surfaceContainer, cornerRadius = 12.dp)
+                            .verticalScroll(scrollState)
+                            .padding(12.dp),
+                    ) {
+                        Text(
+                            text = if (logText.isEmpty()) idleLabel else logText,
+                            style = MiuixTheme.textStyles.footnote1,
+                            fontFamily = FontFamily.Monospace,
+                            color = colorScheme.onSurfaceVariantSummary,
+                        )
+                    }
+                    if (!followTail) {
+                        // 不跟随时给一个回到底部的入口，否则用户想追上最新进度只能一路手滑。
+                        Button(
+                            onClick = {
+                                followTail = true
+                                scope.launch { scrollState.animateScrollTo(scrollState.maxValue) }
+                            },
+                            colors = ButtonDefaults.buttonColors(),
+                            insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.ai_module_flash_scroll_latest),
+                                style = MiuixTheme.textStyles.footnote1,
+                            )
+                        }
+                    }
                 }
                 Spacer(modifier = Modifier.height(12.dp))
                 Row(
@@ -246,22 +297,64 @@ internal fun AiModuleFlashDialogMiuix(
                         }
                     }
                     if (state.phase == AiModuleFlashPhase.FAILED) {
+                        // 清理过之后换成不可点的「已清理」+ 对勾，和卡片上的处理保持一致（M10）。
                         Button(
                             onClick = onUninstall,
+                            enabled = !cleaned,
+                            colors = ButtonDefaults.buttonColors(),
+                            insideMargin = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                        ) {
+                            if (cleaned) {
+                                Icon(
+                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Ok),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                    tint = colorScheme.onSurfaceVariantSummary,
+                                )
+                            } else {
+                                Icon(
+                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Delete),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                    tint = colorScheme.error,
+                                )
+                            }
+                            Spacer(modifier = Modifier.size(6.dp))
+                            Text(
+                                text = stringResource(
+                                    if (cleaned) {
+                                        R.string.ai_module_flash_cleanup_done
+                                    } else {
+                                        R.string.ai_module_flash_uninstall_residue
+                                    },
+                                ),
+                                style = MiuixTheme.textStyles.button,
+                                color = if (cleaned) colorScheme.onSurfaceVariantSummary else colorScheme.error,
+                            )
+                        }
+                    }
+                    // 终态都给「发送给AI」：成功、失败、被中断（进程被杀/用户取消）都能让 AI 接着分析日志。
+                    // CANCELLED 之前一个按钮都没有，用户完全无从下手（D1/D3/M17）。
+                    if (
+                        state.phase == AiModuleFlashPhase.SUCCESS ||
+                        state.phase == AiModuleFlashPhase.FAILED ||
+                        state.phase == AiModuleFlashPhase.CANCELLED
+                    ) {
+                        Button(
+                            onClick = onAsk,
                             colors = ButtonDefaults.buttonColors(),
                             insideMargin = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                         ) {
                             Icon(
-                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Delete),
+                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Search),
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp),
-                                tint = colorScheme.error,
+                                tint = colorScheme.onSecondaryVariant,
                             )
                             Spacer(modifier = Modifier.size(6.dp))
                             Text(
-                                text = stringResource(R.string.ai_module_flash_uninstall_residue),
+                                text = stringResource(R.string.ai_module_flash_ask_assistant),
                                 style = MiuixTheme.textStyles.button,
-                                color = colorScheme.error,
                             )
                         }
                     }

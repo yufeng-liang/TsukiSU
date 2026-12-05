@@ -70,15 +70,66 @@
 | `BackupToolGroup` | `BACKUP` | `backup_run` / `backup_restore` / `backup_delete` / `backup_import` / `backup_overview` / `backup_list` / `backup_auto` / `backup_cloud` |
 | `PackageRenameToolGroup` | `PACKAGE_RENAME` | `package_rename_status` / `package_rename` |
 | `ModuleOpsToolGroup` | `MODULE_DATA` + `MODULE_OPS` | `module_ops_detail` / `module_ops_set_enabled` / `module_ops_uninstall` / `module_ops_run_action` / `module_ops_check_updates` |
+| `KmodToolGroup` | `MODULE_DATA`（仅 `kmod_list`）/ `MODULE_OPS`（其余 5 个） | `kmod_list` / `kmod_install` / `kmod_update` / `kmod_load` / `kmod_unload` / `kmod_remove` |
 | `ProxyToolGroup` | `PROXY` | `proxy_status` / `proxy_resolve` / `proxy_set_mode` / `proxy_refresh` |
 | `MaintenanceToolGroup` | `MAINTENANCE` | `maintenance_status` / `maintenance_read_sulog` / `maintenance_clean_sulog` / `maintenance_delete_sulog` / `maintenance_set_sulog_enabled` / `maintenance_set_selinux` / `maintenance_export_bugreport` / `maintenance_kernel_blocklist` / `maintenance_set_kernel_blocklist` |
 | `SettingsToolGroup` | `SETTINGS` | `settings_keys` / `settings_read` / `settings_write` / `settings_set_dynamic_wallpaper` / `settings_clear_dynamic_wallpaper` |
 | `ThemeStoreToolGroup` | `THEME_STORE_READ`（读）/ `THEME_STORE_WRITE`（写） | `theme_store_overview` / `search` / `downloads` / `history` / `comments` / `my_themes` / `download` / `delete_download` / `post_comment` / `follow` / `withdraw`（实际名均带 `theme_store_` 前缀） |
+| `ModuleFlashToolGroup` | `MODULE_FLASH`（整组一个开关；`module_flash_repo` 另需 `MODULE_DATA` + `MODULES`） | `module_flash_local` / `module_flash_url` / `module_flash_repo` / `module_flash_cancel` / `module_flash_uninstall` / `module_flash_reboot` |
 | `McpToolGroup` | 无（纯本地只读元数据） | `mcp_servers`（设置里缓存的服务器清单：id / 名称 / 启停 / 工具数 / 内置本地工具集；不发网络请求，所以不受 `allowWebAccess` 限制；活体工具清单仍用 `mcp_list`） |
+
+表的顺序与 `ai/src/main/java/com/sukisu/ultra/ai/AiToolGroup.kt:107-122` 的 `AiToolGroups.groups` 一致，共 10 组；新工具组要在那里登记一行，否则工具不会被注册。`KmodToolGroup` 是 6 个内核模块工具（`KmodToolGroup.kt:12`），`ModuleFlashToolGroup` 是 6 个刷入工具（`ModuleFlashToolGroup.kt:7-19` 的类注释写明能力开关、root 门槛与「为什么阻塞到收尾」）。
 
 存量工具（root 查询、超级用户、模块、扩展、主题、问答、导航等）仍在 `AiTools.kt` 的 `when` 里，只作为历史包袱；查某个能力的现有入口用 `grep -n "requireCapability" ai/src/main/java/com/sukisu/ultra/ai/`。
 
-## 6. 自检
+## 6. 异步长任务型能力
+
+第 5 节的工具大多是「一次调用、一个返回值」。刷入模块不是：宿主侧要下载、跑 `ksud`、等脚本收尾，用户可能切后台、杀进程、中途取消，结果还要能在几天后的历史会话里画得出来。这类能力（现有：模块刷入；将来若有刷机、备份还原、批量导出）走下面这套链路，**不要**照抄普通工具「立刻返回、结果塞一行文本」的写法。
+
+### 6.1 五段链路
+
+| 段 | 谁做 | 做什么 | 证据 |
+| --- | --- | --- | --- |
+| ① 提前交 id | 工具层 `context.onFlash(id)` | `start()` 拿到任务 id 后**先**交给界面，再去阻塞等结果 | `ai/src/main/java/com/sukisu/ultra/ai/ModuleFlashToolGroup.kt:267`；`AiToolContext.onFlash` 定义在 `AiToolGroup.kt:37`，`AiTools.kt:234` 与 `:257` 转发 |
+| ② 工具层阻塞 | `service.await(id)` | 一直挂到任务收尾，把宿主**已经渲染好**的文本原样当工具结果返回 | `ModuleFlashToolGroup.kt:253-274`（`startAndAwait`）、`:270`；契约 `ai-api/src/main/java/com/sukisu/ultra/ai/api/AiHostDomains.kt:295` |
+| ③ 界面订阅 | 卡片按 `flashId` 订阅宿主状态 | `observe(listener)` 返回 `AutoCloseable`；ViewModel 只订阅一次，界面销毁时关掉 | 契约 `AiHostDomains.kt:268`；实现 `app/src/main/java/com/sukisu/ultra/ai/host/AiModuleFlashController.kt:26-36`；订阅 `AiChatViewModel.kt:231-243` |
+| ④ 收尾落快照 | 工具收尾时把 `AiModuleFlashState` 转成 `AiFlashSnapshot` 塞进这条助手消息 | 进程被回收后重进会话，卡片按快照原样重画（只读，进度类字段不再变） | `AiSettings.kt:410-430`（快照类型）、`:466-478`（状态→快照）、`:407`（消息字段 `flash`）；落盘时机 `AiChatViewModel.kt:1819`；取快照走 `:265-273` 的 `flashSnapshotOf`（读 `current()` 而不是 `uiState`，运行中的任务不落快照） |
+| ⑤ 前台服务保活 | 刷入期间常驻通知 | 用户切后台 / 锁屏时任务不被回收；`setOngoing(isRunning)` 让结束态的通知可划走 | `app/src/main/java/com/sukisu/ultra/ai/host/ModuleFlashService.kt:70-83`（`onStartCommand`）、`:85-104`（终态收尾）、`:136`（`setOngoing`）；`app/src/main/AndroidManifest.xml:305` 声明 `foregroundServiceType="dataSync"` |
+
+### 6.2 为什么不能立刻返回 id
+
+「先把 id 返回给模型，让模型下一轮再问结果」看起来更简单，实际会丢结果：
+
+1. **模型这一轮已经结束了。** 立刻返回的话模型只能回一句「开始了」，真正的结论（成没成功、要不要重启、要不要卸载残留）几十秒后才出现，而那时工具调用早已返回，模型不会自己回来再问一次。
+2. **用户切回聊天时结果已经丢了。** 任务状态只活在宿主进程内存里，用户切走、锁屏、进程被回收，卡片就查不到这条任务了。
+3. **所以工具必须阻塞到收尾**，模型才能在同一轮里读到 `describe()` 拼好的终态文本（`app/src/main/java/com/sukisu/ultra/ai/host/ModuleFlashManager.kt:964-997`：阶段、exit code、module_id、重启提示、错误、输出尾部），并据此决定下一步。这段设计意图写在 `ModuleFlashToolGroup.kt:7-19` 的类注释里。
+
+等待期间界面不卡：进度走 ③ 的订阅，与工具调用是否返回无关。兜底是 `await` 自带 30 分钟超时（`ModuleFlashManager.kt:362-367`），超时返回 "Flash task $id is still running. Ask the user to check the card for progress."，让模型改口请用户看卡片。
+
+### 6.3 新增一个异步长任务型能力要动的地方
+
+| 处 | 改什么 | 证据 |
+| --- | --- | --- |
+| 契约 | `ai-api` 加 `XxxService` 接口：状态类带 `phase` 枚举与 `isRunning`，方法返回**已渲染文本**而不是结构化对象 | `AiHostDomains.kt:263-308`、`:193`（`AiModuleFlashPhase`）、`:201-226`（`AiModuleFlashState`） |
+| 宿主 SPI | `AiHost` 加可空属性，默认 `null`；宿主没接时工具直接回一句「没接入」 | `AiHost.kt:79-80`；`ModuleFlashToolGroup.kt:23-24`（`NO_SERVICE`） |
+| 控制器 | `object` 实现接口；`observe` 用 `CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)` collect 管理器状态，返回 `AutoCloseable { job.cancel(); scope.cancel() }` | `AiModuleFlashController.kt:26-36` |
+| 工具上下文 | `AiToolContext` 加 `onFlash`（默认空实现，老调用点不用改） | `AiToolGroup.kt:37`；`AiTools.kt:234`、`:257` |
+| 工具 | 顺序固定：`start()` → `context.onFlash(id)` → `service.await(id)`；启动被拒时**原样回传** `AiModuleFlashRejected.message`，不加 `Error:` 前缀（那条消息本身就是给模型的行动指引） | `ModuleFlashToolGroup.kt:253-274` |
+| 消息字段 | `AiChatMessage` 加 `flashId: String?` 与 `flash: AiFlashSnapshot?`，随会话一起序列化 | `AiSettings.kt:399-400`（`flashId`）、`:407`（`flash`）、`:410-430`（快照类型） |
+| ViewModel | UI 状态 `flashState` / `flashSoftReboot` / `flashDialogVisible` / `flashCleanedIds` / `flashOwnerSessionId`（后两个负责「已清理」与跨会话隔离）+ `observeFlashState` / `adoptFlashState` / `flashSnapshotOf` | `AiChatViewModel.kt:199-208`、`:231-243`、`:251-257`、`:265-273` |
+| UI | 进度卡片 + 全屏浮层，**两套外壳各一份**（Material / Miuix） | `AiTurnBlockMaterial.kt:692-705`、`AiModuleFlashCardMaterial.kt:56-65`、`AiModuleFlashDialogMaterial.kt`，以及对应的 Miuix 两个文件 |
+| 保活 | 前台服务 + manifest 声明 | `ModuleFlashService.kt`；`AndroidManifest.xml:305` |
+
+### 6.4 四个易踩的坑
+
+| 坑 | 现象 | 正确做法 / 现状 |
+| --- | --- | --- |
+| 把快照当状态用 | 历史卡片显示「下载中 0%」永远不动 | 快照只存终态（`AiSettings.kt:413-414` 注释）；运行中进度一律走 ③ 订阅，历史卡片只读 |
+| 未知 phase 默认成功 | 将来新增的失败态被画成成功 | 已修：`resolvedPhase()` 未知 phase 一律按 `FAILED` 展示，落盘里出现运行中阶段按 `CANCELLED` 展示（`AiSettings.kt:456-463`，注释在 `:449-455`） |
+| 结束态不收前台服务 | 任务结束后通知一直挂着，要等下一次 `ACTION_STOP` | 已修：结束态 `notify` 之后 `detachForeground()` + `stopSelf()`（`ModuleFlashService.kt:93-99`）；`ACTION_STOP` 也走 `stopSelf`（`:70-83`） |
+| 点历史卡片的按钮不接管状态 | 点「重启 / 卸载残留」时浮层拿到 `null`，按钮没反应 | 卡片上每个按钮先 `adopt()`（`AiTurnBlockMaterial.kt:695`），`adoptFlashState` 里有「有任务在跑就不接管、同 id 也不接管」的保护（`AiChatViewModel.kt:251-257`） |
+
+## 7. 自检
 
 | 测试 | 挡什么 |
 | --- | --- |
@@ -96,7 +147,11 @@
 2. 关掉对应能力开关，再让它调一次，确认变成权限卡而不是执行；
 3. 走一遍**用户拒绝**分支（确认卡点取消），确认助手回退而不是假装成功。
 
-## 7. 豁免名单
+## 8. 豁免名单
+
+本节收录三类「不进目录」的合法登记处：路由豁免（8.1）、设置锚点折叠（8.2）、页面目录豁免（8.3）。三者对象不同——路由管「页面要不要指路」，能力管「有没有页面」，锚点管「设置项要不要独立条目」——改错地方测试会红。
+
+### 8.1 路由豁免
 
 `AiFeatureCatalogRoutingCompletenessTest.exemptRoutes` 是「这个路由不需要助手」的唯一合法登记处。每条必须带一句原因：参数化详情页（必须带 id 才能开）、一次性流程（flash 中、安装中）、内部壳（`Main`）。
 
@@ -104,9 +159,27 @@
 
 「必须带参数才能开」的页面不算豁免，登记在实现侧的 `AiFeatureCatalog.parameterizedRouteNames`（有 `open_*` 工具按参数现造 target），测试会把它算作已覆盖。两条路径的区别：豁免=助手确实不需要这个页面；参数化=助手需要，但要用户先给参数。
 
+### 8.2 设置锚点折叠
+
 设置锚点同理：不需要独立条目的锚点登记在 `AiFeatureCatalogSettingsAnchorCoverageTest.foldedAnchors`，写「由哪条条目代表 + 原因」；锚点后来有了独立条目时要从表里删掉，否则「已失效」断言会提醒你。
 
-## 8. 助手不代做的三类事
+### 8.3 页面目录豁免（`exemptCapabilities`）
+
+8.1 管的是「路由要不要助手指路」，这里管的是**能力有没有独立页面**：`AiFeatureCatalog.capabilitiesWithoutPage()`（`app/src/main/java/com/sukisu/ultra/ai/host/AiFeatureCatalog.kt:1128-1131`）把登记表里所有能力减去目录里被引用过的能力（`pageCapabilities()`，`:1134`），剩下的必须逐个写进 `app/src/test/java/com/sukisu/ultra/ai/host/AiFeatureCatalogCapabilityTest.kt:26-31` 的 `exemptCapabilities`。断言是**双向严格相等**（`:44-49` 的 `assertEquals(..., exemptCapabilities, withoutPage)`）：多一个、少一个都红。
+
+现名单只有四项：`ROOT` / `WEB` / `THEME` / `EXTENSIONS`（`AiFeatureCatalogCapabilityTest.kt:26-31`），各自原因写在测试注释里（`:20-25`）。
+
+`MODULE_FLASH` **不在**豁免名单里。它确实没有独立管理页，但在目录里有一条真实条目 `ai_module_flash`（`AiFeatureCatalog.kt:1092-1103`：`capability = AiCapability.MODULE_FLASH`、`target = ManagerAiTarget.Push(Route.AiAssistant)`）——落点就是助手聊天页本身，进度卡片与全屏浮层都长在那儿，由 `module_flash_*` 工具驱动。目录注释写明了这样选的理由：「挂上 MODULE_FLASH 让目录如实反映『这个能力有落点』，而不是在测试的豁免名单里留一条例外」（`:1090-1091`）。
+
+判据三条：
+
+1. **有独立页面** → 加目录条目（`AiFeatureCatalog.entries`），**不要**加豁免。
+2. **没有独立页面，但落点在已有页面里**（刷入就落在聊天页）→ **加目录条目并挂能力**，`target` 指向那个页面；**不要**塞进 `exemptCapabilities`。豁免只留给「目录里确实指不出任何地方」的能力。
+3. **将来真加了刷入历史页 / 独立管理页** → 改 `ai_module_flash` 那条的 `target` 指过去即可，**不要**新增豁免条目（新增了会撞双向断言）。
+
+豁免只表示「没有页面」，**不表示不需要授权**：`MODULE_FLASH` 的能力开关照旧登记在 `AiCapabilityRegistry.kt:329-339`（`configKey = allowModuleFlash`、`risk = AiRiskKind.MODULE_FLASH`、`section = WRITE`），关掉后工具走权限卡。
+
+## 9. 助手不代做的三类事
 
 接入不是「全都给工具」。下面三类保持「只指路、不动手」，并且在目录条目里写明原因：
 

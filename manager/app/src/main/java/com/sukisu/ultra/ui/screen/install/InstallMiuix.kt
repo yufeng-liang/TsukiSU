@@ -42,6 +42,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircleOutline
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.filled.SdStorage
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -261,7 +262,7 @@ internal fun InstallScreenMiuix(
                                             actions.onClearLkm()
                                         }) {
                                             Icon(
-                                                rememberSymbolPainter(MiuixIcons.Symbol.Clear),
+                                                imageVector = Icons.Rounded.Close,
                                                 modifier = Modifier.size(16.dp),
                                                 contentDescription = stringResource(android.R.string.cancel),
                                                 tint = colorScheme.onSurfaceVariantActions

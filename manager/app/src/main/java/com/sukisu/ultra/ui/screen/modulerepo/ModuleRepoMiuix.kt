@@ -54,6 +54,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
@@ -664,7 +665,7 @@ fun ModuleRepoScreenMiuix(
                                                 action = {
                                                     IconButton(onClick = { actions.onDismissSourceError(group.message) }) {
                                                         Icon(
-                                                            painter = rememberSymbolPainter(MiuixIcons.Symbol.Clear),
+                                                            imageVector = Icons.Rounded.Close,
                                                             contentDescription = stringResource(R.string.close),
                                                             tint = colorScheme.onSurfaceVariantSummary,
                                                         )

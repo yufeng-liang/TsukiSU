@@ -5,6 +5,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -494,6 +495,8 @@ internal fun rememberAiConfirmDialog(
         when (uiMode) {
             AiUiMode.Material -> AlertDialog(
                 onDismissRequest = handle::dismiss,
+                // 防误触：点对话框外部不关闭，只有「取消 / 确认」或返回键才关。
+                properties = DialogProperties(dismissOnClickOutside = false),
                 title = { Text(handle.title) },
                 text = { Text(handle.content) },
                 confirmButton = {
@@ -514,31 +517,35 @@ internal fun rememberAiConfirmDialog(
             AiUiMode.Miuix -> OverlayDialog(surface = aiGlassDialogSurface(), 
                 show = true,
                 title = handle.title,
-                onDismissRequest = handle::dismiss,
+                // 防误触：OverlayDialog 的外部点击与返回键共用 onDismissRequest，
+                // 置空屏蔽外部点击，返回键改由下面的 OverlayNavigationBackHandler 接管。
+                onDismissRequest = null,
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    MiuixText(
-                        text = handle.content,
-                        style = MiuixTheme.textStyles.body2,
-                        textAlign = TextAlign.Start,
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        MiuixTextButton(
-                            text = stringResource(android.R.string.cancel),
-                            onClick = handle::dismiss,
-                            modifier = Modifier.weight(1f),
+                OverlayNavigationBackHandler(onBack = handle::dismiss) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        MiuixText(
+                            text = handle.content,
+                            style = MiuixTheme.textStyles.body2,
+                            textAlign = TextAlign.Start,
                         )
-                        MiuixTextButton(
-                            text = handle.confirmLabel,
-                            colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.textButtonColors(
-                                textColor = MiuixTheme.colorScheme.error,
-                            ),
-                            onClick = handle::confirm,
-                            modifier = Modifier.weight(1f),
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            MiuixTextButton(
+                                text = stringResource(android.R.string.cancel),
+                                onClick = handle::dismiss,
+                                modifier = Modifier.weight(1f),
+                            )
+                            MiuixTextButton(
+                                text = handle.confirmLabel,
+                                colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.textButtonColors(
+                                    textColor = MiuixTheme.colorScheme.error,
+                                ),
+                                onClick = handle::confirm,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
                     }
                 }
             }
@@ -618,8 +625,16 @@ internal val AiModuleFlashSuccessContainer = Color(0xFF2E7D32)
 /** 刷入成功态图标块里的对勾颜色（绿底白勾）。 */
 internal val AiModuleFlashSuccessContent = Color(0xFFFFFFFF)
 
-/** 刷入成功态的阶段文字色：亮一档的绿，深色背景上也能读清。 */
-internal val AiModuleFlashSuccessLabel = Color(0xFF4CAF50)
+/**
+ * 刷入成功态的阶段文字色（直接排在卡片/浮层背景上的那行绿字）。
+ *
+ * 必须分深浅两套：0xFF4CAF50 在浅色背景上对比度只有约 2.8:1，达不到 WCAG AA 的 4.5:1；
+ * 深色背景上反过来需要更亮的一档才看得清，所以这里按 isSystemInDarkTheme() 切换，
+ * 色值仍然集中在本文件，四个刷入 UI 只调这个函数、不各自散落色值。
+ */
+@Composable
+internal fun aiModuleFlashSuccessLabelColor(): Color =
+    if (isSystemInDarkTheme()) Color(0xFF4CAF50) else Color(0xFF2E7D32)
 
 /** 取思考内容的最后一行做标题行滚动预览，去掉 Markdown 前缀与代码围栏。 */
 internal fun latestThoughtLine(reasoning: String): String {

@@ -1,9 +1,5 @@
 package com.sukisu.ultra.ai
 
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.*
-import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
-
 import android.Manifest
 import android.content.ContentValues
 import android.content.Context
@@ -412,7 +408,7 @@ private fun AiShareDialogContentMiuix(
         ) {
             MiuixIconButton(onClick = onDismiss) {
                 MiuixIcon(
-                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Clear),
+                    imageVector = Icons.Rounded.Close,
                     contentDescription = stringResource(R.string.ai_close),
                     tint = MiuixTheme.colorScheme.onSurface,
                 )

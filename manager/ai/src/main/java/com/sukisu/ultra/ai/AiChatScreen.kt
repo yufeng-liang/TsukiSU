@@ -20,8 +20,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -121,6 +125,13 @@ fun AiChatScreen(
     }
 
     val currentHomeEntryEnabled by rememberUpdatedState(homeEntryEnabled)
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    // 从后台回到页面时，输入框的焦点还在，窗口拿回焦点时系统会替它重连输入法，看起来像「自动弹键盘」。
+    // 用 ON_STOP 判断「真的进了后台」：切到别的 App 一定走 STOP，普通弹窗只走 PAUSE，
+    // 这样用户点输入框打字时不会被误清焦点。
+    var stoppedInBackground by remember { mutableStateOf(false) }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { stoppedInBackground = true }
     LifecycleResumeEffect(model) {
         if (!currentHomeEntryEnabled) {
             model.stop()
@@ -130,6 +141,12 @@ fun AiChatScreen(
             // 宿主可能比 ViewModel 晚装配好，那时 init 里的订阅是空跑；回到前台再补一次。
             model.observeFlashState()
             if (disclaimerAccepted) model.ensureSuggestions()
+            if (stoppedInBackground) {
+                stoppedInBackground = false
+                // 清焦点后输入法不会再被重连，键盘保持收起；再次点输入框仍能正常弹出。
+                focusManager.clearFocus(force = true)
+                keyboardController?.hide()
+            }
         }
         onPauseOrDispose { }
     }
@@ -326,6 +343,10 @@ fun AiChatScreen(
             onReboot = actions.onFlashReboot,
             onUninstall = actions.onFlashUninstall,
             onCancel = actions.onFlashCancel,
+            onAsk = actions.onFlashAsk,
+            // 这个模块的残留已经清理过：浮层要把「卸载残留」换成不可点的「已清理」。
+            // flashState 可能为 null（无任务），contains 不接受可空 String，所以先 let 再判 == true。
+            cleaned = state.flashState?.let { it.id in state.flashCleanedIds } == true,
         )
     } else {
         AiModuleFlashDialogMaterial(
@@ -336,6 +357,8 @@ fun AiChatScreen(
             onReboot = actions.onFlashReboot,
             onUninstall = actions.onFlashUninstall,
             onCancel = actions.onFlashCancel,
+            onAsk = actions.onFlashAsk,
+            cleaned = state.flashState?.let { it.id in state.flashCleanedIds } == true,
         )
     }
 

@@ -30,6 +30,14 @@ data class AiCapabilitySpec(
     val risk: AiRiskKind? = null,
     /** 出厂默认值，必须与 [AiConfig] 字段默认值一致。 */
     val default: Boolean = false,
+    /**
+     * 系统提示「Capabilities enabled by the user」里这一行的名字。
+     *
+     * 故意不给默认值：新增能力时必须显式写一行提示名，否则编译不过。系统提示靠这段
+     * 循环生成（见 AiTools.buildSystemPrompt），漏写就等于模型不知道这个能力存在——
+     * 刷入功能当初就是因为提示里没有它，模型以为被禁用而拒绝调用。
+     */
+    val promptLabel: String,
     /** 是否允许 suggest_setting 代用户修改（只放低风险、可一键撤回的开关）。 */
     val inSuggestWhitelist: Boolean = false,
     /** 主页卡与设置页的分节归属。 */
@@ -65,6 +73,7 @@ object AiCapabilityRegistry {
     private val specs: List<AiCapabilitySpec> = listOf(
         AiCapabilitySpec(
             capability = AiCapability.ROOT,
+            promptLabel = "Root access",
             configKey = "allowRootAccess",
             prefKey = AiSettings.PREF_ALLOW_ROOT,
             labelRes = R.string.ai_allow_root,
@@ -76,6 +85,7 @@ object AiCapabilityRegistry {
         ),
         AiCapabilitySpec(
             capability = AiCapability.SUPERUSER,
+            promptLabel = "Superuser data",
             configKey = "allowSuperuserAccess",
             prefKey = AiSettings.PREF_ALLOW_SUPERUSER,
             labelRes = R.string.ai_allow_superuser,
@@ -86,6 +96,7 @@ object AiCapabilityRegistry {
         ),
         AiCapabilitySpec(
             capability = AiCapability.MODULE_DATA,
+            promptLabel = "Module data/search",
             configKey = "allowModuleAccess",
             prefKey = AiSettings.PREF_ALLOW_MODULE,
             labelRes = R.string.ai_allow_module_data,
@@ -97,6 +108,7 @@ object AiCapabilityRegistry {
         ),
         AiCapabilitySpec(
             capability = AiCapability.EXTENSION_DATA,
+            promptLabel = "Extension data",
             configKey = "allowExtensionAccess",
             prefKey = AiSettings.PREF_ALLOW_EXTENSION,
             labelRes = R.string.ai_allow_extension_data,
@@ -108,6 +120,7 @@ object AiCapabilityRegistry {
         ),
         AiCapabilitySpec(
             capability = AiCapability.THEME_READ,
+            promptLabel = "Theme data",
             configKey = "allowThemeRead",
             prefKey = AiSettings.PREF_ALLOW_THEME_READ,
             labelRes = R.string.ai_allow_theme_read,
@@ -120,6 +133,7 @@ object AiCapabilityRegistry {
         ),
         AiCapabilitySpec(
             capability = AiCapability.WEB,
+            promptLabel = "Web/GitHub search",
             configKey = "allowWebAccess",
             prefKey = AiSettings.PREF_ALLOW_WEB,
             labelRes = R.string.ai_allow_web,
@@ -132,6 +146,7 @@ object AiCapabilityRegistry {
         ),
         AiCapabilitySpec(
             capability = AiCapability.SUPERUSER_ROOT,
+            promptLabel = "Permanent app root control",
             configKey = "allowSuperuserRootControl",
             prefKey = AiSettings.PREF_ALLOW_SUPERUSER_ROOT,
             labelRes = R.string.ai_allow_superuser_root,
@@ -149,6 +164,7 @@ object AiCapabilityRegistry {
         ),
         AiCapabilitySpec(
             capability = AiCapability.SUPERUSER_TEMP_ROOT,
+            promptLabel = "Temporary app root control",
             configKey = "allowSuperuserTemporaryRoot",
             prefKey = AiSettings.PREF_ALLOW_SUPERUSER_TEMP_ROOT,
             labelRes = R.string.ai_allow_superuser_temp_root,
@@ -166,6 +182,7 @@ object AiCapabilityRegistry {
         ),
         AiCapabilitySpec(
             capability = AiCapability.SUPERUSER_SWITCH,
+            promptLabel = "Global su switch",
             configKey = "allowSuperuserSwitch",
             prefKey = AiSettings.PREF_ALLOW_SUPERUSER_SWITCH,
             labelRes = R.string.ai_allow_superuser_switch,
@@ -183,6 +200,7 @@ object AiCapabilityRegistry {
         ),
         AiCapabilitySpec(
             capability = AiCapability.THEME,
+            promptLabel = "Theme write features",
             configKey = "allowThemeWrite",
             prefKey = AiSettings.PREF_ALLOW_THEME_WRITE,
             labelRes = R.string.ai_allow_theme,
@@ -201,6 +219,7 @@ object AiCapabilityRegistry {
         ),
         AiCapabilitySpec(
             capability = AiCapability.EXTENSIONS,
+            promptLabel = "Extension write features",
             configKey = "allowExtensionWrite",
             prefKey = AiSettings.PREF_ALLOW_EXTENSION_WRITE,
             labelRes = R.string.ai_allow_extensions,
@@ -219,6 +238,7 @@ object AiCapabilityRegistry {
         ),
         AiCapabilitySpec(
             capability = AiCapability.MODULES,
+            promptLabel = "Module download/install",
             configKey = "allowModuleInstall",
             prefKey = AiSettings.PREF_ALLOW_MODULE_INSTALL,
             labelRes = R.string.ai_allow_modules,
@@ -235,6 +255,7 @@ object AiCapabilityRegistry {
         ),
         AiCapabilitySpec(
             capability = AiCapability.BACKUP,
+            promptLabel = "Backup and restore",
             configKey = "allowBackupWrite",
             prefKey = AiSettings.PREF_ALLOW_BACKUP_WRITE,
             labelRes = R.string.ai_allow_backup,
@@ -246,6 +267,7 @@ object AiCapabilityRegistry {
         ),
         AiCapabilitySpec(
             capability = AiCapability.THEME_STORE_READ,
+            promptLabel = "Theme store browsing",
             configKey = "allowThemeStoreRead",
             prefKey = AiSettings.PREF_ALLOW_THEME_STORE_READ,
             labelRes = R.string.ai_allow_theme_store_read,
@@ -257,6 +279,7 @@ object AiCapabilityRegistry {
         ),
         AiCapabilitySpec(
             capability = AiCapability.THEME_STORE_WRITE,
+            promptLabel = "Theme store actions",
             configKey = "allowThemeStoreWrite",
             prefKey = AiSettings.PREF_ALLOW_THEME_STORE_WRITE,
             labelRes = R.string.ai_allow_theme_store_write,
@@ -273,6 +296,7 @@ object AiCapabilityRegistry {
         ),
         AiCapabilitySpec(
             capability = AiCapability.PROXY,
+            promptLabel = "GitHub proxy",
             configKey = "allowProxyWrite",
             prefKey = AiSettings.PREF_ALLOW_PROXY_WRITE,
             labelRes = R.string.ai_allow_proxy,
@@ -284,6 +308,7 @@ object AiCapabilityRegistry {
         ),
         AiCapabilitySpec(
             capability = AiCapability.MODULE_OPS,
+            promptLabel = "Module actions",
             configKey = "allowModuleOps",
             prefKey = AiSettings.PREF_ALLOW_MODULE_OPS,
             labelRes = R.string.ai_allow_module_ops,
@@ -295,6 +320,7 @@ object AiCapabilityRegistry {
         ),
         AiCapabilitySpec(
             capability = AiCapability.SETTINGS,
+            promptLabel = "Manager settings",
             configKey = "allowSettingsWrite",
             prefKey = AiSettings.PREF_ALLOW_SETTINGS_WRITE,
             labelRes = R.string.ai_allow_settings_write,
@@ -306,6 +332,7 @@ object AiCapabilityRegistry {
         ),
         AiCapabilitySpec(
             capability = AiCapability.MAINTENANCE,
+            promptLabel = "Maintenance",
             configKey = "allowMaintenanceWrite",
             prefKey = AiSettings.PREF_ALLOW_MAINTENANCE_WRITE,
             labelRes = R.string.ai_allow_maintenance,
@@ -317,6 +344,7 @@ object AiCapabilityRegistry {
         ),
         AiCapabilitySpec(
             capability = AiCapability.PACKAGE_RENAME,
+            promptLabel = "Package rename",
             configKey = "allowPackageRename",
             prefKey = AiSettings.PREF_ALLOW_PACKAGE_RENAME,
             labelRes = R.string.ai_allow_package_rename,
@@ -328,6 +356,7 @@ object AiCapabilityRegistry {
         ),
         AiCapabilitySpec(
             capability = AiCapability.MODULE_FLASH,
+            promptLabel = "Module flashing",
             configKey = "allowModuleFlash",
             prefKey = AiSettings.PREF_ALLOW_MODULE_FLASH,
             labelRes = R.string.ai_allow_module_flash,

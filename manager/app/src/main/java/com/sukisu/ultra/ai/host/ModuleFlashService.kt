@@ -49,11 +49,9 @@ class ModuleFlashService : Service() {
         }
 
         fun stop(context: Context) {
-            runCatching {
-                context.startService(Intent(context, ModuleFlashService::class.java).apply {
-                    action = ACTION_STOP
-                })
-            }
+            // 用 stopService 而不是 startService(ACTION_STOP)：后台应用在部分 ROM 上不允许
+            // 再起服务，那样 ACTION_STOP 根本送不到，前台通知会一直挂着。
+            runCatching { context.stopService(Intent(context, ModuleFlashService::class.java)) }
         }
     }
 
@@ -88,14 +86,16 @@ class ModuleFlashService : Service() {
         if (collectJob?.isActive == true) return
         collectJob = serviceScope.launch {
             ModuleFlashManager.state.collect { snapshot ->
-                if (snapshot == null || !snapshot.isRunning) {
-                    if (snapshot == null) {
-                        stopForegroundCompat()
-                        stopSelf()
-                        return@collect
-                    }
-                    // 结束态还要给用户看一眼结果，随后自行收尾。
+                if (snapshot == null) {
+                    shutdown()
+                    return@collect
+                }
+                if (!snapshot.isRunning) {
+                    // 终态：把前台身份摘掉（通知改成可划走的普通通知），然后停掉自己。
+                    // 旧实现只 notify 不释放，前台服务与常驻通知会一直挂到进程被杀。
                     notify(buildNotification(snapshot))
+                    detachForeground()
+                    stopSelf()
                     return@collect
                 }
                 notify(buildNotification(snapshot))
@@ -164,6 +164,21 @@ class ModuleFlashService : Service() {
             @Suppress("DEPRECATION")
             stopForeground(true)
         }
+    }
+
+    /** 摘掉前台身份但保留结果通知，让用户还能看到「已完成」并点进来看日志。 */
+    private fun detachForeground() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            stopForeground(STOP_FOREGROUND_DETACH)
+        } else {
+            @Suppress("DEPRECATION")
+            stopForeground(false)
+        }
+    }
+
+    private fun shutdown() {
+        stopForegroundCompat()
+        stopSelf()
     }
 
     private fun createChannel() {

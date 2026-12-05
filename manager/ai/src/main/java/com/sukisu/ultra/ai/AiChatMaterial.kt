@@ -242,10 +242,11 @@ fun AiChatMaterial(
         lastUserKey = lastUserKey,
         isSending = state.isSending,
     )
-    // 刷入脚本卡在「等音量键」时是阻塞态：用户不按键就永远不往下走。
-    // 这一步无视用户是否上滑过，强制回到末尾，保证提示一定出现在眼前。
+    // 刷入脚本卡在「等音量键」时是阻塞态：用户不按键就永远不往下走，所以要保证提示在眼前。
+    // 但只在用户本来就在底部时跟过去：他正上滑读日志时把视图硬拽回末尾，比没提示更让人恼火。
+    // 不在底部时靠卡片高亮、通知与「回到底部」按钮兜住。
     LaunchedEffect(state.flashState?.awaitingKey) {
-        if (state.flashState?.awaitingKey == true) scrollAnchor.resetToTail()
+        if (state.flashState?.awaitingKey == true && scrollAnchor.atBottom) scrollAnchor.resetToTail()
     }
 
     // 真的还能往下滚时才显示「回到底部」按钮。
@@ -422,6 +423,7 @@ fun AiChatMaterial(
                                             onRunCode = actions.onRunCode,
                                             flashState = state.flashState,
                                             flashSoftReboot = state.flashSoftReboot,
+                                            flashCleanedIds = state.flashCleanedIds,
                                             onFlashAdopt = actions.onFlashAdopt,
                                             onFlashOpen = actions.onFlashOpen,
                                             onFlashReboot = actions.onFlashReboot,
@@ -1091,7 +1093,11 @@ private fun AiMessageBubbleMaterial(
                     AiThinkingCardMaterial(
                         reasoning = message.reasoning,
                         reasoningMs = message.reasoningMs,
-                        streaming = message.streaming,
+                        // 只有这条消息的思考还在生成时才滚动预览、显示转圈：
+                        // message.streaming 是整条消息的流式状态，正文开始输出后思考已经结束。
+                        streaming = message.streaming &&
+                            message.startedAt > 0L &&
+                            message.content.isBlank(),
                     )
                 }
                 if (message.content.isNotBlank()) {

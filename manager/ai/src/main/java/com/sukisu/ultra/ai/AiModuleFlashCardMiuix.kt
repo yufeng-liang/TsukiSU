@@ -21,6 +21,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ErrorOutline
 import com.sukisu.ultra.ai.api.AiModuleFlashPhase
 import com.sukisu.ultra.ai.api.AiModuleFlashState
 import top.yukonga.miuix.kmp.basic.Button
@@ -55,6 +56,7 @@ internal fun AiModuleFlashCardMiuix(
     onUninstall: () -> Unit,
     onAsk: () -> Unit,
     onCancel: () -> Unit,
+    cleaned: Boolean = false,
 ) {
     // 等待用户按键时整卡高亮描边：这是唯一「现在必须人动手」的时刻，要在聊天流里一眼看见。
     // 同 Material 版：收尾之后即使日志尾巴仍能匹配按键提示，也不再高亮。
@@ -64,13 +66,16 @@ internal fun AiModuleFlashCardMiuix(
         onClick = onOpen,
         cornerRadius = 16.dp,
         insideMargin = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-        colors = CardDefaults.defaultColors(color = colorScheme.surface),
+        // 聊天页背景本身就是 surface：卡片再取 surface 会完全融进背景，深色下看不出这是浮起的一张卡。
+        // 取 background 比页面底色低一档，深浅两套主题下都能拉出边界（M13）。
+        colors = CardDefaults.defaultColors(color = colorScheme.background),
         pressFeedbackType = PressFeedbackType.Sink,
         showIndication = true,
         modifier = Modifier
             .fillMaxWidth()
-            // miuix 卡片列表统一水平 12.dp 外边距（AGENTS.md 第 2 节）。
-            .padding(horizontal = 12.dp, vertical = 6.dp)
+            // 水平边距交给聊天列表的 contentPadding（miuix 14.dp）：工具执行卡与设置卡都不自己加，
+            // 这里再叠一层会让刷入卡片比正文窄一圈。
+            .padding(horizontal = 0.dp, vertical = 6.dp)
             .then(
                 if (highlight) {
                     Modifier.squircleBorder(
@@ -83,6 +88,8 @@ internal fun AiModuleFlashCardMiuix(
                 },
             ),
     ) {
+        // 刷入期间屏幕不能自己熄：脚本常停在「按音量键继续」，黑屏后用户看不到提示。
+        AiKeepScreenOn(active = state.isRunning)
         Row(verticalAlignment = Alignment.CenterVertically) {
             // 阶段图标块：用阶段容器色做底，一眼分辨「下载中 / 刷入中 / 成功 / 失败」。
             Box(
@@ -170,9 +177,12 @@ internal fun AiModuleFlashCardMiuix(
                 )
             }
         }
+        // CANCELLED 也要给按钮：进程被中断（后台被杀/用户取消）同样是终态，
+        // 用户需要能把它交给 AI 分析，之前这一态整卡没有任何操作入口（D3/M17）。
         if (
             state.phase == AiModuleFlashPhase.SUCCESS ||
             state.phase == AiModuleFlashPhase.FAILED ||
+            state.phase == AiModuleFlashPhase.CANCELLED ||
             state.phase == AiModuleFlashPhase.DOWNLOADING
         ) {
             Spacer(modifier = Modifier.height(10.dp))
@@ -183,22 +193,43 @@ internal fun AiModuleFlashCardMiuix(
             ) {
                 if (state.phase == AiModuleFlashPhase.FAILED) {
                     // 失败后最常见的是「残留要清掉」，用次要色按钮 + 错误色文字，避免误触成主操作。
+                    // 清完就换成不可点的「已清理」+ 对勾：让用户看得见这件事已经办过，不必再点。
                     Button(
                         onClick = onUninstall,
+                        enabled = !cleaned,
                         colors = ButtonDefaults.buttonColors(),
                         insideMargin = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                     ) {
-                        Icon(
-                            painter = rememberSymbolPainter(MiuixIcons.Symbol.Delete),
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                            tint = colorScheme.error,
-                        )
+                        if (cleaned) {
+                            Icon(
+                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Ok),
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                                tint = colorScheme.onSurfaceVariantSummary,
+                            )
+                        } else {
+                            Icon(
+                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Delete),
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                                tint = colorScheme.error,
+                            )
+                        }
                         Spacer(modifier = Modifier.size(6.dp))
                         Text(
-                            text = stringResource(R.string.ai_module_flash_uninstall_residue),
+                            text = stringResource(
+                                if (cleaned) {
+                                    R.string.ai_module_flash_cleanup_done
+                                } else {
+                                    R.string.ai_module_flash_uninstall_residue
+                                },
+                            ),
                             style = MiuixTheme.textStyles.button,
-                            color = colorScheme.error,
+                            color = if (cleaned) {
+                                colorScheme.onSurfaceVariantSummary
+                            } else {
+                                colorScheme.error
+                            },
                         )
                     }
                 }
@@ -222,7 +253,11 @@ internal fun AiModuleFlashCardMiuix(
                         )
                     }
                 }
-                if (state.phase == AiModuleFlashPhase.SUCCESS || state.phase == AiModuleFlashPhase.FAILED) {
+                if (
+                    state.phase == AiModuleFlashPhase.SUCCESS ||
+                    state.phase == AiModuleFlashPhase.FAILED ||
+                    state.phase == AiModuleFlashPhase.CANCELLED
+                ) {
                     Button(
                         onClick = onAsk,
                         colors = ButtonDefaults.buttonColors(),
@@ -303,12 +338,16 @@ internal fun aiModuleFlashAccentMiuix(phase: AiModuleFlashPhase): AiModuleFlashA
         AiModuleFlashPhase.SUCCESS -> AiModuleFlashAccentMiuix(
             AiModuleFlashSuccessContainer,
             AiModuleFlashSuccessContent,
-            AiModuleFlashSuccessLabel,
+            // 成功态阶段文字色分深浅两套，集中在 AiUiKit.kt 里，见 aiModuleFlashSuccessLabelColor()。
+            aiModuleFlashSuccessLabelColor(),
         )
 
+        // 失败态图标与文字都用纯 error 红：onErrorContainer 在深色主题下接近白/浅红，
+        // 一眼看不出是错误，用户反馈「叉号不够红、错误文字也不红」。
         AiModuleFlashPhase.FAILED -> AiModuleFlashAccentMiuix(
             colorScheme.errorContainer,
-            colorScheme.onErrorContainer,
+            colorScheme.error,
+            colorScheme.error,
         )
 
         AiModuleFlashPhase.CANCELLED -> AiModuleFlashAccentMiuix(
@@ -352,7 +391,16 @@ internal fun aiModuleFlashIconMiuix(
             tint = tint,
         )
 
-        AiModuleFlashPhase.FAILED, AiModuleFlashPhase.CANCELLED -> Icon(
+        // 失败与取消是两个不同结论：失败要警示（ErrorOutline 感叹号），取消只是「没做成」（叉号）。
+        // 之前两态合并成同一个叉号，用户分不清是刷挂了还是自己取消的（M11）。
+        AiModuleFlashPhase.FAILED -> Icon(
+            imageVector = Icons.Rounded.ErrorOutline,
+            contentDescription = null,
+            modifier = modifier,
+            tint = tint,
+        )
+
+        AiModuleFlashPhase.CANCELLED -> Icon(
             imageVector = Icons.Rounded.Close,
             contentDescription = null,
             modifier = modifier,

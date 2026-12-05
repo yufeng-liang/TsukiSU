@@ -234,6 +234,41 @@ data class AiModuleFlashState(
 class AiModuleFlashRejected(message: String) : Exception(message)
 
 /**
+ * 「卸载残留」的结果。
+ *
+ * 返回结构化字段而不是一段英文，是为了让聊天页按当前语言拼提示：
+ * 宿主层只说发生了什么，界面层决定怎么说。
+ */
+/**
+ * 模块包的静态预检结果。
+ *
+ * [scannedFiles] 为 0 表示包里没有可读脚本（纯资源包），这不代表可疑，只代表没东西可扫。
+ * [confidence] 是 0-100 的粗估，用来在确认卡上给用户一个量级，不是安全评级。
+ */
+data class AiModuleScanResult(
+    val suspicious: Boolean = false,
+    val confidence: Int = 0,
+    val findings: List<String> = emptyList(),
+    val scannedFiles: Int = 0,
+    val unreadable: String = "",
+)
+
+data class AiModuleCleanupResult(
+    val moduleId: String,
+    /** 删掉了 /data/adb/modules_update 里刷入中途失败留下的半成品目录。 */
+    val removedPendingDir: Boolean = false,
+    /** 给已装进 /data/adb/modules 的模块打了 remove 标记，重启后消失。 */
+    val markedInstalledForRemoval: Boolean = false,
+    /** 给模型看的英文细节，含每一步的绝对路径与结果。 */
+    val detail: String = "",
+    /** root 命令真的失败了；目录本来就不存在不算失败。 */
+    val failed: Boolean = false,
+) {
+    /** 有东西被改动了（删目录或打标记）。 */
+    val changed: Boolean get() = removedPendingDir || markedInstalledForRemoval
+}
+
+/**
  * 模块刷入服务。
  *
  * 刷入执行器在 :app 里（ksud 只有 app 能调），所以 :ai 侧只能通过这个契约反向调用。
@@ -253,6 +288,14 @@ interface AiModuleFlashService {
      * 两者至少给一个，都为空时抛 [AiModuleFlashRejected]。
      */
     suspend fun startLocal(uri: Uri?, rawPath: String?, displayName: String): String
+
+    /**
+     * 只做预检，不刷入：判断这个 zip 是不是模块包、脚本里有没有典型的危险动作。
+     *
+     * 工具层在弹确认卡之前调用它，把结论写进卡面；[rawPath] 与 [uri] 至少给一个。
+     * 读不出来时返回带 [AiModuleScanResult.unreadable] 的结果，而不是抛异常。
+     */
+    suspend fun scanLocal(uri: Uri?, rawPath: String?): AiModuleScanResult
 
     /**
      * 启动一次「直链下载后刷入」，立刻返回任务 id。
@@ -276,8 +319,8 @@ interface AiModuleFlashService {
     /** 取消下载阶段的任务；已进入刷入阶段返回 false。 */
     fun cancel(id: String): Boolean
 
-    /** 刷入失败后卸载残留模块。 */
-    suspend fun uninstallResidue(moduleId: String): String
+    /** 刷入失败后卸载残留模块：清 modules_update 半成品目录，并给已安装的模块打 remove 标记。 */
+    suspend fun uninstallResidue(moduleId: String): AiModuleCleanupResult
 
     /** 用户是否勾选了「优先软重启」；卡片按钮文字与 [reboot] 的行为都跟它走。 */
     fun softRebootPreferred(): Boolean

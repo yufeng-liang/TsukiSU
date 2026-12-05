@@ -9,6 +9,7 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.util.Base64
+import android.widget.Toast
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.sukisu.ultra.ai.R
@@ -201,6 +202,10 @@ data class AiChatUiState(
     val flashSoftReboot: Boolean = false,
     /** 刷入全屏浮层是否展开。 */
     val flashDialogVisible: Boolean = false,
+    /** 已经清理过残留的刷入任务 id：卡片上的「卸载残留」要换成不可点的「已清理」。 */
+    val flashCleanedIds: Set<String> = emptySet(),
+    /** 当前 [flashState] 属于哪个会话；历史卡片接管来的状态不能跨会话泄漏到浮层。 */
+    val flashOwnerSessionId: String? = null,
 )
 
 /**
@@ -246,7 +251,9 @@ class AiChatViewModel : ViewModel() {
     fun adoptFlashState(state: AiModuleFlashState) {
         if (_uiState.value.flashState?.isRunning == true) return
         if (_uiState.value.flashState?.id == state.id) return
-        _uiState.update { it.copy(flashState = state) }
+        // 历史卡片只在当前会话里有意义：接管前先把它记到当前会话名下，
+        // 切到别的会话时这个归属对不上，浮层就不会拿着别的会话的日志弹出来。
+        _uiState.update { it.copy(flashState = state, flashOwnerSessionId = it.activeSessionId) }
     }
 
     /**
@@ -258,11 +265,21 @@ class AiChatViewModel : ViewModel() {
     private fun flashSnapshotOf(id: String?): AiFlashSnapshot? {
         if (id.isNullOrBlank()) return null
         val current = runCatching { AiAssistant.requireHost().moduleFlash?.current() }.getOrNull() ?: return null
-        return if (current.id == id) current.toFlashSnapshot() else null
+        if (current.id != id) return null
+        // 运行中的任务不落快照：await 超时（30 分钟）时工具照样收尾，
+        // 那时把 DOWNLOADING/FLASHING 存下来，下次打开会话就会看到「下载中 100%」永不结束。
+        if (current.isRunning) return null
+        return current.toFlashSnapshot(cleaned = id in _uiState.value.flashCleanedIds)
     }
 
     /** 点进度卡片展开全屏浮层。 */
     fun openFlashDialog() {
+        val state = _uiState.value
+        val flash = state.flashState ?: return
+        // 从历史卡片接管来的状态只属于那个会话：归属对不上就不弹，避免串日志。
+        val owner = state.flashOwnerSessionId
+        if (owner != null && owner != state.activeSessionId) return
+        if (flash.id.isBlank()) return
         _uiState.update { it.copy(flashDialogVisible = true) }
     }
 
@@ -272,16 +289,76 @@ class AiChatViewModel : ViewModel() {
 
     /** 卡片上的重启按钮：软/硬重启由宿主按设置决定，与刷入页行为一致。 */
     fun rebootAfterFlash() {
-        val service = runCatching { AiAssistant.requireHost().moduleFlash }.getOrNull() ?: return
-        viewModelScope.launch { runCatching { service.reboot() } }
+        val service = runCatching { AiAssistant.requireHost().moduleFlash }.getOrNull()
+        if (service == null) {
+            showToast(aiContext.getString(R.string.ai_module_flash_cleanup_no_service))
+            return
+        }
+        viewModelScope.launch {
+            // 重启失败（缺 root、安全模式）以前完全静默，用户会以为按钮没反应。
+            runCatching { service.reboot() }
+                .onFailure { showToast(aiContext.getString(R.string.ai_module_flash_reboot_failed)) }
+        }
     }
 
-    /** 刷入失败后卸载残留：模块 id 取自刷入状态，不需要模型再给一遍。 */
+    /**
+     * 刷入失败后卸载残留：模块 id 取自刷入状态，不需要模型再给一遍。
+     *
+     * 每一步都要有可见反馈：以前是静默 runCatching，用户点了按钮什么都没发生，
+     * 分不清是没点到、没残留、还是真失败了。
+     */
     fun uninstallFlashResidue() {
         val moduleId = _uiState.value.flashState?.moduleId.orEmpty()
-        if (moduleId.isBlank()) return
-        val service = runCatching { AiAssistant.requireHost().moduleFlash }.getOrNull() ?: return
-        viewModelScope.launch { runCatching { service.uninstallResidue(moduleId) } }
+        if (moduleId.isBlank()) {
+            // 从历史快照恢复的卡片可能没有 id（module.prop 没读到），这时要说明白而不是没反应。
+            showToast(aiContext.getString(R.string.ai_module_flash_cleanup_no_id))
+            return
+        }
+        val service = runCatching { AiAssistant.requireHost().moduleFlash }.getOrNull()
+        if (service == null) {
+            showToast(aiContext.getString(R.string.ai_module_flash_cleanup_no_service))
+            return
+        }
+        viewModelScope.launch {
+            val result = runCatching { service.uninstallResidue(moduleId) }.getOrNull()
+            val message = when {
+                result == null || result.failed ->
+                    aiContext.getString(R.string.ai_module_flash_cleanup_failed, moduleId)
+                result.markedInstalledForRemoval ->
+                    aiContext.getString(R.string.ai_module_flash_cleanup_marked, moduleId)
+                result.removedPendingDir ->
+                    aiContext.getString(R.string.ai_module_flash_cleanup_removed, moduleId)
+                else -> aiContext.getString(R.string.ai_module_flash_cleanup_none, moduleId)
+            }
+            // 清掉了 / 本来就干净 / 已打上卸载标记，都算这件事办完了：记下 id，
+            // 卡片上的「卸载残留」随即变成不可点的「已清理」，用户不必再点第二次。
+            if (result != null && !result.failed) {
+                val flashId = _uiState.value.flashState?.id
+                if (flashId != null) {
+                    _uiState.update { state ->
+                        state.copy(
+                            flashCleanedIds = state.flashCleanedIds + flashId,
+                            // 顺手把标记写进消息快照：只留内存的话，重启 App 后历史卡片
+                            // 又会变回可点的「卸载残留」，用户以为上一次白点了。
+                            messages = state.messages.map { message ->
+                                if (message.flashId == flashId && message.flashSnapshot != null) {
+                                    message.copy(flashSnapshot = message.flashSnapshot.copy(cleaned = true))
+                                } else {
+                                    message
+                                }
+                            },
+                        )
+                    }
+                    persistHistory()
+                }
+            }
+            showToast(message)
+        }
+    }
+
+    /** 轻提示：刷入相关的即时结果（清理成功/失败）不值得占用对话流。 */
+    private fun showToast(message: String) {
+        Toast.makeText(aiContext, message, Toast.LENGTH_SHORT).show()
     }
 
     /** 取消下载中的任务；已经进入刷入阶段后不允许中断。 */
@@ -333,8 +410,6 @@ class AiChatViewModel : ViewModel() {
     private var filePickerDeferred: CompletableDeferred<Uri?>? = null
     private var rootGrantedForRequest = false
     private var rootRequestDeferred: CompletableDeferred<Boolean>? = null
-    /** 设置页每改一次配置就加一；审批等待期间配置变了，这次授权作废。 */
-    private var configRevision = 0
     /** 宿主刷入状态的订阅；只建一次，跟着 ViewModel 活。 */
     private var flashSubscription: AutoCloseable? = null
 
@@ -353,6 +428,8 @@ class AiChatViewModel : ViewModel() {
             suggestions = defaultSuggestions(),
             mcpServers = AiMcpSettings.list().filter { it.enabled },
             sessionMcpServerIds = session.mcpServerIds,
+            // 「已清理」跟着会话记录一起回来，历史卡片才不会又变成可点的「卸载残留」。
+            flashCleanedIds = if (config.keepHistory) cleanedIdsOf(session.turns) else emptySet(),
         )
     }
 
@@ -420,9 +497,23 @@ class AiChatViewModel : ViewModel() {
                 input = "",
                 pendingImages = emptyList(),
                 pendingFiles = emptyList(),
+                // 刷入浮层属于上一个会话：不关掉就会在新会话里凭空弹出来。
+                flashDialogVisible = false,
+                flashCleanedIds = emptySet(),
+                flashOwnerSessionId = null,
             )
         }
     }
+
+    /**
+     * 从落盘的轮次里捞回「已清理」标记。
+     *
+     * 只存在内存里的话，重启 App 后历史卡片又变回可点的「卸载残留」，
+     * 用户会以为上一次白点了。
+     */
+    private fun cleanedIdsOf(turns: List<AiTurn>): Set<String> = turns
+        .mapNotNull { turn -> if (turn.flash?.cleaned == true) turn.flashId else null }
+        .toSet()
 
     /** 切换会话：先落盘当前，再载入目标会话的轮次。 */
     fun switchSession(id: String) {
@@ -443,6 +534,9 @@ class AiChatViewModel : ViewModel() {
                 input = "",
                 pendingImages = emptyList(),
                 pendingFiles = emptyList(),
+                flashDialogVisible = false,
+                flashCleanedIds = cleanedIdsOf(target.turns),
+                flashOwnerSessionId = null,
             )
         }
     }
@@ -476,6 +570,9 @@ class AiChatViewModel : ViewModel() {
                 queuedMessages = emptyList(),
                 queuePaused = false,
                 sessionMcpServerIds = fallback.mcpServerIds,
+                flashDialogVisible = false,
+                flashCleanedIds = cleanedIdsOf(fallback.turns),
+                flashOwnerSessionId = null,
             )
         }
     }
@@ -540,7 +637,6 @@ class AiChatViewModel : ViewModel() {
     }
 
     fun refreshConfig() {
-        configRevision++
         val previous = _uiState.value.config
         val config = AiSettings.load()
         val search = AiSearchSettings.load()
@@ -571,7 +667,6 @@ class AiChatViewModel : ViewModel() {
     /** Persist edits from the settings page without starting a chat turn. */
     fun updateConfig(config: AiConfig) {
         val previous = _uiState.value.config
-        configRevision++
         AiSettings.save(config)
         if (previous.keepHistory && !config.keepHistory) AiSettings.clearHistory()
         val modelChanged = activeModelIdentity(previous) != activeModelIdentity(config)
@@ -683,6 +778,16 @@ class AiChatViewModel : ViewModel() {
     }
 
     fun onFilePicked(uri: Uri?) {
+        // 选择器给的是一次性读权限：用户要是在确认卡上多停留一会儿，授权可能已过期。
+        // 能持久化就持久化，读不到也不影响主流程（刷入侧还有 root 兜底）。
+        if (uri != null) {
+            runCatching {
+                aiContext.contentResolver.takePersistableUriPermission(
+                    uri,
+                    android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                )
+            }
+        }
         filePickerDeferred?.complete(uri)
     }
 
@@ -1610,7 +1715,8 @@ class AiChatViewModel : ViewModel() {
                     // 每轮工具调用前清空：上一轮 MCP 工具留下的图片不能带到这一轮。
                     toolImages = emptyList()
                     val toolConfig = AiSettings.load()
-                    val configRevisionAtCall = configRevision
+                    // 记下与授权有关的配置指纹：只有这些开关真的变了，这次审批才算作废。
+                    val permissionAtCall = AiPermissionFingerprint.of(toolConfig)
                     try {
                         resultText = AiTools.execute(
                             call = call,
@@ -1631,11 +1737,17 @@ class AiChatViewModel : ViewModel() {
                             ask = { question -> requestQuestion(question) },
                             onConfigChanged = { refreshConfig() },
                             sessionMcpServerIds = effectiveMcpServerIds(),
-                            onFlash = { id -> flashId = id },
+                            // 立刻把 id 写进工具消息：卡片从任务启动那一秒就能画出来。
+                            onFlash = { id ->
+                                flashId = id
+                                toolMessageId?.let { updateToolFlashId(it, id) }
+                            },
                         ) { request ->
                             val approved = requestApproval(request)
-                            // 等待审批期间用户改了设置：按新权限重新发起，不能沿用旧快照。
-                            val allowed = approved && configRevision == configRevisionAtCall
+                            // 等待审批期间用户改了权限设置：按新权限重新发起，不能沿用旧快照。
+                            // 只比权限相关字段，不比「配置被重新读过」这件事本身。
+                            val allowed = approved &&
+                                AiPermissionFingerprint.of(AiSettings.load()) == permissionAtCall
                             if (allowed) markToolStart()
                             allowed
                         }
@@ -1772,7 +1884,9 @@ class AiChatViewModel : ViewModel() {
         )
         val advanced = config.advancedOptions()
         val history = if (config.keepHistory) {
-            val turns = AiSettings.loadHistory()
+            // 只喂「当前会话」的轮次：AiSettings.loadHistory() 读的是全局键，
+            // 新开会话后仍会把上一个会话的上下文喂给模型，用户会以为上下文没清。
+            val turns = AiSessionStore.load(_uiState.value.activeSessionId)?.turns.orEmpty()
                 .filter { it.role != "tool" }
                 .takeLast(advanced.maxHistoryTurns)
             var characters = 0
@@ -1891,6 +2005,7 @@ class AiChatViewModel : ViewModel() {
         }
     }
 
+
     private suspend fun requestApproval(request: AiApprovalRequest): Boolean {
         // 只认「同一格」的授权：run_shell 的 allowRemember=false 永远进不来；专栏命令类步骤
         // 走 per-step（allowRemember=false + 独立 scope），常规步骤才共享专题那一格。
@@ -1981,6 +2096,21 @@ class AiChatViewModel : ViewModel() {
         _uiState.update { state ->
             state.copy(messages = state.messages.map { message ->
                 if (message.id == id) message.copy(startedAt = startedAt) else message
+            })
+        }
+    }
+
+    /**
+     * 刷入任务一启动就把 id 挂到工具消息上。
+     *
+     * 不能等工具返回才挂：刷入是阻塞调用（等脚本跑完才返回），脚本卡在「按音量键」
+     * 时用户看不到任何卡片，也不知道要按键，只能干等超时。提前挂 id，卡片在任务
+     * 一开始就订阅宿主状态，进度、日志尾巴与按键提示全程可见。
+     */
+    private fun updateToolFlashId(id: String, flashId: String) {
+        _uiState.update { state ->
+            state.copy(messages = state.messages.map { message ->
+                if (message.id == id) message.copy(flashId = flashId) else message
             })
         }
     }
