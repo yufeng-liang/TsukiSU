@@ -904,7 +904,7 @@
     <string name="kmod_dependency_unavailable">未找到 modules.dep，依賴鏈數據可能不完整。</string>
     <string name="kmod_manifest_unreadable">無法讀取模塊清單，ksud 會忽略現有模塊，直到該文件被修復。</string>
     <string name="kmod_section_managed">本頁安裝</string>
-    <string name="kmod_section_self">SukiSU 自身模塊</string>
+    <string name="kmod_section_self">TsukiSU 自身模塊</string>
     <string name="kmod_section_blocked">內核已屏蔽</string>
     <string name="kmod_section_unmanaged">已加載，非本頁管理</string>
     <string name="kmod_blocked_hint">當前內核拒絕加載這些模塊。</string>
@@ -924,7 +924,7 @@
     <string name="kmod_status_loaded">已加載</string>
     <string name="kmod_status_unloaded">未加載</string>
     <string name="kmod_status_blocked">已屏蔽</string>
-    <string name="kmod_blocked_by_sukisu">SukiSU</string>
+    <string name="kmod_blocked_by_sukisu">TsukiSU</string>
     <string name="kmod_status_missing_file">文件缺失</string>
     <string name="kmod_card_missing_file">文件缺失</string>
     <string name="kmod_method_ksud">ksud insmod</string>
@@ -1003,7 +1003,7 @@
     <string name="kmod_remove_message">將由 ksud 卸載該模塊，並刪除 `/data/adb/kmods/%1$s.ko`、開機自啓設置與日誌。</string>
     <string name="kmod_remove_dependents">\n\n以下模塊依賴它，將先被卸載：%1$s。</string>
     <string name="kmod_self_remove_title">卸載 %1$s？</string>
-    <string name="kmod_self_remove_message">`%1$s` 由 SukiSU 自身加載。卸載後 Root 或 KPM 支持會停止，直到下次重啓，不推薦移除。</string>
+    <string name="kmod_self_remove_message">`%1$s` 由 TsukiSU 自身加載。卸載後 Root 或 KPM 支持會停止，直到下次重啓，不推薦移除。</string>
     <string name="kmod_unmanaged_remove_title">卸載 %1$s？</string>
     <string name="kmod_unmanaged_remove_message">該模塊不是本頁安裝的，不會刪除其文件。卸載可能影響系統功能。</string>
     <string name="kmod_unmanaged_remove_dependents">\n\n依賴它的已加載模塊：%1$s。</string>

@@ -85,6 +85,7 @@ import com.sukisu.ultra.ui.util.blockTaps
 import com.sukisu.ultra.ui.util.rememberBlurBackdrop
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import com.sukisu.ultra.ui.component.miuix.AppCard
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Checkbox
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
@@ -99,10 +100,11 @@ import top.yukonga.miuix.kmp.basic.SnackbarHostState
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.TabRow
 import top.yukonga.miuix.kmp.basic.TabRowDefaults
+import top.yukonga.miuix.kmp.glass.GlassTabRow
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.basic.TopAppBar
+import com.sukisu.ultra.ui.component.miuix.TopAppBar
 
 
 
@@ -207,11 +209,11 @@ fun BackupMiuix(
                                             .padding(horizontal = 12.dp)
                                             .padding(bottom = 6.dp),
                                     ) {
-                                        TabRow(
+                                        GlassTabRow(
                                             tabs = BackupTab.entries.map { tabLabel(it, state.groups.size) },
-                                            selectedTabIndex = state.tab.ordinal,
-                                            onTabSelected = { actions.onSelectTab(BackupTab.entries[it]) },
-                                            colors = TabRowDefaults.tabRowColors(backgroundColor = barColor),
+                                            selectedIndex = state.tab.ordinal,
+                                            onSelect = { actions.onSelectTab(BackupTab.entries[it]) },
+                                            backdrop = backdrop,
                                         )
                                     }
                                 }
@@ -289,7 +291,7 @@ private fun RememberedDotMiuix() {
 @Composable
 private fun CloudCardMiuix(state: BackupUiState, actions: BackupActions) {
     val haptic = LocalHapticFeedback.current
-    Card(modifier = Modifier.fillMaxWidth()) {
+    AppCard(modifier = Modifier.fillMaxWidth()) {
         // 收起时只占一行多一点，标题右边就是当前填的地址——配置是一次性的事，
         // 铺开那块表单（说明 + 预设 + 三个输入框 + 两个按钮）会把列表挤到屏幕外。
         //
@@ -700,7 +702,7 @@ private fun ModulePickerMiuix(state: BackupUiState, actions: BackupActions) {
 @Composable
 private fun RetentionCardMiuix(state: BackupUiState, actions: BackupActions) {
     val haptic = LocalHapticFeedback.current
-    Card(modifier = Modifier.padding(top = 12.dp).fillMaxWidth()) {
+    AppCard(modifier = Modifier.padding(top = 12.dp).fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -811,7 +813,7 @@ private fun LazyListScope.backupTabItems(
     item {
         Column {
             GroupTitle(stringResource(R.string.backup_origin_group))
-            Card(modifier = Modifier.fillMaxWidth()) {
+            AppCard(modifier = Modifier.fillMaxWidth()) {
                 // 和 Material 那一版同一套选项、同一套默认值：能挑的就是"本地 / 云端 /
                 // 两处都写"这三档，不再用两个勾选框去拼——拼出来的组合里"两个都不勾"是一个
                 // 没法执行的状态，下拉框里根本不会有它。
@@ -845,7 +847,7 @@ private fun LazyListScope.backupTabItems(
     item {
         Column {
             GroupTitle(stringResource(R.string.backup_kind_group))
-            Card(modifier = Modifier.fillMaxWidth()) {
+            AppCard(modifier = Modifier.fillMaxWidth()) {
                 // 模块这一行既是"备不备模块"也是"备哪些"：勾选框管全选/全不选，行本身展开
                 // 细目。所以它不用 CheckboxPreference（那个整行点击都会翻转勾选框），
                 // 而是和 Material 一样自己拼一行。
@@ -947,7 +949,7 @@ private fun LazyListScope.backupTabItems(
     // 自动备份是"设一次就不管"的开关，属于页面末尾的收尾设置；放在列表上面会把
     // 用户真正要点的备份项挤下去。
     item {
-        Card(modifier = Modifier.padding(top = 12.dp).fillMaxWidth()) {
+        AppCard(modifier = Modifier.padding(top = 12.dp).fillMaxWidth()) {
             SwitchPreference(
                 title = stringResource(R.string.backup_auto_title),
                 summary = stringResource(R.string.backup_auto_summary),
@@ -1017,7 +1019,7 @@ private fun LazyListScope.restoreTabItems(
     // 空列表必须给一句话：什么都不显示的话，用户分不清"没有备份"和"这一页坏了"。
     state.emptyText?.takeUnless { state.loading }?.let { empty ->
         item {
-            Card(modifier = Modifier.padding(top = 12.dp).fillMaxWidth()) {
+            AppCard(modifier = Modifier.padding(top = 12.dp).fillMaxWidth()) {
                 Text(
                     text = empty,
                     fontSize = 14.sp,
@@ -1048,7 +1050,7 @@ private fun LazyListScope.restoreTabItems(
     }
     items(state.groups, key = { it.id }) { group ->
         val selected = group.id in state.selectedGroupIds
-        Card(modifier = Modifier.padding(top = 12.dp).fillMaxWidth()) {
+        AppCard(modifier = Modifier.padding(top = 12.dp).fillMaxWidth()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()

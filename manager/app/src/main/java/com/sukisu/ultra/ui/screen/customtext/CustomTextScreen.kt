@@ -98,7 +98,10 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
-import top.yukonga.miuix.kmp.window.WindowDialog
+import com.sukisu.ultra.ui.component.miuix.LocalGlassBackdrop
+import top.yukonga.miuix.kmp.glass.glassDialogSurface
+import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
 
 @Composable
 fun CustomTextScreen(
@@ -374,7 +377,8 @@ private fun CustomTextEditDialog(
 
     when (LocalUiMode.current) {
         UiMode.Miuix -> {
-            WindowDialog(
+            OverlayDialog(
+                surface = miuixGlassDialogSurface(),
                 show = true,
                 title = stringResource(R.string.custom_text_edit_title) + " - " + stringResource(key.nameRes),
                 onDismissRequest = onDismiss,

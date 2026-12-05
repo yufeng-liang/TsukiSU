@@ -58,6 +58,7 @@ import top.yukonga.miuix.kmp.basic.TextField
 
 
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles
 import kotlin.math.roundToInt
@@ -125,7 +126,7 @@ internal fun KpmMiuixControlDialog(
         }
     }
 
-    OverlayDialog(
+    OverlayDialog(surface = miuixGlassDialogSurface(), 
         show = true,
         title = stringResource(R.string.kpm_control),
         summary = input.moduleId.orEmpty(),

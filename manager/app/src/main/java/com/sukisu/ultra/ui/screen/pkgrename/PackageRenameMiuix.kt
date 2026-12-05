@@ -54,6 +54,7 @@ import com.sukisu.ultra.ui.util.BlurredBar
 import com.sukisu.ultra.ui.util.rememberBlurBackdrop
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import com.sukisu.ultra.ui.component.miuix.appCardGlassRim
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Icon
@@ -62,7 +63,8 @@ import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.basic.TopAppBar
+import com.sukisu.ultra.ui.component.miuix.GlassBarSurface
+import com.sukisu.ultra.ui.component.miuix.TopAppBar
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 
 
@@ -283,7 +285,7 @@ private fun PackageActionBar(
     actions: PackageRenameActions,
 ) {
     if (state.busy) return
-    Box(
+    GlassBarSurface(
         modifier = Modifier
             .fillMaxWidth()
             .navigationBarsPadding()
@@ -417,7 +419,7 @@ private fun TargetPackageCard(
         ?: state.targetPackage
     val canReroll = displayTarget == state.targetPackage && !state.busy
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().appCardGlassRim(14.dp),
         cornerRadius = 14.dp,
         colors = CardDefaults.defaultColors(
             color = colorScheme.primaryContainer,

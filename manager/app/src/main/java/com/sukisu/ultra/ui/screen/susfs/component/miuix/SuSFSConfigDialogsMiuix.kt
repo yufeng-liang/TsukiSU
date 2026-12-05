@@ -39,7 +39,10 @@ import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.basic.CardDefaults
-import top.yukonga.miuix.kmp.window.WindowDialog
+import com.sukisu.ultra.ui.component.miuix.LocalGlassBackdrop
+import top.yukonga.miuix.kmp.glass.glassDialogSurface
+import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
 
 @Composable
 fun AppIconMiuix(
@@ -275,7 +278,8 @@ fun AddPathDialogMiuix(
     }
 
     if (showDialogState.value) {
-        WindowDialog(
+        OverlayDialog(
+            surface = miuixGlassDialogSurface(),
             show = showDialogState.value,
             title = stringResource(titleRes),
             onDismissRequest = {
@@ -410,7 +414,8 @@ fun AddKstatStaticallyDialogMiuix(
     }
 
     if (showDialog) {
-        WindowDialog(
+        OverlayDialog(
+            surface = miuixGlassDialogSurface(),
             show = true,
             title = stringResource(if (initialConfig.isNotEmpty()) R.string.edit_kstat_statically_title else R.string.add_kstat_statically_title),
             onDismissRequest = {

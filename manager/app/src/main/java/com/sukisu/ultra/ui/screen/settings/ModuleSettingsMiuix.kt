@@ -47,9 +47,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -69,16 +78,19 @@ import com.sukisu.ultra.ui.util.customText
 import com.sukisu.ultra.ui.util.rememberBlurBackdrop
 import kotlinx.coroutines.delay
 import top.yukonga.miuix.kmp.basic.CardDefaults
+import top.yukonga.miuix.kmp.material.GlassEdgeStrokes
+import top.yukonga.miuix.kmp.material.EdgeStroke
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.TopAppBar
+import com.sukisu.ultra.ui.component.miuix.TopAppBar
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 
 
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
@@ -195,6 +207,7 @@ internal fun MiuixSettingsSegment(
         label = "miuixSettingsRowContainer",
     )
     val corner = CardDefaults.CornerRadius
+    val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
     val shape = when (position) {
         MiuixSettingsSegmentPosition.Single -> RoundedCornerShape(corner)
         MiuixSettingsSegmentPosition.Top -> RoundedCornerShape(topStart = corner, topEnd = corner)
@@ -210,6 +223,7 @@ internal fun MiuixSettingsSegment(
     } else {
         Modifier
     }
+    val edge = GlassEdgeStrokes.forTheme(isDark)
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -217,10 +231,74 @@ internal fun MiuixSettingsSegment(
             .then(outerSpacing)
             // 先裁再铺底色：段内的点按涟漪也必须被裁进圆角，不然会从方角溢出来
             .clip(shape)
-            .background(color = container, shape = shape),
+            .background(color = container, shape = shape)
+            .drawWithContent {
+                drawContent()
+                drawSettingsGroupEdge(position = position, corner = corner, stroke = edge)
+            },
     ) {
         content()
     }
+}
+
+/**
+ * 只画整组分段卡的外轮廓：段与段之间不再重复描边，避免内部出现横线。
+ * 顶段保留上圆角和左右边，中段只留左右边，底段保留下圆角和左右边。
+ */
+private fun DrawScope.drawSettingsGroupEdge(
+    position: MiuixSettingsSegmentPosition,
+    corner: Dp,
+    stroke: EdgeStroke,
+) {
+    val strokeWidth = stroke.width.toPx()
+    val half = strokeWidth / 2f
+    val radius = (corner.toPx() - half).coerceAtLeast(0f)
+    val width = size.width
+    val height = size.height
+    if (position == MiuixSettingsSegmentPosition.Single) {
+        drawRoundRect(
+            color = stroke.color,
+            topLeft = Offset(half, half),
+            size = Size(
+                width = (width - strokeWidth).coerceAtLeast(0f),
+                height = (height - strokeWidth).coerceAtLeast(0f),
+            ),
+            cornerRadius = CornerRadius(radius),
+            style = Stroke(width = strokeWidth),
+        )
+        return
+    }
+    val path = Path().apply {
+        when (position) {
+            MiuixSettingsSegmentPosition.Top -> {
+                moveTo(half, height)
+                lineTo(half, radius + half)
+                quadraticBezierTo(half, half, radius + half, half)
+                lineTo(width - radius - half, half)
+                quadraticBezierTo(width - half, half, width - half, radius + half)
+                lineTo(width - half, height)
+            }
+
+            MiuixSettingsSegmentPosition.Middle -> {
+                moveTo(half, 0f)
+                lineTo(half, height)
+                moveTo(width - half, 0f)
+                lineTo(width - half, height)
+            }
+
+            MiuixSettingsSegmentPosition.Bottom -> {
+                moveTo(half, 0f)
+                lineTo(half, height - radius - half)
+                quadraticBezierTo(half, height - half, radius + half, height - half)
+                lineTo(width - radius - half, height - half)
+                quadraticBezierTo(width - half, height - half, width - half, height - radius - half)
+                lineTo(width - half, 0f)
+            }
+
+            MiuixSettingsSegmentPosition.Single -> Unit
+        }
+    }
+    drawPath(path = path, color = stroke.color, style = Stroke(width = strokeWidth))
 }
 
 /**

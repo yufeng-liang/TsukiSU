@@ -1,0 +1,312 @@
+package com.sukisu.ultra.ai
+
+import android.net.Uri
+import com.sukisu.ultra.ai.api.AiModuleFlashRejected
+import com.sukisu.ultra.ai.api.AiModuleFlashService
+
+/**
+ * 模块刷入工具组：把 [AiModuleFlashService] 的六个动作暴露成模型工具。
+ *
+ * 与其它工具组的分工一致——这一层只做三件事，真正的刷入在宿主侧 ModuleFlashManager 里：
+ *  1) 能力开关：整组走 MODULE_FLASH，没开就抛权限卡片；
+ *  2) root 门槛：刷入最终是 ksud 以 root 执行；
+ *  3) 确认卡：写操作一律 force，且不允许记住（刷入不可撤销）。
+ *
+ * 为什么刷入工具会阻塞到任务结束而不是立刻返回 id：用户期望的是「助手知道刷没刷成功」。
+ * 立刻返回的话模型只能回一句「开始了」，等用户切回聊天时结果已经丢了。这里在 await 里等
+ * 宿主任务收尾，模型拿到的就是真实退出码与是否需要重启；等待期间卡片照样实时刷新，
+ * 因为任务 id 通过 onFlash 提前交给了界面。
+ */
+internal object ModuleFlashToolGroup : AiToolGroup {
+
+    /** 宿主没有挂载刷入服务时的统一回话。 */
+    private const val NO_SERVICE =
+        "This manager build does not support module flashing. Tell the user to update the manager app."
+
+    override val tools: List<AiToolSpec> = listOf(
+        AiToolSpec(
+            name = "module_flash_local",
+            description = "Flash a module zip that already exists on the device. Pass path when the " +
+                "user gave an absolute path; leave it empty to open the file picker so the user can " +
+                "choose the zip themselves. The installer script may ask the user to pick options " +
+                "with the volume keys: those key events are read by the script directly, so tell " +
+                "the user to press them on the device and keep the app open. This call waits until " +
+                "the flash finishes and returns the exit code, the module id and whether a reboot " +
+                "is required. Ask the user before calling this.",
+            parameters = AiTools.objectSchema(
+                "path" to AiTools.stringSchema(
+                    "Absolute path of the module zip, for example /sdcard/Download/module.zip. " +
+                        "Omit it to let the user pick a file.",
+                ),
+                "pick" to AiTools.boolSchema(
+                    "true to always open the file picker, even when path is set. Defaults to false.",
+                ),
+            ),
+        ),
+        AiToolSpec(
+            name = "module_flash_url",
+            description = "Download a module zip from a direct link and flash it. Only direct links " +
+                "work: the manager checks the content type, the size, the redirect chain and the " +
+                "ZIP magic bytes, and rejects cloud-drive share pages (Baidu, Quark, 123pan, " +
+                "Aliyun, Lanzou, UC) because they need a login. When the link is rejected, ask the " +
+                "user to download the file themselves and hand it over as a local file instead. " +
+                "This call waits until the download and the flash finish. Ask the user before " +
+                "calling this.",
+            parameters = AiTools.objectSchema(
+                "url" to AiTools.stringSchema(
+                    "Direct https link to a .zip module package. Cloud-drive share pages are rejected.",
+                ),
+                "name" to AiTools.stringSchema(
+                    "Optional display name for the task, usually the module name. Defaults to the file name.",
+                ),
+                required = listOf("url"),
+            ),
+        ),
+        AiToolSpec(
+            name = "module_flash_repo",
+            description = "Find a module in the enabled module sources by its id or name, download " +
+                "its zip from that source and flash it. Use this when the user names a module instead " +
+                "of handing over a file or a link: the manager searches the sources the user enabled, " +
+                "asks the source for the release assets and downloads the zip itself. When several " +
+                "modules match the name, or the source publishes no zip or only a cloud-drive link, " +
+                "the call fails with the candidates or the reason: ask the user which module they " +
+                "mean, or have them download the file and use module_flash_local instead. This call " +
+                "waits until the download and the flash finish and returns the exit code, the " +
+                "module id and whether a reboot is required. Ask the user before calling this.",
+            parameters = AiTools.objectSchema(
+                "module" to AiTools.stringSchema(
+                    "Module id or name as the user said it, for example bindhosts. A name that " +
+                        "matches several modules is rejected with the candidate list.",
+                ),
+                "version" to AiTools.stringSchema(
+                    "Optional release tag or name. Defaults to the newest release that has a zip.",
+                ),
+                "name" to AiTools.stringSchema(
+                    "Optional display name for the task. Defaults to the module name and version.",
+                ),
+                required = listOf("module"),
+            ),
+        ),
+        AiToolSpec(
+            name = "module_flash_cancel",
+            description = "Cancel the download of a running module flash. It only works while the " +
+                "task is still downloading; once the installer started, cancelling would leave a " +
+                "half-flashed module, so it returns false. Nothing on the device changes.",
+            parameters = AiTools.objectSchema(
+                "id" to AiTools.stringSchema(
+                    "Task id returned by module_flash_local or module_flash_url. Omit it to cancel the current task.",
+                ),
+            ),
+        ),
+        AiToolSpec(
+            name = "module_flash_uninstall",
+            description = "Remove the module directory left behind by a failed flash. Use it only " +
+                "after a failed flash, when the module id is known and the module must not stay on " +
+                "the device. The removal is staged like every module removal: the files stay until " +
+                "the next reboot. Ask the user before calling this.",
+            parameters = AiTools.objectSchema(
+                "module_id" to AiTools.stringSchema(
+                    "Module id of the leftover module, as reported by the failed flash.",
+                ),
+                required = listOf("module_id"),
+            ),
+        ),
+        AiToolSpec(
+            name = "module_flash_reboot",
+            description = "Reboot the device to activate a freshly flashed module. The manager uses " +
+                "a soft restart when the user enabled that preference, and a full reboot otherwise; " +
+                "the button on the card does the same thing. Only call it after the user asked for " +
+                "the restart.",
+            parameters = AiTools.objectSchema(),
+        ),
+    )
+
+    override suspend fun run(context: AiToolContext): String = when (context.name) {
+        "module_flash_local" -> flashLocal(context)
+        "module_flash_url" -> flashUrl(context)
+        "module_flash_repo" -> flashRepo(context)
+        "module_flash_cancel" -> cancel(context)
+        "module_flash_uninstall" -> uninstallResidue(context)
+        "module_flash_reboot" -> reboot(context)
+        else -> error("ModuleFlashToolGroup does not handle the tool " + context.name)
+    }
+
+    // ---------- 刷入 ----------
+
+    private suspend fun flashLocal(context: AiToolContext): String {
+        context.requireCapability(AiCapability.MODULE_FLASH)
+        context.requireRoot()
+        val service = context.host.moduleFlash ?: return NO_SERVICE
+        val rawPath = context.args.string("path")?.trim().orEmpty()
+        val forcePicker = context.args.boolean("pick") == true
+        var uri: Uri? = null
+        if (forcePicker || rawPath.isEmpty()) {
+            context.onProgress("Waiting for file selection…")
+            uri = context.onPickFile(
+                AiFilePickerMode.OPEN_FILE,
+                aiContext.getString(R.string.ai_module_flash_pick_title),
+                "",
+            ) ?: return aiContext.getString(R.string.ai_module_flash_denied_no_file)
+        }
+        val name = (uri?.lastPathSegment?.substringAfterLast('/').orEmpty())
+            .ifBlank { rawPath.substringAfterLast('/') }
+            .ifBlank { "module.zip" }
+        val detail = buildList {
+            add("file: " + (uri?.toString() ?: rawPath))
+            add(aiContext.getString(R.string.ai_risk_body_module_flash))
+        }.joinToString("\n")
+        val approved = context.confirm(
+            title = aiContext.getString(R.string.ai_approval_module_flash_local),
+            detail = detail,
+            force = true,
+            // 刷入不可撤销，不允许把这次同意存下来复用。
+            allowRemember = false,
+            scope = "module_flash_local:" + name,
+        )
+        if (!approved) return context.denied()
+        return startAndAwait(context, service, name) {
+            service.startLocal(uri, rawPath.ifEmpty { null }, name)
+        }
+    }
+
+    private suspend fun flashUrl(context: AiToolContext): String {
+        context.requireCapability(AiCapability.MODULE_FLASH)
+        context.requireRoot()
+        val service = context.host.moduleFlash ?: return NO_SERVICE
+        val url = context.args.requiredString("url").trim()
+        if (url.isEmpty()) return "Error: url is empty."
+        val name = context.args.string("name")?.trim().orEmpty()
+        val detail = buildList {
+            add("link: " + url)
+            // 直链判定要联网，放在确认卡之后：用户没同意之前不该向那个地址发请求。
+            add(aiContext.getString(R.string.ai_module_flash_unverified))
+            add(aiContext.getString(R.string.ai_risk_body_module_flash))
+        }.joinToString("\n")
+        val approved = context.confirm(
+            title = aiContext.getString(R.string.ai_approval_module_flash),
+            detail = detail,
+            force = true,
+            allowRemember = false,
+            scope = "module_flash_url:" + url,
+        )
+        if (!approved) return context.denied()
+        return startAndAwait(context, service, name.ifBlank { url.substringAfterLast('/') }) {
+            service.startUrl(url, name)
+        }
+    }
+
+    /**
+     * 从已启用的模块源里找模块并刷入。
+     *
+     * 比 [flashUrl] 多要两个开关：读源索引属于 MODULE_DATA，装完等于装了个模块属于 MODULES。
+     * 下载地址由源给出、要联网查，所以确认卡排在解析之前，用户没同意就不发请求。
+     */
+    private suspend fun flashRepo(context: AiToolContext): String {
+        context.requireCapability(AiCapability.MODULE_FLASH)
+        context.requireCapability(AiCapability.MODULE_DATA)
+        context.requireCapability(AiCapability.MODULES)
+        context.requireRoot()
+        val service = context.host.moduleFlash ?: return NO_SERVICE
+        val module = context.args.requiredString("module").trim()
+        if (module.isEmpty()) return "Error: module is empty."
+        val version = context.args.string("version")?.trim().orEmpty()
+        val name = context.args.string("name")?.trim().orEmpty()
+        val detail = buildList {
+            add("module: " + module + if (version.isEmpty()) "" else " @ " + version)
+            // 具体下载地址要联网查模块源，放在确认卡之后：用户没同意之前不该向源发请求。
+            add(aiContext.getString(R.string.ai_module_flash_repo_detail))
+            add(aiContext.getString(R.string.ai_risk_body_module_flash))
+        }.joinToString("\n")
+        val approved = context.confirm(
+            title = aiContext.getString(R.string.ai_approval_module_flash_repo),
+            detail = detail,
+            force = true,
+            // 刷入不可撤销，不允许把这次同意存下来复用。
+            allowRemember = false,
+            scope = "module_flash_repo:" + module + if (version.isEmpty()) "" else "@" + version,
+        )
+        if (!approved) return context.denied()
+        return startAndAwait(context, service, name.ifBlank { module }) {
+            service.startRepo(module, version.ifEmpty { null }, name)
+        }
+    }
+
+    /**
+     * 启动任务并把 id 交给界面，然后等它收尾。
+     *
+     * [start] 抛 [AiModuleFlashRejected] 表示请求被拒（网盘链接、路径不存在、已有任务在跑）。
+     * 那条消息本身就是给模型的行动指引，原样回传，不加 "Error:" 前缀——加了会让模型以为
+     * 是程序出错而不是「换个做法」。
+     */
+    private suspend fun startAndAwait(
+        context: AiToolContext,
+        service: AiModuleFlashService,
+        displayName: String,
+        start: suspend () -> String,
+    ): String {
+        val id = try {
+            start()
+        } catch (rejected: AiModuleFlashRejected) {
+            return rejected.message.orEmpty()
+        } catch (error: Exception) {
+            return "Error: " + (error.message ?: error.javaClass.simpleName)
+        }
+        // 先让卡片拿到 id 开始订阅，再阻塞等待：等待期间界面照样是活的。
+        context.onFlash(id)
+        context.onProgress(aiContext.getString(R.string.ai_module_flash_started, displayName))
+        return try {
+            service.await(id)
+        } catch (error: Exception) {
+            "Error: " + (error.message ?: error.javaClass.simpleName)
+        }
+    }
+
+    // ---------- 收尾动作 ----------
+
+    private suspend fun cancel(context: AiToolContext): String {
+        context.requireCapability(AiCapability.MODULE_FLASH)
+        val service = context.host.moduleFlash ?: return NO_SERVICE
+        val id = context.args.string("id")?.trim().orEmpty()
+            .ifBlank { service.current()?.id.orEmpty() }
+        if (id.isEmpty()) return aiContext.getString(R.string.ai_module_flash_idle)
+        return if (service.cancel(id)) {
+            aiContext.getString(R.string.ai_module_flash_cancelled)
+        } else {
+            "The task is already flashing or finished; it cannot be cancelled."
+        }
+    }
+
+    private suspend fun uninstallResidue(context: AiToolContext): String {
+        context.requireCapability(AiCapability.MODULE_FLASH)
+        context.requireRoot()
+        val service = context.host.moduleFlash ?: return NO_SERVICE
+        val moduleId = context.args.requiredString("module_id").trim()
+        if (moduleId.isEmpty()) return "Error: module_id is empty."
+        val approved = context.confirm(
+            title = aiContext.getString(R.string.ai_approval_module_flash_uninstall),
+            detail = buildList {
+                add("module: " + moduleId)
+                add(aiContext.getString(R.string.ai_module_confirm_uninstall_pending))
+            }.joinToString("\n"),
+            force = true,
+            allowRemember = false,
+            scope = "module_flash_uninstall:" + moduleId,
+        )
+        if (!approved) return context.denied()
+        return service.uninstallResidue(moduleId)
+    }
+
+    private suspend fun reboot(context: AiToolContext): String {
+        context.requireCapability(AiCapability.MODULE_FLASH)
+        val service = context.host.moduleFlash ?: return NO_SERVICE
+        val approved = context.confirm(
+            title = aiContext.getString(R.string.ai_approval_module_flash_reboot),
+            detail = aiContext.getString(R.string.ai_module_flash_needs_reboot),
+            force = true,
+            allowRemember = false,
+            scope = "module_flash_reboot",
+        )
+        if (!approved) return context.denied()
+        return service.reboot()
+    }
+}

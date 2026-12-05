@@ -17,12 +17,18 @@ import org.junit.Test
  */
 class AiFeatureCatalogCapabilityTest {
 
-    /** 登记表里已登记、但确实没有独立页面的能力。新增这类能力必须在这里显式登记。 */
+    /**
+     * 登记表里已登记、但确实没有独立页面的能力。新增这类能力必须在这里显式登记。
+     *
+     * MODULE_FLASH 没有管理器页面：刷入界面是助手聊天页里的进度卡片与全屏浮层，
+     * 由 module_flash_* 工具驱动，因此目录里找不到它的跳转目标。
+     */
     private val exemptCapabilities = setOf(
         AiCapability.ROOT,
         AiCapability.WEB,
         AiCapability.THEME,
         AiCapability.EXTENSIONS,
+        AiCapability.MODULE_FLASH,
     )
 
     /** 全部开关打开的配置：按登记表的写入函数逐项打开，避免手写字段清单。 */

@@ -27,6 +27,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -61,6 +63,10 @@ import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import top.yukonga.miuix.kmp.basic.TopAppBar as MiuixTopAppBar
+import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.glass.GlassIconButton
+import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
@@ -426,42 +432,123 @@ private fun AiSettingsMiuix(
 ) {
     val scroll = MiuixScrollBehavior()
     val haptics = rememberAiHaptics()
+    // 玻璃顶栏的采样源：把页面内容录进 backdrop，玻璃栏自己在记录范围之外，
+    // 内容滚到栏下方时会被实时模糊，而不是糊着一层纯色。
+    val backdrop = rememberLayerBackdrop()
+    // 「模糊」总开关镜像：关掉后顶栏、弹窗都不再模糊。
+    val barBlurEnabled = LocalAiEnableBlur.current
+    // 同一个采样源登记给 ai 弹窗，助手设置里的对话框才能跟着玻璃化。
+    // 弹窗的采样源也跟着「模糊」「渐进」两个开关走，关掉时退回不透明面。
+    AiPageBackdropRegistration(if (barBlurEnabled && LocalAiProgressiveBlur.current) backdrop else null)
+    // 玻璃顶栏只在「悬浮玻璃」档、且「渐进式背景模糊」打开时启用；
+    // 官方玻璃带本身就是渐进模糊，开关关掉就退回不透明栏。
+    val glassTopBar = LocalAiTopBarMode.current == AiTopBarMode.FloatingGlass &&
+        barBlurEnabled &&
+        LocalAiProgressiveBlur.current
+    // 顶栏按钮底板跟 app 的设置项一致：未滚动时隐藏，随大标题折叠淡入；图标本身始终可见。
+    val glassButtonAlpha = if (!LocalAiTopBarPillFade.current) {
+        1f
+    } else {
+        (scroll.state.collapsedFraction * 3f).coerceIn(0f, 1f)
+    }
+    // 悬浮档用 app 注入的胶囊悬浮栏；没注入（例如独立预览 ai 模块）时退回原来的 miuix 顶栏。
+    // 「悬浮玻璃」档在渐进模糊关闭时也走这条：app 首页此时渲染的正是旧的胶囊悬浮栏，
+    // 助手设置页要跟它保持一致，而不是掉回标准大标题栏。
+    val floatingTopBar = LocalAiFloatingTopBar.current?.takeIf {
+        LocalAiTopBarMode.current == AiTopBarMode.Floating ||
+            (LocalAiTopBarMode.current == AiTopBarMode.FloatingGlass && !glassTopBar)
+    }
+    // 这两档的栏都浮在内容上：内容要录进 backdrop，并靠滚动内容里的占位滑到栏下面。
+    val floatingPageTopBar = glassTopBar || floatingTopBar != null
+    // 玻璃档的图标统一用 GlassIconButton，与应用设置页的玻璃顶栏一致。
     AiAppScaffold(
         containerColor = colorScheme.surface,
         topBar = {
-            MiuixTopAppBar(
-                title = stringResource(R.string.ai_settings),
-                color = colorScheme.surface,
-                navigationIcon = {
-                    IconButton(onClick = {
-                        haptics.tap()
-                        onBack()
-                    }) {
-                        Icon(
-                            painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
-                            contentDescription = null,
-                            tint = colorScheme.onBackground,
-                        )
-                    }
-                },
-                scrollBehavior = scroll,
-            )
+            if (glassTopBar) {
+                GlassTopAppBar(
+                    title = stringResource(R.string.ai_settings),
+                    // 与应用设置页一致：玻璃档保留大标题，随滚动折叠收起，而不是聊天页那种固定小标题。
+                    expandable = true,
+                    progressiveBlur = true,
+                    backdrop = backdrop,
+                    scrollBehavior = scroll,
+                    navigationIcon = {
+                        val glassBack: @Composable () -> Unit = {
+                            GlassIconButton(
+                                surfaceAlpha = glassButtonAlpha,
+                                onClick = {
+                                    haptics.tap()
+                                    onBack()
+                                },
+                            ) {
+                                Icon(
+                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
+                                    contentDescription = null,
+                                    tint = colorScheme.onBackground,
+                                )
+                            }
+                        }
+                        glassBack()
+                    },
+                )
+            } else if (floatingTopBar != null) {
+                floatingTopBar(
+                    stringResource(R.string.ai_settings),
+                    // 总开关关掉时传 null，让胶囊栏退回实底而不是“透明但没糊”。
+                    backdrop.takeIf { barBlurEnabled },
+                    scroll,
+                    {
+                        IconButton(onClick = {
+                            haptics.tap()
+                            onBack()
+                        }) {
+                            Icon(
+                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
+                                contentDescription = null,
+                                tint = colorScheme.onBackground,
+                            )
+                        }
+                    },
+                    { },
+                )
+            } else {
+                MiuixTopAppBar(
+                    title = stringResource(R.string.ai_settings),
+                    color = colorScheme.surface,
+                    scrollBehavior = scroll,
+                    navigationIcon = {
+                        IconButton(onClick = {
+                            haptics.tap()
+                            onBack()
+                        }) {
+                            Icon(
+                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
+                                contentDescription = null,
+                                tint = colorScheme.onBackground,
+                            )
+                        }
+                    },
+                )
+            }
         },
         popupHost = { },
     ) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .then(if (floatingPageTopBar) Modifier.layerBackdrop(backdrop) else Modifier)
                 .background(colorScheme.surface)
-                .padding(padding)
+                .then(if (floatingPageTopBar) Modifier else Modifier.padding(padding))
                 .nestedScroll(scroll.nestedScrollConnection)
                 .verticalScroll(rememberScrollState())
                 .imePadding()
                 // 对齐应用设置页：页面左右留 12dp，卡片自己再给 16dp 内边距。
-                .padding(horizontal = 12.dp, vertical = 8.dp)
+                .padding(horizontal = 12.dp, vertical = if (floatingPageTopBar) 0.dp else 8.dp)
                 .navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            // 玻璃档把顶栏高度做成滚动内容里的占位，内容才能滑到玻璃栏下面；其它档沿用 Scaffold 边距。
+            if (floatingPageTopBar) Spacer(modifier = Modifier.height(padding.calculateTopPadding() + 8.dp))
             if (AiLocalNetwork.isSupported() && AiLocalNetwork.isLanEndpoint(draft)) {
                 MiuixText(
                     text = stringResource(R.string.ai_local_network_hint),
@@ -502,7 +589,7 @@ private fun AiSettingsMiuix(
                     }
                 },
             )
-
+            if (glassTopBar) Spacer(modifier = Modifier.height(padding.calculateBottomPadding() + 8.dp))
         }
     }
 }
@@ -514,7 +601,7 @@ private fun AiModelListDialogMiuix(
     onDismiss: () -> Unit,
 ) {
     val haptics = rememberAiHaptics()
-    OverlayDialog(
+    OverlayDialog(surface = aiGlassDialogSurface(), 
         show = true,
         title = stringResource(R.string.ai_select_model),
         onDismissRequest = onDismiss,

@@ -120,6 +120,7 @@ class ManagerAiHost(
     override val packageRename: AiPackageRenameService? get() = AiPackageRenameController
 
     override val moduleOps: AiModuleOpsService? get() = AiModuleOpsController
+    override val moduleFlash: com.sukisu.ultra.ai.api.AiModuleFlashService? get() = AiModuleFlashController
     override val kernelModules: AiKernelModuleService? get() = AiKernelModuleController
     override val proxy: AiProxyService? get() = AiProxyController
     override val maintenance: AiMaintenanceService? get() = AiMaintenanceController

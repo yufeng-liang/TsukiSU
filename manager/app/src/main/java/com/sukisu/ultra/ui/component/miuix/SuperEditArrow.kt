@@ -75,7 +75,7 @@ private fun EditDialog(
 ) {
     val filter = remember(dialogTextFieldValue) { FilterNumber(dialogTextFieldValue) }
 
-    OverlayDialog(
+    OverlayDialog(surface = miuixGlassDialogSurface(), 
         show = show,
         title = title,
         onDismissRequest = {

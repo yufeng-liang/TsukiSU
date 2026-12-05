@@ -22,10 +22,11 @@ fun AppCard(
     cornerRadius: Dp = CardDefaults.CornerRadius,
     insideMargin: PaddingValues = CardDefaults.InsideMargin,
     colors: CardColors = backgroundAwareCardColors(),
+    glassRim: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Card(
-        modifier = modifier,
+        modifier = if (glassRim) modifier.appCardGlassRim(cornerRadius) else modifier,
         cornerRadius = cornerRadius,
         insideMargin = insideMargin,
         colors = colors,
@@ -44,10 +45,11 @@ fun AppCard(
     holdDownState: Boolean = false,
     onClick: (() -> Unit)? = null,
     onLongPress: (() -> Unit)? = null,
+    glassRim: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Card(
-        modifier = modifier,
+        modifier = if (glassRim) modifier.appCardGlassRim(cornerRadius) else modifier,
         cornerRadius = cornerRadius,
         insideMargin = insideMargin,
         colors = colors,

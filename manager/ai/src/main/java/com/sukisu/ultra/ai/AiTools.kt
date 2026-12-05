@@ -67,6 +67,7 @@ enum class AiCapability(val modelLabel: String, val toggleKey: String? = null) {
     SETTINGS("settings changes", "allowSettingsWrite"),
     MAINTENANCE("maintenance actions", "allowMaintenanceWrite"),
     PACKAGE_RENAME("package rename", "allowPackageRename"),
+    MODULE_FLASH("module flashing", "allowModuleFlash"),
 }
 
 class AiPermissionRequiredException(
@@ -229,6 +230,8 @@ object AiTools {
         ask: suspend (AiUserQuestion) -> String? = { null },
         onConfigChanged: () -> Unit = {},
         sessionMcpServerIds: Set<String>? = null,
+        // 模块刷入是异步长任务：工具只把任务 id 交出去，进度由卡片订阅宿主侧状态。
+        onFlash: (String) -> Unit = {},
         approve: suspend (AiApprovalRequest) -> Boolean,
     ): String {
         val args = parseToolArguments(call.arguments)
@@ -251,6 +254,7 @@ object AiTools {
                     onConfigChanged = onConfigChanged,
                     approve = approve,
                     sessionMcpServerIds = sessionMcpServerIds,
+                    onFlash = onFlash,
                 ),
             )
         }

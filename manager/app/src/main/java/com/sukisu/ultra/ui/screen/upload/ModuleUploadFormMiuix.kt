@@ -67,6 +67,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sukisu.ultra.R
+import com.sukisu.ultra.ui.component.miuix.GlassBarSurface
 import com.sukisu.ultra.ui.component.rendered
 import com.sukisu.ultra.ui.component.CoolapkUidState
 import com.sukisu.ultra.ui.theme.LocalEnableBlur
@@ -78,6 +79,7 @@ import com.sukisu.ultra.ui.util.rememberBlurBackdrop
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import com.sukisu.ultra.ui.component.miuix.appCardGlassRim
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Checkbox
@@ -90,7 +92,7 @@ import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.basic.TopAppBar
+import com.sukisu.ultra.ui.component.miuix.TopAppBar
 
 
 
@@ -309,7 +311,8 @@ private fun BatchSummaryMiuix(
     Card(
         modifier = Modifier
             .padding(top = 16.dp)
-            .fillMaxWidth(),
+            .fillMaxWidth()
+            .appCardGlassRim(),
     ) {
         Row(
             modifier = Modifier
@@ -364,9 +367,7 @@ private fun SubmitBarMiuix(
     ownershipBlock: String,
     onSubmit: () -> Unit,
 ) {
-    Surface(
-        color = colorScheme.surface,
-    ) {
+    GlassBarSurface {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -485,7 +486,7 @@ private fun OutcomeMiuix(
             // 失败：整条铺 errorContainer 底，✗ 图标与原因左对齐。原来只是一行红字，
             // 掉在表单最底部跟校验提示长得一模一样，分不出「哪里填错了」和「传完了」。
             is UploadOutcome.Failure -> Card(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().appCardGlassRim(),
                 colors = CardDefaults.defaultColors(color = colorScheme.errorContainer),
             ) {
                 Row(
@@ -515,7 +516,7 @@ private fun OutcomeMiuix(
 
             // 成功：primaryContainer 底 + 勾，PR 链接自成一行（不再是跟在标题屁股后面的小字）。
             is UploadOutcome.Success -> Card(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().appCardGlassRim(),
                 colors = CardDefaults.defaultColors(color = colorScheme.primaryContainer),
             ) {
                 Row(
@@ -615,7 +616,8 @@ private fun UploadZipCardMiuix(
     Card(
         modifier = Modifier
             .padding(top = 20.dp)
-            .fillMaxWidth(),
+            .fillMaxWidth()
+            .appCardGlassRim(),
     ) {
         Column(
             modifier = Modifier.padding(14.dp),

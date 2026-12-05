@@ -26,11 +26,13 @@ import com.sukisu.ultra.ui.component.material.IconTile
 import com.sukisu.ultra.ui.component.material.SegmentedColumn
 import com.sukisu.ultra.ui.component.material.SegmentedListItem
 import com.sukisu.ultra.ui.component.material.SegmentedSwitchItem
+import com.sukisu.ultra.ui.component.miuix.appCardGlassRim
 import top.yukonga.miuix.kmp.basic.ButtonDefaults as MiuixButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.TextButton as MiuixTextButton
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
@@ -62,7 +64,7 @@ fun ModuleUploadArchiveDialog(
     val orphanSummary = stringResource(R.string.module_upload_clear_orphan_zip_summary, state.orphanCount)
 
     if (LocalUiMode.current == UiMode.Miuix) {
-        OverlayDialog(
+        OverlayDialog(surface = miuixGlassDialogSurface(), 
             show = true,
             title = stringResource(R.string.module_upload_archive_title),
             onDismissRequest = onDismissRequest,
@@ -78,7 +80,7 @@ fun ModuleUploadArchiveDialog(
                         .padding(horizontal = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Card(modifier = Modifier.fillMaxWidth()) {
+                    Card(modifier = Modifier.fillMaxWidth().appCardGlassRim()) {
                         SwitchPreference(
                             title = stringResource(R.string.module_upload_keep_zip),
                             summary = stringResource(R.string.module_upload_keep_zip_summary),
@@ -94,7 +96,7 @@ fun ModuleUploadArchiveDialog(
                             onCheckedChange = onKeepZipChange,
                         )
                     }
-                    Card(modifier = Modifier.fillMaxWidth()) {
+                    Card(modifier = Modifier.fillMaxWidth().appCardGlassRim()) {
                         ArrowPreference(
                             title = stringResource(R.string.module_upload_clear_archived_zip),
                             summary = summary,
@@ -111,7 +113,7 @@ fun ModuleUploadArchiveDialog(
                         )
                     }
                     if (state.orphanCount > 0) {
-                        Card(modifier = Modifier.fillMaxWidth()) {
+                        Card(modifier = Modifier.fillMaxWidth().appCardGlassRim()) {
                             ArrowPreference(
                                 title = stringResource(R.string.module_upload_clear_orphan_zip),
                                 summary = orphanSummary,

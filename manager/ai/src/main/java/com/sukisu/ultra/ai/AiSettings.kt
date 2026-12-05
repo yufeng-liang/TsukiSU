@@ -5,6 +5,8 @@ import android.content.SharedPreferences
 import androidx.core.content.edit
 import java.net.URI
 import androidx.compose.runtime.Immutable
+import com.sukisu.ultra.ai.api.AiModuleFlashPhase
+import com.sukisu.ultra.ai.api.AiModuleFlashState
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -286,6 +288,8 @@ data class AiConfig(
     val allowMaintenanceWrite: Boolean = false,
     /** Rename the manager package. The riskiest switch here: a wrong name can orphan the install. */
     val allowPackageRename: Boolean = false,
+    /** Flash module zips from a local file or a direct link, with live progress in chat. */
+    val allowModuleFlash: Boolean = false,
     val requireConfirmation: Boolean = true,
     /** Show a Run action on shell code blocks (manual, confirmed). */
     val allowCodeExecution: Boolean = false,
@@ -392,6 +396,65 @@ data class AiTurn(
     val startedAt: Long = 0,
     val finishedAt: Long = 0,
     val toolArguments: String = "",
+    /** 模块刷入任务 id；只有刷入类工具消息会带。 */
+    val flashId: String? = null,
+    /**
+     * 刷入终态快照；工具返回时由 ViewModel 从宿主状态抄一份落盘。
+     *
+     * 卡片原先只认宿主进程内的单槽位状态，进程被回收后重进会话就找不到这条任务，
+     * 卡片整块消失（正文和工具行还在）。把终态跟着消息存下来，历史会话才画得回来。
+     */
+    val flash: AiFlashSnapshot? = null,
+)
+
+/**
+ * 一条已结束的刷入结果，随聊天消息一起落盘。
+ *
+ * 只保存终态：运行中的进度由宿主实时推给界面，不需要落盘；这里要解决的是
+ * 「进程重启后还能把卡片原样画回来」。
+ */
+@Serializable
+data class AiFlashSnapshot(
+    val id: String,
+    val phase: String,
+    val displayName: String = "",
+    val text: String = "",
+    val exitCode: Int = 0,
+    val error: String = "",
+    val needsReboot: Boolean = false,
+    val moduleId: String = "",
+    val startedAt: Long = 0,
+    val finishedAt: Long = 0,
+)
+
+/** 快照 → 宿主状态：历史卡片与浮层按同一套字段渲染。 */
+fun AiFlashSnapshot.toFlashState(): AiModuleFlashState = AiModuleFlashState(
+    id = id,
+    phase = AiModuleFlashPhase.entries.firstOrNull { it.name == phase } ?: AiModuleFlashPhase.SUCCESS,
+    displayName = displayName,
+    progress = 100,
+    text = text,
+    awaitingKey = false,
+    exitCode = exitCode,
+    error = error,
+    needsReboot = needsReboot,
+    moduleId = moduleId,
+    startedAt = startedAt,
+    finishedAt = finishedAt,
+)
+
+/** 宿主状态 → 快照：只抄终态要展示的字段。 */
+fun AiModuleFlashState.toFlashSnapshot(): AiFlashSnapshot = AiFlashSnapshot(
+    id = id,
+    phase = phase.name,
+    displayName = displayName,
+    text = text,
+    exitCode = exitCode,
+    error = error,
+    needsReboot = needsReboot,
+    moduleId = moduleId,
+    startedAt = startedAt,
+    finishedAt = finishedAt,
 )
 
 object AiSettings {
@@ -439,6 +502,7 @@ object AiSettings {
     private const val KEY_ALLOW_SETTINGS_WRITE = "allow_settings_write"
     private const val KEY_ALLOW_MAINTENANCE_WRITE = "allow_maintenance_write"
     private const val KEY_ALLOW_PACKAGE_RENAME = "allow_package_rename"
+    private const val KEY_ALLOW_MODULE_FLASH = "allow_module_flash"
 
     // 能力登记表 AiCapabilityRegistry 按名字引用这些偏好键。对外只暴露只读别名，
     // 写入仍然只走 load()/save()，避免别处绕过整套配置的读写。
@@ -462,6 +526,7 @@ object AiSettings {
     const val PREF_ALLOW_SETTINGS_WRITE = KEY_ALLOW_SETTINGS_WRITE
     const val PREF_ALLOW_MAINTENANCE_WRITE = KEY_ALLOW_MAINTENANCE_WRITE
     const val PREF_ALLOW_PACKAGE_RENAME = KEY_ALLOW_PACKAGE_RENAME
+    const val PREF_ALLOW_MODULE_FLASH = KEY_ALLOW_MODULE_FLASH
     private const val KEY_REQUIRE_CONFIRMATION = "require_confirmation"
     private const val KEY_ALLOW_CODE_EXECUTION = "allow_code_execution"
     private const val KEY_INCLUDE_CONTEXT = "include_context"
@@ -567,6 +632,7 @@ object AiSettings {
             allowSettingsWrite = p.getBoolean(KEY_ALLOW_SETTINGS_WRITE, false),
             allowMaintenanceWrite = p.getBoolean(KEY_ALLOW_MAINTENANCE_WRITE, false),
             allowPackageRename = p.getBoolean(KEY_ALLOW_PACKAGE_RENAME, false),
+            allowModuleFlash = p.getBoolean(KEY_ALLOW_MODULE_FLASH, false),
             requireConfirmation = p.getBoolean(KEY_REQUIRE_CONFIRMATION, true),
             allowCodeExecution = p.getBoolean(KEY_ALLOW_CODE_EXECUTION, false),
             includeContext = p.getBoolean(KEY_INCLUDE_CONTEXT, true),
@@ -661,6 +727,7 @@ object AiSettings {
             putBoolean(KEY_ALLOW_SETTINGS_WRITE, config.allowSettingsWrite)
             putBoolean(KEY_ALLOW_MAINTENANCE_WRITE, config.allowMaintenanceWrite)
             putBoolean(KEY_ALLOW_PACKAGE_RENAME, config.allowPackageRename)
+            putBoolean(KEY_ALLOW_MODULE_FLASH, config.allowModuleFlash)
             putBoolean(KEY_REQUIRE_CONFIRMATION, config.requireConfirmation)
             putBoolean(KEY_ALLOW_CODE_EXECUTION, config.allowCodeExecution)
             putBoolean(KEY_INCLUDE_CONTEXT, config.includeContext)

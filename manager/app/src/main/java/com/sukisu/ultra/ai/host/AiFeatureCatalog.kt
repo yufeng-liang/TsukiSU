@@ -8,14 +8,10 @@ import com.sukisu.ultra.ai.api.*
 
 import android.os.SystemClock
 import com.sukisu.ultra.Natives
-import com.sukisu.ultra.data.model.RepoModule
 import com.sukisu.ultra.data.repository.ModuleRepoRepositoryImpl
 import com.sukisu.ultra.ksuApp
 import com.sukisu.ultra.ui.component.bottombar.BottomBarDestination
 import com.sukisu.ultra.ui.navigation3.Route
-import com.sukisu.ultra.ui.screen.modulerepo.AuthorArg
-import com.sukisu.ultra.ui.screen.modulerepo.RepoModuleArg
-import com.sukisu.ultra.ui.screen.modulerepo.repoModuleReleases
 import com.sukisu.ultra.ui.screen.settings.SettingsSection
 import com.sukisu.ultra.ui.util.getKpmVersion
 import com.sukisu.ultra.ui.util.getSuSFSStatus
@@ -1302,30 +1298,6 @@ object AiFeatureCatalog : AiFeatureService {
         !a.rootProbeAllowed -> AI_ROOT_SOLUTION
         else -> ROOT_SOLUTION
     }
-
-    private fun RepoModule.toRepoModuleArg(): RepoModuleArg = RepoModuleArg(
-        moduleId = moduleId,
-        moduleName = moduleName,
-        authors = authors,
-        authorsList = authorList.map { AuthorArg(it.name, it.link) },
-        latestRelease = latestRelease,
-        latestReleaseTime = latestReleaseTime,
-        releases = repoModuleReleases(this),
-        sourceId = sourceId,
-        sourceName = sourceName,
-        source = source,
-        uploader = uploader,
-        coolapkUid = coolapkUid,
-        submittedAt = submittedAt,
-        // 作者主页跟着模块走，AI 打开的详情页也要能看到，别只在这里丢掉。
-        authorCoolapkUrl = authorCoolapkUrl,
-        authorGithubUrl = authorGithubUrl,
-        alternateSourceNames = alternateSourceNames,
-        readmeUrl = mmrl?.readmeUrl,
-        webUrl = mmrl?.supportUrl,
-        registryBaseUrl = registry?.baseUrl,
-        registryDetailUrl = registry?.detailUrl,
-    )
 
     private val APPEARANCE_SECTIONS = listOf(
         "preview", "background", "theme_package", "appearance", "colors", "color_mode",

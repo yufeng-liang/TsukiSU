@@ -167,6 +167,7 @@ import top.yukonga.miuix.kmp.blur.layerBackdrop
 
 
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
@@ -2149,7 +2150,7 @@ fun ColorPaletteScreenMiuix(
         }
 
         if (showHomeTitleDialog) {
-            OverlayDialog(
+            OverlayDialog(surface = miuixGlassDialogSurface(), 
                 show = true,
                 title = stringResource(R.string.settings_home_title),
                 summary = stringResource(R.string.settings_home_title_hint),
@@ -2186,7 +2187,7 @@ fun ColorPaletteScreenMiuix(
         }
 
         if (showResetThemeDialog.value) {
-            OverlayDialog(
+            OverlayDialog(surface = miuixGlassDialogSurface(), 
                 show = true,
                 title = stringResource(R.string.theme_reset_confirm_title),
                 summary = stringResource(R.string.theme_reset_confirm_message),
@@ -2213,7 +2214,7 @@ fun ColorPaletteScreenMiuix(
         }
 
         if (showClearAllDialog.value) {
-            OverlayDialog(
+            OverlayDialog(surface = miuixGlassDialogSurface(), 
                 show = true,
                 title = stringResource(R.string.theme_clear_all_confirm_title),
                 summary = stringResource(R.string.theme_clear_all_confirm_message),

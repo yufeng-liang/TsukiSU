@@ -17,7 +17,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CancellationException
 import top.yukonga.miuix.kmp.basic.*
-import top.yukonga.miuix.kmp.window.WindowDialog
+import com.sukisu.ultra.ui.component.miuix.LocalGlassBackdrop
+import top.yukonga.miuix.kmp.glass.glassDialogSurface
+import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.io.File
 import java.text.SimpleDateFormat
@@ -239,7 +242,8 @@ private fun BackupDialogMiuix(
     }
 
     if (showDialogState.value) {
-        WindowDialog(
+        OverlayDialog(
+            surface = miuixGlassDialogSurface(),
             show = showDialogState.value,
             title = stringResource(R.string.susfs_backup_title),
             onDismissRequest = onDismiss,
@@ -293,7 +297,8 @@ private fun RestoreDialogMiuix(
     }
 
     if (showDialogState.value) {
-        WindowDialog(
+        OverlayDialog(
+            surface = miuixGlassDialogSurface(),
             show = showDialogState.value,
             title = stringResource(R.string.susfs_restore_title),
             onDismissRequest = onDismiss,
@@ -347,7 +352,8 @@ private fun RestoreConfirmDialogMiuix(
     }
 
     if (showDialogState.value && backupInfo != null) {
-        WindowDialog(
+        OverlayDialog(
+            surface = miuixGlassDialogSurface(),
             show = showDialogState.value,
             title = stringResource(R.string.susfs_restore_confirm_title),
             onDismissRequest = onDismiss,

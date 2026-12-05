@@ -70,7 +70,10 @@ import top.yukonga.miuix.kmp.basic.TextButton
 
 
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
-import top.yukonga.miuix.kmp.window.WindowDialog
+import com.sukisu.ultra.ui.component.miuix.LocalGlassBackdrop
+import top.yukonga.miuix.kmp.glass.glassDialogSurface
+import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
 
 @Composable
 fun DynamicWallpaperScreenMiuix(
@@ -487,7 +490,8 @@ fun DynamicWallpaperScreenMiuix(
     }
 
     if (state.showRemoveConfirm) {
-        WindowDialog(
+        OverlayDialog(
+            surface = miuixGlassDialogSurface(),
             show = true,
             title = stringResource(
                 if (state.isCard) {

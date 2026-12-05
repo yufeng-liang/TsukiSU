@@ -43,6 +43,7 @@ import com.sukisu.ultra.data.repository.ModuleContributionPrefs
 import com.sukisu.ultra.ui.UiMode
 import com.sukisu.ultra.ui.component.Storefront
 import com.sukisu.ultra.ui.component.miuix.AppCard
+import com.sukisu.ultra.ui.component.miuix.GlassCard
 import com.sukisu.ultra.ui.component.miuix.AppScaffold
 import com.sukisu.ultra.ui.theme.LocalBackgroundImagePath
 import com.sukisu.ultra.ui.theme.LocalEnableBlur
@@ -117,7 +118,8 @@ fun SettingPagerMiuix(
     val barColor = if (backdrop != null || hasCustomBackground) Color.Transparent else colorScheme.surface
 
     AppScaffold(
-        containerColor = if (backdrop != null || hasCustomBackground) Color.Transparent else colorScheme.surface,
+        // 与首页保持同一口径：只有自定义背景才透出壁纸，其余情况铺 surface。
+        containerColor = if (hasCustomBackground) Color.Transparent else colorScheme.surface,
         topBar = {
             BlurredBar(backdrop = backdrop, scrollBehavior = scrollBehavior) {
                 TopAppBar(
@@ -153,34 +155,31 @@ fun SettingPagerMiuix(
                 overscrollEffect = null,
             ) {
                 item {
-                    AppCard(
+                    GlassCard(
                         modifier = Modifier
                             .bringIntoViewRequester(requester(SettingsSection.APPEARANCE))
                             .padding(top = 12.dp)
                             .fillMaxWidth(),
-                        colors = backgroundAwareCardColors(),
                     ) {
                         AppearancePreferences(uiState = uiState, actions = actions, registry = anchorRequesters)
                     }
                 }
                 // 模块投稿：单独一张卡，压在「模块与扩展」分组上面
                 item {
-                    AppCard(
+                    GlassCard(
                         modifier = Modifier
                             .padding(top = 12.dp)
                             .fillMaxWidth()
                             .bringIntoViewRequester(requester(SettingsSection.MODULE_UPLOAD)),
-                        colors = backgroundAwareCardColors(),
                     ) {
                         ModuleUploadPreference(actions = actions)
                     }
                 }
                 item {
-                    AppCard(
+                    GlassCard(
                         modifier = Modifier
                             .padding(top = 12.dp)
                             .fillMaxWidth(),
-                        colors = backgroundAwareCardColors(),
                     ) {
                         // 三个入口各挂行级锚点，锚点登记在卡内的每一行上（同一节点挂多个
                         // bringIntoViewRequester 只有最后一个生效，所以不能挂在卡片这一层）
@@ -189,12 +188,11 @@ fun SettingPagerMiuix(
                 }
                 // 关于：独立成组，放在一级页最末
                 item {
-                    AppCard(
+                    GlassCard(
                         modifier = Modifier
                             .padding(top = 12.dp)
                             .fillMaxWidth()
                             .bringIntoViewRequester(requester(SettingsSection.ABOUT)),
-                        colors = backgroundAwareCardColors(),
                     ) {
                         AboutPreference(actions = actions)
                     }

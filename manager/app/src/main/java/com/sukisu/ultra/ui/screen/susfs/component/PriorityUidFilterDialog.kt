@@ -27,7 +27,10 @@ import top.yukonga.miuix.kmp.basic.TextButton as MiuixTextButton
 import top.yukonga.miuix.kmp.basic.Checkbox as MiuixCheckbox
 import top.yukonga.miuix.kmp.basic.ButtonDefaults as MiuixButtonDefaults
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.window.WindowDialog
+import com.sukisu.ultra.ui.component.miuix.LocalGlassBackdrop
+import top.yukonga.miuix.kmp.glass.glassDialogSurface
+import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
 
 @Composable
 fun PriorityUidFilterDialog(
@@ -117,7 +120,7 @@ fun PriorityUidFilterDialog(
     }
     val confirmText = stringResource(R.string.susfs_save) + if (selectedList.isNotEmpty()) " (${selectedList.size})" else ""
     if (miuix) {
-        WindowDialog(show = true, title = stringResource(titleRes), onDismissRequest = { if (!isLoading) onDismiss() }) {
+        OverlayDialog(surface = miuixGlassDialogSurface(), show = true, title = stringResource(titleRes), onDismissRequest = { if (!isLoading) onDismiss() }) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 body()
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {

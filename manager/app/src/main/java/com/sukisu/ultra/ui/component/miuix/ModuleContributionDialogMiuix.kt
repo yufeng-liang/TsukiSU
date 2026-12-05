@@ -75,7 +75,7 @@ fun ModuleContributionDialogMiuix(
     onSubmit: () -> Unit,
     onDismissRequest: () -> Unit,
 ) {
-    OverlayDialog(
+    OverlayDialog(surface = miuixGlassDialogSurface(), 
         show = show,
         title = stringResource(R.string.module_contribution_dialog_title),
         onDismissRequest = { if (!form.isSubmitting) onDismissRequest() },

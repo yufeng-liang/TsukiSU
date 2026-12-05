@@ -187,7 +187,7 @@
     <string name="ai_question_send">Answer</string>
     <string name="ai_question_dismiss">Dismiss question</string>
     <string name="ai_status_waiting_choice">Waiting for your choice</string>
-    <string name="ai_local_network_permission_denied">Local network access is required for this AI server. Allow Nearby devices for SukiSU in system settings, then try again.</string>
+    <string name="ai_local_network_permission_denied">Local network access is required for this AI server. Allow Nearby devices for TsukiSU in system settings, then try again.</string>
     <string name="ai_local_network_hint">Android 17+ asks for Nearby devices permission when connecting to a LAN AI server. Grant it when you test the connection or send a message.</string>
     <string name="ai_follow_up_title">Chat suggestions</string>
     <string name="ai_address_required">API address is required</string>
@@ -750,4 +750,50 @@
     <string name="ai_file_limit">You can attach at most %1$d files per message.</string>
     <string name="ai_file_too_large">Each attached file must be 10 MB or smaller.</string>
     <string name="ai_file_remove">Remove file</string>
+
+    <!-- 模块刷入（聊天页内嵌进度卡片 + 全屏浮层） -->
+    <string name="ai_allow_module_flash">Flash modules</string>
+    <string name="ai_allow_module_flash_summary">Flash a module zip from a local file or a direct link, with live progress inside chat.</string>
+    <string name="ai_capability_module_flash">module flashing</string>
+    <string name="ai_risk_body_module_flash">Flashing a module rewrites system partitions. A broken or hostile module can stop the device from booting, and the assistant cannot undo it for you. The volume-key prompts printed by the installer are read by the script itself, so keep the screen on and press the keys when asked.</string>
+    <string name="ai_approval_module_flash">Download and flash module</string>
+    <string name="ai_approval_module_flash_local">Flash module file</string>
+    <string name="ai_approval_module_flash_reboot">Restart the device</string>
+    <string name="ai_approval_module_flash_uninstall">Uninstall leftover module</string>
+    <string name="ai_module_flash_no_service">This manager build does not support module flashing. Tell the user to update the manager app.</string>
+    <string name="ai_module_flash_denied_not_direct">Not a direct download link: %1$s. Ask the user to download the file themselves, then hand it over as a local file.</string>
+    <string name="ai_module_flash_denied_no_file">No file was provided. Ask the user for a path or pick one through the file picker.</string>
+    <string name="ai_module_flash_denied_path_missing">The path %1$s does not exist or is not a zip file. Ask the user to confirm the path, or use the file picker instead.</string>
+    <string name="ai_module_flash_busy">Another module is being flashed right now (%1$s). Wait for it to finish before starting a new one.</string>
+    <string name="ai_module_flash_started">Flashing %1$s in the background. Progress appears in the card; the user can open it for the full log.</string>
+    <string name="ai_module_flash_result">%1$s
+
+Exit code: %2$d</string>
+    <string name="ai_module_flash_needs_reboot">Reboot to activate it.</string>
+    <string name="ai_module_flash_awaiting_key">The installer is waiting for a volume-key choice. Tell the user to press Volume Up or Volume Down on the device.</string>
+    <string name="ai_module_flash_unverified">No checksum was provided for this file; only its size could be verified.</string>
+    <string name="ai_module_flash_cancelled">The flash task was cancelled.</string>
+    <string name="ai_module_flash_card_title">Module flash</string>
+    <string name="ai_module_flash_phase_downloading">Downloading</string>
+    <string name="ai_module_flash_phase_flashing">Flashing</string>
+    <string name="ai_module_flash_phase_success">Done</string>
+    <string name="ai_module_flash_phase_failed">Failed</string>
+    <string name="ai_module_flash_phase_cancelled">Cancelled</string>
+    <string name="ai_module_flash_awaiting_key_hint">The installer is waiting: press Volume Up or Volume Down on the device.</string>
+    <string name="ai_module_flash_open">Open</string>
+    <string name="ai_module_flash_reboot">Restart</string>
+    <string name="ai_module_flash_reboot_soft">Soft restart</string>
+    <string name="ai_module_flash_uninstall_residue">Uninstall leftover</string>
+    <string name="ai_module_flash_ask_assistant">Send to AI</string>
+    <string name="ai_module_flash_close">Close</string>
+    <string name="ai_module_flash_log_title">Install log</string>
+    <string name="ai_module_flash_idle">No flash task is running.</string>
+    <string name="ai_module_flash_notification_channel">Module flashing</string>
+    <string name="ai_module_flash_notification_title">Flashing %1$s</string>
+    <string name="ai_module_flash_notification_done">Finished flashing %1$s</string>
+    <string name="ai_module_flash_cancel">Cancel</string>
+    <string name="ai_module_flash_pick_title">Choose a module zip</string>
+    <string name="ai_module_flash_ask_prompt">I just finished a module flash: %1$s. Look at the install log and tell me whether it worked and whether I need to reboot.</string>
+    <string name="ai_approval_module_flash_repo">Download and flash a module from the sources</string>
+    <string name="ai_module_flash_repo_detail">The manager searches the module sources you enabled, downloads the zip they publish and flashes it. Only sources that publish a direct zip link work; cloud-drive links are refused.</string>
 </resources>

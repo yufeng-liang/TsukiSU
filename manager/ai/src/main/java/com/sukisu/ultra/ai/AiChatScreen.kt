@@ -1,6 +1,7 @@
 package com.sukisu.ultra.ai
 
 import com.sukisu.ultra.ai.api.AiNavigationTarget
+import com.sukisu.ultra.ai.api.AiModuleFlashState
 import com.sukisu.ultra.ai.api.AiSettingsFocus
 import com.sukisu.ultra.ai.api.AiSettingsTarget
 
@@ -126,6 +127,8 @@ fun AiChatScreen(
             onClose()
         } else {
             model.refreshConfig()
+            // 宿主可能比 ViewModel 晚装配好，那时 init 里的订阅是空跑；回到前台再补一次。
+            model.observeFlashState()
             if (disclaimerAccepted) model.ensureSuggestions()
         }
         onPauseOrDispose { }
@@ -284,6 +287,13 @@ fun AiChatScreen(
         onSetThinkingMode = model::setThinkingMode,
         onSetSearchEnabled = model::setSearchEnabled,
         onNavigate = tapped { target -> latestOnNavigate.value(target) },
+        onFlashAdopt = model::adoptFlashState,
+        onFlashOpen = tapped(model::openFlashDialog),
+        onFlashClose = tapped(model::closeFlashDialog),
+        onFlashReboot = tapped(model::rebootAfterFlash),
+        onFlashUninstall = tapped(model::uninstallFlashResidue),
+        onFlashCancel = tapped(model::cancelFlash),
+        onFlashAsk = tapped(model::askAboutFlash),
         )
     }
 
@@ -304,6 +314,29 @@ fun AiChatScreen(
                 imageInputChecking = imageInputChecking,
             )
         }
+    }
+
+    // 刷入浮层挂在聊天页外层：卡片在聊天流里，浮层要盖住整页，且不随列表滚动重建。
+    if (miuix) {
+        AiModuleFlashDialogMiuix(
+            show = state.flashDialogVisible,
+            state = state.flashState,
+            softReboot = state.flashSoftReboot,
+            onDismiss = actions.onFlashClose,
+            onReboot = actions.onFlashReboot,
+            onUninstall = actions.onFlashUninstall,
+            onCancel = actions.onFlashCancel,
+        )
+    } else {
+        AiModuleFlashDialogMaterial(
+            show = state.flashDialogVisible,
+            state = state.flashState,
+            softReboot = state.flashSoftReboot,
+            onDismiss = actions.onFlashClose,
+            onReboot = actions.onFlashReboot,
+            onUninstall = actions.onFlashUninstall,
+            onCancel = actions.onFlashCancel,
+        )
     }
 
     val shareMessage = shareMessageId?.let { id ->
@@ -392,4 +425,18 @@ data class AiChatActions(
     val onSetThinkingMode: (AiThinkingMode) -> Unit = {},
     /** 输入框里的联网搜索总开关。 */
     val onSetSearchEnabled: (Boolean) -> Unit = {},
+    /** 点历史刷入卡片时，把落盘的终态快照接管成当前状态。 */
+    val onFlashAdopt: (AiModuleFlashState) -> Unit = {},
+    /** 展开模块刷入全屏浮层（点聊天流里的进度卡片）。 */
+    val onFlashOpen: () -> Unit = {},
+    /** 收起刷入浮层。 */
+    val onFlashClose: () -> Unit = {},
+    /** 刷入完成后直接重启（软/硬由设置里的软重启偏好决定）。 */
+    val onFlashReboot: () -> Unit = {},
+    /** 刷入失败后卸载残留模块。 */
+    val onFlashUninstall: () -> Unit = {},
+    /** 取消还在下载阶段的刷入任务。 */
+    val onFlashCancel: () -> Unit = {},
+    /** 把刷入结果带回对话，让助手解读。 */
+    val onFlashAsk: () -> Unit = {},
 )

@@ -32,6 +32,7 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.CheckboxPreference
 import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
@@ -117,7 +118,7 @@ private fun TemporaryRootNoticeMiuix(text: String = stringResource(R.string.temp
 @Composable
 internal fun TemporaryRootGrantDialogMiuix(options: List<RootGrantOption>, onDismiss: () -> Unit, onChoose: (Long?) -> Unit) {
     var selectedIndex by remember(options) { mutableIntStateOf(options.indexOfLast { it.seconds != null && it.seconds != 0L }.coerceAtLeast(0)) }
-    OverlayDialog(
+    OverlayDialog(surface = miuixGlassDialogSurface(), 
         show = true,
         title = stringResource(R.string.temporary_root_grant_title),
         onDismissRequest = onDismiss,
@@ -163,7 +164,7 @@ internal fun TemporaryRootCustomDurationMiuix(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
-    OverlayDialog(
+    OverlayDialog(surface = miuixGlassDialogSurface(), 
         show = true,
         title = stringResource(R.string.temporary_root_custom_duration),
         summary = stringResource(R.string.temporary_root_custom_range),

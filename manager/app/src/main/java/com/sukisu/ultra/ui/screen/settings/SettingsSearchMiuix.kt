@@ -9,7 +9,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.add
@@ -27,10 +26,12 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -60,19 +61,23 @@ import androidx.compose.ui.unit.sp
 import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.component.miuix.AppCard
 import com.sukisu.ultra.ui.component.miuix.AppScaffold
+import com.sukisu.ultra.ui.component.miuix.LocalGlassBackdrop
 import com.sukisu.ultra.ui.theme.LocalBackgroundImagePath
 import com.sukisu.ultra.ui.theme.LocalEnableBlur
 import com.sukisu.ultra.ui.theme.backgroundAwareCardColors
 import com.sukisu.ultra.ui.theme.backgroundAwareColor
 import com.sukisu.ultra.ui.util.BlurredBar
 import com.sukisu.ultra.ui.util.rememberBlurBackdrop
-import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TopAppBar
+import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
+import top.yukonga.miuix.kmp.glass.glassPanel
+import top.yukonga.miuix.kmp.material.GlassShape
+import com.sukisu.ultra.ui.component.miuix.TopAppBar
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
@@ -140,7 +145,6 @@ internal fun SettingsSearchMiuix(
             BlurredBar(backdrop = backdrop, scrollBehavior = scrollBehavior) {
                 // 搜索框必须常驻顶栏：miuix 的列表是往顶栏底下滚的，
                 // 用 LazyColumn 的 stickyHeader 会被折叠后的顶栏盖住
-                Column {
                 TopAppBar(
                     color = barColor,
                     title = stringResource(R.string.settings_search_title),
@@ -159,22 +163,30 @@ internal fun SettingsSearchMiuix(
                             )
                         }
                     },
+                    // 和模块页一样放进 TopAppBar 的 bottomContent：顶栏和搜索框共享同一块
+                    // 背景与折叠行为，中间不会留出一条透明缝。
+                    bottomContent = {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp),
+                        ) {
+                            SettingsSearchFieldMiuix(query = query, onQueryChange = { query = it })
+                        }
+                    },
                 )
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp),
-                ) {
-                    SettingsSearchFieldMiuix(query = query, onQueryChange = { query = it })
-                }
-                }
             }
         },
         popupHost = { },
         contentWindowInsets = WindowInsets.systemBars.add(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal),
     ) { innerPadding ->
         Box(modifier = if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier) {
-            LazyColumn(
+            // 用 query 作 key 重建列表状态：清空搜索时旧滚动偏移不会多留一帧，
+            // 结果不会先闪过顶栏再回到搜索框下面。
+            key(query) {
+                val listState = rememberLazyListState()
+                LazyColumn(
+                    state = listState,
                 modifier = Modifier
                     .fillMaxHeight()
                     .scrollEndHaptic()
@@ -214,12 +226,11 @@ internal fun SettingsSearchMiuix(
                                     if (index > 0) {
                                         // 模块页同款分隔线：0.5dp + outline 半透明
                                         HorizontalDivider(
-                                            modifier = Modifier.padding(vertical = 8.dp),
                                             thickness = 0.5.dp,
                                             color = colorScheme.outline.copy(alpha = 0.5f),
                                         )
                                     }
-                                    BasicComponent(
+                                    ArrowPreference(
                                         // 默认左右各 16dp，补到 20dp：和 Material 皮肤一致，
                                         // 也让左侧分组名与右侧箭头的留白看着一样宽
                                         modifier = Modifier.padding(horizontal = 4.dp),
@@ -240,15 +251,6 @@ internal fun SettingsSearchMiuix(
                                                 )
                                             }
                                         },
-                                        endActions = {
-                                            // 设置页列表行都有右箭头，搜索行以前没有，两种皮肤看着不一样
-                                            Icon(
-                                                painter = rememberSymbolPainter(MiuixIcons.Symbol.ChevronForward),
-                                                contentDescription = null,
-                                                modifier = Modifier.size(width = 10.dp, height = 16.dp),
-                                                tint = colorScheme.onSurfaceVariantActions,
-                                            )
-                                        },
                                         onClick = { onPick(entry) },
                                     )
                                 }
@@ -260,6 +262,7 @@ internal fun SettingsSearchMiuix(
                         Spacer(modifier = Modifier.height(12.dp).navigationBarsPadding())
                     }
                 }
+            }
             }
         }
     }
@@ -295,7 +298,14 @@ private fun SettingsSearchFieldMiuix(
             .fillMaxWidth()
             .padding(top = 12.dp, bottom = 12.dp)
             .heightIn(min = 45.dp)
-            .background(backgroundAwareColor(colorScheme.surfaceContainerHigh), CircleShape),
+            // 悬浮玻璃档的页面内搜索框：只换输入框材质，结果仍由下面的 LazyColumn 直接展示。
+            .glassPanel(
+                backdrop = LocalGlassBackdrop,
+                shape = GlassShape(22.5.dp),
+                material = GlassTopAppBarDefaults.buttonMaterial(),
+                stroke = GlassTopAppBarDefaults.buttonStroke(),
+                fallback = Modifier.background(backgroundAwareColor(colorScheme.surfaceContainerHigh), CircleShape),
+            ),
         decorationBox = { innerTextField ->
             Row(
                 modifier = Modifier.fillMaxWidth(),

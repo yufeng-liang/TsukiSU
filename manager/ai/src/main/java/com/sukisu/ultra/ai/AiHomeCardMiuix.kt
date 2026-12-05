@@ -701,7 +701,7 @@ internal fun AiConfigEditorMiuix(
             color = colorScheme.onSurfaceVariantSummary,
         )
         if (promptExpanded) {
-            OverlayDialog(
+            OverlayDialog(surface = aiGlassDialogSurface(), 
                 show = true,
                 title = stringResource(R.string.ai_system_prompt),
                 onDismissRequest = { promptExpanded = false },
@@ -959,7 +959,7 @@ internal fun AiConfigEditorMiuix(
     }
 
     providerPendingDelete?.let { provider ->
-        OverlayDialog(
+        OverlayDialog(surface = aiGlassDialogSurface(), 
             show = true,
             title = stringResource(R.string.ai_provider_delete_title),
             onDismissRequest = { providerPendingDelete = null },
@@ -1276,7 +1276,7 @@ private fun AiModelPickerDialogMiuix(
     onPick: (String) -> Unit,
 ) {
     val haptics = rememberAiHaptics()
-    OverlayDialog(
+    OverlayDialog(surface = aiGlassDialogSurface(), 
         show = true,
         // 标题自己画：右侧预留固定宽度的转圈槽位，加载结束只隐藏图标，标题位置不跳。
         title = null,

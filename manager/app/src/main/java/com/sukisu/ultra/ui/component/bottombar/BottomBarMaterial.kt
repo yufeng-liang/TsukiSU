@@ -5,6 +5,7 @@ import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.ProgressiveBlur
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import com.sukisu.ultra.ui.theme.LocalEnableFloatingBottomBarBlur
+import com.sukisu.ultra.ui.theme.LocalEnableBlur
 import com.sukisu.ultra.ui.theme.LocalEnableProgressiveBlur
 import com.sukisu.ultra.ui.component.FloatingBottomBarItem
 import com.sukisu.ultra.ui.component.FloatingBottomBar
@@ -85,7 +86,10 @@ fun BottomBarMaterial(
 
     val mainPagerState = LocalMainPagerState.current
     val bottomBarIcons = rememberBottomBarIconPaths()
-    val progressiveBlur = LocalEnableProgressiveBlur.current && isRuntimeShaderSupported()
+    // 「模糊」总开关优先：关掉后底栏也不画渐进带。
+    val progressiveBlur = LocalEnableBlur.current &&
+        LocalEnableProgressiveBlur.current &&
+        isRuntimeShaderSupported()
 
     val items = listOf(
         MaterialNavItem(CustomTextKey.PAGE_HOME, Icons.Filled.Home, Icons.Outlined.Home, bottomBarIcons["home"]),

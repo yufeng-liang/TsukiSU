@@ -19,7 +19,10 @@ import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
-import top.yukonga.miuix.kmp.window.WindowDialog
+import com.sukisu.ultra.ui.component.miuix.LocalGlassBackdrop
+import top.yukonga.miuix.kmp.glass.glassDialogSurface
+import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
 
 /**
  * 恢复进度与结果（Miuix）。
@@ -42,7 +45,8 @@ fun RestoreProgressDialogMiuix(
     // 弹窗打开期间定死一种重启方式：label 和点击用的是同一个值，不跟设置实时漂移。
     val softReboot = isSoftRebootPreferred()
     val rebootLabel = stringResource(if (softReboot) R.string.reboot_soft else R.string.reboot)
-    WindowDialog(
+    OverlayDialog(
+        surface = miuixGlassDialogSurface(),
         show = true,
         // 还在跑的时候返回键不该把它关掉：关掉就看不到进度，也没法取消。
         onDismissRequest = { if (run.done) onDismiss() },

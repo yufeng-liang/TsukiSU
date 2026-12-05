@@ -76,6 +76,7 @@ import top.yukonga.miuix.kmp.basic.TextButton
 import com.sukisu.ultra.ui.component.miuix.TopAppBar
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
@@ -442,7 +443,7 @@ private fun DeletePackDialog(
     onDismiss: () -> Unit,
     onConfirm: (AppIconPack) -> Unit,
 ) {
-    OverlayDialog(
+    OverlayDialog(surface = miuixGlassDialogSurface(), 
         show = true,
         title = stringResource(R.string.app_icon_delete_pack_title),
         summary = pack.name,

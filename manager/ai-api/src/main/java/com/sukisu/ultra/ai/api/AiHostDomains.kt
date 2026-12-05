@@ -188,3 +188,100 @@ interface AiPackageRenameService {
     /** 执行改名。[packageName] 必须是合法且未被占用的包名。 */
     suspend fun rename(packageName: String): String
 }
+
+/** 模块刷入的阶段。 */
+enum class AiModuleFlashPhase { DOWNLOADING, FLASHING, SUCCESS, FAILED, CANCELLED }
+
+/**
+ * 一次模块刷入的快照。
+ *
+ * 聊天页的进度卡片与全屏浮层都只读这个对象：它由宿主侧的后台任务持续更新，
+ * 通过 [AiModuleFlashService.observe] 推给界面，所以用户切走再回来看到的还是同一份状态。
+ */
+data class AiModuleFlashState(
+    val id: String,
+    val phase: AiModuleFlashPhase,
+    /** 展示用名字，通常是 zip 文件名。 */
+    val displayName: String,
+    /** 下载进度 0-100；非下载阶段为 100。 */
+    val progress: Int = 0,
+    /** 脚本 stdout 尾部（已截断），供卡片与浮层展示。 */
+    val text: String = "",
+    /**
+     * 脚本输出里出现「按音量键选择」之类的提示时为 true。
+     * 卡片据此高亮提醒用户去按键——按键本身由脚本直接读 /dev/input，不经过 App。
+     */
+    val awaitingKey: Boolean = false,
+    val exitCode: Int = 0,
+    val error: String = "",
+    /** 刷入成功但模块目录里没有 update 标记：需要重启才生效。 */
+    val needsReboot: Boolean = false,
+    /** 从 zip 的 module.prop 里读到的模块 id；读不到时为空串。 */
+    val moduleId: String = "",
+    val startedAt: Long = 0,
+    val finishedAt: Long = 0,
+) {
+    val isRunning: Boolean
+        get() = phase == AiModuleFlashPhase.DOWNLOADING || phase == AiModuleFlashPhase.FLASHING
+}
+
+/**
+ * 刷入请求被拒绝（不是失败）。
+ *
+ * 典型场景是直链判定不通过：网盘链接需要登录态，助手无法自动下载。
+ * 消息本身是给模型看的行动指引，工具层原样回给模型，不加 "Error:" 前缀。
+ */
+class AiModuleFlashRejected(message: String) : Exception(message)
+
+/**
+ * 模块刷入服务。
+ *
+ * 刷入执行器在 :app 里（ksud 只有 app 能调），所以 :ai 侧只能通过这个契约反向调用。
+ * 所有方法都返回已经渲染好的文本，这一层不暴露原始 JSON 或令牌。
+ */
+interface AiModuleFlashService {
+    /** 当前（或最近一次）刷入任务快照；null 表示从没有过任务。 */
+    fun current(): AiModuleFlashState?
+
+    /** 订阅状态变化；返回值用于退订。 */
+    fun observe(listener: (AiModuleFlashState?) -> Unit): AutoCloseable
+
+    /**
+     * 启动一次「本机文件」刷入，立刻返回任务 id。
+     *
+     * [uri] 可为 content:// 或 file://；[rawPath] 是用户直接给出的绝对路径。
+     * 两者至少给一个，都为空时抛 [AiModuleFlashRejected]。
+     */
+    suspend fun startLocal(uri: Uri?, rawPath: String?, displayName: String): String
+
+    /**
+     * 启动一次「直链下载后刷入」，立刻返回任务 id。
+     *
+     * 判定不通过（网盘、非 zip、体积异常等）时抛 [AiModuleFlashRejected]。
+     */
+    suspend fun startUrl(url: String, displayName: String): String
+
+    /**
+     * 启动一次「从已启用模块源下载后刷入」，立刻返回任务 id。
+     *
+     * [module] 是模块 id 或模块名，宿主在用户已启用的模块源里按 id、再按名字匹配；
+     * [version] 为空表示取该模块最新一个有下载地址的 release。
+     * 找不到模块、源里没有可下载资产、或下载地址判定不通过时抛 [AiModuleFlashRejected]。
+     */
+    suspend fun startRepo(module: String, version: String?, displayName: String): String
+
+    /** 等任务结束，返回给模型的结果摘要。 */
+    suspend fun await(id: String): String
+
+    /** 取消下载阶段的任务；已进入刷入阶段返回 false。 */
+    fun cancel(id: String): Boolean
+
+    /** 刷入失败后卸载残留模块。 */
+    suspend fun uninstallResidue(moduleId: String): String
+
+    /** 用户是否勾选了「优先软重启」；卡片按钮文字与 [reboot] 的行为都跟它走。 */
+    fun softRebootPreferred(): Boolean
+
+    /** 重启设备，软/硬由 [softRebootPreferred] 决定。 */
+    suspend fun reboot(): String
+}

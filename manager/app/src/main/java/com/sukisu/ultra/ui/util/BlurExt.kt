@@ -3,6 +3,7 @@ package com.sukisu.ultra.ui.util
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -12,9 +13,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import com.sukisu.ultra.ui.component.liquid.rememberCombinedBackdrop
+import com.sukisu.ultra.ui.component.miuix.LocalGlassBarBackdrop
+import com.sukisu.ultra.ui.component.miuix.progressiveGlassTopBarEnabled
+import com.sukisu.ultra.ui.component.miuix.registerGlassBackdrop
 import com.sukisu.ultra.ui.theme.LocalAppBackgroundBackdrop
 import com.sukisu.ultra.ui.theme.LocalBackgroundImagePath
 import com.sukisu.ultra.ui.theme.LocalCardBackgroundAlpha
+import com.sukisu.ultra.ui.theme.LocalEnableBlur
 import com.sukisu.ultra.ui.theme.LocalEnableProgressiveBlur
 import androidx.compose.ui.graphics.graphicsLayer
 import com.sukisu.ultra.ui.theme.LocalDynamicWallpaperFrameBackdrop
@@ -61,18 +66,17 @@ fun rememberBlurBackdrop(
     enableBlur: Boolean,
     allowProgressive: Boolean = true,
 ): LayerBackdrop? {
-    // The progressive mode draws a blur band even when the plain bar blur is off, so it needs the
-    // same page capture. It follows its own switch only; the glass top-bar style is chrome and
-    // does not force a capture (the glass frost follows the blur switches like every other bar).
-    // Callers that only want the page layer for another purpose can opt out.
-    val progressiveBlur = allowProgressive &&
+    // 渐进模糊只是「模糊风格」，不能绕过「模糊」总开关：总开关关掉时连采样层都不录，
+    // 顶栏/玻璃带自然退回实底。玻璃档也只是外观，同样受这两个开关约束。
+    val progressiveBlur = enableBlur &&
+        allowProgressive &&
         LocalEnableProgressiveBlur.current &&
         isRuntimeShaderSupported()
     if (!enableBlur && !progressiveBlur) return null
     if (!isRenderEffectSupported()) return null
     val hasCustomBackground = LocalBackgroundImagePath.current.isNotEmpty()
     val surfaceColor = MiuixTheme.colorScheme.surface
-    return rememberLayerBackdrop {
+    val backdrop = rememberLayerBackdrop {
         // Without a custom background the layer has to be opaque on its own. With one, the page
         // stays transparent so the wallpaper shows through, and BlurredBar adds the wallpaper
         // back underneath when it samples this layer.
@@ -81,6 +85,9 @@ fun rememberBlurBackdrop(
         }
         drawContent()
     }
+    // 浮层（对话框/底部弹窗/吸底栏）不在页面录制子树里，必须登记后才能取到同一份采样源。
+    registerGlassBackdrop(backdrop)
+    return backdrop
 }
 
 /**
@@ -153,6 +160,10 @@ fun BlurredBar(
     scrollBehavior: ScrollBehavior? = null,
     blurActive: Boolean? = null,
     progressiveGradient: ProgressiveBlur = ProgressiveBlur.Top,
+    // 只有顶栏才交给官方玻璃带；页底导航栏这类「不是顶栏」的 BlurredBar 必须继续用自己的模糊。
+    glassTopBar: Boolean = true,
+    // 底部导航栏要「均匀」磨砂，不跟顶栏的渐进模糊；关掉后走 textureBlur 整条均匀。
+    allowProgressiveBlur: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val isScrolled by remember(scrollBehavior) {
@@ -166,7 +177,9 @@ fun BlurredBar(
     // it even at rest. The frost itself follows the blur switches; choosing the glass style only
     // changes the chrome (translucent pills and rim), never the blur mode.
     val effectiveBlurActive = floating || (blurActive ?: (scrollBehavior == null || isScrolled))
-    val progressiveBlur = LocalEnableProgressiveBlur.current && isRuntimeShaderSupported()
+    // 「模糊」总开关：关掉后无论渐进开关、档位、外部传入的采样层如何，都不再画模糊。
+    val blurEnabled = LocalEnableBlur.current
+    val progressiveBlur = blurEnabled && LocalEnableProgressiveBlur.current && isRuntimeShaderSupported()
     val hasCustomBackground = LocalBackgroundImagePath.current.isNotEmpty()
     val cardAlpha = LocalCardBackgroundAlpha.current
     val surfaceColor = MiuixTheme.colorScheme.surface
@@ -179,15 +192,28 @@ fun BlurredBar(
     }
     // Glass stays distinct from plain floating even with the same blur switches: it keeps a
     // softer frost with much less tint, so the content reads through the band.
-    val tintAlpha = if (topBarStyle.isGlass) baseTintAlpha * 0.55f else baseTintAlpha
+    // 只有顶栏玻璃带才用更淡的霜；底部导航栏等非顶栏 BlurredBar 保持原来的不透明度。
+    val glassBand = glassTopBar && topBarStyle.isGlass
+    val tintAlpha = if (glassBand) baseTintAlpha * 0.55f else baseTintAlpha
     val blurRadius = when {
-        topBarStyle.isGlass -> GlassBarBlurRadius
+        glassBand -> GlassBarBlurRadius
         floating -> FloatingBarBlurRadius
         else -> BarBlurRadius
     }
 
+    if (glassTopBar && progressiveGlassTopBarEnabled()) {
+        // 玻璃档把整条栏交给官方 GlassTopAppBar：它自己采样页面图层画玻璃带。这里只把采样器
+        // （含壁纸叠加）交给它，并且不再叠一层自研模糊，否则两层模糊互相冲淡，滚到深处会发灰。
+        CompositionLocalProvider(LocalGlassBarBackdrop provides blurBackdrop) {
+            Box(modifier = modifier) {
+                content()
+            }
+        }
+        return
+    }
+
     val blurModifier = when {
-        progressiveBlur && blurBackdrop != null -> {
+        progressiveBlur && allowProgressiveBlur && blurBackdrop != null -> {
             // The gradient itself is always installed; the band's alpha follows the collapse so
             // it is invisible at rest and fades in as content scrolls underneath.
             rememberProgressiveBarBlurModifier(
@@ -198,12 +224,12 @@ fun BlurredBar(
                 blurRadius = blurRadius,
             )
         }
-        progressiveBlur -> {
+        progressiveBlur && allowProgressiveBlur -> {
             // No sampleable wallpaper/page layer (for example a dynamic wallpaper whose frame
             // could not be captured). Keep the bar readable instead of leaving it transparent.
             Modifier.background(surfaceColor.copy(alpha = tintAlpha))
         }
-        blurBackdrop != null && effectiveBlurActive -> Modifier.textureBlur(
+        blurEnabled && blurBackdrop != null && effectiveBlurActive -> Modifier.textureBlur(
             backdrop = blurBackdrop,
             shape = RectangleShape,
             blurRadius = blurRadius,
@@ -218,6 +244,10 @@ fun BlurredBar(
             // 否则顶栏全透明，滚动内容会直接穿到标题底下
             Modifier.background(surfaceColor.copy(alpha = cardAlpha))
         }
+        !blurEnabled -> {
+            // 「模糊」总开关关掉，但调用方仍塞了采样层（例如 ai 悬浮栏）：画实底，不留透明洞。
+            Modifier.background(surfaceColor)
+        }
         backdrop == null -> {
             // 顶栏模糊关掉（或设备不支持）时必须自己画底色。
             // 早先这里返回空的 Modifier，配合 TopAppBar(color = Color.Transparent)，
@@ -230,7 +260,7 @@ fun BlurredBar(
     // Fade the frost with the collapse so the band appears while content scrolls under the bar
     // and fades out again when the list returns to the top. The no-blur scrim branches stay
     // constant so the floating chrome remains readable at rest.
-    val bandVisible = progressiveBlur || (blurBackdrop != null && effectiveBlurActive)
+    val bandVisible = progressiveBlur || (blurEnabled && blurBackdrop != null && effectiveBlurActive)
     // Pages that do not pass their scroll behavior here still publish the bar's collapse through
     // LocalTopBarBandProgress, so the band fades everywhere a large bar is collapsing.
     val bandProgress = LocalTopBarBandProgress.current

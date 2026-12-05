@@ -34,6 +34,7 @@ import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import top.yukonga.miuix.kmp.basic.TextButton as MiuixTextButton
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme as miuixColorScheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles as miuixTextStyles
 
@@ -153,7 +154,7 @@ private fun SwitchRestartDialog(
                 }
             }
         )
-        UiMode.Miuix -> OverlayDialog(
+        UiMode.Miuix -> OverlayDialog(surface = miuixGlassDialogSurface(), 
             show = true,
             onDismissRequest = onClose,
             content = {

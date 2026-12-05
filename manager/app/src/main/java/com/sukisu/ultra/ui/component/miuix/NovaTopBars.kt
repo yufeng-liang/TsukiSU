@@ -59,6 +59,22 @@ fun TopAppBar(
     // Publish the collapse progress for the page's BlurredBar so its frost fades in while the
     // content scrolls under the bar and fades out at the top, even on pages that do not pass
     // their scroll behavior to BlurredBar themselves.
+    if (progressiveGlassTopBarEnabled()) {
+        GlassMiuixTopAppBar(
+            title = title,
+            modifier = modifier,
+            largeTitle = largeTitle,
+            subtitle = subtitle,
+            navigationIcon = navigationIcon,
+            actions = actions,
+            scrollBehavior = scrollBehavior,
+            defaultWindowInsetsPadding = defaultWindowInsetsPadding,
+            bottomContent = bottomContent,
+            expandable = true,
+        )
+        return
+    }
+
     val bandProgress = LocalTopBarBandProgress.current
     val bandState = scrollBehavior?.state
     if (bandState != null) {
@@ -131,7 +147,35 @@ fun SmallTopAppBar(
     actionIconPadding: Dp = TopAppBarDefaults.ActionIconPadding,
     bottomContent: @Composable () -> Unit = {},
 ) {
+    if (progressiveGlassTopBarEnabled()) {
+        GlassMiuixTopAppBar(
+            title = title,
+            modifier = modifier,
+            subtitle = subtitle,
+            navigationIcon = navigationIcon,
+            actions = actions,
+            scrollBehavior = scrollBehavior,
+            defaultWindowInsetsPadding = defaultWindowInsetsPadding,
+            bottomContent = bottomContent,
+            expandable = false,
+        )
+        return
+    }
     if (!LocalTopBarStyle.current.isFloating) {
+        if (progressiveGlassTopBarEnabled()) {
+            GlassMiuixTopAppBar(
+                title = title,
+                modifier = modifier,
+                subtitle = subtitle,
+                navigationIcon = navigationIcon,
+                actions = actions,
+                scrollBehavior = scrollBehavior,
+                defaultWindowInsetsPadding = defaultWindowInsetsPadding,
+                bottomContent = bottomContent,
+                expandable = false,
+            )
+            return
+        }
         MiuixSmallTopAppBar(
             title = title,
             modifier = modifier,
@@ -281,7 +325,7 @@ private fun FloatingMiuixLargeTopAppBar(
  * show their circles fully.
  */
 @Composable
-private fun rememberFloatingPillVisibility(scrollBehavior: ScrollBehavior?): () -> Float {
+internal fun rememberFloatingPillVisibility(scrollBehavior: ScrollBehavior?): () -> Float {
     val fade = LocalTopBarPillFade.current
     return remember(scrollBehavior, fade) {
         {
@@ -314,7 +358,9 @@ private fun floatingMiuixSurfaceColor(fallback: Color): Color {
     val hasCustomBackground = LocalBackgroundImagePath.current.isNotEmpty()
     // The glass style does not force a transparent surface: transparency is only safe when a
     // wallpaper or an active blur band actually paints behind the bar.
-    val blurActive = (LocalEnableBlur.current && isRenderEffectSupported()) ||
-        (LocalEnableProgressiveBlur.current && isRuntimeShaderSupported())
+    // 只有「模糊」总开关打开时才允许透明；渐进只是风格，不能单独放行。
+    val blurActive = LocalEnableBlur.current &&
+        (isRenderEffectSupported() ||
+            (LocalEnableProgressiveBlur.current && isRuntimeShaderSupported()))
     return if (hasCustomBackground || blurActive) Color.Transparent else fallback
 }

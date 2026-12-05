@@ -26,8 +26,8 @@
     <string name="reboot_to_apply">Paleiskite iš naujo, kad įsigaliotų</string>
     <string name="module_magisk_conflict">Moduliai yra išjungti, nes jie konfliktuoja su Magisk\'s!</string>
     <string name="home_learn_kernelsu_url">https://sukisu.org/guide/</string>
-    <string name="home_learn_kernelsu">Sužinokite apie SukiSU</string>
-    <string name="home_click_to_learn_kernelsu">Sužinokite, kaip įdiegti SukiSU ir naudoti modulius</string>
+    <string name="home_learn_kernelsu">Sužinokite apie TsukiSU</string>
+    <string name="home_click_to_learn_kernelsu">Sužinokite, kaip įdiegti TsukiSU ir naudoti modulius</string>
     <string name="about_source_code"><![CDATA[Peržiūrėkite šaltinio kodą %1$s]]></string>
     <string name="about_build_time">Kompiliavimo laikas: %1$s</string>
     <string name="profile_default">Numatytas</string>
@@ -43,7 +43,7 @@
     <string name="profile_selinux_context">SELinux kontekstas</string>
     <string name="profile_umount_modules">Atjungti modulius</string>
     <string name="settings_umount_modules_default">Atjungti modulius pagal numatytuosius parametrus</string>
-    <string name="profile_umount_modules_summary">Įjungus šią parinktį, SukiSU galės atkurti visus modulių modifikuotus failus šiai programai.</string>
+    <string name="profile_umount_modules_summary">Įjungus šią parinktį, TsukiSU galės atkurti visus modulių modifikuotus failus šiai programai.</string>
     <string name="profile_selinux_domain">Domenas</string>
     <string name="profile_selinux_rules">Taisyklės</string>
     <string name="module_update">Atnaujinti</string>
@@ -56,7 +56,7 @@
     <string name="failed_to_update_sepolicy">Nepavyko atnaujinti SELinux taisyklių: %s</string>
     <string name="home">Namai</string>
     <string name="home_not_installed">Neįdiegta</string>
-    <string name="home_unsupported_reason">SukiSU dabar palaiko tik GKI branduolius</string>
+    <string name="home_unsupported_reason">TsukiSU dabar palaiko tik GKI branduolius</string>
     <string name="home_click_to_install">Spustelėkite norėdami įdiegti</string>
     <string name="home_working">Veikia</string>
     <string name="home_working_version">Versija: %s</string>
@@ -72,7 +72,7 @@
     <string name="reboot_edl">Perkrauti į EDL</string>
     <string name="module_uninstall_confirm">Ar tikrai norite išdiegti modulį %s\?</string>
     <string name="home_support_title">Paremkite mus</string>
-    <string name="home_support_content">SukiSU yra ir visada bus nemokamas ir atvirojo kodo. Tačiau galite parodyti, kad jums rūpi, paaukodami mums.</string>
+    <string name="home_support_content">TsukiSU yra ir visada bus nemokamas ir atvirojo kodo. Tačiau galite parodyti, kad jums rūpi, paaukodami mums.</string>
     <string name="failed_to_update_app_profile">Nepavyko atnaujinti programos profilio %s</string>
     <string name="settings_umount_modules_default_summary">Visuotinė numatytoji „Modulių atjungimo“ reikšmė programų profiliuose. Jei įjungta, ji pašalins visus sistemos modulio pakeitimus programoms, kurios neturi profilio.</string>
     <string name="module_changelog">Keitimų žurnalas</string>
@@ -85,8 +85,8 @@
     <string name="settings_sucompat">Nukreipti su dvejetainį failą</string>
     <string name="settings_sucompat_summary">Nukreipti /system/bin/su į ksud programoms, kurioms suteiktas Superuser leidimas programos profilyje; veiksminga tik naujiems procesams.</string>
     <string name="settings_kernel_umount">Branduolio atjungimas</string>
-    <string name="settings_kernel_umount_summary">Branduolio lygio atjungimo elgsena, valdoma SukiSU</string>
-    <string name="profile_flags_desc_no_new_privs">Neleidžia toliau didinti privilegijų per SukiSU šio root profilio kontekste.</string>
+    <string name="settings_kernel_umount_summary">Branduolio lygio atjungimo elgsena, valdoma TsukiSU</string>
+    <string name="profile_flags_desc_no_new_privs">Neleidžia toliau didinti privilegijų per TsukiSU šio root profilio kontekste.</string>
     <string name="install_force_backup">Kurti atsarginę kopiją kaip gamyklinį atvaizdą</string>
     <string name="install_force_backup_summary">Įsitikinkite, kad pasirinktas boot atvaizdas yra gamyklinis atvaizdas</string>
     <string name="module_repo_download_missing">Failas neegzistuoja, atsisiųskite dar kartą</string>

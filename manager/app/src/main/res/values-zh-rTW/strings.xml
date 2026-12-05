@@ -1671,7 +1671,7 @@
     <string name="account_forgot_send">發送重設信件</string>
     <string name="account_forgot_sent">如果該帳號存在，重設信件已經發送。</string>
     <string name="account_forgot_mail_unavailable">伺服器尚未設定郵件服務，無法發送重設信件。</string>
-    <string name="account_device_name">SukiSU 管理器（Android）</string>
+    <string name="account_device_name">TsukiSU 管理器（Android）</string>
     <string name="account_device_login">一次性金鑰登入</string>
     <string name="account_device_title">一次性金鑰登入</string>
     <string name="account_device_hint">在瀏覽器中登入網頁使用者中心，然後確認此金鑰；應用程式將自動輪詢登入結果。</string>
@@ -2448,7 +2448,7 @@
     <string name="kmod_dependency_unavailable">未找到 modules.dep，依賴鏈資料可能不完整。</string>
     <string name="kmod_manifest_unreadable">無法讀取模組清單，ksud 會忽略現有模組，直到該檔案被修復。</string>
     <string name="kmod_section_managed">本頁安裝</string>
-    <string name="kmod_section_self">SukiSU 自身模組</string>
+    <string name="kmod_section_self">TsukiSU 自身模組</string>
     <string name="kmod_section_blocked">核心已遮蔽</string>
     <string name="kmod_section_unmanaged">已載入，非本頁管理</string>
     <string name="kmod_blocked_hint">當前核心拒絕載入這些模組。</string>
@@ -2468,7 +2468,7 @@
     <string name="kmod_status_loaded">已載入</string>
     <string name="kmod_status_unloaded">未載入</string>
     <string name="kmod_status_blocked">已遮蔽</string>
-    <string name="kmod_blocked_by_sukisu">SukiSU</string>
+    <string name="kmod_blocked_by_sukisu">TsukiSU</string>
     <string name="kmod_status_missing_file">檔案缺失</string>
     <string name="kmod_card_missing_file">檔案缺失</string>
     <string name="kmod_method_ksud">ksud insmod</string>
@@ -2547,7 +2547,7 @@
     <string name="kmod_remove_message">將由 ksud 解除安裝該模組，並刪除 `/data/adb/kmods/%1$s.ko`、開機自啟設定與日誌。</string>
     <string name="kmod_remove_dependents">\n\n以下模組依賴它，將先被解除安裝：%1$s。</string>
     <string name="kmod_self_remove_title">解除安裝 %1$s？</string>
-    <string name="kmod_self_remove_message">`%1$s` 由 SukiSU 自身載入。解除安裝後 Root 或 KPM 支援會停止，直到下次重啟，不推薦移除。</string>
+    <string name="kmod_self_remove_message">`%1$s` 由 TsukiSU 自身載入。解除安裝後 Root 或 KPM 支援會停止，直到下次重啟，不推薦移除。</string>
     <string name="kmod_unmanaged_remove_title">解除安裝 %1$s？</string>
     <string name="kmod_unmanaged_remove_message">該模組不是本頁安裝的，不會刪除其檔案。解除安裝可能影響系統功能。</string>
     <string name="kmod_unmanaged_remove_dependents">\n\n依賴它的已載入模組：%1$s。</string>

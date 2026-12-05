@@ -283,7 +283,7 @@ fun AiAppCard(
 ) {
     if (onClick == null) {
         MiuixCard(
-            modifier = modifier,
+            modifier = modifier.aiCardGlassRim(cornerRadius),
             cornerRadius = cornerRadius,
             insideMargin = insideMargin,
             colors = colors,
@@ -292,7 +292,7 @@ fun AiAppCard(
     } else {
         // 交互卡片交给 miuix 自己处理按压反馈，避免外挂 clickable 的水波纹越过圆角。
         MiuixCard(
-            modifier = modifier,
+            modifier = modifier.aiCardGlassRim(cornerRadius),
             cornerRadius = cornerRadius,
             insideMargin = insideMargin,
             colors = colors,
@@ -511,7 +511,7 @@ internal fun rememberAiConfirmDialog(
                 },
             )
 
-            AiUiMode.Miuix -> OverlayDialog(
+            AiUiMode.Miuix -> OverlayDialog(surface = aiGlassDialogSurface(), 
                 show = true,
                 title = handle.title,
                 onDismissRequest = handle::dismiss,
@@ -611,6 +611,15 @@ internal val AiTestSuccessContainer = Color(0xFF2E7D32)
 
 /** 绿色容器上的文字与图标颜色，白字对比度约 5:1。 */
 internal val AiTestSuccessContent = Color(0xFFFFFFFF)
+
+/** 刷入成功态的图标底：与「测试连接成功」共用同一套语义绿，避免两处绿色不一致。 */
+internal val AiModuleFlashSuccessContainer = Color(0xFF2E7D32)
+
+/** 刷入成功态图标块里的对勾颜色（绿底白勾）。 */
+internal val AiModuleFlashSuccessContent = Color(0xFFFFFFFF)
+
+/** 刷入成功态的阶段文字色：亮一档的绿，深色背景上也能读清。 */
+internal val AiModuleFlashSuccessLabel = Color(0xFF4CAF50)
 
 /** 取思考内容的最后一行做标题行滚动预览，去掉 Markdown 前缀与代码围栏。 */
 internal fun latestThoughtLine(reasoning: String): String {

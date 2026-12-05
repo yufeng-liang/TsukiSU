@@ -35,6 +35,7 @@ import com.sukisu.ultra.ui.component.FloatingBottomBar
 import com.sukisu.ultra.ui.component.FloatingBottomBarItem
 import com.sukisu.ultra.ui.theme.LocalEnableFloatingBottomBar
 import com.sukisu.ultra.ui.theme.LocalEnableFloatingBottomBarBlur
+import com.sukisu.ultra.ui.theme.LocalEnableBlur
 import com.sukisu.ultra.ui.theme.LocalEnableProgressiveBlur
 import com.sukisu.ultra.ui.theme.backgroundAwareColor
 import com.sukisu.ultra.ui.util.BlurredBar
@@ -49,6 +50,8 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.ProgressiveBlur
+import top.yukonga.miuix.kmp.glass.GlassNavigationBar
+import top.yukonga.miuix.kmp.glass.GlassNavigationItem
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.theme.LocalContentColor as MiuixLocalContentColor
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -66,7 +69,15 @@ fun BottomBarMiuix(
     val mainState = LocalMainPagerState.current
     val enableFloatingBottomBar = LocalEnableFloatingBottomBar.current
     val enableFloatingBottomBarBlur = LocalEnableFloatingBottomBarBlur.current
-    val progressiveBlur = LocalEnableProgressiveBlur.current && isRuntimeShaderSupported()
+    val blurEnabled = LocalEnableBlur.current
+    // 「模糊」总开关优先：关掉后底栏也不画渐进带。
+    val progressiveBlur = LocalEnableBlur.current &&
+        LocalEnableProgressiveBlur.current &&
+        isRuntimeShaderSupported()
+    // 液态玻璃关闭时，模糊开/关都改用官方 GlassNavigationBar：
+    // 模糊开启时使用均匀玻璃；模糊关闭时 backdrop 传 null，由官方组件回退实色。
+    // 不沿用自研栏的渐进模糊/拖动镜头/色差/重力高光。
+    val useGlassNavigationBar = enableFloatingBottomBar && !enableFloatingBottomBarBlur
 
     val bottomBarIcons = rememberBottomBarIconPaths()
     val items = BottomBarDestination.entries.map { destination ->
@@ -77,7 +88,14 @@ fun BottomBarMiuix(
         )
     }
     if (!enableFloatingBottomBar) {
-        BlurredBar(blurBackdrop, progressiveGradient = ProgressiveBlur.Bottom) {
+        BlurredBar(
+            blurBackdrop,
+            progressiveGradient = ProgressiveBlur.Bottom,
+            // 底部导航栏不是顶栏：玻璃档也要保留自己的底部模糊，否则关掉悬浮底栏会变透明。
+            glassTopBar = false,
+            // 底栏用均匀模糊，不要渐进模糊。
+            allowProgressiveBlur = false,
+        ) {
             NavigationBar(
                 modifier = modifier,
                 color = if (blurBackdrop != null) Color.Transparent else backgroundAwareColor(MiuixTheme.colorScheme.surface),
@@ -109,6 +127,23 @@ fun BottomBarMiuix(
                 }
             )
         }
+    } else if (useGlassNavigationBar) {
+        val glassNavigationItems = items.mapIndexed { index, (destination, label, _) ->
+            GlassNavigationItem(
+                icon = destination.icon,
+                label = label,
+                contentDescription = label,
+                badge = navigationBadgeFor(index, navigationBadge),
+            )
+        }
+        GlassNavigationBar(
+            items = glassNavigationItems,
+            selectedIndex = mainState.selectedPage,
+            onSelect = { mainState.animateToPage(it) },
+            backdrop = if (blurEnabled) backdrop else null,
+            modifier = modifier.padding(horizontal = 28.dp),
+            selectedColor = MiuixTheme.colorScheme.primary,
+        )
     } else {
         val bottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             .let { inset -> if (inset != 0.dp) 8.dp + inset else 28.dp }

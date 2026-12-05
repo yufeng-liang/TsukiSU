@@ -78,7 +78,7 @@ import com.sukisu.ultra.ui.util.vermagicKmi
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
-import top.yukonga.miuix.kmp.basic.FloatingActionButton
+import com.sukisu.ultra.ui.component.miuix.FloatingActionButton
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
@@ -94,6 +94,7 @@ import top.yukonga.miuix.kmp.blur.layerBackdrop
 
 
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
@@ -1087,7 +1088,7 @@ private fun MiuixEditorDialog(
     val methodItems = KmodLoadMethods.map { kmodMethodLabel(it) }
     val stageItems = KmodBootStages.map { kmodBootStageLabel(it) }
 
-    OverlayDialog(
+    OverlayDialog(surface = miuixGlassDialogSurface(), 
         show = true,
         title = stringResource(
             if (editor.editing) R.string.kmod_editor_title_edit else R.string.kmod_editor_title_install,

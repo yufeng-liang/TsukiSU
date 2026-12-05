@@ -75,6 +75,9 @@ interface AiHost {
 
     /** 换包名。宿主没接入时为 null。 */
     val packageRename: AiPackageRenameService? get() = null
+
+    /** 模块刷入（本机文件、直链下载、重启）。宿主没接入时为 null。 */
+    val moduleFlash: AiModuleFlashService? get() = null
 }
 
 data class AiAvatarDrawables(

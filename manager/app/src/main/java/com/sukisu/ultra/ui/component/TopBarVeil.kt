@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import com.sukisu.ultra.ui.theme.LocalBackgroundImagePath
 import com.sukisu.ultra.ui.theme.LocalCardBackgroundAlpha
+import com.sukisu.ultra.ui.theme.LocalEnableBlur
 import com.sukisu.ultra.ui.theme.LocalEnableProgressiveBlur
 import com.sukisu.ultra.ui.util.OpaqueBarTintAlpha
 import com.sukisu.ultra.ui.util.rememberProgressiveBarBlurModifier
@@ -47,7 +48,10 @@ fun TopBarVeil(
     val floating = topBarStyle.isFloating
     // The glass style is only a translucent chrome treatment; the frost follows the progressive
     // blur switch instead of being forced on, so the switch stays meaningful in every style.
-    val blurActive = LocalEnableProgressiveBlur.current && isRuntimeShaderSupported()
+    // 「模糊」总开关优先：关掉后渐进开关也不再画带。
+    val blurActive = LocalEnableBlur.current &&
+        LocalEnableProgressiveBlur.current &&
+        isRuntimeShaderSupported()
     val baseTintAlpha = when {
         floating && hasCustomBackground ->
             (LocalCardBackgroundAlpha.current * 0.6f).coerceIn(0.22f, 0.5f)

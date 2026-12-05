@@ -18,7 +18,10 @@ import com.sukisu.ultra.ui.screen.susfs.util.SlotInfo
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import top.yukonga.miuix.kmp.basic.TextButton as MiuixTextButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.window.WindowDialog
+import com.sukisu.ultra.ui.component.miuix.LocalGlassBackdrop
+import top.yukonga.miuix.kmp.glass.glassDialogSurface
+import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
 import top.yukonga.miuix.kmp.basic.ButtonDefaults as MiuixButtonDefaults
 
 @Composable
@@ -119,7 +122,7 @@ fun SlotInfoDialog(
         }
     }
     if (miuix) {
-        WindowDialog(show = true, title = stringResource(R.string.susfs_slot_info_title), onDismissRequest = onDismiss) {
+        OverlayDialog(surface = miuixGlassDialogSurface(), show = true, title = stringResource(R.string.susfs_slot_info_title), onDismissRequest = onDismiss) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 body()
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {

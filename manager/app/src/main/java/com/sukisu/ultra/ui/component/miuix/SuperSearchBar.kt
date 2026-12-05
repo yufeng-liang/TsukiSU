@@ -37,14 +37,17 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -77,8 +80,13 @@ import com.sukisu.ultra.ui.theme.LocalCardBackgroundAlpha
 import com.sukisu.ultra.ui.theme.backgroundAwareColor
 import com.sukisu.ultra.ui.component.FloatingTopBarPill
 import com.sukisu.ultra.ui.component.floatingTopBarPillColor
+import com.sukisu.ultra.ui.theme.LocalEnableBlur
 import com.sukisu.ultra.ui.theme.LocalTopBarStyle
 import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.glass.GlassSearchOverlay
+import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
+import top.yukonga.miuix.kmp.glass.glassPanel
+import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.basic.InputField
 import top.yukonga.miuix.kmp.basic.Text
 
@@ -129,6 +137,19 @@ fun SearchStatus.SearchPager(
     result: @Composable () -> Unit
 ) {
     val searchStatus = this
+
+    // 悬浮玻璃档改用官方 GlassSearchOverlay：搜索框、取消按钮、渐进模糊和结果区
+    // 的玻璃效果都由 miuix 自带，页面不再自绘一套搜索浮层。
+    if (LocalTopBarStyle.current.isGlass) {
+        GlassSearchPager(
+            searchStatus = searchStatus,
+            onSearchStatusChange = onSearchStatusChange,
+            searchBarTopPadding = searchBarTopPadding,
+            defaultResult = defaultResult,
+            result = result,
+        )
+        return
+    }
     val systemBarsPadding = WindowInsets.systemBars.asPaddingValues().calculateTopPadding()
     val topPadding by animateDpAsState(
         targetValue = if (searchStatus.shouldExpand()) {
@@ -243,6 +264,73 @@ fun SearchStatus.SearchPager(
 }
 
 @Composable
+private fun GlassSearchPager(
+    searchStatus: SearchStatus,
+    onSearchStatusChange: (SearchStatus) -> Unit,
+    searchBarTopPadding: Dp,
+    defaultResult: @Composable () -> Unit,
+    result: @Composable () -> Unit,
+) {
+    val searchExpanded = searchStatus.shouldExpand()
+    val blurEnabled = LocalEnableBlur.current
+    // 300ms 收尾期间用户可能已经在输入；用最新状态而不是 LaunchedEffect 启动时的快照。
+    val latestStatus by rememberUpdatedState(searchStatus)
+
+    // SearchStatus 的动画收尾原本由 SearchPager 的 animateDpAsState 驱动。
+    // 换成官方浮层后这里补一个同时长的收尾，保证 EXPANDING/COLLAPSING 能回到稳定态。
+    LaunchedEffect(searchStatus.current) {
+        when (searchStatus.current) {
+            SearchStatus.Status.EXPANDING -> {
+                delay(300)
+                onSearchStatusChange(latestStatus.copy(current = SearchStatus.Status.EXPANDED))
+            }
+            SearchStatus.Status.COLLAPSING -> {
+                delay(300)
+                onSearchStatusChange(latestStatus.onAnimationComplete())
+            }
+            else -> Unit
+        }
+    }
+
+    GlassSearchOverlay(
+        expanded = searchExpanded,
+        onDismissRequest = {
+            if (!searchStatus.isCollapsed()) {
+                onSearchStatusChange(
+                    searchStatus.copy(
+                        searchText = "",
+                        current = SearchStatus.Status.COLLAPSING,
+                    )
+                )
+            }
+        },
+        label = searchStatus.label,
+        scrollOffset = { 0f },
+        searchTopPadding = { searchBarTopPadding },
+        blurEnabled = blurEnabled,
+    ) { query ->
+        // 官方 GlassSearchOverlay 自己持有输入框状态；把 query 同步回 SearchStatus，
+        // 页面现有的 ViewModel 过滤逻辑（searchResults / resultStatus）照常工作。
+        LaunchedEffect(query) {
+            if (query != searchStatus.searchText) {
+                onSearchStatusChange(searchStatus.copy(searchText = query))
+            }
+        }
+        // 官方 GlassSearchOverlay 的搜索胶囊悬浮在内容上方；结果区必须自己让出顶部高度，
+        // 否则第一条结果会钻到状态栏/搜索框底下。这里把状态栏、搜索胶囊和留白一起算进去。
+        val contentTopPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() +
+            searchBarTopPadding + 52.dp
+        Box(modifier = Modifier.fillMaxSize().padding(top = contentTopPadding)) {
+            when (searchStatus.resultStatus) {
+                SearchStatus.ResultStatus.DEFAULT -> defaultResult()
+                SearchStatus.ResultStatus.EMPTY, SearchStatus.ResultStatus.LOAD -> Unit
+                SearchStatus.ResultStatus.SHOW -> result()
+            }
+        }
+    }
+}
+
+@Composable
 fun SearchBar(
     searchStatus: SearchStatus,
     onSearchStatusChange: (SearchStatus) -> Unit,
@@ -279,7 +367,7 @@ fun SearchBar(
             .padding(top = searchBarTopPadding, bottom = 6.dp)
             .heightIn(min = 45.dp)
             .background(
-                color = if (floating) {
+                color = if (floating && !glass) {
                     floatingTopBarPillColor(colorScheme.surfaceContainerHigh)
                 } else {
                     backgroundAwareColor(colorScheme.surfaceContainerHigh)
@@ -389,13 +477,28 @@ fun SearchBarFake(
             onExpandedChange = { }
         )
     }
-    if (floating) {
+    if (glass) {
+        Box(
+            modifier = outerModifier.glassPanel(
+                backdrop = LocalGlassBackdrop,
+                shape = GlassShape(22.5.dp),
+                material = GlassTopAppBarDefaults.buttonMaterial(),
+                stroke = GlassTopAppBarDefaults.buttonStroke(),
+                fallback = Modifier.background(
+                    color = backgroundAwareColor(colorScheme.surfaceContainerHigh),
+                    shape = CircleShape,
+                ),
+            )
+        ) {
+            field()
+        }
+    } else if (floating) {
         FloatingTopBarPill(
             color = floatingTopBarPillColor(colorScheme.surfaceContainerHigh),
             modifier = outerModifier,
             shape = CircleShape,
             borderColor = colorScheme.outline.copy(
-                alpha = if (glass) 0.7f else 0.35f,
+                alpha = 0.35f,
             ),
         ) {
             field()

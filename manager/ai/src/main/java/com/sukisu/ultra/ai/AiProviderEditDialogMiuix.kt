@@ -57,7 +57,7 @@ internal fun AiProviderEditDialogMiuix(
     val haptics = rememberAiHaptics()
     val endpointValid = endpoint.isBlank() || isHttpEndpoint(endpoint)
 
-    OverlayDialog(
+    OverlayDialog(surface = aiGlassDialogSurface(), 
         show = true,
         title = stringResource(
             if (provider == null) R.string.ai_provider_add_title else R.string.ai_provider_edit_title

@@ -326,6 +326,17 @@ object AiCapabilityRegistry {
             read = { it.allowPackageRename },
             write = { config, enabled -> config.copy(allowPackageRename = enabled) },
         ),
+        AiCapabilitySpec(
+            capability = AiCapability.MODULE_FLASH,
+            configKey = "allowModuleFlash",
+            prefKey = AiSettings.PREF_ALLOW_MODULE_FLASH,
+            labelRes = R.string.ai_allow_module_flash,
+            summaryRes = R.string.ai_allow_module_flash_summary,
+            risk = AiRiskKind.MODULE_FLASH,
+            section = AiCapabilitySection.WRITE,
+            read = { it.allowModuleFlash },
+            write = { config, enabled -> config.copy(allowModuleFlash = enabled) },
+        ),
     )
 
     /** 按枚举顺序的全部能力。 */
@@ -372,6 +383,7 @@ object AiCapabilityRegistry {
         AiCapability.SETTINGS -> R.string.ai_capability_settings
         AiCapability.MAINTENANCE -> R.string.ai_capability_maintenance
         AiCapability.PACKAGE_RENAME -> R.string.ai_capability_package_rename
+        AiCapability.MODULE_FLASH -> R.string.ai_capability_module_flash
     }
 
     /** suggest_setting 允许代改的键（低风险、可一键撤回）。 */

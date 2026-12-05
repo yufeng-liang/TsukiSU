@@ -62,6 +62,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sukisu.ultra.R
+import com.sukisu.ultra.ui.component.miuix.GlassBarSurface
 import com.sukisu.ultra.ui.component.rendered
 import com.sukisu.ultra.ui.component.CoolapkUidState
 import com.sukisu.ultra.ui.theme.LocalEnableBlur
@@ -74,6 +75,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import com.sukisu.ultra.ui.component.miuix.AppCard
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Checkbox
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
@@ -85,7 +87,7 @@ import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.basic.TopAppBar
+import com.sukisu.ultra.ui.component.miuix.TopAppBar
 
 
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
@@ -176,7 +178,7 @@ fun ModuleUploadIdentityMiuix(
                 // 一进来就把「为什么要这些信息」讲清楚：这一屏是所有用户都要过的第一道门，
                 // 讲不清就会像在收表。视觉借表单顶部汇总卡的语言（圆角图标块 + 加粗标题），
                 // 让它读起来是「这一屏的说明」，而不是又一张待填表。
-                Card(modifier = Modifier.padding(top = 12.dp).fillMaxWidth()) {
+                AppCard(modifier = Modifier.padding(top = 12.dp).fillMaxWidth()) {
                     Row(
                         modifier = Modifier.padding(14.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -222,7 +224,7 @@ fun ModuleUploadIdentityMiuix(
             }
 
             item {
-                Card(modifier = Modifier.padding(top = 20.dp).fillMaxWidth()) {
+                AppCard(modifier = Modifier.padding(top = 20.dp).fillMaxWidth()) {
                     Column(
                         modifier = Modifier.padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -297,7 +299,7 @@ fun ModuleUploadIdentityMiuix(
                 item {
                     // 评论级令牌（mode=comment 签发的）：够点赞评论、不够投稿。摆在身份页
                     // 而不是直接放行进列表：提交会被服务端按等级拒，先说清楚比 403 后猜强。
-                    Card(modifier = Modifier.padding(top = 20.dp).fillMaxWidth()) {
+                    AppCard(modifier = Modifier.padding(top = 20.dp).fillMaxWidth()) {
                         Row(
                             modifier = Modifier.padding(14.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -335,7 +337,7 @@ fun ModuleUploadIdentityMiuix(
                 // 所以签名里公开的只是承诺，别人反推不出验证串，也就领不走你的令牌。
                 // 与「要传的包」无关 —— 旧版挑一枚包当锚点那一步正是为了做到这一点，
                 // 哈希承诺本身就把这件事解决了。
-                Card(modifier = Modifier.padding(top = 20.dp).fillMaxWidth()) {
+                AppCard(modifier = Modifier.padding(top = 20.dp).fillMaxWidth()) {
                     Column(
                         modifier = Modifier.padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -433,7 +435,7 @@ fun ModuleUploadIdentityMiuix(
             }
 
             if (!commentMode) item {
-                Card(modifier = Modifier.padding(top = 20.dp).fillMaxWidth()) {
+                AppCard(modifier = Modifier.padding(top = 20.dp).fillMaxWidth()) {
                     Column(modifier = Modifier.padding(14.dp)) {
                         Text(
                             modifier = Modifier.fillMaxWidth(),
@@ -550,7 +552,7 @@ private fun IdentityBarMiuix(
         missing > 0 -> colorScheme.error
         else -> colorScheme.primary
     }
-    Surface(color = colorScheme.surface) {
+    GlassBarSurface {
         Column {
             if (error != null) {
                 Text(

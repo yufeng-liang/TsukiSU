@@ -386,7 +386,7 @@ private fun SearchProviderDetailDialogMiuix(
         }
     }
 
-    OverlayDialog(
+    OverlayDialog(surface = aiGlassDialogSurface(), 
         show = true,
         title = providerTitle(provider),
         onDismissRequest = {
@@ -846,7 +846,7 @@ private fun McpImportDialogMiuix(
     onConfirm: () -> Unit,
 ) {
     val haptics = rememberAiHaptics()
-    OverlayDialog(
+    OverlayDialog(surface = aiGlassDialogSurface(), 
         show = true,
         title = stringResource(R.string.ai_mcp_import_title),
         onDismissRequest = onDismiss,
@@ -911,7 +911,7 @@ private fun McpAddChoiceDialogMiuix(
     onImport: () -> Unit,
     onForm: () -> Unit,
 ) {
-    OverlayDialog(
+    OverlayDialog(surface = aiGlassDialogSurface(), 
         show = true,
         title = stringResource(R.string.ai_mcp_add_choose_title),
         onDismissRequest = onDismiss,
@@ -1047,7 +1047,7 @@ private fun McpServerAddDialogMiuix(
 
     val urlValid = url.isBlank() || isValidMcpUrl(url)
 
-    OverlayDialog(
+    OverlayDialog(surface = aiGlassDialogSurface(), 
         show = true,
         title = stringResource(R.string.ai_mcp_add),
         onDismissRequest = onDismiss,

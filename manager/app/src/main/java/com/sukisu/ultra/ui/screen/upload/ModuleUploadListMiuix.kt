@@ -90,6 +90,7 @@ import com.sukisu.ultra.ui.util.CheckStatus
 import com.sukisu.ultra.ui.util.UpdateEligibility
 import com.sukisu.ultra.ui.util.rememberBlurBackdrop
 import top.yukonga.miuix.kmp.basic.BasicComponent
+import com.sukisu.ultra.ui.component.miuix.appCardGlassRim
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.Icon
@@ -103,7 +104,7 @@ import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.basic.TopAppBar
+import com.sukisu.ultra.ui.component.miuix.TopAppBar
 
 
 
@@ -513,7 +514,8 @@ fun ModuleUploadListMiuix(
                         Card(
                             modifier = Modifier
                                 .padding(top = 12.dp)
-                                .fillMaxWidth(),
+                                .fillMaxWidth()
+                                .appCardGlassRim(),
                         ) {
                             ArrowPreference(
                                 title = stringResource(R.string.module_upload_pick_zip),
@@ -795,6 +797,7 @@ private fun UploadRowCardMiuix(
         modifier = Modifier
             .padding(top = topGap)
             .fillMaxWidth()
+            .appCardGlassRim()
             // 展开区不是瞬移出来的：高度变化交给 animateContentSize 缓过去，
             // 与上游仓库页同一套节奏（tween 300）。
             .animateContentSize(animationSpec = tween(durationMillis = 300))

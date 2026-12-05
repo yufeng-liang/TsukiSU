@@ -300,6 +300,13 @@
             android:foregroundServiceType="dataSync"
             tools:targetApi="UPSIDE_DOWN_CAKE" />
 
+        <!-- AI 助手模块刷入：刷入脚本会停下来等音量键，必须把进程钉住 -->
+        <service
+            android:name=".ai.host.ModuleFlashService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync"
+            tools:targetApi="UPSIDE_DOWN_CAKE" />
+
         <receiver android:name=".data.repository.CiPackageInstallReceiver" android:exported="false" />
 
         <!-- 换包名后安装新包的结果回调（装的是另一个包名，不能复用上面的自更新接收器） -->

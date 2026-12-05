@@ -75,6 +75,7 @@ class AiCapabilityContractTest {
         assertEquals("allow_settings_write", AiSettings.PREF_ALLOW_SETTINGS_WRITE)
         assertEquals("allow_maintenance_write", AiSettings.PREF_ALLOW_MAINTENANCE_WRITE)
         assertEquals("allow_package_rename", AiSettings.PREF_ALLOW_PACKAGE_RENAME)
+        assertEquals("allow_module_flash", AiSettings.PREF_ALLOW_MODULE_FLASH)
         // 登记表里的 prefKey 必须就是这些常量，不能各写一份字面量。
         entries.forEach { spec ->
             assertTrue(
@@ -165,6 +166,7 @@ class AiCapabilityContractTest {
             AiCapability.SETTINGS,
             AiCapability.MAINTENANCE,
             AiCapability.PACKAGE_RENAME,
+            AiCapability.MODULE_FLASH,
         )
         assertEquals(
             "会改设备状态的能力必须各有一条风险正文",
@@ -297,6 +299,7 @@ class AiCapabilityContractTest {
             AiCapability.SETTINGS to R.string.ai_capability_settings,
             AiCapability.MAINTENANCE to R.string.ai_capability_maintenance,
             AiCapability.PACKAGE_RENAME to R.string.ai_capability_package_rename,
+            AiCapability.MODULE_FLASH to R.string.ai_capability_module_flash,
         )
 
         /** 全部偏好键的字面值；改键名等于让老用户的开关失效，所以钉在这里。 */
@@ -321,6 +324,7 @@ class AiCapabilityContractTest {
             "allow_settings_write",
             "allow_maintenance_write",
             "allow_package_rename",
+            "allow_module_flash",
         )
     }
 }

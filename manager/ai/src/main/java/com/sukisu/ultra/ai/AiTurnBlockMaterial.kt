@@ -58,6 +58,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sukisu.ultra.ai.api.AiNavigationTarget
+import com.sukisu.ultra.ai.api.AiModuleFlashState
 import com.sukisu.ultra.ai.api.AiSettingsFocus
 import kotlinx.coroutines.delay
 
@@ -79,6 +80,16 @@ internal fun AiTurnBlockMaterial(
     onCapabilityChange: (AiCapability, Boolean) -> Unit,
     onGrantRoot: () -> Unit,
     onRunCode: (String) -> Unit,
+    /** 宿主当前的刷入状态；只有 id 与本条工具消息的 flashId 相同才渲染卡片。 */
+    flashState: AiModuleFlashState? = null,
+    flashSoftReboot: Boolean = false,
+    /** 点历史卡片时把快照接管成当前状态，浮层与「卸载残留」才读得到模块 id。 */
+    onFlashAdopt: (AiModuleFlashState) -> Unit = {},
+    onFlashOpen: () -> Unit = {},
+    onFlashReboot: () -> Unit = {},
+    onFlashUninstall: () -> Unit = {},
+    onFlashAsk: () -> Unit = {},
+    onFlashCancel: () -> Unit = {},
     paused: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
@@ -154,6 +165,14 @@ internal fun AiTurnBlockMaterial(
                     }
                 },
                 onGrantRoot = { pendingRootGrant = true },
+                flashState = flashState,
+                flashSoftReboot = flashSoftReboot,
+                onFlashAdopt = onFlashAdopt,
+                onFlashOpen = onFlashOpen,
+                onFlashReboot = onFlashReboot,
+                onFlashUninstall = onFlashUninstall,
+                onFlashAsk = onFlashAsk,
+                onFlashCancel = onFlashCancel,
             )
         }
 
@@ -649,9 +668,37 @@ private fun AiToolExtrasMaterial(
     onNavigate: (AiNavigationTarget) -> Unit,
     onCapabilityChange: (AiCapability, Boolean) -> Unit,
     onGrantRoot: () -> Unit,
+    /** 刷入状态与回调；由调用方从 ViewModel 传进来。 */
+    flashState: AiModuleFlashState? = null,
+    flashSoftReboot: Boolean = false,
+    onFlashAdopt: (AiModuleFlashState) -> Unit = {},
+    onFlashOpen: () -> Unit = {},
+    onFlashReboot: () -> Unit = {},
+    onFlashUninstall: () -> Unit = {},
+    onFlashAsk: () -> Unit = {},
+    onFlashCancel: () -> Unit = {},
 ) {
     val shotPaths = listOfNotNull(message.imagePath) + message.imagePaths
     var previewIndex by remember(message.id) { mutableStateOf<Int?>(null) }
+    // 刷入卡片：宿主状态里的任务 id 与这条工具消息记下的 flashId 相同才画，
+    // 否则刷新历史时会拿当前任务的状态去渲染旧消息。
+    val live = flashState?.takeIf { it.id == message.flashId }
+    // 宿主状态只活在进程内存里，进程被回收后重进会话就查不到这条任务；
+    // 这时退回消息里落盘的终态快照，卡片仍然画得出来。
+    val flash = live ?: message.flashSnapshot?.toFlashState()
+    if (flash != null) {
+        // 点历史卡片上的按钮时先把它接管成当前状态，浮层与「卸载残留」才读得到模块 id。
+        val adopt = { if (live == null) onFlashAdopt(flash) }
+        AiModuleFlashCardMaterial(
+            state = flash,
+            softReboot = flashSoftReboot,
+            onOpen = { adopt(); onFlashOpen() },
+            onReboot = onFlashReboot,
+            onUninstall = { adopt(); onFlashUninstall() },
+            onAsk = { adopt(); onFlashAsk() },
+            onCancel = onFlashCancel,
+        )
+    }
     if (shotPaths.isNotEmpty()) {
         AiImageStrip(paths = shotPaths, onPreview = { previewIndex = it })
         AiImagePreviewHost(

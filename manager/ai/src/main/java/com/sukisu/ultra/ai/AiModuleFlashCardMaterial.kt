@@ -1,0 +1,330 @@
+package com.sukisu.ultra.ai
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.sukisu.ultra.ai.api.AiModuleFlashPhase
+import com.sukisu.ultra.ai.api.AiModuleFlashState
+
+/**
+ * Material 3 版「模块刷入进度卡片」。
+ *
+ * 聊天流里只占一块卡片：阶段图标块 + 模块名 + 阶段名 + 进度 + 末尾几行日志 + 当前阶段对应的操作按钮。
+ * 整卡点击进全屏浮层看完整日志（[onOpen]），卡内按钮各自独立，不会连带触发打开。
+ * 与 Miuix 版（AiModuleFlashCardMiuix.kt）成对维护：这里只用 androidx.compose.material3 的组件与颜色/排版 token。
+ */
+@Composable
+internal fun AiModuleFlashCardMaterial(
+    state: AiModuleFlashState,
+    softReboot: Boolean,
+    onOpen: () -> Unit,
+    onReboot: () -> Unit,
+    onUninstall: () -> Unit,
+    onAsk: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    val shape = RoundedCornerShape(16.dp)
+    // 等待用户按键时整卡高亮描边：这是唯一「现在必须人动手」的时刻，要在聊天流里一眼看见。
+    // 只有任务还在跑时才高亮：脚本退出前最后几行日志可能还带 "press VOLUME UP"，
+    // 不加 isRunning 的话成功态会一直挂着「等你按键」的描边与提示。
+    val highlight = state.awaitingKey && state.isRunning
+    val accent = aiModuleFlashAccentMaterial(state.phase)
+    Card(
+        onClick = onOpen,
+        shape = shape,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .then(
+                if (highlight) {
+                    Modifier.border(2.dp, MaterialTheme.colorScheme.primary, shape)
+                } else {
+                    Modifier
+                },
+            ),
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                // 阶段图标块：用阶段容器色做底，一眼分辨「下载中 / 刷入中 / 成功 / 失败」。
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(accent.container),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = aiModuleFlashIconMaterial(state.phase),
+                        contentDescription = null,
+                        tint = accent.content,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                Spacer(modifier = Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = state.displayName,
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = stringResource(aiModuleFlashPhaseLabelResMaterial(state.phase)),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = accent.label,
+                    )
+                }
+                Spacer(modifier = Modifier.width(6.dp))
+                // 右侧箭头提示「整卡可点开看完整日志」。
+                Icon(
+                    imageVector = Icons.Rounded.ChevronRight,
+                    contentDescription = stringResource(R.string.ai_module_flash_open),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            when (state.phase) {
+                AiModuleFlashPhase.DOWNLOADING -> {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    LinearProgressIndicator(
+                        progress = { state.progress.coerceIn(0, 100) / 100f },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(3.dp)),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        strokeCap = StrokeCap.Round,
+                    )
+                }
+
+                AiModuleFlashPhase.FLASHING -> {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    // 刷入阶段没有可用百分比，用不确定进度条表示「正在进行」。
+                    LinearProgressIndicator(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(3.dp)),
+                        color = MaterialTheme.colorScheme.tertiary,
+                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        strokeCap = StrokeCap.Round,
+                    )
+                }
+
+                else -> Unit
+            }
+            if (highlight) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = stringResource(R.string.ai_module_flash_awaiting_key_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+            val tail = aiModuleFlashLogTailMaterial(state.text)
+            if (tail.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(8.dp))
+                // 日志尾巴放进浅色盒子，和正文区分开，也更像「控制台输出」。
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                ) {
+                    Text(
+                        text = tail,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontFamily = FontFamily.Monospace,
+                        maxLines = 6,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            if (
+                state.phase == AiModuleFlashPhase.SUCCESS ||
+                state.phase == AiModuleFlashPhase.FAILED ||
+                state.phase == AiModuleFlashPhase.DOWNLOADING
+            ) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (state.phase == AiModuleFlashPhase.FAILED) {
+                        // 失败后最常见的是「残留要清掉」，用描边按钮 + 错误色，避免误触成主操作。
+                        OutlinedButton(onClick = onUninstall) {
+                            Icon(
+                                imageVector = Icons.Rounded.DeleteOutline,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                                tint = MaterialTheme.colorScheme.error,
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(R.string.ai_module_flash_uninstall_residue),
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                    }
+                    if (state.phase == AiModuleFlashPhase.DOWNLOADING) {
+                        OutlinedButton(onClick = onCancel) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(text = stringResource(R.string.ai_module_flash_cancel))
+                        }
+                    }
+                    if (state.phase == AiModuleFlashPhase.SUCCESS || state.phase == AiModuleFlashPhase.FAILED) {
+                        FilledTonalButton(onClick = onAsk) {
+                            Icon(
+                                imageVector = Icons.Rounded.Search,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(text = stringResource(R.string.ai_module_flash_ask_assistant))
+                        }
+                    }
+                    if (state.phase == AiModuleFlashPhase.SUCCESS && state.needsReboot) {
+                        // 唯一的主操作：实心主色按钮 + 重启图标，视觉上压过其余次操作。
+                        Button(onClick = onReboot) {
+                            Icon(
+                                imageVector = Icons.Rounded.Refresh,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(
+                                    if (softReboot) {
+                                        R.string.ai_module_flash_reboot_soft
+                                    } else {
+                                        R.string.ai_module_flash_reboot
+                                    },
+                                ),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 阶段配色：容器色 + 图标内容色 + 阶段文字色，卡片与浮层共用。
+ *
+ * [label] 默认跟 [content] 走；只有成功态需要拆开——图标块是深绿底白勾，
+ * 而阶段文字直接排在卡片背景上，必须用亮一档的绿才看得清。
+ */
+internal data class AiModuleFlashAccentMaterial(
+    val container: Color,
+    val content: Color,
+    val label: Color = content,
+)
+
+/** 阶段 → 配色 token。 */
+@Composable
+internal fun aiModuleFlashAccentMaterial(phase: AiModuleFlashPhase): AiModuleFlashAccentMaterial =
+    when (phase) {
+        AiModuleFlashPhase.DOWNLOADING -> AiModuleFlashAccentMaterial(
+            MaterialTheme.colorScheme.primaryContainer,
+            MaterialTheme.colorScheme.onPrimaryContainer,
+        )
+
+        AiModuleFlashPhase.FLASHING -> AiModuleFlashAccentMaterial(
+            MaterialTheme.colorScheme.tertiaryContainer,
+            MaterialTheme.colorScheme.onTertiaryContainer,
+        )
+
+        // 成功态统一用语义绿（与「测试连接成功」同一色），不和下载/刷入的中性容器色混淆。
+        AiModuleFlashPhase.SUCCESS -> AiModuleFlashAccentMaterial(
+            AiModuleFlashSuccessContainer,
+            AiModuleFlashSuccessContent,
+            AiModuleFlashSuccessLabel,
+        )
+
+        AiModuleFlashPhase.FAILED -> AiModuleFlashAccentMaterial(
+            MaterialTheme.colorScheme.errorContainer,
+            MaterialTheme.colorScheme.onErrorContainer,
+        )
+
+        AiModuleFlashPhase.CANCELLED -> AiModuleFlashAccentMaterial(
+            MaterialTheme.colorScheme.surfaceVariant,
+            MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+
+/** 阶段 → 语义图标（Material rounded 图标集）。 */
+internal fun aiModuleFlashIconMaterial(phase: AiModuleFlashPhase): ImageVector = when (phase) {
+    AiModuleFlashPhase.DOWNLOADING -> Icons.Rounded.Download
+    AiModuleFlashPhase.FLASHING -> Icons.Rounded.Refresh
+    AiModuleFlashPhase.SUCCESS -> Icons.Rounded.CheckCircle
+    AiModuleFlashPhase.FAILED -> Icons.Rounded.ErrorOutline
+    AiModuleFlashPhase.CANCELLED -> Icons.Rounded.Close
+}
+
+/** 阶段 → 文案资源。文案已存在于 ai/src/main/res/values/strings.xml，勿新增。 */
+internal fun aiModuleFlashPhaseLabelResMaterial(phase: AiModuleFlashPhase): Int = when (phase) {
+    AiModuleFlashPhase.DOWNLOADING -> R.string.ai_module_flash_phase_downloading
+    AiModuleFlashPhase.FLASHING -> R.string.ai_module_flash_phase_flashing
+    AiModuleFlashPhase.SUCCESS -> R.string.ai_module_flash_phase_success
+    AiModuleFlashPhase.FAILED -> R.string.ai_module_flash_phase_failed
+    AiModuleFlashPhase.CANCELLED -> R.string.ai_module_flash_phase_cancelled
+}
+
+/** 取日志末尾 [maxLines] 行非空内容，卡片上只放最新进展，完整日志去浮层看。 */
+internal fun aiModuleFlashLogTailMaterial(text: String, maxLines: Int = 6): String =
+    text.trim()
+        .lines()
+        .filter { it.isNotBlank() }
+        .takeLast(maxLines)
+        .joinToString(separator = "\n")

@@ -31,6 +31,7 @@ import top.yukonga.miuix.kmp.basic.Checkbox
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 
 /**
@@ -61,7 +62,7 @@ fun RepoDisclaimerDialogMiuix(
     // 到底了才算读完；正文短到不需要滚动时 canScrollForward 一开始就是 false，视为已读完。
     val readToEnd by remember { derivedStateOf { !scrollState.canScrollForward } }
     val emphasis = SpanStyle(color = colorScheme.error, fontWeight = FontWeight.Bold)
-    OverlayDialog(
+    OverlayDialog(surface = miuixGlassDialogSurface(), 
         show = show,
         title = stringResource(R.string.module_repo_disclaimer_title),
         onDismissRequest = { onDismiss(committed) },

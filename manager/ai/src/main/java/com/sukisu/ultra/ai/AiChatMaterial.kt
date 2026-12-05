@@ -6,6 +6,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 
 import com.sukisu.ultra.ai.api.AiNavigationTarget
 import com.sukisu.ultra.ai.api.AiSettingsFocus
@@ -22,7 +23,6 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.material3.CardDefaults
@@ -112,13 +112,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -190,8 +186,6 @@ fun AiChatMaterial(
         }
     }
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = initialItemIndex)
-    // LaunchedEffect(listState) 只启动一次，必须通过 rememberUpdatedState 读取最新配置与消息。
-    val latestState by rememberUpdatedState(state)
     val haptics = rememberAiHaptics()
     var wasSending by remember { mutableStateOf(false) }
     var showPlusSheet by remember { mutableStateOf(false) }
@@ -227,130 +221,41 @@ fun AiChatMaterial(
     LaunchedEffect(state.pendingQuestion) {
         if (state.pendingQuestion != null) keyboardController?.hide()
     }
-    // 用户手指拖动列表时暂停自动跟随，松手后停在原地；只有回到底部或点「回到底部」
-    // 才恢复跟随。这样流式输出不会和用户的下滑手势抢滚动位置。
-    val isDragged by listState.interactionSource.collectIsDraggedAsState()
-    var followTail by remember { mutableStateOf(true) }
-    // PIN_MESSAGE 下记录本次发送时最后一条用户消息在时间线中的下标；null 表示没有钉住。
-    var pinnedUserIndex by remember { mutableStateOf<Int?>(null) }
-    // 进入会话时可能正好在生成中，这不算「本次发送」，不能按 PIN_MESSAGE 把用户消息钉到顶部。
-    var wasSendingForPin by remember { mutableStateOf(state.isSending) }
-    LaunchedEffect(isDragged) {
-        if (isDragged) {
-            followTail = false
-            // 用户上滑查看历史时清除钉住，避免后续布局变化把视口拉回用户消息。
-            pinnedUserIndex = null
-        } else if (!listState.canScrollForward) {
-            followTail = true
-        }
+    // 「发送后滚动」两种模式共用一套滚动状态机（AiChatScrollAnchor.kt），Material 与 miuix 都只接这一份。
+    // 切模式时重建实例：置顶留下的状态不会漏进「跟随回复」。
+    val scrollAnchor = remember(state.config.chatScrollMode) {
+        AiChatScrollAnchorState(
+            followReply = state.config.chatScrollMode != AiChatScrollMode.PIN_MESSAGE,
+        )
     }
-    // 发送后滚动：PIN_MESSAGE 在 isSending 由 false 变 true 时，把最后一条用户消息
-    // 尽量钉在视口顶部；内容不足时自然留在可视区，不强行滚到底。
-    LaunchedEffect(state.isSending) {
-        if (!wasSendingForPin && state.isSending &&
-            state.config.chatScrollMode == AiChatScrollMode.PIN_MESSAGE
-        ) {
-            // 用户消息与 isSending=true 在同一次状态更新中写入，这里按最新消息计算下标。
-            val latestTimeline = buildAiTimeline(state.messages)
-            val userTimelineIndex = latestTimeline.indexOfLast { entry ->
-                entry is AiTimelineEntry.Single && entry.message.role == AiMessageRole.USER
-            }
-            if (userTimelineIndex >= 0) {
-                // setup 卡可能位于时间线之前，列表下标要加上它。
-                val setupCount = if (!state.config.isConfigured || !state.config.enabled) 1 else 0
-                val targetIndex = setupCount + userTimelineIndex
-                pinnedUserIndex = targetIndex
-                followTail = false
-                // 等下一帧把新消息量出来，再滚到目标位置。
-                withFrameNanos { }
-                val maxIndex = (listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)
-                listState.scrollToItem(targetIndex.coerceIn(0, maxIndex), scrollOffset = 0)
-            }
-        }
-        wasSendingForPin = state.isSending
+    val scrollEntryKeys = remember(timeline) { timeline.map { it.key } }
+    // setup 卡排在时间线之前，列表下标要整体后移一位。
+    val setupItemCount = if (!state.config.isConfigured || !state.config.enabled) 1 else 0
+    val lastUserKey = remember(state.messages) {
+        state.messages.lastOrNull { it.role == AiMessageRole.USER }?.id
     }
-    // 从「置顶我的消息」切回「跟随回复」时清掉遗留的钉住状态，完全沿用原有跟随行为。
-    LaunchedEffect(state.config.chatScrollMode) {
-        if (state.config.chatScrollMode != AiChatScrollMode.PIN_MESSAGE) {
-            pinnedUserIndex = null
-        }
-    }
-    LaunchedEffect(
-        state.messages.size,
-        state.messages.lastOrNull()?.content?.length,
-        state.messages.lastOrNull()?.reasoning?.length,
-        state.suggestions,
-        state.suggestionsLoading,
-        state.isSending,
-        state.pendingQuestion,
-        followTail,
-        pinnedUserIndex,
-    ) {
-        if (followTail && state.config.chatScrollMode == AiChatScrollMode.FOLLOW_REPLY &&
-            pinnedUserIndex == null && state.messages.isNotEmpty()
-        ) {
-            // 等这一帧把新增消息量出来，否则 totalItemsCount 还是旧值，会滚到倒数第二条。
-            withFrameNanos { }
-            val last = listState.layoutInfo.totalItemsCount - 1
-            if (last >= 0) listState.scrollToItem(last)
-        }
-    }
-    // 光看消息长度会漏掉纯高度变化：思考卡展开/收起、工具步骤冒出来、提问卡撑高底部浮层
-    // 都能把正文顶出屏幕。这里盯列表布局本身：只要用户没主动往上拖（followTail 仍为 true），
-    // 且末尾项没完全露出，就把末项滚进视口，等效于 rikkahub 的 visibleItemsInfo 跟随。
-    // 之前多加的「底部贴住视口」判据在长内容下永远不成立，正是「去底部」按钮时不时冒出来的根因。
-    LaunchedEffect(listState) {
-        snapshotFlow { listState.layoutInfo.visibleItemsInfo }
-            .collect {
-                if (!followTail || latestState.config.chatScrollMode != AiChatScrollMode.FOLLOW_REPLY ||
-                    pinnedUserIndex != null || listState.isScrollInProgress
-                ) return@collect
-                if (latestState.messages.isEmpty()) return@collect
-                val info = listState.layoutInfo
-                val lastIndex = info.totalItemsCount - 1
-                val lastVisible = info.visibleItemsInfo.lastOrNull() ?: return@collect
-                if (lastIndex > 0 && lastVisible.index < lastIndex) {
-                    listState.scrollToItem(lastIndex)
-                }
-            }
-    }
-
-    // 键盘收起、输入区高度变化后，列表可能只差几像素没贴底，canScrollForward 一旦为 true
-    // 就会让「回到底部」按钮误出现。这里同时盯滚动状态：等惯性/动画真正停下后再补一次贴底，
-    // 避免 canScrollForward 变 true 的瞬间 isScrollInProgress 仍为 true 被跳过、之后不再重试。
-    // 另外，用户手动滑到最底部时（canScrollForward 变 false）恢复跟随，防止 followTail 停留在 false。
-    LaunchedEffect(listState) {
-        snapshotFlow { listState.canScrollForward to listState.isScrollInProgress }
-            .collect { (canScroll, scrolling) ->
-                if (scrolling) return@collect
-                if (!canScroll) {
-                    if (latestState.config.chatScrollMode == AiChatScrollMode.FOLLOW_REPLY &&
-                        pinnedUserIndex == null
-                    ) {
-                        followTail = true
-                    }
-                    return@collect
-                }
-                if (!followTail ||
-                    latestState.config.chatScrollMode != AiChatScrollMode.FOLLOW_REPLY ||
-                    pinnedUserIndex != null || latestState.messages.isEmpty()
-                ) return@collect
-                val last = listState.layoutInfo.totalItemsCount - 1
-                if (last >= 0) listState.scrollToItem(last)
-            }
+    val anchorMinHeight = scrollAnchor.rememberAnchorMinHeight(
+        listState = listState,
+        entryKeys = scrollEntryKeys,
+        listOffset = setupItemCount,
+        bottomKey = "bottom",
+        lastUserKey = lastUserKey,
+        isSending = state.isSending,
+    )
+    // 刷入脚本卡在「等音量键」时是阻塞态：用户不按键就永远不往下走。
+    // 这一步无视用户是否上滑过，强制回到末尾，保证提示一定出现在眼前。
+    LaunchedEffect(state.flashState?.awaitingKey) {
+        if (state.flashState?.awaitingKey == true) scrollAnchor.resetToTail()
     }
 
     // 真的还能往下滚时才显示「回到底部」按钮。
-    // 旧判据「最后可见项 index < 总项数-1」会被列表末尾那个永远滚不进可视区的
-    // bottom Spacer 骗到：欢迎页内容占满一屏时首屏就常驻一个点不动的下滑按钮。
     // canScrollForward 只在真实可滚动余量 > 0 时为 true，首屏放得下就为 false。
-    val jumpScope = rememberCoroutineScope()
     val canScrollForward by remember(listState) {
         derivedStateOf { listState.canScrollForward }
     }
-    // 只有用户主动离开末尾（followTail=false）且确实还能往下滚时才显示。
+    // 只有用户主动离开末尾且确实还能往下滚时才显示。
     // 键盘/输入区高度变化造成的瞬时 canScrollForward 不应让按钮冒出来。
-    val showJumpDown = canScrollForward && !followTail
+    val showJumpDown = canScrollForward && !scrollAnchor.atBottom
 
     val fallbackTitle = remember(state.messages) {
         state.messages.firstOrNull { it.role == AiMessageRole.USER }
@@ -369,24 +274,12 @@ fun AiChatMaterial(
     val topBarInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     // 顶栏不再显示模型名，标题最多两行，行高扩到 64dp。
     val topBarContentBottom = topBarInset + 64.dp
-    val topBarFadeTail = 12.dp
-    val topBarTotal = topBarContentBottom + topBarFadeTail
+    // Material 档是固定不透明顶栏，不需要 Miuix 玻璃档的 12dp 渐隐尾巴；
+    // 否则标题栏和消息之间会多出一条空白带。
+    val topBarTotal = topBarContentBottom
     var composerHeightPx by remember { mutableIntStateOf(0) }
     val composerBottomPadding = with(LocalDensity.current) { composerHeightPx.toDp() } + 8.dp
-    // 首次进入时输入区高度从 0 撑开，列表底部 contentPadding 变大会额外产生可滚动余量；
-    // 只靠 initialFirstVisibleItemIndex 会停在差一点到底的位置，这里等测量完成后补一次滚动。
-    var didInitialScroll by remember { mutableStateOf(false) }
-    LaunchedEffect(composerHeightPx, state.messages.isNotEmpty()) {
-        if (didInitialScroll || !followTail || pinnedUserIndex != null ||
-            composerHeightPx <= 0 || state.messages.isEmpty()
-        ) return@LaunchedEffect
-        withFrameNanos { }
-        val last = listState.layoutInfo.totalItemsCount - 1
-        if (last >= 0) {
-            listState.scrollToItem(last)
-            didInitialScroll = true
-        }
-    }
+    // 进会话贴底由 AiChatScrollAnchorState 负责，这里不再单独补滚。
     // 底部渐隐/模糊的起点比输入层顶部再低 4dp，避开正文最后一行。
     val bottomFadeStartPx = with(LocalDensity.current) { 4.dp.toPx() }
     AiExpressiveScaffold(
@@ -428,11 +321,14 @@ fun AiChatMaterial(
                         }
                         LazyColumn(
                             state = listState,
-                            modifier = Modifier.fillMaxSize(),
+                            // 固定顶栏不透明，列表视口整体下移，避免消息顶部被顶栏硬切。
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(top = topBarTotal + 8.dp),
                             contentPadding = PaddingValues(
                                 start = 16.dp,
                                 end = 16.dp,
-                                top = topBarTotal + 8.dp,
+                                top = 0.dp,
                                 // 底部留白按输入区高度预留，列表内容不会被输入区遮住。
                                 bottom = composerBottomPadding,
                             ),
@@ -477,12 +373,22 @@ fun AiChatMaterial(
                                     }
                                 }
                             }
-                            items(
+                            itemsIndexed(
                                 timeline,
-                                key = { it.key },
-                                contentType = { if (it is AiTimelineEntry.Turn) "turn" else "single" },
-                            ) { entry ->
-                                when (entry) {
+                                key = { _, entry -> entry.key },
+                                contentType = { _, entry -> if (entry is AiTimelineEntry.Turn) "turn" else "single" },
+                            ) { index, entry ->
+                                // 置顶的用户消息要量自身高度；最后一条消息要能补足一屏空白，
+                                // 空白放在消息自己的测量里，回复变短时列表才不会来回抖。
+                                var itemModifier = Modifier.fillMaxWidth()
+                                if (index == timeline.lastIndex) {
+                                    itemModifier = itemModifier.aiChatAnchorMinHeight(anchorMinHeight)
+                                }
+                                if (entry.key == scrollAnchor.nodeKey) {
+                                    itemModifier = itemModifier.aiChatAnchorMessage(scrollAnchor)
+                                }
+                                Column(modifier = itemModifier) {
+                                    when (entry) {
                                     is AiTimelineEntry.Single -> {
                                         // 用户与错误消息仍是单个气泡，正文交给系统文本选择器。
                                         SelectionContainer(modifier = Modifier.fillMaxWidth()) {
@@ -514,8 +420,17 @@ fun AiChatMaterial(
                                             onCapabilityChange = actions.onSetCapability,
                                             onGrantRoot = actions.onGrantRoot,
                                             onRunCode = actions.onRunCode,
+                                            flashState = state.flashState,
+                                            flashSoftReboot = state.flashSoftReboot,
+                                            onFlashAdopt = actions.onFlashAdopt,
+                                            onFlashOpen = actions.onFlashOpen,
+                                            onFlashReboot = actions.onFlashReboot,
+                                            onFlashUninstall = actions.onFlashUninstall,
+                                            onFlashAsk = actions.onFlashAsk,
+                                            onFlashCancel = actions.onFlashCancel,
                                         )
                                     }
+                                }
                                 }
                             }
                             if (state.messages.isNotEmpty() && !state.isSending &&
@@ -638,69 +553,44 @@ fun AiChatMaterial(
                 }
             }
 
-            // 顶栏浮在列表之上，列表内容从它背后滚过，形成渐进模糊的边带。
+            // 顶栏与助手设置页保持一致：Material 档固定使用紧凑 TopAppBar，不跟随玻璃档位与模糊开关。
+            val titleText = if (sessionTitle.isEmpty()) {
+                stringResource(R.string.ai_chat_title)
+            } else {
+                sessionTitle
+            }
             Box(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .fillMaxWidth()
-                    .height(topBarTotal)
-                    .then(
-                        if (blurSupported) {
-                            Modifier.progressiveTextureBlur(
-                                backdrop = blurBackdrop,
-                                shape = RoundedCornerShape(0.dp),
-                                blurRadius = 22f,
-                                gradient = ProgressiveBlur(
-                                    angle = 90f,
-                                    startFraction = 0f,
-                                    endFraction = 1f,
-                                    curve = 2.2f,
-                                ),
-                            )
-                        } else {
-                            Modifier
-                        },
-                    )
-                    .background(
-                        Brush.verticalGradient(
-                            0f to topBarSurface.copy(alpha = 0.98f),
-                            0.55f to topBarSurface.copy(alpha = 0.90f),
-                            1f to Color.Transparent,
-                        ),
-                    ),
+                    .height(topBarTotal),
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .statusBarsPadding(),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(64.dp)
-                            .padding(horizontal = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        AiTopBarBackButton(onClick = actions.onBack)
-                        val titleText = if (sessionTitle.isEmpty()) {
-                            stringResource(R.string.ai_chat_title)
-                        } else {
-                            sessionTitle
-                        }
+                TopAppBar(
+                    title = {
                         val titleSize = aiTopBarTitleSize(titleText)
-                        Text(
-                            text = titleText,
+                        // 标题首行固定在单行标题的垂直位置；换行时第二行紧贴其下，不再整体居中留白。
+                        val titleLineHeight = with(LocalDensity.current) { (titleSize * 1.2f).toDp() }
+                        val titleTopPadding = ((64.dp - titleLineHeight) / 2f).coerceAtLeast(0.dp)
+                        Box(
                             modifier = Modifier
-                                .weight(1f)
-                                .padding(horizontal = 8.dp),
-                            style = MaterialTheme.typography.titleLarge.copy(
-                                fontSize = titleSize,
-                                lineHeight = titleSize * 1.2f,
-                                fontWeight = FontWeight.Bold,
-                            ),
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                                .heightIn(min = 64.dp)
+                                .padding(top = titleTopPadding),
+                            contentAlignment = Alignment.TopStart,
+                        ) {
+                            Text(
+                                text = titleText,
+                                style = MaterialTheme.typography.titleLarge.copy(
+                                    fontSize = titleSize,
+                                    lineHeight = titleSize * 1.2f,
+                                    fontWeight = FontWeight.Bold,
+                                ),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    },
+                    navigationIcon = { AiTopBarBackButton(onClick = actions.onBack) },
+                    actions = {
                         IconButton(onClick = {
                             haptics.tap()
                             showSessions = true
@@ -716,8 +606,13 @@ fun AiChatMaterial(
                                 contentDescription = stringResource(R.string.ai_settings),
                             )
                         }
-                    }
-                }
+                    },
+                    colors = aiExpressiveTopAppBarColors(
+                        containerColor = topBarSurface,
+                        scrolledContainerColor = topBarSurface,
+                    ),
+                    windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
+                )
             }
 
             if (showJumpDown && state.messages.isNotEmpty()) {
@@ -769,12 +664,7 @@ fun AiChatMaterial(
                         )
                         .clickable {
                             haptics.tap()
-                            followTail = true
-                            pinnedUserIndex = null
-                            jumpScope.launch {
-                                val last = listState.layoutInfo.totalItemsCount - 1
-                                if (last >= 0) listState.animateScrollToItem(last)
-                            }
+                            scrollAnchor.resetToTail(animate = true)
                         }
                         .border(1.dp, jumpBorder, CircleShape)
                         .size(48.dp),

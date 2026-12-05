@@ -186,7 +186,7 @@
     <string name="ai_question_send">回答</string>
     <string name="ai_question_dismiss">忽略这个问题</string>
     <string name="ai_status_waiting_choice">等待你的选择</string>
-    <string name="ai_local_network_permission_denied">连接该 AI 服务需要本地网络权限。请在系统设置中允许 SukiSU 使用“附近的设备”，然后重试。</string>
+    <string name="ai_local_network_permission_denied">连接该 AI 服务需要本地网络权限。请在系统设置中允许 TsukiSU 使用“附近的设备”，然后重试。</string>
     <string name="ai_local_network_hint">Android 17+ 连接局域网 AI 服务时需要“附近的设备”权限。测试连接或发送消息时会请求该权限。</string>
     <string name="ai_follow_up_title">聊天建议</string>
     <string name="ai_address_required">需要填写 API 地址</string>
@@ -749,4 +749,48 @@
     <string name="ai_file_limit">每条消息最多附加 %1$d 个文件。</string>
     <string name="ai_file_too_large">单个附件不能超过 10 MB。</string>
     <string name="ai_file_remove">移除文件</string>
+
+    <!-- 模块刷入（聊天页内嵌进度卡片 + 全屏浮层） -->
+    <string name="ai_allow_module_flash">刷入模块</string>
+    <string name="ai_allow_module_flash_summary">从本机文件或直链刷入模块 zip，进度直接显示在对话里。</string>
+    <string name="ai_capability_module_flash">模块刷入</string>
+    <string name="ai_risk_body_module_flash">刷入模块会改写系统分区。模块损坏或恶意可能导致无法开机，且助手无法替你恢复。安装脚本打印的音量键提示由脚本自己读取，请保持屏幕常亮并按提示按键。</string>
+    <string name="ai_approval_module_flash">下载并刷入模块</string>
+    <string name="ai_approval_module_flash_local">刷入模块文件</string>
+    <string name="ai_approval_module_flash_reboot">重启设备</string>
+    <string name="ai_approval_module_flash_uninstall">卸载残留模块</string>
+    <string name="ai_module_flash_no_service">当前管理器版本不支持模块刷入，请提示用户升级管理器。</string>
+    <string name="ai_module_flash_denied_not_direct">这不是直链：%1$s。请让用户自己下载该文件，然后把文件交给我。</string>
+    <string name="ai_module_flash_denied_no_file">没有拿到文件。请向用户要一个路径，或用文件选择器挑一个。</string>
+    <string name="ai_module_flash_denied_path_missing">路径 %1$s 不存在或不是 zip 文件。请让用户确认路径，或改用文件选择器。</string>
+    <string name="ai_module_flash_busy">当前有模块正在刷入（%1$s），等它结束再开始新的。</string>
+    <string name="ai_module_flash_started">已在后台开始刷入 %1$s。进度会显示在卡片上，用户可以点开看完整日志。</string>
+    <string name="ai_module_flash_result">%1$s\n\n退出码：%2$d</string>
+    <string name="ai_module_flash_needs_reboot">重启后生效。</string>
+    <string name="ai_module_flash_awaiting_key">安装脚本正在等待音量键选择，请提示用户按设备上的音量上/下键。</string>
+    <string name="ai_module_flash_unverified">这个文件没有提供校验值，只校验了大小。</string>
+    <string name="ai_module_flash_cancelled">刷入任务已取消。</string>
+    <string name="ai_module_flash_card_title">模块刷入</string>
+    <string name="ai_module_flash_phase_downloading">下载中</string>
+    <string name="ai_module_flash_phase_flashing">刷入中</string>
+    <string name="ai_module_flash_phase_success">已完成</string>
+    <string name="ai_module_flash_phase_failed">失败</string>
+    <string name="ai_module_flash_phase_cancelled">已取消</string>
+    <string name="ai_module_flash_awaiting_key_hint">安装脚本在等你操作：按设备上的音量上/下键选择。</string>
+    <string name="ai_module_flash_open">展开</string>
+    <string name="ai_module_flash_reboot">重启</string>
+    <string name="ai_module_flash_reboot_soft">软重启</string>
+    <string name="ai_module_flash_uninstall_residue">卸载残留</string>
+    <string name="ai_module_flash_ask_assistant">发送给AI</string>
+    <string name="ai_module_flash_close">关闭</string>
+    <string name="ai_module_flash_log_title">安装日志</string>
+    <string name="ai_module_flash_idle">当前没有刷入任务。</string>
+    <string name="ai_module_flash_notification_channel">模块刷入</string>
+    <string name="ai_module_flash_notification_title">正在刷入 %1$s</string>
+    <string name="ai_module_flash_notification_done">%1$s 刷入完成</string>
+    <string name="ai_module_flash_cancel">取消</string>
+    <string name="ai_module_flash_pick_title">选择模块 zip</string>
+    <string name="ai_module_flash_ask_prompt">我刚刷入了一个模块：%1$s。看一下安装日志，告诉我有没有成功、需不需要重启。</string>
+    <string name="ai_approval_module_flash_repo">从模块源下载并刷入</string>
+    <string name="ai_module_flash_repo_detail">管理器会在你已启用的模块源里查找，下载源给出的 zip 并刷入。只有直接给出 zip 地址的源可用，网盘链接会被拒绝。</string>
 </resources>

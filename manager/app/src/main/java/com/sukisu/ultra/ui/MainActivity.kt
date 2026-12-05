@@ -12,8 +12,11 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawWithContent
@@ -36,6 +39,7 @@ import com.sukisu.ultra.ui.theme.LocalDynamicWallpaperActive
 import com.sukisu.ultra.ui.theme.LocalDynamicWallpaperFrameBackdrop
 import java.io.File
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
@@ -102,6 +106,9 @@ import com.sukisu.ultra.ui.component.bottombar.NavigationBadgeState
 import com.sukisu.ultra.ui.component.bottombar.SideRail
 import com.sukisu.ultra.ui.component.bottombar.rememberMainPagerState
 import com.sukisu.ultra.ui.component.bottombar.useNavigationRail
+import com.sukisu.ultra.ui.component.miuix.TopAppBar
+import com.sukisu.ultra.ui.component.FloatingTopBarPill
+import com.sukisu.ultra.ui.component.floatingTopBarPillColor
 import com.sukisu.ultra.ui.kernelFlash.KernelFlashScreen
 import com.sukisu.ultra.ui.navigation3.IntentDispatcher
 import com.sukisu.ultra.ui.navigation3.LocalNavigator
@@ -110,6 +117,20 @@ import com.sukisu.ultra.ui.navigation3.Route
 import com.sukisu.ultra.ui.navigation3.rememberNavigator
 import com.sukisu.ultra.ui.screen.about.AboutScreen
 import com.sukisu.ultra.ui.screen.donate.DonateScreen
+import com.sukisu.ultra.ai.AiTopBarMode
+import com.sukisu.ultra.ai.AiFloatingBarBackground
+import com.sukisu.ultra.ai.LocalAiFloatingBarBackground
+import com.sukisu.ultra.ai.AiFloatingTopBar
+import com.sukisu.ultra.ai.LocalAiFloatingTopBar
+import com.sukisu.ultra.ai.LocalAiTopBarMode
+import com.sukisu.ultra.ai.AiFloatingPill
+import com.sukisu.ultra.ai.LocalAiFloatingPill
+import com.sukisu.ultra.ai.LocalAiHostBackdrop
+import com.sukisu.ultra.ai.LocalAiEnableBlur
+import com.sukisu.ultra.ai.LocalAiTopBarPillFade
+import com.sukisu.ultra.ai.LocalAiProgressiveBlur
+import com.sukisu.ultra.ui.component.miuix.GlassBackdropHolder
+import com.sukisu.ultra.ui.component.miuix.LocalGlassBackdropHolder
 import com.sukisu.ultra.ai.api.AiFeatureBridge
 import com.sukisu.ultra.ai.host.ManagerAiTarget
 import com.sukisu.ultra.ui.screen.appicon.AppIconScreen
@@ -173,6 +194,7 @@ import com.sukisu.ultra.ui.theme.LocalEnableProgressiveBlur
 import com.sukisu.ultra.ui.theme.LocalModuleDescriptionMaxLines
 import com.sukisu.ultra.ui.util.AiHomeBackgroundTransition
 import com.sukisu.ultra.ui.util.BackgroundNavTransition
+import com.sukisu.ultra.ui.util.BlurredBar
 import com.sukisu.ultra.ui.util.ImageStorage
 import com.sukisu.ultra.ui.util.LocaleHelper
 import com.sukisu.ultra.ui.util.ThemeTrialManager
@@ -287,8 +309,10 @@ class MainActivity : ComponentActivity() {
             // Blurring that reads as black, so over a custom background they also need the wallpaper:
             // capture it here, where only the background image is drawn, and combine it underneath.
             val appBackgroundBackdrop = rememberLayerBackdrop()
-            // The progressive blur covers both shells and works regardless of the plain bar blur.
-            val progressiveBlurActive = uiState.enableProgressiveBlur && isRuntimeShaderSupported()
+            // 渐进模糊只是风格，必须服从「模糊」总开关；否则关掉模糊后仍会去录壁纸层。
+            val progressiveBlurActive = uiState.enableBlur &&
+                uiState.enableProgressiveBlur &&
+                isRuntimeShaderSupported()
             // The dynamic renderer can fail (codec or GPU); fall back to the static poster
             // until the user picks another file.
             var dynamicWallpaperFailed by remember(
@@ -358,6 +382,44 @@ class MainActivity : ComponentActivity() {
             val themedAppSettings = remember(appSettings, uiState.keyColorOverride) {
                 uiState.keyColorOverride?.let { appSettings.copy(keyColor = it) } ?: appSettings
             }
+            // 悬浮档的助手页面借用 app 的胶囊悬浮栏与模糊带；ai 模块拿不到 app 的实现，这里注入。
+            val aiFloatingTopBar: AiFloatingTopBar = { title, backdrop, scrollBehavior, navigationIcon, actions ->
+                BlurredBar(backdrop = backdrop, scrollBehavior = scrollBehavior) {
+                    TopAppBar(
+                        title = title,
+                        // 与 app 首页一致：有 backdrop 时栏底透明，由模糊带负责观感。
+                        color = if (backdrop != null) Color.Transparent else MiuixTheme.colorScheme.surface,
+                        scrollBehavior = scrollBehavior,
+                        navigationIcon = navigationIcon,
+                        actions = actions,
+                    )
+                }
+            }
+            // 悬浮档聊天页顶栏只要背景带：标题由 ai 侧按固定 Row 自绘，这里复用 BlurredBar 的模糊。
+            val aiFloatingBarBackground: AiFloatingBarBackground = { backdrop ->
+                BlurredBar(backdrop = backdrop, scrollBehavior = null) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .statusBarsPadding()
+                            .height(64.dp),
+                    )
+                }
+            }
+            // 悬浮档的胶囊底：聊天页顶栏按钮借这份实现，跟 app 的悬浮栏同一套描边/高光。
+            val aiFloatingPill: AiFloatingPill = { content ->
+                FloatingTopBarPill(
+                    color = floatingTopBarPillColor(MiuixTheme.colorScheme.surfaceContainerHigh),
+                    shape = CircleShape,
+                    borderColor = MiuixTheme.colorScheme.outline.copy(
+                        alpha = if (LocalTopBarStyle.current.isGlass) 0.7f else 0.35f,
+                    ),
+                ) {
+                    content()
+                }
+            }
+            // 页面登记的玻璃采样源：app 页面写这里，ai 页面经 LocalAiHostBackdrop 回读。
+            val glassBackdropHolder = remember { GlassBackdropHolder() }
             CompositionLocalProvider(
                 LocalUriHandler provides object : UriHandler {
                     override fun openUri(uri: String) {
@@ -377,6 +439,20 @@ class MainActivity : ComponentActivity() {
                 LocalEnableFloatingBottomBar provides uiState.enableFloatingBottomBar,
                 LocalEnableFloatingBottomBarBlur provides uiState.enableFloatingBottomBarBlur,
                 LocalTopBarStyle provides TopBarStyle.fromValue(uiState.topBarStyle),
+                // 助手页面在 ai 模块里，用等价的本地枚举同步顶栏档位；玻璃顶栏只在悬浮玻璃档启用。
+                LocalAiTopBarMode provides when (TopBarStyle.fromValue(uiState.topBarStyle)) {
+                    TopBarStyle.STANDARD -> AiTopBarMode.Standard
+                    TopBarStyle.FLOATING -> AiTopBarMode.Floating
+                    TopBarStyle.FLOATING_GLASS -> AiTopBarMode.FloatingGlass
+                },
+                LocalAiFloatingTopBar provides aiFloatingTopBar,
+                LocalAiFloatingBarBackground provides aiFloatingBarBackground,
+                LocalAiFloatingPill provides aiFloatingPill,
+                LocalGlassBackdropHolder provides glassBackdropHolder,
+                LocalAiHostBackdrop provides { glassBackdropHolder.backdrop },
+                LocalAiProgressiveBlur provides uiState.enableProgressiveBlur,
+                LocalAiEnableBlur provides uiState.enableBlur,
+                LocalAiTopBarPillFade provides uiState.topBarPillFade,
                 LocalTopBarPillFade provides uiState.topBarPillFade,
                 LocalEnableNavigationBadge provides uiState.enableNavigationBadge,
                 LocalModuleDescriptionMaxLines provides uiState.moduleDescriptionMaxLines,
@@ -1060,11 +1136,13 @@ fun MainScreen(
         enableBlur = enableBlur && needsStandardMiuixBarBackdrop,
         allowProgressive = needsStandardMiuixBarBackdrop,
     )
-    // The floating pills (Material bar, Miuix floating bar) sample this pager layer for their
-    // liquid glass and/or progressive blur. Rail layouts show no bottom bar at all.
+    // The floating bars (Material bar, Miuix liquid glass, and official GlassNavigationBar) sample
+    // this pager layer. Rail layouts show no bottom bar at all.
     val needsBottomBarBackdrop = !useNavigationRail &&
         (uiMode == UiMode.Material || enableFloatingBottomBar) &&
-        (enableFloatingBottomBarBlur || enableProgressiveBlur)
+        enableBlur &&
+        (enableFloatingBottomBarBlur || enableProgressiveBlur ||
+            (uiMode == UiMode.Miuix && enableFloatingBottomBar))
 
     val backdrop = rememberLayerBackdrop {
         if (!hasCustomBackground) {

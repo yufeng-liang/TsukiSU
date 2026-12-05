@@ -32,14 +32,18 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.theme.LocalDismissState
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.window.WindowDialog
+import com.sukisu.ultra.ui.component.miuix.LocalGlassBackdrop
+import top.yukonga.miuix.kmp.glass.glassDialogSurface
+import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
 
 @Composable
 fun LoadingDialogMiuix(
     showDialog: MutableState<Boolean>,
 ) {
-    WindowDialog(
+    OverlayDialog(
         show = showDialog.value,
+        surface = miuixGlassDialogSurface(),
         content = {
             // Consume the back gesture before the dialog's own handler
             val navEventState = rememberNavigationEventState(NavigationEventInfo.None)
@@ -77,10 +81,11 @@ fun ConfirmDialogMiuix(
     dismiss: () -> Unit,
     showDialog: MutableState<Boolean>
 ) {
-    WindowDialog(
+    OverlayDialog(
         show = showDialog.value,
         modifier = Modifier.windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top)),
         title = visuals.title,
+        surface = miuixGlassDialogSurface(),
         onDismissRequest = {
             dismiss()
             showDialog.value = false
@@ -109,7 +114,8 @@ fun ConfirmDialogMiuix(
                             text = visuals.dismiss ?: stringResource(id = android.R.string.cancel),
                             onClick = {
                                 dismiss()
-                                dismissState?.invoke()
+                                // 玻璃对话框可能没有关闭动画状态，兜底直接收起
+                                if (dismissState != null) dismissState.invoke() else showDialog.value = false
                             },
                             modifier = Modifier.weight(1f)
                         )
@@ -118,7 +124,7 @@ fun ConfirmDialogMiuix(
                             text = visuals.confirm ?: stringResource(id = android.R.string.ok),
                             onClick = {
                                 confirm()
-                                dismissState?.invoke()
+                                if (dismissState != null) dismissState.invoke() else showDialog.value = false
                             },
                             modifier = Modifier.weight(1f),
                             colors = if (visuals.isDestructive) {

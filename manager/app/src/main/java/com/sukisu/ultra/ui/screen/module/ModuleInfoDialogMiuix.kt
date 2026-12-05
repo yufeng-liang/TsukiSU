@@ -50,6 +50,7 @@ import top.yukonga.miuix.kmp.basic.TextButton
 
 
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles
 
@@ -72,7 +73,7 @@ fun ModuleInfoDialogMiuix(
     val pickBanner = rememberModuleBannerPicker(bannerState)
     val copied = stringResource(R.string.module_info_copied)
 
-    OverlayDialog(
+    OverlayDialog(surface = miuixGlassDialogSurface(), 
         show = true,
         title = module.name,
         summary = stringResource(R.string.module_info_title),

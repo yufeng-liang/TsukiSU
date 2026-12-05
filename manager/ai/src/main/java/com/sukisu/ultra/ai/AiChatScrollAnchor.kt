@@ -1,0 +1,290 @@
+package com.sukisu.ultra.ai
+
+import androidx.compose.foundation.lazy.LazyListLayoutInfo
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.IntState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
+
+// 置顶时用户消息最多露出这么高（从消息底部往上算），再长的话上面的部分滚到标题栏上面去
+private val AnchorPeekHeight = 120.dp
+
+// requestScrollToItem 越界下标会被夹到列表末尾，加一点余量比先算 total-1 更稳
+private const val TailOvershoot = 10
+
+/**
+ * 「发送后滚动」两种模式共用的一套滚动状态机，Material 与 miuix 两套聊天页都只用这一份，不再各写一遍。
+ *
+ * - [followReply] 为 true（跟随回复）：发送后滚到底部，之后只要列表停在底部就跟着新内容走；
+ * - [followReply] 为 false（置顶我的消息）：发送后把这一轮的用户消息滚到列表顶部，回复在它下面往下长，
+ *   列表不跟着滚；用户消息比 [AnchorPeekHeight] 高时只露出底部一截，屏幕留给回复。
+ *
+ * 置顶时用户消息下面的内容不够一屏，会在最后一条消息下方补上空白，用户消息才能停在顶部；
+ * 回复变长时空白同步变短，总高度不变，列表也就不会动。
+ *
+ * 切换模式靠重建实例完成（`remember(mode) { AiChatScrollAnchorState(...) }`），
+ * 这样「置顶」留下的状态不会漏到「跟随回复」里。
+ */
+@Stable
+internal class AiChatScrollAnchorState(val followReply: Boolean) {
+    /** 置顶的列表项 key（用户消息在时间线里的 key），null 表示跟随末尾 */
+    var nodeKey: String? by mutableStateOf(null)
+        private set
+
+    /** 每次要求滚动时加一，列表据此滚过去 */
+    internal var scrollRequest by mutableIntStateOf(0)
+
+    /** 置顶后一直把锚点按在顶部，直到用户自己滚动 */
+    internal var pinned = false
+
+    /** 正在由代码自己滚动，用来区分「用户拖动」和「我们按回去」 */
+    internal var selfScrolling = false
+
+    /** 从要求置顶到滚到位之间 */
+    internal var scrollPending = false
+
+    /** 置顶消息本身的高度（px），还没量到时是 0 */
+    internal var anchorMessageHeight by mutableIntStateOf(0)
+
+    /**
+     * 用户是否还想停在末尾。
+     * 内容变长不算离开末尾（下一帧就会被贴回去），只有用户自己往上滑才会变成 false。
+     */
+    var atBottom by mutableStateOf(true)
+        private set
+
+    /** 下一次滚到底部是否用动画（点「回到底部」按钮时为 true，发送时直接到位） */
+    internal var animateToTail = false
+
+    /** 回到末尾并恢复跟随：点「回到底部」按钮、弹出需要确认的卡片时调用 */
+    fun resetToTail(animate: Boolean = false) {
+        nodeKey = null
+        pinned = false
+        scrollPending = false
+        animateToTail = animate
+        scrollRequest++
+    }
+
+    /**
+     * 发送开始时调用：置顶模式把 [lastUserKey] 这条用户消息按到顶部，跟随模式滚到底部。
+     * 队列里排队的消息续发、重新生成都走这里，所以都能正确落位。
+     */
+    internal fun onSendStarted(lastUserKey: String?) {
+        animateToTail = false
+        if (followReply) {
+            atBottom = true
+            scrollRequest++
+            return
+        }
+        if (lastUserKey == null) return
+        // 同一条消息再次置顶时尺寸回调不会再来，保留之前量到的高度
+        if (lastUserKey != nodeKey) anchorMessageHeight = 0
+        nodeKey = lastUserKey
+        pinned = false
+        scrollPending = true
+        scrollRequest++
+    }
+
+    internal fun updateAtBottom(value: Boolean) {
+        atBottom = value
+    }
+}
+
+/** 加在置顶的那条用户消息本身上，量出它有多高 */
+internal fun Modifier.aiChatAnchorMessage(state: AiChatScrollAnchorState): Modifier =
+    onSizeChanged { state.anchorMessageHeight = it.height }
+
+/**
+ * 处理置顶滚动与底部跟随，返回最后一条消息应有的最小高度（px），用 [Modifier.aiChatAnchorMinHeight] 加到最后一条消息上。
+ *
+ * @param listState 聊天列表的滚动状态
+ * @param entryKeys 时间线每一项的 key，顺序与列表里的消息项一致
+ * @param listOffset 时间线第一项在列表里的下标（前面可能还有一张设置卡片）
+ * @param bottomKey 列表最后那个占位项（底部留白）的 key
+ * @param lastUserKey 当前最后一条用户消息的 key，发送开始时置顶它
+ * @param isSending 是否正在发送，用来抓发送开始的那一刻
+ */
+@Composable
+internal fun AiChatScrollAnchorState.rememberAnchorMinHeight(
+    listState: LazyListState,
+    entryKeys: List<String>,
+    listOffset: Int,
+    bottomKey: Any,
+    lastUserKey: String?,
+    isSending: Boolean,
+): IntState {
+    val minHeight = remember { mutableIntStateOf(0) }
+    val currentKeys by rememberUpdatedState(entryKeys)
+    val currentOffset by rememberUpdatedState(listOffset)
+    val anchorIndex by remember {
+        derivedStateOf {
+            val key = nodeKey ?: return@derivedStateOf -1
+            val index = currentKeys.indexOfFirst { it == key }
+            if (index < 0) -1 else index + currentOffset
+        }
+    }
+    val lastNodeIndex by remember { derivedStateOf { currentKeys.lastIndex + currentOffset } }
+    val peekPx = with(LocalDensity.current) { AnchorPeekHeight.roundToPx() }
+    val currentPeekPx by rememberUpdatedState(peekPx)
+    // 锚点 item 停在顶部时的滚动偏移：消息超过露出高度的部分滚到上面去
+    fun anchorOffset(): Int = (anchorMessageHeight - currentPeekPx).coerceAtLeast(0)
+
+    // 进会话先贴到底部
+    LaunchedEffect(Unit) { scrollRequest++ }
+
+    // 发送一开始就按「这一轮最后一条用户消息」落位：队列续发、重新生成都走这条通道
+    LaunchedEffect(isSending, lastUserKey) {
+        if (isSending) onSendStarted(lastUserKey)
+    }
+
+    // 只在用户自己往上滑时松开末尾/锚点；内容变长不算离开末尾
+    LaunchedEffect(listState) {
+        snapshotFlow {
+            ScrollSignal(
+                scrolling = listState.isScrollInProgress,
+                canScrollForward = listState.canScrollForward,
+                itemCount = listState.layoutInfo.totalItemsCount,
+            )
+        }.collect { signal ->
+            when {
+                signal.itemCount == 0 -> updateAtBottom(true)
+                !signal.canScrollForward -> updateAtBottom(true)
+                signal.scrolling && !selfScrolling -> {
+                    updateAtBottom(false)
+                    pinned = false
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(scrollRequest) {
+        if (scrollRequest == 0) return@LaunchedEffect
+        try {
+            // 等新消息排进列表、空白按新锚点算好，不然内容不够长滚不到顶
+            withFrameNanos { }
+            withFrameNanos { }
+            val lastIndex = (listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)
+            if (followReply || nodeKey == null) {
+                if (animateToTail) listState.animateScrollToItem(lastIndex) else listState.requestScrollToItem(lastIndex + TailOvershoot)
+                return@LaunchedEffect
+            }
+            val index = anchorIndex
+            if (index < 0) return@LaunchedEffect
+            selfScrolling = true
+            try {
+                listState.animateScrollToItem(index, anchorOffset())
+                // 锚点原本不在屏幕上时还没量到高度，滚到以后再按量出来的高度补一段
+                withFrameNanos { }
+                val offset = anchorOffset()
+                if (listState.firstVisibleItemIndex != index || listState.firstVisibleItemScrollOffset != offset) {
+                    listState.animateScrollToItem(index, offset)
+                }
+            } finally {
+                selfScrolling = false
+            }
+            // 滚动途中空白还在变，落点差一点的话下面会校正
+            pinned = true
+        } finally {
+            scrollPending = false
+            animateToTail = false
+        }
+    }
+
+    LaunchedEffect(listState) {
+        snapshotFlow { AnchorLayout(listState.layoutInfo, anchorIndex, lastNodeIndex, anchorOffset()) }
+            .collect { layout ->
+                val (info, index, lastIndex, offset) = layout
+                if (index < 0 || lastIndex < index) {
+                    minHeight.intValue = 0
+                } else {
+                    info.lastNodeMinHeight(index, lastIndex, bottomKey, offset)?.let { minHeight.intValue = it }
+                }
+                // 跟随末尾：列表原本就停在底部，内容一变长就继续贴底（流式输出靠这一句）。
+                // 判据必须用「下面还有没滚到的内容」（canScrollForward），不能用「最后一项是否露头」：
+                // 列表末尾有一个 4dp 占位项，它一露头下标就等于最后一项，判据立刻失效；
+                // 而复制/分享操作行是流式结束后才出现的，这一项长高时下标不变，于是永远补不上最后那一段，
+                // 表现就是「跟随了一会儿，回复结束时停在离底差一个按钮行的地方」。
+                if (atBottom && nodeKey == null && listState.canScrollForward) {
+                    val total = info.totalItemsCount
+                    if (total > 0) listState.requestScrollToItem(total - 1 + TailOvershoot)
+                }
+                // 回复以外的内容变短（生成结束去掉加载行等）时列表会往回滚让末尾贴底，锚点被挤下去，这里按回原位。
+                // 用户消息长出操作按钮、键盘弹起把视口压矮时也在这里按回去，让消息底部不动。
+                if (pinned && index >= 0 && !listState.isScrollInProgress) {
+                    val anchorItem = info.visibleItemsInfo.firstOrNull { it.index == index }
+                    val bottomVisible = info.visibleItemsInfo.any { it.key == bottomKey }
+                    if (anchorItem != null && bottomVisible && anchorItem.offset != -offset) {
+                        listState.requestScrollToItem(index, offset)
+                    }
+                }
+            }
+    }
+
+    return minHeight
+}
+
+private data class ScrollSignal(
+    val scrolling: Boolean,
+    val canScrollForward: Boolean,
+    val itemCount: Int,
+)
+
+private data class AnchorLayout(
+    val info: LazyListLayoutInfo,
+    val anchorIndex: Int,
+    val lastNodeIndex: Int,
+    val anchorOffset: Int,
+)
+
+/** 最后一条消息至少有 [minHeight] 高，多出来的空白在消息下方 */
+internal fun Modifier.aiChatAnchorMinHeight(minHeight: IntState): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    val height = maxOf(placeable.height, minHeight.intValue).coerceIn(constraints.minHeight, constraints.maxHeight)
+    layout(placeable.width, height) { placeable.place(0, 0) }
+}
+
+/**
+ * 锚点停在顶部时，最后一条消息要多高才能把锚点到末尾的内容补够一屏（标题栏和输入框之间的区域）。
+ * 锚点上面滚出去 [anchorOffset]，这部分也要算在里面。
+ * 算不准时宁可多留一些，内容多出来没关系，少了列表就会被往回推。
+ * 返回 null 表示这一帧没法判断，保持原样。
+ */
+private fun LazyListLayoutInfo.lastNodeMinHeight(
+    anchorIndex: Int,
+    lastNodeIndex: Int,
+    bottomKey: Any,
+    anchorOffset: Int,
+): Int? {
+    val items = visibleItemsInfo
+    if (items.isEmpty()) return null
+    val neededHeight = viewportSize.height - beforeContentPadding - afterContentPadding + anchorOffset
+    // 锚点还在视口下面，先留足一屏
+    if (anchorIndex > items.last().index) return neededHeight
+    // 锚点滚到视口上面，或者最后一条消息在视口下面，量不到；这时下面的内容本来就超过一屏
+    val anchorItem = items.firstOrNull { it.index == anchorIndex } ?: return null
+    val lastItem = items.firstOrNull { it.index == lastNodeIndex } ?: return null
+    val bottomItem = items.lastOrNull { it.key == bottomKey }
+    // 除最后一条消息以外，锚点到末尾的内容高度；不含最后一条消息自己，所以和它补了多少空白无关
+    val otherHeight = if (bottomItem != null) {
+        bottomItem.offset + bottomItem.size - anchorItem.offset - lastItem.size
+    } else {
+        // 末尾不在视口里，只算到最后一条消息为止，少算的部分让空白偏大
+        lastItem.offset - anchorItem.offset
+    }
+    return (neededHeight - otherHeight).coerceAtLeast(0)
+}

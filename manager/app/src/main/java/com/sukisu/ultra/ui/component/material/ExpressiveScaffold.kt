@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import com.sukisu.ultra.ui.component.TopBarVeil
 import com.sukisu.ultra.ui.theme.LocalBackgroundImagePath
+import com.sukisu.ultra.ui.theme.LocalEnableBlur
 import com.sukisu.ultra.ui.theme.LocalEnableProgressiveBlur
 import com.sukisu.ultra.ui.theme.LocalTopBarBandProgress
 import com.sukisu.ultra.ui.theme.TopBarBandProgressState
@@ -50,7 +51,10 @@ fun ExpressiveScaffold(
         containerContentColor != Color.Unspecified -> containerContentColor
         else -> LocalContentColor.current
     }
-    val progressiveBlur = LocalEnableProgressiveBlur.current && isRuntimeShaderSupported()
+    // 渐进模糊同样受「模糊」总开关约束。
+    val progressiveBlur = LocalEnableBlur.current &&
+        LocalEnableProgressiveBlur.current &&
+        isRuntimeShaderSupported()
     // The progressive top bar samples what is drawn behind it. An opaque page container is the
     // only thing there, so paint it into the capture; a transparent one over a custom background
     // lets the wallpaper capture underneath show through instead.

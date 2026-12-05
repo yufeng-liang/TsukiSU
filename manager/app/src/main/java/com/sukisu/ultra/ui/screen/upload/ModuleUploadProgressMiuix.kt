@@ -50,12 +50,14 @@ import com.sukisu.ultra.ui.util.allowsStoreLink
 import com.sukisu.ultra.ui.util.formatProgressTime
 import com.sukisu.ultra.ui.util.nodeTimeAt
 import com.sukisu.ultra.ui.util.nodeStateOf
+import com.sukisu.ultra.ui.component.miuix.appCardGlassRim
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.ButtonDefaults as MiuixButtonDefaults
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 
 /** 进度弹层的高度上限：与来源管理对话框同一个尺度，四步 × 几版之后就滚。 */
@@ -227,7 +229,7 @@ internal fun UploadProgressDialogMiuix(
     onOpenPr: (String) -> Unit,
     onOpenStore: () -> Unit,
 ) {
-    OverlayDialog(
+    OverlayDialog(surface = miuixGlassDialogSurface(), 
         show = true,
         // 不传 title：库签名是 title: String? = null，为 null 时压根不画标题行（传 "" 才会画一行空标题）。
         // 标题行自绘在内容顶部，「标题 + 右边转圈」才能同一行，也不会有空标题行白占 24dp。
@@ -288,7 +290,7 @@ internal fun UploadProgressDialogMiuix(
                 }
                 versions.forEach { version ->
                     // 每版一张卡：版本标题带圆点强调，进度与动作收进同一块，几版并排也不糊。
-                    Card(modifier = Modifier.fillMaxWidth()) {
+                    Card(modifier = Modifier.fillMaxWidth().appCardGlassRim()) {
                         Column(
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),

@@ -33,6 +33,8 @@ internal class AiToolContext(
     val approve: suspend (AiApprovalRequest) -> Boolean,
     /** 当前会话选择的 MCP 服务；null 表示默认全选全局启用的服务。 */
     val sessionMcpServerIds: Set<String>? = null,
+    /** 记下刷入任务 id，让工具卡能订阅宿主侧的刷入进度。 */
+    val onFlash: (String) -> Unit = {},
 ) {
     /** 工具名。 */
     val name: String get() = call.name
@@ -113,6 +115,8 @@ internal object AiToolGroups {
         MaintenanceToolGroup,
         SettingsToolGroup,
         ThemeStoreToolGroup,
+        // 模块刷入是异步长任务：工具只阻塞到任务收尾，进度由卡片订阅宿主侧状态。
+        ModuleFlashToolGroup,
         // 助手自身接入配置的只读元数据：不联网、不写、不弹确认卡。
         McpToolGroup,
     )

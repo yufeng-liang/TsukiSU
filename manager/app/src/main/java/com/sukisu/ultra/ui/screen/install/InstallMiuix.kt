@@ -696,6 +696,7 @@ private fun SelectInstallMethod(
                     color = if (selected) colorScheme.secondaryContainer else backgroundAwareColor(colorScheme.surfaceContainer)
                 ),
                 insideMargin = PaddingValues(0.dp),
+                glassRim = false,
                 onClick = { onClick(option) },
                 pressFeedbackType = PressFeedbackType.Sink,
             ) {

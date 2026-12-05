@@ -25,7 +25,10 @@ import com.sukisu.ultra.R
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.window.WindowDialog
+import com.sukisu.ultra.ui.component.miuix.LocalGlassBackdrop
+import top.yukonga.miuix.kmp.glass.glassDialogSurface
+import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
@@ -47,7 +50,8 @@ fun KpmPatchSelectionDialogMiuix(
         }
     }
 
-    WindowDialog(
+    OverlayDialog(
+        surface = miuixGlassDialogSurface(),
         show = showDialog.value,
         onDismissRequest = {
             showDialog.value = false

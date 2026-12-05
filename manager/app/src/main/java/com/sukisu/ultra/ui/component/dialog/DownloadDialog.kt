@@ -28,7 +28,10 @@ import com.sukisu.ultra.ui.component.material.ExpressiveDialog
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.window.WindowDialog
+import com.sukisu.ultra.ui.component.miuix.LocalGlassBackdrop
+import top.yukonga.miuix.kmp.glass.glassDialogSurface
+import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
 
 @Composable
 fun DownloadDialog(
@@ -87,7 +90,8 @@ private fun DownloadDialogMiuix(
     onDismiss: () -> Unit,
 ) {
     var url by remember { mutableStateOf("") }
-    WindowDialog(
+    OverlayDialog(
+        surface = miuixGlassDialogSurface(),
         show = show,
         title = stringResource(R.string.download_dialog_title),
         onDismissRequest = onDismiss,

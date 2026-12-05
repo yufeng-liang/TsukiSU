@@ -40,6 +40,7 @@ import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
 import top.yukonga.miuix.kmp.preference.CheckboxLocation
 import top.yukonga.miuix.kmp.preference.CheckboxPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -130,7 +131,7 @@ fun ThemeOptionsDialog(
 
     when (if (forceMaterial) UiMode.Material else LocalUiMode.current) {
         UiMode.Miuix -> {
-            OverlayDialog(
+            OverlayDialog(surface = miuixGlassDialogSurface(), 
                 show = true,
                 title = title,
                 summary = message,

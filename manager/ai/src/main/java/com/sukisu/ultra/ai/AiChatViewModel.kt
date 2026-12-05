@@ -1,6 +1,7 @@
 package com.sukisu.ultra.ai
 
 import com.sukisu.ultra.ai.api.AiNavigationTarget
+import com.sukisu.ultra.ai.api.AiModuleFlashState
 
 import android.content.Context
 import android.graphics.Bitmap
@@ -123,6 +124,15 @@ data class AiChatMessage(
     val finishedAt: Long = 0,
     /** 工具调用的原始参数 JSON，供底部详情面板展示。 */
     val toolArguments: String = "",
+    /** 模块刷入任务 id；非刷入工具为 null。卡片据此订阅宿主侧的刷入状态。 */
+    val flashId: String? = null,
+    /**
+     * 刷入终态快照；工具返回时抄自宿主状态。
+     *
+     * 宿主状态只活在进程内存里，进程被回收后重进会话就查不到这条任务，卡片会整块消失。
+     * 有快照兜底，历史会话里仍能画出结果卡片（只读，进度类字段不再变）。
+     */
+    val flashSnapshot: AiFlashSnapshot? = null,
 )
 
 enum class AiFilePickerMode { OPEN_IMAGE, CREATE_IMAGE, OPEN_FILE, CREATE_FILE }
@@ -185,6 +195,12 @@ data class AiChatUiState(
     val queuePaused: Boolean = false,
     /** 联网搜索配置：输入框下方的快捷入口要显示总开关与各服务商状态。 */
     val searchConfig: AiSearchConfig = AiSearchConfig(),
+    /** 宿主当前（或最近一次）的模块刷入状态；null 表示还没刷过。 */
+    val flashState: AiModuleFlashState? = null,
+    /** 重启按钮显示「软重启」还是「重启」，跟随设置里的软重启偏好。 */
+    val flashSoftReboot: Boolean = false,
+    /** 刷入全屏浮层是否展开。 */
+    val flashDialogVisible: Boolean = false,
 )
 
 /**
@@ -199,6 +215,88 @@ class AiChatViewModel : ViewModel() {
 
     /** 给设置页取初值用：在组合外用，避免在 Composable 里直接读 StateFlow.value。 */
     fun currentConfig(): AiConfig = uiState.value.config
+
+    /**
+     * 订阅宿主的模块刷入状态。
+     *
+     * 刷入是跨页面的长任务：用户可能去别的页面看完再回来，也可能刷完才切回聊天页。
+     * 这里只订阅一次，之后每次状态变化都回写到 [AiChatUiState.flashState]，卡片与浮层都读它。
+     * 宿主还没装配好时静默跳过，界面在 onResume 时会再调一次。
+     */
+    fun observeFlashState() {
+        if (flashSubscription != null) return
+        val service = runCatching { AiAssistant.requireHost().moduleFlash }.getOrNull() ?: return
+        flashSubscription = runCatching {
+            service.observe { state -> _uiState.update { it.copy(flashState = state) } }
+        }.getOrNull()
+        _uiState.update {
+            it.copy(
+                flashState = service.current(),
+                flashSoftReboot = runCatching { service.softRebootPreferred() }.getOrDefault(false),
+            )
+        }
+    }
+
+    /**
+     * 把一条历史快照当成当前任务。
+     *
+     * 点历史卡片上的「发送给AI」「卸载残留」时先走这里，让后续动作读到正确的模块 id 与名字；
+     * 有任务正在跑时不动，避免把运行中的状态顶掉。
+     */
+    fun adoptFlashState(state: AiModuleFlashState) {
+        if (_uiState.value.flashState?.isRunning == true) return
+        if (_uiState.value.flashState?.id == state.id) return
+        _uiState.update { it.copy(flashState = state) }
+    }
+
+    /**
+     * 工具收尾时抄一份宿主状态做快照。
+     *
+     * 直接问宿主而不是读 [AiChatUiState.flashState]：订阅回调是另一条协程，
+     * 工具刚返回时界面状态可能还没被推过来。
+     */
+    private fun flashSnapshotOf(id: String?): AiFlashSnapshot? {
+        if (id.isNullOrBlank()) return null
+        val current = runCatching { AiAssistant.requireHost().moduleFlash?.current() }.getOrNull() ?: return null
+        return if (current.id == id) current.toFlashSnapshot() else null
+    }
+
+    /** 点进度卡片展开全屏浮层。 */
+    fun openFlashDialog() {
+        _uiState.update { it.copy(flashDialogVisible = true) }
+    }
+
+    fun closeFlashDialog() {
+        _uiState.update { it.copy(flashDialogVisible = false) }
+    }
+
+    /** 卡片上的重启按钮：软/硬重启由宿主按设置决定，与刷入页行为一致。 */
+    fun rebootAfterFlash() {
+        val service = runCatching { AiAssistant.requireHost().moduleFlash }.getOrNull() ?: return
+        viewModelScope.launch { runCatching { service.reboot() } }
+    }
+
+    /** 刷入失败后卸载残留：模块 id 取自刷入状态，不需要模型再给一遍。 */
+    fun uninstallFlashResidue() {
+        val moduleId = _uiState.value.flashState?.moduleId.orEmpty()
+        if (moduleId.isBlank()) return
+        val service = runCatching { AiAssistant.requireHost().moduleFlash }.getOrNull() ?: return
+        viewModelScope.launch { runCatching { service.uninstallResidue(moduleId) } }
+    }
+
+    /** 取消下载中的任务；已经进入刷入阶段后不允许中断。 */
+    fun cancelFlash() {
+        val id = _uiState.value.flashState?.id ?: return
+        runCatching { AiAssistant.requireHost().moduleFlash?.cancel(id) }
+    }
+
+    /** 「让助手看看」：把刷入结果带回对话，由模型解读下一步。 */
+    fun askAboutFlash() {
+        val flash = _uiState.value.flashState ?: return
+        if (_uiState.value.isSending) return
+        _uiState.update { it.copy(flashDialogVisible = false) }
+        startSend(aiContext.getString(R.string.ai_module_flash_ask_prompt, flash.displayName), emptyList())
+    }
 
     private var chatJob: Job? = null
     /** 每次启动/停止生成递增；旧协程的 finally 不得覆盖新任务的状态。 */
@@ -237,6 +335,8 @@ class AiChatViewModel : ViewModel() {
     private var rootRequestDeferred: CompletableDeferred<Boolean>? = null
     /** 设置页每改一次配置就加一；审批等待期间配置变了，这次授权作废。 */
     private var configRevision = 0
+    /** 宿主刷入状态的订阅；只建一次，跟着 ViewModel 活。 */
+    private var flashSubscription: AutoCloseable? = null
 
     private fun initialState(): AiChatUiState {
         val config = AiSettings.load()
@@ -254,6 +354,10 @@ class AiChatViewModel : ViewModel() {
             mcpServers = AiMcpSettings.list().filter { it.enabled },
             sessionMcpServerIds = session.mcpServerIds,
         )
+    }
+
+    init {
+        observeFlashState()
     }
 
 
@@ -279,6 +383,8 @@ class AiChatViewModel : ViewModel() {
             startedAt = turn.startedAt,
             finishedAt = turn.finishedAt,
             toolArguments = turn.toolArguments,
+            flashId = turn.flashId,
+            flashSnapshot = turn.flash,
         )
     }
 
@@ -1493,6 +1599,7 @@ class AiChatViewModel : ViewModel() {
                 var attempt = 0
                 var resultText: String? = null
                 var toolStartedAt = 0L
+                var flashId: String? = null
                 fun markToolStart() {
                     toolStartedAt = SystemClock.uptimeMillis()
                     toolMessageId?.let { updateToolStartedAt(it, toolStartedAt) }
@@ -1524,6 +1631,7 @@ class AiChatViewModel : ViewModel() {
                             ask = { question -> requestQuestion(question) },
                             onConfigChanged = { refreshConfig() },
                             sessionMcpServerIds = effectiveMcpServerIds(),
+                            onFlash = { id -> flashId = id },
                         ) { request ->
                             val approved = requestApproval(request)
                             // 等待审批期间用户改了设置：按新权限重新发起，不能沿用旧快照。
@@ -1555,6 +1663,7 @@ class AiChatViewModel : ViewModel() {
                                 navTitle = null
                                 imagePath = null
                                 toolImages = emptyList()
+                                flashId = null
                                 continue
                             }
                             capability = null
@@ -1594,6 +1703,8 @@ class AiChatViewModel : ViewModel() {
                                         navigationTitle = navTitle,
                                         capability = capability,
                                         imagePath = imagePath,
+                                        flashId = flashId,
+                                        flashSnapshot = flashSnapshotOf(flashId),
                                         startedAt = toolStartedAt,
                                         finishedAt = SystemClock.uptimeMillis(),
                                     )
@@ -2129,6 +2240,8 @@ class AiChatViewModel : ViewModel() {
                     startedAt = it.startedAt,
                     finishedAt = it.finishedAt,
                     toolArguments = it.toolArguments,
+                    flashId = it.flashId,
+                    flash = it.flashSnapshot,
                     turnId = it.turnId,
                     stopped = it.stopped,
                     usage = it.usage,

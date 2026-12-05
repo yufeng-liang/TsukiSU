@@ -26,7 +26,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -55,6 +54,7 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.asPaddingValues
@@ -67,6 +67,15 @@ import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.progressiveTextureBlur
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassBottomSheet
+import top.yukonga.miuix.kmp.glass.GlassFloatingActionButton
+import top.yukonga.miuix.kmp.glass.GlassIconButton
+import top.yukonga.miuix.kmp.glass.GlassTopAppBar
+import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
+import top.yukonga.miuix.kmp.glass.glassPanel
+import top.yukonga.miuix.kmp.material.GlassDefaults
+import top.yukonga.miuix.kmp.material.GlassEdgeStrokes
+import top.yukonga.miuix.kmp.material.GlassMaterials
+import top.yukonga.miuix.kmp.material.GlassShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -92,13 +101,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -161,6 +166,45 @@ import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import java.io.File
 
 @Composable
+private fun AiChatFixedTitleRow(
+    titleText: String,
+    navigationIcon: @Composable () -> Unit,
+    actions: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .heightIn(min = 64.dp)
+            .padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        navigationIcon()
+        val titleSize = aiTopBarTitleSize(titleText)
+        // 标题首行固定在单行标题的垂直位置；换行时第二行紧贴其下，不再整体居中留白。
+        val titleLineHeight = with(LocalDensity.current) { (titleSize * 1.2f).toDp() }
+        val titleTopPadding = ((64.dp - titleLineHeight) / 2f).coerceAtLeast(0.dp)
+        Text(
+            text = titleText,
+            modifier = Modifier
+                .weight(1f)
+                .align(Alignment.Top)
+                .padding(start = 8.dp, end = 8.dp, top = titleTopPadding),
+            style = MiuixTheme.textStyles.title4.copy(
+                fontSize = titleSize,
+                lineHeight = titleSize * 1.2f,
+                fontWeight = FontWeight.Bold,
+            ),
+            color = colorScheme.onBackground,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        actions()
+    }
+}
+
+@Composable
 fun AiChatMiuix(
     state: AiChatUiState,
     actions: AiChatActions,
@@ -190,8 +234,6 @@ fun AiChatMiuix(
         }
     }
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = initialItemIndex)
-    // LaunchedEffect(listState) 只启动一次，必须通过 rememberUpdatedState 读取最新配置与消息。
-    val latestState by rememberUpdatedState(state)
     val haptics = rememberAiHaptics()
     var wasSending by remember { mutableStateOf(false) }
     var showPlusSheet by remember { mutableStateOf(false) }
@@ -224,150 +266,49 @@ fun AiChatMiuix(
     var showSessions by remember { mutableStateOf(false) }
     // 点删除图标先弹确认，确认后才真正删掉会话。
     var sessionToDelete by remember { mutableStateOf<AiSession?>(null) }
-    // 用户手指拖动列表时暂停自动跟随，松手后停在原地；只有回到底部或点「回到底部」
-    // 才恢复跟随。这样流式输出不会和用户的下滑手势抢滚动位置。
-    val isDragged by listState.interactionSource.collectIsDraggedAsState()
-    var followTail by remember { mutableStateOf(true) }
-    // PIN_MESSAGE 下记录本次发送时最后一条用户消息在时间线中的下标；null 表示没有钉住。
-    var pinnedUserIndex by remember { mutableStateOf<Int?>(null) }
-    // 进入会话时可能正好在生成中，这不算「本次发送」，不能按 PIN_MESSAGE 把用户消息钉到顶部。
-    var wasSendingForPin by remember { mutableStateOf(state.isSending) }
+    // 「发送后滚动」两种模式共用一套滚动状态机（AiChatScrollAnchor.kt），Material 与 miuix 都只接这一份。
+    // 切模式时重建实例：置顶留下的状态不会漏进「跟随回复」。
+    val scrollAnchor = remember(state.config.chatScrollMode) {
+        AiChatScrollAnchorState(
+            followReply = state.config.chatScrollMode != AiChatScrollMode.PIN_MESSAGE,
+        )
+    }
+    val scrollEntryKeys = remember(timeline) { timeline.map { it.key } }
+    // setup 卡排在时间线之前，列表下标要整体后移一位。
+    val setupItemCount = if (!state.config.isConfigured || !state.config.enabled) 1 else 0
+    val lastUserKey = remember(state.messages) {
+        state.messages.lastOrNull { it.role == AiMessageRole.USER }?.id
+    }
+    val anchorMinHeight = scrollAnchor.rememberAnchorMinHeight(
+        listState = listState,
+        entryKeys = scrollEntryKeys,
+        listOffset = setupItemCount,
+        bottomKey = "bottom",
+        lastUserKey = lastUserKey,
+        isSending = state.isSending,
+    )
+    // 刷入脚本卡在「等音量键」时是阻塞态：用户不按键就永远不往下走。
+    // 这一步无视用户是否上滑过，强制回到末尾，保证提示一定出现在眼前。
+    LaunchedEffect(state.flashState?.awaitingKey) {
+        if (state.flashState?.awaitingKey == true) scrollAnchor.resetToTail()
+    }
     // 输入区高度：列表尾部留白与回到底部按钮位置按它动态计算。
     var composerHeightPx by remember { mutableIntStateOf(0) }
     val composerBottomPadding = with(LocalDensity.current) { composerHeightPx.toDp() } + 8.dp
-    // 首次进入时输入区高度从 0 撑开，列表底部 contentPadding 变大会额外产生可滚动余量；
-    // 只靠 initialFirstVisibleItemIndex 会停在差一点到底的位置，这里等测量完成后补一次滚动。
-    var didInitialScroll by remember { mutableStateOf(false) }
-    LaunchedEffect(composerHeightPx, state.messages.isNotEmpty()) {
-        if (didInitialScroll || !followTail || pinnedUserIndex != null ||
-            composerHeightPx <= 0 || state.messages.isEmpty()
-        ) return@LaunchedEffect
-        withFrameNanos { }
-        val last = listState.layoutInfo.totalItemsCount - 1
-        if (last >= 0) {
-            listState.scrollToItem(last)
-            didInitialScroll = true
-        }
-    }
+    // 进会话贴底由 AiChatScrollAnchorState 负责，这里不再单独补滚。
     // 底部渐隐/模糊的起点比输入层顶部再低 4dp，避开正文最后一行。
     val bottomFadeStartPx = with(LocalDensity.current) { 4.dp.toPx() }
-    LaunchedEffect(isDragged) {
-        if (isDragged) {
-            followTail = false
-            // 用户上滑查看历史时清除钉住，避免后续布局变化把视口拉回用户消息。
-            pinnedUserIndex = null
-        } else if (!listState.canScrollForward) {
-            followTail = true
-        }
-    }
-    // 发送后滚动：PIN_MESSAGE 在 isSending 由 false 变 true 时，把最后一条用户消息
-    // 尽量钉在视口顶部；内容不足时自然留在可视区，不强行滚到底。
-    LaunchedEffect(state.isSending) {
-        if (!wasSendingForPin && state.isSending &&
-            state.config.chatScrollMode == AiChatScrollMode.PIN_MESSAGE
-        ) {
-            // 用户消息与 isSending=true 在同一次状态更新中写入，这里按最新消息计算下标。
-            val latestTimeline = buildAiTimeline(state.messages)
-            val userTimelineIndex = latestTimeline.indexOfLast { entry ->
-                entry is AiTimelineEntry.Single && entry.message.role == AiMessageRole.USER
-            }
-            if (userTimelineIndex >= 0) {
-                // setup 卡可能位于时间线之前，列表下标要加上它。
-                val setupCount = if (!state.config.isConfigured || !state.config.enabled) 1 else 0
-                val targetIndex = setupCount + userTimelineIndex
-                pinnedUserIndex = targetIndex
-                followTail = false
-                // 等下一帧把新消息量出来，再滚到目标位置。
-                withFrameNanos { }
-                val maxIndex = (listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)
-                listState.scrollToItem(targetIndex.coerceIn(0, maxIndex), scrollOffset = 0)
-            }
-        }
-        wasSendingForPin = state.isSending
-    }
-    // 从「置顶我的消息」切回「跟随回复」时清掉遗留的钉住状态，完全沿用原有跟随行为。
-    LaunchedEffect(state.config.chatScrollMode) {
-        if (state.config.chatScrollMode != AiChatScrollMode.PIN_MESSAGE) {
-            pinnedUserIndex = null
-        }
-    }
-    LaunchedEffect(
-        state.messages.size,
-        state.messages.lastOrNull()?.content?.length,
-        state.messages.lastOrNull()?.reasoning?.length,
-        state.suggestions,
-        state.suggestionsLoading,
-        state.isSending,
-        state.pendingQuestion,
-        followTail,
-        pinnedUserIndex,
-    ) {
-        if (followTail && state.config.chatScrollMode == AiChatScrollMode.FOLLOW_REPLY &&
-            pinnedUserIndex == null && state.messages.isNotEmpty()
-        ) {
-            // 等这一帧把新增消息量出来，否则 totalItemsCount 还是旧值，会滚到倒数第二条。
-            withFrameNanos { }
-            val last = listState.layoutInfo.totalItemsCount - 1
-            if (last >= 0) listState.scrollToItem(last)
-        }
-    }
-    // 光看消息长度会漏掉纯高度变化：思考卡展开/收起、工具步骤冒出来、提问卡撑高底部浮层
-    // 都能把正文顶出屏幕。这里盯列表布局本身：只要用户没主动往上拖（followTail 仍为 true），
-    // 且末尾项没完全露出，就把末项滚进视口，等效于 rikkahub 的 visibleItemsInfo 跟随。
-    // 之前多加的「底部贴住视口」判据在长内容下永远不成立，正是「去底部」按钮时不时冒出来的根因。
-    LaunchedEffect(listState) {
-        snapshotFlow { listState.layoutInfo.visibleItemsInfo }
-            .collect {
-                if (!followTail || latestState.config.chatScrollMode != AiChatScrollMode.FOLLOW_REPLY ||
-                    pinnedUserIndex != null || listState.isScrollInProgress
-                ) return@collect
-                if (latestState.messages.isEmpty()) return@collect
-                val info = listState.layoutInfo
-                val lastIndex = info.totalItemsCount - 1
-                val lastVisible = info.visibleItemsInfo.lastOrNull() ?: return@collect
-                if (lastIndex > 0 && lastVisible.index < lastIndex) {
-                    listState.scrollToItem(lastIndex)
-                }
-            }
-    }
-
-    // 键盘收起、输入区高度变化后，列表可能只差几像素没贴底，canScrollForward 一旦为 true
-    // 就会让「回到底部」按钮误出现。这里同时盯滚动状态：等惯性/动画真正停下后再补一次贴底，
-    // 避免 canScrollForward 变 true 的瞬间 isScrollInProgress 仍为 true 被跳过、之后不再重试。
-    // 另外，用户手动滑到最底部时（canScrollForward 变 false）恢复跟随，防止 followTail 停留在 false。
-    LaunchedEffect(listState) {
-        snapshotFlow { listState.canScrollForward to listState.isScrollInProgress }
-            .collect { (canScroll, scrolling) ->
-                if (scrolling) return@collect
-                if (!canScroll) {
-                    if (latestState.config.chatScrollMode == AiChatScrollMode.FOLLOW_REPLY &&
-                        pinnedUserIndex == null
-                    ) {
-                        followTail = true
-                    }
-                    return@collect
-                }
-                if (!followTail ||
-                    latestState.config.chatScrollMode != AiChatScrollMode.FOLLOW_REPLY ||
-                    pinnedUserIndex != null || latestState.messages.isEmpty()
-                ) return@collect
-                withFrameNanos { }
-                val last = listState.layoutInfo.totalItemsCount - 1
-                if (last >= 0) listState.scrollToItem(last)
-            }
-    }
 
     // 真的还能往下滚时才显示「回到底部」按钮。
     // 旧判据「最后可见项 index < 总项数-1」会被列表末尾那个永远滚不进可视区的
     // bottom Spacer 骗到：欢迎页内容占满一屏时首屏就常驻一个点不动的下滑按钮。
     // canScrollForward 只在真实可滚动余量 > 0 时为 true，首屏放得下就为 false。
-    val jumpScope = rememberCoroutineScope()
     val canScrollForward by remember(listState) {
         derivedStateOf { listState.canScrollForward }
     }
-    // 只有用户主动离开末尾（followTail=false）且确实还能往下滚时才显示。
+    // 只有用户主动离开末尾且确实还能往下滚时才显示。
     // 键盘/输入区高度变化造成的瞬时 canScrollForward 不应让按钮冒出来。
-    val showJumpDown = canScrollForward && !followTail
+    val showJumpDown = canScrollForward && !scrollAnchor.atBottom
     val fallbackTitle = remember(state.messages) {
         state.messages.firstOrNull { it.role == AiMessageRole.USER }
             ?.content?.trim()?.replace('\n', ' ')?.take(18).orEmpty()
@@ -382,12 +323,35 @@ fun AiChatMiuix(
         drawRect(topBarSurface)
         drawContent()
     }
+    // 把聊天页自己的采样源登记给 ai 弹窗（会话历史、更多等），不然弹窗只能退回实底。
+    AiPageBackdropRegistration(if (blurSupported && LocalAiEnableBlur.current) blurBackdrop else null)
     val topBarInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     // 顶栏不再显示模型名，标题最多两行，行高扩到 64dp。
     val topBarContentBottom = topBarInset + 64.dp
     // 渐隐尾巴再收 3dp，尽量不压到正文首行。
     val topBarFadeTail = 12.dp
     val topBarTotal = topBarContentBottom + topBarFadeTail
+    // 顶栏档位不同，实际高度也不同（官方玻璃栏、悬浮大标题栏都高于 64dp）。
+    // 记录实测高度，列表顶部内边距按它和估算值取大，避免首条消息钻到标题下面。
+    var measuredTopBarHeightPx by remember { mutableIntStateOf(0) }
+    val measuredTopBarHeight = with(LocalDensity.current) { measuredTopBarHeightPx.toDp() }
+    val listTopPadding = maxOf(topBarTotal, measuredTopBarHeight) + 8.dp
+    // 顶栏档位与开关的分发和助手设置页保持一致：
+    // 悬浮玻璃档用官方玻璃栏做背景，悬浮档只借用 app 注入的模糊背景带；
+    // 标题统一由下面的 AiChatFixedTitleRow 自绘，才能复刻 e393dfa 的固定两行布局。
+    val barBlurEnabled = blurSupported && LocalAiEnableBlur.current
+    val glassTopBar = LocalAiTopBarMode.current == AiTopBarMode.FloatingGlass &&
+        barBlurEnabled &&
+        LocalAiProgressiveBlur.current
+    // 和助手设置页一致：模糊总开关关掉后不再用胶囊悬浮栏，退回不透明标准栏；
+    // 悬浮/悬浮玻璃档在模糊打开时仍走胶囊栏，渐进模糊关掉时同样退回胶囊栏。
+    val floatingBarBackground = LocalAiFloatingBarBackground.current
+    val floatingBarActive = barBlurEnabled && floatingBarBackground != null && (
+        LocalAiTopBarMode.current == AiTopBarMode.Floating ||
+            (LocalAiTopBarMode.current == AiTopBarMode.FloatingGlass && !glassTopBar)
+        )
+    // 走标准实底栏时列表要整体下移，避免消息被顶栏硬切。
+    val standardTopBar = !glassTopBar && !floatingBarActive
     AiAppScaffold(
         // The assistant is a full-screen tool page: never let the global
         // custom background show through here.
@@ -437,11 +401,20 @@ fun AiChatMiuix(
                 modifier = Modifier
                     .fillMaxSize()
                     .overScrollVertical()
-                    .scrollEndHaptic(),
+                    .scrollEndHaptic()
+                    // 标准档是不透明大标题栏，列表视口整体下移，避免消息从标题底下穿出被硬切；
+                    // 玻璃/悬浮档仍是叠层顶栏，内容从栏下穿过才有模糊采样效果。
+                    .then(
+                        if (standardTopBar) {
+                            Modifier.padding(top = listTopPadding)
+                        } else {
+                            Modifier
+                        },
+                    ),
                 contentPadding = PaddingValues(
                     start = 14.dp,
                     end = 14.dp,
-                    top = topBarTotal + 8.dp,
+                    top = if (standardTopBar) 0.dp else listTopPadding,
                     bottom = composerBottomPadding,
                 ),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -468,11 +441,21 @@ fun AiChatMiuix(
                         )
                     }
                 }
-                items(
+                itemsIndexed(
                     timeline,
-                    key = { it.key },
-                    contentType = { if (it is AiTimelineEntry.Turn) "turn" else "single" },
-                ) { entry ->
+                    key = { _, entry -> entry.key },
+                    contentType = { _, entry -> if (entry is AiTimelineEntry.Turn) "turn" else "single" },
+                ) { index, entry ->
+                    // 置顶的用户消息要量自身高度；最后一条消息要能补足一屏空白，
+                    // 空白放在消息自己的测量里，回复变短时列表才不会来回抖。
+                    var itemModifier = Modifier.fillMaxWidth()
+                    if (index == timeline.lastIndex) {
+                        itemModifier = itemModifier.aiChatAnchorMinHeight(anchorMinHeight)
+                    }
+                    if (entry.key == scrollAnchor.nodeKey) {
+                        itemModifier = itemModifier.aiChatAnchorMessage(scrollAnchor)
+                    }
+                    Column(modifier = itemModifier) {
                     when (entry) {
                         is AiTimelineEntry.Single -> {
                             // 用户与错误消息仍是单个气泡，正文交给系统文本选择器。
@@ -505,8 +488,17 @@ fun AiChatMiuix(
                                 onCapabilityChange = actions.onSetCapability,
                                 onGrantRoot = actions.onGrantRoot,
                                 onRunCode = actions.onRunCode,
+                                flashState = state.flashState,
+                                flashSoftReboot = state.flashSoftReboot,
+                                onFlashAdopt = actions.onFlashAdopt,
+                                onFlashOpen = actions.onFlashOpen,
+                                onFlashReboot = actions.onFlashReboot,
+                                onFlashUninstall = actions.onFlashUninstall,
+                                onFlashAsk = actions.onFlashAsk,
+                                onFlashCancel = actions.onFlashCancel,
                             )
                         }
+                    }
                     }
                 }
                 if (state.messages.isNotEmpty() && !state.isSending &&
@@ -628,93 +620,98 @@ fun AiChatMiuix(
             }
         }
 
-        // 顶栏浮在列表之上，列表内容从它背后滚过，形成渐进模糊的边带。
-            // 顶栏本体占状态栏 + 64dp，模糊带再向下延伸 25dp。
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .fillMaxWidth()
-                .height(topBarTotal)
-                .then(
-                    if (blurSupported) {
-                        Modifier.progressiveTextureBlur(
-                            backdrop = blurBackdrop,
-                            shape = RoundedCornerShape(0.dp),
-                            blurRadius = 22f,
-                            gradient = ProgressiveBlur(
-                                angle = 90f,
-                                startFraction = 0f,
-                                endFraction = 1f,
-                                curve = 2.2f,
-                            ),
-                        )
-                    } else {
-                        Modifier
-                    },
+        // 顶栏档位与开关的分发和助手设置页保持一致：
+        // 玻璃档用官方玻璃栏做背景，悬浮档用 app 注入的模糊背景带，其余档实底；
+        // 标题统一由 AiChatFixedTitleRow 自绘，保证位置固定、字号自适应且最多两行。
+        val titleText = if (sessionTitle.isEmpty()) {
+            stringResource(R.string.ai_chat_title)
+        } else {
+            sessionTitle
+        }
+        val glassPill = LocalAiFloatingPill.current
+        val backButton: @Composable () -> Unit = {
+            IconButton(onClick = {
+                haptics.tap()
+                actions.onBack()
+            }) {
+                Icon(
+                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
+                    contentDescription = null,
+                    tint = colorScheme.onBackground,
                 )
-                // 只加一层很淡的压暗，让标题可读；不再用实心色块切断过渡。
-                .background(
-                    Brush.verticalGradient(
-                        // 与 Material 顶栏统一：标题区保持足够实，尾部再收干净。
-                        0f to topBarSurface.copy(alpha = 0.98f),
-                        0.55f to topBarSurface.copy(alpha = 0.90f),
-                        1f to Color.Transparent,
-                    ),
-                ),
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding(),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(64.dp)
-                        .padding(horizontal = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    IconButton(onClick = {
+            }
+        }
+        val actionButtons: @Composable () -> Unit = {
+            IconButton(onClick = {
+                haptics.tap()
+                showSessions = true
+            }) {
+                Icon(
+                    imageVector = Icons.Rounded.History,
+                    contentDescription = stringResource(R.string.ai_sessions),
+                    tint = colorScheme.onBackground,
+                )
+            }
+            IconButton(onClick = { actions.onOpenSettings(null) }) {
+                Icon(
+                    imageVector = Icons.Rounded.Tune,
+                    contentDescription = stringResource(R.string.ai_settings),
+                    tint = colorScheme.onBackground,
+                )
+            }
+        }
+        if (glassTopBar) {
+            val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
+            val glassBack: @Composable () -> Unit = {
+                GlassIconButton(
+                    style = GlassDefaults.style(isDark),
+                    onClick = {
                         haptics.tap()
                         actions.onBack()
-                    }) {
-                        Icon(
-                            painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
-                            contentDescription = null,
-                            tint = colorScheme.onBackground,
-                        )
-                    }
-                    val titleText = if (sessionTitle.isEmpty()) {
-                        stringResource(R.string.ai_chat_title)
-                    } else {
-                        sessionTitle
-                    }
-                    val titleSize = aiTopBarTitleSize(titleText)
-                    Text(
-                        text = titleText,
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(horizontal = 8.dp),
-                        style = MiuixTheme.textStyles.title4.copy(
-                            fontSize = titleSize,
-                            lineHeight = titleSize * 1.2f,
-                            fontWeight = FontWeight.Bold,
-                        ),
-                        color = colorScheme.onBackground,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
+                    },
+                    backdrop = blurBackdrop,
+                ) {
+                    Icon(
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
+                        contentDescription = null,
+                        tint = colorScheme.onBackground,
                     )
-                    IconButton(onClick = {
-                        haptics.tap()
-                        showSessions = true
-                    }) {
+                }
+            }
+            val glassActions: @Composable () -> Unit = {
+                Row(
+                    modifier = Modifier
+                        .height(GlassTopAppBarDefaults.ButtonSize)
+                        .glassPanel(
+                            backdrop = blurBackdrop,
+                            shape = GlassShape(GlassTopAppBarDefaults.ButtonSize / 2),
+                            style = GlassDefaults.style(isDark),
+                            material = GlassMaterials.puredThinGlass(isDark),
+                            stroke = GlassTopAppBarDefaults.buttonStroke(),
+                            fallback = Modifier.background(GlassTopAppBarDefaults.buttonFill()),
+                        ),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(
+                        onClick = {
+                            haptics.tap()
+                            showSessions = true
+                        },
+                        minWidth = GlassTopAppBarDefaults.ButtonSize,
+                        minHeight = GlassTopAppBarDefaults.ButtonSize,
+                    ) {
                         Icon(
                             imageVector = Icons.Rounded.History,
                             contentDescription = stringResource(R.string.ai_sessions),
                             tint = colorScheme.onBackground,
                         )
                     }
-                    IconButton(onClick = { actions.onOpenSettings(null) }) {
+                    IconButton(
+                        onClick = { actions.onOpenSettings(null) },
+                        minWidth = GlassTopAppBarDefaults.ButtonSize,
+                        minHeight = GlassTopAppBarDefaults.ButtonSize,
+                    ) {
                         Icon(
                             imageVector = Icons.Rounded.Tune,
                             contentDescription = stringResource(R.string.ai_settings),
@@ -723,8 +720,97 @@ fun AiChatMiuix(
                     }
                 }
             }
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .onSizeChanged { measuredTopBarHeightPx = it.height },
+            ) {
+                // 官方玻璃栏只负责背景与渐进模糊；标题交给固定 Row，复刻 e393dfa 的两行布局。
+                GlassTopAppBar(
+                    title = titleText,
+                    modifier = Modifier.fillMaxWidth(),
+                    expandable = false,
+                    progressiveBlur = true,
+                    backdrop = blurBackdrop,
+                    scrollBehavior = null,
+                    titleAlpha = { 0f },
+                )
+                AiChatFixedTitleRow(
+                    titleText = titleText,
+                    navigationIcon = { glassBack() },
+                    actions = { glassActions() },
+                    modifier = Modifier.align(Alignment.TopCenter),
+                )
+            }
+        } else if (floatingBarActive) {
+            val floatingBack: @Composable () -> Unit = {
+                if (glassPill != null) glassPill { backButton() } else backButton()
+            }
+            val floatingActions: @Composable () -> Unit = {
+                if (glassPill != null) {
+                    glassPill {
+                        Row(verticalAlignment = Alignment.CenterVertically) { actionButtons() }
+                    }
+                } else {
+                    Row(verticalAlignment = Alignment.CenterVertically) { actionButtons() }
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .onSizeChanged { measuredTopBarHeightPx = it.height },
+            ) {
+                floatingBarBackground?.invoke(blurBackdrop)
+                AiChatFixedTitleRow(
+                    titleText = titleText,
+                    navigationIcon = { floatingBack() },
+                    actions = { floatingActions() },
+                    modifier = Modifier.align(Alignment.TopCenter),
+                )
+            }
+        } else {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    // 标准档是不透明顶栏：显式铺底色，避免标题区透出下方滚动内容。
+                    .background(topBarSurface)
+                    .onSizeChanged { measuredTopBarHeightPx = it.height },
+            ) {
+                AiChatFixedTitleRow(
+                    titleText = titleText,
+                    navigationIcon = { backButton() },
+                    actions = { actionButtons() },
+                )
+            }
         }
         if (showJumpDown && state.messages.isNotEmpty()) {
+            if (LocalAiTopBarMode.current == AiTopBarMode.FloatingGlass) {
+                // 悬浮玻璃档：回到底部按钮交给官方玻璃 FAB，和页面里其它玻璃控件同一套材质。
+                val glassDark = colorScheme.background.luminance() < 0.5f
+                GlassFloatingActionButton(
+                    onClick = {
+                        haptics.tap()
+                        scrollAnchor.resetToTail(animate = true)
+                    },
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 16.dp, bottom = composerBottomPadding + 12.dp),
+                    backdrop = if (blurSupported) blurBackdrop else null,
+                    size = 48.dp,
+                    material = GlassMaterials.puredThinGlass(glassDark),
+                    stroke = GlassEdgeStrokes.forTheme(glassDark),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.KeyboardArrowDown,
+                        contentDescription = stringResource(R.string.ai_jump_bottom),
+                        modifier = Modifier.size(28.dp),
+                        tint = colorScheme.onSurface,
+                    )
+                }
+            } else {
             // 玻璃质感：底色再压亮一点，边框用白→描边的斜向渐变做出高光，
             // 在浅色与深色主题下都能看清按钮轮廓。
             val jumpSurface = colorScheme.surfaceContainerHigh.copy(alpha = 0.92f)
@@ -779,12 +865,7 @@ fun AiChatMiuix(
                     )
                     .clickable {
                         haptics.tap()
-                        followTail = true
-                        pinnedUserIndex = null
-                        jumpScope.launch {
-                            val last = listState.layoutInfo.totalItemsCount - 1
-                            if (last >= 0) listState.animateScrollToItem(last)
-                        }
+                        scrollAnchor.resetToTail(animate = true)
                     }
                     .border(1.dp, jumpBorder, CircleShape)
                     .size(48.dp),
@@ -797,6 +878,7 @@ fun AiChatMiuix(
                     tint = colorScheme.onSurface,
                 )
             }
+            }
         }
         GlassBottomSheet(
             show = showPlusSheet,
@@ -806,7 +888,8 @@ fun AiChatMiuix(
                 showPlusSheet = false
                 plusPage = AiPlusSheetPage.MAIN
             },
-            backdrop = if (blurSupported) blurBackdrop else null,
+            // 只有「悬浮玻璃」档才给采样源；其它档位传 null，官方底部弹窗用不透明兜底。
+            backdrop = if (blurSupported && LocalAiEnableBlur.current && LocalAiTopBarMode.current == AiTopBarMode.FloatingGlass) blurBackdrop else null,
             title = stringResource(plusPage.titleRes()),
             startAction = if (plusPage != AiPlusSheetPage.MAIN) {
                 {
@@ -861,7 +944,7 @@ fun AiChatMiuix(
     }
 
     if (showSessions) {
-        OverlayDialog(
+        OverlayDialog(surface = aiGlassDialogSurface(), 
             show = true,
             title = stringResource(R.string.ai_sessions),
             onDismissRequest = { showSessions = false },
@@ -921,7 +1004,7 @@ fun AiChatMiuix(
     }
 
     sessionToDelete?.let { target ->
-        OverlayDialog(
+        OverlayDialog(surface = aiGlassDialogSurface(), 
             show = true,
             title = stringResource(R.string.ai_session_delete_title),
             onDismissRequest = { sessionToDelete = null },
@@ -968,7 +1051,7 @@ fun AiChatMiuix(
         // 「本次请求始终允许」对它们不展示，也不生效。
         val canRemember = pending.request.allowRemember
         var alwaysAllow by remember(pending.request) { mutableStateOf(false) }
-        OverlayDialog(
+        OverlayDialog(surface = aiGlassDialogSurface(), 
             show = true,
             title = stringResource(R.string.ai_approval_title),
             onDismissRequest = actions.onDeny,
@@ -1235,7 +1318,7 @@ private fun AiMessageBubbleMiuix(
             }
             if (editing) {
                 var draft by remember(message.id, editing) { mutableStateOf(message.content) }
-                OverlayDialog(
+                OverlayDialog(surface = aiGlassDialogSurface(), 
                     show = true,
                     title = stringResource(R.string.ai_edit_message),
                     onDismissRequest = { editing = false },
@@ -1942,7 +2025,7 @@ internal fun AiUsageLineMiuix(
         }
     }
     if (showUsage) {
-        OverlayDialog(
+        OverlayDialog(surface = aiGlassDialogSurface(), 
             show = true,
             title = null,
             onDismissRequest = { showUsage = false },
@@ -2527,7 +2610,7 @@ internal fun AiDisclaimerDialogMiuix(
 ) {
     val haptics = rememberAiHaptics()
     var checked by remember { mutableStateOf(false) }
-    OverlayDialog(
+    OverlayDialog(surface = aiGlassDialogSurface(), 
         show = true,
         title = stringResource(R.string.ai_disclaimer_title),
         onDismissRequest = onExit,
@@ -2592,7 +2675,7 @@ internal fun AiRiskDialogMiuix(
     var checked by remember(kind, phrase) { mutableStateOf(false) }
     var phraseInput by remember(kind, phrase) { mutableStateOf("") }
     val phraseMatches = phrase == null || phraseInput.trim().equals(phrase, ignoreCase = true)
-    OverlayDialog(
+    OverlayDialog(surface = aiGlassDialogSurface(), 
         show = true,
         title = stringResource(R.string.ai_risk_title),
         onDismissRequest = onDismiss,

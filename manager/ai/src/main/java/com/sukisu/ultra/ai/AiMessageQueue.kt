@@ -326,7 +326,7 @@ private fun AiQueueEditDialogMiuix(
     onSave: (String) -> Unit,
 ) {
     var text by remember(message.id) { mutableStateOf(message.text) }
-    OverlayDialog(
+    OverlayDialog(surface = aiGlassDialogSurface(), 
         show = true,
         title = stringResource(R.string.ai_queue_edit_title),
         onDismissRequest = onDismiss,

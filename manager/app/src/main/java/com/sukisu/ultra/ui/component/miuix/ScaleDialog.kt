@@ -28,7 +28,7 @@ fun ScaleDialog(
     volumeState: () -> Float,
     onVolumeChange: (Float) -> Unit,
 ) {
-    OverlayDialog(
+    OverlayDialog(surface = miuixGlassDialogSurface(), 
         show = show,
         title = stringResource(R.string.settings_page_scale),
         summary = "80% - 110%",

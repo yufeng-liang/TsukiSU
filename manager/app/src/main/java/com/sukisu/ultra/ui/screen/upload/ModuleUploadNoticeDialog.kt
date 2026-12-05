@@ -18,7 +18,8 @@ import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import top.yukonga.miuix.kmp.basic.TextButton as MiuixTextButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.window.WindowDialog
+import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
+import top.yukonga.miuix.kmp.overlay.OverlayDialog
 
 /**
  * 「这一步没被接受，你得知道为什么」——一次只显示一条，点「知道了」才关。
@@ -43,8 +44,9 @@ internal fun ModuleUploadNoticeDialog(notice: UploadNotice, onDismiss: () -> Uni
             },
         )
 
-        UiMode.Miuix -> WindowDialog(
+        UiMode.Miuix -> OverlayDialog(
             show = true,
+            surface = miuixGlassDialogSurface(),
             title = notice.title,
             onDismissRequest = onDismiss,
         ) {

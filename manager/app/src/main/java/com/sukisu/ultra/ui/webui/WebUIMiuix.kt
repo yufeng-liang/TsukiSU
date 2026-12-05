@@ -23,7 +23,10 @@ import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.window.WindowDialog
+import com.sukisu.ultra.ui.component.miuix.LocalGlassBackdrop
+import top.yukonga.miuix.kmp.glass.glassDialogSurface
+import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
 
 @Composable
 fun HandleWebUIEventMiuix(
@@ -33,7 +36,8 @@ fun HandleWebUIEventMiuix(
     when (val event = webUIState.uiEvent) {
         is WebUIEvent.ShowAlert -> {
             val showDialog = remember(event) { mutableStateOf(true) }
-            WindowDialog(
+            OverlayDialog(
+                surface = miuixGlassDialogSurface(),
                 show = showDialog.value,
                 content = {
                     Column {
@@ -55,7 +59,8 @@ fun HandleWebUIEventMiuix(
 
         is WebUIEvent.ShowConfirm -> {
             val showDialog = remember(event) { mutableStateOf(true) }
-            WindowDialog(
+            OverlayDialog(
+                surface = miuixGlassDialogSurface(),
                 show = showDialog.value,
                 onDismissRequest = { webUIState.onConfirmResult(false) },
                 content = {
@@ -93,7 +98,8 @@ fun HandleWebUIEventMiuix(
         is WebUIEvent.ShowPrompt -> {
             val showDialog = remember(event) { mutableStateOf(true) }
             val state = rememberTextFieldState(event.defaultValue)
-            WindowDialog(
+            OverlayDialog(
+                surface = miuixGlassDialogSurface(),
                 show = showDialog.value,
                 onDismissRequest = { webUIState.onPromptResult(null) },
                 content = {

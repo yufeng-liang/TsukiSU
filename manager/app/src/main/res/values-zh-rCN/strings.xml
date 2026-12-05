@@ -1075,7 +1075,7 @@
     <string name="account_forgot_send">发送重置邮件</string>
     <string name="account_forgot_sent">如果该账号存在，重置邮件已经发送。</string>
     <string name="account_forgot_mail_unavailable">服务器尚未配置邮件服务，无法发送重置邮件。</string>
-    <string name="account_device_name">SukiSU 管理器（Android）</string>
+    <string name="account_device_name">TsukiSU 管理器（Android）</string>
     <string name="account_device_login">一次性密钥登录</string>
     <string name="account_device_title">一次性密钥登录</string>
     <string name="account_device_hint">在浏览器中登录网页用户中心，然后确认此密钥；应用会自动轮询登录结果。</string>
@@ -2792,6 +2792,12 @@
     <string name="ai_page_page_scale">界面缩放</string>
     <string name="ai_page_details">界面细节</string>
     <string name="ai_page_icon_text">应用图标与文字</string>
+    <!-- 模块刷入前台服务：通知栏文案（ModuleFlashService） -->
+    <string name="ai_module_flash_notification_channel">模块刷入</string>
+    <string name="ai_module_flash_notification_title">正在刷入 %1$s</string>
+    <string name="ai_module_flash_notification_done">%1$s 刷入完成</string>
+    <string name="ai_module_flash_phase_flashing">刷入中</string>
+    <string name="ai_module_flash_awaiting_key_hint">安装脚本在等你操作：按设备上的音量上/下键选择。</string>
     <!-- 投稿上传：util 层文案（ContributionText 渲染） -->
     <string name="module_upload_uid_unverified_no_name">酷安 UID 未核实，拿不到署名</string>
     <string name="module_upload_nonce_invalid">签名串的随机段格式不对（应为 6 位小写字母数字）</string>
@@ -2899,7 +2905,7 @@
     <string name="kmod_dependency_unavailable">未找到 modules.dep，依赖链数据可能不完整。</string>
     <string name="kmod_manifest_unreadable">无法读取模块清单，ksud 会忽略现有模块，直到该文件被修复。</string>
     <string name="kmod_section_managed">本页安装</string>
-    <string name="kmod_section_self">SukiSU 自身模块</string>
+    <string name="kmod_section_self">TsukiSU 自身模块</string>
     <string name="kmod_section_blocked">内核已屏蔽</string>
     <string name="kmod_section_unmanaged">已加载，非本页管理</string>
     <string name="kmod_blocked_hint">当前内核拒绝加载这些模块。</string>
@@ -2919,7 +2925,7 @@
     <string name="kmod_status_loaded">已加载</string>
     <string name="kmod_status_unloaded">未加载</string>
     <string name="kmod_status_blocked">已屏蔽</string>
-    <string name="kmod_blocked_by_sukisu">SukiSU</string>
+    <string name="kmod_blocked_by_sukisu">TsukiSU</string>
     <string name="kmod_status_missing_file">文件缺失</string>
     <string name="kmod_card_missing_file">文件缺失</string>
     <string name="kmod_method_ksud">ksud insmod</string>
@@ -2998,7 +3004,7 @@
     <string name="kmod_remove_message">将由 ksud 卸载该模块，并删除 `/data/adb/kmods/%1$s.ko`、开机自启设置与日志。</string>
     <string name="kmod_remove_dependents">\n\n以下模块依赖它，将先被卸载：%1$s。</string>
     <string name="kmod_self_remove_title">卸载 %1$s？</string>
-    <string name="kmod_self_remove_message">`%1$s` 由 SukiSU 自身加载。卸载后 Root 或 KPM 支持会停止，直到下次重启，不推荐移除。</string>
+    <string name="kmod_self_remove_message">`%1$s` 由 TsukiSU 自身加载。卸载后 Root 或 KPM 支持会停止，直到下次重启，不推荐移除。</string>
     <string name="kmod_unmanaged_remove_title">卸载 %1$s？</string>
     <string name="kmod_unmanaged_remove_message">该模块不是本页安装的，不会删除其文件。卸载可能影响系统功能。</string>
     <string name="kmod_unmanaged_remove_dependents">\n\n依赖它的已加载模块：%1$s。</string>

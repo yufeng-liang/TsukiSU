@@ -43,6 +43,7 @@ import top.yukonga.miuix.kmp.basic.TextField
 
 
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 
 private val MaxSourcesDialogHeight = 460.dp
@@ -77,7 +78,7 @@ fun ManageSourcesDialogMiuix(
         pendingDelete = null
     })
 
-    OverlayDialog(
+    OverlayDialog(surface = miuixGlassDialogSurface(), 
         show = show,
         title = stringResource(R.string.module_repo_manage_sources),
         onDismissRequest = onDismissRequest,
@@ -287,7 +288,7 @@ private fun RenameSourceDialogMiuix(
     onConfirm: (String) -> Unit,
 ) {
     var nameInput by rememberSaveable { mutableStateOf(source.name) }
-    OverlayDialog(
+    OverlayDialog(surface = miuixGlassDialogSurface(), 
         show = true,
         title = stringResource(R.string.module_repo_rename_source),
         onDismissRequest = onDismissRequest,

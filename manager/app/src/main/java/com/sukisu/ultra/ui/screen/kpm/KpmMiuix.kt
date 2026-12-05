@@ -60,6 +60,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.component.ConfigResults
 import com.sukisu.ultra.ui.component.miuix.AppCard
+import com.sukisu.ultra.ui.component.miuix.appCardGlassRim
 import com.sukisu.ultra.ui.component.miuix.AppScaffold
 import com.sukisu.ultra.ui.component.miuix.TopAppBar
 import com.sukisu.ultra.ui.theme.LocalBackgroundImagePath
@@ -72,7 +73,7 @@ import com.sukisu.ultra.ui.viewmodel.KpmViewModel
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
-import top.yukonga.miuix.kmp.basic.FloatingActionButton
+import com.sukisu.ultra.ui.component.miuix.FloatingActionButton
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
@@ -84,6 +85,7 @@ import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
@@ -200,7 +202,7 @@ fun KpmMiuix(viewModel: KpmViewModel, actions: KpmActions, bottomInnerPadding: D
                         }
                     }
                     if (state.operationResults.isNotEmpty()) item(key = "results") {
-                        Card { ConfigResults(state.operationResults) }
+                        Card(modifier = Modifier.fillMaxWidth().appCardGlassRim()) { ConfigResults(state.operationResults) }
                     }
                     state.error?.let { error -> item(key = "error") {
                         AppCard(insideMargin = PaddingValues(20.dp)) {
@@ -304,7 +306,7 @@ private fun KpmMiuixModule(module: KpmViewModel.ModuleInfo, busy: Boolean, actio
 @Composable
 private fun KpmMiuixDialogs(state: KpmUiState, actions: KpmActions) {
     val haptic = LocalHapticFeedback.current
-    if (state.showInstallModeDialog) OverlayDialog(
+    if (state.showInstallModeDialog) OverlayDialog(surface = miuixGlassDialogSurface(), 
         show = true, title = stringResource(R.string.kpm_install_mode), onDismissRequest = actions.onDismissInstallDialog,
         content = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {

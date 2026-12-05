@@ -1,0 +1,19 @@
+package com.sukisu.ultra.ui.component.miuix
+
+import androidx.compose.runtime.Composable
+import com.sukisu.ultra.ui.theme.LocalTopBarStyle
+import top.yukonga.miuix.kmp.glass.glassDialogSurface
+
+/**
+ * miuix 普通弹窗的玻璃表面。
+ *
+ * 只有「悬浮玻璃」档且当前页登记了采样源时才返回玻璃表面；标准档、悬浮档返回 null，
+ * OverlayDialog 退回原来的不透明底，档位口径与顶栏保持一致。
+ */
+@Composable
+fun miuixGlassDialogSurface() =
+    if (LocalTopBarStyle.current.isGlass) {
+        LocalGlassBackdrop?.let { glassDialogSurface(backdrop = it) }
+    } else {
+        null
+    }

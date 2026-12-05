@@ -11,5 +11,5 @@ key.jks
 ai.aar
 test-artifacts
 
-# AI 助手参考项目 RikkaHub 的本地 clone（上游独立仓库，只作本地参考，不入库）
+# 第三方参考项目本地 clone（上游独立仓库，只作本地参考，不入库）：rikkahub / bettertext / hugeicons
 ref/

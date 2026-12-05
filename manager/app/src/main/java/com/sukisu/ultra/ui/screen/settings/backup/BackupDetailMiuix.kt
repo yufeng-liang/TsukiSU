@@ -43,6 +43,7 @@ import top.yukonga.miuix.kmp.blur.layerBackdrop
 import com.sukisu.ultra.ui.util.blockTaps
 import com.sukisu.ultra.ui.util.rememberBlurBackdrop
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import com.sukisu.ultra.ui.component.miuix.appCardGlassRim
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Checkbox
 import top.yukonga.miuix.kmp.basic.Icon
@@ -53,7 +54,7 @@ import top.yukonga.miuix.kmp.basic.SnackbarHost
 import top.yukonga.miuix.kmp.basic.SnackbarHostState
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.basic.TopAppBar
+import com.sukisu.ultra.ui.component.miuix.TopAppBar
 
 
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -127,7 +128,7 @@ fun BackupDetailMiuix(
             overscrollEffect = null,
         ) {
             item {
-                Card(modifier = Modifier.fillMaxWidth()) {
+                Card(modifier = Modifier.fillMaxWidth().appCardGlassRim()) {
                     Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
                         Text(text = group.label, fontSize = 17.sp)
                         Text(
@@ -185,7 +186,7 @@ fun BackupDetailMiuix(
                 group.origins.forEach { origin ->
                     // 两侧各是一张卡：本机一段、云端一段，中间留出空档。以前两段挤在同一张卡里
                     // 上下相接，看着像一整块，"这一段到哪儿为止"只能靠标题行去猜。
-                    Card(modifier = Modifier.padding(top = 12.dp).fillMaxWidth()) {
+                    Card(modifier = Modifier.padding(top = 12.dp).fillMaxWidth().appCardGlassRim()) {
                         val rows = group.rows.filter { it.origin == origin }
                         // 这一段勾了几条 / 共几条由状态层算：两个主题各算一遍，迟早有一边把
                         // 分母写成整组的行数。

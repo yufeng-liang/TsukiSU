@@ -103,6 +103,7 @@ import com.sukisu.ultra.ui.component.dialog.rememberConfirmDialog
 import com.sukisu.ultra.ui.component.markdown.GithubMarkdown
 import com.sukisu.ultra.ui.component.miuix.AppCard
 import com.sukisu.ultra.ui.component.miuix.AppScaffold
+import com.sukisu.ultra.ui.component.miuix.GlassBarSurface
 import com.sukisu.ultra.ui.component.miuix.SearchBarFake
 import com.sukisu.ultra.ui.component.miuix.SearchBox
 import com.sukisu.ultra.ui.component.miuix.SearchPager
@@ -165,9 +166,10 @@ import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.TabRow
 import top.yukonga.miuix.kmp.basic.TabRowDefaults
+import top.yukonga.miuix.kmp.glass.GlassTabRow
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.basic.TopAppBar
+import com.sukisu.ultra.ui.component.miuix.TopAppBar
 import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
@@ -2052,10 +2054,11 @@ fun ModuleRepoDetailScreenMiuix(
                             .padding(bottom = 6.dp)
                             .deferredTopPadding(dynamicTopPadding)
                     ) {
-                        TabRow(
+                        // 官方玻璃选项卡：直接对页面 backdrop 采样，替代原实底 TabRow
+                        GlassTabRow(
                             tabs = tabs,
-                            selectedTabIndex = pagerState.currentPage,
-                            onTabSelected = { index ->
+                            selectedIndex = pagerState.currentPage,
+                            onSelect = { index ->
                                 coroutineScope.launch {
                                     pagerState.animateScrollToPage(
                                         page = index,
@@ -2063,10 +2066,7 @@ fun ModuleRepoDetailScreenMiuix(
                                     )
                                 }
                             },
-                            colors = TabRowDefaults.tabRowColors(
-                                backgroundColor = if (blurActive) Color.Transparent else colorScheme.surface,
-                                selectedBackgroundColor = backgroundAwareColor(colorScheme.surfaceContainer),
-                            ),
+                            backdrop = backdrop,
                             height = tabRowHeight,
                         )
                     }
@@ -2286,7 +2286,7 @@ private fun EvidenceLineMiuix(
 /**
  * 详情页的评论区（Miuix 皮肤）：结构同 Material 版的 CommentsPage，只是组件换成 Miuix。
  *
- * 列表走 LazyColumn + AppCard；发布条钉底部（Surface + imePadding）。
+ * 列表走 LazyColumn + AppCard；发布条钉底部（GlassBarSurface + imePadding）。
  * 未登录/401 时整页换引导卡，验证完点「重试」回来。
  */
 @Composable
@@ -2600,7 +2600,7 @@ private fun CommentsComposerMiuix(
     onGoVerify: () -> Unit,
 ) {
     // 全 Miuix 组件与配色：MD3 兜底主题会带出默认紫描边，这里一根都不用。
-    Box(modifier = modifier.background(colorScheme.surfaceContainer)) {
+    GlassBarSurface(modifier = modifier) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()

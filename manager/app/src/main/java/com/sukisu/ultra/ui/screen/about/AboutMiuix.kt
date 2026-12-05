@@ -79,14 +79,18 @@ import com.sukisu.ultra.ui.theme.isInDarkTheme
 import com.sukisu.ultra.ui.util.BlurredBar
 import com.sukisu.ultra.ui.component.TopBarVeil
 import com.sukisu.ultra.ui.util.rememberBlurBackdrop
+import com.sukisu.ultra.ui.component.miuix.AppCard
 import top.yukonga.miuix.kmp.basic.Card
+import com.sukisu.ultra.ui.component.miuix.AppCard
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
-import top.yukonga.miuix.kmp.basic.SmallTopAppBar
+// 关于页是全屏沉浸式头部：顶栏要能按滚动进度从全透明渐变到底色，
+// 玻璃档的统一顶栏不参与这里的透明渐隐，所以这里固定用官方基础小标题栏。
+import com.sukisu.ultra.ui.component.miuix.SmallTopAppBar
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.BlendColorEntry
 import top.yukonga.miuix.kmp.blur.BlurBlendMode
@@ -456,7 +460,7 @@ private fun AboutContent(
             }
 
             item(key = "updates") {
-                Card(
+                AppCard(
                     modifier = Modifier
                         .padding(horizontal = 12.dp, vertical = 6.dp)
                         .then(
@@ -530,7 +534,7 @@ private fun AboutContent(
                         .fillParentMaxHeight()
                         .padding(bottom = innerPadding.calculateBottomPadding() + 12.dp),
                 ) {
-                    Card(
+                    AppCard(
                         modifier = Modifier
                             .padding(horizontal = 12.dp)
                             .then(

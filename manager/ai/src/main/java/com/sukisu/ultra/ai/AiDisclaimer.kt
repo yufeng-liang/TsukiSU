@@ -27,6 +27,7 @@ enum class AiRiskKind(@StringRes val bodyRes: Int) {
     SETTINGS_WRITE(R.string.ai_risk_body_settings_write),
     MAINTENANCE_WRITE(R.string.ai_risk_body_maintenance_write),
     PACKAGE_RENAME(R.string.ai_risk_body_package_rename),
+    MODULE_FLASH(R.string.ai_risk_body_module_flash),
 }
 
 /** Risk acknowledgement required when this capability is switched on, if any. */
