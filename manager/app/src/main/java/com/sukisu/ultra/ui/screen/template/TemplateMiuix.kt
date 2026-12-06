@@ -70,6 +70,9 @@ import androidx.compose.ui.unit.sp
 import com.sukisu.ultra.R
 import com.sukisu.ultra.data.model.TemplateInfo
 import com.sukisu.ultra.ui.component.ListPopupDefaults
+import com.sukisu.ultra.ui.component.miuix.GlassActionMenuOrFallback
+import top.yukonga.miuix.kmp.basic.DropdownEntry
+import top.yukonga.miuix.kmp.basic.DropdownItem as GlassDropdownItem
 import com.sukisu.ultra.ui.component.miuix.AppCard
 import com.sukisu.ultra.ui.component.miuix.AppScaffold
 import com.sukisu.ultra.ui.component.miuix.DropdownItem
@@ -415,47 +418,52 @@ private fun TopBar(
             },
             actions = {
                 val showTopPopup = remember { mutableStateOf(false) }
-                OverlayListPopup(
-                    show = showTopPopup.value,
-                    popupPositionProvider = ListPopupDefaults.MenuPositionProvider,
-                    alignment = PopupPositionProvider.Align.TopEnd,
-                    onDismissRequest = {
-                        showTopPopup.value = false
-                    },
-                    content = {
-                        ListPopupColumn {
-                            val items = listOf(
-                                stringResource(id = R.string.app_profile_import_from_clipboard),
-                                stringResource(id = R.string.app_profile_export_to_clipboard)
-                            )
-                            items.forEachIndexed { index, text ->
-                                DropdownItem(
-                                    text = text,
-                                    optionSize = items.size,
-                                    index = index,
-                                    onSelectedIndexChange = { selectedIndex ->
-                                        if (selectedIndex == 0) {
-                                            onImport()
-                                        } else {
-                                            onExport()
-                                        }
-                                        showTopPopup.value = false
-                                    }
-                                )
-                            }
-                        }
-                    }
+                val items = listOf(
+                    stringResource(id = R.string.app_profile_import_from_clipboard) to onImport,
+                    stringResource(id = R.string.app_profile_export_to_clipboard) to onExport,
                 )
-                IconButton(
-                    onClick = { showTopPopup.value = true },
-                    holdDownState = showTopPopup.value
-                ) {
-                    Icon(
-                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Copy),
-                        contentDescription = stringResource(id = R.string.app_profile_import_export),
-                        tint = colorScheme.onBackground
-                    )
-                }
+                GlassActionMenuOrFallback(
+                    show = showTopPopup.value,
+                    onDismissRequest = { showTopPopup.value = false },
+                    anchorContent = {
+                        IconButton(
+                            onClick = { showTopPopup.value = true },
+                            holdDownState = showTopPopup.value
+                        ) {
+                            Icon(
+                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Copy),
+                                contentDescription = stringResource(id = R.string.app_profile_import_export),
+                                tint = colorScheme.onBackground
+                            )
+                        }
+                    },
+                    glassEntries = listOf(
+                        DropdownEntry(
+                            items = items.map { (text, action) ->
+                                GlassDropdownItem(
+                                    text = text,
+                                    onClick = {
+                                        action()
+                                        showTopPopup.value = false
+                                    },
+                                )
+                            },
+                        ),
+                    ),
+                    fallbackColumn = {
+                        items.forEachIndexed { index, (text, _) ->
+                            DropdownItem(
+                                text = text,
+                                optionSize = items.size,
+                                index = index,
+                                onSelectedIndexChange = { selectedIndex ->
+                                    items[selectedIndex].second()
+                                    showTopPopup.value = false
+                                }
+                            )
+                        }
+                    },
+                )
             },
             scrollBehavior = scrollBehavior
         )

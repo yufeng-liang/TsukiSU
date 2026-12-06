@@ -65,6 +65,7 @@ fun SendLogDialog(
         }
     }
     OverlayDialog(surface = miuixGlassDialogSurface(), 
+    motion = miuixGlassDialogMotion(),
         show = show,
         onDismissRequest = onDismissRequest,
         insideMargin = DpSize(0.dp, 0.dp),

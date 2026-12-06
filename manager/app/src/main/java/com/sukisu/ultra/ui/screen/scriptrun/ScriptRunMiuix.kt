@@ -75,7 +75,7 @@ import top.yukonga.miuix.kmp.blur.layerBackdrop
 
 
 
-import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
+import com.sukisu.ultra.ui.component.miuix.GlassDropdownPreferenceOrFallback as OverlayDropdownPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical

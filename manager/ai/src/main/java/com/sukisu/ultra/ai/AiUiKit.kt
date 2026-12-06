@@ -88,6 +88,7 @@ import top.yukonga.miuix.kmp.basic.Scaffold as MiuixScaffold
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import top.yukonga.miuix.kmp.basic.TextButton as MiuixTextButton
 import top.yukonga.miuix.kmp.basic.ToolbarPosition
+import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.MiuixPopupUtils.Companion.MiuixPopupHost
@@ -515,6 +516,7 @@ internal fun rememberAiConfirmDialog(
             )
 
             AiUiMode.Miuix -> OverlayDialog(surface = aiGlassDialogSurface(), 
+            motion = aiGlassDialogMotion(),
                 show = true,
                 title = handle.title,
                 // 防误触：OverlayDialog 的外部点击与返回键共用 onDismissRequest，
@@ -532,18 +534,17 @@ internal fun rememberAiConfirmDialog(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            MiuixTextButton(
+                            AiGlassDialogButtonOrFallback(
                                 text = stringResource(android.R.string.cancel),
                                 onClick = handle::dismiss,
                                 modifier = Modifier.weight(1f),
+                                role = GlassDialogButtonRole.Normal,
                             )
-                            MiuixTextButton(
+                            AiGlassDialogButtonOrFallback(
                                 text = handle.confirmLabel,
-                                colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.textButtonColors(
-                                    textColor = MiuixTheme.colorScheme.error,
-                                ),
                                 onClick = handle::confirm,
                                 modifier = Modifier.weight(1f),
+                                role = GlassDialogButtonRole.Destructive,
                             )
                         }
                     }

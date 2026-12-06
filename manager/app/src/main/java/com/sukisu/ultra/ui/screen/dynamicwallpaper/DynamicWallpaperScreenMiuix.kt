@@ -74,6 +74,7 @@ import com.sukisu.ultra.ui.component.miuix.LocalGlassBackdrop
 import top.yukonga.miuix.kmp.glass.glassDialogSurface
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
+import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogMotion
 
 @Composable
 fun DynamicWallpaperScreenMiuix(
@@ -492,6 +493,7 @@ fun DynamicWallpaperScreenMiuix(
     if (state.showRemoveConfirm) {
         OverlayDialog(
             surface = miuixGlassDialogSurface(),
+            motion = miuixGlassDialogMotion(),
             show = true,
             title = stringResource(
                 if (state.isCard) {

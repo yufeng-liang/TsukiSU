@@ -15,6 +15,11 @@ import top.yukonga.miuix.kmp.basic.NavigationRail
 import top.yukonga.miuix.kmp.basic.NavigationRailItem
 import top.yukonga.miuix.kmp.basic.NavigationRailValue
 import top.yukonga.miuix.kmp.basic.rememberNavigationRailState
+import top.yukonga.miuix.kmp.blur.Backdrop
+import top.yukonga.miuix.kmp.glass.GlassNavigationItem
+import top.yukonga.miuix.kmp.glass.GlassNavigationRail
+import top.yukonga.miuix.kmp.glass.GlassNavigationRailState
+import top.yukonga.miuix.kmp.glass.rememberGlassNavigationRailState
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -61,4 +66,59 @@ fun NavigationRailMiuix(
             )
         }
     }
+}
+
+/**
+ * 记住官方玻璃侧栏的展开状态，并在展开/收起变化时写回设置。
+ */
+@Composable
+fun rememberGlassNavigationRailMiuixState(): GlassNavigationRailState {
+    val settingsRepo = remember { SettingsRepositoryImpl() }
+    val state = rememberGlassNavigationRailState(
+        initialExpanded = settingsRepo.navigationRailExpanded,
+    )
+    LaunchedEffect(state.expanded) {
+        settingsRepo.navigationRailExpanded = state.expanded
+    }
+    return state
+}
+
+/**
+ * Miuix 宽屏下的官方 GlassNavigationRail 侧栏。
+ *
+ * 面板是浮层：调用方应把它放在记录 backdrop 的 pager 子树之外，并通过 [state] 的
+ * progress 在 layout/draw 阶段让页面避让，避免每帧动画触发组合重组。
+ */
+@Composable
+fun GlassNavigationRailMiuix(
+    navigationBadge: NavigationBadgeState,
+    backdrop: Backdrop?,
+    modifier: Modifier = Modifier,
+    state: GlassNavigationRailState = rememberGlassNavigationRailMiuixState(),
+) {
+    val fullFeatured = Natives.isFullFeatured()
+    if (!fullFeatured) return
+
+    val mainState = LocalMainPagerState.current
+    val glassNavigationItems = BottomBarDestination.entries.mapIndexed { index, destination ->
+        val label = customText(destination.textKey)
+        GlassNavigationItem(
+            icon = destination.icon,
+            label = label,
+            contentDescription = label,
+            badge = navigationBadgeFor(index, navigationBadge),
+        )
+    }
+
+    GlassNavigationRail(
+        items = glassNavigationItems,
+        selectedIndex = mainState.selectedPage,
+        onSelect = { mainState.animateToPage(it) },
+        backdrop = backdrop,
+        modifier = modifier,
+        state = state,
+        selectedColor = MiuixTheme.colorScheme.primary,
+        expandContentDescription = stringResource(R.string.nav_rail_expand),
+        collapseContentDescription = stringResource(R.string.nav_rail_collapse),
+    )
 }

@@ -54,11 +54,14 @@ import top.yukonga.miuix.kmp.basic.Slider
 import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.basic.TextField
 
 
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import com.sukisu.ultra.ui.component.miuix.GlassDialogButtonOrFallback
+import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
+import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogMotion
+import com.sukisu.ultra.ui.component.miuix.GlassTextFieldOrFallback
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles
 import kotlin.math.roundToInt
@@ -127,6 +130,7 @@ internal fun KpmMiuixControlDialog(
     }
 
     OverlayDialog(surface = miuixGlassDialogSurface(), 
+    motion = miuixGlassDialogMotion(),
         show = true,
         title = stringResource(R.string.kpm_control),
         summary = input.moduleId.orEmpty(),
@@ -165,7 +169,8 @@ internal fun KpmMiuixControlDialog(
                     }
 
                     if (showRaw) {
-                        TextField(
+                        GlassTextFieldOrFallback(
+                            glass = true,
                             value = rawArgs,
                             onValueChange = {
                                 rawArgs = it
@@ -365,13 +370,14 @@ internal fun KpmMiuixControlDialog(
                     modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    TextButton(
+                    GlassDialogButtonOrFallback(
                         text = stringResource(R.string.cancel),
                         onClick = actions.onHideInputDialog,
                         enabled = !input.isExecuting,
                         modifier = Modifier.weight(1f),
+                        role = GlassDialogButtonRole.Normal,
                     )
-                    TextButton(
+                    GlassDialogButtonOrFallback(
                         text = stringResource(R.string.kpm_control_run),
                         onClick = {
                             val args = if (showRaw) rawArgs else form?.compose()
@@ -382,7 +388,7 @@ internal fun KpmMiuixControlDialog(
                         },
                         enabled = canRun,
                         modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                        role = GlassDialogButtonRole.Primary,
                     )
                 }
             }
@@ -585,7 +591,8 @@ private fun KpmMiuixTextField(
     enabled: Boolean,
     numeric: Boolean = false,
 ) {
-    TextField(
+    GlassTextFieldOrFallback(
+        glass = true,
         value = value,
         onValueChange = onValueChange,
         modifier = Modifier.fillMaxWidth(),

@@ -21,6 +21,7 @@ import com.sukisu.ultra.ui.component.miuix.LocalGlassBackdrop
 import top.yukonga.miuix.kmp.glass.glassDialogSurface
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
+import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogMotion
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.io.File
 import java.text.SimpleDateFormat
@@ -244,6 +245,7 @@ private fun BackupDialogMiuix(
     if (showDialogState.value) {
         OverlayDialog(
             surface = miuixGlassDialogSurface(),
+            motion = miuixGlassDialogMotion(),
             show = showDialogState.value,
             title = stringResource(R.string.susfs_backup_title),
             onDismissRequest = onDismiss,
@@ -299,6 +301,7 @@ private fun RestoreDialogMiuix(
     if (showDialogState.value) {
         OverlayDialog(
             surface = miuixGlassDialogSurface(),
+            motion = miuixGlassDialogMotion(),
             show = showDialogState.value,
             title = stringResource(R.string.susfs_restore_title),
             onDismissRequest = onDismiss,
@@ -354,6 +357,7 @@ private fun RestoreConfirmDialogMiuix(
     if (showDialogState.value && backupInfo != null) {
         OverlayDialog(
             surface = miuixGlassDialogSurface(),
+            motion = miuixGlassDialogMotion(),
             show = showDialogState.value,
             title = stringResource(R.string.susfs_restore_confirm_title),
             onDismissRequest = onDismiss,

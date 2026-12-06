@@ -25,6 +25,7 @@ import com.sukisu.ultra.ui.component.miuix.LocalGlassBackdrop
 import top.yukonga.miuix.kmp.glass.glassDialogSurface
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
+import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogMotion
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
@@ -50,6 +51,7 @@ fun FeatureStatusCardMiuix(
     if (showLogConfigDialogState.value) {
         OverlayDialog(
             surface = miuixGlassDialogSurface(),
+            motion = miuixGlassDialogMotion(),
             show = showLogConfigDialogState.value,
             title = stringResource(R.string.susfs_log_config_title),
             onDismissRequest = {

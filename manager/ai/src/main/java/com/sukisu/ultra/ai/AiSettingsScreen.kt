@@ -435,11 +435,11 @@ private fun AiSettingsMiuix(
     // 玻璃顶栏的采样源：把页面内容录进 backdrop，玻璃栏自己在记录范围之外，
     // 内容滚到栏下方时会被实时模糊，而不是糊着一层纯色。
     val backdrop = rememberLayerBackdrop()
-    // 「模糊」总开关镜像：关掉后顶栏、弹窗都不再模糊。
-    val barBlurEnabled = LocalAiEnableBlur.current
+    // 玻璃渲染门控：模糊总开关与设备 RenderEffect/RuntimeShader 能力都满足时才启用。
+    val barBlurEnabled = isAiGlassEffectAvailable()
     // 同一个采样源登记给 ai 弹窗，助手设置里的对话框才能跟着玻璃化。
-    // 弹窗的采样源也跟着「模糊」「渐进」两个开关走，关掉时退回不透明面。
-    AiPageBackdropRegistration(if (barBlurEnabled && LocalAiProgressiveBlur.current) backdrop else null)
+    // 弹窗的采样源只跟玻璃渲染门控走，与聊天页一致；不满足时退回不透明面。
+    AiPageBackdropRegistration(if (barBlurEnabled) backdrop else null)
     // 玻璃顶栏只在「悬浮玻璃」档、且「渐进式背景模糊」打开时启用；
     // 官方玻璃带本身就是渐进模糊，开关关掉就退回不透明栏。
     val glassTopBar = LocalAiTopBarMode.current == AiTopBarMode.FloatingGlass &&
@@ -602,6 +602,7 @@ private fun AiModelListDialogMiuix(
 ) {
     val haptics = rememberAiHaptics()
     OverlayDialog(surface = aiGlassDialogSurface(), 
+    motion = aiGlassDialogMotion(),
         show = true,
         title = stringResource(R.string.ai_select_model),
         onDismissRequest = onDismiss,

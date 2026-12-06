@@ -31,7 +31,6 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
 
@@ -79,7 +78,8 @@ internal fun AiPlusAddMcpMiuix(
             }
 
             AiPlusSheetPage.ADD_MCP_IMPORT -> {
-                TextField(
+                AiGlassTextFieldOrFallback(
+                    glass = true,
                     value = importText,
                     onValueChange = { importText = it; importFailed = false },
                     label = stringResource(R.string.ai_mcp_import_placeholder),
@@ -202,7 +202,8 @@ private fun AiPlusAddMcpFormMiuix(
         )
         Switch(checked = enabled, onCheckedChange = { enabled = it })
     }
-    TextField(
+    AiGlassTextFieldOrFallback(
+        glass = true,
         value = name,
         onValueChange = { name = it },
         label = stringResource(R.string.ai_mcp_name) + stringResource(R.string.ai_field_required),
@@ -210,7 +211,8 @@ private fun AiPlusAddMcpFormMiuix(
         maxLines = 1,
         modifier = Modifier.fillMaxWidth(),
     )
-    TextField(
+    AiGlassTextFieldOrFallback(
+        glass = true,
         value = url,
         onValueChange = { url = it },
         label = stringResource(R.string.ai_mcp_url_label) + stringResource(R.string.ai_field_required),
@@ -232,6 +234,7 @@ private fun AiPlusAddMcpFormMiuix(
         onApiKeyChange = { apiKey = it },
         extraHeaders = extraHeaders,
         onExtraHeadersChange = { extraHeaders = it },
+        glass = true,
     )
     Row(
         modifier = Modifier.fillMaxWidth(),

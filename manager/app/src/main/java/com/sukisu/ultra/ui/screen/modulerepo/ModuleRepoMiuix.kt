@@ -94,7 +94,6 @@ import kotlinx.coroutines.launch
 import com.sukisu.ultra.R
 import com.sukisu.ultra.data.model.RepoColumn
 import com.sukisu.ultra.data.repository.RepoSource
-import com.sukisu.ultra.ui.component.ListPopupDefaults
 import top.yukonga.miuix.kmp.utils.PagerNavigationSpringSpec
 import com.sukisu.ultra.ui.component.ProgressFillCapsule
 import com.sukisu.ultra.ui.component.ScrollToTopOnChange
@@ -104,6 +103,7 @@ import com.sukisu.ultra.ui.component.dialog.rememberConfirmDialog
 import com.sukisu.ultra.ui.component.markdown.GithubMarkdown
 import com.sukisu.ultra.ui.component.miuix.AppCard
 import com.sukisu.ultra.ui.component.miuix.AppScaffold
+import com.sukisu.ultra.ui.component.miuix.GlassActionMenuOrFallback
 import com.sukisu.ultra.ui.component.miuix.GlassBarSurface
 import com.sukisu.ultra.ui.component.miuix.SearchBarFake
 import com.sukisu.ultra.ui.component.miuix.SearchBox
@@ -153,14 +153,14 @@ import androidx.compose.ui.text.input.ImeAction
 import top.yukonga.miuix.kmp.basic.Button as MiuixButton
 import top.yukonga.miuix.kmp.basic.ButtonDefaults as MiuixButtonDefaults
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
+import top.yukonga.miuix.kmp.basic.DropdownEntry
 import top.yukonga.miuix.kmp.basic.DropdownImpl
+import top.yukonga.miuix.kmp.basic.DropdownItem as GlassDropdownItem
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
-import top.yukonga.miuix.kmp.basic.ListPopupColumn
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
-import top.yukonga.miuix.kmp.basic.PopupPositionProvider
 import top.yukonga.miuix.kmp.basic.PullToRefresh
 import top.yukonga.miuix.kmp.basic.RefreshState
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
@@ -183,7 +183,6 @@ import top.yukonga.miuix.kmp.blur.layerBackdrop
 
 
 
-import top.yukonga.miuix.kmp.overlay.OverlayListPopup
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
 import top.yukonga.miuix.kmp.utils.overScrollVertical
@@ -238,43 +237,56 @@ fun ModuleRepoScreenMiuix(
                                     contentDescription = stringResource(R.string.module_repo_manage_sources),
                                 )
                             }
-                            OverlayListPopup(
+                            val sortOptions = listOf(
+                                RepoSort.UPDATED to R.string.module_repos_sort_updated,
+                                RepoSort.CREATED to R.string.module_repos_sort_created,
+                                RepoSort.NAME to R.string.module_repos_sort_name,
+                                RepoSort.STARS to R.string.module_repos_sort_stars,
+                            )
+                            GlassActionMenuOrFallback(
                                 show = showSortPopup.value,
-                                popupPositionProvider = ListPopupDefaults.MenuPositionProvider,
-                                alignment = PopupPositionProvider.Align.TopEnd,
                                 onDismissRequest = { showSortPopup.value = false },
-                                content = {
-                                    ListPopupColumn {
-                                        val sortOptions = listOf(
-                                            RepoSort.UPDATED to R.string.module_repos_sort_updated,
-                                            RepoSort.CREATED to R.string.module_repos_sort_created,
-                                            RepoSort.NAME to R.string.module_repos_sort_name,
-                                            RepoSort.STARS to R.string.module_repos_sort_stars,
+                                anchorContent = {
+                                    IconButton(
+                                        onClick = { showSortPopup.value = true },
+                                        holdDownState = showSortPopup.value
+                                    ) {
+                                        Icon(
+                                            painter = rememberSymbolPainter(MiuixIcons.Symbol.Filter),
+                                            tint = colorScheme.onSurface,
+                                            contentDescription = stringResource(R.string.menu_sort),
                                         )
-                                        sortOptions.forEachIndexed { index, (order, resId) ->
-                                            DropdownImpl(
+                                    }
+                                },
+                                glassEntries = listOf(
+                                    DropdownEntry(
+                                        items = sortOptions.map { (order, resId) ->
+                                            GlassDropdownItem(
                                                 text = stringResource(resId),
-                                                optionSize = sortOptions.size,
-                                                isSelected = state.sortOrder == order,
-                                                onSelectedIndexChange = {
+                                                selected = state.sortOrder == order,
+                                                onClick = {
                                                     actions.onSetSortOrder(order)
                                                     showSortPopup.value = false
                                                 },
-                                                index = index,
                                             )
-                                        }
+                                        },
+                                    ),
+                                ),
+                                fallbackColumn = {
+                                    sortOptions.forEachIndexed { index, (order, resId) ->
+                                        DropdownImpl(
+                                            text = stringResource(resId),
+                                            optionSize = sortOptions.size,
+                                            isSelected = state.sortOrder == order,
+                                            onSelectedIndexChange = {
+                                                actions.onSetSortOrder(order)
+                                                showSortPopup.value = false
+                                            },
+                                            index = index,
+                                        )
                                     }
-                                })
-                            IconButton(
-                                onClick = { showSortPopup.value = true },
-                                holdDownState = showSortPopup.value
-                            ) {
-                                Icon(
-                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Filter),
-                                    tint = colorScheme.onSurface,
-                                    contentDescription = stringResource(R.string.menu_sort),
-                                )
-                            }
+                                },
+                            )
                         },
                         navigationIcon = {
                             IconButton(

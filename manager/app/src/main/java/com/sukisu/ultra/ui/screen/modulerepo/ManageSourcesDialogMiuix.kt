@@ -31,19 +31,20 @@ import androidx.compose.ui.unit.sp
 import com.sukisu.ultra.R
 import com.sukisu.ultra.data.repository.RepoSource
 import com.sukisu.ultra.ui.component.dialog.rememberConfirmDialog
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.basic.TextField
 
 
 
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import com.sukisu.ultra.ui.component.miuix.GlassDialogButtonOrFallback
+import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
+import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogMotion
+import com.sukisu.ultra.ui.component.miuix.GlassTextFieldOrFallback
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 
 private val MaxSourcesDialogHeight = 460.dp
@@ -79,6 +80,7 @@ fun ManageSourcesDialogMiuix(
     })
 
     OverlayDialog(surface = miuixGlassDialogSurface(), 
+    motion = miuixGlassDialogMotion(),
         show = show,
         title = stringResource(R.string.module_repo_manage_sources),
         onDismissRequest = onDismissRequest,
@@ -246,12 +248,13 @@ fun ManageSourcesDialogMiuix(
                     )
                 }
 
-                TextField(
+                GlassTextFieldOrFallback(
+                    glass = true,
                     value = urlInput,
                     onValueChange = { urlInput = it },
                     label = stringResource(R.string.module_repo_source_url_label),
                 )
-                TextButton(
+                GlassDialogButtonOrFallback(
                     text = if (state.isAddingSource) {
                         stringResource(R.string.module_repo_source_adding)
                     } else {
@@ -263,7 +266,7 @@ fun ManageSourcesDialogMiuix(
                     },
                     enabled = urlInput.isNotBlank() && !state.isAddingSource,
                     modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                    role = GlassDialogButtonRole.Primary,
                 )
             }
         }
@@ -289,28 +292,31 @@ private fun RenameSourceDialogMiuix(
 ) {
     var nameInput by rememberSaveable { mutableStateOf(source.name) }
     OverlayDialog(surface = miuixGlassDialogSurface(), 
+    motion = miuixGlassDialogMotion(),
         show = true,
         title = stringResource(R.string.module_repo_rename_source),
         onDismissRequest = onDismissRequest,
         content = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                TextField(
+                GlassTextFieldOrFallback(
+                    glass = true,
                     value = nameInput,
                     onValueChange = { nameInput = it },
                     label = stringResource(R.string.module_repo_source_name),
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    TextButton(
+                    GlassDialogButtonOrFallback(
                         text = stringResource(android.R.string.cancel),
                         onClick = onDismissRequest,
                         modifier = Modifier.weight(1f),
+                        role = GlassDialogButtonRole.Normal,
                     )
-                    TextButton(
+                    GlassDialogButtonOrFallback(
                         text = stringResource(android.R.string.ok),
                         onClick = { onConfirm(nameInput) },
                         enabled = nameInput.isNotBlank(),
                         modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                        role = GlassDialogButtonRole.Primary,
                     )
                 }
             }

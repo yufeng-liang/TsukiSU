@@ -39,7 +39,6 @@ import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
 import top.yukonga.miuix.kmp.basic.IconButton as MiuixIconButton
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import top.yukonga.miuix.kmp.basic.TextButton as MiuixTextButton
-import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
@@ -327,11 +326,13 @@ private fun AiQueueEditDialogMiuix(
 ) {
     var text by remember(message.id) { mutableStateOf(message.text) }
     OverlayDialog(surface = aiGlassDialogSurface(), 
+    motion = aiGlassDialogMotion(),
         show = true,
         title = stringResource(R.string.ai_queue_edit_title),
         onDismissRequest = onDismiss,
         content = {
-            TextField(
+            AiGlassTextFieldOrFallback(
+                glass = true,
                 value = text,
                 onValueChange = { text = it },
                 label = stringResource(R.string.ai_queue_edit_title),

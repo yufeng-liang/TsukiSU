@@ -70,7 +70,10 @@ import com.sukisu.ultra.Natives
 import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.component.AppIconImage
 import com.sukisu.ultra.ui.component.ListPopupDefaults
+import com.sukisu.ultra.ui.component.miuix.GlassActionMenuOrFallback
 import com.sukisu.ultra.ui.component.miuix.DropdownItem
+import top.yukonga.miuix.kmp.basic.DropdownEntry
+import top.yukonga.miuix.kmp.basic.DropdownItem as GlassDropdownItem
 import com.sukisu.ultra.ui.component.profile.AppProfileConfig
 import com.sukisu.ultra.ui.component.profile.RootProfileConfig
 import com.sukisu.ultra.ui.component.profile.TemplateConfig
@@ -107,7 +110,7 @@ import top.yukonga.miuix.kmp.blur.layerBackdrop
 
 
 import top.yukonga.miuix.kmp.overlay.OverlayListPopup
-import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
+import com.sukisu.ultra.ui.component.miuix.GlassDropdownPreferenceOrFallback as OverlayDropdownPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
 import top.yukonga.miuix.kmp.utils.overScrollVertical
@@ -539,46 +542,52 @@ private fun TopBar(
             actions = {
                 if (showActions) {
                     val showTopPopup = remember { mutableStateOf(false) }
-                    IconButton(
-                        onClick = { showTopPopup.value = true },
-                        holdDownState = showTopPopup.value
-                    ) {
-                        Icon(
-                            painter = rememberSymbolPainter(MiuixIcons.Symbol.MoreCircle),
-                            tint = colorScheme.onSurface,
-                            contentDescription = stringResource(id = R.string.settings)
-                        )
-                    }
-                    OverlayListPopup(
+                    val menuItems = listOf(
+                        stringResource(id = R.string.launch_app) to { onLaunchApp(packageName, userId) },
+                        stringResource(id = R.string.force_stop_app) to { onForceStopApp(packageName, userId) },
+                        stringResource(id = R.string.restart_app) to { onRestartApp(packageName, userId) },
+                    )
+                    GlassActionMenuOrFallback(
                         show = showTopPopup.value,
-                        popupPositionProvider = ListPopupDefaults.MenuPositionProvider,
-                        alignment = PopupPositionProvider.Align.TopEnd,
                         onDismissRequest = { showTopPopup.value = false },
-                        content = {
-                            ListPopupColumn {
-                                val items = listOf(
-                                    stringResource(id = R.string.launch_app),
-                                    stringResource(id = R.string.force_stop_app),
-                                    stringResource(id = R.string.restart_app)
+                        anchorContent = {
+                            IconButton(
+                                onClick = { showTopPopup.value = true },
+                                holdDownState = showTopPopup.value
+                            ) {
+                                Icon(
+                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.MoreCircle),
+                                    tint = colorScheme.onSurface,
+                                    contentDescription = stringResource(id = R.string.settings)
                                 )
-
-                                items.forEachIndexed { index, text ->
-                                    DropdownItem(
-                                        text = text,
-                                        optionSize = items.size,
-                                        index = index,
-                                        onSelectedIndexChange = { selectedIndex ->
-                                            when (selectedIndex) {
-                                                0 -> onLaunchApp(packageName, userId)
-                                                1 -> onForceStopApp(packageName, userId)
-                                                2 -> onRestartApp(packageName, userId)
-                                            }
-                                            showTopPopup.value = false
-                                        }
-                                    )
-                                }
                             }
-                        }
+                        },
+                        glassEntries = listOf(
+                            DropdownEntry(
+                                items = menuItems.map { (text, action) ->
+                                    GlassDropdownItem(
+                                        text = text,
+                                        onClick = {
+                                            action()
+                                            showTopPopup.value = false
+                                        },
+                                    )
+                                },
+                            ),
+                        ),
+                        fallbackColumn = {
+                            menuItems.forEachIndexed { index, (text, _) ->
+                                DropdownItem(
+                                    text = text,
+                                    optionSize = menuItems.size,
+                                    index = index,
+                                    onSelectedIndexChange = { selectedIndex ->
+                                        menuItems[selectedIndex].second()
+                                        showTopPopup.value = false
+                                    }
+                                )
+                            }
+                        },
                     )
                 }
             },

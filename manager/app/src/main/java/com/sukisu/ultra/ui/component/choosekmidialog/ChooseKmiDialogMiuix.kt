@@ -23,11 +23,12 @@ import androidx.compose.ui.unit.dp
 import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.util.getCurrentKmi
 import com.sukisu.ultra.ui.util.getSupportedKmis
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import com.sukisu.ultra.ui.component.miuix.GlassDialogButtonOrFallback
+import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
+import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogMotion
 import top.yukonga.miuix.kmp.preference.CheckboxLocation
 import top.yukonga.miuix.kmp.preference.CheckboxPreference
 
@@ -45,6 +46,7 @@ fun ChooseKmiDialogMiuix(
     }
     val currentSelection = rememberSaveable(currentKmi) { mutableStateOf(currentKmi) }
     OverlayDialog(surface = miuixGlassDialogSurface(), 
+    motion = miuixGlassDialogMotion(),
         show = show,
         title = stringResource(R.string.select_kmi),
         summary = stringResource(R.string.current_kmi, currentKmi.let { it.ifBlank { "Unknown" } }),
@@ -75,16 +77,17 @@ fun ChooseKmiDialogMiuix(
                     modifier = Modifier.padding(horizontal = 24.dp),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    TextButton(
+                    GlassDialogButtonOrFallback(
                         onClick = {
                             onDismissRequest()
                             currentSelection.value = currentKmi
                         },
                         text = stringResource(android.R.string.cancel),
                         modifier = Modifier.weight(1f),
+                        role = GlassDialogButtonRole.Normal,
                     )
                     Spacer(modifier = Modifier.width(20.dp))
-                    TextButton(
+                    GlassDialogButtonOrFallback(
                         enabled = supportedKMIs.contains(currentSelection.value),
                         onClick = {
                             onSelected(currentSelection.value)
@@ -92,7 +95,7 @@ fun ChooseKmiDialogMiuix(
                         },
                         text = stringResource(R.string.confirm),
                         modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.textButtonColorsPrimary()
+                        role = GlassDialogButtonRole.Primary,
                     )
                 }
             }

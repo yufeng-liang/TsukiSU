@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import androidx.compose.ui.platform.LocalContext
@@ -101,11 +102,14 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import com.sukisu.ultra.Natives
 import com.sukisu.ultra.ui.component.bottombar.BottomBar
+import com.sukisu.ultra.ui.component.bottombar.GlassNavigationRailMiuix
 import com.sukisu.ultra.ui.component.bottombar.MainPagerState
 import com.sukisu.ultra.ui.component.bottombar.NavigationBadgeState
 import com.sukisu.ultra.ui.component.bottombar.SideRail
 import com.sukisu.ultra.ui.component.bottombar.rememberMainPagerState
+import com.sukisu.ultra.ui.component.bottombar.rememberGlassNavigationRailMiuixState
 import com.sukisu.ultra.ui.component.bottombar.useNavigationRail
+import com.sukisu.ultra.ui.component.miuix.isAppGlassEffectAvailable
 import com.sukisu.ultra.ui.component.miuix.TopAppBar
 import com.sukisu.ultra.ui.component.FloatingTopBarPill
 import com.sukisu.ultra.ui.component.floatingTopBarPillColor
@@ -219,6 +223,7 @@ import com.sukisu.ultra.ui.theme.TopBarStyle
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.glass.GlassNavigationRailState
 import top.yukonga.miuix.kmp.nav.core.NavDisplay
 import top.yukonga.miuix.kmp.nav.core.NavDisplayEffects
 import top.yukonga.miuix.kmp.nav.core.rememberNavSystemCornerRadius
@@ -1153,6 +1158,28 @@ fun MainScreen(
         drawContent()
     }
 
+    // 玻璃侧栏的采样层与展开状态只在 Miuix 宽屏导航栏模式下创建；
+    // 玻璃条件不成立时继续使用原有的 SideRail + NavigationRail 布局。
+    val railLayoutActive = uiMode == UiMode.Miuix && useNavigationRail
+    val railBackdrop = if (railLayoutActive) {
+        rememberLayerBackdrop {
+            if (!hasCustomBackground) {
+                drawRect(surfaceColor)
+            } else {
+                drawRect(surfaceColor.copy(alpha = cardAlpha))
+            }
+            drawContent()
+        }
+    } else {
+        null
+    }
+    val glassRailState = if (railLayoutActive) rememberGlassNavigationRailMiuixState() else null
+    val glassRailEnabled = if (railLayoutActive) {
+        isAppGlassEffectAvailable(railBackdrop)
+    } else {
+        false
+    }
+
     val settledPage = mainPagerState.pagerState.settledPage
     LaunchedEffect(settledPage) {
         onPageChanged(settledPage)
@@ -1163,7 +1190,11 @@ fun MainScreen(
         mainPagerState.syncPage()
     }
 
-    MainScreenBackHandler(mainPagerState, navController)
+    MainScreenBackHandler(
+        mainState = mainPagerState,
+        navController = navController,
+        glassRailState = if (glassRailEnabled) glassRailState else null,
+    )
 
     CompositionLocalProvider(
         LocalMainPagerState provides mainPagerState
@@ -1223,14 +1254,35 @@ fun MainScreen(
                 UiMode.Miuix -> Scaffold(
                     containerColor = if (hasCustomBackground) Color.Transparent else MiuixTheme.colorScheme.surface
                 ) { _ ->
-                    Row {
-                        SideRail(navigationBadge)
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .consumeWindowInsets(startInsets)
-                        ) {
-                            pagerContent(navBarBottomPadding)
+                    if (glassRailEnabled && railBackdrop != null && glassRailState != null) {
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            Row {
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .consumeWindowInsets(startInsets)
+                                        .layerBackdrop(railBackdrop)
+                                        .glassRailPageInset(glassRailState)
+                                ) {
+                                    pagerContent(navBarBottomPadding)
+                                }
+                            }
+                            GlassNavigationRailMiuix(
+                                navigationBadge = navigationBadge,
+                                backdrop = railBackdrop,
+                                state = glassRailState,
+                            )
+                        }
+                    } else {
+                        Row {
+                            SideRail(navigationBadge)
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .consumeWindowInsets(startInsets)
+                            ) {
+                                pagerContent(navBarBottomPadding)
+                            }
                         }
                     }
                 }
@@ -1272,10 +1324,13 @@ fun MainScreen(
 private fun MainScreenBackHandler(
     mainState: MainPagerState,
     navController: Navigator,
+    glassRailState: GlassNavigationRailState? = null,
 ) {
-    val isPagerBackHandlerEnabled by remember {
+    val isPagerBackHandlerEnabled by remember(glassRailState) {
         derivedStateOf {
-            navController.current() is Route.Main && navController.backStackSize() == 1 && mainState.selectedPage != 0
+            val railExpanded = glassRailState?.expanded == true
+            val onMainRoot = navController.current() is Route.Main && navController.backStackSize() == 1
+            onMainRoot && (railExpanded || mainState.selectedPage != 0)
         }
     }
 
@@ -1285,9 +1340,29 @@ private fun MainScreenBackHandler(
         state = navEventState,
         isBackEnabled = isPagerBackHandlerEnabled,
         onBackCompleted = {
-            mainState.animateToPage(0)
+            if (glassRailState?.expanded == true) {
+                glassRailState.expanded = false
+            } else {
+                mainState.animateToPage(0)
+            }
         }
     )
+}
+
+/**
+ * 玻璃侧栏展开时按 morph 进度给 pager 左侧让位。
+ * progress 仅在 layout 阶段读取，避免动画每帧触发组合重组。
+ */
+private fun Modifier.glassRailPageInset(state: GlassNavigationRailState): Modifier = layout { measurable, constraints ->
+    val inset = (12.dp + 250.dp * state.progress).roundToPx()
+    val maxWidth = (constraints.maxWidth - inset).coerceAtLeast(0)
+    val minWidth = (constraints.minWidth - inset).coerceIn(0, maxWidth)
+    val placeable = measurable.measure(
+        constraints.copy(minWidth = minWidth, maxWidth = maxWidth)
+    )
+    layout(placeable.width + inset, placeable.height) {
+        placeable.placeRelative(inset, 0)
+    }
 }
 
 /// 自检专题的 id，与索引 json/columns.json 里 self-check 的 topicId 保持一致。

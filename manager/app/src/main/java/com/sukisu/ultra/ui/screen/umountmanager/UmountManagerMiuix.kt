@@ -43,9 +43,10 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.basic.TextField
 import com.sukisu.ultra.ui.component.miuix.TopAppBar
+import com.sukisu.ultra.ui.component.miuix.GlassDialogButtonOrFallback
+import com.sukisu.ultra.ui.component.miuix.GlassTextFieldOrFallback
+import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 
 
@@ -53,6 +54,7 @@ import top.yukonga.miuix.kmp.blur.layerBackdrop
 
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
+import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogMotion
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
@@ -265,6 +267,7 @@ private fun AddUmountPathDialogMiuix(
     val showDialog = remember { mutableStateOf(true) }
 
     OverlayDialog(surface = miuixGlassDialogSurface(), 
+    motion = miuixGlassDialogMotion(),
         show = showDialog.value,
         title = stringResource(R.string.add_umount_path),
         onDismissRequest = {
@@ -273,7 +276,8 @@ private fun AddUmountPathDialogMiuix(
         },
         content = {
             Column {
-                TextField(
+                GlassTextFieldOrFallback(
+                    glass = true,
                     value = path,
                     onValueChange = { path = it },
                     label = stringResource(R.string.mount_path),
@@ -283,7 +287,8 @@ private fun AddUmountPathDialogMiuix(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                TextField(
+                GlassTextFieldOrFallback(
+                    glass = true,
                     value = flags,
                     onValueChange = { flags = it },
                     label = stringResource(R.string.umount_flags),
@@ -305,15 +310,16 @@ private fun AddUmountPathDialogMiuix(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    TextButton(
+                    GlassDialogButtonOrFallback(
                         text = stringResource(android.R.string.cancel),
                         onClick = {
                             showDialog.value = false
                             onDismiss()
                         },
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f),
+                        role = GlassDialogButtonRole.Normal,
                     )
-                    TextButton(
+                    GlassDialogButtonOrFallback(
                         text = stringResource(android.R.string.ok),
                         onClick = {
                             val flagsInt = flags.toIntOrNull() ?: 0
@@ -321,7 +327,8 @@ private fun AddUmountPathDialogMiuix(
                             onConfirm(path, flagsInt)
                         },
                         enabled = path.isNotBlank(),
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f),
+                        role = GlassDialogButtonRole.Primary,
                     )
                 }
             }

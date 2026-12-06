@@ -5,6 +5,7 @@ import top.yukonga.miuix.kmp.icon.symbol.*
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 
 import com.sukisu.ultra.ui.component.miuix.MiuixTextButtonAffectedByBackground
+import com.sukisu.ultra.ui.component.miuix.GlassTextFieldOrFallback
 import com.sukisu.ultra.ai.api.R as AiR
 import com.sukisu.ultra.ai.api.AiFeatureBridge
 import android.annotation.SuppressLint
@@ -155,21 +156,20 @@ import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Slider
 import top.yukonga.miuix.kmp.basic.SliderDefaults
-import top.yukonga.miuix.kmp.basic.TabRowDefaults
-import top.yukonga.miuix.kmp.basic.TabRowWithContour
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.basic.TextField
 import com.sukisu.ultra.ui.theme.backgroundAwareCardColors
 import com.sukisu.ultra.ui.theme.backgroundAwareColor
 import com.sukisu.ultra.ui.component.miuix.TopAppBar
+import com.sukisu.ultra.ui.component.miuix.GlassSegmentedTabRowOrFallback
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 
 
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
+import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogMotion
 import top.yukonga.miuix.kmp.preference.ArrowPreference
-import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
+import com.sukisu.ultra.ui.component.miuix.GlassDropdownPreferenceOrFallback as OverlayDropdownPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
@@ -543,22 +543,13 @@ fun ColorPaletteScreenMiuix(
                                     stringResource(id = R.string.settings_theme_mode_light),
                                     stringResource(id = R.string.settings_theme_mode_dark),
                                 )
-                                TabRowWithContour(
+                                GlassSegmentedTabRowOrFallback(
                                     tabs = themeItems,
-                                    selectedTabIndex = (if (state.themeMode >= 3) state.themeMode - 3 else state.themeMode).coerceIn(0, 2),
-                                    onTabSelected = { index ->
+                                    selectedIndex = (if (state.themeMode >= 3) state.themeMode - 3 else state.themeMode).coerceIn(0, 2),
+                                    onSelect = { index ->
                                         actions.onSetThemeMode(index)
                                     },
                                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                                    colors = TabRowDefaults.tabRowColors(
-                                        // The selector sits inside a surface-container card, where the
-                                        // default surface track is invisible. Use the highest container
-                                        // as the track and the card color as the thumb; both follow the
-                                        // shared card opacity so they stay legible over a custom
-                                        // background as well.
-                                        backgroundColor = backgroundAwareColor(colorScheme.surfaceContainerHighest),
-                                        selectedBackgroundColor = backgroundAwareColor(colorScheme.surfaceContainer),
-                                    ),
                                 )
                                 HorizontalDivider()
                                 SwitchPreference(
@@ -1121,22 +1112,18 @@ fun ColorPaletteScreenMiuix(
                                     stringResource(R.string.dynamic_home_card_summary)
                                 }
                                 HorizontalDivider()
-                                TabRowWithContour(
+                                GlassSegmentedTabRowOrFallback(
                                     tabs = listOf(
                                         stringResource(R.string.home_layout_classic),
                                         stringResource(R.string.home_layout_immersive),
                                     ),
-                                    selectedTabIndex = if (state.homeLayout == HomeLayout.IMMERSIVE) 1 else 0,
-                                    onTabSelected = { index ->
+                                    selectedIndex = if (state.homeLayout == HomeLayout.IMMERSIVE) 1 else 0,
+                                    onSelect = { index ->
                                         actions.onSetHomeLayout(
                                             if (index == 1) HomeLayout.IMMERSIVE else HomeLayout.CLASSIC
                                         )
                                     },
                                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                                    colors = TabRowDefaults.tabRowColors(
-                                        backgroundColor = backgroundAwareColor(colorScheme.surfaceContainerHighest),
-                                        selectedBackgroundColor = backgroundAwareColor(colorScheme.surfaceContainer),
-                                    ),
                                 )
                                 HorizontalDivider()
                                 ArrowPreference(
@@ -2151,13 +2138,15 @@ fun ColorPaletteScreenMiuix(
 
         if (showHomeTitleDialog) {
             OverlayDialog(surface = miuixGlassDialogSurface(), 
+            motion = miuixGlassDialogMotion(),
                 show = true,
                 title = stringResource(R.string.settings_home_title),
                 summary = stringResource(R.string.settings_home_title_hint),
                 onDismissRequest = { showHomeTitleDialog = false },
                 content = {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        TextField(
+                        GlassTextFieldOrFallback(
+                            glass = true,
                             value = homeTitleDraft,
                             onValueChange = { homeTitleDraft = it },
                             label = stringResource(R.string.settings_home_title),
@@ -2188,6 +2177,7 @@ fun ColorPaletteScreenMiuix(
 
         if (showResetThemeDialog.value) {
             OverlayDialog(surface = miuixGlassDialogSurface(), 
+            motion = miuixGlassDialogMotion(),
                 show = true,
                 title = stringResource(R.string.theme_reset_confirm_title),
                 summary = stringResource(R.string.theme_reset_confirm_message),
@@ -2215,6 +2205,7 @@ fun ColorPaletteScreenMiuix(
 
         if (showClearAllDialog.value) {
             OverlayDialog(surface = miuixGlassDialogSurface(), 
+            motion = miuixGlassDialogMotion(),
                 show = true,
                 title = stringResource(R.string.theme_clear_all_confirm_title),
                 summary = stringResource(R.string.theme_clear_all_confirm_message),
@@ -2499,4 +2490,3 @@ private fun MiuixBackgroundSliderSection(
         }
     }
 }
-

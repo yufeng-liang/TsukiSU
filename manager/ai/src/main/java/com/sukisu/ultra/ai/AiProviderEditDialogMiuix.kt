@@ -27,7 +27,6 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
@@ -58,6 +57,7 @@ internal fun AiProviderEditDialogMiuix(
     val endpointValid = endpoint.isBlank() || isHttpEndpoint(endpoint)
 
     OverlayDialog(surface = aiGlassDialogSurface(), 
+    motion = aiGlassDialogMotion(),
         show = true,
         title = stringResource(
             if (provider == null) R.string.ai_provider_add_title else R.string.ai_provider_edit_title
@@ -65,7 +65,8 @@ internal fun AiProviderEditDialogMiuix(
         onDismissRequest = onDismiss,
         content = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                TextField(
+                AiGlassTextFieldOrFallback(
+                    glass = true,
                     value = name,
                     onValueChange = { name = it },
                     label = stringResource(R.string.ai_provider_name) + stringResource(R.string.ai_field_required),
@@ -98,7 +99,8 @@ internal fun AiProviderEditDialogMiuix(
                         if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
                     }
                 }
-                TextField(
+                AiGlassTextFieldOrFallback(
+                    glass = true,
                     value = endpoint,
                     onValueChange = { endpoint = it },
                     label = stringResource(R.string.ai_endpoint) + stringResource(R.string.ai_field_required),
@@ -113,7 +115,8 @@ internal fun AiProviderEditDialogMiuix(
                         color = colorScheme.error,
                     )
                 }
-                TextField(
+                AiGlassTextFieldOrFallback(
+                    glass = true,
                     value = apiKey,
                     onValueChange = { apiKey = it },
                     // 字符串本身就带「（可选）」：本地推理服务通常不校验密钥。

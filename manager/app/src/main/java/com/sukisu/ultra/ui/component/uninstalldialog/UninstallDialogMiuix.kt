@@ -26,9 +26,11 @@ import com.sukisu.ultra.ui.screen.flash.UninstallType.RESTORE_STOCK_IMAGE
 import com.sukisu.ultra.ui.screen.flash.UninstallType.TEMPORARY
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import com.sukisu.ultra.ui.component.miuix.GlassDialogButtonOrFallback
+import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
+import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogMotion
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -62,6 +64,7 @@ fun UninstallDialogMiuix(
     }
 
     OverlayDialog(surface = miuixGlassDialogSurface(), 
+    motion = miuixGlassDialogMotion(),
         show = show,
         onDismissRequest = onDismissRequest,
         insideMargin = DpSize(0.dp, 0.dp),
@@ -94,13 +97,14 @@ fun UninstallDialogMiuix(
                     insideMargin = PaddingValues(horizontal = 24.dp, vertical = 12.dp)
                 )
             }
-            TextButton(
+            GlassDialogButtonOrFallback(
                 text = stringResource(id = android.R.string.cancel),
                 onClick = onDismissRequest,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 12.dp, bottom = 24.dp)
-                    .padding(horizontal = 24.dp)
+                    .padding(horizontal = 24.dp),
+                role = GlassDialogButtonRole.Normal,
             )
         }
     )

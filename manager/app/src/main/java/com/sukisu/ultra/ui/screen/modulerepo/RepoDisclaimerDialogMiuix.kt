@@ -26,12 +26,13 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sukisu.ultra.R
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Checkbox
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import com.sukisu.ultra.ui.component.miuix.GlassDialogButtonOrFallback
+import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
+import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogMotion
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 
 /**
@@ -63,6 +64,7 @@ fun RepoDisclaimerDialogMiuix(
     val readToEnd by remember { derivedStateOf { !scrollState.canScrollForward } }
     val emphasis = SpanStyle(color = colorScheme.error, fontWeight = FontWeight.Bold)
     OverlayDialog(surface = miuixGlassDialogSurface(), 
+    motion = miuixGlassDialogMotion(),
         show = show,
         title = stringResource(R.string.module_repo_disclaimer_title),
         onDismissRequest = { onDismiss(committed) },
@@ -114,12 +116,12 @@ fun RepoDisclaimerDialogMiuix(
                         color = if (readToEnd) colorScheme.onSurface else colorScheme.onSurfaceVariantSummary,
                     )
                 }
-                TextButton(
+                GlassDialogButtonOrFallback(
                     text = stringResource(R.string.module_repo_disclaimer_confirm),
                     onClick = { onDismiss(committed) },
                     enabled = committed,
                     modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                    role = GlassDialogButtonRole.Primary,
                 )
             }
         },

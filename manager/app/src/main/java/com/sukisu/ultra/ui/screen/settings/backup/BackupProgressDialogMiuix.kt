@@ -14,15 +14,16 @@ import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import com.sukisu.ultra.R
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import com.sukisu.ultra.ui.component.miuix.LocalGlassBackdrop
 import top.yukonga.miuix.kmp.glass.glassDialogSurface
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import com.sukisu.ultra.ui.component.miuix.GlassDialogButtonOrFallback
+import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
+import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogMotion
 
 /**
  * 备份进度与结果。
@@ -39,6 +40,7 @@ fun BackupProgressDialogMiuix(
     val run = state.backupRun ?: return
     OverlayDialog(
         surface = miuixGlassDialogSurface(),
+        motion = miuixGlassDialogMotion(),
         show = true,
         // 还在跑的时候返回键不该把它关掉：关掉就再也看不到这次备份的进度和结果了。
         onDismissRequest = { if (run.done) onDismiss() },
@@ -107,19 +109,19 @@ fun BackupProgressDialogMiuix(
                 // 还在跑的时候给一条出路：窗口关不掉也停不下来，云端上传卡住时原来只能杀进程。
                 // 跑着的时候【完成】是灰的，所以同色的两个按钮不会同时可点。
                 if (!run.done) {
-                    TextButton(
+                    GlassDialogButtonOrFallback(
                         text = stringResource(R.string.cancel),
-                        colors = ButtonDefaults.textButtonColorsPrimary(),
                         modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
                         onClick = onCancel,
+                        role = GlassDialogButtonRole.Normal,
                     )
                 }
-                TextButton(
+                GlassDialogButtonOrFallback(
                     text = stringResource(R.string.backup_done),
                     enabled = run.done,
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
                     modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
                     onClick = onDismiss,
+                    role = GlassDialogButtonRole.Primary,
                 )
             }
         },

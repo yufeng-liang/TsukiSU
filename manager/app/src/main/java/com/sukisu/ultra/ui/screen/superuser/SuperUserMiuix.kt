@@ -78,11 +78,11 @@ import androidx.compose.ui.unit.sp
 import com.sukisu.ultra.R
 import com.sukisu.ultra.data.model.AppInfo
 import com.sukisu.ultra.ui.component.AppIconImage
-import com.sukisu.ultra.ui.component.ListPopupDefaults
 import com.sukisu.ultra.ui.component.ScrollToTopOnChange
 import com.sukisu.ultra.ui.component.SearchStatus
 import com.sukisu.ultra.ui.component.miuix.AppCard
 import com.sukisu.ultra.ui.component.miuix.AppScaffold
+import com.sukisu.ultra.ui.component.miuix.GlassActionMenuOrFallback
 import com.sukisu.ultra.ui.component.miuix.SearchBarFake
 import com.sukisu.ultra.ui.component.miuix.SearchBox
 import com.sukisu.ultra.ui.component.miuix.SearchPager
@@ -98,13 +98,13 @@ import com.sukisu.ultra.ui.util.ownerNameForUid
 import com.sukisu.ultra.ui.util.rememberBlurBackdrop
 import com.sukisu.ultra.ui.viewmodel.AppSortType
 import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.DropdownEntry
 import top.yukonga.miuix.kmp.basic.DropdownImpl
+import top.yukonga.miuix.kmp.basic.DropdownItem as GlassDropdownItem
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.ListPopupColumn
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
-import top.yukonga.miuix.kmp.basic.PopupPositionProvider
 import top.yukonga.miuix.kmp.basic.PullToRefresh
 import top.yukonga.miuix.kmp.basic.Text
 import com.sukisu.ultra.ui.component.miuix.TopAppBar
@@ -116,7 +116,6 @@ import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 
 
 
-import top.yukonga.miuix.kmp.overlay.OverlayListPopup
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
@@ -221,119 +220,152 @@ fun SuperUserPagerMiuix(
                             }
                         },
                         actions = {
-                            Box {
-                                val showSortPopup = remember { mutableStateOf(false) }
-                                OverlayListPopup(
-                                    show = showSortPopup.value,
-                                    popupPositionProvider = ListPopupDefaults.MenuPositionProvider,
-                                    alignment = PopupPositionProvider.Align.TopEnd,
-                                    onDismissRequest = { showSortPopup.value = false },
-                                    content = {
-                                        ListPopupColumn {
-                                            val sortEntries = listOf(
-                                                AppSortType.NAME to R.string.sort_by_name,
-                                                AppSortType.PACKAGE_NAME to R.string.sort_by_package_name,
-                                                AppSortType.INSTALL_TIME to R.string.sort_by_install_time,
-                                                AppSortType.UPDATE_TIME to R.string.sort_by_update_time,
-                                            )
-                                            val sortConfig = uiState.sortConfig
-                                            val sortGroupSize = sortEntries.size + 1
-
-                                            sortEntries.forEachIndexed { index, (type, resId) ->
-                                                DropdownImpl(
-                                                    text = stringResource(resId),
-                                                    optionSize = sortGroupSize,
-                                                    isSelected = sortConfig.sortType == type,
-                                                    index = index,
-                                                    onSelectedIndexChange = {
-                                                        actions.onUpdateSortConfig(sortConfig.withType(type))
-                                                        showSortPopup.value = false
-                                                    }
-                                                )
-                                            }
-
-                                            HorizontalDivider(
-                                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
-                                                thickness = 1.5.dp,
-                                            )
-
-                                            DropdownImpl(
-                                                text = stringResource(R.string.sort_reverse),
-                                                optionSize = sortGroupSize,
-                                                isSelected = sortConfig.reversed,
-                                                index = sortEntries.size,
-                                                onSelectedIndexChange = {
-                                                    actions.onUpdateSortConfig(sortConfig.toggleReversed())
-                                                    showSortPopup.value = false
-                                                }
-                                            )
-                                        }
+                            val showSortPopup = remember { mutableStateOf(false) }
+                            val sortEntries = listOf(
+                                AppSortType.NAME to R.string.sort_by_name,
+                                AppSortType.PACKAGE_NAME to R.string.sort_by_package_name,
+                                AppSortType.INSTALL_TIME to R.string.sort_by_install_time,
+                                AppSortType.UPDATE_TIME to R.string.sort_by_update_time,
+                            )
+                            val sortConfig = uiState.sortConfig
+                            val sortGroupSize = sortEntries.size + 1
+                            GlassActionMenuOrFallback(
+                                show = showSortPopup.value,
+                                onDismissRequest = { showSortPopup.value = false },
+                                anchorContent = {
+                                    IconButton(
+                                        onClick = { showSortPopup.value = true },
+                                        holdDownState = showSortPopup.value,
+                                    ) {
+                                        Icon(
+                                            painter = rememberSymbolPainter(MiuixIcons.Symbol.Filter),
+                                            tint = colorScheme.onSurface,
+                                            contentDescription = stringResource(R.string.menu_sort)
+                                        )
                                     }
-                                )
+                                },
+                                glassEntries = listOf(
+                                    DropdownEntry(
+                                        items = sortEntries.map { (type, resId) ->
+                                            GlassDropdownItem(
+                                                text = stringResource(resId),
+                                                selected = sortConfig.sortType == type,
+                                                onClick = {
+                                                    actions.onUpdateSortConfig(sortConfig.withType(type))
+                                                    showSortPopup.value = false
+                                                },
+                                            )
+                                        } + GlassDropdownItem(
+                                            text = stringResource(R.string.sort_reverse),
+                                            selected = sortConfig.reversed,
+                                            onClick = {
+                                                actions.onUpdateSortConfig(sortConfig.toggleReversed())
+                                                showSortPopup.value = false
+                                            },
+                                        ),
+                                    ),
+                                ),
+                                fallbackColumn = {
+                                    sortEntries.forEachIndexed { index, (type, resId) ->
+                                        DropdownImpl(
+                                            text = stringResource(resId),
+                                            optionSize = sortGroupSize,
+                                            isSelected = sortConfig.sortType == type,
+                                            index = index,
+                                            onSelectedIndexChange = {
+                                                actions.onUpdateSortConfig(sortConfig.withType(type))
+                                                showSortPopup.value = false
+                                            }
+                                        )
+                                    }
 
-                                IconButton(
-                                    onClick = { showSortPopup.value = true },
-                                    holdDownState = showSortPopup.value,
-                                ) {
-                                    Icon(
-                                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Filter),
-                                        tint = colorScheme.onSurface,
-                                        contentDescription = stringResource(R.string.menu_sort)
+                                    HorizontalDivider(
+                                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                                        thickness = 1.5.dp,
                                     )
-                                }
-                            }
 
-                            Box {
-                                val showTopPopup = remember { mutableStateOf(false) }
-                                OverlayListPopup(
-                                    show = showTopPopup.value,
-                                    popupPositionProvider = ListPopupDefaults.MenuPositionProvider,
-                                    alignment = PopupPositionProvider.Align.TopEnd,
-                                    onDismissRequest = {
-                                        showTopPopup.value = false
-                                    },
-                                    content = {
-                                        val isMultiUser = uiState.userIds.size > 1
-                                        val size = if (isMultiUser) 2 else 1
-                                        ListPopupColumn {
-                                            DropdownImpl(
+                                    DropdownImpl(
+                                        text = stringResource(R.string.sort_reverse),
+                                        optionSize = sortGroupSize,
+                                        isSelected = sortConfig.reversed,
+                                        index = sortEntries.size,
+                                        onSelectedIndexChange = {
+                                            actions.onUpdateSortConfig(sortConfig.toggleReversed())
+                                            showSortPopup.value = false
+                                        }
+                                    )
+                                },
+                            )
+
+                            val showTopPopup = remember { mutableStateOf(false) }
+                            val isMultiUser = uiState.userIds.size > 1
+                            val size = if (isMultiUser) 2 else 1
+                            GlassActionMenuOrFallback(
+                                show = showTopPopup.value,
+                                onDismissRequest = { showTopPopup.value = false },
+                                anchorContent = {
+                                    IconButton(
+                                        onClick = {
+                                            showTopPopup.value = true
+                                        },
+                                        holdDownState = showTopPopup.value
+                                    ) {
+                                        Icon(
+                                            painter = rememberSymbolPainter(MiuixIcons.Symbol.MoreCircle),
+                                            tint = colorScheme.onSurface,
+                                            contentDescription = null
+                                        )
+                                    }
+                                },
+                                glassEntries = listOf(
+                                    DropdownEntry(
+                                        items = listOfNotNull(
+                                            GlassDropdownItem(
                                                 text = stringResource(R.string.show_system_apps),
-                                                isSelected = uiState.showSystemApps,
-                                                optionSize = size,
-                                                onSelectedIndexChange = {
+                                                selected = uiState.showSystemApps,
+                                                onClick = {
                                                     actions.onToggleShowSystemApps()
                                                     showTopPopup.value = false
                                                 },
-                                                index = 0
-                                            )
+                                            ),
                                             if (isMultiUser) {
-                                                DropdownImpl(
+                                                GlassDropdownItem(
                                                     text = stringResource(R.string.show_only_primary_user_apps),
-                                                    isSelected = uiState.showOnlyPrimaryUserApps,
-                                                    optionSize = size,
-                                                    onSelectedIndexChange = {
+                                                    selected = uiState.showOnlyPrimaryUserApps,
+                                                    onClick = {
                                                         actions.onToggleShowOnlyPrimaryUserApps()
                                                         showTopPopup.value = false
                                                     },
-                                                    index = 1
                                                 )
-                                            }
-                                        }
-                                    }
-                                )
-                                IconButton(
-                                    onClick = {
-                                        showTopPopup.value = true
-                                    },
-                                    holdDownState = showTopPopup.value
-                                ) {
-                                    Icon(
-                                        painter = rememberSymbolPainter(MiuixIcons.Symbol.MoreCircle),
-                                        tint = colorScheme.onSurface,
-                                        contentDescription = null
+                                            } else null,
+                                        ),
+                                    ),
+                                ),
+                                fallbackColumn = {
+                                    DropdownImpl(
+                                        text = stringResource(R.string.show_system_apps),
+                                        isSelected = uiState.showSystemApps,
+                                        optionSize = size,
+                                        onSelectedIndexChange = {
+                                            actions.onToggleShowSystemApps()
+                                            showTopPopup.value = false
+                                        },
+                                        index = 0
                                     )
-                                }
-                            }
+                                    if (isMultiUser) {
+                                        DropdownImpl(
+                                            text = stringResource(R.string.show_only_primary_user_apps),
+                                            isSelected = uiState.showOnlyPrimaryUserApps,
+                                            optionSize = size,
+                                            onSelectedIndexChange = {
+                                                actions.onToggleShowOnlyPrimaryUserApps()
+                                                showTopPopup.value = false
+                                            },
+                                            index = 1
+                                        )
+                                    }
+                                },
+                            )
                         },
                         scrollBehavior = scrollBehavior,
                         bottomContent = {

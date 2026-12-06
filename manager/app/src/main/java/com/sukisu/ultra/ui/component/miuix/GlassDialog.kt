@@ -1,7 +1,7 @@
 package com.sukisu.ultra.ui.component.miuix
 
 import androidx.compose.runtime.Composable
-import com.sukisu.ultra.ui.theme.LocalTopBarStyle
+import top.yukonga.miuix.kmp.layout.DialogMotion
 import top.yukonga.miuix.kmp.glass.glassDialogSurface
 
 /**
@@ -12,8 +12,13 @@ import top.yukonga.miuix.kmp.glass.glassDialogSurface
  */
 @Composable
 fun miuixGlassDialogSurface() =
-    if (LocalTopBarStyle.current.isGlass) {
+    if (isAppGlassDialogActive()) {
         LocalGlassBackdrop?.let { glassDialogSurface(backdrop = it) }
     } else {
         null
     }
+
+/** 玻璃弹窗的官方动效：只有玻璃表面真正启用时才用 [DialogMotion.Glass]。 */
+@Composable
+fun miuixGlassDialogMotion(): DialogMotion =
+    if (isAppGlassDialogActive()) DialogMotion.Glass else DialogMotion.Default

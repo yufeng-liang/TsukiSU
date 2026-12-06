@@ -54,6 +54,7 @@ import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import top.yukonga.miuix.kmp.basic.TextButton as MiuixTextButton
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
+import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogMotion
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
@@ -182,6 +183,7 @@ fun AppearanceOverlayDialog(
 
     when (LocalUiMode.current) {
         UiMode.Miuix -> OverlayDialog(surface = miuixGlassDialogSurface(), 
+        motion = miuixGlassDialogMotion(),
             show = true,
             title = stringResource(R.string.appearance_overlay_dialog_title),
             summary = stringResource(R.string.appearance_overlay_dialog_message),

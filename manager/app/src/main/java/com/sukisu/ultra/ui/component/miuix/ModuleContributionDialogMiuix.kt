@@ -38,13 +38,11 @@ import com.sukisu.ultra.ui.component.ContributionSubmitState
 import com.sukisu.ultra.ui.component.CoolapkUidState
 import com.sukisu.ultra.ui.component.ModuleContributionRules
 import com.sukisu.ultra.ui.util.ModulePropInfo
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.basic.Checkbox
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.basic.TextField
 
 
 
@@ -76,6 +74,7 @@ fun ModuleContributionDialogMiuix(
     onDismissRequest: () -> Unit,
 ) {
     OverlayDialog(surface = miuixGlassDialogSurface(), 
+    motion = miuixGlassDialogMotion(),
         show = show,
         title = stringResource(R.string.module_contribution_dialog_title),
         onDismissRequest = { if (!form.isSubmitting) onDismissRequest() },
@@ -107,7 +106,8 @@ fun ModuleContributionDialogMiuix(
 
                 SectionLabel(stringResource(R.string.module_contribution_section_identity))
 
-                TextField(
+                GlassTextFieldOrFallback(
+                    glass = true,
                     value = form.source,
                     onValueChange = onSourceChange,
                     enabled = !form.isSubmitting,
@@ -115,7 +115,8 @@ fun ModuleContributionDialogMiuix(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                TextField(
+                GlassTextFieldOrFallback(
+                    glass = true,
                     value = form.uid,
                     // 只留数字：UID 就是一串数字，让字母压根进不来，比事后报错友好。
                     onValueChange = { raw -> onUidChange(raw.filter { it.isDigit() }.take(UID_MAX_LEN)) },
@@ -221,13 +222,14 @@ fun ModuleContributionDialogMiuix(
                 }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    TextButton(
+                    GlassDialogButtonOrFallback(
                         text = stringResource(android.R.string.cancel),
                         onClick = onDismissRequest,
                         enabled = !form.isSubmitting,
                         modifier = Modifier.weight(1f),
+                        role = GlassDialogButtonRole.Normal,
                     )
-                    TextButton(
+                    GlassDialogButtonOrFallback(
                         text = stringResource(
                             if (form.isFailed) {
                                 R.string.network_retry
@@ -238,7 +240,7 @@ fun ModuleContributionDialogMiuix(
                         onClick = onSubmit,
                         enabled = form.canSubmit,
                         modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                        role = GlassDialogButtonRole.Primary,
                     )
                 }
             }
@@ -285,11 +287,11 @@ private fun UidStatusRow(form: ContributionForm, onRetry: () -> Unit) {
                 fontSize = 13.sp,
                 color = colorScheme.error,
             )
-            TextButton(
+            GlassDialogButtonOrFallback(
                 text = stringResource(R.string.network_retry),
                 onClick = onRetry,
                 enabled = !form.isSubmitting,
-                colors = ButtonDefaults.textButtonColorsPrimary(),
+                role = GlassDialogButtonRole.Primary,
             )
         }
 
@@ -337,9 +339,10 @@ private fun ProofRow(form: ContributionForm, id: String, zipSha: String) {
                 fontWeight = FontWeight.Medium,
                 color = colorScheme.onSurfaceVariantSummary,
             )
-            TextButton(
+            GlassDialogButtonOrFallback(
                 text = stringResource(R.string.module_contribution_proof_copy),
                 onClick = { clipboard.setText(AnnotatedString(proof)) },
+                role = GlassDialogButtonRole.Normal,
             )
         }
         Text(text = proof, fontSize = 14.sp, fontWeight = FontWeight.Medium)

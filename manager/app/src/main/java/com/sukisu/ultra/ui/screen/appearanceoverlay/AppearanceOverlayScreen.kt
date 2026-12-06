@@ -45,6 +45,7 @@ import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.TextButton as MiuixTextButton
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
+import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogMotion
 
 @Immutable
 data class OverlayColorTarget(
@@ -134,6 +135,7 @@ fun AppearanceOverlayScreen(onBack: () -> Unit) {
     if (showClearConfirm) {
         when (LocalUiMode.current) {
             UiMode.Miuix -> OverlayDialog(surface = miuixGlassDialogSurface(), 
+            motion = miuixGlassDialogMotion(),
                 show = true,
                 title = stringResource(R.string.appearance_clear_all_confirm_title),
                 summary = stringResource(R.string.appearance_clear_all_confirm_message),

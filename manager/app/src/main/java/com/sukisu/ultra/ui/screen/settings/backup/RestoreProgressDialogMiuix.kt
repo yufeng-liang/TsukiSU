@@ -14,15 +14,16 @@ import androidx.navigationevent.compose.rememberNavigationEventState
 import com.sukisu.ultra.R
 import com.sukisu.ultra.data.repository.isSoftRebootPreferred
 import com.sukisu.ultra.ui.component.rebootlistpopup.rememberRebootAction
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import com.sukisu.ultra.ui.component.miuix.LocalGlassBackdrop
 import top.yukonga.miuix.kmp.glass.glassDialogSurface
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import com.sukisu.ultra.ui.component.miuix.GlassDialogButtonOrFallback
+import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
+import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogMotion
 
 /**
  * 恢复进度与结果（Miuix）。
@@ -47,6 +48,7 @@ fun RestoreProgressDialogMiuix(
     val rebootLabel = stringResource(if (softReboot) R.string.reboot_soft else R.string.reboot)
     OverlayDialog(
         surface = miuixGlassDialogSurface(),
+        motion = miuixGlassDialogMotion(),
         show = true,
         // 还在跑的时候返回键不该把它关掉：关掉就看不到进度，也没法取消。
         onDismissRequest = { if (run.done) onDismiss() },
@@ -121,28 +123,28 @@ fun RestoreProgressDialogMiuix(
                 }
                 // 还在跑的时候给一条出路：窗口关不掉又停不下来，只能干等。
                 if (!run.done) {
-                    TextButton(
+                    GlassDialogButtonOrFallback(
                         text = stringResource(R.string.cancel),
-                        colors = ButtonDefaults.textButtonColorsPrimary(),
                         modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
                         onClick = onCancel,
+                        role = GlassDialogButtonRole.Normal,
                     )
                 }
                 // 重启是恢复完成后的下一步动作，放 Done 上面；不想要重启的用户直接 Done 关掉。
                 if (run.done && run.needsReboot) {
-                    TextButton(
+                    GlassDialogButtonOrFallback(
                         text = rebootLabel,
-                        colors = ButtonDefaults.textButtonColorsPrimary(),
                         modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
                         onClick = { onReboot(if (softReboot) "soft_reboot" else "") },
+                        role = GlassDialogButtonRole.Primary,
                     )
                 }
-                TextButton(
+                GlassDialogButtonOrFallback(
                     text = stringResource(R.string.backup_done),
                     enabled = run.done,
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
                     modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
                     onClick = onDismiss,
+                    role = GlassDialogButtonRole.Primary,
                 )
             }
         },

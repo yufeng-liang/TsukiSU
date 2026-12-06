@@ -57,11 +57,11 @@ import com.sukisu.ultra.ui.component.appearance.OverlayPresets
 import com.sukisu.ultra.ui.component.appearance.titleRes
 import com.sukisu.ultra.ui.component.miuix.AppCard
 import com.sukisu.ultra.ui.component.miuix.AppScaffold
+import com.sukisu.ultra.ui.component.miuix.GlassSegmentedTabRowOrFallback
 import com.sukisu.ultra.ui.screen.settings.SettingsUiState
 import com.sukisu.ultra.ui.theme.LocalBackgroundImagePath
 import com.sukisu.ultra.ui.theme.LocalEnableBlur
 import com.sukisu.ultra.ui.theme.backgroundAwareCardColors
-import com.sukisu.ultra.ui.theme.backgroundAwareColor
 import com.sukisu.ultra.ui.util.AppearanceColorMode
 import com.sukisu.ultra.ui.util.AppearanceColorToken
 import com.sukisu.ultra.ui.util.AppearanceEffectKey
@@ -81,8 +81,6 @@ import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.Slider
-import top.yukonga.miuix.kmp.basic.TabRowDefaults
-import top.yukonga.miuix.kmp.basic.TabRowWithContour
 import top.yukonga.miuix.kmp.basic.Text
 import com.sukisu.ultra.ui.component.miuix.TopAppBar
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
@@ -177,15 +175,11 @@ fun AppearanceOverlayScreenMiuix(
                             )
                         },
                     )
-                    TabRowWithContour(
+                    GlassSegmentedTabRowOrFallback(
                         tabs = AppearanceColorMode.entries.map { stringResource(it.titleRes()) },
-                        selectedTabIndex = modeIndex,
-                        onTabSelected = { modeIndex = it },
+                        selectedIndex = modeIndex,
+                        onSelect = { modeIndex = it },
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                        colors = TabRowDefaults.tabRowColors(
-                            backgroundColor = backgroundAwareColor(colorScheme.surfaceContainerHighest),
-                            selectedBackgroundColor = backgroundAwareColor(colorScheme.surfaceContainer),
-                        ),
                     )
                 }
             }

@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
@@ -22,11 +21,12 @@ import com.sukisu.ultra.R
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.basic.TextField
 import com.sukisu.ultra.ui.component.miuix.LocalGlassBackdrop
+import com.sukisu.ultra.ui.component.miuix.GlassTextFieldOrFallback
 import top.yukonga.miuix.kmp.glass.glassDialogSurface
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
+import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogMotion
 
 @Composable
 fun HandleWebUIEventMiuix(
@@ -38,6 +38,7 @@ fun HandleWebUIEventMiuix(
             val showDialog = remember(event) { mutableStateOf(true) }
             OverlayDialog(
                 surface = miuixGlassDialogSurface(),
+                motion = miuixGlassDialogMotion(),
                 show = showDialog.value,
                 content = {
                     Column {
@@ -61,6 +62,7 @@ fun HandleWebUIEventMiuix(
             val showDialog = remember(event) { mutableStateOf(true) }
             OverlayDialog(
                 surface = miuixGlassDialogSurface(),
+                motion = miuixGlassDialogMotion(),
                 show = showDialog.value,
                 onDismissRequest = { webUIState.onConfirmResult(false) },
                 content = {
@@ -97,18 +99,21 @@ fun HandleWebUIEventMiuix(
 
         is WebUIEvent.ShowPrompt -> {
             val showDialog = remember(event) { mutableStateOf(true) }
-            val state = rememberTextFieldState(event.defaultValue)
+            val promptText = remember(event) { mutableStateOf(event.defaultValue) }
             OverlayDialog(
                 surface = miuixGlassDialogSurface(),
+                motion = miuixGlassDialogMotion(),
                 show = showDialog.value,
                 onDismissRequest = { webUIState.onPromptResult(null) },
                 content = {
                     Column {
                         Text(event.message)
                         Spacer(Modifier.height(12.dp))
-                        TextField(
-                            modifier = Modifier.padding(bottom = 16.dp),
-                            state = state
+                        GlassTextFieldOrFallback(
+                            glass = true,
+                            value = promptText.value,
+                            onValueChange = { promptText.value = it },
+                            modifier = Modifier.padding(bottom = 16.dp)
                         )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -125,7 +130,7 @@ fun HandleWebUIEventMiuix(
                             Spacer(modifier = Modifier.width(20.dp))
                             TextButton(
                                 onClick = {
-                                    webUIState.onPromptResult(state.text.toString())
+                                    webUIState.onPromptResult(promptText.value)
                                     showDialog.value = false
                                 },
                                 text = stringResource(R.string.confirm),

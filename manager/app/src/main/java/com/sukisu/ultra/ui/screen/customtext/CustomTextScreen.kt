@@ -63,6 +63,7 @@ import com.sukisu.ultra.ui.component.material.SegmentedColumn
 import com.sukisu.ultra.ui.component.material.SegmentedListItem
 import com.sukisu.ultra.ui.component.material.expressiveTopAppBarColors
 import com.sukisu.ultra.ui.component.miuix.AppCard
+import com.sukisu.ultra.ui.component.miuix.GlassTextFieldOrFallback
 import com.sukisu.ultra.ui.component.miuix.AppScaffold
 import com.sukisu.ultra.ui.navigation3.LocalNavigator
 import com.sukisu.ultra.ui.theme.LocalBackgroundImagePath
@@ -84,7 +85,6 @@ import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.basic.TextField
 import com.sukisu.ultra.ui.component.miuix.TopAppBar
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 
@@ -102,6 +102,7 @@ import com.sukisu.ultra.ui.component.miuix.LocalGlassBackdrop
 import top.yukonga.miuix.kmp.glass.glassDialogSurface
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
+import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogMotion
 
 @Composable
 fun CustomTextScreen(
@@ -379,6 +380,7 @@ private fun CustomTextEditDialog(
         UiMode.Miuix -> {
             OverlayDialog(
                 surface = miuixGlassDialogSurface(),
+                motion = miuixGlassDialogMotion(),
                 show = true,
                 title = stringResource(R.string.custom_text_edit_title) + " - " + stringResource(key.nameRes),
                 onDismissRequest = onDismiss,
@@ -391,7 +393,8 @@ private fun CustomTextEditDialog(
                     ) {
                         if (hasVariables) {
                             key.formatArgs.forEachIndexed { index, arg ->
-                                TextField(
+                                GlassTextFieldOrFallback(
+                                    glass = true,
                                     value = parts[index],
                                     onValueChange = { updatePart(index, it) },
                                     label = defaultParts[index],
@@ -400,7 +403,8 @@ private fun CustomTextEditDialog(
                                 )
                                 MiuixVariableRow(arg = arg)
                             }
-                            TextField(
+                            GlassTextFieldOrFallback(
+                                glass = true,
                                 value = parts.last(),
                                 onValueChange = { updatePart(parts.lastIndex, it) },
                                 label = defaultParts.last(),
@@ -408,7 +412,8 @@ private fun CustomTextEditDialog(
                                 modifier = Modifier.fillMaxWidth(),
                             )
                         } else {
-                            TextField(
+                            GlassTextFieldOrFallback(
+                                glass = true,
                                 value = text,
                                 onValueChange = { text = it },
                                 label = defaultText,

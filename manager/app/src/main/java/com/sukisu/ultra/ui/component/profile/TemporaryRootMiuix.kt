@@ -13,7 +13,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Timer
-import top.yukonga.miuix.kmp.basic.TextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.runtime.Composable
@@ -27,15 +26,17 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.sukisu.ultra.R
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import com.sukisu.ultra.ui.component.miuix.GlassDialogButtonOrFallback
+import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
+import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogMotion
+import com.sukisu.ultra.ui.component.miuix.GlassTextFieldOrFallback
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.CheckboxPreference
-import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
+import com.sukisu.ultra.ui.component.miuix.GlassDropdownPreferenceOrFallback as OverlayDropdownPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import com.sukisu.ultra.ui.component.miuix.AppCard
 import com.sukisu.ultra.ui.theme.backgroundAwareCardColors
@@ -119,6 +120,7 @@ private fun TemporaryRootNoticeMiuix(text: String = stringResource(R.string.temp
 internal fun TemporaryRootGrantDialogMiuix(options: List<RootGrantOption>, onDismiss: () -> Unit, onChoose: (Long?) -> Unit) {
     var selectedIndex by remember(options) { mutableIntStateOf(options.indexOfLast { it.seconds != null && it.seconds != 0L }.coerceAtLeast(0)) }
     OverlayDialog(surface = miuixGlassDialogSurface(), 
+    motion = miuixGlassDialogMotion(),
         show = true,
         title = stringResource(R.string.temporary_root_grant_title),
         onDismissRequest = onDismiss,
@@ -139,17 +141,18 @@ internal fun TemporaryRootGrantDialogMiuix(options: List<RootGrantOption>, onDis
                 }
             }
             Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 16.dp)) {
-                TextButton(
+                GlassDialogButtonOrFallback(
                     text = stringResource(android.R.string.cancel),
                     onClick = onDismiss,
                     modifier = Modifier.weight(1f),
+                    role = GlassDialogButtonRole.Normal,
                 )
                 Spacer(Modifier.width(16.dp))
-                TextButton(
+                GlassDialogButtonOrFallback(
                     text = stringResource(R.string.confirm),
                     onClick = { onChoose(options[selectedIndex].seconds) },
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
                     modifier = Modifier.weight(1f),
+                    role = GlassDialogButtonRole.Primary,
                 )
             }
         }
@@ -165,12 +168,14 @@ internal fun TemporaryRootCustomDurationMiuix(
     onConfirm: () -> Unit,
 ) {
     OverlayDialog(surface = miuixGlassDialogSurface(), 
+    motion = miuixGlassDialogMotion(),
         show = true,
         title = stringResource(R.string.temporary_root_custom_duration),
         summary = stringResource(R.string.temporary_root_custom_range),
         onDismissRequest = onDismiss,
     ) {
-        TextField(
+        GlassTextFieldOrFallback(
+            glass = true,
             value = input,
             onValueChange = onInput,
             label = stringResource(R.string.temporary_root_custom_minutes),
@@ -180,18 +185,19 @@ internal fun TemporaryRootCustomDurationMiuix(
             ),
         )
         Row(Modifier.fillMaxWidth().padding(top = 16.dp)) {
-            TextButton(
+            GlassDialogButtonOrFallback(
                 text = stringResource(android.R.string.cancel),
                 onClick = onDismiss,
                 modifier = Modifier.weight(1f),
+                role = GlassDialogButtonRole.Normal,
             )
             Spacer(Modifier.width(16.dp))
-            TextButton(
+            GlassDialogButtonOrFallback(
                 text = stringResource(R.string.confirm),
                 onClick = onConfirm,
                 enabled = valid,
-                colors = ButtonDefaults.textButtonColorsPrimary(),
                 modifier = Modifier.weight(1f),
+                role = GlassDialogButtonRole.Primary,
             )
         }
     }

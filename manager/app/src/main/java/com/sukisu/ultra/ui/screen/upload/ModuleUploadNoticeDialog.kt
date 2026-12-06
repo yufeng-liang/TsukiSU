@@ -19,6 +19,7 @@ import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import top.yukonga.miuix.kmp.basic.TextButton as MiuixTextButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
+import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogMotion
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 
 /**
@@ -47,6 +48,7 @@ internal fun ModuleUploadNoticeDialog(notice: UploadNotice, onDismiss: () -> Uni
         UiMode.Miuix -> OverlayDialog(
             show = true,
             surface = miuixGlassDialogSurface(),
+            motion = miuixGlassDialogMotion(),
             title = notice.title,
             onDismissRequest = onDismiss,
         ) {

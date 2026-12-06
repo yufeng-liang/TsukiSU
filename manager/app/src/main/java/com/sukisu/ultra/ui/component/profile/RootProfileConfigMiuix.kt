@@ -33,17 +33,18 @@ import com.sukisu.ultra.profile.Groups
 import com.sukisu.ultra.toRawFlags
 import com.sukisu.ultra.toRootProfileFlags
 import com.sukisu.ultra.ui.component.miuix.SuperEditArrow
+import com.sukisu.ultra.ui.component.miuix.GlassTextFieldOrFallback
 import com.sukisu.ultra.ui.util.isSepolicyValid
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.basic.TextFieldDefaults
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import com.sukisu.ultra.ui.component.miuix.GlassDialogButtonOrFallback
+import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
+import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogMotion
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.CheckboxLocation
 import top.yukonga.miuix.kmp.preference.CheckboxPreference
-import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
+import com.sukisu.ultra.ui.component.miuix.GlassDropdownPreferenceOrFallback as OverlayDropdownPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 
 @Composable
@@ -176,6 +177,7 @@ private fun GroupsPanel(
     val currentSelection = remember(selected) { mutableStateOf(selected.toSet()) }
 
     OverlayDialog(surface = miuixGlassDialogSurface(), 
+    motion = miuixGlassDialogMotion(),
         show = showDialog.value,
         title = stringResource(R.string.profile_groups),
         summary = "${currentSelection.value.size} / 32",
@@ -209,23 +211,24 @@ private fun GroupsPanel(
                     modifier = Modifier.padding(horizontal = 24.dp),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    TextButton(
+                    GlassDialogButtonOrFallback(
                         onClick = {
                             currentSelection.value = selected.toSet()
                             showDialog.value = false
                         },
                         text = stringResource(android.R.string.cancel),
                         modifier = Modifier.weight(1f),
+                        role = GlassDialogButtonRole.Normal,
                     )
                     Spacer(modifier = Modifier.width(20.dp))
-                    TextButton(
+                    GlassDialogButtonOrFallback(
                         onClick = {
                             closeSelection(currentSelection.value)
                             showDialog.value = false
                         },
                         text = stringResource(R.string.confirm),
                         modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.textButtonColorsPrimary()
+                        role = GlassDialogButtonRole.Primary,
                     )
                 }
             }
@@ -283,6 +286,7 @@ private fun RootProfileFlagPanel(
     val currentSelection = remember(selected) { mutableStateOf(selected.toSet()) }
 
     OverlayDialog(surface = miuixGlassDialogSurface(), 
+    motion = miuixGlassDialogMotion(),
         show = showDialog.value,
         title = stringResource(R.string.profile_flags),
         onDismissRequest = { showDialog.value = false },
@@ -315,23 +319,24 @@ private fun RootProfileFlagPanel(
                     modifier = Modifier.padding(horizontal = 24.dp),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    TextButton(
+                    GlassDialogButtonOrFallback(
                         onClick = {
                             showDialog.value = false
                             currentSelection.value = selected.toSet()
                         },
                         text = stringResource(android.R.string.cancel),
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f),
+                        role = GlassDialogButtonRole.Normal,
                     )
                     Spacer(modifier = Modifier.width(20.dp))
-                    TextButton(
+                    GlassDialogButtonOrFallback(
                         onClick = {
                             closeSelection(currentSelection.value.toList())
                             showDialog.value = false
                         },
                         text = stringResource(R.string.confirm),
                         modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.textButtonColorsPrimary()
+                        role = GlassDialogButtonRole.Primary,
                     )
                 }
             }
@@ -369,6 +374,7 @@ private fun CapsPanel(
     val currentSelection = remember(selected) { mutableStateOf(selected.toSet()) }
 
     OverlayDialog(surface = miuixGlassDialogSurface(), 
+    motion = miuixGlassDialogMotion(),
         show = showDialog.value,
         title = stringResource(R.string.profile_capabilities),
         onDismissRequest = { showDialog.value = false },
@@ -401,23 +407,24 @@ private fun CapsPanel(
                     modifier = Modifier.padding(horizontal = 24.dp),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    TextButton(
+                    GlassDialogButtonOrFallback(
                         onClick = {
                             showDialog.value = false
                             currentSelection.value = selected.toSet()
                         },
                         text = stringResource(android.R.string.cancel),
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f),
+                        role = GlassDialogButtonRole.Normal,
                     )
                     Spacer(modifier = Modifier.width(20.dp))
-                    TextButton(
+                    GlassDialogButtonOrFallback(
                         onClick = {
                             closeSelection(currentSelection.value)
                             showDialog.value = false
                         },
                         text = stringResource(R.string.confirm),
                         modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.textButtonColorsPrimary()
+                        role = GlassDialogButtonRole.Primary,
                     )
                 }
             }
@@ -458,46 +465,45 @@ private fun SELinuxPanel(
     val isRulesValid = remember(rules) { isSepolicyValid(rules) }
 
     OverlayDialog(surface = miuixGlassDialogSurface(), 
+    motion = miuixGlassDialogMotion(),
         show = showDialog.value,
         title = stringResource(R.string.profile_selinux_context),
         onDismissRequest = { showDialog.value = false },
         content = {
             Column(modifier = Modifier.heightIn(max = 500.dp)) {
                 Column(modifier = Modifier.weight(1f, fill = false)) {
-                    TextField(
+                    GlassTextFieldOrFallback(
+                        glass = true,
                         value = domain,
                         onValueChange = { domain = it },
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 8.dp),
                         label = stringResource(id = R.string.profile_selinux_domain),
-                        colors = TextFieldDefaults.textFieldColors(
-                            borderColor = if (isDomainValid) {
-                                colorScheme.primary
-                            } else {
-                                Color.Red.copy(alpha = if (isSystemInDarkTheme()) 0.3f else 0.6f)
-                            },
-                        ),
+                        borderColor = if (isDomainValid) {
+                            colorScheme.primary
+                        } else {
+                            Color.Red.copy(alpha = if (isSystemInDarkTheme()) 0.3f else 0.6f)
+                        },
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.Ascii,
                             imeAction = ImeAction.Next
                         ),
                         singleLine = true
                     )
-                    TextField(
+                    GlassTextFieldOrFallback(
+                        glass = true,
                         value = rules,
                         onValueChange = { rules = it },
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 8.dp),
                         label = stringResource(id = R.string.profile_selinux_rules),
-                        colors = TextFieldDefaults.textFieldColors(
-                            borderColor = if (isRulesValid) {
-                                colorScheme.primary
-                            } else {
-                                Color.Red.copy(alpha = if (isSystemInDarkTheme()) 0.3f else 0.6f)
-                            },
-                        ),
+                        borderColor = if (isRulesValid) {
+                            colorScheme.primary
+                        } else {
+                            Color.Red.copy(alpha = if (isSystemInDarkTheme()) 0.3f else 0.6f)
+                        },
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.Ascii,
                         ),
@@ -508,13 +514,14 @@ private fun SELinuxPanel(
                 Row(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    TextButton(
+                    GlassDialogButtonOrFallback(
                         onClick = { showDialog.value = false },
                         text = stringResource(android.R.string.cancel),
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f),
+                        role = GlassDialogButtonRole.Normal,
                     )
                     Spacer(modifier = Modifier.width(20.dp))
-                    TextButton(
+                    GlassDialogButtonOrFallback(
                         onClick = {
                             onSELinuxChange(domain, rules)
                             showDialog.value = false
@@ -522,7 +529,7 @@ private fun SELinuxPanel(
                         text = stringResource(R.string.confirm),
                         enabled = isDomainValid && isRulesValid,
                         modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.textButtonColorsPrimary()
+                        role = GlassDialogButtonRole.Primary,
                     )
                 }
             }

@@ -26,16 +26,17 @@ import androidx.navigationevent.compose.rememberNavigationEventState
 import com.sukisu.ultra.R
 import com.sukisu.ultra.data.registry.RegistryUrls
 import com.sukisu.ultra.ui.component.markdown.MarkdownContent
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.theme.LocalDismissState
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.sukisu.ultra.ui.component.miuix.LocalGlassBackdrop
+import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.glass.glassDialogSurface
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
+import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogMotion
+import com.sukisu.ultra.ui.component.miuix.GlassDialogButtonOrFallback
 
 @Composable
 fun LoadingDialogMiuix(
@@ -44,6 +45,7 @@ fun LoadingDialogMiuix(
     OverlayDialog(
         show = showDialog.value,
         surface = miuixGlassDialogSurface(),
+        motion = miuixGlassDialogMotion(),
         content = {
             // Consume the back gesture before the dialog's own handler
             val navEventState = rememberNavigationEventState(NavigationEventInfo.None)
@@ -86,6 +88,7 @@ fun ConfirmDialogMiuix(
         modifier = Modifier.windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top)),
         title = visuals.title,
         surface = miuixGlassDialogSurface(),
+        motion = miuixGlassDialogMotion(),
         onDismissRequest = {
             dismiss()
             showDialog.value = false
@@ -110,29 +113,30 @@ fun ConfirmDialogMiuix(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         modifier = Modifier.padding(top = 12.dp)
                     ) {
-                        TextButton(
+                        GlassDialogButtonOrFallback(
                             text = visuals.dismiss ?: stringResource(id = android.R.string.cancel),
                             onClick = {
                                 dismiss()
                                 // 玻璃对话框可能没有关闭动画状态，兜底直接收起
                                 if (dismissState != null) dismissState.invoke() else showDialog.value = false
                             },
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.weight(1f),
+                            role = GlassDialogButtonRole.Normal,
                         )
                         Spacer(Modifier.width(20.dp))
-                        TextButton(
+                        GlassDialogButtonOrFallback(
                             text = visuals.confirm ?: stringResource(id = android.R.string.ok),
                             onClick = {
                                 confirm()
                                 if (dismissState != null) dismissState.invoke() else showDialog.value = false
                             },
                             modifier = Modifier.weight(1f),
-                            colors = if (visuals.isDestructive) {
-                                // 删除 / 卸载 / 清空类确认：红字，别用主色
-                                ButtonDefaults.textButtonColors(textColor = MiuixTheme.colorScheme.error)
+                            role = if (visuals.isDestructive) {
+                                // 删除 / 卸载 / 清空类确认：危险动作使用 Destructive 配色
+                                GlassDialogButtonRole.Destructive
                             } else {
-                                ButtonDefaults.textButtonColorsPrimary()
-                            }
+                                GlassDialogButtonRole.Primary
+                            },
                         )
                     }
                 }

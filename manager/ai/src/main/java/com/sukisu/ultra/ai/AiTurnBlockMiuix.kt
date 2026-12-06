@@ -865,6 +865,7 @@ private fun AiToolDetailDialogMiuix(
 ) {
     val duration = rememberToolDurationMiuix(message, paused = false, clock = rememberAiElapsedClock(message.streaming))
     OverlayDialog(surface = aiGlassDialogSurface(), 
+    motion = aiGlassDialogMotion(),
         show = true,
         title = message.toolName ?: stringResource(R.string.ai_tool),
         onDismissRequest = onDismiss,

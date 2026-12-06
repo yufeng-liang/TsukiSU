@@ -86,6 +86,7 @@ import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
+import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogMotion
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
@@ -307,6 +308,7 @@ private fun KpmMiuixModule(module: KpmViewModel.ModuleInfo, busy: Boolean, actio
 private fun KpmMiuixDialogs(state: KpmUiState, actions: KpmActions) {
     val haptic = LocalHapticFeedback.current
     if (state.showInstallModeDialog) OverlayDialog(surface = miuixGlassDialogSurface(), 
+    motion = miuixGlassDialogMotion(),
         show = true, title = stringResource(R.string.kpm_install_mode), onDismissRequest = actions.onDismissInstallDialog,
         content = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {

@@ -17,18 +17,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.component.miuix.AppCard
-import top.yukonga.miuix.kmp.basic.Button
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.CardDefaults
-import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextField
 import com.sukisu.ultra.ui.component.miuix.LocalGlassBackdrop
 import top.yukonga.miuix.kmp.glass.glassDialogSurface
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
-import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
+import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogMotion
+import com.sukisu.ultra.ui.component.miuix.GlassDialogButtonOrFallback
+import com.sukisu.ultra.ui.component.miuix.GlassDropdownPreferenceOrFallback
+import com.sukisu.ultra.ui.component.miuix.GlassTextFieldOrFallback
+import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 
@@ -79,6 +79,7 @@ fun UniversalDialogMiuix(
     if (showDialogState.value) {
         OverlayDialog(
             surface = miuixGlassDialogSurface(),
+            motion = miuixGlassDialogMotion(),
             show = showDialogState.value,
             title = stringResource(titleRes),
             onDismissRequest = {
@@ -101,7 +102,8 @@ fun UniversalDialogMiuix(
                     fields.forEach { field ->
                         when (field) {
                             is DialogFieldMiuix.TextField -> {
-                                TextField(
+                                GlassTextFieldOrFallback(
+                                    glass = true,
                                     value = field.value,
                                     onValueChange = field.onValueChange,
                                     label = stringResource(field.labelRes),
@@ -111,7 +113,7 @@ fun UniversalDialogMiuix(
                                 )
                             }
                             is DialogFieldMiuix.Dropdown -> {
-                                OverlayDropdownPreference(
+                                GlassDropdownPreferenceOrFallback(
                                     title = stringResource(field.titleRes),
                                     summary = field.summary,
                                     items = field.items,
@@ -130,19 +132,17 @@ fun UniversalDialogMiuix(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Button(
+                        GlassDialogButtonOrFallback(
+                            text = stringResource(cancelTextRes),
                             onClick = {
                                 onDismiss()
                                 onReset?.invoke()
                             },
                             modifier = Modifier
                                 .weight(1f)
-                                .heightIn(min = 48.dp)
-                        ) {
-                            Text(
-                                text = stringResource(cancelTextRes)
-                            )
-                        }
+                                .heightIn(min = 48.dp),
+                            role = GlassDialogButtonRole.Normal,
+                        )
                         val confirmAction = {
                             if (onConfirm()) {
                                 onDismiss()
@@ -153,26 +153,21 @@ fun UniversalDialogMiuix(
                             .weight(1f)
                             .heightIn(min = 48.dp)
                         if (destructive) {
-                            TextButton(
+                            GlassDialogButtonOrFallback(
                                 text = stringResource(confirmTextRes),
                                 onClick = confirmAction,
                                 modifier = confirmModifier,
                                 enabled = isConfirmEnabled && !isLoading,
-                                colors = ButtonDefaults.textButtonColors(
-                                    textColor = MiuixTheme.colorScheme.error
-                                )
+                                role = GlassDialogButtonRole.Destructive,
                             )
                         } else {
-                            Button(
+                            GlassDialogButtonOrFallback(
+                                text = stringResource(confirmTextRes),
                                 onClick = confirmAction,
                                 enabled = isConfirmEnabled && !isLoading,
                                 modifier = confirmModifier,
-                                colors = ButtonDefaults.buttonColorsPrimary(),
-                            ) {
-                                Text(
-                                    text = stringResource(confirmTextRes)
-                                )
-                            }
+                                role = GlassDialogButtonRole.Primary,
+                            )
                         }
                     }
                 }

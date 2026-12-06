@@ -41,16 +41,17 @@ import androidx.compose.ui.unit.dp
 import com.sukisu.ultra.R
 import com.sukisu.ultra.data.model.Module
 import com.sukisu.ultra.data.model.ModuleUpdateInfo
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
 
 
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import com.sukisu.ultra.ui.component.miuix.GlassDialogButtonOrFallback
+import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
+import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogMotion
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles
 
@@ -74,6 +75,7 @@ fun ModuleInfoDialogMiuix(
     val copied = stringResource(R.string.module_info_copied)
 
     OverlayDialog(surface = miuixGlassDialogSurface(), 
+    motion = miuixGlassDialogMotion(),
         show = true,
         title = module.name,
         summary = stringResource(R.string.module_info_title),
@@ -97,7 +99,7 @@ fun ModuleInfoDialogMiuix(
                         .padding(horizontal = 24.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    TextButton(
+                    GlassDialogButtonOrFallback(
                         text = stringResource(
                             if (module.bannerPath == null) {
                                 R.string.module_info_banner_add
@@ -108,10 +110,10 @@ fun ModuleInfoDialogMiuix(
                         onClick = pickBanner,
                         enabled = !bannerState.busy,
                         modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                        role = GlassDialogButtonRole.Primary,
                     )
                     if (module.bannerPath != null) {
-                        TextButton(
+                        GlassDialogButtonOrFallback(
                             text = stringResource(
                                 if (ModuleBannerEditor.isCustomBanner(module)) {
                                     R.string.module_info_banner_remove_custom
@@ -122,6 +124,7 @@ fun ModuleInfoDialogMiuix(
                             onClick = bannerState::remove,
                             enabled = !bannerState.busy,
                             modifier = Modifier.weight(1f),
+                            role = GlassDialogButtonRole.Destructive,
                         )
                     }
                 }
@@ -163,17 +166,18 @@ fun ModuleInfoDialogMiuix(
                         .padding(horizontal = 24.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(20.dp),
                 ) {
-                    TextButton(
+                    GlassDialogButtonOrFallback(
                         text = stringResource(R.string.module_info_copy_all),
                         onClick = { copyModuleInfo(context, moduleInfoText(rows), copied) },
                         enabled = rows.any { it.copyable },
                         modifier = Modifier.weight(1f),
+                        role = GlassDialogButtonRole.Normal,
                     )
-                    TextButton(
+                    GlassDialogButtonOrFallback(
                         text = stringResource(R.string.module_info_close),
                         onClick = onDismiss,
                         modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                        role = GlassDialogButtonRole.Normal,
                     )
                 }
             }

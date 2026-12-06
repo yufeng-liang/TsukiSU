@@ -702,11 +702,13 @@ internal fun AiConfigEditorMiuix(
         )
         if (promptExpanded) {
             OverlayDialog(surface = aiGlassDialogSurface(), 
+            motion = aiGlassDialogMotion(),
                 show = true,
                 title = stringResource(R.string.ai_system_prompt),
                 onDismissRequest = { promptExpanded = false },
                 content = {
-                    TextField(
+                    AiGlassTextFieldOrFallback(
+                        glass = true,
                         value = draft.systemPrompt,
                         onValueChange = { onDraftChange(draft.copy(systemPrompt = it)) },
                         label = stringResource(R.string.ai_system_prompt),
@@ -960,6 +962,7 @@ internal fun AiConfigEditorMiuix(
 
     providerPendingDelete?.let { provider ->
         OverlayDialog(surface = aiGlassDialogSurface(), 
+        motion = aiGlassDialogMotion(),
             show = true,
             title = stringResource(R.string.ai_provider_delete_title),
             onDismissRequest = { providerPendingDelete = null },
@@ -1277,6 +1280,7 @@ private fun AiModelPickerDialogMiuix(
 ) {
     val haptics = rememberAiHaptics()
     OverlayDialog(surface = aiGlassDialogSurface(), 
+    motion = aiGlassDialogMotion(),
         show = true,
         // 标题自己画：右侧预留固定宽度的转圈槽位，加载结束只隐藏图标，标题位置不跳。
         title = null,
@@ -1313,7 +1317,8 @@ private fun AiModelPickerDialogMiuix(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                TextField(
+                AiGlassTextFieldOrFallback(
+                    glass = true,
                     value = manualId,
                     onValueChange = { manualId = it },
                     label = stringResource(R.string.ai_model_id_manual),

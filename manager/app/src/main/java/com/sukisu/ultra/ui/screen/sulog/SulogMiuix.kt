@@ -68,11 +68,11 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sukisu.ultra.R
-import com.sukisu.ultra.ui.component.ListPopupDefaults
 import com.sukisu.ultra.ui.component.ScrollToTopOnChange
 import com.sukisu.ultra.ui.component.SearchStatus
 import com.sukisu.ultra.ui.component.miuix.AppCard
 import com.sukisu.ultra.ui.component.miuix.AppScaffold
+import com.sukisu.ultra.ui.component.miuix.GlassActionMenuOrFallback
 import com.sukisu.ultra.ui.component.miuix.SearchBarFake
 import com.sukisu.ultra.ui.component.miuix.SearchBox
 import com.sukisu.ultra.ui.component.miuix.SearchPager
@@ -85,12 +85,12 @@ import com.sukisu.ultra.ui.util.SulogEntry
 import com.sukisu.ultra.ui.util.SulogEventFilter
 import com.sukisu.ultra.ui.util.rememberBlurBackdrop
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.DropdownEntry
 import top.yukonga.miuix.kmp.basic.DropdownImpl
+import top.yukonga.miuix.kmp.basic.DropdownItem as GlassDropdownItem
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.ListPopupColumn
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
-import top.yukonga.miuix.kmp.basic.PopupPositionProvider
 import top.yukonga.miuix.kmp.basic.PullToRefresh
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
@@ -105,8 +105,8 @@ import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
-import top.yukonga.miuix.kmp.overlay.OverlayListPopup
-import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
+import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogMotion
+import com.sukisu.ultra.ui.component.miuix.GlassDropdownPreferenceOrFallback as OverlayDropdownPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.isDynamicColor
 import top.yukonga.miuix.kmp.utils.overScrollVertical
@@ -196,42 +196,47 @@ fun SulogScreenMiuix(
                                 )
                             }
 
-                            Box {
-                                val showFilterPopup = remember { mutableStateOf(false) }
-                                OverlayListPopup(
-                                    show = showFilterPopup.value,
-                                    popupPositionProvider = ListPopupDefaults.MenuPositionProvider,
-                                    alignment = PopupPositionProvider.Align.TopEnd,
-                                    onDismissRequest = {
-                                        showFilterPopup.value = false
-                                    },
-                                    content = {
-                                        ListPopupColumn {
-                                            SulogEventFilter.entries.forEachIndexed { index, filter ->
-                                                DropdownImpl(
-                                                    text = sulogFilterLabel(filter),
-                                                    isSelected = filter in state.selectedFilters,
-                                                    optionSize = SulogEventFilter.entries.size,
-                                                    onSelectedIndexChange = {
-                                                        actions.onToggleFilter(filter)
-                                                    },
-                                                    index = index,
-                                                )
-                                            }
-                                        }
-                                    },
-                                )
-                                IconButton(
-                                    onClick = { showFilterPopup.value = true },
-                                    holdDownState = showFilterPopup.value,
-                                ) {
-                                    Icon(
-                                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Filter),
-                                        tint = colorScheme.onSurface,
-                                        contentDescription = stringResource(R.string.sulog_filter_title),
-                                    )
-                                }
-                            }
+                            val showFilterPopup = remember { mutableStateOf(false) }
+                            GlassActionMenuOrFallback(
+                                show = showFilterPopup.value,
+                                onDismissRequest = { showFilterPopup.value = false },
+                                anchorContent = {
+                                    IconButton(
+                                        onClick = { showFilterPopup.value = true },
+                                        holdDownState = showFilterPopup.value,
+                                    ) {
+                                        Icon(
+                                            painter = rememberSymbolPainter(MiuixIcons.Symbol.Filter),
+                                            tint = colorScheme.onSurface,
+                                            contentDescription = stringResource(R.string.sulog_filter_title),
+                                        )
+                                    }
+                                },
+                                glassEntries = listOf(
+                                    DropdownEntry(
+                                        items = SulogEventFilter.entries.map { filter ->
+                                            GlassDropdownItem(
+                                                text = sulogFilterLabel(filter),
+                                                selected = filter in state.selectedFilters,
+                                                onClick = { actions.onToggleFilter(filter) },
+                                            )
+                                        },
+                                    ),
+                                ),
+                                fallbackColumn = {
+                                    SulogEventFilter.entries.forEachIndexed { index, filter ->
+                                        DropdownImpl(
+                                            text = sulogFilterLabel(filter),
+                                            isSelected = filter in state.selectedFilters,
+                                            optionSize = SulogEventFilter.entries.size,
+                                            onSelectedIndexChange = {
+                                                actions.onToggleFilter(filter)
+                                            },
+                                            index = index,
+                                        )
+                                    }
+                                },
+                            )
                         },
                         scrollBehavior = scrollBehavior,
                         bottomContent = {
@@ -585,6 +590,7 @@ private fun SulogDetailDialog(
     if (entry != null) lastEntry = entry
     val displayEntry = lastEntry ?: return
     OverlayDialog(surface = miuixGlassDialogSurface(), 
+    motion = miuixGlassDialogMotion(),
         show = show,
         title = sulogEntryTitle(displayEntry),
         onDismissRequest = onDismiss,

@@ -17,7 +17,6 @@ import com.sukisu.ultra.R
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 
@@ -29,6 +28,7 @@ fun ScaleDialog(
     onVolumeChange: (Float) -> Unit,
 ) {
     OverlayDialog(surface = miuixGlassDialogSurface(), 
+    motion = miuixGlassDialogMotion(),
         show = show,
         title = stringResource(R.string.settings_page_scale),
         summary = "80% - 110%",
@@ -37,7 +37,8 @@ fun ScaleDialog(
             var text by remember(show) {
                 mutableStateOf((volumeState() * 100).toInt().toString())
             }
-            TextField(
+            GlassTextFieldOrFallback(
+                glass = true,
                 modifier = Modifier.padding(bottom = 16.dp),
                 value = text,
                 maxLines = 1,

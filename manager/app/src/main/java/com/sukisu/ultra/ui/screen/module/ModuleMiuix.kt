@@ -128,6 +128,7 @@ import com.sukisu.ultra.ui.component.dialog.rememberConfirmDialog
 import com.sukisu.ultra.ui.component.dialog.rememberLoadingDialog
 import com.sukisu.ultra.ui.component.miuix.AppCard
 import com.sukisu.ultra.ui.component.miuix.AppScaffold
+import com.sukisu.ultra.ui.component.miuix.GlassActionMenuOrFallback
 import com.sukisu.ultra.ui.component.miuix.SearchBarFake
 import com.sukisu.ultra.ui.component.miuix.SearchBox
 import com.sukisu.ultra.ui.component.miuix.SearchPager
@@ -143,13 +144,14 @@ import com.sukisu.ultra.ui.util.rememberBlurBackdrop
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.DropdownEntry
 import top.yukonga.miuix.kmp.basic.DropdownImpl
+import top.yukonga.miuix.kmp.basic.DropdownItem as GlassDropdownItem
 import com.sukisu.ultra.ui.component.miuix.FloatingActionButton
 import top.yukonga.miuix.kmp.basic.FloatingActionButtonDefaults
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.ListPopupColumn
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.PopupPositionProvider
 import top.yukonga.miuix.kmp.basic.PullToRefresh
@@ -160,7 +162,6 @@ import top.yukonga.miuix.kmp.basic.SnackbarResult
 import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.basic.TextField
 import com.sukisu.ultra.ui.component.miuix.TopAppBar
 import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
 import top.yukonga.miuix.kmp.blur.layerBackdrop
@@ -172,7 +173,8 @@ import top.yukonga.miuix.kmp.blur.layerBackdrop
 
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
-import top.yukonga.miuix.kmp.overlay.OverlayListPopup
+import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogMotion
+import com.sukisu.ultra.ui.component.miuix.GlassTextFieldOrFallback
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
@@ -380,107 +382,76 @@ fun ModulePagerMiuix(
                             }
                             Box {
                                 val showTopPopup = remember { mutableStateOf(false) }
-                                IconButton(
-                                    onClick = { showTopPopup.value = true },
-                                    holdDownState = showTopPopup.value
-                                ) {
-                                    Icon(
-                                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Filter),
-                                        tint = colorScheme.onSurface,
-                                        contentDescription = null
-                                    )
-                                }
-                                OverlayListPopup(
-                                    show = showTopPopup.value,
-                                    popupPositionProvider = ListPopupDefaults.MenuPositionProvider,
-                                    alignment = PopupPositionProvider.Align.TopEnd,
-                                    onDismissRequest = {
-                                        showTopPopup.value = false
+                                val sortItems = listOf(
+                                    Triple(stringResource(R.string.module_sort_enabled_first), uiState.sortEnabledFirst) {
+                                        actions.onToggleSortEnabledFirst()
                                     },
-                                    content = {
-                                        ListPopupColumn {
-                                            DropdownImpl(
-                                                text = stringResource(R.string.module_sort_enabled_first),
-                                                optionSize = 8,
-                                                isSelected = uiState.sortEnabledFirst,
-                                                onSelectedIndexChange = {
-                                                    actions.onToggleSortEnabledFirst()
-                                                    showTopPopup.value = false
-                                                },
-                                                index = 0
-                                            )
-                                            DropdownImpl(
-                                                text = stringResource(R.string.module_sort_metamodule_first),
-                                                optionSize = 8,
-                                                isSelected = uiState.sortMetamoduleFirst,
-                                                onSelectedIndexChange = {
-                                                    actions.onToggleSortMetamoduleFirst()
-                                                    showTopPopup.value = false
-                                                },
-                                                index = 1
-                                            )
-                                            DropdownImpl(
-                                                text = stringResource(R.string.module_sort_zygisk_first),
-                                                optionSize = 8,
-                                                isSelected = uiState.sortZygiskFirst,
-                                                onSelectedIndexChange = {
-                                                    actions.onToggleSortZygiskFirst()
-                                                    showTopPopup.value = false
-                                                },
-                                                index = 2
-                                            )
-                                            DropdownImpl(
-                                                text = stringResource(R.string.module_sort_webui_first),
-                                                optionSize = 8,
-                                                isSelected = uiState.sortWebUiFirst,
-                                                onSelectedIndexChange = {
-                                                    actions.onToggleSortWebUiFirst()
-                                                    showTopPopup.value = false
-                                                },
-                                                index = 3
-                                            )
-                                            DropdownImpl(
-                                                text = stringResource(R.string.module_sort_action_first),
-                                                optionSize = 8,
-                                                isSelected = uiState.sortActionFirst,
-                                                onSelectedIndexChange = {
-                                                    actions.onToggleSortActionFirst()
-                                                    showTopPopup.value = false
-                                                },
-                                                index = 4
-                                            )
-                                            DropdownImpl(
-                                                text = stringResource(R.string.module_sort_name_asc),
-                                                optionSize = 8,
-                                                isSelected = uiState.sortNameOrder == ModuleNameSort.ASCENDING,
-                                                onSelectedIndexChange = {
-                                                    actions.onSetSortNameOrder(ModuleNameSort.ASCENDING)
-                                                    showTopPopup.value = false
-                                                },
-                                                index = 5
-                                            )
-                                            DropdownImpl(
-                                                text = stringResource(R.string.module_sort_name_desc),
-                                                optionSize = 8,
-                                                isSelected = uiState.sortNameOrder == ModuleNameSort.DESCENDING,
-                                                onSelectedIndexChange = {
-                                                    actions.onSetSortNameOrder(ModuleNameSort.DESCENDING)
-                                                    showTopPopup.value = false
-                                                },
-                                                index = 6
-                                            )
-                                            DropdownImpl(
-                                                text = stringResource(R.string.module_sort_manual),
-                                                optionSize = 8,
-                                                isSelected = uiState.sortManual,
-                                                onSelectedIndexChange = {
-                                                    actions.onToggleSortManual()
-                                                    showTopPopup.value = false
-                                                },
-                                                index = 7
+                                    Triple(stringResource(R.string.module_sort_metamodule_first), uiState.sortMetamoduleFirst) {
+                                        actions.onToggleSortMetamoduleFirst()
+                                    },
+                                    Triple(stringResource(R.string.module_sort_zygisk_first), uiState.sortZygiskFirst) {
+                                        actions.onToggleSortZygiskFirst()
+                                    },
+                                    Triple(stringResource(R.string.module_sort_webui_first), uiState.sortWebUiFirst) {
+                                        actions.onToggleSortWebUiFirst()
+                                    },
+                                    Triple(stringResource(R.string.module_sort_action_first), uiState.sortActionFirst) {
+                                        actions.onToggleSortActionFirst()
+                                    },
+                                    Triple(stringResource(R.string.module_sort_name_asc), uiState.sortNameOrder == ModuleNameSort.ASCENDING) {
+                                        actions.onSetSortNameOrder(ModuleNameSort.ASCENDING)
+                                    },
+                                    Triple(stringResource(R.string.module_sort_name_desc), uiState.sortNameOrder == ModuleNameSort.DESCENDING) {
+                                        actions.onSetSortNameOrder(ModuleNameSort.DESCENDING)
+                                    },
+                                    Triple(stringResource(R.string.module_sort_manual), uiState.sortManual) {
+                                        actions.onToggleSortManual()
+                                    },
+                                )
+                                GlassActionMenuOrFallback(
+                                    show = showTopPopup.value,
+                                    onDismissRequest = { showTopPopup.value = false },
+                                    anchorContent = {
+                                        IconButton(
+                                            onClick = { showTopPopup.value = true },
+                                            holdDownState = showTopPopup.value
+                                        ) {
+                                            Icon(
+                                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Filter),
+                                                tint = colorScheme.onSurface,
+                                                contentDescription = null
                                             )
                                         }
-                                    }
+                                    },
+                                    glassEntries = listOf(
+                                        DropdownEntry(
+                                            items = sortItems.map { (text, selected, action) ->
+                                                GlassDropdownItem(
+                                                    text = text,
+                                                    selected = selected,
+                                                    onClick = {
+                                                        action()
+                                                        showTopPopup.value = false
+                                                    },
+                                                )
+                                            },
+                                        ),
+                                    ),
+                                    fallbackColumn = {
+                                        sortItems.forEachIndexed { index, (text, selected, action) ->
+                                            DropdownImpl(
+                                                text = text,
+                                                optionSize = sortItems.size,
+                                                isSelected = selected,
+                                                onSelectedIndexChange = {
+                                                    action()
+                                                    showTopPopup.value = false
+                                                },
+                                                index = index
+                                            )
+                                        }
+                                    },
+                                    fallbackAlignment = PopupPositionProvider.Align.TopEnd,
                                 )
                             }
                         },
@@ -747,6 +718,7 @@ private fun ModuleShortcutDialog(
     }
 
     OverlayDialog(surface = miuixGlassDialogSurface(), 
+    motion = miuixGlassDialogMotion(),
         show = show,
         title = stringResource(R.string.module_shortcut_title),
         onDismissRequest = onDismissRequest,
@@ -808,7 +780,8 @@ private fun ModuleShortcutDialog(
                         }
                     }
                 }
-                TextField(
+                GlassTextFieldOrFallback(
+                    glass = true,
                     value = shortcutState.name,
                     onValueChange = shortcutState::updateName,
                     label = stringResource(id = R.string.module_shortcut_name_label)

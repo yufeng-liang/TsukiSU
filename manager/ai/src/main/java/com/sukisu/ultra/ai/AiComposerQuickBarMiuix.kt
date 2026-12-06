@@ -137,6 +137,7 @@ internal fun AiComposerQuickBarMiuix(
 
     if (showModels) {
         OverlayDialog(surface = aiGlassDialogSurface(), 
+        motion = aiGlassDialogMotion(),
             show = true,
             title = stringResource(R.string.ai_quick_models_title),
             onDismissRequest = { showModels = false },
@@ -228,6 +229,7 @@ internal fun AiComposerQuickBarMiuix(
         val view = LocalView.current
         var lastIndex by remember { mutableIntStateOf(sliderValue.roundToInt()) }
         OverlayDialog(surface = aiGlassDialogSurface(), 
+        motion = aiGlassDialogMotion(),
             show = true,
             title = stringResource(R.string.ai_quick_thinking_title),
             onDismissRequest = { showThinking = false },
@@ -304,6 +306,7 @@ internal fun AiComposerQuickBarMiuix(
 
     if (showSearch) {
         OverlayDialog(surface = aiGlassDialogSurface(), 
+        motion = aiGlassDialogMotion(),
             show = true,
             title = stringResource(R.string.ai_quick_search_title),
             onDismissRequest = { showSearch = false },

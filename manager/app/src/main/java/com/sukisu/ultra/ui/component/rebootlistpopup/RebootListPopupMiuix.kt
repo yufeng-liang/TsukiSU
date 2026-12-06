@@ -13,9 +13,11 @@ import androidx.compose.ui.res.stringResource
 import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.component.KsuIsValid
 import com.sukisu.ultra.ui.component.ListPopupDefaults
-import com.sukisu.ultra.ui.component.miuix.DropdownItem
+import com.sukisu.ultra.ui.component.miuix.GlassActionMenuOrFallback
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.DropdownEntry
+import top.yukonga.miuix.kmp.basic.DropdownItem as GlassDropdownItem
 import top.yukonga.miuix.kmp.basic.ListPopupColumn
 import top.yukonga.miuix.kmp.basic.PopupPositionProvider
 
@@ -32,39 +34,49 @@ fun RebootListPopupMiuix(
     val showTopPopup = remember { mutableStateOf(false) }
     KsuIsValid {
         val onReboot = rememberRebootAction()
-        IconButton(
-            modifier = modifier,
-            onClick = { showTopPopup.value = true },
-            holdDownState = showTopPopup.value
-        ) {
-            Icon(
-                painter = rememberSymbolPainter(MiuixIcons.Symbol.Close2),
-                contentDescription = stringResource(id = R.string.reboot),
-                tint = colorScheme.onBackground
-            )
-        }
-        OverlayListPopup(
+        val rebootOptions = getRebootListOption()
+        val glassEntries = listOf(
+            DropdownEntry(
+                items = rebootOptions.map { option ->
+                    GlassDropdownItem(
+                        text = stringResource(option.labelRes),
+                        onClick = {
+                            showTopPopup.value = false
+                            onReboot(option.reason)
+                        },
+                    )
+                },
+            ),
+        )
+        GlassActionMenuOrFallback(
             show = showTopPopup.value,
-            popupPositionProvider = ListPopupDefaults.MenuPositionProvider,
-            alignment = alignment,
-            onDismissRequest = {
-                showTopPopup.value = false
-            },
-            content = {
-                val rebootOptions = getRebootListOption()
-
-                ListPopupColumn {
-                    rebootOptions.forEachIndexed { idx, option ->
-                        RebootDropdownItem(
-                            option = option,
-                            showTopPopup = showTopPopup,
-                            optionSize = rebootOptions.size,
-                            index = idx,
-                            onReboot = onReboot
-                        )
-                    }
+            onDismissRequest = { showTopPopup.value = false },
+            anchorContent = {
+                IconButton(
+                    modifier = modifier,
+                    onClick = { showTopPopup.value = true },
+                    holdDownState = showTopPopup.value
+                ) {
+                    Icon(
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Close2),
+                        contentDescription = stringResource(id = R.string.reboot),
+                        tint = colorScheme.onBackground
+                    )
                 }
-            }
+            },
+            glassEntries = glassEntries,
+            fallbackColumn = {
+                rebootOptions.forEachIndexed { idx, option ->
+                    RebootDropdownItem(
+                        option = option,
+                        showTopPopup = showTopPopup,
+                        optionSize = rebootOptions.size,
+                        index = idx,
+                        onReboot = onReboot
+                    )
+                }
+            },
+            fallbackAlignment = alignment,
         )
     }
 }

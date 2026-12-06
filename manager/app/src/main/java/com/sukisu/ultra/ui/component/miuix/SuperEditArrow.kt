@@ -20,7 +20,6 @@ import top.yukonga.miuix.kmp.basic.BasicComponentColors
 import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 
@@ -76,6 +75,7 @@ private fun EditDialog(
     val filter = remember(dialogTextFieldValue) { FilterNumber(dialogTextFieldValue) }
 
     OverlayDialog(surface = miuixGlassDialogSurface(), 
+    motion = miuixGlassDialogMotion(),
         show = show,
         title = title,
         onDismissRequest = {
@@ -83,7 +83,8 @@ private fun EditDialog(
             filter.setInputValue(dialogTextFieldValue.toString())
         },
         content = {
-            TextField(
+            GlassTextFieldOrFallback(
+                glass = true,
                 modifier = Modifier.padding(bottom = 16.dp),
                 value = filter.getInputValue(),
                 maxLines = 1,

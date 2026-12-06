@@ -76,7 +76,6 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sukisu.ultra.R
-import com.sukisu.ultra.ui.component.ListPopupDefaults
 import com.sukisu.ultra.ui.component.TopBarVeil
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import com.sukisu.ultra.ui.component.ScrollToTopOnChange
@@ -84,6 +83,7 @@ import com.sukisu.ultra.ui.component.SearchStatus
 import com.sukisu.ultra.ui.component.miuix.SearchBarFake
 import com.sukisu.ultra.ui.component.miuix.SearchBox
 import com.sukisu.ultra.ui.component.miuix.SearchPager
+import com.sukisu.ultra.ui.component.miuix.GlassActionMenuOrFallback
 import com.sukisu.ultra.ui.theme.LocalEnableBlur
 import com.sukisu.ultra.ui.util.BlurredBar
 import com.sukisu.ultra.ui.util.CheckStatus
@@ -93,12 +93,12 @@ import top.yukonga.miuix.kmp.basic.BasicComponent
 import com.sukisu.ultra.ui.component.miuix.appCardGlassRim
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
+import top.yukonga.miuix.kmp.basic.DropdownEntry
+import top.yukonga.miuix.kmp.basic.DropdownItem as GlassDropdownItem
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
-import top.yukonga.miuix.kmp.basic.ListPopupColumn
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
-import top.yukonga.miuix.kmp.basic.PopupPositionProvider
 import top.yukonga.miuix.kmp.basic.PullToRefresh
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTitle
@@ -115,7 +115,6 @@ import com.sukisu.ultra.ui.component.miuix.TopAppBar
 
 
 
-import top.yukonga.miuix.kmp.overlay.OverlayListPopup
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
@@ -248,99 +247,129 @@ fun ModuleUploadListMiuix(
                             // 其余入口都收在这颗「更多」背后。载入完成前先禁掉：菜单里的开关
                             // 初值来自 settings，而列表状态里的 keepZip 默认是 true —— 这一小段
                             // 窗口里打开菜单会显示一个用户其实已经关掉的开关，点一下反而写成 true。
-                            Box {
-                                var showMenu by remember { mutableStateOf(false) }
-                                IconButton(
-                                    onClick = { showMenu = true },
-                                    holdDownState = showMenu,
-                                    enabled = !state.loading && !state.refreshing,
-                                ) {
-                                    Icon(
-                                        painter = rememberSymbolPainter(MiuixIcons.Symbol.More),
-                                        contentDescription = stringResource(R.string.module_upload_more),
-                                        tint = colorScheme.onSurface,
-                                    )
-                                }
-                                OverlayListPopup(
-                                    show = showMenu,
-                                    popupPositionProvider = ListPopupDefaults.MenuPositionProvider,
-                                    alignment = PopupPositionProvider.Align.TopEnd,
-                                    onDismissRequest = { showMenu = false },
-                                    content = {
-                                        ListPopupColumn {
-                                            BasicComponent(
-                                                startAction = {
-                                                    Icon(
-                                                        imageVector = Icons.Outlined.Info,
-                                                        contentDescription = null,
-                                                        tint = colorScheme.onSurface,
-                                                        modifier = Modifier.padding(end = 12.dp),
-                                                    )
-                                                },
-                                                title = stringResource(R.string.module_upload_info_open),
+                            var showMenu by remember { mutableStateOf(false) }
+                            GlassActionMenuOrFallback(
+                                show = showMenu,
+                                onDismissRequest = { showMenu = false },
+                                anchorContent = {
+                                    IconButton(
+                                        onClick = { showMenu = true },
+                                        holdDownState = showMenu,
+                                        enabled = !state.loading && !state.refreshing,
+                                    ) {
+                                        Icon(
+                                            painter = rememberSymbolPainter(MiuixIcons.Symbol.More),
+                                            contentDescription = stringResource(R.string.module_upload_more),
+                                            tint = colorScheme.onSurface,
+                                        )
+                                    }
+                                },
+                                glassEntries = listOf(
+                                    DropdownEntry(
+                                        items = listOf(
+                                            GlassDropdownItem(
+                                                text = stringResource(R.string.module_upload_info_open),
                                                 onClick = {
                                                     showMenu = false
                                                     onOpenInfo()
                                                 },
-                                            )
-                                            BasicComponent(
-                                                startAction = {
-                                                    Icon(
-                                                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Store),
-                                                        contentDescription = null,
-                                                        tint = colorScheme.onSurface,
-                                                        modifier = Modifier.padding(end = 12.dp),
-                                                    )
-                                                },
-                                                title = stringResource(R.string.module_upload_store_open),
+                                            ),
+                                            GlassDropdownItem(
+                                                text = stringResource(R.string.module_upload_store_open),
                                                 onClick = {
                                                     showMenu = false
                                                     onOpenStore()
                                                 },
-                                            )
-                                            BasicComponent(
-                                                startAction = {
-                                                    Icon(
-                                                        imageVector = Icons.Outlined.Email,
-                                                        contentDescription = null,
-                                                        tint = colorScheme.onSurface,
-                                                        modifier = Modifier.padding(end = 12.dp),
-                                                    )
-                                                },
-                                                title = stringResource(R.string.module_my_comments_open),
+                                            ),
+                                            GlassDropdownItem(
+                                                text = stringResource(R.string.module_my_comments_open),
                                                 onClick = {
                                                     showMenu = false
                                                     onOpenMyComments()
                                                 },
-                                            )
-                                            // 分隔线：miuix 的列表弹层没有分组间隙，
-                                            // 「维护」与上面三项分开才不会读成同一类动作。
-                                            Box(
-                                                modifier = Modifier
-                                                    .padding(horizontal = 16.dp)
-                                                    .fillMaxWidth()
-                                                    .height(1.dp)
-                                                    .background(colorScheme.onSurface.copy(alpha = 0.12f)),
-                                            )
-                                            BasicComponent(
-                                                startAction = {
-                                                    Icon(
-                                                        imageVector = Icons.Rounded.FolderZip,
-                                                        contentDescription = null,
-                                                        tint = colorScheme.onSurface,
-                                                        modifier = Modifier.padding(end = 12.dp),
-                                                    )
-                                                },
-                                                title = stringResource(R.string.module_upload_archive_title),
+                                            ),
+                                            GlassDropdownItem(
+                                                text = stringResource(R.string.module_upload_archive_title),
                                                 onClick = {
                                                     showMenu = false
                                                     onOpenArchiveSettings()
                                                 },
+                                            ),
+                                        ),
+                                    ),
+                                ),
+                                fallbackColumn = {
+                                    BasicComponent(
+                                        startAction = {
+                                            Icon(
+                                                imageVector = Icons.Outlined.Info,
+                                                contentDescription = null,
+                                                tint = colorScheme.onSurface,
+                                                modifier = Modifier.padding(end = 12.dp),
                                             )
-                                        }
-                                    },
-                                )
-                            }
+                                        },
+                                        title = stringResource(R.string.module_upload_info_open),
+                                        onClick = {
+                                            showMenu = false
+                                            onOpenInfo()
+                                        },
+                                    )
+                                    BasicComponent(
+                                        startAction = {
+                                            Icon(
+                                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Store),
+                                                contentDescription = null,
+                                                tint = colorScheme.onSurface,
+                                                modifier = Modifier.padding(end = 12.dp),
+                                            )
+                                        },
+                                        title = stringResource(R.string.module_upload_store_open),
+                                        onClick = {
+                                            showMenu = false
+                                            onOpenStore()
+                                        },
+                                    )
+                                    BasicComponent(
+                                        startAction = {
+                                            Icon(
+                                                imageVector = Icons.Outlined.Email,
+                                                contentDescription = null,
+                                                tint = colorScheme.onSurface,
+                                                modifier = Modifier.padding(end = 12.dp),
+                                            )
+                                        },
+                                        title = stringResource(R.string.module_my_comments_open),
+                                        onClick = {
+                                            showMenu = false
+                                            onOpenMyComments()
+                                        },
+                                    )
+                                    // 分隔线：miuix 的列表弹层没有分组间隙，
+                                    // 「维护」与上面三项分开才不会读成同一类动作。
+                                    Box(
+                                        modifier = Modifier
+                                            .padding(horizontal = 16.dp)
+                                            .fillMaxWidth()
+                                            .height(1.dp)
+                                            .background(colorScheme.onSurface.copy(alpha = 0.12f)),
+                                    )
+                                    BasicComponent(
+                                        startAction = {
+                                            Icon(
+                                                imageVector = Icons.Rounded.FolderZip,
+                                                contentDescription = null,
+                                                tint = colorScheme.onSurface,
+                                                modifier = Modifier.padding(end = 12.dp),
+                                            )
+                                        },
+                                        title = stringResource(R.string.module_upload_archive_title),
+                                        onClick = {
+                                            showMenu = false
+                                            onOpenArchiveSettings()
+                                        },
+                                    )
+                                },
+                            )
                         },
                         // 假搜索条三件套照仓库页抄：收起时可见可点（点它展开真搜索条），
                         // 展开时整体隐藏，并把自身位置写回 offsetY 供 SearchPager 定位。

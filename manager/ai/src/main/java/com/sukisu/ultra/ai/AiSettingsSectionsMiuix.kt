@@ -387,6 +387,7 @@ private fun SearchProviderDetailDialogMiuix(
     }
 
     OverlayDialog(surface = aiGlassDialogSurface(), 
+    motion = aiGlassDialogMotion(),
         show = true,
         title = providerTitle(provider),
         onDismissRequest = {
@@ -407,7 +408,8 @@ private fun SearchProviderDetailDialogMiuix(
                     style = MiuixTheme.textStyles.footnote1,
                     color = colorScheme.onSurfaceVariantSummary,
                 )
-                TextField(
+                AiGlassTextFieldOrFallback(
+                    glass = true,
                     value = draftKey,
                     onValueChange = { draftKey = it },
                     // 免 Key 也能用的服务，占位词直接标“可选”，省得用户以为必须去申请。
@@ -444,7 +446,8 @@ private fun SearchProviderDetailDialogMiuix(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    TextField(
+                    AiGlassTextFieldOrFallback(
+                        glass = true,
                         value = testQuery,
                         onValueChange = onQueryChange,
                         label = stringResource(R.string.ai_search_test_query_hint),
@@ -724,6 +727,7 @@ internal fun McpAuthFieldsMiuix(
     onApiKeyChange: (String) -> Unit,
     extraHeaders: String,
     onExtraHeadersChange: (String) -> Unit,
+    glass: Boolean = false,
 ) {
     var showKey by remember { mutableStateOf(false) }
     var showExtra by remember { mutableStateOf(extraHeaders.isNotBlank()) }
@@ -748,7 +752,8 @@ internal fun McpAuthFieldsMiuix(
         }
     }
     if (mode == McpAuthMode.Custom) {
-        TextField(
+        AiGlassTextFieldOrFallback(
+            glass = glass,
             value = extraHeaders,
             onValueChange = onExtraHeadersChange,
             label = stringResource(R.string.ai_mcp_headers) + stringResource(R.string.ai_field_optional),
@@ -757,7 +762,8 @@ internal fun McpAuthFieldsMiuix(
             modifier = Modifier.fillMaxWidth(),
         )
     } else {
-        TextField(
+        AiGlassTextFieldOrFallback(
+            glass = glass,
             value = apiKey,
             onValueChange = onApiKeyChange,
             label = stringResource(R.string.ai_mcp_key),
@@ -777,7 +783,8 @@ internal fun McpAuthFieldsMiuix(
             modifier = Modifier.fillMaxWidth(),
         )
         if (showExtra) {
-            TextField(
+            AiGlassTextFieldOrFallback(
+                glass = glass,
                 value = extraHeaders,
                 onValueChange = onExtraHeadersChange,
                 label = stringResource(R.string.ai_mcp_extra_headers),
@@ -847,6 +854,7 @@ private fun McpImportDialogMiuix(
 ) {
     val haptics = rememberAiHaptics()
     OverlayDialog(surface = aiGlassDialogSurface(), 
+    motion = aiGlassDialogMotion(),
         show = true,
         title = stringResource(R.string.ai_mcp_import_title),
         onDismissRequest = onDismiss,
@@ -860,7 +868,8 @@ private fun McpImportDialogMiuix(
             ) {
                 // 占位符是 7 行的示例 JSON（和用户贴的配置同形），初始高度就得容下它，
                 // 否则空态下会裁掉几行；输入变长再长到 12 行，超出交给外层滚动。
-                TextField(
+                AiGlassTextFieldOrFallback(
+                    glass = true,
                     value = text,
                     onValueChange = onTextChange,
                     label = stringResource(R.string.ai_mcp_import_placeholder),
@@ -912,6 +921,7 @@ private fun McpAddChoiceDialogMiuix(
     onForm: () -> Unit,
 ) {
     OverlayDialog(surface = aiGlassDialogSurface(), 
+    motion = aiGlassDialogMotion(),
         show = true,
         title = stringResource(R.string.ai_mcp_add_choose_title),
         onDismissRequest = onDismiss,
@@ -1048,6 +1058,7 @@ private fun McpServerAddDialogMiuix(
     val urlValid = url.isBlank() || isValidMcpUrl(url)
 
     OverlayDialog(surface = aiGlassDialogSurface(), 
+    motion = aiGlassDialogMotion(),
         show = true,
         title = stringResource(R.string.ai_mcp_add),
         onDismissRequest = onDismiss,
@@ -1067,7 +1078,8 @@ private fun McpServerAddDialogMiuix(
                     )
                     Switch(checked = enabled, onCheckedChange = { enabled = it })
                 }
-                TextField(
+                AiGlassTextFieldOrFallback(
+                    glass = true,
                     value = name,
                     onValueChange = { name = it },
                     label = stringResource(R.string.ai_mcp_name) + stringResource(R.string.ai_field_required),
@@ -1075,7 +1087,8 @@ private fun McpServerAddDialogMiuix(
                     maxLines = 1,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                TextField(
+                AiGlassTextFieldOrFallback(
+                    glass = true,
                     value = url,
                     onValueChange = { url = it },
                     label = stringResource(R.string.ai_mcp_url_label) + stringResource(R.string.ai_field_required),
@@ -1097,6 +1110,7 @@ private fun McpServerAddDialogMiuix(
                     onApiKeyChange = { apiKey = it },
                     extraHeaders = extraHeaders,
                     onExtraHeadersChange = { extraHeaders = it },
+                    glass = true,
                 )
             }
             Row(

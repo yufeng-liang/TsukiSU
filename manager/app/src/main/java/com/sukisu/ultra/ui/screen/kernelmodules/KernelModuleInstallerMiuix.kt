@@ -95,8 +95,12 @@ import top.yukonga.miuix.kmp.blur.layerBackdrop
 
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
+import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogMotion
+import com.sukisu.ultra.ui.component.miuix.GlassDialogButtonOrFallback
+import com.sukisu.ultra.ui.component.miuix.GlassTextFieldOrFallback
+import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.preference.ArrowPreference
-import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
+import com.sukisu.ultra.ui.component.miuix.GlassDropdownPreferenceOrFallback as OverlayDropdownPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles
@@ -1089,6 +1093,7 @@ private fun MiuixEditorDialog(
     val stageItems = KmodBootStages.map { kmodBootStageLabel(it) }
 
     OverlayDialog(surface = miuixGlassDialogSurface(), 
+    motion = miuixGlassDialogMotion(),
         show = true,
         title = stringResource(
             if (editor.editing) R.string.kmod_editor_title_edit else R.string.kmod_editor_title_install,
@@ -1186,7 +1191,8 @@ private fun MiuixEditorDialog(
 
                 if (editor.method == KmodLoadMethod.CUSTOM) {
                     AppCard(modifier = Modifier.fillMaxWidth()) {
-                        TextField(
+                        GlassTextFieldOrFallback(
+                            glass = true,
                             value = editor.command,
                             onValueChange = {
                                 if (!installing) actions.onEditorChange(editor.copy(command = it))
@@ -1207,7 +1213,8 @@ private fun MiuixEditorDialog(
                 }
 
                 AppCard(modifier = Modifier.fillMaxWidth()) {
-                    TextField(
+                    GlassTextFieldOrFallback(
+                        glass = true,
                         value = editor.params,
                         onValueChange = {
                             if (!installing) {
@@ -1283,7 +1290,7 @@ private fun MiuixEditorDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    TextButton(
+                    GlassDialogButtonOrFallback(
                         text = stringResource(R.string.cancel),
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
@@ -1291,8 +1298,9 @@ private fun MiuixEditorDialog(
                         },
                         enabled = !installing,
                         modifier = Modifier.weight(1f),
+                        role = GlassDialogButtonRole.Normal,
                     )
-                    TextButton(
+                    GlassDialogButtonOrFallback(
                         text = stringResource(
                             when {
                                 installing && editor.editing -> R.string.kmod_editor_saving
@@ -1309,7 +1317,7 @@ private fun MiuixEditorDialog(
                             !editor.probing &&
                             (editor.editing || editor.probe?.isValid == true),
                         modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                        role = GlassDialogButtonRole.Primary,
                     )
                 }
             }

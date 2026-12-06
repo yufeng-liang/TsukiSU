@@ -2,6 +2,7 @@ package com.sukisu.ultra.ai
 
 import androidx.compose.runtime.Composable
 import top.yukonga.miuix.kmp.glass.glassDialogSurface
+import top.yukonga.miuix.kmp.layout.DialogMotion
 
 /**
  * ai 普通弹窗的玻璃表面：只有「悬浮玻璃」档且当前页有采样源时才启用；
@@ -12,10 +13,15 @@ import top.yukonga.miuix.kmp.glass.glassDialogSurface
  */
 @Composable
 fun aiGlassDialogSurface() =
-    if (LocalAiTopBarMode.current == AiTopBarMode.FloatingGlass) {
+    if (LocalAiTopBarMode.current == AiTopBarMode.FloatingGlass && isAiGlassEffectAvailable()) {
         (AiPageBackdropRegistry.current ?: LocalAiHostBackdrop.current())?.let {
             glassDialogSurface(backdrop = it)
         }
     } else {
         null
     }
+
+/** AI 玻璃弹窗的官方动效：只有玻璃表面真正启用时才用 [DialogMotion.Glass]。 */
+@Composable
+fun aiGlassDialogMotion(): DialogMotion =
+    if (aiGlassDialogSurface() != null) DialogMotion.Glass else DialogMotion.Default

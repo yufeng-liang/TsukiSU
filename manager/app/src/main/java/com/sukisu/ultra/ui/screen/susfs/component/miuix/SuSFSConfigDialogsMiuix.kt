@@ -24,6 +24,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.component.miuix.AppCard
+import com.sukisu.ultra.ui.component.miuix.GlassTextFieldOrFallback
 import com.sukisu.ultra.ui.screen.susfs.util.AppInfoCache
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -35,7 +36,6 @@ import top.yukonga.miuix.kmp.basic.TextButton as MiuixTextButton
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.basic.CardDefaults
@@ -43,6 +43,7 @@ import com.sukisu.ultra.ui.component.miuix.LocalGlassBackdrop
 import top.yukonga.miuix.kmp.glass.glassDialogSurface
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
+import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogMotion
 
 @Composable
 fun AppIconMiuix(
@@ -280,6 +281,7 @@ fun AddPathDialogMiuix(
     if (showDialogState.value) {
         OverlayDialog(
             surface = miuixGlassDialogSurface(),
+            motion = miuixGlassDialogMotion(),
             show = showDialogState.value,
             title = stringResource(titleRes),
             onDismissRequest = {
@@ -291,7 +293,8 @@ fun AddPathDialogMiuix(
                     modifier = Modifier.padding(horizontal = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    TextField(
+                    GlassTextFieldOrFallback(
+                        glass = true,
                         value = newPath,
                         onValueChange = { newPath = it },
                         label = stringResource(labelRes),
@@ -416,6 +419,7 @@ fun AddKstatStaticallyDialogMiuix(
     if (showDialog) {
         OverlayDialog(
             surface = miuixGlassDialogSurface(),
+            motion = miuixGlassDialogMotion(),
             show = true,
             title = stringResource(if (initialConfig.isNotEmpty()) R.string.edit_kstat_statically_title else R.string.add_kstat_statically_title),
             onDismissRequest = {
@@ -436,7 +440,8 @@ fun AddKstatStaticallyDialogMiuix(
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    TextField(
+                    GlassTextFieldOrFallback(
+                        glass = true,
                         value = newKstatPath,
                         onValueChange = { newKstatPath = it },
                         label = stringResource(R.string.file_or_directory_path_label),
@@ -569,7 +574,8 @@ private fun KstatNumberFieldMiuix(
     enabled: Boolean,
     modifier: Modifier = Modifier
 ) {
-    TextField(
+    GlassTextFieldOrFallback(
+        glass = true,
         value = value,
         onValueChange = onValueChange,
         label = label,

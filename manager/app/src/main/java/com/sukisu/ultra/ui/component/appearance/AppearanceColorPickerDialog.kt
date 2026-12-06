@@ -55,9 +55,10 @@ import com.sukisu.ultra.ui.util.toOverlayColorString
 import kotlin.math.roundToInt
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import top.yukonga.miuix.kmp.basic.TextButton as MiuixTextButton
-import top.yukonga.miuix.kmp.basic.TextField as MiuixTextField
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
+import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogMotion
+import com.sukisu.ultra.ui.component.miuix.GlassTextFieldOrFallback
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private val HueColors = listOf(
@@ -173,6 +174,7 @@ fun AppearanceColorPickerDialog(
 
     if (miuix) {
         OverlayDialog(surface = miuixGlassDialogSurface(), 
+        motion = miuixGlassDialogMotion(),
             show = true,
             title = title,
             onDismissRequest = onDismissRequest,
@@ -379,7 +381,8 @@ private fun HexColorField(
     miuix: Boolean,
 ) {
     if (miuix) {
-        MiuixTextField(
+        GlassTextFieldOrFallback(
+            glass = true,
             value = value,
             onValueChange = onValueChange,
             modifier = Modifier

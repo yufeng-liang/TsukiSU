@@ -12,6 +12,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -44,14 +45,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.CardColors
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.HorizontalDivider as MiuixDivider
 import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
 import top.yukonga.miuix.kmp.basic.IconButton as MiuixIconButton
 import top.yukonga.miuix.kmp.basic.Switch as MiuixSwitch
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
+import top.yukonga.miuix.kmp.glass.GlassCard
+import top.yukonga.miuix.kmp.glass.GlassCardDefaults
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
 
@@ -400,7 +405,7 @@ fun AiPlusSheetMiuixContent(
                         )
                     }
                     MiuixDivider()
-                    Card(
+                    AiPlusCard(
                         modifier = Modifier.fillMaxWidth(),
                         insideMargin = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                         colors = CardDefaults.defaultColors(color = MiuixTheme.colorScheme.surface),
@@ -442,7 +447,7 @@ fun AiPlusSheetMiuixContent(
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     // MCP 列表顶部放「添加 MCP」：直接在当前 sheet 内进添加向导，不用跳设置页。
-                    Card(
+                    AiPlusCard(
                         modifier = Modifier.fillMaxWidth(),
                         insideMargin = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                         colors = CardDefaults.defaultColors(color = MiuixTheme.colorScheme.surface),
@@ -463,7 +468,7 @@ fun AiPlusSheetMiuixContent(
                         )
                     } else {
                         servers.forEach { server ->
-                            Card(
+                            AiPlusCard(
                                 modifier = Modifier.fillMaxWidth(),
                                 insideMargin = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                                 colors = CardDefaults.defaultColors(),
@@ -499,7 +504,7 @@ private fun AiPlusMiuixTile(
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
-    Card(
+    AiPlusCard(
         modifier = modifier.heightIn(min = 88.dp).alpha(if (enabled) 1f else 0.38f),
         cornerRadius = 24.dp,
         insideMargin = PaddingValues(horizontal = 8.dp, vertical = 16.dp),
@@ -521,5 +526,42 @@ private fun AiPlusMiuixTile(
             )
             MiuixText(text = label, color = MiuixTheme.colorScheme.onSurface)
         }
+    }
+}
+
+/** 玻璃 BottomSheet 内使用官方 GlassCard 的浅色填充；普通档仍用实色 Card。 */
+@Composable
+private fun AiPlusCard(
+    modifier: Modifier = Modifier,
+    cornerRadius: Dp = 20.dp,
+    insideMargin: PaddingValues = CardDefaults.InsideMargin,
+    colors: CardColors = CardDefaults.defaultColors(),
+    pressFeedbackType: PressFeedbackType = PressFeedbackType.None,
+    showIndication: Boolean = false,
+    onClick: (() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    if (aiGlassSurfaceBackdrop() != null) {
+        GlassCard(
+            modifier = modifier,
+            cornerRadius = cornerRadius,
+            insideMargin = insideMargin,
+            colors = GlassCardDefaults.colors(),
+            pressFeedbackType = pressFeedbackType,
+            showIndication = showIndication,
+            onClick = onClick,
+            content = content,
+        )
+    } else {
+        Card(
+            modifier = modifier,
+            cornerRadius = cornerRadius,
+            insideMargin = insideMargin,
+            colors = colors,
+            pressFeedbackType = pressFeedbackType,
+            showIndication = showIndication,
+            onClick = onClick,
+            content = content,
+        )
     }
 }

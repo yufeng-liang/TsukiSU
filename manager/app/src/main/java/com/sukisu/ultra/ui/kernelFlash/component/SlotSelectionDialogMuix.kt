@@ -31,6 +31,7 @@ import com.sukisu.ultra.ui.component.miuix.LocalGlassBackdrop
 import top.yukonga.miuix.kmp.glass.glassDialogSurface
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
+import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogMotion
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
@@ -72,6 +73,7 @@ fun SlotSelectionDialogMiuix(
 
     OverlayDialog(
         surface = miuixGlassDialogSurface(),
+        motion = miuixGlassDialogMotion(),
         show = showDialog.value,
         onDismissRequest = {
             showDialog.value = false

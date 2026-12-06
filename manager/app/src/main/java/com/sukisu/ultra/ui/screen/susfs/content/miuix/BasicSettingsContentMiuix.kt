@@ -20,7 +20,7 @@ import com.sukisu.ultra.ui.screen.susfs.component.miuix.DescriptionCardMiuix
 import com.sukisu.ultra.ui.screen.susfs.component.miuix.ResetButtonMiuix
 import com.sukisu.ultra.ui.util.isAbDevice
 import top.yukonga.miuix.kmp.basic.*
-import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
+import com.sukisu.ultra.ui.component.miuix.GlassDropdownPreferenceOrFallback as OverlayDropdownPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 

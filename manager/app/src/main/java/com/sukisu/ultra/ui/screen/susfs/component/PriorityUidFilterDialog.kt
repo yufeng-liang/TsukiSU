@@ -19,10 +19,10 @@ import com.sukisu.ultra.ui.LocalUiMode
 import com.sukisu.ultra.ui.UiMode
 import com.sukisu.ultra.ui.component.AppIconImage
 import com.sukisu.ultra.ui.component.miuix.AppCard
+import com.sukisu.ultra.ui.component.miuix.GlassTextFieldOrFallback
 import com.sukisu.ultra.ui.screen.susfs.util.AppInfo
 import com.sukisu.ultra.ui.theme.backgroundAwareColor
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
-import top.yukonga.miuix.kmp.basic.TextField as MiuixTextField
 import top.yukonga.miuix.kmp.basic.TextButton as MiuixTextButton
 import top.yukonga.miuix.kmp.basic.Checkbox as MiuixCheckbox
 import top.yukonga.miuix.kmp.basic.ButtonDefaults as MiuixButtonDefaults
@@ -31,6 +31,7 @@ import com.sukisu.ultra.ui.component.miuix.LocalGlassBackdrop
 import top.yukonga.miuix.kmp.glass.glassDialogSurface
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
+import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogMotion
 
 @Composable
 fun PriorityUidFilterDialog(
@@ -57,7 +58,8 @@ fun PriorityUidFilterDialog(
     val body: @Composable () -> Unit = {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (miuix) {
-                MiuixTextField(
+                GlassTextFieldOrFallback(
+                    glass = true,
                     value = query, onValueChange = { query = it },
                     label = stringResource(R.string.search_apps), useLabelAsPlaceholder = true,
                     singleLine = true, modifier = Modifier.fillMaxWidth(),
@@ -120,7 +122,7 @@ fun PriorityUidFilterDialog(
     }
     val confirmText = stringResource(R.string.susfs_save) + if (selectedList.isNotEmpty()) " (${selectedList.size})" else ""
     if (miuix) {
-        OverlayDialog(surface = miuixGlassDialogSurface(), show = true, title = stringResource(titleRes), onDismissRequest = { if (!isLoading) onDismiss() }) {
+        OverlayDialog(surface = miuixGlassDialogSurface(), motion = miuixGlassDialogMotion(), show = true, title = stringResource(titleRes), onDismissRequest = { if (!isLoading) onDismiss() }) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 body()
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {

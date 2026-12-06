@@ -57,6 +57,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.maxLengthTrim
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.union
@@ -99,6 +103,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -153,8 +158,6 @@ import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults
 import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.basic.TextFieldDefaults
 
 
 
@@ -165,6 +168,9 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import java.io.File
+
+/** 风险确认短语的最大长度限制，与原 phraseInput.take(32) 行为一致。 */
+private val PhraseInputTransformation = InputTransformation.maxLengthTrim(32)
 
 @Composable
 private fun AiChatFixedTitleRow(
@@ -327,10 +333,9 @@ fun AiChatMiuix(
     val sessionTitle = state.sessionTitle.trim().ifBlank { fallbackTitle }
     // 顶栏渐进模糊：列表内容从顶栏下方穿过，顶栏只对背后内容做渐变模糊，
     // 顶部保持可读、底部干净收尾。API 33 以下没有 RuntimeShader，退回纯色。
-    val blurSupported = isRuntimeShaderSupported()
-    // 模糊总开关关掉后连采样一起跳过：layerBackdrop 每帧都要重录整层内容，
-    // 只在 API 33+ 时挂上还不够，用户关掉开关就该彻底不付这笔 GPU 成本。
-    val blurEnabled = blurSupported && LocalAiEnableBlur.current
+    // 模糊总开关关掉、设备不支持 RenderEffect/RuntimeShader 时连采样一起跳过：
+    // layerBackdrop 每帧都要重录整层内容，用户关掉开关就该彻底不付这笔 GPU 成本。
+    val blurEnabled = isAiGlassEffectAvailable()
     val topBarSurface = colorScheme.surface
     val blurBackdrop = rememberLayerBackdrop {
         drawRect(topBarSurface)
@@ -968,6 +973,7 @@ fun AiChatMiuix(
 
     if (showSessions) {
         OverlayDialog(surface = aiGlassDialogSurface(), 
+        motion = aiGlassDialogMotion(),
             show = true,
             title = stringResource(R.string.ai_sessions),
             onDismissRequest = { showSessions = false },
@@ -1028,6 +1034,7 @@ fun AiChatMiuix(
 
     sessionToDelete?.let { target ->
         OverlayDialog(surface = aiGlassDialogSurface(), 
+        motion = aiGlassDialogMotion(),
             show = true,
             title = stringResource(R.string.ai_session_delete_title),
             onDismissRequest = { sessionToDelete = null },
@@ -1075,6 +1082,7 @@ fun AiChatMiuix(
         val canRemember = pending.request.allowRemember
         var alwaysAllow by remember(pending.request) { mutableStateOf(false) }
         OverlayDialog(surface = aiGlassDialogSurface(), 
+        motion = aiGlassDialogMotion(),
             show = true,
             title = stringResource(R.string.ai_approval_title),
             onDismissRequest = actions.onDeny,
@@ -1340,17 +1348,17 @@ private fun AiMessageBubbleMiuix(
                 }
             }
             if (editing) {
-                var draft by remember(message.id, editing) { mutableStateOf(message.content) }
+                val draftState = key(message.id) { rememberTextFieldState(message.content) }
                 OverlayDialog(surface = aiGlassDialogSurface(), 
+                motion = aiGlassDialogMotion(),
                     show = true,
                     title = stringResource(R.string.ai_edit_message),
                     onDismissRequest = { editing = false },
                     content = {
-                        TextField(
-                            value = draft,
-                            onValueChange = { draft = it },
+                        AiGlassTextFieldOrFallback(
+                            glass = true,
+                            state = draftState,
                             useLabelAsPlaceholder = false,
-                            singleLine = false,
                             modifier = Modifier.fillMaxWidth(),
                         )
                         Row(
@@ -1369,12 +1377,12 @@ private fun AiMessageBubbleMiuix(
                                 text = stringResource(R.string.ai_edit_send),
                                 onClick = {
                                     haptics.tap()
-                                    if (draft.isNotBlank()) {
+                                    if (draftState.text.isNotBlank()) {
                                         editing = false
-                                        onEditResend(message.id, draft)
+                                        onEditResend(message.id, draftState.text.toString())
                                     }
                                 },
-                                enabled = draft.isNotBlank(),
+                                enabled = draftState.text.isNotBlank(),
                                 modifier = Modifier.weight(1f),
                                 colors = ButtonDefaults.textButtonColorsPrimary(),
                             )
@@ -2053,6 +2061,7 @@ internal fun AiUsageLineMiuix(
     }
     if (showUsage) {
         OverlayDialog(surface = aiGlassDialogSurface(), 
+        motion = aiGlassDialogMotion(),
             show = true,
             title = null,
             onDismissRequest = { showUsage = false },
@@ -2638,6 +2647,7 @@ internal fun AiDisclaimerDialogMiuix(
     val haptics = rememberAiHaptics()
     var checked by remember { mutableStateOf(false) }
     OverlayDialog(surface = aiGlassDialogSurface(), 
+    motion = aiGlassDialogMotion(),
         show = true,
         title = stringResource(R.string.ai_disclaimer_title),
         onDismissRequest = onExit,
@@ -2700,9 +2710,11 @@ internal fun AiRiskDialogMiuix(
 ) {
     val haptics = rememberAiHaptics()
     var checked by remember(kind, phrase) { mutableStateOf(false) }
-    var phraseInput by remember(kind, phrase) { mutableStateOf("") }
-    val phraseMatches = phrase == null || phraseInput.trim().equals(phrase, ignoreCase = true)
+    val phraseState = key(kind, phrase) { rememberTextFieldState("") }
+    val phraseMatches = phrase == null ||
+        phraseState.text.toString().trim().equals(phrase, ignoreCase = true)
     OverlayDialog(surface = aiGlassDialogSurface(), 
+    motion = aiGlassDialogMotion(),
         show = true,
         title = stringResource(R.string.ai_risk_title),
         onDismissRequest = onDismiss,
@@ -2715,12 +2727,13 @@ internal fun AiRiskDialogMiuix(
                     .verticalScroll(rememberScrollState()),
             )
             if (phrase != null) {
-                TextField(
-                    value = phraseInput,
-                    onValueChange = { phraseInput = it.take(32) },
+                AiGlassTextFieldOrFallback(
+                    glass = true,
+                    state = phraseState,
                     label = stringResource(R.string.ai_advanced_phrase),
                     useLabelAsPlaceholder = true,
-                    maxLines = 1,
+                    inputTransformation = PhraseInputTransformation,
+                    lineLimits = TextFieldLineLimits.SingleLine,
                     modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
                 )
             }
