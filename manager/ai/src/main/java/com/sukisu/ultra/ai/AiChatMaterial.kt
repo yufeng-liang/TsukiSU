@@ -38,7 +38,6 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Arrangement
@@ -56,6 +55,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -278,7 +278,16 @@ fun AiChatMaterial(
     // Material 档是固定不透明顶栏，不需要 Miuix 玻璃档的 12dp 渐隐尾巴；
     // 否则标题栏和消息之间会多出一条空白带。
     val topBarTotal = topBarContentBottom
-    var composerHeightPx by remember { mutableIntStateOf(0) }
+    // 输入区高度：首帧 onSizeChanged 还没回调，先用估算值撑住底部留白；
+    // 否则首帧 bottom padding 只有 8dp、第二帧才回填到真实高度，
+    // 可滚动范围突然变大，滚动锚点会再贴一次底，整屏内容看起来跳了一下。
+    // 首次实测值直接替换估算值（估算偏大时不留多余空白），之后只增不减。
+    // 估算值要算上导航栏 inset：输入区自己挂了 navigationBarsPadding，键盘没弹起时这段高度确实占位。
+    val composerEstimate = AiComposerEstimatedHeight +
+        WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    var composerMeasuredPx by remember { mutableIntStateOf(0) }
+    val composerHeightPx = composerMeasuredPx.takeIf { it > 0 }
+        ?: with(LocalDensity.current) { composerEstimate.roundToPx() }
     val composerBottomPadding = with(LocalDensity.current) { composerHeightPx.toDp() } + 8.dp
     // 进会话贴底由 AiChatScrollAnchorState 负责，这里不再单独补滚。
     // 底部渐隐/模糊的起点比输入层顶部再低 4dp，避开正文最后一行。
@@ -334,7 +343,7 @@ fun AiChatMaterial(
                                 bottom = composerBottomPadding,
                             ),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
-                            // 只有欢迎页（没有消息）时整屏刚好放得下，不需要滚动。
+                            // 欢迎页内容较短，禁止拖动避免列表被拉出回弹；有消息后才允许滚动。
                             userScrollEnabled = state.messages.isNotEmpty(),
                         ) {
                             if (!state.config.isConfigured || !state.config.enabled) {
@@ -346,32 +355,22 @@ fun AiChatMaterial(
                                 }
                             }
                             if (state.messages.isEmpty()) {
-                                // 问候 + 能力卡整块在剩余可视区里居中，并再上移 10%（视觉重心更舒服）。
-                                // 这一项被钉成整屏高度：小屏、窄高比或大字号设备上内容会比可视区高，
-                                // 直接居中会把上下两端裁掉且列表滚不动，建议 chip 就永远够不着。
-                                // 所以给内容自己一圈滚动——放得下时不滚（保持居中），放不下时可上下拖。
+                                // 问候 + 能力卡按自身内容高度排版，不再钉成整屏高度、也不再随视口居中。
+                                // 之前用 fillParentMaxHeight 撑满可视区再居中并上移 10%：
+                                // 视口高度要等测量完成才知道，首帧与稳态的偏移量不同，欢迎页会先出现再跳一下；
+                                // 而且小屏 / 窄高比 / 大字号设备上内容会比可视区高，居中会把上下两端裁掉。
+                                // 现在与 miuix 主题保持一致：内容多高就多高，列表自身滚动兜底。
                                 item(key = "welcome") {
-                                    BoxWithConstraints(modifier = Modifier.fillParentMaxHeight().fillMaxWidth()) {
-                                        val shiftUp = maxHeight * 0.10f
-                                        Box(
-                                            modifier = Modifier.fillMaxSize(),
-                                            contentAlignment = Alignment.Center,
-                                        ) {
-                                            AiWelcomeMaterial(
-                                                suggestions = state.suggestions,
-                                                onSuggestion = { text ->
-                                                    actions.onInputChange(text)
-                                                    // 发送前先收起键盘，保证滚动定位效果
-                                                    keyboardController?.hide()
-                                                    actions.onSend()
-                                                },
-                                                onRefresh = actions.onRefreshSuggestions,
-                                                modifier = Modifier
-                                                    .offset(y = -shiftUp)
-                                                    .verticalScroll(rememberScrollState()),
-                                            )
-                                        }
-                                    }
+                                    AiWelcomeMaterial(
+                                        suggestions = state.suggestions,
+                                        onSuggestion = { text ->
+                                            actions.onInputChange(text)
+                                            // 发送前先收起键盘，保证滚动定位效果
+                                            keyboardController?.hide()
+                                            actions.onSend()
+                                        },
+                                        onRefresh = actions.onRefreshSuggestions,
+                                    )
                                 }
                             }
                             itemsIndexed(
@@ -515,8 +514,12 @@ fun AiChatMaterial(
                             .onSizeChanged {
                                 // 键盘弹起时导航栏 inset 被 IME 顶掉，输入区实测高度会少 53px；
                                 // 如果底部留白跟着缩小，列表会回缩，键盘收起后永久差一截贴不到底。
-                                // 留白只增不减，保证收起/展开键盘时列表可滚动范围稳定。
-                                composerHeightPx = maxOf(composerHeightPx, it.height)
+                                // 首次实测值替换估算值，之后留白只增不减，保证收起/展开键盘时列表可滚动范围稳定。
+                                composerMeasuredPx = if (composerMeasuredPx == 0) {
+                                    it.height
+                                } else {
+                                    maxOf(composerMeasuredPx, it.height)
+                                }
                             },
                     ) {
                         AiComposerMaterial(

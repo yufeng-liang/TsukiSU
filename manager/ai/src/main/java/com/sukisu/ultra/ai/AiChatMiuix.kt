@@ -43,6 +43,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
@@ -294,7 +295,15 @@ fun AiChatMiuix(
         if (state.flashState?.awaitingKey == true && scrollAnchor.atBottom) scrollAnchor.resetToTail()
     }
     // 输入区高度：列表尾部留白与回到底部按钮位置按它动态计算。
-    var composerHeightPx by remember { mutableIntStateOf(0) }
+    // 首帧 onSizeChanged 还没回调，先用估算值撑住留白；否则留白从 8dp 回填到真实高度时，
+    // 可滚动范围突然变大，滚动锚点会再贴一次底，整屏内容看起来跳了一下。
+    // 首次实测值直接替换估算值（估算偏大时不留多余空白），之后只增不减。
+    // 估算值要算上导航栏 inset：输入区自己挂了 navigationBarsPadding，键盘没弹起时这段高度确实占位。
+    val composerEstimate = AiComposerEstimatedHeight +
+        WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    var composerMeasuredPx by remember { mutableIntStateOf(0) }
+    val composerHeightPx = composerMeasuredPx.takeIf { it > 0 }
+        ?: with(LocalDensity.current) { composerEstimate.roundToPx() }
     val composerBottomPadding = with(LocalDensity.current) { composerHeightPx.toDp() } + 8.dp
     // 进会话贴底由 AiChatScrollAnchorState 负责，这里不再单独补滚。
     // 底部渐隐/模糊的起点比输入层顶部再低 4dp，避开正文最后一行。
@@ -582,7 +591,12 @@ fun AiChatMiuix(
                         .onSizeChanged {
                             // 键盘弹起时导航栏 inset 被 IME 顶掉，输入区实测高度会少 53px；
                             // 底部留白只增不减，避免键盘收起后列表永久差一截贴不到底。
-                            composerHeightPx = maxOf(composerHeightPx, it.height)
+                            // 首次实测值替换估算值，之后取最大值。
+                            composerMeasuredPx = if (composerMeasuredPx == 0) {
+                                it.height
+                            } else {
+                                maxOf(composerMeasuredPx, it.height)
+                            }
                         },
                 ) {
                     AiComposerMiuix(

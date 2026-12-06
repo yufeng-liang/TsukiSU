@@ -349,3 +349,17 @@ fun SentImagesRow(
         }
     }
 }
+
+/**
+ * AI 聊天页输入区的首帧高度估算值。
+ *
+ * 输入区是叠在消息列表之上的覆盖层，列表底部留白要靠 onSizeChanged 量出来；
+ * 首帧还没有回调，留白只能从 8dp 起步、下一帧才回填到真实高度。
+ * 可滚动范围一变大，滚动锚点就会再贴一次底，整屏内容往上跳一截。
+ * 所以首帧先用这个估算值兜底，实测值到达后立刻替换。
+ *
+ * 取值口径（单行输入、无附件、无提问卡）：
+ * 宿主 Spacer 8 + 上下 padding 16 + 快捷条 32 + 行间距 3 + 输入行 60~64 ≈ 120dp；
+ * 导航栏 inset 由调用方另加，因为输入区自己挂了 navigationBarsPadding。
+ */
+internal val AiComposerEstimatedHeight = 120.dp
