@@ -55,6 +55,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
@@ -86,6 +87,8 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.glass.GlassSearchOverlay
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.glass.glassPanel
+import top.yukonga.miuix.kmp.material.GlassDefaults
+import top.yukonga.miuix.kmp.material.GlassMaterials
 import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.basic.InputField
 import top.yukonga.miuix.kmp.basic.Text
@@ -443,6 +446,7 @@ fun SearchBarFake(
 ) {
     val floating = LocalTopBarStyle.current.isFloating
     val glass = LocalTopBarStyle.current.isGlass
+    val isDark = colorScheme.background.luminance() < 0.5f
     val outerModifier = Modifier
         .fillMaxWidth()
         .padding(horizontal = 12.dp)
@@ -482,8 +486,10 @@ fun SearchBarFake(
             modifier = outerModifier.glassPanel(
                 backdrop = LocalGlassBackdrop,
                 shape = GlassShape(22.5.dp),
-                material = GlassTopAppBarDefaults.buttonMaterial(),
+                style = GlassDefaults.style(isDark),
+                material = GlassMaterials.puredThinGlass(isDark),
                 stroke = GlassTopAppBarDefaults.buttonStroke(),
+                shading = false,
                 fallback = Modifier.background(
                     color = backgroundAwareColor(colorScheme.surfaceContainerHigh),
                     shape = CircleShape,

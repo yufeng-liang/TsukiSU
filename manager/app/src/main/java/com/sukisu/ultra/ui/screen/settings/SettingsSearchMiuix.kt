@@ -42,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalDensity
@@ -76,6 +77,8 @@ import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.glass.glassPanel
+import top.yukonga.miuix.kmp.material.GlassDefaults
+import top.yukonga.miuix.kmp.material.GlassMaterials
 import top.yukonga.miuix.kmp.material.GlassShape
 import com.sukisu.ultra.ui.component.miuix.TopAppBar
 import top.yukonga.miuix.kmp.blur.layerBackdrop
@@ -280,6 +283,7 @@ private fun SettingsSearchFieldMiuix(
     onQueryChange: (String) -> Unit,
 ) {
     val focusManager = LocalFocusManager.current
+    val isDark = colorScheme.background.luminance() < 0.5f
     BasicTextField(
         value = query,
         onValueChange = onQueryChange,
@@ -302,8 +306,10 @@ private fun SettingsSearchFieldMiuix(
             .glassPanel(
                 backdrop = LocalGlassBackdrop,
                 shape = GlassShape(22.5.dp),
-                material = GlassTopAppBarDefaults.buttonMaterial(),
+                style = GlassDefaults.style(isDark),
+                material = GlassMaterials.puredThinGlass(isDark),
                 stroke = GlassTopAppBarDefaults.buttonStroke(),
+                shading = false,
                 fallback = Modifier.background(backgroundAwareColor(colorScheme.surfaceContainerHigh), CircleShape),
             ),
         decorationBox = { innerTextField ->
