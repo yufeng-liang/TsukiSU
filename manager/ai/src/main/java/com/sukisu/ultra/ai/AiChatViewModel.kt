@@ -2255,9 +2255,9 @@ class AiChatViewModel : ViewModel() {
 
     private fun writeAssistantReasoning(id: String, chunk: String) {
         _uiState.update { state ->
-            state.copy(messages = state.messages.map { message ->
-                if (message.id == id) message.copy(reasoning = message.reasoning + chunk) else message
-            })
+            // 单遍替换；目标不存在时保持原状态（旧实现 map 不命中就等于什么都没写）。
+            val replaced = state.messages.replaceById(id) { it.copy(reasoning = it.reasoning + chunk) }
+            if (replaced == null) state else state.copy(messages = replaced)
         }
     }
 
@@ -2336,21 +2336,40 @@ class AiChatViewModel : ViewModel() {
         return AiContextParts(scaled[0], scaled[1], scaled[2], scaled[3], scaled[4])
     }
 
+    /**
+     * 单遍按 id 替换消息：命中的交给 [transform] 改写，其余原样搬进新列表。
+     *
+     * 旧写法先 `any {}` 判断存在、再 `map {}` 改一遍，同一列表要走两趟；流式增量
+     * 每 50ms 触发一次，消息越多两趟遍历的代价越明显。这里一次遍历同时得到
+     * 「是否命中」与改写后的列表，返回 null 表示一条都没命中（由调用方决定追加还是忽略）。
+     */
+    private fun List<AiChatMessage>.replaceById(
+        id: String,
+        transform: (AiChatMessage) -> AiChatMessage,
+    ): List<AiChatMessage>? {
+        var found = false
+        val result = ArrayList<AiChatMessage>(size)
+        for (message in this) {
+            if (message.id == id) {
+                found = true
+                result.add(transform(message))
+            } else {
+                result.add(message)
+            }
+        }
+        return if (found) result else null
+    }
+
     private fun writeAssistantDelta(id: String, chunk: String) {
         _uiState.update { state ->
-            val exists = state.messages.any { it.id == id }
-            val messages = if (exists) {
-                state.messages.map { message ->
-                    if (message.id == id) message.copy(content = message.content + chunk) else message
-                }
-            } else {
-                state.messages + AiChatMessage(
-                    id = id,
-                    role = AiMessageRole.ASSISTANT,
-                    content = chunk,
-                    streaming = true,
-                )
-            }
+            // 单遍替换；没命中时才追加一条新的流式助手消息（与旧实现的分支保持一致）。
+            val replaced = state.messages.replaceById(id) { it.copy(content = it.content + chunk) }
+            val messages = replaced ?: (state.messages + AiChatMessage(
+                id = id,
+                role = AiMessageRole.ASSISTANT,
+                content = chunk,
+                streaming = true,
+            ))
             state.copy(messages = messages)
         }
     }
@@ -2359,9 +2378,9 @@ class AiChatViewModel : ViewModel() {
         flushAssistantDelta()
         flushAssistantReasoning()
         _uiState.update { state ->
-            state.copy(messages = state.messages.map { message ->
-                if (message.id == id) message.copy(streaming = false) else message
-            })
+            // 单遍替换；目标不存在时返回原状态（旧实现产出的等值列表本来也不会触发重组）。
+            val replaced = state.messages.replaceById(id) { it.copy(streaming = false) }
+            if (replaced == null) state else state.copy(messages = replaced)
         }
     }
 
@@ -2423,6 +2442,8 @@ class AiChatViewModel : ViewModel() {
         AiSettings.saveHistory(turns.filter { it.role != "tool" })
         val activeId = _uiState.value.activeSessionId
         if (activeId.isNotEmpty()) {
+            // load 命中 AiSessionStore 的内存缓存；save 只改缓存并把全量编码/落盘丢到
+            // Dispatchers.IO，所以下面两步在主线程都是非阻塞的，这里保持同步调用以免打乱落盘顺序。
             val existing = AiSessionStore.load(activeId) ?: AiSessionStore.create(numberedSessionTitle())
             AiSessionStore.save(
                 existing.copy(
@@ -2467,6 +2488,7 @@ class AiChatViewModel : ViewModel() {
             AiSettings.saveSessionTitle(title)
             val activeId = _uiState.value.activeSessionId
             if (activeId.isNotEmpty()) {
+                // 同样只碰内存缓存 + 把落盘丢到 IO 线程，标题刷新不阻塞主线程。
                 AiSessionStore.load(activeId)?.let { session ->
                     AiSessionStore.save(session.copy(title = title, updatedAt = System.currentTimeMillis()))
                     _uiState.update { it.copy(sessions = AiSessionStore.visible(it.activeSessionId)) }

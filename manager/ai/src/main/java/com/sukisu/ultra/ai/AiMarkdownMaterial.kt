@@ -108,9 +108,9 @@ fun AiMarkdownMaterial(
         Markdown(
             content = display.text,
             // 流式时内容每几十毫秒增长一次，高度动画会被不断重启反而造成抖动；
-            // 只在文本追平、进入稳定状态后保留 180ms 高度过渡。
+            // 只在文本追平、进入稳定状态后保留 220ms 高度过渡（与聊天页其它高度动画同一口径）。
             modifier = Modifier.fillMaxWidth().then(
-                if (display.streaming) Modifier else Modifier.animateContentSize(animationSpec = tween(180)),
+                if (display.streaming) Modifier else Modifier.animateContentSize(animationSpec = tween(220)),
             ),
             style = typography.bodyLarge.copy(color = colors.onSurface),
             theme = theme,

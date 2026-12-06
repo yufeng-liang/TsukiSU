@@ -1,5 +1,7 @@
 package com.sukisu.ultra.ai
 
+import androidx.compose.runtime.Immutable
+
 /**
  * 聊天列表的渲染单元。
  *
@@ -7,13 +9,18 @@ package com.sukisu.ultra.ai
  * 思考过程、工具步骤和正文才能像 rikkahub 那样串在同一条时间线上，
  * 而不是三张互不相干的卡片。
  */
+// 全部标 @Immutable：列表项参数只要被判成不稳定，父级每次重组都会连带重绘整条消息；
+// 这里字段实际不可变（消息对象换新实例而非就地修改），标上才能让 Compose 跳过没变的项。
+@Immutable
 internal sealed interface AiTimelineEntry {
     val key: String
 
+    @Immutable
     data class Single(val message: AiChatMessage) : AiTimelineEntry {
         override val key: String = message.id
     }
 
+    @Immutable
     data class Turn(
         val turnId: String,
         val messages: List<AiChatMessage>,
@@ -53,6 +60,7 @@ internal fun buildAiTimeline(messages: List<AiChatMessage>): List<AiTimelineEntr
     return entries
 }
 
+@Immutable
 internal data class AiTurnView(
     val turnId: String,
     val messages: List<AiChatMessage>,
@@ -74,6 +82,9 @@ internal data class AiTurnView(
         toolMessages.isNotEmpty() ||
             (reasoningText.isNotBlank() && (streaming || reasoningMs <= 0L || reasoningMs >= 300L))
     val pendingApproval: Boolean get() = toolMessages.any { it.streaming }
+    // 这一轮绑定的刷入任务 id（没有则为 null）：用来只把匹配的刷入状态传给本项，
+    // 否则别的轮次在刷模块时，所有消息项都会收到一个新对象而白重绘一遍。
+    val flashId: String? get() = messages.firstNotNullOfOrNull { it.flashId }
 }
 
 internal fun buildAiTurnView(messages: List<AiChatMessage>): AiTurnView {

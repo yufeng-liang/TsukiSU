@@ -1,6 +1,7 @@
 package com.sukisu.ultra.ai.api
 
 import android.net.Uri
+import androidx.compose.runtime.Immutable
 
 /**
  * 主题商店服务（只读 + 受控写）。
@@ -198,6 +199,9 @@ enum class AiModuleFlashPhase { DOWNLOADING, FLASHING, SUCCESS, FAILED, CANCELLE
  * 聊天页的进度卡片与全屏浮层都只读这个对象：它由宿主侧的后台任务持续更新，
  * 通过 [AiModuleFlashService.observe] 推给界面，所以用户切走再回来看到的还是同一份状态。
  */
+// 标成 @Immutable：它每推一次日志就是一个新实例，声明不可变后 Compose 才能
+// 对「内容相同的实例」跳过重组，而不是一律按不稳定参数重绘整块卡片。
+@Immutable
 data class AiModuleFlashState(
     val id: String,
     val phase: AiModuleFlashPhase,

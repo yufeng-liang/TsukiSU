@@ -1,6 +1,5 @@
 package com.sukisu.ultra.ai
 
-import android.os.SystemClock
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
@@ -12,10 +11,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -47,8 +44,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -58,6 +56,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
@@ -65,7 +64,6 @@ import androidx.compose.ui.unit.dp
 import com.sukisu.ultra.ai.api.AiNavigationTarget
 import com.sukisu.ultra.ai.api.AiModuleFlashState
 import com.sukisu.ultra.ai.api.AiSettingsFocus
-import kotlinx.coroutines.delay
 
 /**
  * 一整轮助手回复：思考链 + 正文 + 工具能力卡 + 操作行。
@@ -282,19 +280,23 @@ private val AiChainRailWidth = 22.dp
 private val AiChainTrailingWidth = 16.dp
 
 // 左侧纵向时间线轨道：竖线穿过每个步骤，首尾节点不画多余线段。
+//
+// 这里用两子 Layout 自己摆位：节点和正文各测一次，正文高度就是整行高度。
+// 旧写法让轨道 fillMaxHeight() 撑满，外层 Row 就必须挂 height(IntrinsicSize.Min)，
+// 等于每帧多一次内在测量（正文是多行文本，代价不低）；改成 Layout 后这次测量彻底消失。
 @Composable
-private fun AiChainRailMaterial(
+private fun AiChainStepMaterial(
     first: Boolean,
     last: Boolean,
+    node: @Composable () -> Unit,
     content: @Composable () -> Unit,
 ) {
     val lineColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
-    Box(
+    Layout(
         modifier = Modifier
-            .width(AiChainRailWidth)
-            .fillMaxHeight()
+            .fillMaxWidth()
             .drawBehind {
-                val centerX = size.width / 2f
+                val centerX = AiChainRailWidth.toPx() / 2f
                 val centerY = 9.dp.toPx()
                 val nodeHalf = 8.dp.toPx()
                 val stroke = 1.dp.toPx()
@@ -305,13 +307,33 @@ private fun AiChainRailMaterial(
                     drawLine(lineColor, Offset(centerX, centerY + nodeHalf), Offset(centerX, size.height), stroke)
                 }
             },
-        contentAlignment = Alignment.TopCenter,
-    ) {
-        Box(
-            modifier = Modifier.padding(top = 1.dp).size(16.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            content()
+        content = {
+            Box(
+                modifier = Modifier.width(AiChainRailWidth),
+                contentAlignment = Alignment.TopCenter,
+            ) {
+                Box(
+                    modifier = Modifier.padding(top = 1.dp).size(16.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    node()
+                }
+            }
+            Box(
+                modifier = Modifier.fillMaxWidth().padding(start = AiChainRailWidth),
+            ) {
+                content()
+            }
+        },
+    ) { measurables, constraints ->
+        val loose = constraints.copy(minHeight = 0)
+        val nodePlaceable = measurables[0].measure(loose)
+        val contentPlaceable = measurables[1].measure(loose)
+        val height = maxOf(nodePlaceable.height, contentPlaceable.height)
+        val width = maxOf(contentPlaceable.width, nodePlaceable.width)
+        layout(width, height) {
+            nodePlaceable.place(0, 0)
+            contentPlaceable.place(0, 0)
         }
     }
 }
@@ -340,7 +362,10 @@ private fun AiThinkingChainMaterial(
     val visibleTools = tools.filterIndexed { index, _ -> thinkingStepCount + index >= visibleStart }
     val showThinkingStep = hasReasoning && visibleStart == 0
     val hiddenCount = if (expanded || !canCollapse) 0 else totalSteps - 2
-    val reasoningDuration = rememberReasoningDuration(turn, paused)
+    // 整轮只留一个 100ms 心跳，思考步骤和每条工具共用；时长文字下沉成叶子后，
+    // 心跳只重组那一小段文字，思考链本身不再跟着每 100ms 抖一次。
+    val clock = rememberAiElapsedClock(turn.streaming && !paused)
+    val reasoningDuration = rememberReasoningDuration(turn, paused, clock)
 
     Column(
         modifier = Modifier
@@ -407,6 +432,7 @@ private fun AiThinkingChainMaterial(
                     AiToolStepMaterial(
                         tool = tool,
                         paused = paused,
+                        clock = clock,
                         first = !(showThinkingStep && hasReasoning) && index == 0,
                         last = index == visibleTools.lastIndex,
                         onClick = { onOpenTool(tool) },
@@ -424,7 +450,7 @@ private fun AiThinkingStepMaterial(
     expanded: Boolean,
     first: Boolean,
     last: Boolean,
-    reasoningDuration: Long,
+    reasoningDuration: State<Long>,
     onToggle: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -438,23 +464,21 @@ private fun AiThinkingStepMaterial(
     val reasoningLive = lastAssistant?.let {
         it.streaming && it.startedAt > 0L && it.content.isBlank() && !turn.pendingApproval
     } == true
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(IntrinsicSize.Min),
-        verticalAlignment = Alignment.Top,
-    ) {
-        AiChainRailMaterial(first = first, last = last) {
+    AiChainStepMaterial(
+        first = first,
+        last = last,
+        node = {
             Icon(
                 imageVector = AiBulbIcon,
                 contentDescription = null,
                 modifier = Modifier.size(16.dp),
                 tint = scheme.secondary,
             )
-        }
+        },
+        content = {
         Column(
             modifier = Modifier
-                .weight(1f)
+                .fillMaxWidth()
                 .padding(start = 7.dp, bottom = 6.dp),
         ) {
             Row(
@@ -466,18 +490,10 @@ private fun AiThinkingStepMaterial(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Text(
-                    text = stringResource(
-                        R.string.ai_chain_thinking_done,
-                        formatDurationShort(reasoningDuration),
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = scheme.onSurface,
-                    modifier = Modifier
-                        .weight(1f)
-                        .aiShimmer(reasoningLive, scheme.onSurface),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                AiReasoningTitleMaterial(
+                    duration = reasoningDuration,
+                    live = reasoningLive,
+                    modifier = Modifier.weight(1f),
                 )
                 Box(
                     modifier = Modifier.width(AiChainTrailingWidth),
@@ -518,29 +534,22 @@ private fun AiThinkingStepMaterial(
                 }
             }
         }
-    }
+        },
+    )
 }
 
+/**
+ * 思考时长：只在整轮共享的 [clock] 上算差值，不再自己起心跳。
+ * 返回 State 而不是 Long，让读取下沉到时长文字那一个叶子。
+ */
 @Composable
-private fun rememberReasoningDuration(turn: AiTurnView, paused: Boolean): Long {
-    var now by remember { mutableLongStateOf(SystemClock.uptimeMillis()) }
-    var pausedTotal by remember(turn.turnId) { mutableLongStateOf(0L) }
-    var pauseStartedAt by remember(turn.turnId) { mutableLongStateOf(0L) }
-    LaunchedEffect(turn.streaming, paused, turn.reasoningStartedAt) {
-        if (!turn.streaming) return@LaunchedEffect
-        if (paused) {
-            if (pauseStartedAt == 0L) pauseStartedAt = SystemClock.uptimeMillis()
-            return@LaunchedEffect
-        }
-        if (pauseStartedAt > 0L) {
-            pausedTotal += SystemClock.uptimeMillis() - pauseStartedAt
-            pauseStartedAt = 0L
-        }
-        while (true) {
-            now = SystemClock.uptimeMillis()
-            delay(100)
-        }
-    }
+private fun rememberReasoningDuration(
+    turn: AiTurnView,
+    paused: Boolean,
+    clock: State<Long>,
+): State<Long> {
+    val timer = remember(turn.turnId) { AiElapsedTimer() }
+    LaunchedEffect(paused) { timer.onPauseChanged(paused) }
     // 结算过的轮次直接累加 reasoningMs；只有正在推理的最后一条才叠加实时时长，
     // 工具执行与等待授权期间不会再把思考时间往上拉。
     val lastAssistant = remember(turn.messages) {
@@ -548,48 +557,93 @@ private fun rememberReasoningDuration(turn: AiTurnView, paused: Boolean): Long {
     }
     val liveStart = lastAssistant?.startedAt ?: 0L
     val liveActive = turn.streaming && liveStart > 0L && (lastAssistant?.finishedAt ?: 0L) <= liveStart
-    val live = if (liveActive) (now - liveStart - pausedTotal).coerceAtLeast(0L) else 0L
-    return turn.reasoningMs + live
+    val settled = turn.reasoningMs
+    return remember(timer, liveActive, liveStart, settled) {
+        derivedStateOf {
+            if (!liveActive) settled else settled + timer.elapsedMs(clock.value, liveStart)
+        }
+    }
 }
 
+/** 工具时长：同上，挂在整轮共享时钟上。 */
 @Composable
-private fun rememberToolDuration(message: AiChatMessage, paused: Boolean = false): Long {
-    var now by remember { mutableLongStateOf(SystemClock.uptimeMillis()) }
-    var pausedTotal by remember(message.id) { mutableLongStateOf(0L) }
-    var pauseStartedAt by remember(message.id) { mutableLongStateOf(0L) }
-    LaunchedEffect(message.streaming, paused, message.startedAt) {
-        if (!message.streaming) return@LaunchedEffect
-        if (paused) {
-            if (pauseStartedAt == 0L) pauseStartedAt = SystemClock.uptimeMillis()
-            return@LaunchedEffect
-        }
-        if (pauseStartedAt > 0L) {
-            pausedTotal += SystemClock.uptimeMillis() - pauseStartedAt
-            pauseStartedAt = 0L
-        }
-        while (true) {
-            now = SystemClock.uptimeMillis()
-            delay(100)
+private fun rememberToolDuration(
+    message: AiChatMessage,
+    paused: Boolean,
+    clock: State<Long>,
+): State<Long> {
+    val timer = remember(message.id) { AiElapsedTimer() }
+    LaunchedEffect(paused) { timer.onPauseChanged(paused) }
+    val startedAt = message.startedAt
+    val finishedAt = message.finishedAt
+    val streaming = message.streaming
+    return remember(timer, startedAt, finishedAt, streaming) {
+        derivedStateOf {
+            when {
+                startedAt <= 0L -> 0L
+                finishedAt > startedAt -> finishedAt - startedAt
+                streaming -> timer.elapsedMs(clock.value, startedAt)
+                else -> 0L
+            }
         }
     }
-    return when {
-        message.startedAt <= 0L -> 0L
-        message.finishedAt > message.startedAt -> message.finishedAt - message.startedAt
-        message.streaming -> (now - message.startedAt - pausedTotal).coerceAtLeast(0L)
-        else -> 0L
-    }
+}
+
+/**
+ * 思考标题里的时长文字单独成一个叶子：100ms 心跳只重组这一行，
+ * 不会把整个思考步骤（含展开的思考正文）连带重组一遍。
+ */
+@Composable
+private fun AiReasoningTitleMaterial(
+    duration: State<Long>,
+    live: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Text(
+        text = stringResource(R.string.ai_chain_thinking_done, formatDurationShort(duration.value)),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurface,
+        modifier = modifier.aiShimmer(live, MaterialTheme.colorScheme.onSurface),
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
+/** 工具行尾的「· 8.2s」同样下沉，心跳不带动状态文字与图标。 */
+@Composable
+private fun AiToolDurationMaterial(duration: State<Long>) {
+    val ms = duration.value
+    if (ms < 100L) return
+    Text(
+        text = "· " + formatDurationShort(ms),
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+/** 工具详情浮层里的时长。 */
+@Composable
+private fun AiDetailDurationMaterial(duration: State<Long>) {
+    val ms = duration.value
+    if (ms < 100L) return
+    Text(
+        text = formatDurationShort(ms),
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 @Composable
 private fun AiToolStepMaterial(
     tool: AiChatMessage,
     paused: Boolean,
+    clock: State<Long>,
     first: Boolean,
     last: Boolean,
     onClick: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val duration = rememberToolDuration(tool, paused)
+    val duration = rememberToolDuration(tool, paused, clock)
     val denied = isToolDenied(tool)
     val statusRes = aiToolStatusRes(tool)
     val statusColor = when {
@@ -597,13 +651,10 @@ private fun AiToolStepMaterial(
         tool.streaming -> scheme.secondary
         else -> scheme.onSurfaceVariant
     }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(IntrinsicSize.Min),
-        verticalAlignment = Alignment.Top,
-    ) {
-        AiChainRailMaterial(first = first, last = last) {
+    AiChainStepMaterial(
+        first = first,
+        last = last,
+        node = {
             if (tool.streaming) {
                 AiDotLoading(
                     modifier = Modifier.size(width = 14.dp, height = 14.dp),
@@ -617,10 +668,11 @@ private fun AiToolStepMaterial(
                     tint = if (denied) scheme.error else scheme.secondary,
                 )
             }
-        }
+        },
+        content = {
         Row(
             modifier = Modifier
-                .weight(1f)
+                .fillMaxWidth()
                 .padding(start = 7.dp)
                 .clip(RoundedCornerShape(8.dp))
                 .clickable(onClick = onClick)
@@ -644,13 +696,7 @@ private fun AiToolStepMaterial(
                         color = statusColor,
                         modifier = Modifier.aiShimmer(tool.streaming, statusColor),
                     )
-                    if (duration >= 100L) {
-                        Text(
-                            text = "· " + formatDurationShort(duration),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = scheme.onSurfaceVariant,
-                        )
-                    }
+                    AiToolDurationMaterial(duration)
                 }
             }
             Box(
@@ -665,7 +711,8 @@ private fun AiToolStepMaterial(
                 )
             }
         }
-    }
+        },
+    )
 }
 
 private fun isToolDenied(message: AiChatMessage): Boolean =
@@ -814,7 +861,7 @@ private fun AiToolDetailSheetMaterial(
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val duration = rememberToolDuration(message)
+    val duration = rememberToolDuration(message, paused = false, clock = rememberAiElapsedClock(message.streaming))
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -853,13 +900,7 @@ private fun AiToolDetailSheetMaterial(
                     },
                 )
             }
-            if (duration >= 100L) {
-                Text(
-                    text = formatDurationShort(duration),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            AiDetailDurationMaterial(duration)
             val shotPaths = listOfNotNull(message.imagePath) + message.imagePaths
             if (shotPaths.isNotEmpty()) {
                 var previewIndex by remember { mutableStateOf<Int?>(null) }

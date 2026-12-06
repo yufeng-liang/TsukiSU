@@ -36,6 +36,8 @@ import java.io.File
  */
 @Composable
 internal fun AiImageStrip(paths: List<String>, onPreview: (Int) -> Unit) {
+    // 预留最小高度：Coil 解码完成前图片没有内在尺寸、高度为 0，解码完再撑开会把
+    // 整条消息顶下去（流式滚动时尤其明显）。先占 160dp，真实高度落在 160~240dp 之间，跳动幅度被压小。
     val haptics = rememberAiHaptics()
     paths.forEachIndexed { index, path ->
         AsyncImage(
@@ -44,7 +46,7 @@ internal fun AiImageStrip(paths: List<String>, onPreview: (Int) -> Unit) {
             contentScale = ContentScale.Crop,
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(max = 240.dp)
+                .heightIn(min = 160.dp, max = 240.dp)
                 .clip(RoundedCornerShape(12.dp))
                 .clickable {
                     haptics.tap()

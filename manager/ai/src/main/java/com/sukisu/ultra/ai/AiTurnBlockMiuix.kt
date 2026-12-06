@@ -4,9 +4,9 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.*
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 
-import android.os.SystemClock
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -16,10 +16,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -39,7 +37,8 @@ import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -49,6 +48,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
@@ -56,7 +56,6 @@ import androidx.compose.ui.unit.dp
 import com.sukisu.ultra.ai.api.AiNavigationTarget
 import com.sukisu.ultra.ai.api.AiModuleFlashState
 import com.sukisu.ultra.ai.api.AiSettingsFocus
-import kotlinx.coroutines.delay
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
@@ -281,19 +280,23 @@ private val AiChainRailWidth = 22.dp
 private val AiChainTrailingWidth = 16.dp
 
 // 左侧纵向时间线轨道：竖线穿过每个步骤，首尾节点不画多余线段。
+//
+// 这里用两子 Layout 自己摆位：节点和正文各测一次，正文高度就是整行高度。
+// 旧写法让轨道 fillMaxHeight() 撑满，外层 Row 就必须挂 height(IntrinsicSize.Min)，
+// 等于每帧多一次内在测量（正文是多行文本，代价不低）；改成 Layout 后这次测量彻底消失。
 @Composable
-private fun AiChainRailMiuix(
+private fun AiChainStepMaterial(
     first: Boolean,
     last: Boolean,
+    node: @Composable () -> Unit,
     content: @Composable () -> Unit,
 ) {
     val lineColor = colorScheme.outline.copy(alpha = 0.4f)
-    Box(
+    Layout(
         modifier = Modifier
-            .width(AiChainRailWidth)
-            .fillMaxHeight()
+            .fillMaxWidth()
             .drawBehind {
-                val centerX = size.width / 2f
+                val centerX = AiChainRailWidth.toPx() / 2f
                 val centerY = 9.dp.toPx()
                 val nodeHalf = 8.dp.toPx()
                 val stroke = 1.dp.toPx()
@@ -304,13 +307,33 @@ private fun AiChainRailMiuix(
                     drawLine(lineColor, Offset(centerX, centerY + nodeHalf), Offset(centerX, size.height), stroke)
                 }
             },
-        contentAlignment = Alignment.TopCenter,
-    ) {
-        Box(
-            modifier = Modifier.padding(top = 1.dp).size(16.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            content()
+        content = {
+            Box(
+                modifier = Modifier.width(AiChainRailWidth),
+                contentAlignment = Alignment.TopCenter,
+            ) {
+                Box(
+                    modifier = Modifier.padding(top = 1.dp).size(16.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    node()
+                }
+            }
+            Box(
+                modifier = Modifier.fillMaxWidth().padding(start = AiChainRailWidth),
+            ) {
+                content()
+            }
+        },
+    ) { measurables, constraints ->
+        val loose = constraints.copy(minHeight = 0)
+        val nodePlaceable = measurables[0].measure(loose)
+        val contentPlaceable = measurables[1].measure(loose)
+        val height = maxOf(nodePlaceable.height, contentPlaceable.height)
+        val width = maxOf(contentPlaceable.width, nodePlaceable.width)
+        layout(width, height) {
+            nodePlaceable.place(0, 0)
+            contentPlaceable.place(0, 0)
         }
     }
 }
@@ -338,12 +361,15 @@ private fun AiThinkingChainMiuix(
     val visibleTools = tools.filterIndexed { index, _ -> thinkingStepCount + index >= visibleStart }
     val showThinkingStep = hasReasoning && visibleStart == 0
     val hiddenCount = if (expanded || !canCollapse) 0 else totalSteps - 2
-    val reasoningDuration = rememberReasoningDurationMiuix(turn, paused)
+    // 整轮共用一个 100ms 心跳：以前思考步骤和每条工具各起一个 while(true)，
+    // 一次生成能叠出十几个定时器，每个都改自己的 state 触发所在行重组。
+    val clock = rememberAiElapsedClock(turn.streaming && !paused)
+    val reasoningDuration = rememberReasoningDurationMiuix(turn, paused, clock)
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .animateContentSize(),
+            .animateContentSize(animationSpec = tween(220)),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         // 只有步骤超过两步时才显示折叠控制；单个思考步骤不再额外加一行摘要。
@@ -405,6 +431,7 @@ private fun AiThinkingChainMiuix(
                     AiToolStepMiuix(
                         tool = tool,
                         paused = paused,
+                        clock = clock,
                         first = !(showThinkingStep && hasReasoning) && index == 0,
                         last = index == visibleTools.lastIndex,
                         onClick = { onOpenTool(tool) },
@@ -422,7 +449,7 @@ private fun AiThinkingStepMiuix(
     expanded: Boolean,
     first: Boolean,
     last: Boolean,
-    reasoningDuration: Long,
+    reasoningDuration: State<Long>,
     onToggle: () -> Unit,
 ) {
     val reasoningScroll = rememberScrollState()
@@ -435,13 +462,10 @@ private fun AiThinkingStepMiuix(
     val reasoningLive = lastAssistant?.let {
         it.streaming && it.startedAt > 0L && it.content.isBlank() && !turn.pendingApproval
     } == true
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(IntrinsicSize.Min),
-        verticalAlignment = Alignment.Top,
-    ) {
-        AiChainRailMiuix(first = first, last = last) {
+    AiChainStepMaterial(
+        first = first,
+        last = last,
+        node = {
             Icon(
                 imageVector = AiBulbIcon,
                 contentDescription = null,
@@ -449,10 +473,11 @@ private fun AiThinkingStepMiuix(
                 // Miuix 的 secondary 在浅色背景下偏淡，改用更深的正文色（75%），保证灯泡在浅色卡片上清楚可见。
                 tint = colorScheme.onSurface.copy(alpha = 0.75f),
             )
-        }
+        },
+        content = {
         Column(
             modifier = Modifier
-                .weight(1f)
+                .fillMaxWidth()
                 .padding(start = 7.dp, bottom = 6.dp),
         ) {
             Row(
@@ -464,18 +489,10 @@ private fun AiThinkingStepMiuix(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Text(
-                    text = stringResource(
-                        R.string.ai_chain_thinking_done,
-                        formatDurationShort(reasoningDuration),
-                    ),
-                    style = MiuixTheme.textStyles.body2,
-                    color = colorScheme.onSurface,
-                    modifier = Modifier
-                        .weight(1f)
-                        .aiShimmer(reasoningLive, colorScheme.onSurface),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                AiReasoningTitleMiuix(
+                    duration = reasoningDuration,
+                    live = reasoningLive,
+                    modifier = Modifier.weight(1f),
                 )
                 Box(
                     modifier = Modifier.width(AiChainTrailingWidth),
@@ -516,76 +533,115 @@ private fun AiThinkingStepMiuix(
                 }
             }
         }
-    }
+        },
+    )
 }
 
+/**
+ * 思考时长：只在整轮共享的 [clock] 上算差值，不再自己起心跳。
+ * 返回 State 而不是 Long，让读取下沉到时长文字那一个叶子。
+ */
 @Composable
-private fun rememberReasoningDurationMiuix(turn: AiTurnView, paused: Boolean): Long {
-    var now by remember { mutableLongStateOf(SystemClock.uptimeMillis()) }
-    var pausedTotal by remember(turn.turnId) { mutableLongStateOf(0L) }
-    var pauseStartedAt by remember(turn.turnId) { mutableLongStateOf(0L) }
-    LaunchedEffect(turn.streaming, paused, turn.reasoningStartedAt) {
-        if (!turn.streaming) return@LaunchedEffect
-        if (paused) {
-            if (pauseStartedAt == 0L) pauseStartedAt = SystemClock.uptimeMillis()
-            return@LaunchedEffect
-        }
-        if (pauseStartedAt > 0L) {
-            pausedTotal += SystemClock.uptimeMillis() - pauseStartedAt
-            pauseStartedAt = 0L
-        }
-        while (true) {
-            now = SystemClock.uptimeMillis()
-            delay(100)
-        }
-    }
-    // 结算过的轮次直接累加 reasoningMs；只有正在推理的最后一条才叠加实时时长。
+private fun rememberReasoningDurationMiuix(
+    turn: AiTurnView,
+    paused: Boolean,
+    clock: State<Long>,
+): State<Long> {
+    val timer = remember(turn.turnId) { AiElapsedTimer() }
+    LaunchedEffect(paused) { timer.onPauseChanged(paused) }
+    // 结算过的轮次直接累加 reasoningMs；只有正在推理的最后一条才叠加实时时长，
+    // 工具执行与等待授权期间不会再把思考时间往上拉。
     val lastAssistant = remember(turn.messages) {
         turn.messages.lastOrNull { it.role == AiMessageRole.ASSISTANT }
     }
     val liveStart = lastAssistant?.startedAt ?: 0L
     val liveActive = turn.streaming && liveStart > 0L && (lastAssistant?.finishedAt ?: 0L) <= liveStart
-    val live = if (liveActive) (now - liveStart - pausedTotal).coerceAtLeast(0L) else 0L
-    return turn.reasoningMs + live
+    val settled = turn.reasoningMs
+    return remember(timer, liveActive, liveStart, settled) {
+        derivedStateOf {
+            if (!liveActive) settled else settled + timer.elapsedMs(clock.value, liveStart)
+        }
+    }
 }
 
+/** 工具时长：同上，挂在整轮共享时钟上。 */
 @Composable
-private fun rememberToolDurationMiuix(message: AiChatMessage, paused: Boolean = false): Long {
-    var now by remember { mutableLongStateOf(SystemClock.uptimeMillis()) }
-    var pausedTotal by remember(message.id) { mutableLongStateOf(0L) }
-    var pauseStartedAt by remember(message.id) { mutableLongStateOf(0L) }
-    LaunchedEffect(message.streaming, paused, message.startedAt) {
-        if (!message.streaming) return@LaunchedEffect
-        if (paused) {
-            if (pauseStartedAt == 0L) pauseStartedAt = SystemClock.uptimeMillis()
-            return@LaunchedEffect
-        }
-        if (pauseStartedAt > 0L) {
-            pausedTotal += SystemClock.uptimeMillis() - pauseStartedAt
-            pauseStartedAt = 0L
-        }
-        while (true) {
-            now = SystemClock.uptimeMillis()
-            delay(100)
+private fun rememberToolDurationMiuix(
+    message: AiChatMessage,
+    paused: Boolean,
+    clock: State<Long>,
+): State<Long> {
+    val timer = remember(message.id) { AiElapsedTimer() }
+    LaunchedEffect(paused) { timer.onPauseChanged(paused) }
+    val startedAt = message.startedAt
+    val finishedAt = message.finishedAt
+    val streaming = message.streaming
+    return remember(timer, startedAt, finishedAt, streaming) {
+        derivedStateOf {
+            when {
+                startedAt <= 0L -> 0L
+                finishedAt > startedAt -> finishedAt - startedAt
+                streaming -> timer.elapsedMs(clock.value, startedAt)
+                else -> 0L
+            }
         }
     }
-    return when {
-        message.startedAt <= 0L -> 0L
-        message.finishedAt > message.startedAt -> message.finishedAt - message.startedAt
-        message.streaming -> (now - message.startedAt - pausedTotal).coerceAtLeast(0L)
-        else -> 0L
-    }
+}
+
+/**
+ * 思考标题里的时长：自己读 [duration]，心跳只重组这一个 Text，
+ * 不再连带整条步骤（图标、箭头、点击区）一起重组。
+ */
+@Composable
+private fun AiReasoningTitleMiuix(
+    duration: State<Long>,
+    live: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Text(
+        text = stringResource(R.string.ai_chain_thinking_done, formatDurationShort(duration.value)),
+        style = MiuixTheme.textStyles.body2,
+        color = colorScheme.onSurface,
+        modifier = modifier.aiShimmer(live, colorScheme.onSurface),
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
+/** 工具行尾的「· 8.2s」同样下沉，心跳不带动状态文字与图标。 */
+@Composable
+private fun AiToolDurationMiuix(duration: State<Long>) {
+    val ms = duration.value
+    if (ms < 100L) return
+    Text(
+        text = "· " + formatDurationShort(ms),
+        style = MiuixTheme.textStyles.footnote1,
+        color = colorScheme.onSurfaceVariantSummary,
+    )
+}
+
+/** 工具详情浮层里的时长。 */
+@Composable
+private fun AiDetailDurationMiuix(duration: State<Long>) {
+    val ms = duration.value
+    if (ms < 100L) return
+    Text(
+        text = formatDurationShort(ms),
+        style = MiuixTheme.textStyles.footnote1,
+        color = colorScheme.onSurfaceVariantSummary,
+    )
 }
 
 @Composable
 private fun AiToolStepMiuix(
     tool: AiChatMessage,
     paused: Boolean,
+    clock: State<Long>,
     first: Boolean,
     last: Boolean,
     onClick: () -> Unit,
 ) {
-    val duration = rememberToolDurationMiuix(tool, paused)
+    val duration = rememberToolDurationMiuix(tool, paused, clock)
     val denied = isToolDeniedMiuix(tool)
     val statusRes = aiToolStatusResMiuix(tool)
     val statusColor = when {
@@ -593,13 +649,10 @@ private fun AiToolStepMiuix(
         tool.streaming -> colorScheme.secondary
         else -> colorScheme.onSurfaceVariantSummary
     }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(IntrinsicSize.Min),
-        verticalAlignment = Alignment.Top,
-    ) {
-        AiChainRailMiuix(first = first, last = last) {
+    AiChainStepMaterial(
+        first = first,
+        last = last,
+        node = {
             if (tool.streaming) {
                 AiDotLoading(
                     modifier = Modifier.size(width = 14.dp, height = 14.dp),
@@ -613,10 +666,11 @@ private fun AiToolStepMiuix(
                     tint = if (denied) colorScheme.error else colorScheme.secondary,
                 )
             }
-        }
+        },
+        content = {
         Row(
             modifier = Modifier
-                .weight(1f)
+                .fillMaxWidth()
                 .padding(start = 7.dp)
                 .clip(RoundedCornerShape(8.dp))
                 .clickable(onClick = onClick)
@@ -640,13 +694,7 @@ private fun AiToolStepMiuix(
                         color = statusColor,
                         modifier = Modifier.aiShimmer(tool.streaming, statusColor),
                     )
-                    if (duration >= 100L) {
-                        Text(
-                            text = "· " + formatDurationShort(duration),
-                            style = MiuixTheme.textStyles.footnote1,
-                            color = colorScheme.onSurfaceVariantSummary,
-                        )
-                    }
+                    AiToolDurationMiuix(duration)
                 }
             }
             Box(
@@ -661,7 +709,8 @@ private fun AiToolStepMiuix(
                 )
             }
         }
-    }
+        },
+    )
 }
 
 private fun isToolDeniedMiuix(message: AiChatMessage): Boolean =
@@ -814,7 +863,7 @@ private fun AiToolDetailDialogMiuix(
     message: AiChatMessage,
     onDismiss: () -> Unit,
 ) {
-    val duration = rememberToolDurationMiuix(message)
+    val duration = rememberToolDurationMiuix(message, paused = false, clock = rememberAiElapsedClock(message.streaming))
     OverlayDialog(surface = aiGlassDialogSurface(), 
         show = true,
         title = message.toolName ?: stringResource(R.string.ai_tool),
@@ -837,13 +886,7 @@ private fun AiToolDetailDialogMiuix(
                         color = if (isToolDeniedMiuix(message)) colorScheme.error else colorScheme.onSurfaceVariantSummary,
                         modifier = Modifier.weight(1f),
                     )
-                    if (duration >= 100L) {
-                        Text(
-                            text = formatDurationShort(duration),
-                            style = MiuixTheme.textStyles.footnote1,
-                            color = colorScheme.onSurfaceVariantSummary,
-                        )
-                    }
+                    AiDetailDurationMiuix(duration)
                 }
                 val shotPaths = listOfNotNull(message.imagePath) + message.imagePaths
                 if (shotPaths.isNotEmpty()) {

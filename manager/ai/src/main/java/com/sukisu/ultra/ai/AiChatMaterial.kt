@@ -267,6 +267,9 @@ fun AiChatMaterial(
     // 顶栏渐进模糊：列表内容从顶栏下方穿过，顶栏只对背后内容做渐变模糊，
     // 顶部保持可读、底部干净收尾。API 33 以下没有 RuntimeShader，退回纯色。
     val blurSupported = isRuntimeShaderSupported()
+    // 模糊总开关关掉后连采样一起跳过：layerBackdrop 每帧都要重录整层内容，
+    // 只在 API 33+ 时挂上还不够，用户关掉开关就该彻底不付这笔 GPU 成本。
+    val blurEnabled = blurSupported && LocalAiEnableBlur.current
     val topBarSurface = MaterialTheme.colorScheme.surface
     val blurBackdrop = rememberLayerBackdrop {
         drawRect(topBarSurface)
@@ -301,7 +304,7 @@ fun AiChatMaterial(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .then(if (blurSupported) Modifier.layerBackdrop(blurBackdrop) else Modifier),
+                    .then(if (blurEnabled) Modifier.layerBackdrop(blurBackdrop) else Modifier),
             ) {
                 Column(
                     modifier = Modifier
@@ -312,8 +315,10 @@ fun AiChatMaterial(
                         val lastAssistantId = state.messages.lastOrNull {
                             it.role == AiMessageRole.ASSISTANT
                         }?.id
-                        val activeModel = AiSettings.activeModel(state.config)
-                        val contextProvider = AiSettings.activeProvider(state.config)
+                        // 这两个查询本身是内存计算，但流式期间整页每 50ms 重组一次，
+                        // 每次都会重新 buildList / firstOrNull；按配置缓存住，配置不变就不重算。
+                        val activeModel = remember(state.config) { AiSettings.activeModel(state.config) }
+                        val contextProvider = remember(state.config) { AiSettings.activeProvider(state.config) }
                         val providerId = contextProvider?.id.orEmpty()
                         val modelsDevProviderKey = contextProvider?.modelsDevProviderKey.orEmpty()
                         var contextWindow by remember(activeModel?.id, providerId, modelsDevProviderKey) {
@@ -420,7 +425,9 @@ fun AiChatMaterial(
                                             onCapabilityChange = actions.onSetCapability,
                                             onGrantRoot = actions.onGrantRoot,
                                             onRunCode = actions.onRunCode,
-                                            flashState = state.flashState,
+                                            // 只把与本轮 flashId 匹配的刷入状态传下去：否则任何一轮在刷模块，
+                                            // 整个列表的每一轮都会拿到新对象、被判成参数变化而全部重绘。
+                                            flashState = state.flashState?.takeIf { it.id == turn.flashId },
                                             flashSoftReboot = state.flashSoftReboot,
                                             flashCleanedIds = state.flashCleanedIds,
                                             onFlashAdopt = actions.onFlashAdopt,
@@ -468,7 +475,7 @@ fun AiChatMaterial(
             ) {
                 // 背景只随输入区本身伸缩；imePadding 留在外层，避免键盘弹起时把渐隐层一起拉高、导致快捷栏透出消息文字。
                 Box(modifier = Modifier.fillMaxWidth()) {
-                if (blurSupported) {
+                if (blurEnabled) {
                     Box(
                         modifier = Modifier
                             .matchParentSize()
@@ -638,15 +645,15 @@ fun AiChatMaterial(
                         .dropShadow(
                             shape = CircleShape,
                             shadow = Shadow(
-                                radius = if (blurSupported) 12.dp else 5.dp,
+                                radius = if (blurEnabled) 12.dp else 5.dp,
                                 spread = 0.dp,
                                 offset = DpOffset(0.dp, 6.dp),
                                 color = Color.Black,
-                                alpha = if (blurSupported) 0.15f else 0.10f,
+                                alpha = if (blurEnabled) 0.15f else 0.10f,
                             ),
                         )
                         .then(
-                            if (blurSupported) {
+                            if (blurEnabled) {
                                 Modifier.drawBackdrop(
                                     backdrop = blurBackdrop,
                                     shape = { CircleShape },
@@ -1449,7 +1456,7 @@ private fun AiThinkingCardMaterial(
         color = MaterialTheme.colorScheme.surfaceContainerHighest,
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(modifier = Modifier.animateContentSize()) {
+        Column(modifier = Modifier.animateContentSize(animationSpec = tween(220))) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()

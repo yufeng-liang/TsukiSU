@@ -328,13 +328,16 @@ fun AiChatMiuix(
     // 顶栏渐进模糊：列表内容从顶栏下方穿过，顶栏只对背后内容做渐变模糊，
     // 顶部保持可读、底部干净收尾。API 33 以下没有 RuntimeShader，退回纯色。
     val blurSupported = isRuntimeShaderSupported()
+    // 模糊总开关关掉后连采样一起跳过：layerBackdrop 每帧都要重录整层内容，
+    // 只在 API 33+ 时挂上还不够，用户关掉开关就该彻底不付这笔 GPU 成本。
+    val blurEnabled = blurSupported && LocalAiEnableBlur.current
     val topBarSurface = colorScheme.surface
     val blurBackdrop = rememberLayerBackdrop {
         drawRect(topBarSurface)
         drawContent()
     }
     // 把聊天页自己的采样源登记给 ai 弹窗（会话历史、更多等），不然弹窗只能退回实底。
-    AiPageBackdropRegistration(if (blurSupported && LocalAiEnableBlur.current) blurBackdrop else null)
+    AiPageBackdropRegistration(if (blurEnabled) blurBackdrop else null)
     val topBarInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     // 顶栏不再显示模型名，标题最多两行，行高扩到 64dp。
     val topBarContentBottom = topBarInset + 64.dp
@@ -349,7 +352,7 @@ fun AiChatMiuix(
     // 顶栏档位与开关的分发和助手设置页保持一致：
     // 悬浮玻璃档用官方玻璃栏做背景，悬浮档只借用 app 注入的模糊背景带；
     // 标题统一由下面的 AiChatFixedTitleRow 自绘，才能复刻 e393dfa 的固定两行布局。
-    val barBlurEnabled = blurSupported && LocalAiEnableBlur.current
+    val barBlurEnabled = blurEnabled
     val glassTopBar = LocalAiTopBarMode.current == AiTopBarMode.FloatingGlass &&
         barBlurEnabled &&
         LocalAiProgressiveBlur.current
@@ -375,7 +378,7 @@ fun AiChatMiuix(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .then(if (blurSupported) Modifier.layerBackdrop(blurBackdrop) else Modifier),
+                .then(if (blurEnabled) Modifier.layerBackdrop(blurBackdrop) else Modifier),
         ) {
         Column(
             modifier = Modifier
@@ -386,8 +389,10 @@ fun AiChatMiuix(
             val lastAssistantId = state.messages.lastOrNull {
                 it.role == AiMessageRole.ASSISTANT
             }?.id
-            val activeModel = AiSettings.activeModel(state.config)
-            val contextProvider = AiSettings.activeProvider(state.config)
+            // 这两个查询本身是内存计算，但流式期间整页每 50ms 重组一次，
+            // 每次都会重新 buildList / firstOrNull；按配置缓存住，配置不变就不重算。
+            val activeModel = remember(state.config) { AiSettings.activeModel(state.config) }
+            val contextProvider = remember(state.config) { AiSettings.activeProvider(state.config) }
             val providerId = contextProvider?.id.orEmpty()
             val modelsDevProviderKey = contextProvider?.modelsDevProviderKey.orEmpty()
             var contextWindow by remember(activeModel?.id, providerId, modelsDevProviderKey) {
@@ -498,7 +503,9 @@ fun AiChatMiuix(
                                 onCapabilityChange = actions.onSetCapability,
                                 onGrantRoot = actions.onGrantRoot,
                                 onRunCode = actions.onRunCode,
-                                flashState = state.flashState,
+                                // 只把与本轮 flashId 匹配的刷入状态传下去：否则任何一轮在刷模块，
+                                // 整个列表的每一轮都会拿到新对象、被判成参数变化而全部重绘。
+                                flashState = state.flashState?.takeIf { it.id == turn.flashId },
                                 flashSoftReboot = state.flashSoftReboot,
                                 flashCleanedIds = state.flashCleanedIds,
                                 onFlashAdopt = actions.onFlashAdopt,
@@ -545,7 +552,7 @@ fun AiChatMiuix(
         ) {
             // 背景只随输入区本身伸缩；imePadding 留在外层，避免键盘弹起时把渐隐层一起拉高、导致快捷栏透出消息文字。
             Box(modifier = Modifier.fillMaxWidth()) {
-            if (blurSupported) {
+            if (blurEnabled) {
                 Box(
                     modifier = Modifier
                         .matchParentSize()
@@ -629,7 +636,7 @@ fun AiChatMiuix(
                         onOpenSettings = actions.onOpenSettings,
                         question = state.pendingQuestion,
                         onAnswerQuestion = actions.onAnswerQuestion,
-                        backdrop = if (blurSupported) blurBackdrop else null,
+                        backdrop = if (blurEnabled) blurBackdrop else null,
                     )
                 }
             }
@@ -814,7 +821,7 @@ fun AiChatMiuix(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .padding(end = 16.dp, bottom = composerBottomPadding + 12.dp),
-                    backdrop = if (blurSupported) blurBackdrop else null,
+                    backdrop = if (blurEnabled) blurBackdrop else null,
                     size = 48.dp,
                     material = GlassMaterials.puredThinGlass(glassDark),
                     stroke = GlassEdgeStrokes.forTheme(glassDark),
@@ -844,15 +851,15 @@ fun AiChatMiuix(
                     .dropShadow(
                         shape = CircleShape,
                         shadow = Shadow(
-                            radius = if (blurSupported) 12.dp else 5.dp,
+                            radius = if (blurEnabled) 12.dp else 5.dp,
                             spread = 0.dp,
                             offset = DpOffset(0.dp, 6.dp),
                             color = Color.Black,
-                            alpha = if (blurSupported) 0.15f else 0.10f,
+                            alpha = if (blurEnabled) 0.15f else 0.10f,
                         ),
                     )
                     .then(
-                        if (blurSupported) {
+                        if (blurEnabled) {
                             Modifier.drawBackdrop(
                                 backdrop = blurBackdrop,
                                 shape = { CircleShape },
@@ -905,7 +912,7 @@ fun AiChatMiuix(
                 plusPage = AiPlusSheetPage.MAIN
             },
             // 只有「悬浮玻璃」档才给采样源；其它档位传 null，官方底部弹窗用不透明兜底。
-            backdrop = if (blurSupported && LocalAiEnableBlur.current && LocalAiTopBarMode.current == AiTopBarMode.FloatingGlass) blurBackdrop else null,
+            backdrop = if (blurEnabled && LocalAiTopBarMode.current == AiTopBarMode.FloatingGlass) blurBackdrop else null,
             title = stringResource(plusPage.titleRes()),
             startAction = if (plusPage != AiPlusSheetPage.MAIN) {
                 {
@@ -1892,7 +1899,7 @@ private fun AiThinkingCardMiuix(
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
             .background(colorScheme.surfaceContainerHigh)
-            .animateContentSize(),
+            .animateContentSize(animationSpec = tween(220)),
     ) {
         Row(
             modifier = Modifier
