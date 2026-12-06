@@ -14,7 +14,7 @@ import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Security
-import androidx.compose.material3.Switch
+import com.sukisu.ultra.ui.component.material.HapticSwitch
 import androidx.compose.material3.Text
 import com.sukisu.ultra.ui.component.material.LargeFlexibleTopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -98,7 +98,7 @@ private fun SelinuxToggleSectionMaterial(
                     IconTile(Icons.Rounded.Security, stringResource(id = R.string.tools_selinux_toggle))
                 },
                 trailingContent = {
-                    Switch(
+                    HapticSwitch(
                         checked = selinuxEnforcing,
                         enabled = !selinuxLoading,
                         onCheckedChange = onSelinuxToggle

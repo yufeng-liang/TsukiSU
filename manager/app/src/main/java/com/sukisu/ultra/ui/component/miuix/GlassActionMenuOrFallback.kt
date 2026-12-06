@@ -4,10 +4,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.basic.DropdownEntry
 import top.yukonga.miuix.kmp.basic.ListPopupColumn
 import top.yukonga.miuix.kmp.basic.PopupPositionProvider
 import top.yukonga.miuix.kmp.glass.GlassIconDropdownMenu
+import top.yukonga.miuix.kmp.glass.glassPopupAnchor
 import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import top.yukonga.miuix.kmp.overlay.OverlayListPopup
 import com.sukisu.ultra.ui.component.ListPopupDefaults
@@ -33,6 +35,16 @@ fun GlassActionMenuOrFallback(
     if (isAppGlassEffectAvailable(backdrop)) {
         val anchor = rememberGlassPopupAnchor()
         Box(modifier) {
+            // 先真实渲染锚点，GlassIconDropdownMenu 只负责菜单与过渡副本。
+            // 否则首次 show=false 时锚点内容根本不存在，顶栏图标会等到第一次展开后才出现。
+            Box(
+                modifier = Modifier.glassPopupAnchor(
+                    anchor = anchor,
+                    cornerRadius = 20.dp,
+                ),
+            ) {
+                anchorContent()
+            }
             GlassIconDropdownMenu(
                 show = show,
                 onDismissRequest = onDismissRequest,

@@ -1728,99 +1728,142 @@ private fun CoolapkInfoPageMiuix(
     val authorCoolapkUrl = meta?.authorCoolapkUrl?.takeIf { it.isNotBlank() }
     val authorGithubUrl = meta?.authorGithubUrl?.takeIf { it.isNotBlank() }
     val hasAuthor = authorName != null || authorCoolapkUrl != null || authorGithubUrl != null
-    Box(modifier = if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier) {
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxHeight()
-                .scrollEndHaptic()
-                .overScrollVertical()
-                .nestedScroll(scrollBehavior.nestedScrollConnection),
-            contentPadding = PaddingValues(
-                top = innerPadding.calculateTopPadding(),
-                start = innerPadding.calculateStartPadding(layoutDirection),
-                end = innerPadding.calculateEndPadding(layoutDirection),
-                bottom = innerPadding.calculateBottomPadding(),
-            ),
-            overscrollEffect = null,
-        ) {
-            if (hasAuthor) {
-                item {
-                    SmallTitle(
-                        text = stringResource(R.string.module_author),
-                        modifier = Modifier.padding(top = 6.dp)
-                    )
-                    AppCard(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp),
-                        insideMargin = PaddingValues(16.dp)
-                    ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            // 名字那行始终在：没有链接也要让人知道作者是谁，而不是整块消失。
-                            Text(
-                                text = authorName ?: stringResource(R.string.module_repo_author_unknown),
-                                fontSize = 14.sp,
-                                color = colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+    LazyColumn(
+        modifier = Modifier
+            .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
+            .fillMaxHeight()
+            .scrollEndHaptic()
+            .overScrollVertical()
+            .nestedScroll(scrollBehavior.nestedScrollConnection),
+        contentPadding = PaddingValues(
+            top = innerPadding.calculateTopPadding(),
+            start = innerPadding.calculateStartPadding(layoutDirection),
+            end = innerPadding.calculateEndPadding(layoutDirection),
+            bottom = innerPadding.calculateBottomPadding(),
+        ),
+        overscrollEffect = null,
+    ) {
+        if (hasAuthor) {
+            item {
+                SmallTitle(
+                    text = stringResource(R.string.module_author),
+                    modifier = Modifier.padding(top = 6.dp)
+                )
+                AppCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp),
+                    insideMargin = PaddingValues(16.dp)
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        // 名字那行始终在：没有链接也要让人知道作者是谁，而不是整块消失。
+                        Text(
+                            text = authorName ?: stringResource(R.string.module_repo_author_unknown),
+                            fontSize = 14.sp,
+                            color = colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = stringResource(R.string.module_repo_author_unverified),
+                            fontSize = 11.sp,
+                            color = colorScheme.onSurfaceVariantSummary
+                        )
+                        authorCoolapkUrl?.let { url ->
+                            AuthorLinkRowMiuix(
+                                label = stringResource(R.string.module_repo_author_coolapk),
+                                url = url,
+                                actionIconTint = actionIconTint,
+                                secondaryContainer = secondaryContainer,
+                                onOpenUrl = onOpenUrl,
                             )
-                            Text(
-                                text = stringResource(R.string.module_repo_author_unverified),
-                                fontSize = 11.sp,
-                                color = colorScheme.onSurfaceVariantSummary
+                        }
+                        authorGithubUrl?.let { url ->
+                            AuthorLinkRowMiuix(
+                                label = stringResource(R.string.module_repo_author_github),
+                                url = url,
+                                actionIconTint = actionIconTint,
+                                secondaryContainer = secondaryContainer,
+                                onOpenUrl = onOpenUrl,
                             )
-                            authorCoolapkUrl?.let { url ->
-                                AuthorLinkRowMiuix(
-                                    label = stringResource(R.string.module_repo_author_coolapk),
-                                    url = url,
-                                    actionIconTint = actionIconTint,
-                                    secondaryContainer = secondaryContainer,
-                                    onOpenUrl = onOpenUrl,
-                                )
-                            }
-                            authorGithubUrl?.let { url ->
-                                AuthorLinkRowMiuix(
-                                    label = stringResource(R.string.module_repo_author_github),
-                                    url = url,
-                                    actionIconTint = actionIconTint,
-                                    secondaryContainer = secondaryContainer,
-                                    onOpenUrl = onOpenUrl,
-                                )
-                            }
                         }
                     }
                 }
             }
-            if (postUrl != null) {
-                item {
-                    SmallTitle(
-                        text = stringResource(R.string.module_repo_coolapk_post),
-                        modifier = Modifier.padding(top = 6.dp)
-                    )
-                    AppCard(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp),
-                        insideMargin = PaddingValues(16.dp)
+        }
+        if (postUrl != null) {
+            item {
+                SmallTitle(
+                    text = stringResource(R.string.module_repo_coolapk_post),
+                    modifier = Modifier.padding(top = 6.dp)
+                )
+                AppCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp),
+                    insideMargin = PaddingValues(16.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        Text(
+                            text = postUrl,
+                            fontSize = 14.sp,
+                            color = colorScheme.onSurface,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        IconButton(
+                            backgroundColor = secondaryContainer,
+                            minHeight = 35.dp,
+                            minWidth = 35.dp,
+                            onClick = { onOpenPost(postUrl) },
                         ) {
-                            Text(
-                                text = postUrl,
-                                fontSize = 14.sp,
-                                color = colorScheme.onSurface,
-                                modifier = Modifier.weight(1f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                            Icon(
+                                modifier = Modifier.size(20.dp),
+                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Link),
+                                tint = actionIconTint,
+                                contentDescription = null
                             )
+                        }
+                    }
+                }
+            }
+        }
+        if (uploaderName != null) {
+            item {
+                SmallTitle(
+                    text = stringResource(R.string.module_repo_coolapk_uploader),
+                    modifier = Modifier.padding(top = 6.dp)
+                )
+                AppCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp),
+                    insideMargin = PaddingValues(16.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = uploaderName,
+                            fontSize = 14.sp,
+                            color = colorScheme.onSurface,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (uploaderUid != null) {
                             IconButton(
                                 backgroundColor = secondaryContainer,
                                 minHeight = 35.dp,
                                 minWidth = 35.dp,
-                                onClick = { onOpenPost(postUrl) },
+                                onClick = { onOpenUser(uploaderUid) },
                             ) {
                                 Icon(
                                     modifier = Modifier.size(20.dp),
@@ -1833,75 +1876,31 @@ private fun CoolapkInfoPageMiuix(
                     }
                 }
             }
-            if (uploaderName != null) {
-                item {
-                    SmallTitle(
-                        text = stringResource(R.string.module_repo_coolapk_uploader),
-                        modifier = Modifier.padding(top = 6.dp)
-                    )
-                    AppCard(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp),
-                        insideMargin = PaddingValues(16.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                text = uploaderName,
-                                fontSize = 14.sp,
-                                color = colorScheme.onSurface,
-                                modifier = Modifier.weight(1f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            if (uploaderUid != null) {
-                                IconButton(
-                                    backgroundColor = secondaryContainer,
-                                    minHeight = 35.dp,
-                                    minWidth = 35.dp,
-                                    onClick = { onOpenUser(uploaderUid) },
-                                ) {
-                                    Icon(
-                                        modifier = Modifier.size(20.dp),
-                                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Link),
-                                        tint = actionIconTint,
-                                        contentDescription = null
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            if (submittedAt != null) {
-                item {
-                    SmallTitle(
-                        text = stringResource(R.string.module_repo_coolapk_submitted_at),
-                        modifier = Modifier.padding(top = 6.dp)
-                    )
-                    AppCard(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp),
-                        insideMargin = PaddingValues(16.dp)
-                    ) {
-                        // 索引给的是 ISO 时间字符串；若数据侧换成时间戳，这里改走 formatEpochTime。
-                        Text(
-                            text = formatRepoTime(submittedAt),
-                            fontSize = 14.sp,
-                            color = colorScheme.onSurface
-                        )
-                    }
-                }
-            }
-            // 出处信息之后接源码仓库的校验证据。
-            sourceEvidenceItemsMiuix(evidence = evidence, onOpenUrl = onOpenUrl)
-            item { Spacer(Modifier.height(12.dp)) }
         }
+        if (submittedAt != null) {
+            item {
+                SmallTitle(
+                    text = stringResource(R.string.module_repo_coolapk_submitted_at),
+                    modifier = Modifier.padding(top = 6.dp)
+                )
+                AppCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp),
+                    insideMargin = PaddingValues(16.dp)
+                ) {
+                    // 索引给的是 ISO 时间字符串；若数据侧换成时间戳，这里改走 formatEpochTime。
+                    Text(
+                        text = formatRepoTime(submittedAt),
+                        fontSize = 14.sp,
+                        color = colorScheme.onSurface
+                    )
+                }
+            }
+        }
+        // 出处信息之后接源码仓库的校验证据。
+        sourceEvidenceItemsMiuix(evidence = evidence, onOpenUrl = onOpenUrl)
+        item { Spacer(Modifier.height(12.dp)) }
     }
 }
 
@@ -2091,7 +2090,8 @@ fun ModuleRepoDetailScreenMiuix(
         val layoutDirection = LocalLayoutDirection.current
         HorizontalPager(
             state = pagerState,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize(),
             overscrollEffect = null,
         ) { page ->
             val innerPadding = PaddingValues(
@@ -2349,12 +2349,11 @@ private fun CommentsPageMiuix(
     }
 
     Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier),
+        modifier = Modifier.fillMaxSize(),
     ) {
         LazyColumn(
             modifier = Modifier
+                .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
                 .fillMaxSize()
                 .nestedScroll(scrollBehavior.nestedScrollConnection),
             contentPadding = PaddingValues(

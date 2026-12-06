@@ -112,6 +112,7 @@ fun PriorityUidFilterDialog(
                     if (miuix) {
                         AppCard(
                             colors = top.yukonga.miuix.kmp.basic.CardDefaults.defaultColors(color = if (checked) MiuixTheme.colorScheme.secondaryContainer else backgroundAwareColor(MiuixTheme.colorScheme.surfaceContainer)),
+                            glassRim = false,
                         ) { row() }
                     } else {
                         Surface(shape = RoundedCornerShape(20.dp), color = if (checked) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow) { row() }

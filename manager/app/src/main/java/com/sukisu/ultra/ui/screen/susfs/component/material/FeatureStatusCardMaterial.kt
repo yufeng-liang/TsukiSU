@@ -15,6 +15,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.sukisu.ultra.R
+import com.sukisu.ultra.ui.component.material.HapticSwitch
 import com.sukisu.ultra.ui.screen.susfs.util.EnabledFeature
 import com.sukisu.ultra.ui.screen.susfs.util.SuSFSManager
 import kotlinx.coroutines.launch
@@ -65,7 +66,7 @@ fun FeatureStatusCardMaterial(
                             text = stringResource(R.string.susfs_enable_log_label),
                             style = MaterialTheme.typography.bodyLarge
                         )
-                        Switch(
+                        HapticSwitch(
                             checked = logEnabled,
                             onCheckedChange = { checked -> logEnabled = checked }
                         )

@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.sukisu.ultra.ui.component.miuix.FloatingActionButton as GlassFloatingActionButton
 import kotlinx.coroutines.delay
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -86,6 +87,7 @@ fun ModuleFanFabHost(
     fabIcon: ImageVector,
     installIcon: ImageVector,
     uploadIcon: ImageVector,
+    glassFab: Boolean = false,
 ) {
     // 收起动画播完再执行动作，避免「跳转把动画掐断、返回时页面抖一下」。
     var pending by remember { mutableStateOf<(() -> Unit)?>(null) }
@@ -162,39 +164,59 @@ fun ModuleFanFabHost(
             // Surface 的 onClick 版本不支持长按，所以这里用无点击的 Surface 承载外观，
             // 交互交给里层 Box 的 combinedClickable（自带涟漪）。
             val haptics = LocalHapticFeedback.current
-            Surface(
-                shape = CircleShape,
-                color = fabContainerColor,
-                contentColor = fabContentColor,
-                shadowElevation = 6.dp,
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = endPadding, bottom = bottomPadding)
-                    .size(56.dp),
-            ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .clip(CircleShape)
-                        .combinedClickable(
-                            onClick = onToggle,
-                            onLongClick = {
-                                // 长按直达刷入：先给一次触感反馈，再收起菜单（若开着）并直接调起选择器。
-                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                pending = null
-                                onDismiss()
-                                onInstall()
-                            },
-                        ),
+            val fabModifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = endPadding, bottom = bottomPadding)
+                .size(56.dp)
+            val onFabLongClick: () -> Unit = {
+                // 长按直达刷入：先给一次触感反馈，再收起菜单（若开着）并直接调起选择器。
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                pending = null
+                onDismiss()
+                onInstall()
+            }
+            if (glassFab) {
+                GlassFloatingActionButton(
+                    onClick = onToggle,
+                    onLongClick = onFabLongClick,
+                    modifier = fabModifier,
+                    containerColor = fabContainerColor,
                 ) {
                     Icon(
                         imageVector = fabIcon,
                         contentDescription = installLabel,
+                        tint = fabContentColor,
                         modifier = Modifier
                             .size(28.dp)
                             .rotate(rememberFanIconRotation(expanded)),
                     )
+                }
+            } else {
+                Surface(
+                    shape = CircleShape,
+                    color = fabContainerColor,
+                    contentColor = fabContentColor,
+                    shadowElevation = 6.dp,
+                    modifier = fabModifier,
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clip(CircleShape)
+                            .combinedClickable(
+                                onClick = onToggle,
+                                onLongClick = onFabLongClick,
+                            ),
+                    ) {
+                        Icon(
+                            imageVector = fabIcon,
+                            contentDescription = installLabel,
+                            modifier = Modifier
+                                .size(28.dp)
+                                .rotate(rememberFanIconRotation(expanded)),
+                        )
+                    }
                 }
             }
         }

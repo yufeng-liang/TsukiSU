@@ -486,7 +486,8 @@ fun AddKstatStaticallyDialogMiuix(
 
                     AppCard(
                         modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.defaultColors(color = colorScheme.secondaryContainer)
+                        colors = CardDefaults.defaultColors(color = colorScheme.secondaryContainer),
+                        glassRim = false,
                     ) {
                         Text(
                             text = stringResource(R.string.hint_use_default_value),
@@ -549,7 +550,8 @@ private fun KstatSectionMiuix(
 ) {
     AppCard(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.defaultColors(color = colorScheme.surfaceContainer)
+        colors = CardDefaults.defaultColors(color = colorScheme.surfaceContainer),
+        glassRim = false
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(14.dp),

@@ -111,7 +111,7 @@ fun SlotInfoDialog(
                     }
                 }
                 if (miuix) {
-                    AppCard(modifier = Modifier.fillMaxWidth()) { slotContent() }
+                    AppCard(modifier = Modifier.fillMaxWidth(), glassRim = false) { slotContent() }
                 } else {
                     Surface(
                         shape = MaterialTheme.shapes.extraLarge,

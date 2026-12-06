@@ -1,6 +1,7 @@
 package com.sukisu.ultra.ui.screen.extensions
 
 import com.sukisu.ultra.ui.component.material.LargeFlexibleTopAppBar
+import com.sukisu.ultra.ui.component.material.HapticSwitch
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -77,7 +78,7 @@ internal fun VersionSpoofMaterial(
                         Text(stringResource(R.string.version_spoof_hide_warning), style = MaterialTheme.typography.titleSmall)
                         Text(stringResource(R.string.version_spoof_hide_warning_summary), style = MaterialTheme.typography.bodySmall)
                     }
-                    Switch(s.hideWarning, a.onHideWarning, enabled = !s.busy && !s.warningBusy)
+                    HapticSwitch(s.hideWarning, a.onHideWarning, enabled = !s.busy && !s.warningBusy)
                 }
                 SelectionContainer { Text(stringResource(R.string.version_spoof_recovery), style = MaterialTheme.typography.bodySmall) }
             }

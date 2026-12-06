@@ -1,7 +1,11 @@
 package com.sukisu.ultra.ui.component.miuix
 
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -25,17 +29,37 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 @Suppress("UNUSED_PARAMETER")
 fun FloatingActionButton(
     onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     shape: Shape = CircleShape,
     containerColor: Color = MiuixTheme.colorScheme.primary,
     shadowElevation: Dp = 0.dp,
     content: @Composable () -> Unit,
 ) {
-    GlassFloatingActionButton(
-        onClick = onClick,
-        modifier = modifier,
-        backdrop = LocalGlassBackdrop,
-        fill = containerColor,
-        content = content,
-    )
+    if (onLongClick == null) {
+        GlassFloatingActionButton(
+            onClick = onClick,
+            modifier = modifier,
+            backdrop = LocalGlassBackdrop,
+            fill = containerColor,
+            content = content,
+        )
+    } else {
+        // 官方玻璃 FAB 只暴露单击，长按交给内容层自己处理，同时保留玻璃外观。
+        GlassFloatingActionButton(
+            onClick = {},
+            modifier = modifier,
+            backdrop = LocalGlassBackdrop,
+            fill = containerColor,
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .combinedClickable(onClick = onClick, onLongClick = onLongClick),
+                contentAlignment = Alignment.Center,
+            ) {
+                content()
+            }
+        }
+    }
 }

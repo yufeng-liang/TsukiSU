@@ -82,7 +82,7 @@ fun ModuleUploadArchiveDialog(
                         .padding(horizontal = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Card(modifier = Modifier.fillMaxWidth().appCardGlassRim()) {
+                    Card(modifier = Modifier.fillMaxWidth()) {
                         SwitchPreference(
                             title = stringResource(R.string.module_upload_keep_zip),
                             summary = stringResource(R.string.module_upload_keep_zip_summary),
@@ -98,7 +98,7 @@ fun ModuleUploadArchiveDialog(
                             onCheckedChange = onKeepZipChange,
                         )
                     }
-                    Card(modifier = Modifier.fillMaxWidth().appCardGlassRim()) {
+                    Card(modifier = Modifier.fillMaxWidth()) {
                         ArrowPreference(
                             title = stringResource(R.string.module_upload_clear_archived_zip),
                             summary = summary,
@@ -115,7 +115,7 @@ fun ModuleUploadArchiveDialog(
                         )
                     }
                     if (state.orphanCount > 0) {
-                        Card(modifier = Modifier.fillMaxWidth().appCardGlassRim()) {
+                        Card(modifier = Modifier.fillMaxWidth()) {
                             ArrowPreference(
                                 title = stringResource(R.string.module_upload_clear_orphan_zip),
                                 summary = orphanSummary,

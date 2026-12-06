@@ -224,7 +224,7 @@ internal fun KpmMiuixControlDialog(
                                 }
                             }
                             selectedCommand?.let { command ->
-                                AppCard(insideMargin = PaddingValues(14.dp)) {
+                                AppCard(insideMargin = PaddingValues(14.dp), glassRim = false) {
                                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                         Text(
                                             command.usage.ifBlank { command.name },
@@ -287,7 +287,7 @@ internal fun KpmMiuixControlDialog(
                     }
 
                     if (input.isExecuting) {
-                        AppCard(insideMargin = PaddingValues(16.dp)) {
+                        AppCard(insideMargin = PaddingValues(16.dp), glassRim = false) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -332,6 +332,7 @@ internal fun KpmMiuixControlDialog(
                     input.error?.let { error ->
                         AppCard(
                             insideMargin = PaddingValues(14.dp),
+                            glassRim = false,
                         ) {
                             Text(
                                 text = error,

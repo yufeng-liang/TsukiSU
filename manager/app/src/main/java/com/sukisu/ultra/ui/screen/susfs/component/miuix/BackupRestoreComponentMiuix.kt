@@ -370,6 +370,7 @@ private fun RestoreConfirmDialogMiuix(
 
                     AppCard(
                         modifier = Modifier.fillMaxWidth(),
+                        glassRim = false,
                     ) {
                         Column(
                             modifier = Modifier.padding(12.dp),

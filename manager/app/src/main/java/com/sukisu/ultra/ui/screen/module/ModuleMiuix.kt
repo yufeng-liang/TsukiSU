@@ -129,6 +129,8 @@ import com.sukisu.ultra.ui.component.dialog.rememberLoadingDialog
 import com.sukisu.ultra.ui.component.miuix.AppCard
 import com.sukisu.ultra.ui.component.miuix.AppScaffold
 import com.sukisu.ultra.ui.component.miuix.GlassActionMenuOrFallback
+import com.sukisu.ultra.ui.component.miuix.isAppGlassEffectAvailable
+import com.sukisu.ultra.ui.component.miuix.rememberAppGlassBackdrop
 import com.sukisu.ultra.ui.component.miuix.SearchBarFake
 import com.sukisu.ultra.ui.component.miuix.SearchBox
 import com.sukisu.ultra.ui.component.miuix.SearchPager
@@ -162,6 +164,9 @@ import top.yukonga.miuix.kmp.basic.SnackbarResult
 import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.glass.GlassIconDropdownMenu
+import top.yukonga.miuix.kmp.glass.glassPopupAnchor
+import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import com.sukisu.ultra.ui.component.miuix.TopAppBar
 import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
 import top.yukonga.miuix.kmp.blur.layerBackdrop
@@ -357,6 +362,50 @@ fun ModulePagerMiuix(
     val blurActive = backdrop != null
     val hasCustomBackground = LocalBackgroundImagePath.current.isNotEmpty()
     val barColor = if (blurActive || hasCustomBackground) Color.Transparent else colorScheme.surface
+    val filterMenuAnchor = rememberGlassPopupAnchor()
+    val showFilterMenu = remember { mutableStateOf(false) }
+    val appGlassBackdrop = rememberAppGlassBackdrop()
+    val useGlassFilterMenu = isAppGlassEffectAvailable(appGlassBackdrop)
+    val filterSortItems = listOf(
+        Triple(stringResource(R.string.module_sort_enabled_first), uiState.sortEnabledFirst) {
+            actions.onToggleSortEnabledFirst()
+        },
+        Triple(stringResource(R.string.module_sort_metamodule_first), uiState.sortMetamoduleFirst) {
+            actions.onToggleSortMetamoduleFirst()
+        },
+        Triple(stringResource(R.string.module_sort_zygisk_first), uiState.sortZygiskFirst) {
+            actions.onToggleSortZygiskFirst()
+        },
+        Triple(stringResource(R.string.module_sort_webui_first), uiState.sortWebUiFirst) {
+            actions.onToggleSortWebUiFirst()
+        },
+        Triple(stringResource(R.string.module_sort_action_first), uiState.sortActionFirst) {
+            actions.onToggleSortActionFirst()
+        },
+        Triple(stringResource(R.string.module_sort_name_asc), uiState.sortNameOrder == ModuleNameSort.ASCENDING) {
+            actions.onSetSortNameOrder(ModuleNameSort.ASCENDING)
+        },
+        Triple(stringResource(R.string.module_sort_name_desc), uiState.sortNameOrder == ModuleNameSort.DESCENDING) {
+            actions.onSetSortNameOrder(ModuleNameSort.DESCENDING)
+        },
+        Triple(stringResource(R.string.module_sort_manual), uiState.sortManual) {
+            actions.onToggleSortManual()
+        },
+    )
+    val filterGlassEntries = listOf(
+        DropdownEntry(
+            items = filterSortItems.map { (text, selected, action) ->
+                GlassDropdownItem(
+                    text = text,
+                    selected = selected,
+                    onClick = {
+                        action()
+                        showFilterMenu.value = false
+                    },
+                )
+            },
+        ),
+    )
 
     Box(modifier = Modifier.fillMaxSize()) {
     AppScaffold(
@@ -381,78 +430,60 @@ fun ModulePagerMiuix(
                                 )
                             }
                             Box {
-                                val showTopPopup = remember { mutableStateOf(false) }
-                                val sortItems = listOf(
-                                    Triple(stringResource(R.string.module_sort_enabled_first), uiState.sortEnabledFirst) {
-                                        actions.onToggleSortEnabledFirst()
-                                    },
-                                    Triple(stringResource(R.string.module_sort_metamodule_first), uiState.sortMetamoduleFirst) {
-                                        actions.onToggleSortMetamoduleFirst()
-                                    },
-                                    Triple(stringResource(R.string.module_sort_zygisk_first), uiState.sortZygiskFirst) {
-                                        actions.onToggleSortZygiskFirst()
-                                    },
-                                    Triple(stringResource(R.string.module_sort_webui_first), uiState.sortWebUiFirst) {
-                                        actions.onToggleSortWebUiFirst()
-                                    },
-                                    Triple(stringResource(R.string.module_sort_action_first), uiState.sortActionFirst) {
-                                        actions.onToggleSortActionFirst()
-                                    },
-                                    Triple(stringResource(R.string.module_sort_name_asc), uiState.sortNameOrder == ModuleNameSort.ASCENDING) {
-                                        actions.onSetSortNameOrder(ModuleNameSort.ASCENDING)
-                                    },
-                                    Triple(stringResource(R.string.module_sort_name_desc), uiState.sortNameOrder == ModuleNameSort.DESCENDING) {
-                                        actions.onSetSortNameOrder(ModuleNameSort.DESCENDING)
-                                    },
-                                    Triple(stringResource(R.string.module_sort_manual), uiState.sortManual) {
-                                        actions.onToggleSortManual()
-                                    },
-                                )
-                                GlassActionMenuOrFallback(
-                                    show = showTopPopup.value,
-                                    onDismissRequest = { showTopPopup.value = false },
-                                    anchorContent = {
+                                if (useGlassFilterMenu) {
+                                    // 玻璃菜单必须挂在页面根 BoxScope 下，才能覆盖整屏；
+                                    // 放在顶栏 actions 的窄 Box 里，弹层会被裁成按钮大小。
+                                    Box(
+                                        modifier = Modifier.glassPopupAnchor(
+                                            anchor = filterMenuAnchor,
+                                            cornerRadius = 20.dp,
+                                        ),
+                                    ) {
                                         IconButton(
-                                            onClick = { showTopPopup.value = true },
-                                            holdDownState = showTopPopup.value
+                                            onClick = { showFilterMenu.value = true },
+                                            holdDownState = showFilterMenu.value,
                                         ) {
                                             Icon(
                                                 painter = rememberSymbolPainter(MiuixIcons.Symbol.Filter),
                                                 tint = colorScheme.onSurface,
-                                                contentDescription = null
+                                                contentDescription = null,
                                             )
                                         }
-                                    },
-                                    glassEntries = listOf(
-                                        DropdownEntry(
-                                            items = sortItems.map { (text, selected, action) ->
-                                                GlassDropdownItem(
-                                                    text = text,
-                                                    selected = selected,
-                                                    onClick = {
-                                                        action()
-                                                        showTopPopup.value = false
-                                                    },
+                                    }
+                                } else {
+                                    GlassActionMenuOrFallback(
+                                        show = showFilterMenu.value,
+                                        onDismissRequest = { showFilterMenu.value = false },
+                                        anchorContent = {
+                                            IconButton(
+                                                onClick = { showFilterMenu.value = true },
+                                                holdDownState = showFilterMenu.value,
+                                            ) {
+                                                Icon(
+                                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Filter),
+                                                    tint = colorScheme.onSurface,
+                                                    contentDescription = null,
                                                 )
-                                            },
-                                        ),
-                                    ),
-                                    fallbackColumn = {
-                                        sortItems.forEachIndexed { index, (text, selected, action) ->
-                                            DropdownImpl(
-                                                text = text,
-                                                optionSize = sortItems.size,
-                                                isSelected = selected,
-                                                onSelectedIndexChange = {
-                                                    action()
-                                                    showTopPopup.value = false
-                                                },
-                                                index = index
-                                            )
-                                        }
-                                    },
-                                    fallbackAlignment = PopupPositionProvider.Align.TopEnd,
-                                )
+                                            }
+                                        },
+                                        glassEntries = filterGlassEntries,
+                                        fallbackColumn = {
+                                            filterSortItems.forEachIndexed { index, (text, selected, action) ->
+                                                DropdownImpl(
+                                                    text = text,
+                                                    optionSize = filterSortItems.size,
+                                                    isSelected = selected,
+                                                    onSelectedIndexChange = {
+                                                        action()
+                                                        showFilterMenu.value = false
+                                                    },
+                                                    index = index,
+                                                )
+                                            }
+                                        },
+                                        fallbackAlignment = PopupPositionProvider.Align.TopEnd,
+                                    )
+                                }
                             }
                         },
                         navigationIcon = {
@@ -645,6 +676,23 @@ fun ModulePagerMiuix(
         }
         }
     }
+        if (useGlassFilterMenu) {
+            GlassIconDropdownMenu(
+                show = showFilterMenu.value,
+                onDismissRequest = { showFilterMenu.value = false },
+                anchor = filterMenuAnchor,
+                anchorContent = {
+                    Icon(
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Filter),
+                        tint = colorScheme.onSurface,
+                        contentDescription = null,
+                    )
+                },
+                entries = filterGlassEntries,
+                backdrop = appGlassBackdrop,
+                horizontalAlignment = Alignment.End,
+            )
+        }
         if (uiState.installButtonVisible) {
             ModuleFanFabHost(
                 expanded = fanOpen,
@@ -667,6 +715,7 @@ fun ModulePagerMiuix(
                 fabIcon = Icons.Rounded.Add,
                 installIcon = Icons.Outlined.Download,
                 uploadIcon = Icons.Outlined.Storefront,
+                glassFab = true,
             )
         }
     }

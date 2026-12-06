@@ -326,7 +326,9 @@ private fun AiChainStepMaterial(
             }
         },
     ) { measurables, constraints ->
-        val loose = constraints.copy(minHeight = 0)
+        // minWidth 必须清零：LazyColumn 的固定宽度约束会把 22dp 轨道 Box 拉满整行，
+        // 图标就会被 contentAlignment 居中到屏幕中间，而不是待在正文左侧。
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
         val nodePlaceable = measurables[0].measure(loose)
         val contentPlaceable = measurables[1].measure(loose)
         val height = maxOf(nodePlaceable.height, contentPlaceable.height)
