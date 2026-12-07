@@ -3,6 +3,7 @@ package com.sukisu.ultra.ui.viewmodel
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.sukisu.ultra.data.model.KpmModule
 import com.sukisu.ultra.data.repository.KpmRepository
 import com.sukisu.ultra.data.repository.KpmRepositoryImpl
 import com.sukisu.ultra.ui.component.ConfigResult
@@ -69,10 +70,16 @@ class KpmViewModel(
         refreshJob = viewModelScope.launch {
             _uiState.update { it.copy(isRefreshing = !silent || !it.hasLoaded) }
             try {
-                repo.getModuleList()
-                    .onSuccess { modules ->
+                repo.getModuleOverview()
+                    .onSuccess { overview ->
                         _uiState.update {
-                            it.copy(moduleList = modules, hasLoaded = true, error = null)
+                            it.copy(
+                                moduleList = overview.modules,
+                                configSupported = overview.configSupported,
+                                host = overview.host,
+                                hasLoaded = true,
+                                error = null,
+                            )
                         }
                     }
                     .onFailure { e ->
@@ -241,14 +248,4 @@ class KpmViewModel(
         else operation.invokeOnCompletion { clearTempFile() }
     }
 
-    data class ModuleInfo(
-        val id: String,
-        val name: String,
-        val version: String,
-        val author: String,
-        val description: String,
-        val args: String,
-        val enabled: Boolean,
-        val hasAction: Boolean
-    )
 }

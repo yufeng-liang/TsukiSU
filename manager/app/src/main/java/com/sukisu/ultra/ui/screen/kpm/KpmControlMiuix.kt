@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -101,7 +102,11 @@ internal fun KpmMiuixControlDialog(
     // not silently replace stored arguments with another command's defaults.
     val initialCommand = remember(commands, input.args) {
         val stored = kpmFirstArgumentToken(input.args)
-        commands.find { it.name == stored } ?: commands.firstOrNull()
+        commands.find { it.name == stored }
+            ?: commands.find { command ->
+                stored != null && parseKpmControlTemplate(command).variants.any { it.command == stored }
+            }
+            ?: commands.firstOrNull()
     }
     val switchMode: (Boolean) -> Unit = { toRaw ->
         if (toRaw && !rawMode) {
@@ -137,7 +142,7 @@ internal fun KpmMiuixControlDialog(
         onDismissRequest = { if (!input.isExecuting) actions.onHideInputDialog() },
         insideMargin = DpSize(0.dp, 24.dp),
         content = {
-            Column(modifier = Modifier.heightIn(max = 620.dp)) {
+            Column(modifier = Modifier.heightIn(max = 620.dp).imePadding()) {
                 Column(
                     modifier = Modifier
                         .weight(1f, fill = false)
@@ -422,11 +427,36 @@ private fun KpmMiuixChip(
 
 @Composable
 private fun KpmMiuixVisualArgs(form: KpmControlFormState, enabled: Boolean) {
-    val literals = form.template.fields
+    val variants = form.template.variants
+    val literals = form.fields
         .filter { it.kind == KpmControlKind.LITERAL }
         .map { it.literal }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (literals.isNotEmpty()) {
+        if (variants.size > 1) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    stringResource(R.string.kpm_control_form),
+                    style = textStyles.footnote1,
+                    color = colorScheme.onSurfaceVariantSummary,
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    variants.forEachIndexed { index, variant ->
+                        KpmMiuixChip(
+                            text = variant.label,
+                            selected = index == form.variantIndex,
+                            enabled = enabled,
+                            onClick = { form.selectVariant(index) },
+                        )
+                    }
+                }
+            }
+        }
+        if (literals.isNotEmpty() && variants.size == 1) {
             Text(
                 stringResource(R.string.kpm_control_fixed, literals.joinToString(" ")),
                 style = textStyles.footnote1,
@@ -434,7 +464,7 @@ private fun KpmMiuixVisualArgs(form: KpmControlFormState, enabled: Boolean) {
                 color = colorScheme.onSurfaceVariantSummary,
             )
         }
-        form.template.fields.forEachIndexed { index, field ->
+        form.fields.forEachIndexed { index, field ->
             when (field.kind) {
                 KpmControlKind.LITERAL -> Unit
                 KpmControlKind.TEXT -> KpmMiuixFieldGate(form, index, field, enabled) {

@@ -1432,6 +1432,83 @@ suspend fun getKpmHost(): KpmHost = withContext(Dispatchers.IO) {
     }
 }
 
+fun listKpmModulesJson(): String {
+    val shell = getRootShell()
+    val cmd = "${getKsuDaemonPath()} kpm list --json"
+    return runCmd(shell, cmd).trim()
+}
+
+fun installKpmModule(
+    path: String,
+    id: String,
+    stage: String?,
+    args: String?,
+    load: Boolean,
+): Boolean {
+    val cmd = buildString {
+        append("${getKsuDaemonPath()} kpm install ${SuSFSConfig.shellQuote(path)}")
+        append(" --id ${SuSFSConfig.shellQuote(id)}")
+        if (!stage.isNullOrBlank()) append(" --stage ${SuSFSConfig.shellQuote(stage)}")
+        if (!args.isNullOrBlank()) append(" --args ${SuSFSConfig.shellQuote(args)}")
+        if (load) append(" --load")
+    }
+    return ShellUtils.fastCmdResult(getRootShell(), cmd)
+}
+
+fun uninstallKpmModule(id: String): Boolean {
+    val cmd = "${getKsuDaemonPath()} kpm uninstall ${SuSFSConfig.shellQuote(id)}"
+    return ShellUtils.fastCmdResult(getRootShell(), cmd)
+}
+
+fun setKpmModule(
+    id: String,
+    enabled: Boolean?,
+    stage: String?,
+    args: String?,
+    order: Int?,
+): Boolean {
+    val cmd = buildString {
+        append("${getKsuDaemonPath()} kpm set ${SuSFSConfig.shellQuote(id)}")
+        enabled?.let { append(" --enabled $it") }
+        if (!stage.isNullOrBlank()) append(" --stage ${SuSFSConfig.shellQuote(stage)}")
+        args?.let { append(" --args ${SuSFSConfig.shellQuote(it)}") }
+        order?.let { append(" --order $it") }
+    }
+    return ShellUtils.fastCmdResult(getRootShell(), cmd)
+}
+
+fun getKpmConfigJson(id: String): String {
+    val cmd = "${getKsuDaemonPath()} kpm config get ${SuSFSConfig.shellQuote(id)} --json"
+    return runCmd(getRootShell(), cmd).trim()
+}
+
+fun setKpmConfig(id: String, file: String, apply: Boolean): Boolean {
+    val cmd = buildString {
+        append("${getKsuDaemonPath()} kpm config set ${SuSFSConfig.shellQuote(id)}")
+        append(" --file ${SuSFSConfig.shellQuote(file)}")
+        if (apply) append(" --apply")
+    }
+    return ShellUtils.fastCmdResult(getRootShell(), cmd)
+}
+
+fun captureKpmConfig(id: String, apply: Boolean): Boolean {
+    val cmd = buildString {
+        append("${getKsuDaemonPath()} kpm config capture ${SuSFSConfig.shellQuote(id)}")
+        if (apply) append(" --apply")
+    }
+    return ShellUtils.fastCmdResult(getRootShell(), cmd)
+}
+
+fun clearKpmConfig(id: String): Boolean {
+    val cmd = "${getKsuDaemonPath()} kpm config clear ${SuSFSConfig.shellQuote(id)}"
+    return ShellUtils.fastCmdResult(getRootShell(), cmd)
+}
+
+fun reloadKpmModule(id: String): Boolean {
+    val cmd = "${getKsuDaemonPath()} kpm reload ${SuSFSConfig.shellQuote(id)}"
+    return ShellUtils.fastCmdResult(getRootShell(), cmd)
+}
+
 fun getSuSFSStatus(): String {
     val shell = getRootShell()
     return ShellUtils.fastCmd(shell, "${getKsuDaemonPath()} susfs status").trim()
@@ -1905,6 +1982,8 @@ data class ZygoteAbiStatus(
 data class BuiltinZygiskStatus(
     val enabled: Boolean = false,
     val monitorRunning: Boolean = false,
+    /// The monitor is still alive but has released the zygote it injected into.
+    val monitorDetached: Boolean = false,
     val daemonRunning: Boolean = false,
     /// Whether any ABI's zygote carries the loader. Without it the modules are not
     /// usable yet, even with the monitor and a daemon running.
@@ -1921,7 +2000,9 @@ data class BuiltinZygiskStatus(
 data class BuiltinZygiskConfig(
     val anonymousMemory: Boolean = false,
     val customLinker: Boolean = false,
-    // "bytehook" or "lsplt"
+    /// Release PID 1 from the monitor's ptrace after injection.
+    val detachInitAfterBoot: Boolean = false,
+    /// "yukiplt" or "lsplt"
     val pltEngine: String = "yukiplt",
 )
 
@@ -1933,6 +2014,7 @@ fun getBuiltinZygiskConfig(): BuiltinZygiskConfig {
         BuiltinZygiskConfig(
             anonymousMemory = json.optString("anonymous_memory") == "1",
             customLinker = json.optString("custom_linker") == "1",
+            detachInitAfterBoot = json.optString("detach_init_after_boot") == "1",
             pltEngine = json.optString("plt_engine", "yukiplt").ifEmpty { "yukiplt" },
         )
     }.getOrDefault(BuiltinZygiskConfig())
@@ -1969,6 +2051,7 @@ fun getBuiltinZygiskStatus(): BuiltinZygiskStatus {
         BuiltinZygiskStatus(
             enabled = json.optBoolean("enabled", false),
             monitorRunning = json.optBoolean("monitor_running", false),
+            monitorDetached = json.optBoolean("monitor_detached", false),
             daemonRunning = json.optBoolean("daemon_running", false),
             zygoteInjected = json.optBoolean("zygote_injected", false),
             fullyActive = json.optBoolean("fully_active", false),

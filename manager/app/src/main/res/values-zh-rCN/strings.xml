@@ -2615,6 +2615,7 @@
 <string name="builtin_zygisk_monitor_status">监控进程 (Monitor)</string>
 <string name="builtin_zygisk_status_stopped">未运行</string>
 <string name="builtin_zygisk_status_running">运行中</string>
+<string name="builtin_zygisk_status_detached">已脱离</string>
 <string name="builtin_zygisk_injected_group">已注入模块 (%1$d)</string>
 <string name="builtin_zygisk_impl_hint">点击 Provider 模块即可切换并退出面板；部分模块需重启后生效。</string>
 <string name="builtin_zygisk_switch_failed">切换失败</string>
@@ -2683,6 +2684,8 @@
     <string name="settings_group_maintenance_summary">GitHub 加速、备份与恢复、日志、WebView 调试与卸载</string>
     <string name="builtin_zygisk_opt_yukiplt">使用 YukiPLT 进行 PLT Hook</string>
     <string name="builtin_zygisk_opt_yukiplt_summary">开启时使用 YukiPLT（默认），关闭时使用 LSPLT。</string>
+    <string name="builtin_zygisk_opt_detach_init">开机后脱离 init</string>
+    <string name="builtin_zygisk_opt_detach_init_summary">注入完成后释放 PID 1 的 ptrace，使监控进程不再追踪 init。</string>
 
     <string name="dynamic_home_card_title">动态卡片背景</string>
     <string name="dynamic_home_card_summary">使用 MP4 或动态 WebP 作为主页状态卡片背景</string>
@@ -3031,4 +3034,38 @@
     <string name="donate_thanks_body">不打赏也能用全部功能，所有功能永久免费；打赏只是对开发者劳动成果的一点心意。</string>
     <string name="home_support_developer">支持开发者</string>
     <string name="home_support_developer_summary">TsukiSU 将保持免费开源，向开发者捐赠以表示支持</string>
+    <string name="kpm_detail_title">KPM 模块详情</string>
+    <string name="kpm_detail_loaded">已加载</string>
+    <string name="kpm_detail_not_loaded">未加载</string>
+    <string name="kpm_detail_autostart">开机自启</string>
+    <string name="kpm_detail_autostart_summary">在所选启动阶段自动加载此模块</string>
+    <string name="kpm_detail_stage">启动阶段</string>
+    <string name="kpm_detail_args">默认参数</string>
+    <string name="kpm_detail_save_args">保存参数</string>
+    <string name="kpm_detail_config">模块配置</string>
+    <string name="kpm_detail_config_unsupported">当前内核未提供 KPM 配置存储</string>
+    <string name="kpm_detail_config_hint">配置文本（最大 64 KiB）</string>
+    <string name="kpm_detail_save">保存</string>
+    <string name="kpm_detail_save_apply">保存并应用</string>
+    <string name="kpm_detail_capture">捕获运行时配置</string>
+    <string name="kpm_detail_clear">清除</string>
+    <string name="kpm_detail_reload">重新加载</string>
+    <string name="kpm_detail_open">配置</string>
+    <string name="kpm_detail_saved">配置已保存</string>
+    <string name="kpm_detail_saved_applied">配置已保存并应用</string>
+    <string name="kpm_detail_captured">已捕获运行时配置</string>
+    <string name="kpm_detail_cleared">配置已清除</string>
+    <string name="kpm_detail_reloaded">模块已重新加载</string>
+    <string name="kpm_unload">取消加载</string>
+    <string name="confirm_unload_content">取消加载 KPM 模块 %s？模块会从当前内核中移除，但仍保留在磁盘上。</string>
+    <string name="kpm_unloaded">已取消加载 KPM 模块</string>
+    <string name="kpm_detail_transient">该模块仅被加载、尚未安装，仅安装后可用的选项已隐藏。</string>
+    <string name="kpm_detail_not_installed">KPM 模块未安装</string>
+    <string name="kpm_detail_config_size">配置大小：%1$d / %2$d 字节</string>
+    <string name="builtin_zygisk_recommend_title">推荐使用独立版 NyaZygisk</string>
+    <string name="builtin_zygisk_recommend_message">内置 Zygisk 已不再推荐，可能与模块产生冲突。为了更好的兼容性与更新支持，建议改用独立版 NyaZygisk 模块。</string>
+    <string name="builtin_zygisk_recommend_github">GitHub</string>
+    <string name="builtin_zygisk_recommend_telegram">Telegram</string>
+    <string name="builtin_zygisk_recommend_continue">仍然继续</string>
+    <string name="kpm_control_form">命令形式</string>
 </resources>

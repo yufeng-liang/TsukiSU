@@ -551,6 +551,8 @@ class SettingsViewModel(
         val generation = ++seedGeneration
         repo.extractColorFromBackground = enabled
         if (!enabled) {
+            // 关闭取色时清掉挂起的种子，避免 MainActivity 一直用旧颜色覆盖手动选择。
+            clearPendingSeed()
             _uiState.update { it.copy(extractColorFromBackground = false) }
             return
         }
@@ -576,6 +578,8 @@ class SettingsViewModel(
 
     fun clearCustomBackground(context: Context) {
         deactivateAdaptiveTheme()
+        seedGeneration++
+        clearPendingSeed()
         viewModelScope.launch(Dispatchers.IO) {
             ImageStorage.clear(context)
             repo.customBackgroundUri = ""
@@ -3156,13 +3160,15 @@ homePillScale = repo.homePillScale,
 
     /**
      * Picks a theme seed by hand. A non-zero color replaces any key color derived from the
-     * background; the default pick turns background extraction back on when a background is
-     * active.
+     * background. The default pick only keeps an already enabled background extraction alive;
+     * it must not switch extraction back on after the user turned it off.
      */
     fun setKeyColor(color: Int) {
         val generation = ++seedGeneration
+        // 手动选色立即生效，清掉可能残留的挂起种子。
+        clearPendingSeed()
         repo.keyColor = color
-        val extract = color == 0 && repo.hasActiveBackground()
+        val extract = color == 0 && repo.extractColorFromBackground && repo.hasActiveBackground()
         repo.extractColorFromBackground = extract
         _uiState.update { it.copy(keyColor = color, extractColorFromBackground = extract) }
         if (!extract) return

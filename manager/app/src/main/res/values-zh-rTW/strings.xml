@@ -2298,6 +2298,7 @@
     <string name="builtin_zygisk_monitor_status">監控進程 (Monitor)</string>
     <string name="builtin_zygisk_status_stopped">未運作</string>
     <string name="builtin_zygisk_status_running">運作中</string>
+    <string name="builtin_zygisk_status_detached">已脫離</string>
     <string name="builtin_zygisk_injected_group">已注入模組 (%1$d)</string>
     <string name="builtin_zygisk_impl_hint">點擊 Provider 模組即可切換並退出面板；部分模組需重啟後生效。</string>
     <string name="builtin_zygisk_switch_failed">切換失敗</string>
@@ -2329,6 +2330,8 @@
     <string name="builtin_zygisk_opt_custom_linker_summary">使用內建 ELF 載入器載入模組，使其不進入系統連結器的 solist。模組無法這樣載入時會退回系統連結器。</string>
     <string name="builtin_zygisk_opt_yukiplt">使用 YukiPLT 進行 PLT Hook</string>
     <string name="builtin_zygisk_opt_yukiplt_summary">開啟時使用 YukiPLT（預設），關閉時使用 LSPLT。</string>
+    <string name="builtin_zygisk_opt_detach_init">開機後脫離 init</string>
+    <string name="builtin_zygisk_opt_detach_init_summary">注入完成後釋放 PID 1 的 ptrace，讓監控進程不再追蹤 init。</string>
 
     <string name="dynamic_home_card_title">動態卡片背景</string>
     <string name="dynamic_home_card_summary">使用 MP4 或動態 WebP 作為主頁狀態卡片背景</string>
@@ -2573,4 +2576,38 @@
     <string name="donate_thanks_body">不打賞也能用全部功能，所有功能永久免費；打賞只是對開發者勞動成果的一點心意。</string>
     <string name="home_support_developer">支持開發者</string>
     <string name="home_support_developer_summary">TsukiSU 將保持免費開源，向開發者捐贈以表示支持</string>
+    <string name="kpm_detail_title">KPM 模組詳情</string>
+    <string name="kpm_detail_loaded">已載入</string>
+    <string name="kpm_detail_not_loaded">未載入</string>
+    <string name="kpm_detail_autostart">開機自啟</string>
+    <string name="kpm_detail_autostart_summary">在所選啟動階段自動載入此模組</string>
+    <string name="kpm_detail_stage">啟動階段</string>
+    <string name="kpm_detail_args">預設參數</string>
+    <string name="kpm_detail_save_args">儲存參數</string>
+    <string name="kpm_detail_config">模組配置</string>
+    <string name="kpm_detail_config_unsupported">目前核心未提供 KPM 設定儲存</string>
+    <string name="kpm_detail_config_hint">設定文字（最大 64 KiB）</string>
+    <string name="kpm_detail_save">儲存</string>
+    <string name="kpm_detail_save_apply">儲存並套用</string>
+    <string name="kpm_detail_capture">擷取執行時設定</string>
+    <string name="kpm_detail_clear">清除</string>
+    <string name="kpm_detail_reload">重新載入</string>
+    <string name="kpm_detail_open">設定</string>
+    <string name="kpm_detail_saved">設定已儲存</string>
+    <string name="kpm_detail_saved_applied">設定已儲存並套用</string>
+    <string name="kpm_detail_captured">已擷取執行時設定</string>
+    <string name="kpm_detail_cleared">設定已清除</string>
+    <string name="kpm_detail_reloaded">模組已重新載入</string>
+    <string name="kpm_unload">取消載入</string>
+    <string name="confirm_unload_content">取消載入 KPM 模組 %s？模組會從目前核心中移除，但仍保留在磁碟上。</string>
+    <string name="kpm_unloaded">已取消載入 KPM 模組</string>
+    <string name="kpm_detail_transient">此模組僅被載入、尚未安裝，僅安裝後可用的選項已隱藏。</string>
+    <string name="kpm_detail_not_installed">KPM 模組未安裝</string>
+    <string name="kpm_detail_config_size">設定大小：%1$d / %2$d 位元組</string>
+    <string name="builtin_zygisk_recommend_title">推薦使用獨立版 NyaZygisk</string>
+    <string name="builtin_zygisk_recommend_message">內建 Zygisk 已不再推薦，可能與模組產生衝突。為了更好的相容性與更新支援，建議改用獨立版 NyaZygisk 模組。</string>
+    <string name="builtin_zygisk_recommend_github">GitHub</string>
+    <string name="builtin_zygisk_recommend_telegram">Telegram</string>
+    <string name="builtin_zygisk_recommend_continue">仍然繼續</string>
+    <string name="kpm_control_form">命令形式</string>
 </resources>

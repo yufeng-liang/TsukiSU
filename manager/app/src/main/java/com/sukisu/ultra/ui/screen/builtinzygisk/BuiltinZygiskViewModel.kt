@@ -61,7 +61,8 @@ class BuiltinZygiskViewModel(
         viewModelScope.launch {
             val ok = withContext(Dispatchers.IO) { setBuiltinZygiskConfig(key, value) }
             val config = withContext(Dispatchers.IO) { getBuiltinZygiskConfig() }
-            _uiState.update { it.copy(config = config) }
+            val status = withContext(Dispatchers.IO) { getBuiltinZygiskStatus() }
+            _uiState.update { it.copy(config = config, status = status) }
             if (!ok) onFailure()
         }
     }

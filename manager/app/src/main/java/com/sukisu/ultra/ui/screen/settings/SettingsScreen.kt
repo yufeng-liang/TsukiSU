@@ -1,6 +1,15 @@
 package com.sukisu.ultra.ui.screen.settings
 
 import androidx.activity.compose.LocalActivity
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.runtime.LaunchedEffect
@@ -8,8 +17,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -21,6 +36,16 @@ import com.sukisu.ultra.ui.navigation3.Route
 import com.sukisu.ultra.ui.viewmodel.MainActivityViewModel
 import com.sukisu.ultra.ui.viewmodel.MainPagerConfig
 import com.sukisu.ultra.ui.viewmodel.SettingsViewModel
+import com.sukisu.ultra.R
+import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogMotion
+import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
+import top.yukonga.miuix.kmp.basic.TextButton as MiuixTextButton
+import top.yukonga.miuix.kmp.overlay.OverlayDialog
+
+private const val NYAZYGISK_GITHUB_URL = "https://github.com/HSSkyBoy/NyaZygisk"
+private const val NYAZYGISK_TELEGRAM_URL = "https://t.me/nyazygisk"
 
 /**
  * 锚点所在的页面 → 对应的路由。一级页（外观与语言）不换页，其余各自 push 到二级页。
@@ -40,7 +65,8 @@ internal fun settingsRouteFor(page: SettingsPage): Route = when (page) {
 fun rememberSettingsScreenActions(navigator: Navigator): SettingsScreenActions {
     val context = LocalContext.current
     val viewModel = sharedSettingsViewModel()
-    return SettingsScreenActions(
+    var showBuiltinZygiskRecommendDialog by rememberSaveable { mutableStateOf(false) }
+    val actions = SettingsScreenActions(
         onSetCheckUpdate = viewModel::setCheckUpdate,
         onSetCheckModuleUpdate = viewModel::setCheckModuleUpdate,
         onSetAutoDeleteModuleZip = viewModel::setAutoDeleteModuleZip,
@@ -65,7 +91,13 @@ fun rememberSettingsScreenActions(navigator: Navigator): SettingsScreenActions {
         onSetAutoJailbreak = viewModel::setAutoJailbreak,
         onSetModuleContributionEnabled = viewModel::setModuleContributionEnabled,
         onSetUseSoftReboot = viewModel::setUseSoftReboot,
-        onSetBuiltinZygisk = viewModel::setBuiltinZygisk,
+        onSetBuiltinZygisk = { enabled ->
+            if (enabled) {
+                showBuiltinZygiskRecommendDialog = true
+            } else {
+                viewModel.setBuiltinZygisk(false)
+            }
+        },
         onDismissBuiltinZygiskFailure = viewModel::dismissBuiltinZygiskFailure,
         onOpenModuleUpload = { navigator.push(Route.ModuleUpload) },
         onOpenAbout = { navigator.push(Route.About) },
@@ -85,6 +117,86 @@ fun rememberSettingsScreenActions(navigator: Navigator): SettingsScreenActions {
         onOpenMaintenance = { navigator.push(Route.Maintenance) },
         onOpenSearch = { navigator.push(Route.SettingsSearch) },
     )
+
+    if (showBuiltinZygiskRecommendDialog) {
+        BuiltinZygiskRecommendDialog(
+            onDismiss = { showBuiltinZygiskRecommendDialog = false },
+            onConfirm = {
+                showBuiltinZygiskRecommendDialog = false
+                viewModel.setBuiltinZygisk(true)
+            },
+        )
+    }
+
+    return actions
+}
+
+@Composable
+private fun BuiltinZygiskRecommendDialog(
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    val uriHandler = LocalUriHandler.current
+    val title = stringResource(R.string.builtin_zygisk_recommend_title)
+    val message = stringResource(R.string.builtin_zygisk_recommend_message)
+    val githubLabel = stringResource(R.string.builtin_zygisk_recommend_github)
+    val telegramLabel = stringResource(R.string.builtin_zygisk_recommend_telegram)
+    val continueLabel = stringResource(R.string.builtin_zygisk_recommend_continue)
+    val cancelLabel = stringResource(R.string.cancel)
+
+    when (LocalUiMode.current) {
+        UiMode.Miuix -> OverlayDialog(
+            show = true,
+            title = title,
+            surface = miuixGlassDialogSurface(),
+            motion = miuixGlassDialogMotion(),
+            onDismissRequest = onDismiss,
+            content = {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    MiuixText(message)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        MiuixTextButton(
+                            text = githubLabel,
+                            onClick = { uriHandler.openUri(NYAZYGISK_GITHUB_URL) },
+                            modifier = Modifier.weight(1f),
+                        )
+                        MiuixTextButton(
+                            text = telegramLabel,
+                            onClick = { uriHandler.openUri(NYAZYGISK_TELEGRAM_URL) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        MiuixTextButton(text = cancelLabel, onClick = onDismiss)
+                        MiuixTextButton(
+                            text = continueLabel,
+                            onClick = onConfirm,
+                            colors = ButtonDefaults.textButtonColorsPrimary(),
+                        )
+                    }
+                }
+            },
+        )
+
+        UiMode.Material -> AlertDialog(
+            onDismissRequest = onDismiss,
+            title = { Text(title) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(message)
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        TextButton(onClick = { uriHandler.openUri(NYAZYGISK_GITHUB_URL) }) { Text(githubLabel) }
+                        TextButton(onClick = { uriHandler.openUri(NYAZYGISK_TELEGRAM_URL) }) { Text(telegramLabel) }
+                    }
+                }
+            },
+            confirmButton = { FilledTonalButton(onClick = onConfirm) { Text(continueLabel) } },
+            dismissButton = { TextButton(onClick = onDismiss) { Text(cancelLabel) } },
+        )
+    }
 }
 
 @Composable

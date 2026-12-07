@@ -2624,6 +2624,7 @@
 <string name="builtin_zygisk_monitor_status">Monitor Service</string>
 <string name="builtin_zygisk_status_stopped">Stopped</string>
 <string name="builtin_zygisk_status_running">Running</string>
+<string name="builtin_zygisk_status_detached">Detached</string>
 <string name="builtin_zygisk_injected_group">Injected Modules (%1$d)</string>
 <string name="builtin_zygisk_impl_hint">Tap a provider module to switch and leave this panel; some modules need a restart to take effect.</string>
 <string name="builtin_zygisk_switch_failed">Switch failed</string>
@@ -2692,6 +2693,8 @@
     <string name="settings_group_maintenance_summary">GitHub acceleration, backup, logs and uninstall</string>
     <string name="builtin_zygisk_opt_yukiplt">Use YukiPLT for PLT hooks</string>
     <string name="builtin_zygisk_opt_yukiplt_summary">On uses YukiPLT (default), off uses LSPLT.</string>
+    <string name="builtin_zygisk_opt_detach_init">Detach from init after boot</string>
+    <string name="builtin_zygisk_opt_detach_init_summary">Release PID 1 ptrace after injection so the monitor no longer traces init.</string>
 
     <string name="dynamic_home_card_title">Dynamic card background</string>
     <string name="dynamic_home_card_summary">MP4 or animated WebP behind the home status card</string>
@@ -3040,4 +3043,38 @@
     <string name="donate_thanks_body">Every feature stays free without donating; a tip only says thanks for the work.</string>
     <string name="home_support_developer">Support development</string>
     <string name="home_support_developer_summary">TsukiSU stays free and open source; donate to support the developer.</string>
+    <string name="kpm_detail_title">KPM module details</string>
+    <string name="kpm_detail_loaded">Loaded</string>
+    <string name="kpm_detail_not_loaded">Not loaded</string>
+    <string name="kpm_detail_autostart">Load on boot</string>
+    <string name="kpm_detail_autostart_summary">Load this module automatically at the selected boot stage</string>
+    <string name="kpm_detail_stage">Boot stage</string>
+    <string name="kpm_detail_args">Default arguments</string>
+    <string name="kpm_detail_save_args">Save arguments</string>
+    <string name="kpm_detail_config">Module config</string>
+    <string name="kpm_detail_config_unsupported">The running kernel does not expose the KPM config store</string>
+    <string name="kpm_detail_config_hint">Config text (max 64 KiB)</string>
+    <string name="kpm_detail_save">Save</string>
+    <string name="kpm_detail_save_apply">Save and apply</string>
+    <string name="kpm_detail_capture">Capture runtime config</string>
+    <string name="kpm_detail_clear">Clear</string>
+    <string name="kpm_detail_reload">Reload</string>
+    <string name="kpm_detail_open">Configure</string>
+    <string name="kpm_detail_saved">Config saved</string>
+    <string name="kpm_detail_saved_applied">Config saved and applied</string>
+    <string name="kpm_detail_captured">Captured runtime config</string>
+    <string name="kpm_detail_cleared">Config cleared</string>
+    <string name="kpm_detail_reloaded">Module reloaded</string>
+    <string name="kpm_unload">Unload</string>
+    <string name="confirm_unload_content">Unload KPM module %s? It will be removed from the running kernel but kept on disk.</string>
+    <string name="kpm_unloaded">KPM module unloaded</string>
+    <string name="kpm_detail_transient">Loaded but not installed; installation-only options are hidden.</string>
+    <string name="kpm_detail_not_installed">KPM module is not installed</string>
+    <string name="kpm_detail_config_size">Configuration size: %1$d / %2$d bytes</string>
+    <string name="builtin_zygisk_recommend_title">Standalone NyaZygisk recommended</string>
+    <string name="builtin_zygisk_recommend_message">Built-in Zygisk is no longer recommended and may conflict with modules. For better compatibility and updates, consider using the standalone NyaZygisk module.</string>
+    <string name="builtin_zygisk_recommend_github">GitHub</string>
+    <string name="builtin_zygisk_recommend_telegram">Telegram</string>
+    <string name="builtin_zygisk_recommend_continue">Continue anyway</string>
+    <string name="kpm_control_form">Usage form</string>
 </resources>

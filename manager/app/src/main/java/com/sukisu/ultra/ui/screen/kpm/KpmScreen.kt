@@ -3,6 +3,7 @@ package com.sukisu.ultra.ui.screen.kpm
 import android.annotation.SuppressLint
 import android.content.Context
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
@@ -11,6 +12,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
@@ -27,10 +29,10 @@ import com.sukisu.ultra.ui.component.ConfigRuntimeStatus
 import com.sukisu.ultra.ui.component.dialog.ConfirmResult
 import com.sukisu.ultra.ui.component.dialog.rememberConfirmDialog
 import com.sukisu.ultra.ui.component.resolveRuntimeStatus
-import com.sukisu.ultra.ui.screen.susfs.util.SuSFSConfig
-import com.sukisu.ultra.ui.util.getRootShell
+import com.sukisu.ultra.ui.util.installKpmModule
 import com.sukisu.ultra.ui.util.listKpmModules
 import com.sukisu.ultra.ui.util.loadKpmModule
+import com.sukisu.ultra.ui.util.uninstallKpmModule
 import com.sukisu.ultra.ui.util.unloadKpmModule
 import com.sukisu.ultra.ui.viewmodel.KpmViewModel
 import kotlinx.coroutines.CancellationException
@@ -52,6 +54,7 @@ fun KpmScreen(bottomInnerPadding: Dp = 0.dp) {
     val confirmDialog = rememberConfirmDialog()
     var pickingFile by remember { mutableStateOf(false) }
     var confirmingUninstall by remember { mutableStateOf(false) }
+    var detailModuleId by rememberSaveable { mutableStateOf<String?>(null) }
 
     val showToast: suspend (String) -> Unit = { message ->
         withContext(Dispatchers.Main) {
@@ -134,19 +137,27 @@ fun KpmScreen(bottomInnerPadding: Dp = 0.dp) {
             }
         },
         onRequestUninstall = { moduleId ->
+            val installed = viewModel.uiState.value.moduleList
+                .firstOrNull { it.id == moduleId }?.installed != false
             if (!confirmingUninstall && !viewModel.uiState.value.isBusy) {
                 confirmingUninstall = true
                 scope.launch {
                     try {
                         val result = confirmDialog.awaitConfirm(
                             title = context.getString(R.string.confirm_uninstall_title_with_filename),
-                            content = context.getString(R.string.confirm_uninstall_content, moduleId),
-                            confirm = context.getString(R.string.uninstall),
+                            content = context.getString(
+                                if (installed) R.string.confirm_uninstall_content
+                                else R.string.confirm_unload_content,
+                                moduleId,
+                            ),
+                            confirm = context.getString(
+                                if (installed) R.string.uninstall else R.string.kpm_unload,
+                            ),
                             dismiss = context.getString(R.string.cancel),
-                            destructive = true
+                            destructive = installed
                         )
                         if (result == ConfirmResult.Confirmed) viewModel.runOperation {
-                            handleModuleUninstall(appContext, moduleId, showToast, viewModel)
+                            handleModuleUninstall(appContext, moduleId, installed, showToast, viewModel)
                         }
                     } finally {
                         confirmingUninstall = false
@@ -162,9 +173,14 @@ fun KpmScreen(bottomInnerPadding: Dp = 0.dp) {
         onExecuteControl = { args ->
             viewModel.updateInputArgs(args)
             viewModel.executeControl(args)
-        }
+        },
+        onOpenDetail = { detailModuleId = it }
     )
-    when (LocalUiMode.current) {
+    val detailId = detailModuleId
+    BackHandler(enabled = detailId != null) { detailModuleId = null }
+    if (detailId != null) {
+        KpmDetailScreen(detailId, onBack = { detailModuleId = null })
+    } else when (LocalUiMode.current) {
         UiMode.Miuix -> KpmMiuix(viewModel, actions, bottomInnerPadding)
         UiMode.Material -> KpmMaterial(viewModel, actions, bottomInnerPadding)
     }
@@ -183,16 +199,21 @@ private suspend fun handleModuleInstall(
         val result = withContext(Dispatchers.IO) {
             require(isSafeKpmModuleId(moduleId))
             if (isEmbed) {
-                val targetPath = "/data/adb/kpm/$moduleId.kpm"
-                val copy = getRootShell().newJob().add(
-                    "mkdir -p /data/adb/kpm && cp ${SuSFSConfig.shellQuote(tempFile.absolutePath)} ${SuSFSConfig.shellQuote(targetPath)}"
-                ).to(ArrayList(), ArrayList()).exec()
-                check(copy.isSuccess) {
-                    copy.err.joinToString("\n").ifBlank { context.getString(R.string.config_exit_code, copy.code) }
-                }
+                check(
+                    installKpmModule(
+                        path = tempFile.absolutePath,
+                        id = moduleId,
+                        stage = "post-fs-data",
+                        args = null,
+                        load = true,
+                    )
+                ) { context.getString(R.string.config_command_rejected) }
                 saved = true
+            } else {
+                check(loadKpmModule(tempFile.absolutePath)) {
+                    context.getString(R.string.config_command_rejected)
+                }
             }
-            check(loadKpmModule(tempFile.absolutePath)) { context.getString(R.string.config_command_rejected) }
             val runtime = resolveRuntimeStatus(null, true, probeKpmModule(moduleId))
             ConfigResult(moduleId, saved, runtime)
         }
@@ -211,56 +232,31 @@ private suspend fun handleModuleInstall(
 private suspend fun handleModuleUninstall(
     context: Context,
     moduleId: String,
+    installed: Boolean,
     showToast: suspend (String) -> Unit,
     viewModel: KpmViewModel
 ) {
     try {
         val result = withContext(Dispatchers.IO) {
             require(isSafeKpmModuleId(moduleId))
-            var unloadError: Throwable? = null
-            try {
-                unloadKpmModule(moduleId)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                unloadError = e
-            }
-            // ksud can exit successfully even when the kernel rejects unloading.
-            // Never keep the boot copy when the live unload failed: otherwise it
-            // would be loaded again on the next boot.
-            val loaded = probeKpmModule(moduleId)
-            val removal = getRootShell().newJob().add(
-                "rm -f -- ${SuSFSConfig.shellQuote("/data/adb/kpm/$moduleId.kpm")}"
-            ).to(ArrayList(), ArrayList()).exec()
-            val removed = removal.isSuccess
-            val removalError = removal.err.joinToString("\n").ifBlank {
-                context.getString(R.string.config_exit_code, removal.code)
-            }
-            when {
-                !removed -> ConfigResult(
-                    moduleId,
-                    null,
-                    ConfigRuntimeStatus.FAILED,
-                    removalError,
-                )
-
-                loaded != false -> ConfigResult(
-                    moduleId,
-                    false,
-                    ConfigRuntimeStatus.APPLIED,
-                    context.getString(R.string.kpm_uninstall_file_removed_reboot),
-                )
-
-                else -> ConfigResult(
-                    moduleId,
-                    false,
-                    ConfigRuntimeStatus.APPLIED,
-                    unloadError?.localizedMessage?.takeIf { it.isNotBlank() },
-                )
+            if (installed) {
+                check(uninstallKpmModule(moduleId)) {
+                    context.getString(R.string.config_command_rejected)
+                }
+                val runtime = resolveRuntimeStatus(false, true, probeKpmModule(moduleId))
+                ConfigResult(moduleId, true, runtime)
+            } else {
+                check(unloadKpmModule(moduleId)) {
+                    context.getString(R.string.config_command_rejected)
+                }
+                ConfigResult(moduleId, false, ConfigRuntimeStatus.APPLIED)
             }
         }
         viewModel.setOperationResult(result)
-        showToast(result.description(context))
+        showToast(
+            if (installed) result.description(context)
+            else context.getString(R.string.kpm_unloaded)
+        )
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {

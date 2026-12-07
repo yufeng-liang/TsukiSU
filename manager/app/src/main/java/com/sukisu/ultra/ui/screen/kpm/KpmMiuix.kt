@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.edit
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sukisu.ultra.R
+import com.sukisu.ultra.data.model.KpmModule
 import com.sukisu.ultra.ui.component.ConfigResults
 import com.sukisu.ultra.ui.component.miuix.AppCard
 import com.sukisu.ultra.ui.component.miuix.appCardGlassRim
@@ -333,7 +334,7 @@ fun KpmMiuix(viewModel: KpmViewModel, actions: KpmActions, bottomInnerPadding: D
 }
 
 @Composable
-private fun KpmMiuixModule(module: KpmViewModel.ModuleInfo, busy: Boolean, actions: KpmActions, modifier: Modifier) {
+private fun KpmMiuixModule(module: KpmModule, busy: Boolean, actions: KpmActions, modifier: Modifier) {
     val haptic = LocalHapticFeedback.current
     AppCard(modifier = modifier.fillMaxWidth(), insideMargin = PaddingValues(20.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -356,6 +357,10 @@ private fun KpmMiuixModule(module: KpmViewModel.ModuleInfo, busy: Boolean, actio
             }
             HorizontalDivider(color = colorScheme.outline.copy(alpha = 0.25f))
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(text = stringResource(R.string.kpm_detail_open), onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                    actions.onOpenDetail(module.id)
+                }, enabled = !busy, colors = ButtonDefaults.textButtonColorsPrimary())
                 if (module.hasAction) TextButton(text = stringResource(R.string.kpm_control), onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                     actions.onShowInputDialog(module.id)

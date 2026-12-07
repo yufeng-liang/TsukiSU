@@ -76,6 +76,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.edit
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sukisu.ultra.R
+import com.sukisu.ultra.data.model.KpmModule
 import com.sukisu.ultra.ui.component.ConfigResults
 import com.sukisu.ultra.ui.component.material.ExpressiveScaffold
 import com.sukisu.ultra.ui.component.material.LargeFlexibleTopAppBar
@@ -292,7 +293,7 @@ fun KpmMaterial(viewModel: KpmViewModel, actions: KpmActions, bottomInnerPadding
 }
 
 @Composable
-private fun KpmMaterialModule(module: KpmViewModel.ModuleInfo, busy: Boolean, actions: KpmActions, modifier: Modifier) {
+private fun KpmMaterialModule(module: KpmModule, busy: Boolean, actions: KpmActions, modifier: Modifier) {
     val haptic = LocalHapticFeedback.current
     TonalCard(modifier = modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -320,6 +321,12 @@ private fun KpmMaterialModule(module: KpmViewModel.ModuleInfo, busy: Boolean, ac
             }
             // A flow layout keeps translated actions usable with large fonts and narrow windows.
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                    actions.onOpenDetail(module.id)
+                }, enabled = !busy) {
+                    Text(stringResource(R.string.kpm_detail_open))
+                }
                 if (module.hasAction) FilledTonalButton(onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                     actions.onShowInputDialog(module.id)
@@ -344,38 +351,6 @@ private fun KpmMaterialModule(module: KpmViewModel.ModuleInfo, busy: Boolean, ac
 
 @Composable
 private fun KpmMaterialDialogs(state: KpmUiState, actions: KpmActions) {
-    val haptic = LocalHapticFeedback.current
-    if (state.showInstallModeDialog) AlertDialog(
-        onDismissRequest = actions.onDismissInstallDialog,
-        icon = { Icon(Icons.Rounded.Extension, null) },
-        title = { Text(stringResource(R.string.kpm_install_mode)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(state.tempModuleName.orEmpty(), style = MaterialTheme.typography.titleMedium)
-                Text(stringResource(R.string.kpm_load_description))
-                FilledTonalButton(onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
-                    actions.onConfirmInstall(false)
-                }, enabled = !state.isBusy, modifier = Modifier.fillMaxWidth()) {
-                    Text(stringResource(R.string.kpm_install_mode_load))
-                }
-                Text(stringResource(R.string.kpm_embed_description))
-                Button(onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
-                    actions.onConfirmInstall(true)
-                }, enabled = !state.isBusy, modifier = Modifier.fillMaxWidth()) {
-                    Text(stringResource(R.string.kpm_install_mode_embed))
-                }
-                if (state.isBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
-            }
-        },
-        confirmButton = {},
-        dismissButton = {
-            TextButton(onClick = {
-                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
-                actions.onDismissInstallDialog()
-            }, enabled = !state.isBusy) { Text(stringResource(R.string.cancel)) }
-        }
-    )
+    KpmInstallModeDialog(state, actions)
     KpmMaterialControlDialog(state.inputDialogState, state.isBusy, actions)
 }
