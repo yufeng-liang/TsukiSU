@@ -15,6 +15,7 @@ class SettingsSectionTest {
         // 一级页的四行各自注册了行级 requester，cardFor 要原样返回而不是归到 general
         assertEquals(SettingsSection.UI_MODE, SettingsSection.cardFor("ui_mode"))
         assertEquals(SettingsSection.THEME, SettingsSection.cardFor("theme"))
+        assertEquals(SettingsSection.MODULE_UPLOAD, SettingsSection.cardFor("module_upload"))
         assertEquals(SettingsSection.SECURITY, SettingsSection.cardFor("selinux_hide"))
         assertEquals(
             SettingsSection.MODULE_SETTINGS_ENTRY,

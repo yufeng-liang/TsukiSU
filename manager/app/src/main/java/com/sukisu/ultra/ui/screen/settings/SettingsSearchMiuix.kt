@@ -62,7 +62,8 @@ import androidx.compose.ui.unit.sp
 import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.component.miuix.AppCard
 import com.sukisu.ultra.ui.component.miuix.AppScaffold
-import com.sukisu.ultra.ui.component.miuix.LocalGlassBackdrop
+import com.sukisu.ultra.ui.component.miuix.rememberAppGlassBackdrop
+import com.sukisu.ultra.ui.component.miuix.sinkPressFeedback
 import com.sukisu.ultra.ui.theme.LocalBackgroundImagePath
 import com.sukisu.ultra.ui.theme.LocalEnableBlur
 import com.sukisu.ultra.ui.theme.backgroundAwareCardColors
@@ -236,7 +237,7 @@ internal fun SettingsSearchMiuix(
                                     ArrowPreference(
                                         // 默认左右各 16dp，补到 20dp：和 Material 皮肤一致，
                                         // 也让左侧分组名与右侧箭头的留白看着一样宽
-                                        modifier = Modifier.padding(horizontal = 4.dp),
+                                        modifier = Modifier.sinkPressFeedback().padding(horizontal = 4.dp),
                                         title = stringResource(entry.titleRes),
                                         startAction = {
                                             // 各分组名字长短不一，统一放到等宽列里左对齐，
@@ -284,6 +285,8 @@ private fun SettingsSearchFieldMiuix(
 ) {
     val focusManager = LocalFocusManager.current
     val isDark = colorScheme.background.luminance() < 0.5f
+    // 顶栏在页面 layerBackdrop 外；页面层与壁纸层合成后采样，避免透明空白。
+    val glassBackdrop = rememberAppGlassBackdrop()
     BasicTextField(
         value = query,
         onValueChange = onQueryChange,
@@ -304,7 +307,7 @@ private fun SettingsSearchFieldMiuix(
             .heightIn(min = 45.dp)
             // 悬浮玻璃档的页面内搜索框：只换输入框材质，结果仍由下面的 LazyColumn 直接展示。
             .glassPanel(
-                backdrop = LocalGlassBackdrop,
+                backdrop = glassBackdrop,
                 shape = GlassShape(22.5.dp),
                 style = GlassDefaults.style(isDark),
                 material = GlassMaterials.puredThinGlass(isDark),

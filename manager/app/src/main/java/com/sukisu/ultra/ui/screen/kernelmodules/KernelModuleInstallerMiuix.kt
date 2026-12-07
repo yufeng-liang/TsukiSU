@@ -66,6 +66,7 @@ import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.component.WarningLevel
 import com.sukisu.ultra.ui.component.miuix.AppCard
 import com.sukisu.ultra.ui.component.miuix.AppScaffold
+import com.sukisu.ultra.ui.component.miuix.rememberAppBackgroundGlassBackdrop
 import com.sukisu.ultra.ui.component.miuix.TopAppBar
 import com.sukisu.ultra.ui.component.miuix.WarningCard
 import com.sukisu.ultra.ui.component.statustag.StatusTag
@@ -140,7 +141,10 @@ internal fun KernelModuleInstallerMiuix(
     val backdrop = rememberBlurBackdrop(enableBlur)
     val blurActive = backdrop != null
     val isDark = colorScheme.background.luminance() < 0.5f
-    val glassSearch = LocalTopBarStyle.current.isGlass && backdrop != null
+    // 搜索框本身就在 LazyColumn 的 layerBackdrop 录制子树内，不能拿同一个 backdrop
+    // 去采样（会自采样递归导致真机闪退），只使用应用背景层。
+    val searchGlassBackdrop = rememberAppBackgroundGlassBackdrop()
+    val glassSearch = LocalTopBarStyle.current.isGlass && enableBlur && searchGlassBackdrop != null
     val barColor = if (blurActive || hasCustomBackground) Color.Transparent else colorScheme.surface
 
     AppScaffold(
@@ -296,7 +300,7 @@ internal fun KernelModuleInstallerMiuix(
                                     modifier = Modifier
                                         .weight(1f)
                                         .glassPanel(
-                                            backdrop = backdrop,
+                                            backdrop = searchGlassBackdrop,
                                             shape = GlassShape(22.5.dp),
                                             style = GlassDefaults.style(isDark),
                                             material = GlassMaterials.puredThinGlass(isDark),

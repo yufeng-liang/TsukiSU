@@ -447,6 +447,9 @@ fun SearchBarFake(
     val floating = LocalTopBarStyle.current.isFloating
     val glass = LocalTopBarStyle.current.isGlass
     val isDark = colorScheme.background.luminance() < 0.5f
+    // 顶栏在页面 layerBackdrop 外；页面层与壁纸层合成后采样，避免自定义壁纸下
+    // 搜索胶囊只采到透明空白，也避免直接采样页面层造成自采样。
+    val glassBackdrop = rememberAppGlassBackdrop()
     val outerModifier = Modifier
         .fillMaxWidth()
         .padding(horizontal = 12.dp)
@@ -484,7 +487,7 @@ fun SearchBarFake(
     if (glass) {
         Box(
             modifier = outerModifier.glassPanel(
-                backdrop = LocalGlassBackdrop,
+                backdrop = glassBackdrop,
                 shape = GlassShape(22.5.dp),
                 style = GlassDefaults.style(isDark),
                 material = GlassMaterials.puredThinGlass(isDark),

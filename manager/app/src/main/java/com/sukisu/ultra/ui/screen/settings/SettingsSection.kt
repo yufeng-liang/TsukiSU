@@ -113,7 +113,7 @@ object SettingsSection {
      */
     fun cardFor(anchor: String): String = when (val id = anchor.trim().lowercase().replace('-', '_')) {
         // 一级页的四行、三个入口行与「关于」各自注册了行级 requester，跳转要命中那一行而不是整张卡
-        UI_MODE, LANGUAGE, THEME, THEME_STORE, APPEARANCE,
+        UI_MODE, LANGUAGE, THEME, THEME_STORE, APPEARANCE, MODULE_UPLOAD,
         MODULE_SETTINGS_ENTRY, ROOT_SECURITY_ENTRY, MAINTENANCE_ENTRY, ABOUT,
         -> id
         PROFILE_TEMPLATES -> PROFILE_TEMPLATES
@@ -126,7 +126,7 @@ object SettingsSection {
         BUILTIN_ZYGISK_DASHBOARD,
         -> SECURITY
         DEFAULT_UMOUNT_MODULES, AUTO_DELETE_MODULE_ZIP, AUTO_DELETE_UPDATE_APK,
-        WEB_DEBUGGING, AUTO_JAILBREAK, MODULE_UPLOAD, MODULE_SHARE,
+        WEB_DEBUGGING, AUTO_JAILBREAK, MODULE_SHARE,
         -> MODULE_SETTINGS_ENTRY
         GITHUB_PROXY, BACKUP, SEND_LOG -> GITHUB_PROXY
         UNINSTALL -> UNINSTALL

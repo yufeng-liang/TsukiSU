@@ -45,9 +45,12 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -100,6 +103,7 @@ fun SettingPagerMaterial(
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
     val anchorRequesters = remember { mutableMapOf<String, BringIntoViewRequester>() }
+    var highlightedAnchor by remember { mutableStateOf<String?>(null) }
 
     // 只有落在一级页的锚点会走到这里（二级页在 SettingPager 里就被导航掉了）。
     LaunchedEffect(sectionRequest?.token) {
@@ -107,9 +111,20 @@ fun SettingPagerMaterial(
         delay(120)
         val anchor = SettingsSection.normalize(request.section)
         // cardFor 兜底到 APPEARANCE（一级页唯一既有外观卡），没有锚点就什么都不滚
-        val requester = anchorRequesters[SettingsSection.cardFor(anchor)]
+        val requesterAnchor = SettingsSection.cardFor(anchor)
+        val requester = anchorRequesters[requesterAnchor]
         requester?.bringIntoView()
+        // 目标行已在屏幕内时也播放一次两秒高亮，避免“跳转后没有反馈”
+        // 高亮用卡片级锚点：GENERAL/别名会先经 cardFor 归并到实际渲染的卡片或行
+        highlightedAnchor = requesterAnchor
         onSectionConsumed(request.token)
+    }
+    // 高亮由独立 effect 负责清理：消费请求会让 sectionRequest 变为 null，
+    // 若清理仍放在上面的 effect 里，页面切换会把协程取消，高亮状态可能残留。
+    LaunchedEffect(highlightedAnchor, sectionRequest?.token) {
+        if (highlightedAnchor == null) return@LaunchedEffect
+        delay(2_000)
+        highlightedAnchor = null
     }
 
     val hasCustomBackground = LocalBackgroundImagePath.current.isNotEmpty()
@@ -126,12 +141,17 @@ fun SettingPagerMaterial(
                 .nestedScroll(scrollBehavior.nestedScrollConnection)
                 .verticalScroll(rememberScrollState())
         ) {
-            SettingsAnchor(SettingsSection.APPEARANCE, anchorRequesters) {
-                AppearanceColumn(uiState = uiState, actions = actions, registry = anchorRequesters)
+            SettingsAnchor(SettingsSection.APPEARANCE, anchorRequesters, highlightedAnchor) {
+                AppearanceColumn(
+                    uiState = uiState,
+                    actions = actions,
+                    registry = anchorRequesters,
+                    highlightedAnchor = highlightedAnchor,
+                )
             }
-            ModuleUploadColumn(actions = actions, registry = anchorRequesters)
-            GroupEntryColumn(actions = actions, registry = anchorRequesters)
-            AboutColumn(actions = actions, registry = anchorRequesters)
+            ModuleUploadColumn(actions = actions, registry = anchorRequesters, highlightedAnchor = highlightedAnchor)
+            GroupEntryColumn(actions = actions, registry = anchorRequesters, highlightedAnchor = highlightedAnchor)
+            AboutColumn(actions = actions, registry = anchorRequesters, highlightedAnchor = highlightedAnchor)
             Spacer(modifier = Modifier.height(bottomInnerPadding))
         }
     }
@@ -143,6 +163,7 @@ private fun AppearanceColumn(
     uiState: SettingsUiState,
     actions: SettingsScreenActions,
     registry: MutableMap<String, BringIntoViewRequester>,
+    highlightedAnchor: String?,
 ) {
     // 四行各自注册行级 requester：搜索/AI 跳到「语言」时只滚到那一行，而不是整张卡
     fun requester(anchor: String): BringIntoViewRequester =
@@ -161,7 +182,7 @@ private fun AppearanceColumn(
         content = listOf(
             // 下拉项没有 modifier 参数，用 SettingsAnchor 包一层挂行级锚点
             {
-                SettingsAnchor(SettingsSection.UI_MODE, registry) {
+                SettingsAnchor(SettingsSection.UI_MODE, registry, highlightedAnchor) {
                     SegmentedDropdownItem(
                         icon = Icons.Filled.DisplaySettings,
                         title = customText(CustomTextKey.SETTING_UI_MODE),
@@ -173,7 +194,7 @@ private fun AppearanceColumn(
                 }
             },
             {
-                SettingsAnchor(SettingsSection.LANGUAGE, registry) {
+                SettingsAnchor(SettingsSection.LANGUAGE, registry, highlightedAnchor) {
                     SegmentedDropdownItem(
                         icon = Icons.Rounded.Language,
                         title = customText(CustomTextKey.SETTING_LANGUAGE),
@@ -186,7 +207,9 @@ private fun AppearanceColumn(
             },
             {
                 SegmentedListItem(
-                    modifier = Modifier.bringIntoViewRequester(requester(SettingsSection.THEME)),
+                    modifier = Modifier
+                        .bringIntoViewRequester(requester(SettingsSection.THEME))
+                        .settingsAnchorHighlight(SettingsSection.THEME, highlightedAnchor, MaterialTheme.colorScheme.primary),
                     onClick = actions.onOpenTheme,
                     headlineContent = { Text(themeTitle) },
                     supportingContent = { Text(stringResource(id = R.string.settings_theme_summary)) },
@@ -196,7 +219,9 @@ private fun AppearanceColumn(
             },
             {
                 SegmentedListItem(
-                    modifier = Modifier.bringIntoViewRequester(requester(SettingsSection.THEME_STORE)),
+                    modifier = Modifier
+                        .bringIntoViewRequester(requester(SettingsSection.THEME_STORE))
+                        .settingsAnchorHighlight(SettingsSection.THEME_STORE, highlightedAnchor, MaterialTheme.colorScheme.primary),
                     onClick = actions.onOpenThemeStore,
                     headlineContent = { Text(themeStoreTitle) },
                     supportingContent = { Text(stringResource(id = R.string.theme_store_summary)) },
@@ -216,6 +241,7 @@ private fun AppearanceColumn(
 private fun GroupEntryColumn(
     actions: SettingsScreenActions,
     registry: MutableMap<String, BringIntoViewRequester>,
+    highlightedAnchor: String?,
 ) {
     fun entry(
         anchor: String,
@@ -228,7 +254,7 @@ private fun GroupEntryColumn(
             // 三个入口各挂行级锚点：搜索/AI 跳到「维护」时滚到这一行，而不是整张卡
             modifier = Modifier.bringIntoViewRequester(
                 registry.getOrPut(anchor) { BringIntoViewRequester() },
-            ),
+            ).settingsAnchorHighlight(anchor, highlightedAnchor, MaterialTheme.colorScheme.primary),
             onClick = onClick,
             headlineContent = { Text(title) },
             supportingContent = { Text(summary) },
@@ -273,13 +299,14 @@ private fun GroupEntryColumn(
 private fun ModuleUploadColumn(
     actions: SettingsScreenActions,
     registry: MutableMap<String, BringIntoViewRequester>,
+    highlightedAnchor: String?,
 ) {
     if (ModuleContributionPrefs.SUSPENDED) return
     val uploadTitle = stringResource(R.string.module_upload_entry_title)
     SegmentedColumn(
         modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 13.dp),
         content = listOf {
-            SettingsAnchor(SettingsSection.MODULE_UPLOAD, registry) {
+            SettingsAnchor(SettingsSection.MODULE_UPLOAD, registry, highlightedAnchor) {
                 SegmentedListItem(
                     onClick = actions.onOpenModuleUpload,
                     headlineContent = { Text(uploadTitle) },
@@ -299,12 +326,13 @@ private fun ModuleUploadColumn(
 private fun AboutColumn(
     actions: SettingsScreenActions,
     registry: MutableMap<String, BringIntoViewRequester>,
+    highlightedAnchor: String?,
 ) {
     val aboutTitle = customText(CustomTextKey.PAGE_ABOUT)
     SegmentedColumn(
         modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 13.dp),
         content = listOf {
-            SettingsAnchor(SettingsSection.ABOUT, registry) {
+            SettingsAnchor(SettingsSection.ABOUT, registry, highlightedAnchor) {
                 SegmentedListItem(
                     onClick = actions.onOpenAbout,
                     headlineContent = { Text(aboutTitle) },
@@ -320,11 +348,17 @@ private fun AboutColumn(
 private fun SettingsAnchor(
     anchor: String,
     registry: MutableMap<String, BringIntoViewRequester>,
+    highlightedAnchor: String? = null,
     content: @Composable () -> Unit,
 ) {
     val requester = remember { BringIntoViewRequester() }
     SideEffect { registry[anchor] = requester }
-    Box(modifier = Modifier.fillMaxWidth().bringIntoViewRequester(requester)) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .settingsAnchorHighlight(anchor, highlightedAnchor, MaterialTheme.colorScheme.primary)
+            .bringIntoViewRequester(requester),
+    ) {
         content()
     }
 }

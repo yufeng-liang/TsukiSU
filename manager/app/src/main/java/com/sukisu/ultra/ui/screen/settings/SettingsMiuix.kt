@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.material.icons.Icons
@@ -29,8 +30,11 @@ import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Publish
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -45,6 +49,7 @@ import com.sukisu.ultra.ui.component.Storefront
 import com.sukisu.ultra.ui.component.miuix.AppCard
 import com.sukisu.ultra.ui.component.miuix.GlassCard
 import com.sukisu.ultra.ui.component.miuix.AppScaffold
+import com.sukisu.ultra.ui.component.miuix.sinkPressFeedback
 import com.sukisu.ultra.ui.theme.LocalBackgroundImagePath
 import com.sukisu.ultra.ui.theme.LocalEnableBlur
 import com.sukisu.ultra.ui.theme.backgroundAwareCardColors
@@ -96,6 +101,8 @@ fun SettingPagerMiuix(
     onSectionConsumed: (Long) -> Unit = {},
 ) {
     val scrollBehavior = MiuixScrollBehavior()
+    val listState = rememberLazyListState()
+    var highlightedAnchor by remember { mutableStateOf<String?>(null) }
     val anchorRequesters = remember { mutableMapOf<String, BringIntoViewRequester>() }
     fun requester(anchor: String): BringIntoViewRequester =
         anchorRequesters.getOrPut(anchor) { BringIntoViewRequester() }
@@ -106,9 +113,31 @@ fun SettingPagerMiuix(
         delay(120)
         val anchor = SettingsSection.normalize(request.section)
         // cardFor 兜底到 APPEARANCE（一级页唯一既有外观卡），没有锚点就什么都不滚
-        val target = anchorRequesters[SettingsSection.cardFor(anchor)]
-        target?.bringIntoView()
+        val requesterAnchor = SettingsSection.cardFor(anchor)
+        // LazyColumn 只组合可见项：先按卡片下标滚过去，等目标卡片进入组合后再精确 bringIntoView
+        val itemIndex = when (requesterAnchor) {
+            SettingsSection.APPEARANCE, SettingsSection.UI_MODE, SettingsSection.LANGUAGE,
+            SettingsSection.THEME, SettingsSection.THEME_STORE -> 0
+            SettingsSection.MODULE_UPLOAD -> 1
+            SettingsSection.MODULE_SETTINGS_ENTRY, SettingsSection.ROOT_SECURITY_ENTRY,
+            SettingsSection.MAINTENANCE_ENTRY -> 2
+            SettingsSection.ABOUT -> 3
+            else -> 0
+        }
+        listState.scrollToItem(itemIndex)
+        delay(80)
+        anchorRequesters[requesterAnchor]?.bringIntoView()
+        // 目标行已可见时也播放一次两秒高亮，避免“跳转后没有反馈”
+        // 高亮用卡片级锚点：GENERAL/别名会先经 cardFor 归并到实际渲染的卡片或行
+        highlightedAnchor = requesterAnchor
         onSectionConsumed(request.token)
+    }
+    // 高亮由独立 effect 负责清理：消费请求会让 sectionRequest 变为 null，
+    // 若清理仍放在上面的 effect 里，页面切换会把协程取消，高亮状态可能残留。
+    LaunchedEffect(highlightedAnchor, sectionRequest?.token) {
+        if (highlightedAnchor == null) return@LaunchedEffect
+        delay(2_000)
+        highlightedAnchor = null
     }
     val enableBlur = LocalEnableBlur.current
     val backdrop = rememberBlurBackdrop(enableBlur)
@@ -152,6 +181,7 @@ fun SettingPagerMiuix(
                     .nestedScroll(scrollBehavior.nestedScrollConnection)
                     .padding(horizontal = 12.dp),
                 contentPadding = innerPadding,
+                state = listState,
                 overscrollEffect = null,
             ) {
                 item {
@@ -159,9 +189,15 @@ fun SettingPagerMiuix(
                         modifier = Modifier
                             .bringIntoViewRequester(requester(SettingsSection.APPEARANCE))
                             .padding(top = 12.dp)
+                            .settingsAnchorHighlight(SettingsSection.APPEARANCE, highlightedAnchor, colorScheme.primary)
                             .fillMaxWidth(),
                     ) {
-                        AppearancePreferences(uiState = uiState, actions = actions, registry = anchorRequesters)
+                        AppearancePreferences(
+                            uiState = uiState,
+                            actions = actions,
+                            registry = anchorRequesters,
+                            highlightedAnchor = highlightedAnchor,
+                        )
                     }
                 }
                 // 模块投稿：单独一张卡，压在「模块与扩展」分组上面
@@ -172,7 +208,7 @@ fun SettingPagerMiuix(
                             .fillMaxWidth()
                             .bringIntoViewRequester(requester(SettingsSection.MODULE_UPLOAD)),
                     ) {
-                        ModuleUploadPreference(actions = actions)
+                        ModuleUploadPreference(actions = actions, highlightedAnchor = highlightedAnchor)
                     }
                 }
                 item {
@@ -183,7 +219,11 @@ fun SettingPagerMiuix(
                     ) {
                         // 三个入口各挂行级锚点，锚点登记在卡内的每一行上（同一节点挂多个
                         // bringIntoViewRequester 只有最后一个生效，所以不能挂在卡片这一层）
-                        GroupEntryPreferences(actions = actions, registry = anchorRequesters)
+                        GroupEntryPreferences(
+                            actions = actions,
+                            registry = anchorRequesters,
+                            highlightedAnchor = highlightedAnchor,
+                        )
                     }
                 }
                 // 关于：独立成组，放在一级页最末
@@ -194,7 +234,7 @@ fun SettingPagerMiuix(
                             .fillMaxWidth()
                             .bringIntoViewRequester(requester(SettingsSection.ABOUT)),
                     ) {
-                        AboutPreference(actions = actions)
+                        AboutPreference(actions = actions, highlightedAnchor = highlightedAnchor)
                     }
                 }
                 // M3 底栏自带 12dp 顶部留白，Miuix 底栏没有；这里补上同样的呼吸空间。
@@ -210,6 +250,7 @@ private fun AppearancePreferences(
     uiState: SettingsUiState,
     actions: SettingsScreenActions,
     registry: MutableMap<String, BringIntoViewRequester>,
+    highlightedAnchor: String?,
 ) {
     // 四行各自注册行级 requester：搜索/AI 跳到「语言」时只滚到那一行，而不是整张卡
     fun requester(anchor: String): BringIntoViewRequester =
@@ -229,7 +270,9 @@ private fun AppearancePreferences(
         },
         selectedIndex = if (uiState.uiMode == UiMode.Material.value) 1 else 0,
         onSelectedIndexChange = actions.onSetUiModeIndex,
-        modifier = Modifier.bringIntoViewRequester(requester(SettingsSection.UI_MODE))
+        modifier = Modifier
+            .bringIntoViewRequester(requester(SettingsSection.UI_MODE))
+            .settingsAnchorHighlight(SettingsSection.UI_MODE, highlightedAnchor, colorScheme.primary)
     )
     val languageSystemLabel = stringResource(id = R.string.settings_language_system)
     val languageTags = remember { listOf(LocaleHelper.SYSTEM) + LocaleHelper.SUPPORTED_TAGS }
@@ -250,7 +293,9 @@ private fun AppearancePreferences(
         },
         selectedIndex = languageTags.indexOf(uiState.appLanguage).coerceAtLeast(0),
         onSelectedIndexChange = { index -> actions.onSetLanguage(languageTags[index]) },
-        modifier = Modifier.bringIntoViewRequester(requester(SettingsSection.LANGUAGE))
+        modifier = Modifier
+            .bringIntoViewRequester(requester(SettingsSection.LANGUAGE))
+            .settingsAnchorHighlight(SettingsSection.LANGUAGE, highlightedAnchor, colorScheme.primary)
     )
     val themeTitle = customText(CustomTextKey.PAGE_APPEARANCE)
     ArrowPreference(
@@ -265,7 +310,10 @@ private fun AppearancePreferences(
             )
         },
         onClick = actions.onOpenTheme,
-        modifier = Modifier.bringIntoViewRequester(requester(SettingsSection.THEME))
+        modifier = Modifier
+            .bringIntoViewRequester(requester(SettingsSection.THEME))
+            .settingsAnchorHighlight(SettingsSection.THEME, highlightedAnchor, colorScheme.primary)
+            .sinkPressFeedback()
     )
     val themeStoreTitle = customText(CustomTextKey.PAGE_THEME_STORE)
     ArrowPreference(
@@ -280,7 +328,10 @@ private fun AppearancePreferences(
             )
         },
         onClick = actions.onOpenThemeStore,
-        modifier = Modifier.bringIntoViewRequester(requester(SettingsSection.THEME_STORE))
+        modifier = Modifier
+            .bringIntoViewRequester(requester(SettingsSection.THEME_STORE))
+            .settingsAnchorHighlight(SettingsSection.THEME_STORE, highlightedAnchor, colorScheme.primary)
+            .sinkPressFeedback()
     )
 }
 
@@ -290,7 +341,7 @@ private fun AppearancePreferences(
  * 二级页里已删掉这一行；投稿被暂停时整卡不显示。
  */
 @Composable
-private fun ModuleUploadPreference(actions: SettingsScreenActions) {
+private fun ModuleUploadPreference(actions: SettingsScreenActions, highlightedAnchor: String?) {
     if (ModuleContributionPrefs.SUSPENDED) return
     val uploadTitle = stringResource(R.string.module_upload_entry_title)
     ArrowPreference(
@@ -304,13 +355,16 @@ private fun ModuleUploadPreference(actions: SettingsScreenActions) {
                 tint = colorScheme.onBackground
             )
         },
-        onClick = actions.onOpenModuleUpload
+        onClick = actions.onOpenModuleUpload,
+        modifier = Modifier
+            .settingsAnchorHighlight(SettingsSection.MODULE_UPLOAD, highlightedAnchor, colorScheme.primary)
+            .sinkPressFeedback()
     )
 }
 
 /** 关于：独立成组，放在一级页最末。 */
 @Composable
-private fun AboutPreference(actions: SettingsScreenActions) {
+private fun AboutPreference(actions: SettingsScreenActions, highlightedAnchor: String?) {
     val aboutTitle = customText(CustomTextKey.PAGE_ABOUT)
     ArrowPreference(
         title = aboutTitle,
@@ -322,7 +376,10 @@ private fun AboutPreference(actions: SettingsScreenActions) {
                 tint = colorScheme.onBackground
             )
         },
-        onClick = actions.onOpenAbout
+        onClick = actions.onOpenAbout,
+        modifier = Modifier
+            .settingsAnchorHighlight(SettingsSection.ABOUT, highlightedAnchor, colorScheme.primary)
+            .sinkPressFeedback()
     )
 }
 
@@ -330,6 +387,7 @@ private fun AboutPreference(actions: SettingsScreenActions) {
 private fun GroupEntryPreferences(
     actions: SettingsScreenActions,
     registry: MutableMap<String, BringIntoViewRequester>,
+    highlightedAnchor: String?,
 ) {
     fun requester(anchor: String): BringIntoViewRequester =
         registry.getOrPut(anchor) { BringIntoViewRequester() }
@@ -344,7 +402,10 @@ private fun GroupEntryPreferences(
     ) {
         ArrowPreference(
             title = title,
-            modifier = Modifier.bringIntoViewRequester(requester(anchor)),
+            modifier = Modifier
+                .bringIntoViewRequester(requester(anchor))
+                .settingsAnchorHighlight(anchor, highlightedAnchor, colorScheme.primary)
+                .sinkPressFeedback(),
             summary = summary,
             startAction = {
                 Icon(

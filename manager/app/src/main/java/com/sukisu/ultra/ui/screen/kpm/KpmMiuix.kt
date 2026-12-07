@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -40,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
@@ -63,8 +65,11 @@ import com.sukisu.ultra.ui.component.miuix.AppCard
 import com.sukisu.ultra.ui.component.miuix.appCardGlassRim
 import com.sukisu.ultra.ui.component.miuix.AppScaffold
 import com.sukisu.ultra.ui.component.miuix.TopAppBar
+import com.sukisu.ultra.ui.component.miuix.rememberAppBackgroundGlassBackdrop
 import com.sukisu.ultra.ui.theme.LocalBackgroundImagePath
 import com.sukisu.ultra.ui.theme.LocalEnableBlur
+import com.sukisu.ultra.ui.theme.LocalTopBarStyle
+import com.sukisu.ultra.ui.theme.backgroundAwareColor
 import com.sukisu.ultra.ui.util.BlurredBar
 import com.sukisu.ultra.ui.util.CustomTextKey
 import com.sukisu.ultra.ui.util.customText
@@ -73,7 +78,7 @@ import com.sukisu.ultra.ui.viewmodel.KpmViewModel
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
-import com.sukisu.ultra.ui.component.miuix.FloatingActionButton
+import top.yukonga.miuix.kmp.basic.FloatingActionButton
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
@@ -83,7 +88,13 @@ import top.yukonga.miuix.kmp.basic.PullToRefresh
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
+import top.yukonga.miuix.kmp.basic.TextFieldDefaults
 import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
+import top.yukonga.miuix.kmp.glass.glassPanel
+import top.yukonga.miuix.kmp.material.GlassDefaults
+import top.yukonga.miuix.kmp.material.GlassMaterials
+import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogMotion
@@ -99,6 +110,10 @@ fun KpmMiuix(viewModel: KpmViewModel, actions: KpmActions, bottomInnerPadding: D
     val scrollBehavior = MiuixScrollBehavior()
     val backdrop = rememberBlurBackdrop(LocalEnableBlur.current)
     val hasCustomBackground = LocalBackgroundImagePath.current.isNotEmpty()
+    val isDark = colorScheme.background.luminance() < 0.5f
+    // 搜索框位于 LazyColumn 的 layerBackdrop 录制子树内，只能采样应用背景层，避免自采样递归。
+    val searchGlassBackdrop = rememberAppBackgroundGlassBackdrop()
+    val glassSearch = LocalTopBarStyle.current.isGlass && LocalEnableBlur.current && searchGlassBackdrop != null
     val layoutDirection = LocalLayoutDirection.current
     val preferences = LocalContext.current.getSharedPreferences("app_preferences", Context.MODE_PRIVATE)
     var noticeClosed by remember { mutableStateOf(preferences.getBoolean("is_notice_closed", false)) }
@@ -184,15 +199,66 @@ fun KpmMiuix(viewModel: KpmViewModel, actions: KpmActions, bottomInnerPadding: D
                         }
                     }
                     item(key = "search") {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            TextField(value = state.searchQuery, onValueChange = actions.onSearchTextChange,
-                                label = stringResource(R.string.kpm_search), modifier = Modifier.weight(1f),
-                                singleLine = true, useLabelAsPlaceholder = state.searchQuery.isEmpty())
-                            if (state.searchQuery.isNotEmpty()) IconButton(onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
-                                actions.onSearchTextChange("")
-                            }) {
-                                Icon(Icons.Rounded.Close, stringResource(R.string.kpm_clear_search), tint = colorScheme.onSurface)
+                        val searchField: @Composable () -> Unit = {
+                            TextField(
+                                value = state.searchQuery,
+                                onValueChange = actions.onSearchTextChange,
+                                label = stringResource(R.string.kpm_search),
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true,
+                                useLabelAsPlaceholder = state.searchQuery.isEmpty(),
+                                colors = if (glassSearch) {
+                                    TextFieldDefaults.textFieldColors(backgroundColor = Color.Transparent)
+                                } else {
+                                    TextFieldDefaults.textFieldColors(
+                                        backgroundColor = backgroundAwareColor(colorScheme.surfaceContainerHigh),
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Search,
+                                        contentDescription = null,
+                                        tint = colorScheme.onSurfaceVariantSummary,
+                                    )
+                                },
+                                trailingIcon = {
+                                    if (state.searchQuery.isNotEmpty()) {
+                                        IconButton(onClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                            actions.onSearchTextChange("")
+                                        }) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Close,
+                                                contentDescription = stringResource(R.string.kpm_clear_search),
+                                                tint = colorScheme.onSurface,
+                                            )
+                                        }
+                                    }
+                                },
+                            )
+                        }
+                        if (glassSearch) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .glassPanel(
+                                        backdrop = searchGlassBackdrop,
+                                        shape = GlassShape(22.5.dp),
+                                        style = GlassDefaults.style(isDark),
+                                        material = GlassMaterials.puredThinGlass(isDark),
+                                        stroke = GlassTopAppBarDefaults.buttonStroke(),
+                                        shading = false,
+                                        fallback = Modifier.background(
+                                            color = backgroundAwareColor(colorScheme.surfaceContainerHigh),
+                                            shape = RoundedCornerShape(22.5.dp),
+                                        ),
+                                    ),
+                            ) {
+                                searchField()
+                            }
+                        } else {
+                            Box(modifier = Modifier.fillMaxWidth()) {
+                                searchField()
                             }
                         }
                     }

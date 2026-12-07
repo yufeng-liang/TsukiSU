@@ -5,6 +5,7 @@ import com.sukisu.ultra.ui.theme.LocalAppBackgroundBackdrop
 import com.sukisu.ultra.ui.theme.LocalDynamicWallpaperFrameBackdrop
 import com.sukisu.ultra.ui.theme.LocalEnableBlur
 import com.sukisu.ultra.ui.theme.LocalTopBarStyle
+import com.sukisu.ultra.ui.util.rememberBackdropWithAppBackground
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.material.isRenderEffectSupported
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
@@ -12,14 +13,27 @@ import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 /**
  * 当前页面可安全用于玻璃浮层的采样源。
  *
- * 优先使用页面登记的 LocalGlassBackdrop；没有页面录制层时才回退到壁纸帧或应用背景层。
+ * 优先使用页面登记的 LocalGlassBackdrop，并叠加应用背景层：自定义背景下页面录制层
+ * 未绘制的地方是全透明的，若只采样页面层，FAB 和下拉菜单会玻璃成透明残影。
+ * 没有页面录制层时才回退到壁纸帧或应用背景层。
  * 下拉/动作菜单的弹层由 MiuixPopupHost 放在页面录制子树之外，因此不会把弹层自身录进采样源。
  */
 @Composable
 fun rememberAppGlassBackdrop(): Backdrop? =
-    LocalGlassBackdrop
+    rememberBackdropWithAppBackground(LocalGlassBackdrop)
         ?: LocalDynamicWallpaperFrameBackdrop.current
         ?: LocalAppBackgroundBackdrop.current
+
+/**
+ * 只含应用背景的采样源，供已经在页面录制子树内、不能再采样页面 backdrop 的玻璃组件使用。
+ *
+ * 页面内的控件（例如内核模块页搜索框）自身位于页面 layerBackdrop 的录制范围内，
+ * 再采样同一个 backdrop 会形成自采样递归，真机上会直接栈溢出闪退。
+ * 这类控件只取壁纸帧或应用背景层；两者都没有时返回 null，由调用方退回实色样式。
+ */
+@Composable
+fun rememberAppBackgroundGlassBackdrop(): Backdrop? =
+    LocalDynamicWallpaperFrameBackdrop.current ?: LocalAppBackgroundBackdrop.current
 
 /** 玻璃浮层是否满足当前主题、模糊开关与设备渲染能力。 */
 @Composable

@@ -31,6 +31,8 @@ fun GlassActionMenuOrFallback(
     horizontalAlignment: Alignment.Horizontal = Alignment.End,
     fallbackAlignment: PopupPositionProvider.Align = PopupPositionProvider.Align.TopEnd,
 ) {
+    // 菜单弹层由 MiuixPopupHost 放在页面录制子树之外；采样页面层与应用背景层的
+    // 合成结果可保留玻璃，也不会把菜单自身录进采样源。
     val backdrop = rememberAppGlassBackdrop()
     if (isAppGlassEffectAvailable(backdrop)) {
         val anchor = rememberGlassPopupAnchor()

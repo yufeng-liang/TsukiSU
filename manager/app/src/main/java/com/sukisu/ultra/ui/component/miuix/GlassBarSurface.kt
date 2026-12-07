@@ -26,12 +26,15 @@ fun GlassBarSurface(
     content: @Composable () -> Unit,
 ) {
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
+    // 页面 layerBackdrop 在自定义壁纸下只录到列表内容，底部操作栏位于录制子树外，
+    // 直接采样会把空白处透成壁纸；叠加应用背景层后再交给 glassPanel，避免吸底栏发透。
+    val backdrop = rememberAppGlassBackdrop()
     Box(
         modifier = modifier
             // 不能垫不透明容器色：垫了之后玻璃采样被冲淡，吸底栏看起来就是一块实色。
             // 观感差异由 glassPanel 自己的材质与描边提供，没有 backdrop 时走 fallback。
             .glassPanel(
-            backdrop = LocalGlassBackdrop,
+            backdrop = backdrop,
             shape = GlassShape(0.dp),
             style = GlassDefaults.style(isDark),
             material = GlassMaterials.puredThinGlass(isDark),
