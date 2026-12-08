@@ -19,13 +19,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import com.sukisu.ultra.ui.component.TopBarVeil
 import com.sukisu.ultra.ui.theme.LocalBackgroundImagePath
-import com.sukisu.ultra.ui.theme.LocalEnableBlur
-import com.sukisu.ultra.ui.theme.LocalEnableProgressiveBlur
 import com.sukisu.ultra.ui.theme.LocalTopBarBandProgress
 import com.sukisu.ultra.ui.theme.TopBarBandProgressState
-import top.yukonga.miuix.kmp.blur.layerBackdrop
-import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
-import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 
 @Composable
 fun ExpressiveScaffold(
@@ -51,30 +46,7 @@ fun ExpressiveScaffold(
         containerContentColor != Color.Unspecified -> containerContentColor
         else -> LocalContentColor.current
     }
-    // 渐进模糊同样受「模糊」总开关约束。
-    val progressiveBlur = LocalEnableBlur.current &&
-        LocalEnableProgressiveBlur.current &&
-        isRuntimeShaderSupported()
-    // The progressive top bar samples what is drawn behind it. An opaque page container is the
-    // only thing there, so paint it into the capture; a transparent one over a custom background
-    // lets the wallpaper capture underneath show through instead.
-    val hasCustomBackground = LocalBackgroundImagePath.current.isNotEmpty()
-    val captureBaseColor = if (resolvedContainerColor.alpha > 0f || hasCustomBackground) {
-        resolvedContainerColor
-    } else {
-        // A transparent page color over no wallpaper has nothing opaque behind the layer; keep
-        // the capture opaque so blurring it cannot bleed black into the bar.
-        MaterialTheme.colorScheme.surfaceContainer
-    }
-    val contentBackdrop = rememberLayerBackdrop {
-        if (captureBaseColor.alpha > 0f) {
-            drawRect(captureBaseColor)
-        }
-        drawContent()
-    }
-    // Only the progressive blur switch asks for the band; the glass top-bar style no longer
-    // forces it on, so turning the switch off really turns the frost off.
-    val barBackdropActive = progressiveBlur
+    // Material 3 顶栏不使用渐变模糊；模糊相关设置只保留给底栏。
     // The large bars publish their collapse progress here; the veil fades its band out at rest
     // and back in while content scrolls underneath.
     val topBarBandProgress = remember { TopBarBandProgressState() }
@@ -83,9 +55,8 @@ fun ExpressiveScaffold(
             modifier = modifier,
             topBar = {
                 TopBarVeil(
-                    // MD3E app bars sit on surfaceContainer; the progressive tint follows the bar.
+                    // MD3E app bars sit on surfaceContainer.
                     color = MaterialTheme.colorScheme.surfaceContainer,
-                    blurBackdrop = contentBackdrop.takeIf { barBackdropActive },
                 ) {
                     topBar()
                 }
@@ -100,17 +71,7 @@ fun ExpressiveScaffold(
         ) { paddingValues ->
             // Keep the wrapper in place in both modes: swapping the composition structure when the
             // setting is flipped would recreate the page content and drop its remembered state.
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .then(
-                        if (barBackdropActive) {
-                            Modifier.layerBackdrop(contentBackdrop)
-                        } else {
-                            Modifier
-                        }
-                    )
-            ) {
+            Box(modifier = Modifier.fillMaxSize()) {
                 content(paddingValues)
             }
         }

@@ -136,7 +136,11 @@ fun SulogScreenMiuix(
         stringResource(R.string.refresh_refresh),
         stringResource(R.string.refresh_complete),
     )
-    var searchStatus by remember { mutableStateOf(SearchStatus("")) }
+    val searchHint = stringResource(R.string.sulog_search_hint)
+    var searchStatus by remember { mutableStateOf(SearchStatus(searchHint)) }
+    LaunchedEffect(searchHint) {
+        if (searchStatus.label != searchHint) searchStatus = searchStatus.copy(label = searchHint)
+    }
     var selectedEntry by remember { mutableStateOf<SulogEntry?>(null) }
 
     LaunchedEffect(state.searchText, state.visibleEntries) {

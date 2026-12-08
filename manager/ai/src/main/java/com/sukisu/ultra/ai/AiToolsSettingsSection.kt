@@ -363,7 +363,7 @@ private fun McpAddChoiceRow(icon: Int, title: String, subtitle: String, onClick:
     val haptics = rememberAiHaptics()
     Surface(
         shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surface,
+        color = MaterialTheme.colorScheme.surfaceBright,
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))

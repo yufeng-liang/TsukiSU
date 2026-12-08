@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ui.screen.templateeditor
 
+import com.sukisu.ultra.ui.component.material.TopBarActionIcon
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -192,13 +193,13 @@ private fun TopBar(
         actions = {
             if (readOnly) return@LargeFlexibleTopAppBar
             IconButton(onClick = onDelete) {
-                Icon(
+                TopBarActionIcon(
                     Icons.Filled.DeleteForever,
                     contentDescription = stringResource(id = R.string.app_profile_template_delete)
                 )
             }
             IconButton(onClick = onSave) {
-                Icon(
+                TopBarActionIcon(
                     imageVector = Icons.Filled.Save,
                     contentDescription = stringResource(id = R.string.app_profile_template_save)
                 )

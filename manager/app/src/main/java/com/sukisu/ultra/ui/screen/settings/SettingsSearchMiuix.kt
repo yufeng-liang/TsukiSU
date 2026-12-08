@@ -76,10 +76,10 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.glass.GlassSearchOverlayDefaults
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.glass.glassPanel
 import top.yukonga.miuix.kmp.material.GlassDefaults
-import top.yukonga.miuix.kmp.material.GlassMaterials
 import top.yukonga.miuix.kmp.material.GlassShape
 import com.sukisu.ultra.ui.component.miuix.TopAppBar
 import top.yukonga.miuix.kmp.blur.layerBackdrop
@@ -310,7 +310,7 @@ private fun SettingsSearchFieldMiuix(
                 backdrop = glassBackdrop,
                 shape = GlassShape(22.5.dp),
                 style = GlassDefaults.style(isDark),
-                material = GlassMaterials.puredThinGlass(isDark),
+                material = GlassSearchOverlayDefaults.material(),
                 stroke = GlassTopAppBarDefaults.buttonStroke(),
                 shading = false,
                 fallback = Modifier.background(backgroundAwareColor(colorScheme.surfaceContainerHigh), CircleShape),

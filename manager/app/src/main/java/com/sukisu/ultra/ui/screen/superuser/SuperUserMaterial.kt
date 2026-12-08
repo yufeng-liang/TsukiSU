@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ui.screen.superuser
 
+import com.sukisu.ultra.ui.component.material.TopBarActionIcon
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -173,6 +174,7 @@ fun SuperUserPagerMaterial(
                 snackbarHostState = snackbarHostState,
                 title = { Text(customText(CustomTextKey.PAGE_SUPERUSER)) },
                 searchText = localSearchText,
+                searchHint = stringResource(R.string.search_apps),
                 onSearchTextChange = {
                     localSearchText = it
                     actions.onSearchTextChange(it)
@@ -183,7 +185,7 @@ fun SuperUserPagerMaterial(
                 },
                 navigationIcon = {
                     IconButton(onClick = actions.onOpenSulog) {
-                        Icon(
+                        TopBarActionIcon(
                             imageVector = Icons.AutoMirrored.Outlined.Article,
                             contentDescription = stringResource(R.string.settings_sulog)
                         )
@@ -193,7 +195,7 @@ fun SuperUserPagerMaterial(
                     var showSortMenu by remember { mutableStateOf(false) }
 
                     IconButton(onClick = { showSortMenu = true }) {
-                        Icon(
+                        TopBarActionIcon(
                             imageVector = Icons.AutoMirrored.Filled.Sort,
                             contentDescription = stringResource(R.string.menu_sort)
                         )
@@ -265,7 +267,7 @@ fun SuperUserPagerMaterial(
                     var showDropdown by remember { mutableStateOf(false) }
 
                     IconButton(onClick = { showDropdown = true }) {
-                        Icon(
+                        TopBarActionIcon(
                             imageVector = Icons.Filled.MoreVert,
                             contentDescription = stringResource(id = R.string.settings)
                         )

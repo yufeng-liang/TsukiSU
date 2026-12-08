@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ui.screen.appprofile
 
+import com.sukisu.ultra.ui.component.material.TopBarActionIcon
 import androidx.core.content.pm.PackageInfoCompat
 import com.sukisu.ultra.ui.component.profile.TemporaryRootControls
 import androidx.compose.animation.AnimatedVisibility
@@ -446,7 +447,7 @@ private fun TopBar(
                 IconButton(
                     onClick = { showDropdown = true },
                 ) {
-                    Icon(
+                    TopBarActionIcon(
                         imageVector = Icons.Filled.MoreVert,
                         contentDescription = stringResource(id = R.string.settings)
                     )

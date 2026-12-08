@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ui.screen.home
 
+import com.sukisu.ultra.ui.component.material.TopBarActionIcon
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.width
@@ -367,7 +368,7 @@ private fun TopBar(
         },
         navigationIcon = {
             IconButton(onClick = onOpenThemeStore) {
-                Icon(
+                TopBarActionIcon(
                     imageVector = Icons.Rounded.Storefront,
                     contentDescription = customText(CustomTextKey.PAGE_THEME_STORE),
                 )

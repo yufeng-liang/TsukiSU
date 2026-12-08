@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ui.screen.umountmanager
 
+import com.sukisu.ultra.ui.component.material.TopBarActionIcon
 import com.sukisu.ultra.ui.component.material.expressiveTopAppBarColors
 import com.sukisu.ultra.ui.component.material.ExpressiveScaffold
 import androidx.compose.ui.text.font.FontFamily
@@ -74,7 +75,7 @@ fun UmountManagerMaterial(
                 },
                 actions = {
                     IconButton(onClick = actions.onRefresh) {
-                        Icon(
+                        TopBarActionIcon(
                             imageVector = Icons.Filled.Refresh,
                             contentDescription = null
                         )

@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ui.screen.kernelmodules
 
+import com.sukisu.ultra.ui.component.material.TopBarActionIcon
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -155,7 +156,7 @@ internal fun KernelModuleInstallerMaterial(
                         },
                         enabled = !state.isLoading && !state.busy,
                     ) {
-                        Icon(
+                        TopBarActionIcon(
                             imageVector = Icons.Rounded.Refresh,
                             contentDescription = stringResource(R.string.refresh),
                         )

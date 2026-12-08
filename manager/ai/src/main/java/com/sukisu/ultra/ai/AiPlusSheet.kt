@@ -531,7 +531,7 @@ private fun AiPlusMiuixTile(
 
 /** 玻璃 BottomSheet 内使用官方 GlassCard 的浅色填充；普通档仍用实色 Card。 */
 @Composable
-private fun AiPlusCard(
+internal fun AiPlusCard(
     modifier: Modifier = Modifier,
     cornerRadius: Dp = 20.dp,
     insideMargin: PaddingValues = CardDefaults.InsideMargin,

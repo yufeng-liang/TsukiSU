@@ -88,7 +88,7 @@ import top.yukonga.miuix.kmp.glass.GlassSearchOverlay
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.glass.glassPanel
 import top.yukonga.miuix.kmp.material.GlassDefaults
-import top.yukonga.miuix.kmp.material.GlassMaterials
+import top.yukonga.miuix.kmp.glass.GlassSearchOverlayDefaults
 import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.basic.InputField
 import top.yukonga.miuix.kmp.basic.Text
@@ -280,15 +280,16 @@ private fun GlassSearchPager(
     val latestStatus by rememberUpdatedState(searchStatus)
 
     // SearchStatus 的动画收尾原本由 SearchPager 的 animateDpAsState 驱动。
-    // 换成官方浮层后这里补一个同时长的收尾，保证 EXPANDING/COLLAPSING 能回到稳定态。
+    // 官方 GlassSearchOverlay 的进度动画是 400ms，这里必须同长收尾，
+    // 否则假搜索条和页面顶栏会提前恢复，出现两层搜索框交叠。
     LaunchedEffect(searchStatus.current) {
         when (searchStatus.current) {
             SearchStatus.Status.EXPANDING -> {
-                delay(300)
+                delay(400)
                 onSearchStatusChange(latestStatus.copy(current = SearchStatus.Status.EXPANDED))
             }
             SearchStatus.Status.COLLAPSING -> {
-                delay(300)
+                delay(400)
                 onSearchStatusChange(latestStatus.onAnimationComplete())
             }
             else -> Unit
@@ -402,9 +403,18 @@ fun SearchBar(
                     modifier = Modifier
                         .size(44.dp)
                         .padding(start = 16.dp, end = 8.dp),
-                    tint = colorScheme.onSurfaceContainerHigh,
+                        tint = colorScheme.onSurface,
                 )
                 Box(modifier = Modifier.weight(1f)) {
+                    if (textFieldValue.text.isEmpty()) {
+                        Text(
+                            text = searchStatus.label,
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = colorScheme.onSurface,
+                            maxLines = 1,
+                        )
+                    }
                     innerTextField()
                 }
                 AnimatedVisibility(
@@ -454,35 +464,42 @@ fun SearchBarFake(
         .fillMaxWidth()
         .padding(horizontal = 12.dp)
         .padding(top = searchBarTopPadding, bottom = 6.dp)
+    // 占位态搜索栏不再复用 InputField：InputField 的标签颜色固定为
+    // onSurfaceContainerHigh（浅色主题 #A2A2A2），放在玻璃/高亮胶囊上几乎看不清。
+    // 这里用纯展示行并统一使用 onSurface，保证图标和占位词满足正文对比度。
     val field: @Composable () -> Unit = {
-        InputField(
-            query = "",
-            onQueryChange = { },
-            label = label,
-            leadingIcon = {
-                Icon(
-                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Search),
-                    contentDescription = "Clean",
-                    modifier = Modifier
-                        .size(44.dp)
-                        .padding(start = 16.dp, end = 8.dp),
-                    tint = colorScheme.onSurfaceContainerHigh,
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 45.dp)
+                .then(
+                    if (!floating && !glass) {
+                        Modifier.background(
+                            color = backgroundAwareColor(colorScheme.surfaceContainerHigh),
+                            shape = CircleShape,
+                        )
+                    } else {
+                        Modifier
+                    }
                 )
-            },
-            modifier = if (floating) Modifier.fillMaxWidth() else outerModifier,
-            // The floating styles draw the capsule themselves (fill + hairline rim) so the field
-            // reads as glass over the bar's frosted band; the standard bar keeps following the
-            // wallpaper behind it.
-            color = if (floating) {
-                Color.Transparent
-            } else {
-                backgroundAwareColor(colorScheme.surfaceContainerHigh)
-            },
-            onSearch = { },
-            enabled = false,
-            expanded = false,
-            onExpandedChange = { }
-        )
+                .padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                painter = rememberSymbolPainter(MiuixIcons.Symbol.Search),
+                contentDescription = null,
+                modifier = Modifier.size(24.dp),
+                tint = colorScheme.onSurface,
+            )
+            Text(
+                text = label,
+                modifier = Modifier.padding(start = 8.dp),
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Medium,
+                color = colorScheme.onSurface,
+                maxLines = 1,
+            )
+        }
     }
     if (glass) {
         Box(
@@ -490,7 +507,7 @@ fun SearchBarFake(
                 backdrop = glassBackdrop,
                 shape = GlassShape(22.5.dp),
                 style = GlassDefaults.style(isDark),
-                material = GlassMaterials.puredThinGlass(isDark),
+                material = GlassSearchOverlayDefaults.material(),
                 stroke = GlassTopAppBarDefaults.buttonStroke(),
                 shading = false,
                 fallback = Modifier.background(

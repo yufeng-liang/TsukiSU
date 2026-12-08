@@ -33,6 +33,7 @@ import androidx.compose.material3.SearchBarDefaults
 import androidx.compose.material3.SearchBarValue
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.material3.rememberContainedSearchBarState
 import androidx.compose.runtime.Composable
@@ -65,6 +66,7 @@ import com.sukisu.ultra.ui.theme.LocalTopBarStyle
 fun SearchAppBar(
     title: @Composable () -> Unit,
     searchText: String,
+    searchHint: String,
     onSearchTextChange: (String) -> Unit,
     onClearClick: () -> Unit,
     snackbarHostState: SnackbarHostState,
@@ -163,6 +165,13 @@ fun SearchAppBar(
                     focusManager.clearFocus()
                     keyboardController?.hide()
                 },
+                placeholder = {
+                    Text(
+                        text = searchHint,
+                        maxLines = 1,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                },
                 leadingIcon = {
                     if (isSearchExpanded) {
                         IconButton(
@@ -173,17 +182,31 @@ fun SearchAppBar(
                                 contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                             ),
                         ) {
-                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, null)
+                            Icon(
+                                Icons.AutoMirrored.Rounded.ArrowBack,
+                                null,
+                                tint = MaterialTheme.colorScheme.onSurface,
+                            )
                         }
                     } else {
-                        Icon(Icons.Filled.Search, null)
+                        Icon(
+                            Icons.Filled.Search,
+                            null,
+                            tint = MaterialTheme.colorScheme.onSurface,
+                        )
                     }
                 },
                 trailingIcon = {
                     if (isSearchExpanded && currentQuery.isNotEmpty()) {
                         IconButton(
                             onClick = { clearSearchText() },
-                            content = { Icon(Icons.Filled.Close, null) }
+                            content = {
+                                Icon(
+                                    Icons.Filled.Close,
+                                    null,
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
                         )
                     }
                 },
@@ -222,12 +245,9 @@ fun SearchAppBar(
                     .fillMaxWidth()
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
                     .padding(horizontal = 16.dp)
-                    .padding(bottom = 13.dp)
-                    // The MD3E field defaults to 56dp, which reads noticeably taller than the
-                    // Miuix search pill and the floating bars' own controls. Pin the collapsed
-                    // bar to 48dp; the input field's internal min height is coerced, so the
-                    // icons and query text stay vertically centred.
-                    .height(48.dp),
+                    .padding(bottom = 13.dp),
+                // MD3 的 InputField 固定 56dp 高；不要再从外部压到 48dp，否则占位词和
+                // 图标会被父布局直接裁切。沿用官方 56dp 是唯一能保证完整显示的高度。
 
                 state = searchBarState,
                 inputField = inputField,

@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ui.screen.upload
 
+import com.sukisu.ultra.ui.component.material.TopBarActionIcon
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -151,7 +152,7 @@ fun ModuleUploadHistoryMaterial(
                     // 登出清身份、代价不小：红字警示，别让它看起来像普通操作。
                     // 用图标而非文字：悬浮顶栏样式会把 actions 塞进 48dp 圆胶囊。
                     IconButton(onClick = onSignOut) {
-                        Icon(
+                        TopBarActionIcon(
                             imageVector = Icons.AutoMirrored.Filled.ExitToApp,
                             contentDescription = stringResource(R.string.module_upload_session_signout),
                             tint = MaterialTheme.colorScheme.error,

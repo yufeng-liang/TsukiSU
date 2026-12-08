@@ -183,7 +183,7 @@ fun SuperUserPagerMiuix(
     actions: SuperUserActions,
     bottomInnerPadding: Dp,
 ) {
-    val searchStatus = uiState.searchStatus
+    val searchStatus = uiState.searchStatus.copy(label = stringResource(R.string.search_apps))
     val enableBlur = LocalEnableBlur.current
     val density = LocalDensity.current
 

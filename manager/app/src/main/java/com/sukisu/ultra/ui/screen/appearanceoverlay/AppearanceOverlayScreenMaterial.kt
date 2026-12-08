@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ui.screen.appearanceoverlay
 
+import com.sukisu.ultra.ui.component.material.TopBarActionIcon
 import android.os.Build
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -135,10 +136,10 @@ fun AppearanceOverlayScreenMaterial(
                     .only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
                 actions = {
                     IconButton(onClick = actions.onResetAll) {
-                        Icon(
+                        TopBarActionIcon(
                             imageVector = Icons.Rounded.Restore,
                             contentDescription = stringResource(R.string.appearance_clear_all),
-                            tint = Color(0xFFE53935),
+                            tint = MaterialTheme.colorScheme.error,
                         )
                     }
                 },

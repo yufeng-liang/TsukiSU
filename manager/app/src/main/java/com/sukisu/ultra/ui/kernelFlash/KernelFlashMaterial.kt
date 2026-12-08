@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ui.kernelFlash
 
+import com.sukisu.ultra.ui.component.material.TopBarActionIcon
 import com.sukisu.ultra.ui.component.material.expressiveTopAppBarColors
 import com.sukisu.ultra.ui.component.material.TopBarBackButton
 import com.sukisu.ultra.ui.component.material.ExpressiveScaffold
@@ -85,7 +86,7 @@ fun KernelFlashMaterial(
                     IconButton(
                         onClick = { actions.onSaveLog(logText) }
                     ) {
-                        Icon(
+                        TopBarActionIcon(
                             imageVector = Icons.Filled.Save,
                             contentDescription = stringResource(id = R.string.save_log)
                         )

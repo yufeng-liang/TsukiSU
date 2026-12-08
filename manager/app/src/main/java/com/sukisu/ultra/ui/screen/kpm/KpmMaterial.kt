@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ui.screen.kpm
 
+import com.sukisu.ultra.ui.component.material.TopBarActionIcon
 import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -147,7 +148,7 @@ fun KpmMaterial(viewModel: KpmViewModel, actions: KpmActions, bottomInnerPadding
                         },
                         enabled = !state.isRefreshing && !state.isBusy,
                     ) {
-                        Icon(Icons.Rounded.Refresh, stringResource(R.string.refresh))
+                        TopBarActionIcon(Icons.Rounded.Refresh, stringResource(R.string.refresh))
                     }
                 },
                 scrollBehavior = scrollBehavior,

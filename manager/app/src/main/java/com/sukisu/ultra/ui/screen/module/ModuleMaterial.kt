@@ -1,4 +1,5 @@
 package com.sukisu.ultra.ui.screen.module
+import com.sukisu.ultra.ui.component.material.TopBarActionIcon
 import com.sukisu.ultra.ui.component.material.CompactSheetDragHandle
 
 import android.annotation.SuppressLint
@@ -58,6 +59,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.Storefront
+import com.sukisu.ultra.ui.component.Storefront
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Download
@@ -348,6 +350,7 @@ fun ModulePagerMaterial(
             SearchAppBar(
                 title = { Text(customText(CustomTextKey.PAGE_MODULES)) },
                 searchText = uiState.searchStatus.searchText,
+                searchHint = stringResource(R.string.module_upload_search_hint),
                 onSearchTextChange = actions.onSearchTextChange,
                 onClearClick = actions.onClearSearch,
                 snackbarHostState = snackBarHost,
@@ -355,9 +358,9 @@ fun ModulePagerMaterial(
                     IconButton(
                         onClick = { actions.onOpenRepo() }
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Storefront,
-                            contentDescription = stringResource(id = R.string.module_repos)
+                        TopBarActionIcon(
+                            imageVector = Icons.Rounded.Storefront,
+                            contentDescription = stringResource(id = R.string.module_repos),
                         )
                     }
                 },
@@ -366,7 +369,7 @@ fun ModulePagerMaterial(
                     IconButton(
                         onClick = actions.onOpenKernelModules,
                     ) {
-                        Icon(
+                        TopBarActionIcon(
                             imageVector = Icons.Rounded.Memory,
                             contentDescription = stringResource(R.string.kmod_title),
                         )
@@ -374,7 +377,7 @@ fun ModulePagerMaterial(
                     IconButton(
                         onClick = { showDropdown = true }
                     ) {
-                        Icon(
+                        TopBarActionIcon(
                             imageVector = Icons.Filled.MoreVert,
                             contentDescription = stringResource(id = R.string.settings)
                         )

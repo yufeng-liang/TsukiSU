@@ -194,7 +194,7 @@ fun ModuleRepoScreenMiuix(
     state: ModuleRepoUiState,
     actions: ModuleRepoActions,
 ) {
-    val searchStatus = state.searchStatus
+    val searchStatus = state.searchStatus.copy(label = stringResource(R.string.module_repo_search_hint))
     val density = LocalDensity.current
     val metaBg = colorScheme.tertiaryContainer.copy(alpha = 0.6f)
     val metaTint = colorScheme.onTertiaryContainer.copy(alpha = 0.8f)

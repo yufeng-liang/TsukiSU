@@ -197,7 +197,7 @@ fun ModulePagerMiuix(
     updateProgress: Int = 0,
 ) {
     val modules = uiState.moduleList
-    val searchStatus = uiState.searchStatus
+    val searchStatus = uiState.searchStatus.copy(label = stringResource(R.string.module_upload_search_hint))
 
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }

@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ui.screen.modulerepo
 
+import com.sukisu.ultra.ui.component.material.TopBarActionIcon
 import android.annotation.SuppressLint
 import android.content.Context
 import android.net.Uri
@@ -201,6 +202,7 @@ fun ModuleRepoScreenMaterial(
                 snackbarHostState = snackbarHostState,
                 title = { Text(text = customText(CustomTextKey.PAGE_MODULE_REPO)) },
                 searchText = state.searchStatus.searchText,
+                searchHint = stringResource(R.string.module_repo_search_hint),
                 onSearchTextChange = actions.onSearchTextChange,
                 onClearClick = actions.onClearSearch,
                 scrollBehavior = scrollBehavior,
@@ -213,7 +215,7 @@ fun ModuleRepoScreenMaterial(
                     IconButton(
                         onClick = { showSourcesDialog = true }
                     ) {
-                        Icon(
+                        TopBarActionIcon(
                             imageVector = Icons.Outlined.Tune,
                             contentDescription = stringResource(R.string.module_repo_manage_sources)
                         )
@@ -222,7 +224,7 @@ fun ModuleRepoScreenMaterial(
                     IconButton(
                         onClick = { showSortMenu = true }
                     ) {
-                        Icon(
+                        TopBarActionIcon(
                             imageVector = Icons.AutoMirrored.Filled.Sort,
                             contentDescription = stringResource(R.string.menu_sort)
                         )
@@ -961,7 +963,7 @@ fun ModuleRepoDetailScreenMaterial(
                     // 出处链接在「信息」页里，按帖子给。
                     if (!isCoolapkModule && state.webUrl.isNotEmpty()) {
                         IconButton(onClick = actions.onOpenWebUrl) {
-                            Icon(
+                            TopBarActionIcon(
                                 imageVector = Icons.AutoMirrored.Outlined.ChromeReaderMode,
                                 contentDescription = null,
                             )

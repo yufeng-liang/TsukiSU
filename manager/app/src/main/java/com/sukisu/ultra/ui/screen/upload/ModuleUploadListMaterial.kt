@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ui.screen.upload
 
+import com.sukisu.ultra.ui.component.material.TopBarActionIcon
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.border
@@ -145,6 +146,7 @@ fun ModuleUploadListMaterial(
                 snackbarHostState = snackbarHostState,
                 title = { Text(stringResource(R.string.module_upload_title)) },
                 searchText = state.searchStatus.searchText,
+                searchHint = stringResource(R.string.module_upload_search_hint),
                 onSearchTextChange = onSearchTextChange,
                 // 清除即清空搜索词：VM 的 updateSearchText 会把 searchStatus 一并同步。
                 onClearClick = { onSearchTextChange("") },
@@ -159,7 +161,7 @@ fun ModuleUploadListMaterial(
                     // 光一个历史图标答不了前半句。
                     IconButton(onClick = onOpenHistory) {
                         if (avatarUrl.isEmpty()) {
-                            Icon(
+                            TopBarActionIcon(
                                 imageVector = Icons.Outlined.History,
                                 contentDescription = stringResource(R.string.module_upload_history_open),
                             )
@@ -191,7 +193,7 @@ fun ModuleUploadListMaterial(
                             onClick = { showMenu = true },
                             enabled = !state.loading && !state.refreshing,
                         ) {
-                            Icon(
+                            TopBarActionIcon(
                                 imageVector = Icons.Filled.MoreVert,
                                 contentDescription = stringResource(R.string.module_upload_more),
                             )

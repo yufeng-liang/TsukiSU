@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ui.screen.flash
 
+import com.sukisu.ultra.ui.component.material.TopBarActionIcon
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -98,7 +99,7 @@ fun FlashScreenMaterial(
                 },
                 actions = {
                     IconButton(onClick = actions.onSaveLog) {
-                        Icon(Icons.Filled.Save, stringResource(R.string.save_log))
+                        TopBarActionIcon(Icons.Filled.Save, stringResource(R.string.save_log))
                     }
                 }
             )

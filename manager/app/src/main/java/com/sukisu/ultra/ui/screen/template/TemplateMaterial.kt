@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ui.screen.template
 
+import com.sukisu.ultra.ui.component.material.TopBarActionIcon
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.foundation.layout.Arrangement
@@ -277,7 +278,7 @@ private fun TopBar(
             IconButton(
                 onClick = { showDropdown = true }
             ) {
-                Icon(
+                TopBarActionIcon(
                     imageVector = Icons.Filled.ContentCopy,
                     contentDescription = stringResource(id = R.string.app_profile_import_export)
                 )

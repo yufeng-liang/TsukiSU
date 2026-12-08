@@ -1,6 +1,7 @@
 package com.sukisu.ultra.ui.component.material
 
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.Icon
@@ -38,6 +39,7 @@ fun TopBarBackButton(
         Icon(
             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
             contentDescription = contentDescription,
+            modifier = Modifier.size(28.dp),
         )
     }
 }

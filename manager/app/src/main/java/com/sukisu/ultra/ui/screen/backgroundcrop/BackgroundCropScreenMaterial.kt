@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ui.screen.backgroundcrop
 
+import com.sukisu.ultra.ui.component.material.TopBarActionIcon
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -68,7 +69,7 @@ fun BackgroundCropScreenMaterial(
                         onClick = actions.onClose,
                         enabled = !state.saving,
                     ) {
-                        Icon(
+                        TopBarActionIcon(
                             imageVector = Icons.Rounded.Close,
                             contentDescription = stringResource(android.R.string.cancel),
                         )
@@ -79,7 +80,7 @@ fun BackgroundCropScreenMaterial(
                         onClick = actions.onUseOriginal,
                         enabled = !state.saving && state.bitmap != null,
                     ) {
-                        Icon(
+                        TopBarActionIcon(
                             imageVector = Icons.Rounded.Image,
                             contentDescription = stringResource(R.string.background_crop_use_original),
                         )

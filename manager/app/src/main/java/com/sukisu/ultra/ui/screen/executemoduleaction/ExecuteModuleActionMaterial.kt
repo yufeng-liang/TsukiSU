@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ui.screen.executemoduleaction
 
+import com.sukisu.ultra.ui.component.material.TopBarActionIcon
 import android.annotation.SuppressLint
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
@@ -104,7 +105,7 @@ fun ExecuteModuleActionScreenMaterial(
                 },
                 actions = {
                     IconButton(onClick = actions.onSaveLog) {
-                        Icon(
+                        TopBarActionIcon(
                             imageVector = Icons.Filled.Save,
                             contentDescription = stringResource(R.string.save_log)
                         )

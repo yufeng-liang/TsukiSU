@@ -153,6 +153,34 @@ fun rememberProgressiveBarBlurModifier(
     }
 }
 
+/**
+ * 均匀磨砂版本的底栏模糊：整块胶囊使用同一个模糊半径，不做边缘渐进。
+ *
+ * M3 的顶栏不使用模糊带；悬浮底栏在「模糊 + 渐进模糊」同时开启时也保持均匀磨砂，
+ * 不使用 [rememberProgressiveBarBlurModifier] 的渐变效果。
+ */
+@Composable
+fun rememberUniformBarBlurModifier(
+    backdrop: Backdrop?,
+    tint: Color,
+    tintAlpha: Float,
+    blurRadius: Float = BarBlurRadius,
+    shape: Shape = RectangleShape,
+): Modifier {
+    if (!isRuntimeShaderSupported()) return Modifier
+    val effectiveBackdrop = rememberBackdropWithAppBackground(backdrop) ?: return Modifier
+    return remember(effectiveBackdrop, tint, tintAlpha, blurRadius, shape) {
+        Modifier.textureBlur(
+            backdrop = effectiveBackdrop,
+            shape = shape,
+            blurRadius = blurRadius,
+            colors = BlurColors(
+                blendColors = listOf(BlendColorEntry(color = tint.copy(alpha = tintAlpha))),
+            ),
+        )
+    }
+}
+
 @Composable
 fun BlurredBar(
     backdrop: LayerBackdrop?,

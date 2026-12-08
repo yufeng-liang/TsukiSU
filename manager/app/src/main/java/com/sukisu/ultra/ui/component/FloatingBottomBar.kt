@@ -218,6 +218,9 @@ fun FloatingBottomBar(
     tabsCount: Int,
     isBlurEnabled: Boolean = true,
     progressiveBlur: Boolean = false,
+    // 胶囊底色/透明度可以按 progressiveBlur 走，但模糊本身可以让调用方强制均匀。
+    // M3 顶栏不再使用模糊带；底栏开着「渐进模糊」开关时也保持均匀磨砂。
+    progressiveBlurEffect: Boolean = progressiveBlur,
     accentColor: Color = MiuixTheme.colorScheme.primary,
     tabContentColor: Color = MiuixTheme.colorScheme.onSurface,
     surfaceContainer: Color = MiuixTheme.colorScheme.surfaceContainer,
@@ -372,7 +375,7 @@ fun FloatingBottomBar(
                             effects = {
                                 padding = maxOf(padding, 40.dp.toPx())
                                 vibrancy()
-                                if (progressiveBlur) {
+                                if (progressiveBlurEffect) {
                                     // The pill itself gets the edge gradient: strongest at its
                                     // bottom, sharp at the top, so it blends into the page edge.
                                     progressiveTextureBlurEffect(
@@ -394,7 +397,7 @@ fun FloatingBottomBar(
                                 scaleY = s
                             },
                             onDrawSurface = { drawRect(containerColor) },
-                            progressiveGradient = if (progressiveBlur) {
+                            progressiveGradient = if (progressiveBlurEffect) {
                                 ProgressiveBlur.Bottom
                             } else {
                                 null

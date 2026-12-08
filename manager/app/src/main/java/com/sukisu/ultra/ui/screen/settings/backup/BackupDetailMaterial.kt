@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ui.screen.settings.backup
 
+import com.sukisu.ultra.ui.component.material.TopBarActionIcon
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -74,7 +75,7 @@ fun BackupDetailMaterial(
                 colors = expressiveTopAppBarColors(),
                 navigationIcon = {
                     IconButton(onClick = actions.onCloseGroup, enabled = state.restoreRun?.done != false) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
+                        TopBarActionIcon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
                     }
                 },
             )

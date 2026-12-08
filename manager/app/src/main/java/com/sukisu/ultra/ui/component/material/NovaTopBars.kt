@@ -47,13 +47,10 @@ import androidx.compose.ui.unit.dp
 import com.sukisu.ultra.ui.component.FloatingTopBarPill
 import com.sukisu.ultra.ui.component.floatingTopBarPillColor
 import com.sukisu.ultra.ui.theme.LocalBackgroundImagePath
-import com.sukisu.ultra.ui.theme.LocalEnableBlur
-import com.sukisu.ultra.ui.theme.LocalEnableProgressiveBlur
 import com.sukisu.ultra.ui.theme.LocalTopBarBandProgress
 import com.sukisu.ultra.ui.theme.LocalTopBarPillFade
 import com.sukisu.ultra.ui.theme.LocalTopBarStyle
 import kotlin.math.roundToInt
-import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 
 /**
  * Style-aware replacement for the Material 3 small [MaterialTopAppBar].
@@ -610,11 +607,6 @@ private fun rememberFloatingPillVisibility(
 @Composable
 private fun floatingMaterialSurfaceColor(fallback: Color): Color {
     val hasCustomBackground = LocalBackgroundImagePath.current.isNotEmpty()
-    // The Material shell paints its band from the progressive blur, so only that switch makes a
-    // transparent surface safe. The glass style itself never forces the band on; the master blur
-    // switch must be on too, otherwise the progressive switch alone would leave a bare hole.
-    val blurActive = LocalEnableBlur.current &&
-        LocalEnableProgressiveBlur.current &&
-        isRuntimeShaderSupported()
-    return if (hasCustomBackground || blurActive) Color.Transparent else fallback
+    // M3 顶栏没有模糊带；只有自定义壁纸时才让底色透明，其余情况保持主题表面色。
+    return if (hasCustomBackground) Color.Transparent else fallback
 }

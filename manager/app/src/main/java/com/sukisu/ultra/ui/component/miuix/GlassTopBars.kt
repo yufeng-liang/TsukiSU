@@ -8,10 +8,16 @@ import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.sukisu.ultra.ui.theme.LocalEnableBlur
 import com.sukisu.ultra.ui.theme.LocalEnableProgressiveBlur
@@ -22,7 +28,6 @@ import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.glass.glassPanel
 import top.yukonga.miuix.kmp.material.GlassDefaults
-import top.yukonga.miuix.kmp.material.GlassMaterials
 import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -38,18 +43,19 @@ val LocalGlassBarBackdrop = compositionLocalOf<Backdrop?> { null }
 /**
  * 顶栏图标底板：复用官方 GlassIconButton 的按钮材质、描边与阴影。
  *
- * 页面既有调用点在 navigationIcon / actions 槽里传的是普通 IconButton（一个槽可能有多颗），
- * 这里用同款玻璃参数包住整个槽位；单颗时呈圆形，多颗时呈胶囊形，与聊天页的 GlassIconButton 一致。
+ * 页面既有调用点在 navigationIcon / actions 槽里传的是 40dp 的普通 IconButton（一个槽可能有多颗），
+ * 这里统一把玻璃底板撑到 44dp，并把槽内图标按 24dp->28dp 放大；多颗时仍由同一块底板包成长胶囊。
  */
 @Composable
 private fun GlassTopBarIconSurface(
     visibility: (() -> Float)? = null,
-    minSize: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
+    var contentSize by remember { mutableStateOf(IntSize.Zero) }
+    val hasContent = contentSize.width > 0 && contentSize.height > 0
     Box(
-        modifier = if (minSize) {
+        modifier = if (hasContent) {
             Modifier.sizeIn(
                 minWidth = GlassTopAppBarDefaults.ButtonSize,
                 minHeight = GlassTopAppBarDefaults.ButtonSize,
@@ -75,13 +81,24 @@ private fun GlassTopBarIconSurface(
                     shape = GlassShape(GlassTopAppBarDefaults.ButtonSize / 2),
                     // 玻璃材质和光学风格都按当前主题取，深色下不会套浅色高光变成亮圆。
                     style = GlassDefaults.style(isDark),
-                    material = GlassMaterials.puredThinGlass(isDark),
+                    material = GlassTopAppBarDefaults.buttonMaterial(),
                     stroke = GlassTopAppBarDefaults.buttonStroke(),
                     shading = false,
                     fallback = Modifier.background(GlassTopAppBarDefaults.buttonFill()),
                 ),
         )
-        content()
+        Box(
+            modifier = Modifier
+                .onSizeChanged { contentSize = it }
+                .graphicsLayer {
+                    val scale = 28f / 24f
+                    scaleX = scale
+                    scaleY = scale
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            content()
+        }
     }
 }
 
@@ -118,12 +135,12 @@ fun GlassMiuixTopAppBar(
         scrollBehavior = scrollBehavior,
         defaultWindowInsetsPadding = defaultWindowInsetsPadding,
         navigationIcon = {
-            // 根页面没有返回图标时不能留下空白玻璃圆；有图标时由 IconButton 自己撑出 40dp。
-            GlassTopBarIconSurface(iconVisibility, minSize = false) { navigationIcon() }
+            // 根页面没有返回图标时不能留下空白玻璃圆；有图标时由底板统一撑到 44dp。
+            GlassTopBarIconSurface(iconVisibility) { navigationIcon() }
         },
         actions = {
             // actions 为空时不能画出空白的玻璃圆，只有真正有按钮时才让 Row 撑出底板。
-            GlassTopBarIconSurface(iconVisibility, minSize = false) {
+            GlassTopBarIconSurface(iconVisibility) {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                     verticalAlignment = Alignment.CenterVertically,

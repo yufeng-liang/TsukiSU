@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ui.screen.extensions
 
+import com.sukisu.ultra.ui.component.material.TopBarActionIcon
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -130,7 +131,7 @@ private fun TopBar(
         },
         actions = {
             IconButton(onClick = onRefresh) {
-                Icon(
+                TopBarActionIcon(
                     imageVector = Icons.Rounded.Refresh,
                     contentDescription = null,
                 )

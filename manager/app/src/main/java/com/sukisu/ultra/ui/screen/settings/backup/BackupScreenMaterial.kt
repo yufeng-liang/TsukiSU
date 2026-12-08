@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ui.screen.settings.backup
 
+import com.sukisu.ultra.ui.component.material.TopBarActionIcon
 import android.content.Context
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -129,14 +130,14 @@ fun BackupMaterial(
                                 haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                 actions.onClearSelection()
                             }) {
-                                Icon(Icons.Filled.Close, contentDescription = null)
+                                TopBarActionIcon(Icons.Filled.Close, contentDescription = null)
                             }
                         } else {
                             IconButton(onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                 actions.onBack()
                             }) {
-                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
+                                TopBarActionIcon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
                             }
                         }
                     },
@@ -151,7 +152,7 @@ fun BackupMaterial(
                                 },
                                 enabled = state.selectedGroups.isNotEmpty() && !state.loading,
                             ) {
-                                Icon(
+                                TopBarActionIcon(
                                     Icons.Filled.Delete,
                                     contentDescription = stringResource(R.string.backup_selection_delete),
                                     tint = MaterialTheme.colorScheme.error,

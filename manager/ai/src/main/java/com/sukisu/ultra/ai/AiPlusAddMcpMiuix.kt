@@ -25,7 +25,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Switch
@@ -153,7 +152,7 @@ internal fun AiPlusAddMcpMiuix(
 @Composable
 private fun AiPlusAddChoiceRowMiuix(icon: Int, title: String, subtitle: String, onClick: () -> Unit) {
     val colorScheme = MiuixTheme.colorScheme
-    Card(
+    AiPlusCard(
         modifier = Modifier.fillMaxWidth(),
         insideMargin = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         colors = CardDefaults.defaultColors(color = colorScheme.surface),

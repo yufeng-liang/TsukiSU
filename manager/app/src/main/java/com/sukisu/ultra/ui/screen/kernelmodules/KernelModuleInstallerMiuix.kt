@@ -93,10 +93,10 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.glass.GlassSearchOverlayDefaults
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.glass.glassPanel
 import top.yukonga.miuix.kmp.material.GlassDefaults
-import top.yukonga.miuix.kmp.material.GlassMaterials
 import top.yukonga.miuix.kmp.material.GlassShape
 
 
@@ -303,7 +303,7 @@ internal fun KernelModuleInstallerMiuix(
                                             backdrop = searchGlassBackdrop,
                                             shape = GlassShape(22.5.dp),
                                             style = GlassDefaults.style(isDark),
-                                            material = GlassMaterials.puredThinGlass(isDark),
+                                            material = GlassSearchOverlayDefaults.material(),
                                             stroke = GlassTopAppBarDefaults.buttonStroke(),
                                             shading = false,
                                             fallback = Modifier.background(

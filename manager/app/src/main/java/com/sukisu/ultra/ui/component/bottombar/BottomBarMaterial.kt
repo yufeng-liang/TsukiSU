@@ -2,11 +2,9 @@ package com.sukisu.ultra.ui.component.bottombar
 
 import top.yukonga.miuix.kmp.theme.LocalContentColor as MiuixLocalContentColor
 import top.yukonga.miuix.kmp.blur.Backdrop
-import top.yukonga.miuix.kmp.blur.ProgressiveBlur
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import com.sukisu.ultra.ui.theme.LocalEnableFloatingBottomBarBlur
 import com.sukisu.ultra.ui.theme.LocalEnableBlur
-import com.sukisu.ultra.ui.theme.LocalEnableProgressiveBlur
 import com.sukisu.ultra.ui.component.FloatingBottomBarItem
 import com.sukisu.ultra.ui.component.FloatingBottomBar
 import androidx.compose.ui.unit.sp
@@ -73,7 +71,7 @@ import com.sukisu.ultra.ui.LocalMainPagerState
 import com.sukisu.ultra.ui.theme.backgroundAwareColor
 import com.sukisu.ultra.ui.util.CustomTextKey
 import com.sukisu.ultra.ui.util.customText
-import com.sukisu.ultra.ui.util.rememberProgressiveBarBlurModifier
+import com.sukisu.ultra.ui.util.rememberUniformBarBlurModifier
 
 @Composable
 fun BottomBarMaterial(
@@ -86,10 +84,9 @@ fun BottomBarMaterial(
 
     val mainPagerState = LocalMainPagerState.current
     val bottomBarIcons = rememberBottomBarIconPaths()
-    // 「模糊」总开关优先：关掉后底栏也不画渐进带。
-    val progressiveBlur = LocalEnableBlur.current &&
-        LocalEnableProgressiveBlur.current &&
-        isRuntimeShaderSupported()
+    // 底栏只判断「模糊」总开关；「渐进模糊」是顶栏效果。底栏即使两个开关都开着
+    // 也必须使用均匀磨砂，否则底部会出现上清下糊的接缝。
+    val blurEnabled = LocalEnableBlur.current && isRuntimeShaderSupported()
 
     val items = listOf(
         MaterialNavItem(CustomTextKey.PAGE_HOME, Icons.Filled.Home, Icons.Outlined.Home, bottomBarIcons["home"]),
@@ -104,7 +101,7 @@ fun BottomBarMaterial(
             items = items,
             navigationBadge = navigationBadge,
             modifier = modifier,
-            progressiveBlur = progressiveBlur,
+            isBlurEnabled = blurEnabled,
         )
         return
     }
@@ -122,10 +119,9 @@ fun BottomBarMaterial(
         contentAlignment = Alignment.Center,
     ) {
         val pillColor = backgroundAwareColor(MaterialTheme.colorScheme.surfaceContainerHighest)
-        val progressiveModifier = if (progressiveBlur) {
-            rememberProgressiveBarBlurModifier(
+        val barBlurModifier = if (blurEnabled) {
+            rememberUniformBarBlurModifier(
                 backdrop = backdrop,
-                gradient = ProgressiveBlur.Bottom,
                 tint = MaterialTheme.colorScheme.surfaceContainerHighest,
                 tintAlpha = 0.2f,
                 shape = CircleShape,
@@ -134,11 +130,10 @@ fun BottomBarMaterial(
             Modifier
         }
         Surface(
-            modifier = Modifier.widthIn(max = 480.dp).then(progressiveModifier),
+            modifier = Modifier.widthIn(max = 480.dp).then(barBlurModifier),
             shape = CircleShape,
-            // A translucent sheet lets the progressive blur below the pill stay visible while
-            // keeping the labels readable; the blur carries the edge gradient.
-            color = if (progressiveBlur) pillColor.copy(alpha = 0.5f) else pillColor,
+            // 均匀模糊需要一层半透明底色，既让磨砂透出来又保证标签可读。
+            color = if (blurEnabled) pillColor.copy(alpha = 0.5f) else pillColor,
             shadowElevation = 6.dp,
         ) {
             Row(
@@ -158,7 +153,7 @@ fun BottomBarMaterial(
                         icon = if (selected) item.selectedIcon else item.unselectedIcon,
                         iconPath = item.iconPath,
                         badge = badgeFor(index, navigationBadge),
-                        progressiveBlur = progressiveBlur,
+                        progressiveBlur = blurEnabled,
                         onClick = {
                             if (!selected) {
                                 mainPagerState.animateToPage(index)
@@ -179,7 +174,7 @@ private fun LiquidBottomBarMaterial(
     items: List<MaterialNavItem>,
     navigationBadge: NavigationBadgeState,
     modifier: Modifier,
-    progressiveBlur: Boolean = false,
+    isBlurEnabled: Boolean = true,
 ) {
     val mainPagerState = LocalMainPagerState.current
     val bottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -195,8 +190,9 @@ private fun LiquidBottomBarMaterial(
         onSelected = { mainPagerState.animateToPage(it) },
         backdrop = backdrop,
         tabsCount = items.size,
-        isBlurEnabled = true,
-        progressiveBlur = progressiveBlur,
+        isBlurEnabled = isBlurEnabled,
+        progressiveBlur = false,
+        progressiveBlurEffect = false,
         accentColor = MaterialTheme.colorScheme.primary,
         tabContentColor = MaterialTheme.colorScheme.onSurface,
         surfaceContainer = MaterialTheme.colorScheme.surfaceContainerHigh,

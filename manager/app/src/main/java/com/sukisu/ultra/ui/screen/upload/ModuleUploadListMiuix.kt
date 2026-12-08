@@ -153,7 +153,7 @@ fun ModuleUploadListMiuix(
     /** 打开「我的评论」列表。 */
     onOpenMyComments: () -> Unit = {},
 ) {
-    val searchStatus = state.searchStatus
+    val searchStatus = state.searchStatus.copy(label = stringResource(R.string.module_upload_search_hint))
     val scrollBehavior = MiuixScrollBehavior()
     val enableBlur = LocalEnableBlur.current
     val backdrop = rememberBlurBackdrop(enableBlur)

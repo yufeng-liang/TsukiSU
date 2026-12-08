@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ui.screen.upload
 
+import com.sukisu.ultra.ui.component.material.TopBarActionIcon
 import android.content.ClipData
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -114,7 +115,7 @@ fun ModuleUploadIdentityMaterial(
                 },
                 navigationIcon = {
                     IconButton(onClick = onExit) {
-                        Icon(
+                        TopBarActionIcon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = stringResource(R.string.action_back),
                         )

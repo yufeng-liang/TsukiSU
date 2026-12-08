@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ui.screen.sulog
 
+import com.sukisu.ultra.ui.component.material.TopBarActionIcon
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -114,6 +115,7 @@ fun SulogScreenMaterial(
                 snackbarHostState = snackbarHostState,
                 title = { Text(customText(CustomTextKey.PAGE_SULOG)) },
                 searchText = localSearchText,
+                searchHint = stringResource(R.string.sulog_search_hint),
                 onSearchTextChange = {
                     localSearchText = it
                     actions.onSearchTextChange(it)
@@ -127,13 +129,13 @@ fun SulogScreenMaterial(
                 },
                 actions = {
                     IconButton(onClick = actions.onCleanFile) {
-                        Icon(
+                        TopBarActionIcon(
                             imageVector = Icons.Filled.DeleteSweep,
                             contentDescription = stringResource(R.string.sulog_clean_title),
                         )
                     }
                     IconButton(onClick = { showFilterMenu = true }) {
-                        Icon(
+                        TopBarActionIcon(
                             imageVector = Icons.Filled.FilterList,
                             contentDescription = stringResource(R.string.sulog_filter_title),
                         )

@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ui.screen.settings
 
+import com.sukisu.ultra.ui.component.material.TopBarActionIcon
 import androidx.compose.foundation.background
 import android.net.Uri
 import com.sukisu.ultra.ui.component.profile.TemporaryRootPreferences
@@ -373,7 +374,7 @@ private fun TopBar(
         title = { Text(customText(CustomTextKey.PAGE_SETTINGS)) },
         actions = {
             IconButton(onClick = onSearch) {
-                Icon(
+                TopBarActionIcon(
                     Icons.Filled.Search,
                     contentDescription = stringResource(R.string.settings_search_title)
                 )
