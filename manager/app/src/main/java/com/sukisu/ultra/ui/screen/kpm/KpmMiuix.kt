@@ -99,6 +99,7 @@ import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogMotion
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
@@ -194,7 +195,7 @@ fun KpmMiuix(viewModel: KpmViewModel, actions: KpmActions, bottomInnerPadding: D
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Text(stringResource(R.string.kpm_modules_title), fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = colorScheme.onSurface)
                                     Text(if (state.hasLoaded) stringResource(R.string.kpm_loaded_count, state.moduleList.size)
-                                        else stringResource(R.string.kpm_overview_description), fontSize = 14.sp, color = colorScheme.onSurfaceVariantSummary)
+                                        else stringResource(R.string.kpm_overview_description), style = MiuixTheme.textStyles.body2, color = colorScheme.onSurfaceVariantSummary)
                                 }
                             }
                         }
@@ -219,7 +220,7 @@ fun KpmMiuix(viewModel: KpmViewModel, actions: KpmActions, bottomInnerPadding: D
                                     Icon(
                                         imageVector = Icons.Rounded.Search,
                                         contentDescription = null,
-                                        tint = colorScheme.onSurfaceVariantSummary,
+                                        tint = colorScheme.onSurfaceContainerHigh,
                                     )
                                 },
                                 trailingIcon = {
@@ -266,11 +267,30 @@ fun KpmMiuix(viewModel: KpmViewModel, actions: KpmActions, bottomInnerPadding: D
                     if (state.isBusy) item(key = "busy") {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             LinearProgressIndicator(Modifier.fillMaxWidth())
-                            Text(stringResource(R.string.kpm_working), fontSize = 14.sp, color = colorScheme.onSurfaceVariantSummary)
+                            Text(stringResource(R.string.kpm_working), style = MiuixTheme.textStyles.body2, color = colorScheme.onSurfaceVariantSummary)
                         }
                     }
                     if (state.operationResults.isNotEmpty()) item(key = "results") {
                         Card(modifier = Modifier.fillMaxWidth().appCardGlassRim()) { ConfigResults(state.operationResults) }
+                    }
+                    if (state.degraded) item(key = "degraded") {
+                        AppCard(insideMargin = PaddingValues(20.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Icon(Icons.Rounded.Info, null, tint = colorScheme.error)
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        stringResource(R.string.kpm_degraded_title),
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = colorScheme.error,
+                                    )
+                                    Text(
+                                        stringResource(R.string.kpm_degraded_message),
+                                        style = MiuixTheme.textStyles.footnote1,
+                                        color = colorScheme.onSurfaceVariantSummary,
+                                    )
+                                }
+                            }
+                        }
                     }
                     state.error?.let { error -> item(key = "error") {
                         AppCard(insideMargin = PaddingValues(20.dp)) {
@@ -292,7 +312,7 @@ fun KpmMiuix(viewModel: KpmViewModel, actions: KpmActions, bottomInnerPadding: D
                         AppCard(insideMargin = PaddingValues(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 4.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Icon(Icons.Rounded.Info, null, tint = colorScheme.primary)
-                                Text(stringResource(R.string.kernel_module_notice), modifier = Modifier.weight(1f), fontSize = 13.sp, color = colorScheme.onSurfaceVariantSummary)
+                                Text(stringResource(R.string.kernel_module_notice), modifier = Modifier.weight(1f), style = MiuixTheme.textStyles.footnote1, color = colorScheme.onSurfaceVariantSummary)
                                 IconButton(onClick = {
                                     haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                     noticeClosed = true
@@ -345,15 +365,15 @@ private fun KpmMiuixModule(module: KpmModule, busy: Boolean, actions: KpmActions
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(module.name, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = colorScheme.onSurface)
                     val metadata = listOf(module.version, module.author).filter { it.isNotBlank() }.joinToString(" · ")
-                    if (metadata.isNotBlank()) Text(metadata, fontSize = 13.sp, color = colorScheme.onSurfaceVariantSummary)
+                    if (metadata.isNotBlank()) Text(metadata, style = MiuixTheme.textStyles.footnote1, color = colorScheme.onSurfaceVariantSummary)
                 }
             }
-            if (module.description.isNotBlank()) Text(module.description, fontSize = 14.sp, color = colorScheme.onSurfaceVariantSummary,
+            if (module.description.isNotBlank()) Text(module.description, style = MiuixTheme.textStyles.body2, color = colorScheme.onSurfaceVariantSummary,
                 maxLines = 4, overflow = TextOverflow.Ellipsis)
             if (module.args.isNotBlank()) Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
                 .background(colorScheme.surfaceContainerHigh).padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(stringResource(R.string.kpm_args), fontSize = 12.sp, color = colorScheme.onSurfaceVariantSummary)
-                Text(module.args, fontSize = 13.sp, fontFamily = FontFamily.Monospace, color = colorScheme.onSurface, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                Text(stringResource(R.string.kpm_args), style = MiuixTheme.textStyles.footnote1, color = colorScheme.onSurfaceVariantSummary)
+                Text(module.args, style = MiuixTheme.textStyles.footnote1, fontFamily = FontFamily.Monospace, color = colorScheme.onSurface, maxLines = 3, overflow = TextOverflow.Ellipsis)
             }
             HorizontalDivider(color = colorScheme.outline.copy(alpha = 0.25f))
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

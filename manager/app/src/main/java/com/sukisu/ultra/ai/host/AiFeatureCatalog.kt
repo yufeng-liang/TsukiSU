@@ -522,7 +522,8 @@ object AiFeatureCatalog : AiFeatureService {
                 id = "kpm",
                 capability = AiCapability.EXTENSION_DATA,
                 title = "KPM",
-                summary = "Kernel module manager: list/load/unload modules, read module info and run control commands.",
+                summary = "Kernel module manager: list, inspect, load/unload, enable or disable modules, " +
+                    "set boot stage/args/order, read/save/capture/clear configuration and reload.",
                 target = ManagerAiTarget.Push(Route.Kpm),
                 supported = kernelReady && a.kpmAvailable,
                 reason = if (!kernelReady) rootReason(a, manager) else kpmReason(a),

@@ -61,7 +61,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.Storefront
 import com.sukisu.ultra.ui.component.Storefront
 import androidx.compose.material.icons.outlined.Code
-import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Refresh
@@ -622,7 +622,7 @@ fun ModulePagerMaterial(
                             ),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 4.dp),
+                            modifier = Modifier.padding(horizontal = 16.dp),
                         )
                     }
                 },
@@ -630,7 +630,7 @@ fun ModulePagerMaterial(
         }
         }
     }
-        if (uiState.installButtonVisible) {
+        if (uiState.installButtonVisible && !uiState.searchStatus.shouldExpand()) {
             ModuleFanFabHost(
                 expanded = fanOpen,
                 installLabel = stringResource(R.string.module_fab_install),
@@ -1279,7 +1279,7 @@ private fun ModuleItem(
                     if (!module.remove) {
                         Icon(
                             modifier = Modifier.size(20.dp),
-                            imageVector = Icons.Outlined.Delete,
+                            imageVector = Icons.Rounded.Delete,
                             contentDescription = null,
                         )
                     } else {

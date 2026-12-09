@@ -45,6 +45,7 @@ import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogMotion
 import com.sukisu.ultra.ui.component.miuix.GlassTextFieldOrFallback
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 
 private val MaxSourcesDialogHeight = 460.dp
@@ -94,7 +95,7 @@ fun ManageSourcesDialogMiuix(
                 if (state.sources.isEmpty()) {
                     Text(
                         text = stringResource(R.string.module_repo_sources_empty),
-                        fontSize = 13.sp,
+                        style = MiuixTheme.textStyles.footnote1,
                         color = colorScheme.onSurfaceVariantSummary,
                     )
                 }
@@ -107,8 +108,8 @@ fun ManageSourcesDialogMiuix(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 text = source.name,
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight(550),
+                                style = MiuixTheme.textStyles.body1,
+                                fontWeight = FontWeight.Medium,
                                 color = colorScheme.onSurface,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
@@ -129,7 +130,7 @@ fun ManageSourcesDialogMiuix(
                                 Icon(
                                     painter = rememberSymbolPainter(MiuixIcons.Symbol.Delete),
                                     contentDescription = stringResource(R.string.delete),
-                                    tint = colorScheme.onSurface,
+                                    tint = colorScheme.error,
                                     modifier = Modifier.size(20.dp),
                                 )
                             }
@@ -138,7 +139,7 @@ fun ManageSourcesDialogMiuix(
                         // index path stays readable instead of being cut off right after the host.
                         Text(
                             text = source.url,
-                            fontSize = 12.sp,
+                            style = MiuixTheme.textStyles.footnote1,
                             color = colorScheme.onSurfaceVariantSummary,
                             maxLines = 3,
                             overflow = TextOverflow.Ellipsis,
@@ -167,13 +168,13 @@ fun ManageSourcesDialogMiuix(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = stringResource(R.string.module_repo_coolapk_restore),
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight(550),
+                                style = MiuixTheme.textStyles.body1,
+                                fontWeight = FontWeight.Medium,
                                 color = colorScheme.onSurface,
                             )
                             Text(
                                 text = stringResource(R.string.module_repo_coolapk_restore_summary),
-                                fontSize = 13.sp,
+                                style = MiuixTheme.textStyles.footnote1,
                                 color = colorScheme.onSurfaceVariantSummary,
                             )
                         }
@@ -196,8 +197,8 @@ fun ManageSourcesDialogMiuix(
                 if (state.candidates.isNotEmpty()) {
                     Text(
                         text = stringResource(R.string.module_repo_candidates),
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight(550),
+                        style = MiuixTheme.textStyles.body1,
+                        fontWeight = FontWeight.Medium,
                         color = colorScheme.onSurface,
                     )
                     state.candidates.forEach { candidate ->
@@ -214,7 +215,7 @@ fun ManageSourcesDialogMiuix(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = candidate.name,
-                                    fontSize = 15.sp,
+                                    style = MiuixTheme.textStyles.body1,
                                     color = colorScheme.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -224,7 +225,7 @@ fun ManageSourcesDialogMiuix(
                                         R.string.module_repo_candidate_modules,
                                         candidate.moduleCount,
                                     ),
-                                    fontSize = 12.sp,
+                                    style = MiuixTheme.textStyles.footnote1,
                                     color = colorScheme.onSurfaceVariantSummary,
                                 )
                             }
@@ -236,7 +237,7 @@ fun ManageSourcesDialogMiuix(
                                     adding -> stringResource(R.string.module_repo_source_adding)
                                     else -> stringResource(R.string.module_repo_candidate_add)
                                 },
-                                fontSize = 14.sp,
+                                style = MiuixTheme.textStyles.body2,
                                 color = if (addable) colorScheme.primary else colorScheme.onSurfaceVariantSummary,
                             )
                         }

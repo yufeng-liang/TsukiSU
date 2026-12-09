@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sukisu.ultra.ui.component.miuix.FloatingActionButton as GlassFloatingActionButton
+import top.yukonga.miuix.kmp.blur.Backdrop
 import kotlinx.coroutines.delay
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -88,6 +89,7 @@ fun ModuleFanFabHost(
     installIcon: ImageVector,
     uploadIcon: ImageVector,
     glassFab: Boolean = false,
+    glassBackdrop: Backdrop? = null,
 ) {
     // 收起动画播完再执行动作，避免「跳转把动画掐断、返回时页面抖一下」。
     var pending by remember { mutableStateOf<(() -> Unit)?>(null) }
@@ -180,6 +182,7 @@ fun ModuleFanFabHost(
                     onClick = onToggle,
                     onLongClick = onFabLongClick,
                     modifier = fabModifier,
+                    backdrop = glassBackdrop,
                     containerColor = fabContainerColor,
                 ) {
                     Icon(

@@ -35,6 +35,7 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import coil.size.Precision
 import com.sukisu.ultra.R
+import com.sukisu.ultra.ai.api.UiSemanticColors
 import com.sukisu.ultra.ui.component.HomeCardStickerOverlays
 import com.sukisu.ultra.ui.component.miuix.AppCard
 import com.sukisu.ultra.ui.theme.LocalBackgroundImagePath
@@ -76,9 +77,8 @@ fun ImmersiveStatusCardMiuix(
     }
     val dotColor = when {
         state.isLateLoadMode -> colorScheme.error
-        state.isSafeMode -> Color(0xFFF0A93B)
-        isDynamicColor -> colorScheme.primary
-        else -> Color(0xFF36D167)
+        state.isSafeMode -> colorScheme.error
+        else -> if (isInDarkTheme()) UiSemanticColors.SuccessDark else UiSemanticColors.SuccessLight
     }
     val label = when {
         state.isLateLoadMode -> stringResource(R.string.jailbreak_mode)

@@ -6,7 +6,7 @@
  * forwarded verbatim to kernel/extension/kpm.c::do_kpm().
  */
 use std::{
-    collections::{BTreeSet, HashMap, HashSet},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     ffi::{CString, OsStr},
     fmt::Write as _,
     fs, io,
@@ -23,6 +23,9 @@ use serde::{Deserialize, Serialize};
 use crate::defs::{KPM_CONFIG_DIR, KPM_DIR, KPM_MANIFEST, KPM_MAX_ARGS, KPM_MAX_CONFIG};
 use crate::ksu_uapi;
 use crate::ksucalls::kpm_io as kpm_ioctl;
+
+#[path = "kpm_ids.rs"]
+mod kpm_ids;
 
 const KPM_TEXT_BUF_SIZE: usize = 1024;
 const KPM_INFO_BUF_SIZE: usize = 256;
@@ -236,6 +239,7 @@ pub fn list(json: bool) -> Result<()> {
 }
 
 pub fn unload_module(name: &str) -> Result<()> {
+    check_id(name)?;
     let name_c = cstring(OsStr::new(name), "KPM module name")?;
 
     let ret = kpm_io(ksu_uapi::SUKISU_KPM_UNLOAD, name_c.as_ptr() as u64, 0)?;
@@ -243,6 +247,7 @@ pub fn unload_module(name: &str) -> Result<()> {
 }
 
 pub fn info(name: &str) -> Result<()> {
+    check_id(name)?;
     let name_c = cstring(OsStr::new(name), "KPM module name")?;
     let mut buf = vec![0u8; KPM_INFO_BUF_SIZE];
 
@@ -257,6 +262,7 @@ pub fn info(name: &str) -> Result<()> {
 }
 
 pub fn control(name: &str, args: String) -> Result<i32> {
+    check_id(name)?;
     let name_c = cstring(OsStr::new(name), "KPM module name")?;
     let args_c = CString::new(args)?;
 
@@ -289,6 +295,7 @@ fn control_out(name: &str, args: &str) -> Result<(i32, String)> {
 /// Run a ctl0 command and return its output without throwing away the module
 /// return code. Old hosts that only know SUKISU_KPM_CONTROL fall back to it.
 pub fn run(name: &str, args: String, json: bool) -> Result<()> {
+    check_id(name)?;
     let (mut code, mut output) = control_out(name, &args)?;
     if code == -libc::EOPNOTSUPP {
         let name_c = cstring(OsStr::new(name), "KPM module name")?;
@@ -317,6 +324,7 @@ pub fn run(name: &str, args: String, json: bool) -> Result<()> {
 
 /// Ask a module for its runtime help through ctl0("help").
 pub fn help(name: &str) -> Result<()> {
+    check_id(name)?;
     let (code, output) = control_out(name, "help")?;
     if output.is_empty() {
         bail!("KPM module {name} returned no help (rc={code})");
@@ -375,7 +383,7 @@ fn kpm_info_name(data: &[u8]) -> Option<String> {
     let info = elf_section(data, ".kpm.info")?;
     info.split(|&b| b == 0)
         .find_map(|entry| entry.strip_prefix(b"name="))
-        .map(|name| String::from_utf8_lossy(name).into_owned())
+        .map(|name| String::from_utf8_lossy(name).trim().to_string())
 }
 
 fn find_kpm_file(name: &str) -> Option<std::path::PathBuf> {
@@ -444,6 +452,7 @@ fn commands_from_file(name: &str) -> Result<String> {
 /// List the commands declared by a module. Prefer the loaded host's table;
 /// fall back to the installed .kpm file so older boot-image hosts still work.
 pub fn commands(name: &str) -> Result<()> {
+    check_id(name)?;
     let name_c = cstring(OsStr::new(name), "KPM module name")?;
     let mut buf = vec![0u8; KPM_COMMAND_BUF_SIZE];
     let ret = kpm_io(
@@ -576,25 +585,36 @@ fn ensure_config_dir() -> Result<()> {
 }
 
 fn is_safe_id(id: &str) -> bool {
-    !id.is_empty()
-        && id.len() <= 32
-        && id != "."
-        && id != ".."
-        && !id.contains('/')
-        && !id.contains('\\')
-        && !id.chars().any(char::is_control)
+    kpm_ids::is_safe_id(id)
+}
+
+/// 统一的 id 入口校验：给出清晰的英文错误，并说明内核限制。
+fn check_id(id: &str) -> Result<()> {
+    match kpm_ids::check_id(id) {
+        Ok(()) => Ok(()),
+        Err(reason) => bail!("{reason}: {id:?}"),
+    }
+}
+
+/// manifest/磁盘身份校验：允许基线遗留的 32 字节 id，避免升级后模块消失。
+fn check_disk_id(id: &str) -> Result<()> {
+    match kpm_ids::check_disk_id(id) {
+        Ok(()) => Ok(()),
+        Err(reason) => bail!("{reason}: {id:?}"),
+    }
 }
 
 fn config_path(id: &str) -> Result<PathBuf> {
-    if !is_safe_id(id) {
-        bail!("unsafe KPM module id: {id}");
-    }
+    check_disk_id(id)?;
     Ok(Path::new(KPM_CONFIG_DIR).join(format!("{id}.conf")))
 }
 
 fn read_manifest() -> Result<KpmManifest> {
-    let text = match fs::read_to_string(KPM_MANIFEST) {
-        Ok(text) => text,
+    let text = match fs::read(KPM_MANIFEST) {
+        Ok(bytes) => match String::from_utf8(bytes.clone()) {
+            Ok(text) => text,
+            Err(error) => return recover_manifest(&format!("invalid UTF-8: {error}"), &bytes),
+        },
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
             return Ok(KpmManifest::default());
         }
@@ -603,10 +623,13 @@ fn read_manifest() -> Result<KpmManifest> {
         }
     };
     if text.trim().is_empty() {
-        return Ok(KpmManifest::default());
+        return recover_manifest("empty manifest", text.as_bytes());
     }
 
-    let mut manifest: KpmManifest = serde_json::from_str(&text).context("parse KPM manifest")?;
+    let mut manifest: KpmManifest = match serde_json::from_str(&text) {
+        Ok(manifest) => manifest,
+        Err(error) => return recover_manifest(&error.to_string(), text.as_bytes()),
+    };
     manifest.version = manifest_version();
     let mut seen = HashSet::new();
     manifest.modules.retain_mut(|entry| {
@@ -626,6 +649,48 @@ fn read_manifest() -> Result<KpmManifest> {
     Ok(manifest)
 }
 
+/// 损坏的 manifest 先复制为明确的 `.corrupt-<时间戳>` 备份，再重建。
+///
+/// 只有备份和新 manifest 都写成功才替换原文件；任何一步失败都保留原文件并
+/// 向上抛错，避免“先移走原文件、重建又失败”导致配置永久丢失。
+fn recover_manifest(reason: &str, original: &[u8]) -> Result<KpmManifest> {
+    let stamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |duration| duration.as_secs());
+    let mut attempt = 0;
+    let mut backup = PathBuf::from(kpm_ids::manifest_backup_name(KPM_MANIFEST, stamp, attempt));
+    while backup.exists() {
+        attempt += 1;
+        backup = PathBuf::from(kpm_ids::manifest_backup_name(KPM_MANIFEST, stamp, attempt));
+    }
+    write_atomic(&backup, original, 0o600).with_context(|| {
+        format!("back up corrupt {KPM_MANIFEST} to {}", backup.display())
+    })?;
+    log::warn!(
+        "KPM: {KPM_MANIFEST} is corrupt ({reason}); backed up to {} and rebuilding",
+        backup.display()
+    );
+
+    // 重建时尽量保留已安装模块，避免一次坏文件把所有开机自启项清空。
+    let mut manifest = KpmManifest::default();
+    let modules = scan_installed()
+        .with_context(|| format!("scan installed KPM modules while rebuilding {KPM_MANIFEST}"))?;
+    for module in modules {
+        manifest.modules.push(KpmEntry {
+            id: module.entry.id,
+            file: module.entry.file,
+            enabled: true,
+            boot_stage: KpmBootStage::PostFsData,
+            args: String::new(),
+            order: 1000,
+            installed_at: 0,
+        });
+    }
+    write_manifest(&manifest)
+        .with_context(|| format!("write the rebuilt manifest {KPM_MANIFEST}"))?;
+    Ok(manifest)
+}
+
 fn write_atomic(path: &Path, data: &[u8], mode: u32) -> Result<()> {
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir).with_context(|| format!("create {}", dir.display()))?;
@@ -634,7 +699,8 @@ fn write_atomic(path: &Path, data: &[u8], mode: u32) -> Result<()> {
         .file_name()
         .and_then(OsStr::to_str)
         .ok_or_else(|| anyhow::anyhow!("invalid path {}", path.display()))?;
-    let temp = path.with_file_name(format!(".{name}.tmp"));
+    // 不同 ksud 进程可能同时写同一路径，临时名带上 pid 避免互相覆盖。
+    let temp = path.with_file_name(format!(".{name}.{}.tmp", std::process::id()));
     fs::write(&temp, data).with_context(|| format!("write {}", temp.display()))?;
     fs::set_permissions(&temp, fs::Permissions::from_mode(mode))
         .with_context(|| format!("chmod {}", temp.display()))?;
@@ -664,6 +730,7 @@ fn read_kpm_meta(path: &Path) -> Result<KpmMeta> {
         .to_string();
     Ok(KpmMeta {
         name: kpm_info_value(&data, "name")
+            .map(|name| name.trim().to_string())
             .filter(|name| !name.is_empty())
             .unwrap_or(fallback),
         version: kpm_info_value(&data, "version").unwrap_or_default(),
@@ -679,7 +746,8 @@ fn scan_installed() -> Result<Vec<InstalledModule>> {
         return Ok(Vec::new());
     }
 
-    let mut modules = Vec::new();
+    // 先按真实所有关系收集候选：优先级为 .kpm.info 的 name，其次文件名主干。
+    let mut candidates: Vec<(String, String, PathBuf, Result<KpmMeta>)> = Vec::new();
     for entry in fs::read_dir(dir).with_context(|| format!("read {}", dir.display()))? {
         let entry = entry?;
         if !entry.file_type()?.is_file() {
@@ -689,29 +757,49 @@ fn scan_installed() -> Result<Vec<InstalledModule>> {
         if path.extension() != Some(OsStr::new("kpm")) {
             continue;
         }
-        let meta = match read_kpm_meta(&path) {
-            Ok(meta) => meta,
-            Err(error) => {
-                log::warn!("KPM: cannot read {}: {error:#}", path.display());
-                continue;
-            }
-        };
-        if !is_safe_id(&meta.name) {
-            log::warn!(
-                "KPM: unsafe module name {:?} in {}",
-                meta.name,
-                path.display()
-            );
-            continue;
-        }
         let file = path
             .file_name()
             .and_then(OsStr::to_str)
             .unwrap_or_default()
             .to_string();
+        let meta = read_kpm_meta(&path);
+        let owner = kpm_ids::file_owner(&file, meta.as_ref().ok().map(|meta| meta.name.as_str()));
+        if owner.is_empty() || !is_safe_id(&owner) {
+            log::warn!("KPM: unsafe module name {:?} in {}", owner, path.display());
+            continue;
+        }
+        candidates.push((owner, file, path, meta));
+    }
+
+    // 同一 id 的多个文件只选一个用于加载，避免重复加载；其它同名文件由 uninstall 统一清理。
+    let mut grouped: BTreeMap<String, Vec<(String, PathBuf, Result<KpmMeta>)>> = BTreeMap::new();
+    for (id, file, path, meta) in candidates {
+        grouped.entry(id).or_default().push((file, path, meta));
+    }
+
+    let mut modules = Vec::new();
+    for (id, mut files) in grouped {
+        let names: Vec<String> = files.iter().map(|(file, _, _)| file.clone()).collect();
+        let preferred = kpm_ids::preferred_file_name(&id, &names);
+        files.sort_by_key(|(file, _, _)| (if *file == preferred { 0 } else { 1 }, file.clone()));
+        let mut chosen = None;
+        for (file, path, meta) in files {
+            match meta {
+                Ok(meta) => {
+                    chosen = Some((file, path, meta));
+                    break;
+                }
+                Err(error) => {
+                    log::warn!("KPM: cannot read {}: {error:#}", path.display());
+                }
+            }
+        }
+        let Some((file, path, meta)) = chosen else {
+            continue;
+        };
         modules.push(InstalledModule {
             entry: KpmEntry {
-                id: meta.name.clone(),
+                id,
                 file,
                 enabled: true,
                 boot_stage: KpmBootStage::PostFsData,
@@ -762,6 +850,63 @@ fn merged_modules() -> Result<Vec<InstalledModule>> {
     Ok(modules)
 }
 
+/// 返回磁盘上属于该 id 的所有文件，手工放入的任意文件名同样能识别。
+fn owned_module_files(id: &str) -> Result<Vec<PathBuf>> {
+    let dir = Path::new(KPM_DIR);
+    if !dir.is_dir() {
+        return Ok(Vec::new());
+    }
+    let mut candidates: Vec<(String, Option<String>, PathBuf)> = Vec::new();
+    for entry in fs::read_dir(dir).with_context(|| format!("read {}", dir.display()))? {
+        let entry = entry?;
+        if !entry.file_type()?.is_file() {
+            continue;
+        }
+        let path = entry.path();
+        if path.extension() != Some(OsStr::new("kpm")) {
+            continue;
+        }
+        let Some(file) = path.file_name().and_then(OsStr::to_str) else {
+            continue;
+        };
+        let info = read_kpm_meta(&path).ok().map(|meta| meta.name);
+        candidates.push((file.to_string(), info, path));
+    }
+    let refs: Vec<(&str, Option<&str>)> = candidates
+        .iter()
+        .map(|(file, info, _)| (file.as_str(), info.as_deref()))
+        .collect();
+    let owned = kpm_ids::owned_files(id, &refs);
+    Ok(candidates
+        .into_iter()
+        .filter(|(file, _, _)| owned.contains(file))
+        .map(|(_, _, path)| path)
+        .collect())
+}
+
+/// 扫描 KPM 目录下所有模块文件名，用于安装时避开其它 id 的文件。
+fn module_file_names() -> Result<Vec<String>> {
+    let dir = Path::new(KPM_DIR);
+    if !dir.is_dir() {
+        return Ok(Vec::new());
+    }
+    let mut names = Vec::new();
+    for entry in fs::read_dir(dir).with_context(|| format!("read {}", dir.display()))? {
+        let entry = entry?;
+        if !entry.file_type()?.is_file() {
+            continue;
+        }
+        let path = entry.path();
+        if path.extension() != Some(OsStr::new("kpm")) {
+            continue;
+        }
+        if let Some(name) = path.file_name().and_then(OsStr::to_str) {
+            names.push(name.to_string());
+        }
+    }
+    Ok(names)
+}
+
 /// Before the first manifest mutation, snapshot every installed file so a new
 /// manifest cannot hide modules that used to autostart.
 fn snapshot_manifest() -> Result<KpmManifest> {
@@ -787,6 +932,7 @@ fn snapshot_manifest() -> Result<KpmManifest> {
 }
 
 fn find_module(id: &str) -> Result<InstalledModule> {
+    check_disk_id(id)?;
     merged_modules()?
         .into_iter()
         .find(|module| module.entry.id == id)
@@ -986,13 +1132,14 @@ fn apply_config_text(id: &str, text: &str, apply: bool) -> Result<()> {
         bail!("KPM config is larger than {KPM_MAX_CONFIG} bytes");
     }
     let module = find_module(id)?;
+    let should_reload = kpm_ids::should_load_config(module.entry.enabled, apply);
     let old = read_config(id)?;
     if old.as_deref() == Some(text) {
         return Ok(());
     }
     let was_loaded = loaded_names().contains(id);
 
-    if apply && was_loaded {
+    if should_reload && was_loaded {
         match unload_module(id) {
             Ok(()) => {}
             Err(error) if is_errno(&error, libc::ENOENT) => {}
@@ -1001,12 +1148,16 @@ fn apply_config_text(id: &str, text: &str, apply: bool) -> Result<()> {
     }
 
     if let Err(error) = write_config(id, text) {
-        if apply && was_loaded {
+        if should_reload && was_loaded {
             let _ = load_entry(&module, old.as_deref(), "reload", false);
         }
         return Err(error);
     }
     if !apply {
+        return Ok(());
+    }
+    if !should_reload {
+        log::info!("KPM: module {id} is disabled; config saved without reloading");
         return Ok(());
     }
 
@@ -1279,12 +1430,15 @@ pub fn install(
     }
     let meta_name = kpm_info_name(&data)
         .ok_or_else(|| anyhow::anyhow!("not a KPM file: missing .kpm.info name"))?;
-    if !is_safe_id(&meta_name) {
-        bail!("unsafe KPM module name: {meta_name}");
+    if let Err(reason) = kpm_ids::check_disk_id(&meta_name) {
+        bail!("invalid KPM module name: {reason}");
     }
     let id = id.unwrap_or(meta_name.as_str());
     if id != meta_name {
         bail!("--id must match .kpm.info name ({meta_name})");
+    }
+    if let Err(reason) = kpm_ids::check_disk_id(id) {
+        bail!("invalid KPM module id: {reason}");
     }
     let args = args.unwrap_or_default();
     validate_args(&args)?;
@@ -1299,14 +1453,39 @@ pub fn install(
 
     ensure_dir()?;
     let mut manifest = snapshot_manifest()?;
-    let target = Path::new(KPM_DIR).join(format!("{id}.kpm"));
+    // 复用同一 id 已存在的文件（允许手工放入任意文件名），避免产生同 id 双文件。
+    let existing_files = owned_module_files(id)?;
+    let existing_names: Vec<String> = existing_files
+        .iter()
+        .filter_map(|path| path.file_name().and_then(OsStr::to_str).map(str::to_string))
+        .collect();
+    // 规范文件名可能属于另一个 id，安装时绝不能覆盖它。
+    let occupied_names = module_file_names()?;
+    let target_name = kpm_ids::select_install_target(id, &existing_names, &occupied_names);
+    let target = Path::new(KPM_DIR).join(&target_name);
     write_atomic(&target, &data, 0o600)?;
+    for stale in existing_files
+        .iter()
+        .filter(|path| path.as_path() != target.as_path())
+    {
+        match fs::remove_file(stale) {
+            Ok(()) => log::warn!(
+                "KPM: removed stale file {} for module {id}",
+                stale.display()
+            ),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => log::warn!(
+                "KPM: cannot remove stale file {}: {error:#}",
+                stale.display()
+            ),
+        }
+    }
 
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |duration| duration.as_secs());
     if let Some(entry) = manifest.modules.iter_mut().find(|entry| entry.id == id) {
-        entry.file = format!("{id}.kpm");
+        entry.file = target_name.clone();
         entry.enabled = true;
         if let Some(stage) = stage {
             entry.boot_stage = stage;
@@ -1318,7 +1497,7 @@ pub fn install(
     } else {
         manifest.modules.push(KpmEntry {
             id: id.to_string(),
-            file: format!("{id}.kpm"),
+            file: target_name.clone(),
             enabled: true,
             boot_stage: stage.unwrap_or_default(),
             args,
@@ -1333,24 +1512,22 @@ pub fn install(
     write_manifest(&manifest)?;
 
     if load {
-        reload(id)?;
+        if kpm_ids::check_id(id).is_err() {
+            log::warn!(
+                "KPM: module {id} has a legacy 32-byte id and cannot be reloaded by name; it will load on next boot"
+            );
+        } else {
+            reload(id)?;
+        }
     }
     Ok(())
 }
 
 pub fn uninstall(id: &str) -> Result<()> {
-    if !is_safe_id(id) {
-        bail!("unsafe KPM module id: {id}");
-    }
-    let path = merged_modules()
-        .ok()
-        .and_then(|modules| {
-            modules
-                .into_iter()
-                .find(|module| module.entry.id == id)
-                .map(|module| module.path)
-        })
-        .unwrap_or_else(|| Path::new(KPM_DIR).join(format!("{id}.kpm")));
+    check_disk_id(id)?;
+    // 按 id 清理所有属于它的文件；手工放入的任意文件名也能识别。
+    let files =
+        owned_module_files(id).with_context(|| format!("list KPM files for module {id}"))?;
 
     match unload_module(id) {
         Ok(()) => {}
@@ -1361,10 +1538,16 @@ pub fn uninstall(id: &str) -> Result<()> {
         Ok(()) => {}
         Err(error) => log::warn!("KPM: clear kernel config for {id} failed: {error:#}"),
     }
-    match fs::remove_file(&path) {
-        Ok(()) => {}
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-        Err(error) => return Err(error).with_context(|| format!("remove {}", path.display())),
+    let mut failures = Vec::new();
+    for path in &files {
+        match fs::remove_file(path) {
+            Ok(()) => {}
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => failures.push(format!("{}: {error}", path.display())),
+        }
+    }
+    if !failures.is_empty() {
+        bail!("cannot remove KPM module {id}: {}", failures.join("; "));
     }
     clear_config(id)?;
 
@@ -1385,9 +1568,7 @@ pub fn set(
     args: Option<String>,
     order: Option<i32>,
 ) -> Result<()> {
-    if !is_safe_id(id) {
-        bail!("unsafe KPM module id: {id}");
-    }
+    check_disk_id(id)?;
     if let Some(args) = args.as_ref() {
         validate_args(args)?;
     }
@@ -1463,6 +1644,7 @@ pub fn config_set_file(id: &str, file: &Path, apply: bool) -> Result<()> {
 }
 
 pub fn config_capture(id: &str, apply: bool) -> Result<()> {
+    check_id(id)?;
     let (code, output) = control_out(id, "dump")?;
     if code < 0 && output.trim().is_empty() {
         bail!("KPM module {id} does not provide dump (rc={code})");
@@ -1478,9 +1660,7 @@ pub fn config_capture(id: &str, apply: bool) -> Result<()> {
 }
 
 pub fn config_clear_cmd(id: &str) -> Result<()> {
-    if !is_safe_id(id) {
-        bail!("unsafe KPM module id: {id}");
-    }
+    check_id(id)?;
     let _ = config_clear(id);
     clear_config(id)
 }

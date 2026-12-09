@@ -220,7 +220,7 @@ private fun TopBar(
                             Icon(
                                 painter = rememberSymbolPainter(MiuixIcons.Symbol.Delete),
                                 contentDescription = stringResource(id = R.string.app_profile_template_delete),
-                                tint = colorScheme.onBackground
+                                tint = colorScheme.error
                             )
                         }
                     }

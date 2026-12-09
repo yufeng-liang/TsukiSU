@@ -54,10 +54,10 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.InstallMobile
 import androidx.compose.material.icons.outlined.Link
-import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularWavyProgressIndicator
@@ -216,7 +216,7 @@ fun ModuleRepoScreenMaterial(
                         onClick = { showSourcesDialog = true }
                     ) {
                         TopBarActionIcon(
-                            imageVector = Icons.Outlined.Tune,
+                            imageVector = Icons.Rounded.Tune,
                             contentDescription = stringResource(R.string.module_repo_manage_sources)
                         )
                     }
@@ -783,10 +783,11 @@ private fun RepoSourceFilterRow(
                     )
                 },
                 shape = CircleShape,
-                // 选中的胶囊用反色块，跟这一页其它强调块保持同一套配色。
+                // 选中的胶囊走强调色，而不是反色块：模块源是筛选状态，
+                // 不是页面里的正文强调块，黑色块会把它读成选中的内容。
                 colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = MaterialTheme.colorScheme.inverseSurface,
-                    selectedLabelColor = MaterialTheme.colorScheme.inverseOnSurface,
+                    selectedContainerColor = MaterialTheme.colorScheme.primary,
+                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
                 ),
             )
         }
@@ -1279,16 +1280,21 @@ private fun DetailLinkButton(onClick: () -> Unit) {
 private fun LazyListScope.sourceEvidenceItems(
     evidence: RepoEvidenceArg,
     includeRepoUrl: Boolean = true,
+    // 详情页的 sourceUrl 与索引里的 repoEvidence.repoUrl 不是同一字段：前者由详情页
+    // 服务端给出，可能已经有仓库地址而索引没记证据。此时不能再写「作者未提供公开源码」。
+    hasPublicSource: Boolean = evidence.repoUrl.isNotEmpty(),
     onOpenUrl: (String) -> Unit,
 ) {
     if (evidence.repoUrl.isEmpty()) {
-        item {
-            Text(
-                text = stringResource(R.string.module_repo_no_public_source),
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        if (!hasPublicSource) {
+            item {
+                Text(
+                    text = stringResource(R.string.module_repo_no_public_source),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
         return
     }
@@ -1820,6 +1826,7 @@ fun InfoPage(
         sourceEvidenceItems(
             evidence = module.repoEvidence,
             includeRepoUrl = module.repoEvidence.repoUrl != sourceUrl,
+            hasPublicSource = module.repoEvidence.repoUrl.isNotEmpty() || sourceUrl.isNotEmpty(),
             onOpenUrl = { uriHandler.openUri(it) },
         )
     }
@@ -2145,9 +2152,10 @@ private fun CommentsComposerMaterial(
     onSend: () -> Unit,
     onGoVerify: () -> Unit,
 ) {
+    // 与 IdentityBar / SubmitBar / WizardBottomBar 同一套吸底填充色。
     Surface(
         modifier = modifier,
-        color = MaterialTheme.colorScheme.surface,
+        color = MaterialTheme.colorScheme.surfaceContainer,
         tonalElevation = 3.dp,
     ) {
         Column(

@@ -62,6 +62,7 @@ import com.sukisu.ultra.data.proxy.ProxyMode
 import com.sukisu.ultra.ui.LocalUiMode
 import com.sukisu.ultra.ui.UiMode
 import com.sukisu.ultra.ui.theme.LocalEnableBlur
+import com.sukisu.ultra.ui.theme.miuixSuccessColor
 import com.sukisu.ultra.ui.component.material.ExpressiveScaffold
 import com.sukisu.ultra.ui.component.material.SegmentedColumn
 import com.sukisu.ultra.ui.component.material.SegmentedListItem
@@ -735,8 +736,8 @@ private fun miuixProxyLatencyLabel(health: ProxyHealth?): String = when {
 private fun ProxyStatusDotMiuix(health: ProxyHealth?, enabled: Boolean = true) {
     val color = when {
         health == null -> MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.4f)
-        health.reachable -> ProxyDotGreen
-        else -> ProxyDotRed
+        health.reachable -> miuixSuccessColor()
+        else -> MiuixTheme.colorScheme.error
     }
     Box(
         modifier = Modifier
@@ -746,7 +747,3 @@ private fun ProxyStatusDotMiuix(health: ProxyHealth?, enabled: Boolean = true) {
             .background(if (enabled) color else color.copy(alpha = 0.38f)),
     )
 }
-
-/** Miuix 配色里没有稳定的成功/错误语义色，测速结果又与主题无关，直接用固定色。 */
-private val ProxyDotGreen = Color(0xFF2E7D32)
-private val ProxyDotRed = Color(0xFFB3261E)

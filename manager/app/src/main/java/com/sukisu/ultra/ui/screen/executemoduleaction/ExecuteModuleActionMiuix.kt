@@ -57,6 +57,7 @@ import com.sukisu.ultra.ui.component.miuix.LogConsole
 import com.sukisu.ultra.ui.component.KeyEventBlocker
 import com.sukisu.ultra.ui.theme.LocalBackgroundImagePath
 import com.sukisu.ultra.ui.theme.LocalEnableBlur
+import com.sukisu.ultra.ui.theme.miuixSuccessColor
 import com.sukisu.ultra.ui.util.BlurredBar
 import com.sukisu.ultra.ui.util.rememberBlurBackdrop
 import com.sukisu.ultra.ui.component.miuix.FloatingActionButton
@@ -69,6 +70,7 @@ import top.yukonga.miuix.kmp.blur.layerBackdrop
 
 
 
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
@@ -127,6 +129,7 @@ fun ExecuteModuleActionScreenMiuix(
         floatingActionButton = {
             if (state.isComplete) {
                 FloatingActionButton(
+                    backdrop = backdrop,
                     containerColor = colorScheme.primary,
                     shadowElevation = 0.dp,
                     onClick = actions.onClose,
@@ -231,7 +234,7 @@ private fun TopBar(
 @Composable
 private fun ResultNoticeMiuix(notice: ActionResultNotice) {
     val color = when (notice.kind) {
-        ActionResultKind.SUCCESS -> colorScheme.primary
+        ActionResultKind.SUCCESS -> miuixSuccessColor()
         ActionResultKind.NOT_APPLICABLE -> colorScheme.onSurfaceVariantSummary
         ActionResultKind.FAILURE -> colorScheme.error
     }
@@ -243,7 +246,7 @@ private fun ResultNoticeMiuix(notice: ActionResultNotice) {
         Text(
             text = notice.text,
             color = color,
-            fontSize = 15.sp,
+            style = MiuixTheme.textStyles.body1,
             modifier = Modifier.padding(16.dp),
         )
     }

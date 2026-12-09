@@ -34,10 +34,8 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.SystemUpdateAlt
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -103,6 +101,7 @@ import top.yukonga.miuix.kmp.blur.textureBlur
 
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
@@ -404,7 +403,7 @@ private fun AboutContent(
                     },
                 color = colorScheme.onSurfaceVariantSummary,
                 text = state.versionName,
-                fontSize = 14.sp,
+                style = MiuixTheme.textStyles.body2,
                 textAlign = TextAlign.Center,
             )
             Text(
@@ -418,7 +417,7 @@ private fun AboutContent(
                     },
                 color = colorScheme.onSurfaceVariantSummary,
                 text = stringResource(R.string.about_build_time, state.buildTime),
-                fontSize = 12.sp,
+                style = MiuixTheme.textStyles.footnote1,
                 textAlign = TextAlign.Center,
             )
         }
@@ -516,7 +515,7 @@ private fun AboutContent(
                         summary = stringResource(R.string.settings_auto_delete_update_apk_summary),
                         startAction = {
                             Icon(
-                                Icons.Rounded.Delete,
+                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Delete),
                                 modifier = Modifier.padding(end = 6.dp),
                                 contentDescription = null,
                                 tint = colorScheme.onBackground,

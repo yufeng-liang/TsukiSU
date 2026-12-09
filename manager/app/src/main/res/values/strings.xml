@@ -2210,6 +2210,9 @@
     <string name="module_upload_identity_level_recheck">I\'ve upgraded — verify again</string>
     <string name="module_verify_title">Verify for comments</string>
     <string name="module_verify_why_title">Why verify?</string>
+    <string name="module_verify_uid_section">Coolapk account UID</string>
+    <string name="module_verify_uid_missing">Enter your Coolapk UID and finish verification to continue.</string>
+    <string name="module_verify_uid_ready">UID verified — you can continue.</string>
     <string name="module_verify_why_body">Link your Coolapk account once and you can like and comment in the module store — no signature paste, no pledge. Comment verification only grants a comment-level session; uploading still requires the full verification.</string>
     <string name="module_verify_level_hint">Verified at Lv%1$d — reach Lv2 and accept the pledge to unlock uploads too</string>
     <string name="module_upload_identity_pledge_title">Commitment</string>
@@ -3079,4 +3082,8 @@
     <string name="builtin_zygisk_recommend_telegram">Telegram</string>
     <string name="builtin_zygisk_recommend_continue">Continue anyway</string>
     <string name="kpm_control_form">Usage form</string>
+    <!-- KPM 详情页返回按钮与降级提示 -->
+    <string name="kpm_detail_back">Back</string>
+    <string name="kpm_degraded_title">Compatibility mode</string>
+    <string name="kpm_degraded_message">Structured KPM data is unavailable, so modules are read from the legacy output. Some features, such as editing configuration, may not work.</string>
 </resources>

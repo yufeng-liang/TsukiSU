@@ -55,6 +55,7 @@ import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogMotion
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
@@ -104,7 +105,7 @@ fun UmountManagerMiuix(
             }
         },
         floatingActionButton = {
-            FloatingActionButton(onClick = actions.onAddClick) {
+            FloatingActionButton(backdrop = backdrop, onClick = actions.onAddClick) {
                 Icon(
                     imageVector = Icons.Rounded.Add,
                     contentDescription = null,
@@ -234,7 +235,7 @@ private fun UmountPathCardMiuix(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = entry.path,
-                    fontSize = 14.sp,
+                    style = MiuixTheme.textStyles.body2,
                     fontFamily = FontFamily.Monospace,
                     color = colorScheme.onSurface
                 )
@@ -250,7 +251,7 @@ private fun UmountPathCardMiuix(
                 Icon(
                     painter = rememberSymbolPainter(MiuixIcons.Symbol.Delete),
                     contentDescription = null,
-                    tint = colorScheme.primary
+                    tint = colorScheme.error
                 )
             }
         }

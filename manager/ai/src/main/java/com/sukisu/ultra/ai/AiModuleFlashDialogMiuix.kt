@@ -167,10 +167,9 @@ internal fun AiModuleFlashDialogMiuix(
                         Text(
                             text = stringResource(aiModuleFlashPhaseLabelResMiuix(state.phase)),
                             style = MiuixTheme.textStyles.title2,
-                            // 成功态用语义绿、失败态用 error 红，和卡片里的阶段文字一致；
+                            // 成功态用 Miuix 预设主色、失败态用 error 红，和卡片里的阶段文字一致；
                             // 其余阶段沿用正文色。
                             color = when (state.phase) {
-                                // 深浅两套主题各取一档绿：浅色底用更深的 0xFF2E7D32 才够对比度（M16）。
                                 AiModuleFlashPhase.SUCCESS -> aiModuleFlashSuccessLabelColor(colorScheme.surface)
                                 AiModuleFlashPhase.FAILED -> colorScheme.error
                                 else -> colorScheme.onBackground

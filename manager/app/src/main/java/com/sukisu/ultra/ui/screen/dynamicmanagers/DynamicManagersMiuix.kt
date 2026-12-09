@@ -38,7 +38,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Delete
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.*
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -91,6 +93,7 @@ import top.yukonga.miuix.kmp.basic.TextFieldDefaults
 import com.sukisu.ultra.ui.component.miuix.TopAppBar
 import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
 import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
@@ -140,6 +143,7 @@ internal fun DynamicManagersMiuix(
         floatingActionButton = {
             val addManager = stringResource(R.string.dynamic_manager_add)
             FloatingActionButton(
+                backdrop = backdrop,
                 modifier = Modifier
                     .padding(bottom = 20.dp, end = 20.dp)
                     .alpha(if (busy) 0.5f else 1f)
@@ -311,7 +315,7 @@ internal fun DynamicManagersMiuix(
                     error?.let {
                         Text(
                             text = it,
-                            fontSize = 12.sp,
+                            style = MiuixTheme.textStyles.footnote1,
                             color = colorScheme.error,
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                         )
@@ -369,14 +373,14 @@ private fun StatusCard(
                 ) {
                     Text(
                         text = stringResource(R.string.dynamic_manager_enabled),
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight(550),
+                        style = MiuixTheme.textStyles.main,
+                        fontWeight = FontWeight.Medium,
                         color = colorScheme.onSurface,
                     )
                     Text(
                         text = stringResource(R.string.dynamic_manager_summary),
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight(550),
+                        style = MiuixTheme.textStyles.footnote1,
+                        fontWeight = FontWeight.Medium,
                         color = colorScheme.onSurfaceVariantSummary,
                         modifier = Modifier.padding(top = 2.dp),
                     )
@@ -391,7 +395,7 @@ private fun StatusCard(
             error?.let {
                 Text(
                     text = it,
-                    fontSize = 12.sp,
+                    style = MiuixTheme.textStyles.footnote1,
                     color = colorScheme.error,
                     modifier = Modifier.padding(top = 8.dp),
                 )
@@ -441,16 +445,16 @@ private fun ManagerCard(
                 ) {
                     Text(
                         text = app?.label ?: packageName,
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight(550),
+                        style = MiuixTheme.textStyles.main,
+                        fontWeight = FontWeight.Medium,
                         color = colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         text = "UID $uid",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight(550),
+                        style = MiuixTheme.textStyles.footnote1,
+                        fontWeight = FontWeight.Medium,
                         color = colorScheme.onSurfaceVariantSummary,
                         fontFamily = FontFamily.Monospace,
                         modifier = Modifier.padding(top = 2.dp),
@@ -459,9 +463,9 @@ private fun ManagerCard(
                 if (current) {
                     Text(
                         text = stringResource(R.string.dynamic_manager_default),
-                        fontSize = 12.sp,
+                        style = MiuixTheme.textStyles.footnote1,
                         color = tagTint,
-                        fontWeight = FontWeight(750),
+                        fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         softWrap = false,
                         modifier = Modifier
@@ -481,15 +485,15 @@ private fun ManagerCard(
                     detail?.let {
                         Text(
                             text = it,
-                            fontSize = 14.sp,
+                            style = MiuixTheme.textStyles.body2,
                             color = colorScheme.onSurfaceVariantSummary,
                             fontFamily = FontFamily.Monospace,
                         )
                     }
                     Text(
                         text = packageName,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight(550),
+                        style = MiuixTheme.textStyles.footnote1,
+                        fontWeight = FontWeight.Medium,
                         color = colorScheme.onSurfaceVariantSummary,
                         fontFamily = FontFamily.Monospace,
                     )
@@ -507,7 +511,7 @@ private fun ManagerCard(
                     horizontalArrangement = Arrangement.End,
                 ) {
                     PillButton(
-                        icon = Icons.Rounded.Delete,
+                        icon = rememberSymbolPainter(MiuixIcons.Symbol.Delete),
                         label = stringResource(R.string.dynamic_manager_remove),
                         onClick = onRemove,
                     )
@@ -546,16 +550,16 @@ private fun AppCandidateCard(
             ) {
                 Text(
                     text = app.label,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight(550),
+                    style = MiuixTheme.textStyles.main,
+                    fontWeight = FontWeight.Medium,
                     color = colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = app.packageName,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight(550),
+                    style = MiuixTheme.textStyles.footnote1,
+                    fontWeight = FontWeight.Medium,
                     color = colorScheme.onSurfaceVariantSummary,
                     fontFamily = FontFamily.Monospace,
                     maxLines = 1,
@@ -586,7 +590,7 @@ private fun AppCandidateCard(
 
 @Composable
 private fun PillButton(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: androidx.compose.ui.graphics.painter.Painter,
     label: String,
     onClick: () -> Unit,
 ) {
@@ -605,7 +609,7 @@ private fun PillButton(
     ) {
         Icon(
             modifier = Modifier.size(22.dp),
-            imageVector = icon,
+            painter = icon,
             tint = actionIconTint,
             contentDescription = label,
         )
@@ -614,7 +618,7 @@ private fun PillButton(
             text = label,
             color = actionIconTint,
             fontWeight = FontWeight.Medium,
-            fontSize = 15.sp,
+            style = MiuixTheme.textStyles.body1,
         )
     }
 }
@@ -623,9 +627,9 @@ private fun PillButton(
 private fun SectionTitle(title: String) {
     Text(
         text = title,
-        fontSize = 13.sp,
-        fontWeight = FontWeight(550),
+        style = MiuixTheme.textStyles.footnote1,
+        fontWeight = FontWeight.Medium,
         color = colorScheme.onSurfaceVariantSummary,
-        modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp),
+        modifier = Modifier.padding(start = 28.dp, top = 8.dp, bottom = 8.dp),
     )
 }

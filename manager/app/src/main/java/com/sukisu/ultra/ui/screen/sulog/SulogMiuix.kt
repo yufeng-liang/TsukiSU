@@ -107,8 +107,8 @@ import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogMotion
 import com.sukisu.ultra.ui.component.miuix.GlassDropdownPreferenceOrFallback as OverlayDropdownPreference
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
-import top.yukonga.miuix.kmp.theme.MiuixTheme.isDynamicColor
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
@@ -166,7 +166,7 @@ fun SulogScreenMiuix(
     AppScaffold(
         // The expanded search pager already paints its own scrim; hiding the bar keeps its
         // surface and blur band from showing through the scrim as a dark rectangle.
-        topBarVisible = searchStatus.isCollapsed(),
+        topBarVisible = !searchStatus.shouldExpand(),
         topBar = {
             BlurredBar(backdrop) {
                 searchStatus.TopAppBarAnim(backgroundColor = barColor) {
@@ -195,7 +195,7 @@ fun SulogScreenMiuix(
                             ) {
                                 Icon(
                                     painter = rememberSymbolPainter(MiuixIcons.Symbol.Delete),
-                                    tint = colorScheme.onSurface,
+                                    tint = colorScheme.error,
                                     contentDescription = stringResource(R.string.sulog_clean_title),
                                 )
                             }
@@ -216,6 +216,7 @@ fun SulogScreenMiuix(
                                         )
                                     }
                                 },
+                                backdrop = backdrop,
                                 glassEntries = listOf(
                                     DropdownEntry(
                                         items = SulogEventFilter.entries.map { filter ->
@@ -265,7 +266,7 @@ fun SulogScreenMiuix(
                                         } else Modifier,
                                     ),
                             ) {
-                                SearchBarFake(searchStatus.label, dynamicTopPadding)
+                                SearchBarFake(searchStatus.label, dynamicTopPadding, backdrop)
                             }
                         }
                     )
@@ -430,7 +431,7 @@ private fun SulogStatusSection(
                             cornerRadius = 50.dp,
                             insideMargin = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
                             colors = ButtonDefaults.textButtonColors(
-                                color = if (isDynamicColor) colorScheme.onErrorContainer else colorScheme.error,
+                                color = colorScheme.error,
                                 textColor = colorScheme.onError,
                             ),
                         )
@@ -491,7 +492,7 @@ private fun SulogEntryCard(
                 Text(
                     text = sulogEntryTitle(entry),
                     modifier = Modifier.basicMarquee(),
-                    fontWeight = FontWeight(550),
+                    fontWeight = FontWeight.Medium,
                     color = colorScheme.onSurface,
                     maxLines = 1,
                     softWrap = false,
@@ -499,7 +500,7 @@ private fun SulogEntryCard(
                 sulogEntryDescription(entry)?.let {
                     Text(
                         text = it,
-                        fontSize = 12.sp,
+                        style = MiuixTheme.textStyles.footnote1,
                         color = colorScheme.onSurfaceVariantSummary,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
@@ -509,8 +510,8 @@ private fun SulogEntryCard(
                     Text(
                         text = it,
                         modifier = Modifier.basicMarquee(),
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight(550),
+                        style = MiuixTheme.textStyles.footnote1,
+                        fontWeight = FontWeight.Medium,
                         color = colorScheme.onSurfaceVariantSummary,
                         maxLines = 1,
                         softWrap = false,
@@ -532,8 +533,8 @@ private fun SulogEntryCard(
                 Text(
                     text = it,
                     color = colorScheme.onSurfaceVariantActions,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight(550),
+                    style = MiuixTheme.textStyles.footnote1,
+                    fontWeight = FontWeight.Medium,
                     maxLines = 1,
                     softWrap = false,
                     modifier = Modifier.padding(start = 16.dp)
@@ -567,14 +568,14 @@ private fun SulogMessageCard(
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 text = title,
-                fontSize = 17.sp,
-                fontWeight = FontWeight(550),
+                style = MiuixTheme.textStyles.main,
+                fontWeight = FontWeight.Medium,
                 color = colorScheme.onSurfaceVariantSummary,
             )
             if (summary != null) {
                 Text(
                     text = summary,
-                    fontSize = 14.sp,
+                    style = MiuixTheme.textStyles.body2,
                     color = colorScheme.onSurfaceVariantSummary,
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
@@ -607,7 +608,7 @@ private fun SulogDetailDialog(
                 ) {
                     Text(
                         text = sulogEntryDetailText(displayEntry),
-                        fontSize = 14.sp,
+                        style = MiuixTheme.textStyles.body2,
                         fontFamily = FontFamily.Monospace,
                     )
                 }

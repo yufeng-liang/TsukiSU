@@ -210,7 +210,7 @@ private fun AppearanceColumn(
                 SegmentedListItem(
                     modifier = Modifier
                         .bringIntoViewRequester(requester(SettingsSection.THEME))
-                        .settingsAnchorHighlight(SettingsSection.THEME, highlightedAnchor, MaterialTheme.colorScheme.primary),
+                        .settingsAnchorHighlight(SettingsSection.THEME, highlightedAnchor, MaterialTheme.colorScheme.onSurface),
                     onClick = actions.onOpenTheme,
                     headlineContent = { Text(themeTitle) },
                     supportingContent = { Text(stringResource(id = R.string.settings_theme_summary)) },
@@ -222,7 +222,7 @@ private fun AppearanceColumn(
                 SegmentedListItem(
                     modifier = Modifier
                         .bringIntoViewRequester(requester(SettingsSection.THEME_STORE))
-                        .settingsAnchorHighlight(SettingsSection.THEME_STORE, highlightedAnchor, MaterialTheme.colorScheme.primary),
+                        .settingsAnchorHighlight(SettingsSection.THEME_STORE, highlightedAnchor, MaterialTheme.colorScheme.onSurface),
                     onClick = actions.onOpenThemeStore,
                     headlineContent = { Text(themeStoreTitle) },
                     supportingContent = { Text(stringResource(id = R.string.theme_store_summary)) },
@@ -255,7 +255,7 @@ private fun GroupEntryColumn(
             // 三个入口各挂行级锚点：搜索/AI 跳到「维护」时滚到这一行，而不是整张卡
             modifier = Modifier.bringIntoViewRequester(
                 registry.getOrPut(anchor) { BringIntoViewRequester() },
-            ).settingsAnchorHighlight(anchor, highlightedAnchor, MaterialTheme.colorScheme.primary),
+            ).settingsAnchorHighlight(anchor, highlightedAnchor, MaterialTheme.colorScheme.onSurface),
             onClick = onClick,
             headlineContent = { Text(title) },
             supportingContent = { Text(summary) },
@@ -357,7 +357,7 @@ private fun SettingsAnchor(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .settingsAnchorHighlight(anchor, highlightedAnchor, MaterialTheme.colorScheme.primary)
+            .settingsAnchorHighlight(anchor, highlightedAnchor, MaterialTheme.colorScheme.onSurface)
             .bringIntoViewRequester(requester),
     ) {
         content()

@@ -9,12 +9,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.add
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -93,7 +95,11 @@ fun KpmDetailMiuix(moduleId: String, onBack: () -> Unit) {
                     scrollBehavior = scrollBehavior,
                     navigationIcon = {
                         IconButton(onClick = onBack) {
-                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, null, tint = colorScheme.onBackground)
+                            Icon(
+                                Icons.AutoMirrored.Rounded.ArrowBack,
+                                stringResource(R.string.kpm_detail_back),
+                                tint = colorScheme.onBackground,
+                            )
                         }
                     },
                 )
@@ -126,28 +132,28 @@ fun KpmDetailMiuix(moduleId: String, onBack: () -> Unit) {
                 start = padding.calculateStartPadding(layoutDirection) + 12.dp,
                 end = padding.calculateEndPadding(layoutDirection) + 12.dp,
                 top = 8.dp,
-                bottom = 24.dp,
+                bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 24.dp,
             ),
         ) {
             item(key = "header") {
                 AppCard(Modifier.fillMaxWidth().padding(bottom = 12.dp), insideMargin = PaddingValues(20.dp)) {
                     Text(module?.name ?: state.moduleId, fontSize = 20.sp)
                     val metadata = listOfNotNull(module?.version?.takeIf { it.isNotBlank() }, module?.author?.takeIf { it.isNotBlank() }).joinToString(" · ")
-                    if (metadata.isNotBlank()) Text(metadata, fontSize = 13.sp, color = colorScheme.onSurfaceVariantSummary)
+                    if (metadata.isNotBlank()) Text(metadata, style = MiuixTheme.textStyles.footnote1, color = colorScheme.onSurfaceVariantSummary)
                     Text(
                         stringResource(if (module?.loaded == true) R.string.kpm_detail_loaded else R.string.kpm_detail_not_loaded),
-                        fontSize = 12.sp,
+                        style = MiuixTheme.textStyles.footnote1,
                         color = colorScheme.primary,
                     )
                     if (!installed) {
                         Text(
                             stringResource(R.string.kpm_detail_transient),
-                            fontSize = 12.sp,
+                            style = MiuixTheme.textStyles.footnote1,
                             color = colorScheme.onSurfaceVariantSummary,
                         )
                     }
                     module?.description?.takeIf { it.isNotBlank() }?.let {
-                        Text(it, fontSize = 14.sp, color = colorScheme.onSurfaceVariantSummary)
+                        Text(it, style = MiuixTheme.textStyles.body2, color = colorScheme.onSurfaceVariantSummary)
                     }
                 }
             }
@@ -155,8 +161,8 @@ fun KpmDetailMiuix(moduleId: String, onBack: () -> Unit) {
                 AppCard(Modifier.fillMaxWidth().padding(bottom = 12.dp), insideMargin = PaddingValues(16.dp)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(stringResource(R.string.kpm_detail_autostart), fontSize = 16.sp)
-                            Text(stringResource(R.string.kpm_detail_autostart_summary), fontSize = 12.sp, color = colorScheme.onSurfaceVariantSummary)
+                            Text(stringResource(R.string.kpm_detail_autostart), style = MiuixTheme.textStyles.body1)
+                            Text(stringResource(R.string.kpm_detail_autostart_summary), style = MiuixTheme.textStyles.footnote1, color = colorScheme.onSurfaceVariantSummary)
                         }
                         Switch(
                             checked = module?.enabled == true,
@@ -194,7 +200,7 @@ fun KpmDetailMiuix(moduleId: String, onBack: () -> Unit) {
                 AppCard(Modifier.fillMaxWidth().padding(bottom = 12.dp), insideMargin = PaddingValues(16.dp)) {
                     Text(stringResource(R.string.kpm_detail_config), fontSize = 18.sp)
                     if (!state.configSupported) {
-                        Text(stringResource(R.string.kpm_detail_config_unsupported), fontSize = 12.sp, color = colorScheme.error)
+                        Text(stringResource(R.string.kpm_detail_config_unsupported), style = MiuixTheme.textStyles.footnote1, color = colorScheme.error)
                     }
                     TextField(
                         value = state.configText,
@@ -207,7 +213,7 @@ fun KpmDetailMiuix(moduleId: String, onBack: () -> Unit) {
                     )
                     Text(
                         stringResource(R.string.kpm_detail_config_size, state.configSize, KPM_CONFIG_LIMIT),
-                        fontSize = 12.sp,
+                        style = MiuixTheme.textStyles.footnote1,
                         color = if (configOverLimit || state.configReadFailed) colorScheme.error else colorScheme.onSurfaceVariantSummary,
                     )
                     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -260,6 +266,12 @@ fun KpmDetailMiuix(moduleId: String, onBack: () -> Unit) {
                         enabled = !state.isBusy && module != null,
                         colors = ButtonDefaults.textButtonColors(textColor = if (installed) colorScheme.error else colorScheme.onSurfaceVariantSummary),
                     )
+                }
+            }
+            if (state.degraded) item(key = "degraded") {
+                AppCard(Modifier.fillMaxWidth().padding(bottom = 12.dp), insideMargin = PaddingValues(16.dp)) {
+                    Text(stringResource(R.string.kpm_degraded_title), style = MiuixTheme.textStyles.body2, color = colorScheme.error)
+                    Text(stringResource(R.string.kpm_degraded_message), style = MiuixTheme.textStyles.footnote1, color = colorScheme.onSurfaceVariantSummary)
                 }
             }
             errorText?.let { error -> item(key = "error") { Text(error, color = colorScheme.error) } }

@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ui.component.statustag
 
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
@@ -30,8 +31,8 @@ fun StatusTagMiuix(
             modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
             text = label,
             color = contentColor,
-            fontSize = 9.sp,
-            fontWeight = FontWeight(750),
+            style = MiuixTheme.textStyles.footnote2,
+            fontWeight = FontWeight.Bold,
             maxLines = 1,
             softWrap = false
         )

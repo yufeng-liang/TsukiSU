@@ -2084,6 +2084,9 @@
     <string name="module_upload_identity_level_recheck">我已升級，重新驗證</string>
     <string name="module_verify_title">留言區驗證</string>
     <string name="module_verify_why_title">為什麼要驗證？</string>
+    <string name="module_verify_uid_section">酷安帳號 UID</string>
+    <string name="module_verify_uid_missing">填寫酷安 UID，核實通過後即可繼續評論。</string>
+    <string name="module_verify_uid_ready">UID 已核實，可以繼續評論。</string>
     <string name="module_verify_why_body">綁定酷安帳號即可在模組商店按讚與留言，無需貼上簽名或做出承諾。留言驗證只會授予留言級工作階段，上傳仍需完成完整驗證。</string>
     <string name="module_verify_level_hint">已驗證 Lv%1$d：等級達到 Lv2 並做出承諾後即可上傳</string>
     <string name="module_upload_identity_pledge_title">承諾</string>
@@ -2612,4 +2615,8 @@
     <string name="builtin_zygisk_recommend_telegram">Telegram</string>
     <string name="builtin_zygisk_recommend_continue">仍然繼續</string>
     <string name="kpm_control_form">命令形式</string>
+    <!-- KPM 詳情頁返回按鈕與降級提示 -->
+    <string name="kpm_detail_back">返回</string>
+    <string name="kpm_degraded_title">相容模式</string>
+    <string name="kpm_degraded_message">無法取得結構化 KPM 資料，已回退到舊版輸出讀取模組。設定編輯等功能可能無法使用。</string>
 </resources>

@@ -40,6 +40,7 @@ import top.yukonga.miuix.kmp.basic.Text
 
 
 
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import kotlin.math.roundToInt
 
@@ -168,7 +169,7 @@ private fun ZipTileMiuix(
         }
         Text(
             text = item.name.ifBlank { item.id },
-            fontSize = 11.sp,
+            style = MiuixTheme.textStyles.footnote2,
             // 未选中的枚整体已经压到六成不透明，名字再退一档次要色，
             // 视线自然落在中间那张上，不必靠加粗去抢。
             color = if (selected) colorScheme.onSurface else colorScheme.onSurfaceVariantSummary,
@@ -234,7 +235,7 @@ private fun AddTileMiuix(enabled: Boolean, onClick: () -> Unit) {
         }
         Text(
             text = stringResource(R.string.module_upload_wall_add),
-            fontSize = 11.sp,
+            style = MiuixTheme.textStyles.footnote2,
             color = colorScheme.onSurfaceVariantSummary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

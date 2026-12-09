@@ -13,6 +13,8 @@ data class KpmUiState(
     val moduleList: List<KpmModule> = emptyList(),
     val configSupported: Boolean = false,
     val host: String = "unknown",
+    // 模块列表来自降级（旧文本接口）时置为 true，界面据此给出兼容模式提示
+    val degraded: Boolean = false,
     val searchQuery: String = "",
     val error: Throwable? = null,
     val showInstallModeDialog: Boolean = false,

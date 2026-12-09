@@ -25,6 +25,10 @@ internal fun parseToolArguments(raw: String): JsonObject =
 internal fun JsonObject.string(key: String): String? =
     (this[key] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
 
+/** 与 [string] 相同，但保留显式传入的空串（例如 set_args 的空参数表示清空）。 */
+internal fun JsonObject.rawString(key: String): String? =
+    (this[key] as? JsonPrimitive)?.contentOrNull
+
 /**
  * 读取对象参数：既接受 JSON 对象，也接受 JSON 对象字符串。
  *

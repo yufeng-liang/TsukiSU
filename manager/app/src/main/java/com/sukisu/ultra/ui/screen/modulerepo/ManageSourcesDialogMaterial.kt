@@ -11,7 +11,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -112,7 +112,7 @@ fun ManageSourcesDialogMaterial(
                                 deleteDialog.showConfirm(title = deleteConfirmTitle, content = source.name, destructive = true)
                             }) {
                                 Icon(
-                                    imageVector = Icons.Outlined.Delete,
+                                    imageVector = Icons.Rounded.Delete,
                                     contentDescription = stringResource(R.string.delete),
                                 )
                             }

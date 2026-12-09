@@ -169,7 +169,7 @@ fun SearchAppBar(
                     Text(
                         text = searchHint,
                         maxLines = 1,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 },
                 leadingIcon = {
@@ -185,14 +185,14 @@ fun SearchAppBar(
                             Icon(
                                 Icons.AutoMirrored.Rounded.ArrowBack,
                                 null,
-                                tint = MaterialTheme.colorScheme.onSurface,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     } else {
                         Icon(
                             Icons.Filled.Search,
                             null,
-                            tint = MaterialTheme.colorScheme.onSurface,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 },
@@ -204,7 +204,7 @@ fun SearchAppBar(
                                 Icon(
                                     Icons.Filled.Close,
                                     null,
-                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
                         )

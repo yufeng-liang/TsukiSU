@@ -92,6 +92,7 @@ import com.sukisu.ultra.ui.component.rebootlistpopup.RebootListPopupMiuix
 import com.sukisu.ultra.ui.component.statustag.StatusTag
 import com.sukisu.ultra.ai.api.AiFeatureBridge
 import com.sukisu.ultra.ui.theme.LocalBackgroundImagePath
+import com.sukisu.ultra.ai.api.UiSemanticColors
 import com.sukisu.ultra.ui.theme.LocalEnableBlur
 import com.sukisu.ultra.ui.theme.backgroundAwareCardColors
 import com.sukisu.ultra.ui.theme.backgroundAwareColor
@@ -346,14 +347,14 @@ private fun UpdateProgressCard(state: HomeUiState) {
                 ) {
                     Text(
                         text = updateProgressTitle(progress),
-                        fontSize = 16.sp,
+                        style = MiuixTheme.textStyles.body1,
                         fontWeight = FontWeight.Medium,
                         color = titleColor,
                     )
                     updateProgressDetail(progress)?.let { detail ->
                         Text(
                             text = detail,
-                            fontSize = 12.sp,
+                            style = MiuixTheme.textStyles.footnote1,
                             fontFamily = FontFamily.Monospace,
                             color = detailColor,
                         )
@@ -369,7 +370,7 @@ private fun UpdateProgressCard(state: HomeUiState) {
                     settled -> Icon(
                         imageVector = Icons.Default.CheckCircle,
                         contentDescription = null,
-                        tint = colorScheme.primary,
+                        tint = if (isInDarkTheme()) UiSemanticColors.SuccessDark else UiSemanticColors.SuccessLight,
                     )
 
                     else -> Icon(
@@ -506,17 +507,9 @@ private fun ActiveStatusCard(
     onClick: () -> Unit,
 ) {
     val isDark = isInDarkTheme()
-    val accentColor = if (isDynamicColor) colorScheme.primary else Color(0xFF36D167)
-    val tagBackground = when {
-        isDynamicColor -> colorScheme.tertiaryContainer
-        isDark -> Color(0xFF315D3E)
-        else -> Color(0xFFB8E8C5)
-    }
-    val tagContent = when {
-        isDynamicColor -> colorScheme.onTertiaryContainer
-        isDark -> Color(0xFFB8E8C5)
-        else -> Color(0xFF164A29)
-    }
+    val accentColor = if (isDark) UiSemanticColors.SuccessDark else UiSemanticColors.SuccessLight
+    val tagBackground = if (isDark) UiSemanticColors.SuccessTagDark else UiSemanticColors.SuccessTagLight
+    val tagContent = if (isDark) UiSemanticColors.OnSuccessTagDark else UiSemanticColors.OnSuccessTagLight
     val workingMode = state.workingModeLabel.takeIf { it.isNotEmpty() }
 
     val cardImagePainter = state.homeCardImagePath.takeIf { it.isNotEmpty() }?.let { path ->
@@ -582,10 +575,10 @@ private fun ActiveStatusCard(
                     Color.Transparent
                 } else {
                     backgroundAwareColor(
-                        when {
-                            isDynamicColor -> colorScheme.secondaryContainer
-                            isDark -> Color(0xFF1A3825)
-                            else -> Color(0xFFDFFAE4)
+                        if (isDark) {
+                            UiSemanticColors.SuccessContainerDark
+                        } else {
+                            UiSemanticColors.SuccessContainerLight
                         }
                     )
                 }
@@ -620,7 +613,7 @@ private fun ActiveStatusCard(
                     if (workingMode != null) {
                         StatusTag(
                             label = workingMode,
-                            contentColor = if (isDynamicColor) colorScheme.onPrimary else Color.White,
+                            contentColor = UiSemanticColors.SuccessContent,
                             backgroundColor = accentColor,
                         )
                     }
@@ -658,7 +651,7 @@ private fun ActiveStatusCard(
                                 R.string.home_working_version,
                                 "${state.ksuVersion}-${state.kernelUAPIVersion}"
                             ),
-                            fontSize = 14.sp,
+                            style = MiuixTheme.textStyles.body2,
                             fontFamily = FontFamily.Monospace,
                             color = colorScheme.onSurfaceVariantSummary,
                         )
@@ -711,7 +704,7 @@ private fun InactiveStatusCard(
                     } else {
                         stringResource(R.string.home_unsupported_reason)
                     },
-                    fontSize = 14.sp,
+                    style = MiuixTheme.textStyles.body2,
                     color = colorScheme.error,
                 )
             }
@@ -899,7 +892,7 @@ private fun SpecSheet(
                     Text(
                         text = value,
                         modifier = Modifier.weight(1f),
-                        fontSize = 13.sp,
+                        style = MiuixTheme.textStyles.footnote1,
                         fontFamily = FontFamily.Monospace,
                         color = colorScheme.onSurfaceVariantSummary,
                         textAlign = TextAlign.End,
@@ -1136,7 +1129,7 @@ private fun HideEnvCardMiuix(
                             if (done) R.string.home_hide_env_done_title else R.string.home_hide_env_card_title,
                         ),
                         color = MiuixTheme.colorScheme.onSurface,
-                        fontSize = 17.sp,
+                        style = MiuixTheme.textStyles.main,
                         fontWeight = FontWeight.SemiBold,
                     )
                     Spacer(Modifier.height(2.dp))
@@ -1147,7 +1140,7 @@ private fun HideEnvCardMiuix(
                             entry.topicTitle
                         },
                         color = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.65f),
-                        fontSize = 14.sp,
+                        style = MiuixTheme.textStyles.body2,
                     )
                 }
                 Text(
@@ -1157,7 +1150,7 @@ private fun HideEnvCardMiuix(
                         entry.totalSteps,
                     ),
                     color = MiuixTheme.colorScheme.primary,
-                    fontSize = 14.sp,
+                    style = MiuixTheme.textStyles.body2,
                     fontWeight = FontWeight.Medium,
                 )
             }
@@ -1182,7 +1175,7 @@ private fun HideEnvCardMiuix(
                     Text(
                         text = stringResource(R.string.home_hide_env_card_next, entry.nextStepTitle),
                         color = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.65f),
-                        fontSize = 12.sp,
+                        style = MiuixTheme.textStyles.footnote1,
                         modifier = Modifier.weight(1f),
                     )
                 } else {
@@ -1192,7 +1185,7 @@ private fun HideEnvCardMiuix(
                     Text(
                         text = stringResource(R.string.home_hide_env_card_more, runningCount - 1),
                         color = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.65f),
-                        fontSize = 12.sp,
+                        style = MiuixTheme.textStyles.footnote1,
                     )
                 }
             }

@@ -169,6 +169,7 @@ fun AppProfileTemplateScreenMiuix(
         },
         floatingActionButton = {
             FloatingActionButton(
+                backdrop = backdrop,
                 containerColor = colorScheme.primary,
                 shadowElevation = 0.dp,
                 onClick = actions.onCreateTemplate,
@@ -215,7 +216,7 @@ fun AppProfileTemplateScreenMiuix(
             ) {
                 if (state.offline) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(text = stringResource(R.string.network_offline), color = colorScheme.onSurfaceVariantSummary, fontSize = 16.sp)
+                        Text(text = stringResource(R.string.network_offline), color = colorScheme.onSurfaceVariantSummary, style = MiuixTheme.textStyles.body1)
                         Spacer(Modifier.height(12.dp))
                         TextButton(
                             modifier = Modifier
@@ -306,7 +307,7 @@ private fun TemplateItem(
             ) {
                 Text(
                     text = template.name,
-                    fontWeight = FontWeight(550),
+                    fontWeight = FontWeight.Medium,
                     color = colorScheme.onSurface,
                 )
                 Spacer(modifier = Modifier.weight(1f))
@@ -314,14 +315,14 @@ private fun TemplateItem(
                     Text(
                         text = "LOCAL",
                         color = colorScheme.onTertiaryContainer,
-                        fontWeight = FontWeight(750),
+                        fontWeight = FontWeight.Bold,
                         style = MiuixTheme.textStyles.footnote1
                     )
                 } else {
                     Text(
                         text = "REMOTE",
                         color = colorScheme.onSurfaceSecondary,
-                        fontWeight = FontWeight(750),
+                        fontWeight = FontWeight.Bold,
                         style = MiuixTheme.textStyles.footnote1
                     )
                 }
@@ -330,7 +331,7 @@ private fun TemplateItem(
             Text(
                 text = "${template.id}${if (template.author.isEmpty()) "" else ", ${template.author}"}",
                 modifier = Modifier.padding(top = 1.dp),
-                fontSize = 12.sp,
+                style = MiuixTheme.textStyles.footnote1,
                 fontFamily = FontFamily.Monospace,
                 color = colorScheme.onSurfaceVariantSummary,
             )
@@ -339,7 +340,7 @@ private fun TemplateItem(
 
             Text(
                 text = template.description,
-                fontSize = 14.sp,
+                style = MiuixTheme.textStyles.body2,
                 color = colorScheme.onSurfaceVariantSummary,
             )
 
@@ -381,8 +382,8 @@ private fun InfoChip(icon: ImageVector, text: String) {
         Text(
             modifier = Modifier.padding(start = 4.dp),
             text = text,
-            fontSize = 12.sp,
-            fontWeight = FontWeight(550),
+            style = MiuixTheme.textStyles.footnote1,
+            fontWeight = FontWeight.Medium,
             color = colorScheme.onSurfaceSecondary
         )
     }

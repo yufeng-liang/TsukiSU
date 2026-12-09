@@ -31,6 +31,8 @@ import com.sukisu.ultra.ui.component.miuix.AppCard
 import com.sukisu.ultra.ui.component.miuix.AppScaffold
 import com.sukisu.ultra.ui.theme.LocalBackgroundImagePath
 import com.sukisu.ultra.ui.theme.LocalEnableBlur
+import com.sukisu.ultra.ui.theme.isInDarkTheme
+import com.sukisu.ultra.ai.api.UiSemanticColors
 import com.sukisu.ultra.ui.util.BlurredBar
 import com.sukisu.ultra.ui.util.CustomTextKey
 import com.sukisu.ultra.ui.util.InjectedZygiskModule
@@ -365,8 +367,13 @@ fun BuiltinZygiskMiuix(
                     ) {
                         val providers = uiState.implementation.providers
                         val currentId = uiState.implementation.id
-                        val primaryColor = androidx.compose.material3.MaterialTheme.colorScheme.primary
-                        val errorColor = androidx.compose.material3.MaterialTheme.colorScheme.error
+                        val primaryColor = colorScheme.primary
+                        val errorColor = colorScheme.error
+                        val successColor = if (isInDarkTheme()) {
+                            UiSemanticColors.SuccessDark
+                        } else {
+                            UiSemanticColors.SuccessLight
+                        }
                         uiState.zygiskModules.forEachIndexed { index, module ->
                             val isProvider = providers.contains(module.id)
                             val isCurrent = module.id == currentId &&
@@ -382,8 +389,8 @@ fun BuiltinZygiskMiuix(
                             }.trimEnd()
                             val isSuppressed = module.suppressedByBuiltin
                             val suppressedTag = stringResource(R.string.module_suppressed_by_builtin)
-                            val errorContainerColor = androidx.compose.material3.MaterialTheme.colorScheme.errorContainer
-                            val onErrorContainerColor = androidx.compose.material3.MaterialTheme.colorScheme.onErrorContainer
+                            val errorContainerColor = colorScheme.errorContainer
+                            val onErrorContainerColor = colorScheme.onErrorContainer
 
                             BasicComponent(
                                 title = module.name,
@@ -394,7 +401,7 @@ fun BuiltinZygiskMiuix(
                                     null
                                 },
                                 startAction = {
-                                    androidx.compose.material3.Icon(
+                                    Icon(
                                         imageVector = Icons.Rounded.Extension,
                                         contentDescription = null,
                                         tint = if (isSuppressed) errorColor else primaryColor,
@@ -417,10 +424,10 @@ fun BuiltinZygiskMiuix(
                                         }
                                     }
                                     if (isCurrent) {
-                                        androidx.compose.material3.Icon(
+                                        Icon(
                                             imageVector = Icons.Rounded.CheckCircle,
                                             contentDescription = null,
-                                            tint = primaryColor
+                                            tint = successColor
                                         )
                                     }
                                 }
@@ -436,17 +443,16 @@ fun BuiltinZygiskMiuix(
 /// A small label for the module API and its ABIs, matching the Material rows.
 @Composable
 private fun ZygiskBadgeMiuix(text: String, primary: Boolean) {
-    val colors = androidx.compose.material3.MaterialTheme.colorScheme
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(8.dp))
-            .background(if (primary) colors.secondaryContainer else colors.surfaceVariant)
+            .background(if (primary) colorScheme.secondaryContainer else colorScheme.surfaceVariant)
             .padding(horizontal = 8.dp, vertical = 3.dp)
     ) {
         Text(
             text = text,
             style = textStyles.body2,
-            color = if (primary) colors.onSecondaryContainer else colors.onSurfaceVariant
+            color = if (primary) colorScheme.onSecondaryContainer else colorScheme.onSurfaceVariantSummary
         )
     }
 }
@@ -479,7 +485,7 @@ private fun GroupRowMiuix(title: String, expanded: Boolean, onClick: () -> Unit)
         title = title,
         onClick = onClick,
         endActions = {
-            androidx.compose.material3.Icon(
+            Icon(
                 imageVector = Icons.Rounded.ExpandMore,
                 contentDescription = null,
                 tint = colorScheme.onSurfaceVariantSummary,
@@ -499,17 +505,26 @@ private fun moduleSummaryMiuix(module: InjectedZygiskModule): String =
 /// The rounded state chip of the live rows.
 @Composable
 private fun StatusChipMiuix(text: String, ok: Boolean) {
-    val colors = androidx.compose.material3.MaterialTheme.colorScheme
+    val successContainer = if (isInDarkTheme()) {
+        UiSemanticColors.SuccessTagDark
+    } else {
+        UiSemanticColors.SuccessTagLight
+    }
+    val successContent = if (isInDarkTheme()) {
+        UiSemanticColors.OnSuccessTagDark
+    } else {
+        UiSemanticColors.OnSuccessTagLight
+    }
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(50))
-            .background(if (ok) colors.primaryContainer else colors.errorContainer)
+            .background(if (ok) successContainer else colorScheme.errorContainer)
             .padding(horizontal = 10.dp, vertical = 4.dp)
     ) {
         Text(
             text = text,
             style = textStyles.body2,
-            color = if (ok) colors.onPrimaryContainer else colors.onErrorContainer
+            color = if (ok) successContent else colorScheme.onErrorContainer
         )
     }
 }

@@ -3,11 +3,14 @@ package com.sukisu.ultra.ai.host
 import android.net.Uri
 import com.sukisu.ultra.ai.api.AiExtensionsService
 import com.sukisu.ultra.data.repository.ExtensionRepositoryImpl
+import com.sukisu.ultra.data.repository.KpmRepositoryImpl
 import com.sukisu.ultra.ksuApp
 import com.sukisu.ultra.ui.screen.extensions.ExtensionCatalog
 import com.sukisu.ultra.ui.screen.extensions.ExtensionEntry
 import com.sukisu.ultra.ui.screen.extensions.VersionSpoofRepository
 import com.sukisu.ultra.ui.screen.kpm.KpmOperations
+import com.sukisu.ultra.ui.screen.kpm.KPM_BOOT_STAGES
+import com.sukisu.ultra.ui.screen.kpm.KPM_CONFIG_LIMIT
 import com.sukisu.ultra.ui.screen.kpm.extractModuleName
 import com.sukisu.ultra.ui.screen.kpm.isSafeKpmModuleId
 import com.sukisu.ultra.ui.screen.kpm.isValidKpmFile
@@ -445,9 +448,16 @@ object AiExtensionsController : AiExtensionsService {
         path: String?,
         args: String?,
         embed: Boolean,
+        enabled: Boolean?,
+        stage: String?,
+        order: Int?,
+        config: String?,
+        apply: Boolean,
     ): String = withContext(Dispatchers.IO) {
         ensureKpmAvailable()
-        when (action.trim().lowercase().replace('-', '_')) {
+        val repository = KpmRepositoryImpl()
+        val normalizedAction = action.trim().lowercase().replace('-', '_')
+        when (normalizedAction) {
             "list" -> listKpmModules().ifBlank { "No KPM modules loaded." }
             "info" -> getKpmModuleInfo(requireModuleName(name))
             "control" -> {
@@ -466,6 +476,9 @@ object AiExtensionsController : AiExtensionsService {
                 val moduleName = extractModuleName(target)
                     ?: throw IllegalArgumentException("Cannot read the module name from ${target.name}")
                 require(isSafeKpmModuleId(moduleName)) { "Unsafe module name '$moduleName'" }
+                require(moduleName.toByteArray(Charsets.UTF_8).size < 32) {
+                    "KPM module names must be shorter than 32 UTF-8 bytes"
+                }
                 check(loadKpmModule(target.absolutePath, args)) { "Failed to load $moduleName" }
                 "Loaded $moduleName."
             }
@@ -475,6 +488,9 @@ object AiExtensionsController : AiExtensionsService {
                 val moduleName = name?.trim()?.takeIf { it.isNotEmpty() }
                     ?: extractModuleName(target)
                     ?: throw IllegalArgumentException("Cannot read the module name from ${target.name}")
+                require(moduleName.toByteArray(Charsets.UTF_8).size < 32) {
+                    "KPM module names must be shorter than 32 UTF-8 bytes"
+                }
                 KpmOperations.install(ksuApp, target, moduleName, embed).getOrThrow()
                 "Installed and loaded $moduleName" + if (embed) " (kept in /data/adb/kpm)." else "."
             }
@@ -485,8 +501,102 @@ object AiExtensionsController : AiExtensionsService {
                 "Unloaded $moduleName and removed its boot-time copy."
             }
 
+            "set_enabled", "enable", "disable" -> {
+                val module = requireModuleName(name)
+                val value = when (normalizedAction) {
+                    "enable" -> true
+                    "disable" -> false
+                    else -> enabled ?: throw IllegalArgumentException("enabled is required")
+                }
+                repository.setModule(module, enabled = value).getOrThrow()
+                "Set $module enabled=$value."
+            }
+
+            "set_stage" -> {
+                val module = requireModuleName(name)
+                val value = stage?.trim().orEmpty()
+                require(value in KPM_BOOT_STAGES) {
+                    "stage must be one of ${KPM_BOOT_STAGES.joinToString(", ")}"
+                }
+                repository.setModule(module, stage = value).getOrThrow()
+                "Set $module boot stage to $value."
+            }
+
+            "set_args" -> {
+                val module = requireModuleName(name)
+                val value = requireKpmArgs(args)
+                repository.setModule(module, args = value).getOrThrow()
+                "Updated boot arguments for $module."
+            }
+
+            "set_order" -> {
+                val module = requireModuleName(name)
+                val value = order ?: throw IllegalArgumentException("order is required")
+                require(value in 0..9999) { "order must be between 0 and 9999" }
+                repository.setModule(module, order = value).getOrThrow()
+                "Set $module order to $value."
+            }
+
+            "get_config" -> {
+                val module = requireModuleName(name)
+                val moduleConfig = repository.getConfig(module).getOrThrow()
+                buildJsonObject {
+                    put("exists", moduleConfig.exists)
+                    put("size", moduleConfig.size)
+                    put("content", moduleConfig.content)
+                }.toString()
+            }
+
+            "set_config" -> {
+                val module = requireModuleName(name)
+                val text = requireKpmConfig(config)
+                val overview = repository.getModuleOverview().getOrThrow()
+                require(overview.configSupported) { "KPM configuration is not supported by this kernel" }
+                val enabled = overview.modules.find { it.id == module }?.enabled ?: true
+                val before = repository.getConfig(module).getOrNull()?.takeIf { it.exists }?.content
+                repository.setConfig(ksuApp, module, text, apply).getOrThrow()
+                val suffix = when {
+                    !apply -> "."
+                    !enabled -> " (module is disabled; saved without reloading)."
+                    before == text -> " (configuration unchanged; not reloaded)."
+                    else -> " (reload requested)."
+                }
+                "Saved KPM configuration for $module$suffix"
+            }
+
+            "capture_config" -> {
+                val module = requireModuleName(name)
+                val overview = repository.getModuleOverview().getOrThrow()
+                require(overview.configSupported) { "KPM configuration is not supported by this kernel" }
+                val enabled = overview.modules.find { it.id == module }?.enabled ?: true
+                repository.captureConfig(module, false).getOrThrow()
+                val suffix = when {
+                    !apply -> "."
+                    !enabled -> " (module is disabled; saved without reloading)."
+                    else -> {
+                        repository.reloadModule(module).getOrThrow()
+                        " and reloaded it."
+                    }
+                }
+                "Captured the running configuration of $module$suffix"
+            }
+
+            "clear_config" -> {
+                val module = requireModuleName(name)
+                repository.clearConfig(module).getOrThrow()
+                "Cleared the stored configuration of $module."
+            }
+
+            "reload" -> {
+                val module = requireModuleName(name)
+                repository.reloadModule(module).getOrThrow()
+                "Reloaded $module."
+            }
+
             else -> throw IllegalArgumentException(
-                "action must be list, info, control, load, install or uninstall"
+                "action must be list, info, get_config, control, load, unload, install, uninstall, " +
+                    "set_enabled, set_stage, set_args, set_order, set_config, capture_config, " +
+                    "clear_config or reload"
             )
         }
     }
@@ -634,6 +744,23 @@ object AiExtensionsController : AiExtensionsService {
         val trimmed = name?.trim().orEmpty()
         require(isSafeKpmModuleId(trimmed)) { "A safe KPM module name is required" }
         return trimmed
+    }
+
+    private fun requireKpmArgs(value: String?): String {
+        val text = value ?: throw IllegalArgumentException("args is required")
+        require(text.toByteArray(Charsets.UTF_8).size <= 1024) { "args must be at most 1024 UTF-8 bytes" }
+        require(text.none { it == '\n' || it == '\r' || it == '\u0000' }) { "args contains invalid characters" }
+        require(text.split(Regex("\\s+")).none { it.startsWith("cfg=") }) {
+            "args must not contain the reserved cfg= token"
+        }
+        return text
+    }
+
+    private fun requireKpmConfig(value: String?): String {
+        val text = value ?: throw IllegalArgumentException("config is required")
+        require(text.toByteArray().size <= KPM_CONFIG_LIMIT) { "KPM configuration exceeds the 64 KiB limit" }
+        require(text.none { it == '\u0000' }) { "config contains invalid characters" }
+        return text
     }
 
     private fun validVersionNumber(value: String): Boolean =

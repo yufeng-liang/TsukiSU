@@ -25,6 +25,8 @@ data class KpmOverview(
     val configSupported: Boolean = false,
     val host: String = "unknown",
     val modules: List<KpmModule> = emptyList(),
+    // 是否降级到旧的文本接口：true 表示结构化 JSON 接口不可用，界面需要提示用户
+    val degraded: Boolean = false,
 )
 
 @Immutable

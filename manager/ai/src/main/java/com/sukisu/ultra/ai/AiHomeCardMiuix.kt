@@ -59,6 +59,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sukisu.ultra.ai.R
 import com.sukisu.ultra.ai.api.AiHomeCardBounds
 import kotlinx.coroutines.launch
+import top.yukonga.miuix.kmp.basic.Badge
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.CardDefaults
@@ -364,11 +365,15 @@ internal fun AiConfigEditorMiuix(
                 text = stringResource(R.string.ai_provider_group),
                 style = MiuixTheme.textStyles.title4,
             )
-            Text(
-                text = draft.providers.size.toString(),
-                style = MiuixTheme.textStyles.footnote1,
-                color = colorScheme.onSurfaceVariantSummary,
-            )
+            Badge(
+                containerColor = colorScheme.secondaryContainer,
+                contentColor = colorScheme.onSecondaryContainer,
+            ) {
+                Text(
+                    text = draft.providers.size.toString(),
+                    style = MiuixTheme.textStyles.footnote2,
+                )
+            }
         }
         Text(
             text = stringResource(R.string.ai_connection_trust),

@@ -16,12 +16,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sukisu.ultra.ui.component.WarningLevel
 import com.sukisu.ultra.ui.theme.backgroundAwareColor
-import com.sukisu.ultra.ui.theme.isInDarkTheme
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
-import top.yukonga.miuix.kmp.theme.MiuixTheme.isDynamicColor
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
 
 @Composable
@@ -86,32 +84,13 @@ fun WarningCard(
 }
 
 @Composable
-private fun WarningLevel.containerColor(): Color = when {
-    isDynamicColor -> when (this) {
-        WarningLevel.Error -> colorScheme.errorContainer
-        WarningLevel.Notice -> colorScheme.tertiaryContainer
-    }
-
-    isInDarkTheme() -> when (this) {
-        WarningLevel.Error -> Color(0xFF310808)
-        WarningLevel.Notice -> Color(0xFF3E2F1B)
-    }
-
-    else -> when (this) {
-        WarningLevel.Error -> Color(0xFFF8E2E2)
-        WarningLevel.Notice -> Color(0xFFFFF0DB)
-    }
+private fun WarningLevel.containerColor(): Color = when (this) {
+    WarningLevel.Error -> colorScheme.errorContainer
+    WarningLevel.Notice -> colorScheme.tertiaryContainer
 }
 
 @Composable
-private fun WarningLevel.contentColor(): Color = when {
-    isDynamicColor -> when (this) {
-        WarningLevel.Error -> colorScheme.onErrorContainer
-        WarningLevel.Notice -> colorScheme.onTertiaryContainer
-    }
-
-    else -> when (this) {
-        WarningLevel.Error -> Color(0xFFF72727)
-        WarningLevel.Notice -> Color(0xFFF5A623)
-    }
+private fun WarningLevel.contentColor(): Color = when (this) {
+    WarningLevel.Error -> colorScheme.onErrorContainer
+    WarningLevel.Notice -> colorScheme.onTertiaryContainer
 }

@@ -36,8 +36,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.AddToHomeScreen
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.FileUpload
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.*
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -161,7 +163,7 @@ fun AppIconScreenMiuix(
                 item {
                     Text(
                         text = stringResource(R.string.app_icon_custom_hint),
-                        fontSize = 12.sp,
+                        style = MiuixTheme.textStyles.footnote1,
                         color = colorScheme.onSurfaceVariantSummary,
                         modifier = Modifier.padding(horizontal = 8.dp),
                     )
@@ -297,7 +299,7 @@ private fun EmptyCustomIconsCard() {
             Spacer(Modifier.height(4.dp))
             Text(
                 text = stringResource(R.string.app_icon_empty_custom_summary),
-                fontSize = 13.sp,
+                style = MiuixTheme.textStyles.footnote1,
                 color = colorScheme.onSurfaceVariantSummary,
             )
         }
@@ -326,7 +328,7 @@ private fun CustomIconPackCard(
                 )
                 IconButton(onClick = { onDelete(pack) }) {
                     Icon(
-                        imageVector = Icons.Rounded.Delete,
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Delete),
                         contentDescription = stringResource(R.string.app_icon_delete_pack_title),
                         tint = colorScheme.onSurfaceVariantSummary,
                     )
@@ -429,7 +431,7 @@ private fun MiuixIconTile(
         Spacer(Modifier.height(6.dp))
         Text(
             text = name,
-            fontSize = 12.sp,
+            style = MiuixTheme.textStyles.footnote1,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,

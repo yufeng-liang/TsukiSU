@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.glass.GlassFloatingActionButton
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -21,8 +22,8 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
  *
  * 各页面只要把 `import top.yukonga.miuix.kmp.basic.FloatingActionButton`
  * 换成 `import com.sukisu.ultra.ui.component.miuix.FloatingActionButton`，
- * 采样源取页面层与应用背景层的合成结果；FAB 位于 AppScaffold 的独立浮层槽位，
- * 不在页面内容 layerBackdrop 的录制子树内，不会形成自采样。
+ * 采样源优先使用调用方传入的当前页面录制层；未传时回退到全局采样源。
+ * FAB 位于 AppScaffold 的独立浮层槽位，不在页面内容 layerBackdrop 的录制子树内，不会形成自采样。
  * 没有可用的采样源、或迷雾开关关闭时，退化为实心主色按钮。
  *
  * `shape`/`shadowElevation` 只用于无玻璃时的实色回退；玻璃分支的圆角与阴影
@@ -33,20 +34,22 @@ fun FloatingActionButton(
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
+    backdrop: Backdrop? = null,
     shape: Shape = CircleShape,
     containerColor: Color = MiuixTheme.colorScheme.primary,
     shadowElevation: Dp = 0.dp,
     content: @Composable () -> Unit,
 ) {
     // FAB 在 AppScaffold 的独立浮层槽位，不在页面 layerBackdrop 录制子树内；
-    // 采样页面层与应用背景层的合成结果，既能保留玻璃，也不会自采样。
-    val backdrop = rememberAppGlassBackdrop()
-    val useGlass = isAppGlassEffectAvailable(backdrop)
+    // 优先使用调用方传入的当前页面采样层（多页共存时全局 holder 可能指向别的页面），
+    // 未传时才回退到全局合成源，既能保留玻璃，也不会自采样。
+    val effectiveBackdrop = backdrop ?: rememberAppGlassBackdrop()
+    val useGlass = isAppGlassEffectAvailable(effectiveBackdrop)
     if (useGlass && onLongClick == null) {
         GlassFloatingActionButton(
             onClick = onClick,
             modifier = modifier,
-            backdrop = backdrop,
+            backdrop = effectiveBackdrop,
             fill = containerColor,
             content = content,
         )
@@ -55,7 +58,7 @@ fun FloatingActionButton(
         GlassFloatingActionButton(
             onClick = {},
             modifier = modifier,
-            backdrop = backdrop,
+            backdrop = effectiveBackdrop,
             fill = containerColor,
         ) {
             Box(

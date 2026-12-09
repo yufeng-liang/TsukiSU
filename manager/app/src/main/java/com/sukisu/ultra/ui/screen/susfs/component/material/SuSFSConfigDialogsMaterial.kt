@@ -16,7 +16,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.PlayArrow
@@ -420,7 +420,7 @@ fun PathItemCardMaterial(
                         onDelete()
                     }, enabled = !isLoading) {
                     Icon(
-                        Icons.Default.Delete,
+                        Icons.Rounded.Delete,
                         contentDescription = stringResource(R.string.delete),
                         tint = MaterialTheme.colorScheme.error
                     )
@@ -483,7 +483,7 @@ fun KstatConfigItemCardMaterial(
                         haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                         onDelete()
                     }, enabled = !isLoading) {
-                    Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.delete), tint = MaterialTheme.colorScheme.error)
+                    Icon(Icons.Rounded.Delete, contentDescription = stringResource(R.string.delete), tint = MaterialTheme.colorScheme.error)
                 }
             }
         }
@@ -548,7 +548,7 @@ fun AddKstatPathItemCardMaterial(
                         haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                         onDelete()
                     }, enabled = !isLoading) {
-                    Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.delete), tint = MaterialTheme.colorScheme.error)
+                    Icon(Icons.Rounded.Delete, contentDescription = stringResource(R.string.delete), tint = MaterialTheme.colorScheme.error)
                 }
             }
         }
@@ -619,7 +619,7 @@ fun AppPathGroupCardMaterial(
                         haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                         onDeleteGroup()
                     }, enabled = !isLoading) {
-                        Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.delete), tint = MaterialTheme.colorScheme.error)
+                        Icon(Icons.Rounded.Delete, contentDescription = stringResource(R.string.delete), tint = MaterialTheme.colorScheme.error)
                     }
                 }
             }

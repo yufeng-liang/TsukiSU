@@ -71,6 +71,9 @@ import com.sukisu.ultra.ui.component.miuix.GlassBarSurface
 import com.sukisu.ultra.ui.component.rendered
 import com.sukisu.ultra.ui.component.CoolapkUidState
 import com.sukisu.ultra.ui.theme.LocalEnableBlur
+import com.sukisu.ultra.ui.theme.miuixSuccessColor
+import com.sukisu.ultra.ui.theme.isInDarkTheme
+import com.sukisu.ultra.ai.api.UiSemanticColors
 import com.sukisu.ultra.ui.util.BatchLimits
 import com.sukisu.ultra.ui.util.BlurredBar
 import com.sukisu.ultra.ui.component.TopBarVeil
@@ -99,6 +102,7 @@ import com.sukisu.ultra.ui.component.miuix.TopAppBar
 
 
 
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
@@ -234,7 +238,7 @@ fun ModuleUploadFormMiuix(
                                 if (index >= 0) index + 1 else 1,
                                 state.items.size,
                             ),
-                            fontSize = 12.sp,
+                            style = MiuixTheme.textStyles.footnote1,
                             color = colorScheme.onSurfaceVariantSummary,
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                         )
@@ -286,7 +290,7 @@ fun ModuleUploadFormMiuix(
                     Text(
                         modifier = Modifier.padding(top = 10.dp),
                         text = limitText,
-                        fontSize = 12.sp,
+                        style = MiuixTheme.textStyles.footnote1,
                         color = colorScheme.error,
                     )
                 }
@@ -347,7 +351,7 @@ private fun BatchSummaryMiuix(
                         state.items.size,
                         ModuleUploadRules.formatBytes(state.totalBytes),
                     ),
-                    fontSize = 16.sp,
+                    style = MiuixTheme.textStyles.body1,
                     fontWeight = FontWeight.SemiBold,
                 )
                 // 这里原有一行 submitHint(...)，和底部常驻提交栏那行是同一句。提交栏钉在屏底、
@@ -389,7 +393,7 @@ private fun SubmitBarMiuix(
             Text(
                 modifier = Modifier.weight(1f),
                 text = submitHint(canSubmit, blockers, ownershipBlock, preparing = preparing),
-                fontSize = 12.sp,
+                style = MiuixTheme.textStyles.footnote1,
                 // 两道闸都算「现在不能传」，都用 error 色把原因顶出来：差 N 项与归属判决
                 // 对用户是同一件事——按钮是灰的。但不给底色，这两句本来就够长。
                 color = when {
@@ -454,7 +458,7 @@ private fun OutcomeMiuix(
                                 R.string.module_upload_submitting
                             },
                         ),
-                        fontSize = 14.sp,
+                        style = MiuixTheme.textStyles.body2,
                     )
                     // 字节数是「正在上传」那一句的补充：准备阶段请求都还没发，只报个数就够。
                     if (state.submitting) {
@@ -464,7 +468,7 @@ private fun OutcomeMiuix(
                                 state.items.size,
                                 ModuleUploadRules.formatBytes(state.totalBytes),
                             ),
-                            fontSize = 12.sp,
+                            style = MiuixTheme.textStyles.footnote1,
                             color = colorScheme.onSurfaceVariantSummary,
                         )
                     }
@@ -507,17 +511,23 @@ private fun OutcomeMiuix(
                     Text(
                         modifier = Modifier.weight(1f),
                         text = outcome.message.rendered(),
-                        fontSize = 14.sp,
+                        style = MiuixTheme.textStyles.body2,
                         fontWeight = FontWeight.Medium,
                         color = colorScheme.onErrorContainer,
                     )
                 }
             }
 
-            // 成功：primaryContainer 底 + 勾，PR 链接自成一行（不再是跟在标题屁股后面的小字）。
+            // 成功：统一成功绿容器 + 勾，PR 链接自成一行（不再是跟在标题屁股后面的小字）。
             is UploadOutcome.Success -> Card(
                 modifier = Modifier.fillMaxWidth().appCardGlassRim(),
-                colors = CardDefaults.defaultColors(color = colorScheme.primaryContainer),
+                colors = CardDefaults.defaultColors(
+                    color = if (isInDarkTheme()) {
+                        UiSemanticColors.SuccessContainerDark
+                    } else {
+                        UiSemanticColors.SuccessContainerLight
+                    },
+                ),
             ) {
                 Row(
                     modifier = Modifier
@@ -532,7 +542,7 @@ private fun OutcomeMiuix(
                             .size(18.dp),
                         painter = rememberSymbolPainter(MiuixIcons.Symbol.Ok),
                         contentDescription = null,
-                        tint = colorScheme.onPrimaryContainer,
+                        tint = if (isInDarkTheme()) UiSemanticColors.OnSuccessTagDark else UiSemanticColors.OnSuccessTagLight,
                     )
                     Column(
                         modifier = Modifier.weight(1f),
@@ -540,9 +550,9 @@ private fun OutcomeMiuix(
                     ) {
                         Text(
                             text = outcome.message.rendered(),
-                            fontSize = 14.sp,
+                            style = MiuixTheme.textStyles.body2,
                             fontWeight = FontWeight.Medium,
-                            color = colorScheme.onPrimaryContainer,
+                            color = if (isInDarkTheme()) UiSemanticColors.OnSuccessTagDark else UiSemanticColors.OnSuccessTagLight,
                         )
                         outcome.prUrl?.let { url ->
                             // 能点就直接开浏览器：URL 本来就在手里，没有为此新增回调参数。
@@ -555,7 +565,7 @@ private fun OutcomeMiuix(
                                     runCatching { uriHandler.openUri(url) }
                                 },
                                 text = stringResource(R.string.module_upload_result_pr, url),
-                                fontSize = 12.sp,
+                                style = MiuixTheme.textStyles.footnote1,
                                 color = colorScheme.primary,
                                 textDecoration = TextDecoration.Underline,
                             )
@@ -570,13 +580,17 @@ private fun OutcomeMiuix(
                                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                         Text(
                                             text = stringResource(
-                                                R.string.module_upload_progress_version,
-                                                item.id,
-                                                item.versionCode,
-                                            ),
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight(550),
-                                            color = colorScheme.onPrimaryContainer,
+                                            R.string.module_upload_progress_version,
+                                            item.id,
+                                            item.versionCode,
+                                        ),
+                                        style = MiuixTheme.textStyles.footnote1,
+                                        fontWeight = FontWeight.Medium,
+                                        color = if (isInDarkTheme()) {
+                                            UiSemanticColors.OnSuccessTagDark
+                                        } else {
+                                            UiSemanticColors.OnSuccessTagLight
+                                        },
                                         )
                                         UploadProgressStepsMiuix(item = item)
                                         UploadProgressActionsMiuix(
@@ -632,7 +646,7 @@ private fun UploadZipCardMiuix(
                 ) {
                     Text(
                         text = item.name,
-                        fontSize = 14.sp,
+                        style = MiuixTheme.textStyles.body2,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -644,7 +658,7 @@ private fun UploadZipCardMiuix(
                             item.versionCode,
                             ModuleUploadRules.formatBytes(item.sizeBytes),
                         ),
-                        fontSize = 11.sp,
+                        style = MiuixTheme.textStyles.footnote2,
                         color = colorScheme.onSurfaceVariantSummary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -693,7 +707,7 @@ private fun UploadZipCardMiuix(
                     Text(
                         modifier = Modifier.padding(top = 4.dp),
                         text = stringResource(R.string.module_upload_checking),
-                        fontSize = 12.sp,
+                        style = MiuixTheme.textStyles.footnote1,
                         color = colorScheme.onSurfaceVariantSummary,
                     )
                 } else if (item.status != null) {
@@ -704,12 +718,12 @@ private fun UploadZipCardMiuix(
                     Text(
                         modifier = Modifier.padding(top = 4.dp),
                         text = stringResource(copy.title),
-                        fontSize = 12.sp,
+                        style = MiuixTheme.textStyles.footnote1,
                         fontWeight = FontWeight.Medium,
                     )
                     Text(
                         text = stringResource(copy.summary),
-                        fontSize = 11.sp,
+                        style = MiuixTheme.textStyles.footnote2,
                         color = colorScheme.onSurfaceVariantSummary,
                     )
                 }
@@ -745,7 +759,7 @@ private fun UploadZipCardMiuix(
                         R.string.module_upload_source_hint
                     }
                 ),
-                fontSize = 12.sp,
+                style = MiuixTheme.textStyles.footnote1,
                 color = if (problem == ModuleUploadRules.SourceProblem.NOT_COOLAPK) {
                     colorScheme.error
                 } else {
@@ -777,7 +791,7 @@ private fun UploadZipCardMiuix(
                         else -> R.string.module_upload_repo_hint
                     }
                 ),
-                fontSize = 12.sp,
+                style = MiuixTheme.textStyles.footnote1,
                 color = if (repoProblem == ModuleUploadRules.RepoProblem.INVALID) {
                     colorScheme.error
                 } else {
@@ -811,7 +825,7 @@ private fun UploadZipCardMiuix(
                         else -> R.string.module_upload_author_coolapk_hint
                     }
                 ),
-                fontSize = 12.sp,
+                style = MiuixTheme.textStyles.footnote1,
                 color = if (authorCoolapkProblem == ModuleUploadRules.AuthorProblem.INVALID) {
                     colorScheme.error
                 } else {
@@ -843,7 +857,7 @@ private fun UploadZipCardMiuix(
                         else -> R.string.module_upload_author_github_hint
                     }
                 ),
-                fontSize = 12.sp,
+                style = MiuixTheme.textStyles.footnote1,
                 color = if (authorGithubProblem == ModuleUploadRules.AuthorProblem.INVALID) {
                     colorScheme.error
                 } else {
@@ -895,7 +909,7 @@ internal fun UidStatusRowMiuix(
             )
             // 勾单独画在「已验证」左边（与 Material 同款解释：32dp 头像角上再压勾会糊）。
             VerifiedMark(
-                tint = colorScheme.primary,
+                tint = miuixSuccessColor(),
                 modifier = Modifier.padding(start = 10.dp),
                 size = 16.dp,
             )
@@ -904,9 +918,9 @@ internal fun UidStatusRowMiuix(
                     .weight(1f)
                     .padding(start = 6.dp),
                 text = stringResource(R.string.module_upload_uid_verified, uidState.nickname),
-                fontSize = 13.sp,
+                style = MiuixTheme.textStyles.footnote1,
                 fontWeight = FontWeight.Medium,
-                color = colorScheme.primary,
+                color = miuixSuccessColor(),
             )
             // 只有手里真有一张长期令牌时才给「退出验证」：没有令牌的话这个按钮点了
             // 只是把 UID 清空，用户会以为「验证被取消了」，而其实什么都没发生。
@@ -927,13 +941,13 @@ internal fun UidStatusRowMiuix(
                     R.string.module_upload_uid_checking
                 },
             ),
-            fontSize = 13.sp,
+            style = MiuixTheme.textStyles.footnote1,
             color = colorScheme.onSurfaceVariantSummary,
         )
 
         CoolapkUidState.NotFound -> Text(
             text = stringResource(R.string.module_upload_uid_not_found),
-            fontSize = 13.sp,
+            style = MiuixTheme.textStyles.footnote1,
             color = colorScheme.error,
         )
 
@@ -941,7 +955,7 @@ internal fun UidStatusRowMiuix(
             Text(
                 modifier = Modifier.weight(1f),
                 text = stringResource(R.string.module_upload_uid_unavailable),
-                fontSize = 13.sp,
+                style = MiuixTheme.textStyles.footnote1,
                 color = colorScheme.error,
             )
             TextButton(
@@ -953,7 +967,7 @@ internal fun UidStatusRowMiuix(
 
         CoolapkUidState.SelfReported -> Text(
             text = stringResource(R.string.module_upload_uid_self_reported),
-            fontSize = 13.sp,
+            style = MiuixTheme.textStyles.footnote1,
             color = colorScheme.onSurfaceVariantSummary,
         )
 
@@ -963,7 +977,7 @@ internal fun UidStatusRowMiuix(
             } else {
                 stringResource(R.string.module_upload_uid_hint)
             },
-            fontSize = 12.sp,
+            style = MiuixTheme.textStyles.footnote1,
             color = colorScheme.onSurfaceVariantSummary,
         )
     }
@@ -1002,21 +1016,21 @@ internal fun SectionLabelMiuix(
         ) {
             Text(
                 text = text,
-                fontSize = 12.sp,
+                style = MiuixTheme.textStyles.footnote1,
                 fontWeight = FontWeight.Medium,
                 color = colorScheme.onSurfaceVariantSummary,
             )
             if (required) {
                 Text(
                     text = "*",
-                    fontSize = 12.sp,
+                    style = MiuixTheme.textStyles.footnote1,
                     fontWeight = FontWeight.Medium,
                     color = colorScheme.error,
                 )
                 Text(
                     modifier = Modifier.padding(start = 6.dp),
                     text = requiredLabel ?: stringResource(R.string.module_upload_required),
-                    fontSize = 11.sp,
+                    style = MiuixTheme.textStyles.footnote2,
                     color = colorScheme.error,
                 )
             }
@@ -1035,7 +1049,7 @@ private fun InfoLineMiuix(label: String, value: String, mono: Boolean = false) {
         Text(
             modifier = Modifier.width(76.dp),
             text = label,
-            fontSize = 12.sp,
+            style = MiuixTheme.textStyles.footnote1,
             color = colorScheme.onSurfaceVariantSummary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -1043,7 +1057,7 @@ private fun InfoLineMiuix(label: String, value: String, mono: Boolean = false) {
         Text(
             modifier = Modifier.weight(1f),
             text = value,
-            fontSize = 12.sp,
+            style = MiuixTheme.textStyles.footnote1,
             fontFamily = if (mono) FontFamily.Monospace else FontFamily.Default,
             maxLines = if (mono) 1 else 3,
             overflow = TextOverflow.Ellipsis,

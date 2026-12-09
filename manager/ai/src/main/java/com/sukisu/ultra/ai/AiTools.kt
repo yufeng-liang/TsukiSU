@@ -847,7 +847,7 @@ object AiTools {
 
             "kpm_action" -> {
                 val action = args.requiredString("action").trim().lowercase().replace('-', '_')
-                if (action == "list" || action == "info") {
+                if (action == "list" || action == "info" || action == "get_config") {
                     requireExtensionRead(config)
                     requireRoot(config, rootGranted)
                     host.extensions.kpm(
@@ -857,6 +857,7 @@ object AiTools {
                 } else {
                     requireExtensionWrite(config, AiExtensionFeature.KPM)
                     requireRoot(config, rootGranted)
+                    val rawArgs = args.rawString("args")
                     var path = args.string("path")
                     var staged: File? = null
                     if (action == "install" && path == null) {
@@ -871,17 +872,26 @@ object AiTools {
                         path = file.absolutePath
                     }
                     try {
+                        val configText = args.rawString("config")
                         val detail = buildList {
                             add("action=$action")
                             args.string("name")?.let { add("name=$it") }
                             path?.let { add("path=${File(it).name}") }
-                            args.string("args")?.let { add("args=$it") }
+                            rawArgs?.let { add("args=${it.take(80)}") }
+                            args.boolean("enabled")?.let { add("enabled=$it") }
+                            args.string("stage")?.let { add("stage=$it") }
+                            args.int("order")?.let { add("order=$it") }
+                            configText?.let { add("config=${it.toByteArray().size} bytes") }
                             if (action == "install") add("embed=${args.boolean("embed") ?: false}")
+                            if (action == "set_config" || action == "capture_config") {
+                                add("apply=${args.boolean("apply") ?: false}")
+                            }
                         }.joinToString(", ")
                         if (!confirm(
                                 config, approve, call.name,
                                 aiContext.getString(R.string.ai_approval_kpm),
                                 detail,
+                                force = true,
                             )
                         ) {
                             return denied()
@@ -890,8 +900,13 @@ object AiTools {
                             action = action,
                             name = args.string("name"),
                             path = path,
-                            args = args.string("args"),
+                            args = rawArgs,
                             embed = args.boolean("embed") ?: false,
+                            enabled = args.boolean("enabled"),
+                            stage = args.string("stage"),
+                            order = args.int("order"),
+                            config = configText,
+                            apply = args.boolean("apply") ?: false,
                         )
                     } finally {
                         staged?.delete()
@@ -1475,7 +1490,7 @@ object AiTools {
 
             Extensions:
             - Generic sticky extensions: extension_set only for entries with generic_toggle=true and user_toggleable=true. Known extensions have dedicated screens; do not toggle them as generic.
-            - KPM: list/info are reads; load/install/control/unload/uninstall are writes. Install uses a file picker; embed=true persists in /data/adb/kpm. Loaded files must come from the picker/cache or /data/adb/kpm. KPM requires kernel support.
+            - KPM: list/info/get_config are reads; control/load/install/unload/uninstall and set_enabled/set_stage/set_args/set_order/set_config/capture_config/clear_config/reload are writes. Install uses a file picker; embed=true persists in /data/adb/kpm. Loaded files must come from the picker/cache or /data/adb/kpm. KPM requires kernel support.
             - CPU spoof: cpus='0,1' or '0-3' (or a single cpu), midr required, bogomips/hwcap/hwcap2 optional; report partial failures.
             - Version spoof: version/uapi 0..4294967295, full at most 254 UTF-8 bytes, hide_warning, reset.
             - Umount paths: list/add/remove/clear/save/apply. add/remove/clear only change the working list; call save to persist and apply to push it to the kernel.
@@ -2056,18 +2071,32 @@ object AiTools {
 
     private val kpmTool = AiToolSpec(
         name = "kpm_action",
-        description = "KPM operations: list, info, control, load (existing .kpm/ELF path), unload, " +
-            "install (file picker when path is omitted; embed=true keeps it in /data/adb/kpm) or uninstall. " +
-            "Loaded paths must come from the app cache or /data/adb/kpm.",
+        description = "KPM operations. Reads: list, info, get_config. Writes: control, load (existing " +
+            ".kpm/ELF path), unload, install (file picker when path is omitted; embed=true keeps it in " +
+            "/data/adb/kpm), uninstall, set_enabled (or enable/disable), set_stage, set_args, set_order, " +
+            "set_config, capture_config, clear_config and reload. Loaded paths must come from the app " +
+            "cache or /data/adb/kpm.",
         parameters = objectSchema(
             "action" to enumSchema(
                 "Operation.",
-                listOf("list", "info", "control", "load", "unload", "install", "uninstall"),
+                listOf(
+                    "list", "info", "get_config", "control", "load", "unload", "install", "uninstall",
+                    "set_enabled", "enable", "disable", "set_stage", "set_args", "set_order",
+                    "set_config", "capture_config", "clear_config", "reload",
+                ),
             ),
-            "name" to stringSchema("KPM module name for info/control/unload/uninstall."),
+            "name" to stringSchema("KPM module name for every action except list and load; install may omit it when the module name can be read from the file."),
             "path" to stringSchema("KPM path for load/install; omit for install to open the file picker."),
-            "args" to stringSchema("Optional control/load arguments."),
+            "args" to stringSchema("Optional control/load arguments; set_args sets boot-time arguments at most 1024 UTF-8 bytes (empty clears)."),
             "embed" to boolSchema("install only: copy the .kpm into /data/adb/kpm for boot."),
+            "enabled" to boolSchema("set_enabled (or enable/disable): whether the module is enabled at boot."),
+            "stage" to enumSchema(
+                "set_stage: boot stage for the module.",
+                listOf("post-fs-data", "service", "late-load"),
+            ),
+            "order" to intSchema("set_order: boot order (0-9999, lower runs earlier)."),
+            "config" to stringSchema("set_config: full configuration text, at most 64 KiB."),
+            "apply" to boolSchema("set_config/capture_config: apply the configuration immediately."),
             required = listOf("action"),
         ),
     )

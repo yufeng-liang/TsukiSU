@@ -1,6 +1,7 @@
 package com.sukisu.ultra.ui.screen.upload
 
 import com.sukisu.ultra.ui.component.material.TopBarActionIcon
+import com.sukisu.ultra.ui.component.material.TopBarBackButton
 import android.content.ClipData
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
@@ -43,7 +45,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
@@ -97,14 +99,16 @@ fun ModuleUploadIdentityMaterial(
     /** 评论区验证模式：文案换到评论区语境，隐藏验证串卡与承诺卡，判据只看 UID。 */
     commentMode: Boolean = false,
 ) {
-    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(rememberTopAppBarState())
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     val commit = state.identityCommit
 
     ExpressiveScaffold(
         topBar = {
-            TopAppBar(
+            // 与「模块与扩展」页同一套大标题顶栏：标题随滚动收起，返回键沿用
+            // TopBarBackButton 的统一触控区，不再单独手写 IconButton。
+            LargeFlexibleTopAppBar(
                 title = {
                     Text(
                         stringResource(
@@ -113,16 +117,12 @@ fun ModuleUploadIdentityMaterial(
                         ),
                     )
                 },
-                navigationIcon = {
-                    IconButton(onClick = onExit) {
-                        TopBarActionIcon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.action_back),
-                        )
-                    }
-                },
-                scrollBehavior = scrollBehavior,
+                navigationIcon = { TopBarBackButton(onClick = onExit) },
                 colors = expressiveTopAppBarColors(),
+                windowInsets = WindowInsets.safeDrawing.only(
+                    WindowInsetsSides.Top + WindowInsetsSides.Horizontal
+                ),
+                scrollBehavior = scrollBehavior,
             )
         },
         bottomBar = {
@@ -133,8 +133,9 @@ fun ModuleUploadIdentityMaterial(
                 commentMode = commentMode,
             )
         },
-        contentWindowInsets = WindowInsets.systemBars.add(WindowInsets.displayCutout)
-            .only(WindowInsetsSides.Horizontal),
+        contentWindowInsets = WindowInsets.safeDrawing.only(
+            WindowInsetsSides.Top + WindowInsetsSides.Horizontal
+        ),
     ) { innerPadding ->
         LazyColumn(
             modifier = Modifier.fillMaxHeight().padding(horizontal = 12.dp),
@@ -197,7 +198,10 @@ fun ModuleUploadIdentityMaterial(
                         ) {
                             SectionLabelMaterial(
                                 icon = Icons.Filled.VerifiedUser,
-                                text = stringResource(R.string.module_upload_section_identity),
+                                text = stringResource(
+                                    if (commentMode) R.string.module_verify_uid_section
+                                    else R.string.module_upload_section_identity,
+                                ),
                                 required = true,
                             )
                             // 核实状态挂在标题右侧：这一行高度恒定，输入过程中下面几张卡
@@ -446,7 +450,8 @@ private fun IdentityBarMaterial(
     onClearLevelBlock: () -> Unit,
     commentMode: Boolean,
 ) {
-    // 评论模式只看「UID 形状对 + 酷安查得到」：验证串与承诺是投稿链路的门槛，那里不数。
+    // 评论模式只看「UID 形状对 + 酷安查得到」：这两项是同一个填号动作的先后检查，
+    // 不能当成两步甩给用户。验证串与承诺是投稿链路的门槛，那里也不数。
     val missing = listOf(
         state.uid.trim().length in 4..12,
         // 形状对不算数：还得酷安那边确实有这个号。查无此人时服务端必然也查不到，
@@ -516,6 +521,8 @@ private fun IdentityBarMaterial(
                         cooldownLeft > 0L ->
                             stringResource(R.string.module_upload_identity_cooldown, cooldownLeft)
                         verifying -> stringResource(R.string.module_upload_identity_verifying)
+                        commentMode && missing > 0 -> stringResource(R.string.module_verify_uid_missing)
+                        commentMode -> stringResource(R.string.module_verify_uid_ready)
                         missing > 0 -> stringResource(R.string.module_upload_identity_missing, missing)
                         else -> stringResource(R.string.module_upload_identity_ready)
                     },

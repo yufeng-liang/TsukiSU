@@ -25,7 +25,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Refresh
@@ -207,7 +207,7 @@ fun KpmMaterial(viewModel: KpmViewModel, actions: KpmActions, bottomInnerPadding
                         value = state.searchQuery, onValueChange = actions.onSearchTextChange,
                         modifier = Modifier.fillMaxWidth(), singleLine = true,
                         shape = MaterialTheme.shapes.extraLarge,
-                        label = { Text(stringResource(R.string.kpm_search)) },
+                        placeholder = { Text(stringResource(R.string.kpm_search)) },
                         leadingIcon = { Icon(Icons.Rounded.Search, null) },
                         trailingIcon = {
                             if (state.searchQuery.isNotEmpty()) IconButton(onClick = {
@@ -227,6 +227,24 @@ fun KpmMaterial(viewModel: KpmViewModel, actions: KpmActions, bottomInnerPadding
                 }
                 if (state.operationResults.isNotEmpty()) item(key = "results") {
                     TonalCard { ConfigResults(state.operationResults) }
+                }
+                if (state.degraded) item(key = "degraded") {
+                    TonalCard {
+                        Row(
+                            Modifier.fillMaxWidth().padding(20.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Icon(Icons.Rounded.Info, null, tint = MaterialTheme.colorScheme.error)
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(
+                                    stringResource(R.string.kpm_degraded_title),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                                Text(stringResource(R.string.kpm_degraded_message), style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
                 }
                 state.error?.let { error ->
                     item(key = "error") {
@@ -341,7 +359,7 @@ private fun KpmMaterialModule(module: KpmModule, busy: Boolean, actions: KpmActi
                     actions.onRequestUninstall(module.id)
                 }, enabled = !busy,
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
-                    Icon(Icons.Rounded.DeleteOutline, null, Modifier.size(18.dp))
+                    Icon(Icons.Rounded.Delete, null, Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(stringResource(R.string.kpm_uninstall))
                 }

@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.sukisu.ultra.ai.R
+import com.sukisu.ultra.ai.aiSuccessColor
 import com.sukisu.ultra.ai.rememberAiHaptics
 import com.sukisu.ultra.ai.local.CoolapkCredentials
 import com.sukisu.ultra.ai.local.CoolapkCredentialsStore
@@ -279,11 +280,12 @@ internal fun CoolapkAuthCardMiuix(modifier: Modifier = Modifier) {
         state.missing == CoolapkReadyStep.DEVICE -> stringResource(R.string.ai_coolapk_auth_state_no_device)
         else -> stringResource(R.string.ai_coolapk_auth_state_no_blob)
     }
+    val successColor = aiSuccessColor(colorScheme.surface)
     val dotColor = when {
         !state.loaded -> colorScheme.onSurfaceVariantSummary
-        state.ready -> CoolapkDotReady
+        state.ready -> successColor
         failReason != null -> colorScheme.error
-        else -> CoolapkDotWaiting
+        else -> colorScheme.onSurfaceVariantSummary
     }
     val sourceText = when {
         creds == null -> stringResource(R.string.ai_coolapk_auth_source_unknown)
@@ -345,12 +347,12 @@ internal fun CoolapkAuthCardMiuix(modifier: Modifier = Modifier) {
                 Text(
                     text = identity.orEmpty(),
                     style = MiuixTheme.textStyles.footnote1,
-                    // 与 Material 版统一成绿色小胶囊：就绪态的身份是卡片里最先被看到的那块
-                    color = CoolapkDotReady,
+                    // 就绪态的身份用统一成功绿小胶囊：它是卡片里最先被看到的那块
+                    color = successColor,
                     maxLines = 1,
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
-                        .background(CoolapkDotReady.copy(alpha = 0.14f))
+                        .background(successColor.copy(alpha = 0.14f))
                         .padding(horizontal = 8.dp, vertical = 2.dp),
                 )
             }
@@ -384,7 +386,7 @@ internal fun CoolapkAuthCardMiuix(modifier: Modifier = Modifier) {
                     Text(
                         text = text,
                         style = MiuixTheme.textStyles.body2,
-                        color = if (ready) CoolapkDotReady else colorScheme.onSurface,
+                        color = if (ready) successColor else colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -668,7 +670,7 @@ private fun CoolapkTextActionMiuix(
 @Composable
 private fun CoolapkStateBadgeMiuix(ready: Boolean, color: Color) {
     val fill by animateColorAsState(
-        targetValue = if (ready) CoolapkDotReady else Color.Transparent,
+        targetValue = if (ready) color else Color.Transparent,
         animationSpec = tween(220),
         label = "authBadgeFillMiuix",
     )

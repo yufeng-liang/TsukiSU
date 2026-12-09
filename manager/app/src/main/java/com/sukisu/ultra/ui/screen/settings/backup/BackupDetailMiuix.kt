@@ -130,12 +130,12 @@ fun BackupDetailMiuix(
             item {
                 Card(modifier = Modifier.fillMaxWidth().appCardGlassRim()) {
                     Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
-                        Text(text = group.label, fontSize = 17.sp)
+                        Text(text = group.label, style = MiuixTheme.textStyles.main)
                         Text(
                             // 这一组存在哪：恢复/删除之前该知道动的是哪些地方的文件。
                             // 本机和云端都写过就是两行（两处地址各不相同）。
                             text = groupHeaderText(group, state.cloudSavedUrl),
-                            fontSize = 13.sp,
+                            style = MiuixTheme.textStyles.footnote1,
                             color = colorScheme.onSurfaceVariantSummary,
                             modifier = Modifier.padding(top = 4.dp),
                         )

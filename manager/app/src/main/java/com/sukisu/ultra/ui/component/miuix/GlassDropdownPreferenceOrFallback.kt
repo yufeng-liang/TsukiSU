@@ -3,7 +3,9 @@ package com.sukisu.ultra.ui.component.miuix
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.Dp
+import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.basic.BasicComponentColors
 import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.basic.DropdownColors
@@ -11,7 +13,10 @@ import top.yukonga.miuix.kmp.basic.DropdownDefaults
 import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
 import top.yukonga.miuix.kmp.glass.GlassPopupDefaults
 import top.yukonga.miuix.kmp.glass.GlassPopupSizing
+import top.yukonga.miuix.kmp.material.GlassDefaults
+import top.yukonga.miuix.kmp.material.GlassMaterials
 import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
  * 玻璃下拉设置项的兼容包装。
@@ -39,10 +44,15 @@ fun GlassDropdownPreferenceOrFallback(
     enabled: Boolean = true,
     showValue: Boolean = true,
     renderInRootScaffold: Boolean = true,
+    // 页面可传入专用采样层（例如主题色环境光），不传则沿用页面/应用背景。
+    backdropOverride: Backdrop? = null,
     onExpandedChange: ((Boolean) -> Unit)? = null,
     onSelectedIndexChange: ((Int) -> Unit)? = null,
 ) {
-    val backdrop = rememberAppGlassBackdrop()
+    val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
+    // 优先采样当前页面自己的录制层；没有页面层时退回应用背景层。
+    // 不要使用页面层+应用背景的 CombinedBackdrop，Miuix 玻璃着色器在合成背板上可能采到空像素。
+    val backdrop = backdropOverride ?: LocalGlassBackdrop ?: rememberAppBackgroundGlassBackdrop()
     if (isAppGlassEffectAvailable(backdrop)) {
         GlassDropdownPreference(
             onSelectedIndexChange = { onSelectedIndexChange?.invoke(it) },
@@ -57,7 +67,11 @@ fun GlassDropdownPreferenceOrFallback(
             titleColor = titleColor,
             summary = summary,
             summaryColor = summaryColor,
-            visuals = GlassPopupDefaults.visuals(containerColor = dropdownColors.containerColor),
+            visuals = GlassPopupDefaults.visuals(
+                style = GlassDefaults.style(isDark),
+                material = GlassMaterials.popupViewGlass(isDark),
+                containerColor = dropdownColors.containerColor,
+            ),
             startAction = startAction,
             bottomAction = bottomAction,
             insideMargin = insideMargin,

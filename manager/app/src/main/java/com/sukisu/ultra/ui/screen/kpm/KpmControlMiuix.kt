@@ -9,6 +9,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -63,6 +64,8 @@ import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogMotion
 import com.sukisu.ultra.ui.component.miuix.GlassTextFieldOrFallback
+import com.sukisu.ultra.ui.theme.miuixSuccessColor
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles
 import kotlin.math.roundToInt
@@ -81,23 +84,11 @@ internal fun KpmMiuixControlDialog(
     if (!input.visible) return
     val context = LocalContext.current
     var rawMode by rememberSaveable(input.moduleId) { mutableStateOf(false) }
+    // 用户写的原始参数：只有他自己在原始模式里改才变，打开弹窗绝不回写
     var rawArgs by rememberSaveable(input.moduleId) { mutableStateOf(input.args) }
-    // Command whose composed arguments are currently in [rawArgs]; lets the
-    // visual form survive a configuration change without mixing commands.
-    var rawCommand by rememberSaveable(input.moduleId) { mutableStateOf<String?>(null) }
     val commands = input.commands
     val commandsAvailable = commands.isNotEmpty()
     val selectedCommand = commands.find { it.name == input.selectedCommand }
-    val template = remember(selectedCommand) { selectedCommand?.let(::parseKpmControlTemplate) }
-    val form = remember(input.moduleId, input.selectedCommand, template) {
-        template?.let {
-            val seed = if (rawCommand == null || rawCommand == input.selectedCommand) rawArgs else ""
-            KpmControlFormState(it, seed)
-        }
-    }
-    val showRaw = rawMode || (!commandsAvailable && input.commandsLoaded)
-    val composed = if (showRaw) rawArgs else form?.compose()
-    val canRun = !busy && !input.isExecuting && (showRaw || form?.compose() != null)
     // Prefer the command the module was saved with so opening the dialog does
     // not silently replace stored arguments with another command's defaults.
     val initialCommand = remember(commands, input.args) {
@@ -108,9 +99,27 @@ internal fun KpmMiuixControlDialog(
             }
             ?: commands.firstOrNull()
     }
+    val template = remember(selectedCommand) { selectedCommand?.let(::parseKpmControlTemplate) }
+    val form = remember(input.moduleId, input.selectedCommand, template) {
+        template?.let {
+            // 只有仍停留在初始命令时才用保存的原始参数；手动切到别的命令必须
+            // 用空种子，否则会把上一命令的参数当成残留 token 卡住新表单。
+            val seed = if (input.selectedCommand == initialCommand?.name) rawArgs else ""
+            KpmControlFormState(it, seed)
+        }
+    }
+    val showRaw = rawMode || (!commandsAvailable && input.commandsLoaded)
+    // 有参数放不进表单时不允许用表单执行，否则会把改写的命令发出去
+    val unparsed = form != null && form.hasUnparsed
+    val composed = when {
+        showRaw -> rawArgs
+        unparsed -> null
+        else -> form?.compose()
+    }
+    val canRun = !busy && !input.isExecuting && (showRaw || composed != null)
     val switchMode: (Boolean) -> Unit = { toRaw ->
         if (toRaw && !rawMode) {
-            rawArgs = form?.compose() ?: rawArgs
+            rawArgs = form?.composeWithPending() ?: rawArgs
             rawMode = true
         } else if (!toRaw && rawMode) {
             form?.load(rawArgs)
@@ -126,11 +135,13 @@ internal fun KpmMiuixControlDialog(
             initialCommand?.let { actions.onSelectCommand(it.name) }
         }
     }
-    LaunchedEffect(composed, showRaw) {
-        if (!showRaw && composed != null) {
-            rawArgs = composed
-            rawCommand = input.selectedCommand
-            if (composed != input.args) actions.onInputArgsChange(composed)
+    // 只有用户真的改过表单才把组装结果同步出去；打开弹窗不改写原始参数
+    LaunchedEffect(composed, showRaw, form?.edited) {
+        if (!showRaw && form != null && form.edited) {
+            composed?.let { args ->
+                rawArgs = args
+                actions.onInputArgsChange(args)
+            }
         }
     }
 
@@ -233,7 +244,7 @@ internal fun KpmMiuixControlDialog(
                                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                         Text(
                                             command.usage.ifBlank { command.name },
-                                            fontSize = 13.sp,
+                                            style = MiuixTheme.textStyles.footnote1,
                                             fontFamily = FontFamily.Monospace,
                                             color = colorScheme.onSurface,
                                         )
@@ -261,9 +272,27 @@ internal fun KpmMiuixControlDialog(
                                 KpmMiuixVisualArgs(form, enabled = !input.isExecuting && !busy)
                             }
                             KpmMiuixArgumentPreview(
-                                args = form.compose(),
+                                args = form.composeWithPending(),
                                 onCopy = { args -> copyMiuixKpmText(context, args) },
                             )
+                            if (form.hasUnparsed) {
+                                // 有参数放不进表单：列出残留 token，并禁止用表单执行
+                                AppCard(insideMargin = PaddingValues(14.dp), glassRim = false) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text(
+                                            stringResource(R.string.kpm_control_incomplete),
+                                            style = textStyles.footnote1,
+                                            color = colorScheme.error,
+                                        )
+                                        Text(
+                                            form.pendingTokens.joinToString(" ") { renderKpmArgument(it) },
+                                            style = MiuixTheme.textStyles.footnote1,
+                                            fontFamily = FontFamily.Monospace,
+                                            color = colorScheme.onSurface,
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
 
@@ -315,7 +344,7 @@ internal fun KpmMiuixControlDialog(
                                 else Icons.Rounded.Error,
                                 contentDescription = null,
                                 modifier = Modifier.size(20.dp),
-                                tint = if (code == 0) colorScheme.primary else colorScheme.error,
+                                tint = if (code == 0) miuixSuccessColor() else colorScheme.error,
                             )
                             Text(
                                 text = stringResource(
@@ -386,7 +415,8 @@ internal fun KpmMiuixControlDialog(
                     GlassDialogButtonOrFallback(
                         text = stringResource(R.string.kpm_control_run),
                         onClick = {
-                            val args = if (showRaw) rawArgs else form?.compose()
+                            // composed 已经处理好原始模式与无法解析的情况
+                            val args = composed
                             if (args != null) {
                                 actions.onInputArgsChange(args)
                                 actions.onExecuteControl(args)
@@ -468,15 +498,21 @@ private fun KpmMiuixVisualArgs(form: KpmControlFormState, enabled: Boolean) {
             when (field.kind) {
                 KpmControlKind.LITERAL -> Unit
                 KpmControlKind.TEXT -> KpmMiuixFieldGate(form, index, field, enabled) {
-                    KpmMiuixTextField(
-                        label = field.label,
-                        value = form.value(index).text,
-                        onValueChange = { form.updateText(index, it) },
-                        enabled = enabled,
-                    )
+                    if (field.varargs) {
+                        KpmMiuixVarargFields(form, index, field, enabled)
+                    } else {
+                        KpmMiuixTextField(
+                            label = field.label,
+                            value = form.value(index).text,
+                            onValueChange = { form.updateText(index, it) },
+                            enabled = enabled,
+                        )
+                    }
                 }
                 KpmControlKind.NUMBER -> KpmMiuixFieldGate(form, index, field, enabled) {
-                    if (field.range != null) {
+                    if (field.varargs) {
+                        KpmMiuixVarargFields(form, index, field, enabled)
+                    } else if (field.range != null) {
                         KpmMiuixRangeField(
                             label = field.label,
                             range = field.range,
@@ -639,6 +675,56 @@ private fun KpmMiuixTextField(
     )
 }
 
+/** 变长参数：一个字段给出多个可增删的输入框。 */
+@Composable
+private fun KpmMiuixVarargFields(
+    form: KpmControlFormState,
+    index: Int,
+    field: KpmControlField,
+    enabled: Boolean,
+) {
+    val count = form.varargCount(index)
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        repeat(count) { slot ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) {
+                    KpmMiuixTextField(
+                        label = field.label,
+                        value = form.varargValue(index, slot),
+                        onValueChange = { form.updateVararg(index, slot, it) },
+                        enabled = enabled,
+                        numeric = field.numeric,
+                    )
+                }
+                if (count > 1) {
+                    IconButton(
+                        onClick = { form.removeVararg(index, slot) },
+                        enabled = enabled,
+                        minHeight = 36.dp,
+                        minWidth = 36.dp,
+                    ) {
+                        Icon(
+                            painter = rememberSymbolPainter(MiuixIcons.Symbol.Delete),
+                            contentDescription = stringResource(R.string.delete),
+                            modifier = Modifier.size(18.dp),
+                            tint = colorScheme.error,
+                        )
+                    }
+                }
+            }
+        }
+        TextButton(
+            text = stringResource(R.string.add),
+            onClick = { form.addVararg(index) },
+            enabled = enabled,
+            minWidth = 0.dp,
+            minHeight = 0.dp,
+            cornerRadius = 100.dp,
+            insideMargin = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+        )
+    }
+}
+
 @Composable
 private fun KpmMiuixChoiceField(
     label: String,
@@ -648,20 +734,27 @@ private fun KpmMiuixChoiceField(
     enabled: Boolean,
 ) {
     val effective = selected.ifBlank { options.firstOrNull().orEmpty() }
-    val visible = remember(options, effective) {
-        if (effective.isNotBlank() && effective !in options) options + effective else options
-    }
+    // 严格校验：不认识的取值不再额外造一个 chip，直接标出来
+    val invalid = selected.isNotBlank() && options.isNotEmpty() && selected !in options
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
             label,
             style = textStyles.footnote1,
             color = colorScheme.onSurfaceVariantSummary,
         )
+        if (invalid) {
+            Text(
+                selected,
+                style = MiuixTheme.textStyles.footnote1,
+                fontFamily = FontFamily.Monospace,
+                color = colorScheme.error,
+            )
+        }
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            visible.forEach { option ->
+            options.forEach { option ->
                 KpmMiuixChip(
                     text = option,
                     selected = option == effective,
@@ -734,7 +827,7 @@ private fun KpmMiuixArgumentPreview(
                 )
                 Text(
                     args ?: stringResource(R.string.kpm_control_incomplete),
-                    fontSize = 13.sp,
+                    style = MiuixTheme.textStyles.footnote1,
                     fontFamily = FontFamily.Monospace,
                     color = if (args == null) colorScheme.error else colorScheme.onSurface,
                 )
@@ -768,7 +861,7 @@ private fun KpmMiuixCodeCard(
             SelectionContainer(Modifier.weight(1f)) {
                 Text(
                     text,
-                    fontSize = 12.sp,
+                    style = MiuixTheme.textStyles.footnote1,
                     fontFamily = FontFamily.Monospace,
                     color = colorScheme.onSurface,
                 )

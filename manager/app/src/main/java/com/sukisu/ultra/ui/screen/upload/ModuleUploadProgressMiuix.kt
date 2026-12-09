@@ -59,6 +59,7 @@ import top.yukonga.miuix.kmp.basic.ButtonDefaults as MiuixButtonDefaults
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogMotion
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 
 /** 进度弹层的高度上限：与来源管理对话框同一个尺度，四步 × 几版之后就滚。 */
@@ -134,9 +135,9 @@ internal fun UploadProgressStepsMiuix(
                 Spacer(Modifier.width(10.dp))
                 Text(
                     text = text,
-                    fontSize = 14.sp,
+                    style = MiuixTheme.textStyles.body2,
                     fontWeight = if (node == ProgressNodeState.CURRENT || node == ProgressNodeState.FAILED) {
-                        FontWeight(550)
+                        FontWeight.Medium
                     } else {
                         FontWeight(400)
                     },
@@ -149,7 +150,7 @@ internal fun UploadProgressStepsMiuix(
                     Spacer(Modifier.weight(1f))
                     Text(
                         text = timeText,
-                        fontSize = 12.sp,
+                        style = MiuixTheme.textStyles.footnote1,
                         color = contentColor,
                         modifier = Modifier.padding(top = 2.dp),
                     )
@@ -161,7 +162,7 @@ internal fun UploadProgressStepsMiuix(
         if (item?.stage == ProgressStage.REJECTED && !reason.isNullOrBlank()) {
             Text(
                 text = reason,
-                fontSize = 12.sp,
+                style = MiuixTheme.textStyles.footnote1,
                 color = colorScheme.error,
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
@@ -171,7 +172,7 @@ internal fun UploadProgressStepsMiuix(
         if (item?.unverified == true) {
             Text(
                 text = stringResource(R.string.module_upload_progress_unverified),
-                fontSize = 12.sp,
+                style = MiuixTheme.textStyles.footnote1,
                 color = colorScheme.onSurfaceVariantSummary,
                 modifier = Modifier.padding(start = 24.dp, top = 6.dp),
             )
@@ -273,7 +274,7 @@ internal fun UploadProgressDialogMiuix(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = error,
-                            fontSize = 12.sp,
+                            style = MiuixTheme.textStyles.footnote1,
                             color = colorScheme.error,
                             modifier = Modifier.weight(1f),
                         )
@@ -286,7 +287,7 @@ internal fun UploadProgressDialogMiuix(
                 if (versions.isEmpty() && !loading) {
                     Text(
                         text = stringResource(R.string.module_upload_progress_unavailable),
-                        fontSize = 14.sp,
+                        style = MiuixTheme.textStyles.body2,
                         color = colorScheme.onSurfaceVariantSummary,
                     )
                 }
@@ -313,8 +314,8 @@ internal fun UploadProgressDialogMiuix(
                                         version.id,
                                         version.versionCode.toInt(),
                                     ),
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight(550),
+                                    style = MiuixTheme.textStyles.footnote1,
+                                    fontWeight = FontWeight.Medium,
                                     color = colorScheme.onSurface,
                                 )
                             }

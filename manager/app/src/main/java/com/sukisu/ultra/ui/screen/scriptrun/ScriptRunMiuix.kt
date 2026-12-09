@@ -7,6 +7,7 @@ import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -77,6 +78,7 @@ import top.yukonga.miuix.kmp.blur.layerBackdrop
 
 import com.sukisu.ultra.ui.component.miuix.GlassDropdownPreferenceOrFallback as OverlayDropdownPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
@@ -212,7 +214,11 @@ private fun InstallAnywayCardMiuix(actions: ScriptRunActions) {
 private fun ParamsFormMiuix(state: ScriptRunUiState, prepared: PreparedScript, actions: ScriptRunActions) {
     val params = prepared.params.params
     if (params.isEmpty()) return
-    SmallTitle(text = stringResource(R.string.script_params), modifier = Modifier.padding(top = 6.dp))
+    SmallTitle(
+        text = stringResource(R.string.script_params),
+        modifier = Modifier.padding(top = 6.dp),
+        insideMargin = PaddingValues(start = 16.dp, top = 8.dp, bottom = 8.dp),
+    )
     AppCard(modifier = Modifier.fillMaxWidth()) {
         params.forEach { param ->
             val value = state.values[param.key] ?: param.defaultValue
@@ -282,7 +288,7 @@ private fun SourceSectionMiuix(prepared: PreparedScript) {
                 Text(
                     text = source,
                     fontFamily = FontFamily.Monospace,
-                    fontSize = 12.sp,
+                    style = MiuixTheme.textStyles.footnote1,
                     softWrap = false,
                     modifier = Modifier
                         .horizontalScroll(rememberScrollState())

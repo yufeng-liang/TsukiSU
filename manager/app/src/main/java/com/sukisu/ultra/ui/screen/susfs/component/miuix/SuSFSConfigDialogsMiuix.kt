@@ -34,6 +34,9 @@ import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults as MiuixButtonDefaults
 import top.yukonga.miuix.kmp.basic.TextButton as MiuixTextButton
 import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.*
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -222,7 +225,7 @@ fun AppPathGroupCardMiuix(
                         enabled = !isLoading
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Delete,
+                            painter = rememberSymbolPainter(MiuixIcons.Symbol.Delete),
                             contentDescription = stringResource(R.string.delete),
                             tint = colorScheme.error
                         )
@@ -665,7 +668,7 @@ fun PathItemCardMiuix(
                     modifier = Modifier.size(48.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Delete,
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Delete),
                         contentDescription = stringResource(R.string.delete),
                         tint = colorScheme.error,
                         modifier = Modifier.size(18.dp)
@@ -758,7 +761,7 @@ fun KstatConfigItemCardMiuix(
                     modifier = Modifier.size(48.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Delete,
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Delete),
                         contentDescription = stringResource(R.string.delete),
                         tint = colorScheme.error,
                         modifier = Modifier.size(18.dp)
@@ -856,7 +859,7 @@ fun AddKstatPathItemCardMiuix(
                     modifier = Modifier.size(48.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Delete,
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Delete),
                         contentDescription = stringResource(R.string.delete),
                         tint = colorScheme.error,
                         modifier = Modifier.size(18.dp)

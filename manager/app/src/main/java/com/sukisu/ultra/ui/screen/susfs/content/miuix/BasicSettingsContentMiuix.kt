@@ -186,7 +186,7 @@ fun BasicSettingsContentMiuix(
             }
             Text(
                 text = stringResource(R.string.susfs_cmdline_or_bootconfig_description),
-                fontSize = 13.sp,
+                style = MiuixTheme.textStyles.footnote1,
                 color = colorScheme.onSurfaceVariantSummary,
                 lineHeight = 16.sp
             )
@@ -208,7 +208,7 @@ fun BasicSettingsContentMiuix(
                                 stringResource(R.string.susfs_cmdline_or_bootconfig_none)
                             }
                         ),
-                        fontSize = 13.sp,
+                        style = MiuixTheme.textStyles.footnote1,
                         color = colorScheme.onSurfaceVariantSummary
                     )
                 }

@@ -110,6 +110,7 @@ import com.sukisu.ultra.ui.component.miuix.AppCard
 import com.sukisu.ultra.ui.component.statustag.StatusTagMaterial
 import com.sukisu.ultra.ui.component.statustag.StatusTagMiuix
 import com.sukisu.ultra.ui.theme.ColorMode
+import com.sukisu.ultra.ai.api.UiSemanticColors
 import com.sukisu.ultra.ui.theme.LocalBackgroundImagePath
 import com.sukisu.ultra.ui.theme.LocalCardBackgroundAlpha
 import com.sukisu.ultra.ui.theme.LocalColorMode
@@ -119,6 +120,7 @@ import com.sukisu.ultra.ui.theme.appearanceImageEffects
 import com.sukisu.ultra.ui.theme.backgroundAwareCardColors
 import com.sukisu.ultra.ui.theme.backgroundAwareColor
 import com.sukisu.ultra.ui.theme.effectiveFor
+import com.sukisu.ultra.ui.theme.isInDarkTheme
 import com.sukisu.ultra.ui.theme.rememberKernelSUColorScheme
 import com.sukisu.ultra.ui.theme.withAppearance
 import com.sukisu.ultra.ui.util.ImageStorage
@@ -673,23 +675,12 @@ private fun MiuixPreviewTopBar(spec: ThemePreviewSpec) {
 @Composable
 private fun MiuixPreviewHeroCard(spec: ThemePreviewSpec) {
     val colors = MiuixTheme.colorScheme
-    val heroColor = when {
-        spec.miuixMonet -> colors.secondaryContainer
-        spec.isDark -> Color(0xFF1A3825)
-        else -> Color(0xFFDFFAE4)
-    }
-    val accentColor = if (spec.miuixMonet) colors.primary else Color(0xFF36D167)
-    val accentContentColor = if (spec.miuixMonet) colors.onPrimary else Color.White
-    val tagBackground = when {
-        spec.miuixMonet -> colors.tertiaryContainer
-        spec.isDark -> Color(0xFF315D3E)
-        else -> Color(0xFFB8E8C5)
-    }
-    val tagContent = when {
-        spec.miuixMonet -> colors.onTertiaryContainer
-        spec.isDark -> Color(0xFFB8E8C5)
-        else -> Color(0xFF164A29)
-    }
+    val isDark = isInDarkTheme()
+    val heroColor = if (isDark) UiSemanticColors.SuccessContainerDark else UiSemanticColors.SuccessContainerLight
+    val accentColor = if (isDark) UiSemanticColors.SuccessDark else UiSemanticColors.SuccessLight
+    val accentContentColor = UiSemanticColors.SuccessContent
+    val tagBackground = if (isDark) UiSemanticColors.SuccessTagDark else UiSemanticColors.SuccessTagLight
+    val tagContent = if (isDark) UiSemanticColors.OnSuccessTagDark else UiSemanticColors.OnSuccessTagLight
 
     val cardImagePainter = spec.homeCardImagePath.takeIf { it.isNotEmpty() }?.let { path ->
         rememberAsyncImagePainter(
@@ -784,7 +775,7 @@ private fun MiuixPreviewImmersiveStatus(spec: ThemePreviewSpec) {
         hasCustomBackground = spec.backgroundPath.isNotEmpty(),
         showWithoutBackground = spec.showHomeCardImageWithoutBackground,
     )
-    val accent = if (spec.miuixMonet) colors.primary else Color(0xFF36D167)
+    val accent = if (isInDarkTheme()) UiSemanticColors.SuccessDark else UiSemanticColors.SuccessLight
     val bannerShape = RoundedCornerShape(HomeStatusStyle.BannerCorner)
     val banner = spec.homeCardImageStyle == HomeCardImageStyle.BANNER && showImage
 

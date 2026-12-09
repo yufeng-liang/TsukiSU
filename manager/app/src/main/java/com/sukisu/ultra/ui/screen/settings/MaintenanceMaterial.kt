@@ -20,7 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.BugReport
-import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.filled.DeveloperMode
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Info
@@ -239,7 +239,7 @@ internal fun MaintenanceMaterial(
                                 enabled = !uiState.isLateLoadMode,
                                 colors = rowColors(highlighted),
                                 headlineContent = { Text(uninstall) },
-                                leadingContent = { IconTile(Icons.Filled.Delete, uninstall) },
+                                leadingContent = { IconTile(Icons.Rounded.Delete, uninstall) },
                             )
                         }
                     },

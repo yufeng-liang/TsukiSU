@@ -80,6 +80,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
+import com.sukisu.ultra.ai.api.UiSemanticColors
 import top.yukonga.miuix.kmp.basic.Card as MiuixCard
 import top.yukonga.miuix.kmp.basic.CardColors
 import top.yukonga.miuix.kmp.basic.CardDefaults as MiuixCardDefaults
@@ -615,16 +616,16 @@ internal fun formatDurationShort(ms: Long): String {
 }
 
 /** 测试连接成功时的绿色容器；Material 与 Miuix 两套按钮共用，避免各自散落色值。 */
-internal val AiTestSuccessContainer = Color(0xFF2E7D32)
+internal val AiTestSuccessContainer = UiSemanticColors.SuccessLight
 
 /** 绿色容器上的文字与图标颜色，白字对比度约 5:1。 */
-internal val AiTestSuccessContent = Color(0xFFFFFFFF)
+internal val AiTestSuccessContent = UiSemanticColors.SuccessContent
 
 /** 刷入成功态的图标底：与「测试连接成功」共用同一套语义绿，避免两处绿色不一致。 */
-internal val AiModuleFlashSuccessContainer = Color(0xFF2E7D32)
+internal val AiModuleFlashSuccessContainer = UiSemanticColors.SuccessLight
 
 /** 刷入成功态图标块里的对勾颜色（绿底白勾）。 */
-internal val AiModuleFlashSuccessContent = Color(0xFFFFFFFF)
+internal val AiModuleFlashSuccessContent = UiSemanticColors.SuccessContent
 
 /**
  * 刷入成功态的阶段文字色（直接排在卡片/浮层背景上的那行绿字）。
@@ -636,8 +637,11 @@ internal val AiModuleFlashSuccessContent = Color(0xFFFFFFFF)
  * 系统深色」，那时系统判深但卡片其实是浅色，会取到亮绿落在浅底上。所以由调用方把真正铺在
  * 下面的背景色传进来，按亮度判；miuix 与 Material 各自传自己的 surface，互不串味。
  */
-internal fun aiModuleFlashSuccessLabelColor(surface: Color): Color =
-    if (surface.luminance() < 0.5f) Color(0xFF4CAF50) else Color(0xFF2E7D32)
+internal fun aiSuccessColor(surface: Color): Color =
+    if (surface.luminance() < 0.5f) UiSemanticColors.SuccessDark else UiSemanticColors.SuccessLight
+
+/** 刷入成功态标签专用别名，保持既有调用点语义清晰。 */
+internal fun aiModuleFlashSuccessLabelColor(surface: Color): Color = aiSuccessColor(surface)
 
 /** 取思考内容的最后一行做标题行滚动预览，去掉 Markdown 前缀与代码围栏。 */
 internal fun latestThoughtLine(reasoning: String): String {

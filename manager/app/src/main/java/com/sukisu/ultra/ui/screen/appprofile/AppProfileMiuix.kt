@@ -111,6 +111,7 @@ import top.yukonga.miuix.kmp.blur.layerBackdrop
 
 import top.yukonga.miuix.kmp.overlay.OverlayListPopup
 import com.sukisu.ultra.ui.component.miuix.GlassDropdownPreferenceOrFallback as OverlayDropdownPreference
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
 import top.yukonga.miuix.kmp.utils.overScrollVertical
@@ -281,7 +282,7 @@ private fun AppProfileInner(
                 details.forEach {
                     Text(
                         text = it,
-                        fontSize = 12.sp,
+                        style = MiuixTheme.textStyles.footnote1,
                         fontFamily = FontFamily.Monospace,
                         color = colorScheme.onSurfaceVariantSummary,
                         modifier = Modifier.basicMarquee(),
@@ -340,7 +341,7 @@ private fun AppProfileInner(
                         )
                         Text(
                             text = if (isRootGranted && temporaryRoot) stringResource(R.string.temporary_root_active) else dropdownMode.text,
-                            fontSize = 13.sp,
+                            style = MiuixTheme.textStyles.footnote1,
                             color = if (checked) {
                                 colorScheme.onPrimary.copy(alpha = 0.75f)
                             } else {
@@ -498,7 +499,7 @@ private fun AppProfileInner(
                         },
                         title = app.label,
                         summary = app.displayIdentifier,
-                        insideMargin = PaddingValues(start = 11.dp, end = 16.dp, top = 8.dp, bottom = 8.dp)
+                        insideMargin = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp)
                     )
                 }
                 Spacer(Modifier.height(3.dp))

@@ -1,6 +1,7 @@
 package com.sukisu.ultra.ui.screen.settings.backup
 
 import com.sukisu.ultra.ui.component.material.TopBarActionIcon
+import com.sukisu.ultra.ui.component.material.TopBarBackButton
 import android.content.Context
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -24,11 +25,10 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -133,12 +133,10 @@ fun BackupMaterial(
                                 TopBarActionIcon(Icons.Filled.Close, contentDescription = null)
                             }
                         } else {
-                            IconButton(onClick = {
+                            TopBarBackButton(onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                 actions.onBack()
-                            }) {
-                                TopBarActionIcon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
-                            }
+                            })
                         }
                     },
                     actions = {
@@ -153,7 +151,7 @@ fun BackupMaterial(
                                 enabled = state.selectedGroups.isNotEmpty() && !state.loading,
                             ) {
                                 TopBarActionIcon(
-                                    Icons.Filled.Delete,
+                                    Icons.Rounded.Delete,
                                     contentDescription = stringResource(R.string.backup_selection_delete),
                                     tint = MaterialTheme.colorScheme.error,
                                 )

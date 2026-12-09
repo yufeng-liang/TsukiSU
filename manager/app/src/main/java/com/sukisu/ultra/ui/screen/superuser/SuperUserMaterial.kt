@@ -128,7 +128,7 @@ private fun SuperUserHeader(
             text = stringResource(R.string.superuser_granted_summary, grantedCount, totalCount),
             style = MaterialTheme.typography.bodyMedium,
             color = colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 4.dp),
+            modifier = Modifier.padding(horizontal = 16.dp),
         )
         Row(
             modifier = Modifier.horizontalScroll(rememberScrollState()),

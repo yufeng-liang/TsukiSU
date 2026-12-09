@@ -130,6 +130,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -147,6 +148,7 @@ import androidx.compose.ui.unit.DpOffset
 import coil.compose.AsyncImage
 import com.sukisu.ultra.ai.R
 import top.yukonga.miuix.kmp.basic.Button
+import top.yukonga.miuix.kmp.basic.Badge
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Checkbox
@@ -267,6 +269,7 @@ fun AiChatMiuix(
         },
     )
     val keyboardController = LocalSoftwareKeyboardController.current
+    val pageFocusManager = LocalFocusManager.current
     LaunchedEffect(state.pendingQuestion) {
         if (state.pendingQuestion != null) keyboardController?.hide()
     }
@@ -422,6 +425,7 @@ fun AiChatMiuix(
                     .fillMaxSize()
                     .overScrollVertical()
                     .scrollEndHaptic()
+                    .clearFocusOnPress(pageFocusManager)
                     // 标准档是不透明大标题栏，列表视口整体下移，避免消息从标题底下穿出被硬切；
                     // 玻璃/悬浮档仍是叠层顶栏，内容从栏下穿过才有模糊采样效果。
                     .then(
@@ -975,9 +979,34 @@ fun AiChatMiuix(
         OverlayDialog(surface = aiGlassDialogSurface(), 
         motion = aiGlassDialogMotion(),
             show = true,
-            title = stringResource(R.string.ai_sessions),
             onDismissRequest = { showSessions = false },
             content = {
+                // OverlayDialog 的 title 只接受字符串，无法内嵌徽章；这里自绘同等样式的
+                // 居中标题行，并在标题右侧用 Badge 显示会话数量。
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.ai_sessions),
+                        style = MiuixTheme.textStyles.title4,
+                        fontWeight = FontWeight.Medium,
+                        color = colorScheme.onBackground,
+                    )
+                    if (state.sessions.isNotEmpty()) {
+                        Badge(
+                            modifier = Modifier.padding(start = 8.dp),
+                            containerColor = colorScheme.secondaryContainer,
+                            contentColor = colorScheme.onSecondaryContainer,
+                        ) {
+                            Text(
+                                text = state.sessions.size.toString(),
+                                style = MiuixTheme.textStyles.footnote2,
+                            )
+                        }
+                    }
+                }
                 LazyColumn(
                     modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp),
                 ) {
@@ -2334,6 +2363,7 @@ private fun AiComposerMiuix(
     var inputLineCount by remember { mutableStateOf(1) }
     val haptics = rememberAiHaptics()
     val keyboardController = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
     // 生成中：输入框为空且没有待发图片时，发送键才变成「停止」；有内容时仍是「发送」（入队）。
     val hasInput = value.isNotBlank() || pendingImages.isNotEmpty() || pendingFiles.isNotEmpty()
     val showStop = isSending && !hasInput
@@ -2500,15 +2530,21 @@ private fun AiComposerMiuix(
                             },
                         )
                         if (inputFocused) {
-                            // 单行时在本行右侧；多行时才贴到最后一行右下角。
+                            // 单行时垂直居中在本行右侧；多行时才贴到最后一行右下角。
                             Box(
                                 modifier = Modifier
-                                    .align(Alignment.BottomEnd)
-                                    // 外层 Box 已有 6dp 右边距，按钮内 4dp、图标路径再内缩 2dp；
-                                    // 单行时按钮外不再留空（6 + 4 + 2 = 12dp），与正文左边距一致；多行仍贴右下角。
+                                    .align(
+                                        if (inputFocused && inputLineCount <= 1) {
+                                            Alignment.CenterEnd
+                                        } else {
+                                            Alignment.BottomEnd
+                                        },
+                                    )
+                                    // 单行时上下都不留额外间距，保证图标上下距离相等；
+                                    // 多行时保留 6dp 底部间距，贴住最后一行右下角。
                                     .padding(
                                         end = if (inputFocused && inputLineCount <= 1) 0.dp else 4.dp,
-                                        bottom = 6.dp,
+                                        bottom = if (inputFocused && inputLineCount <= 1) 0.dp else 6.dp,
                                     )
                                     .size(24.dp)
                                     .clip(CircleShape)
@@ -2532,8 +2568,10 @@ private fun AiComposerMiuix(
                         if (showStop) {
                             onStop()
                         } else {
-                            // 发送前先收起键盘，避免输入法遮住刚置顶的用户消息
+                            // 发送前先收起键盘并清掉焦点：否则输入框会保持高亮边框和光标，
+                            // 看起来像仍处于编辑状态。焦点复位后边框恢复默认样式。
                             keyboardController?.hide()
+                            focusManager.clearFocus()
                             onSend()
                         }
                     },

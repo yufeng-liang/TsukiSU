@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -26,14 +27,15 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Error
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Terminal
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -72,6 +74,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.component.material.ExpressiveSlider
+import com.sukisu.ultra.ui.component.material.ExpressiveDialog
 import com.sukisu.ultra.ui.component.material.ExpressiveSwitch
 import com.sukisu.ultra.ui.component.material.TonalCard
 import kotlin.math.roundToInt
@@ -91,22 +94,9 @@ internal fun KpmMaterialControlDialog(
     val context = LocalContext.current
     var rawMode by rememberSaveable(input.moduleId) { mutableStateOf(false) }
     var rawArgs by rememberSaveable(input.moduleId) { mutableStateOf(input.args) }
-    // Command whose composed arguments are currently in [rawArgs]; lets the
-    // visual form survive a configuration change without mixing commands.
-    var rawCommand by rememberSaveable(input.moduleId) { mutableStateOf<String?>(null) }
     val commands = input.commands
     val commandsAvailable = commands.isNotEmpty()
     val selectedCommand = commands.find { it.name == input.selectedCommand }
-    val template = remember(selectedCommand) { selectedCommand?.let(::parseKpmControlTemplate) }
-    val form = remember(input.moduleId, input.selectedCommand, template) {
-        template?.let {
-            val seed = if (rawCommand == null || rawCommand == input.selectedCommand) rawArgs else ""
-            KpmControlFormState(it, seed)
-        }
-    }
-    val showRaw = rawMode || (!commandsAvailable && input.commandsLoaded)
-    val composed = if (showRaw) rawArgs else form?.compose()
-    val canRun = !busy && !input.isExecuting && (showRaw || form?.compose() != null)
     // Prefer the command the module was saved with so opening the dialog does
     // not silently replace stored arguments with another command's defaults.
     // `enable|disable` publishes one command name, so a stored `disable` is
@@ -119,9 +109,28 @@ internal fun KpmMaterialControlDialog(
             }
             ?: commands.firstOrNull()
     }
+    val template = remember(selectedCommand) { selectedCommand?.let(::parseKpmControlTemplate) }
+    val form = remember(input.moduleId, input.selectedCommand, template) {
+        template?.let {
+            // 只有仍停留在初始命令时才用保存的原始参数；手动切到别的命令必须
+            // 用空种子，否则会把上一命令的参数当成残留 token 卡住新表单。
+            val seed = if (input.selectedCommand == initialCommand?.name) rawArgs else ""
+            KpmControlFormState(it, seed)
+        }
+    }
+    val showRaw = rawMode || (!commandsAvailable && input.commandsLoaded)
+    // 有参数放不进表单时，表单无法无损表达这串参数，不允许用它执行
+    val unparsed = form != null && form.hasUnparsed
+    val composed = when {
+        showRaw -> rawArgs
+        unparsed -> null
+        else -> form?.compose()
+    }
+    val canRun = !busy && !input.isExecuting && (showRaw || composed != null)
     val switchMode: (Boolean) -> Unit = { toRaw ->
         if (toRaw && !rawMode) {
-            rawArgs = form?.compose() ?: rawArgs
+            // 切到原始模式时把表单内容（含无法解析的残留参数）整体带过去
+            rawArgs = form?.composeWithPending() ?: rawArgs
             rawMode = true
         } else if (!toRaw && rawMode) {
             form?.load(rawArgs)
@@ -137,11 +146,13 @@ internal fun KpmMaterialControlDialog(
             initialCommand?.let { actions.onSelectCommand(it.name) }
         }
     }
-    LaunchedEffect(composed, showRaw) {
-        if (!showRaw && composed != null) {
-            rawArgs = composed
-            rawCommand = input.selectedCommand
-            if (composed != input.args) actions.onInputArgsChange(composed)
+    // 只有用户真的改过表单才回写参数；单纯打开弹窗不改写用户原始参数
+    LaunchedEffect(composed, showRaw, form?.edited) {
+        if (!showRaw && form != null && form.edited) {
+            composed?.let { args ->
+                rawArgs = args
+                actions.onInputArgsChange(args)
+            }
         }
     }
 
@@ -331,9 +342,30 @@ internal fun KpmMaterialControlDialog(
                                 KpmMaterialVisualArgs(form, enabled = !input.isExecuting && !busy)
                             }
                             KpmMaterialArgumentPreview(
-                                args = form.compose(),
+                                args = form.composeWithPending(),
                                 onCopy = { args -> copyMaterialKpmText(context, args) },
                             )
+                            if (form.hasUnparsed) {
+                                // 有参数放不进表单：列出残留 token，并禁止用表单执行
+                                TonalCard(containerColor = MaterialTheme.colorScheme.errorContainer) {
+                                    Column(
+                                        Modifier.fillMaxWidth().padding(14.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        Text(
+                                            stringResource(R.string.kpm_control_incomplete),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onErrorContainer,
+                                        )
+                                        Text(
+                                            form.pendingTokens.joinToString(" ") { renderKpmArgument(it) },
+                                            style = MaterialTheme.typography.bodySmall,
+                                            fontFamily = FontFamily.Monospace,
+                                            color = MaterialTheme.colorScheme.onErrorContainer,
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
 
@@ -450,7 +482,7 @@ internal fun KpmMaterialControlDialog(
                     }
                     Button(
                         onClick = {
-                            val args = if (showRaw) rawArgs else form?.compose()
+                            val args = composed
                             if (args != null) {
                                 actions.onInputArgsChange(args)
                                 actions.onExecuteControl(args)
@@ -515,15 +547,21 @@ private fun KpmMaterialVisualArgs(form: KpmControlFormState, enabled: Boolean) {
             when (field.kind) {
                 KpmControlKind.LITERAL -> Unit
                 KpmControlKind.TEXT -> KpmMaterialFieldGate(form, index, field, enabled) {
-                    KpmMaterialTextField(
-                        label = field.label,
-                        value = form.value(index).text,
-                        onValueChange = { form.updateText(index, it) },
-                        enabled = enabled,
-                    )
+                    if (field.varargs) {
+                        KpmMaterialVarargFields(form, index, field, enabled)
+                    } else {
+                        KpmMaterialTextField(
+                            label = field.label,
+                            value = form.value(index).text,
+                            onValueChange = { form.updateText(index, it) },
+                            enabled = enabled,
+                        )
+                    }
                 }
                 KpmControlKind.NUMBER -> KpmMaterialFieldGate(form, index, field, enabled) {
-                    if (field.range != null) {
+                    if (field.varargs) {
+                        KpmMaterialVarargFields(form, index, field, enabled)
+                    } else if (field.range != null) {
                         KpmMaterialRangeField(
                             label = field.label,
                             range = field.range,
@@ -686,6 +724,47 @@ private fun KpmMaterialTextField(
     )
 }
 
+/** 变长参数：一个字段给出多个可增删的输入框。 */
+@Composable
+private fun KpmMaterialVarargFields(
+    form: KpmControlFormState,
+    index: Int,
+    field: KpmControlField,
+    enabled: Boolean,
+) {
+    val count = form.varargCount(index)
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        repeat(count) { slot ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) {
+                    KpmMaterialTextField(
+                        label = field.label,
+                        value = form.varargValue(index, slot),
+                        onValueChange = { form.updateVararg(index, slot, it) },
+                        enabled = enabled,
+                        numeric = field.numeric,
+                    )
+                }
+                if (count > 1) {
+                    IconButton(onClick = { form.removeVararg(index, slot) }, enabled = enabled) {
+                        Icon(
+                            Icons.Rounded.Delete,
+                            stringResource(R.string.delete),
+                            Modifier.size(18.dp),
+                            tint = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
+            }
+        }
+        TextButton(onClick = { form.addVararg(index) }, enabled = enabled) {
+            Icon(Icons.Rounded.Add, null, Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(stringResource(R.string.add))
+        }
+    }
+}
+
 @Composable
 private fun KpmMaterialChoiceField(
     label: String,
@@ -695,21 +774,27 @@ private fun KpmMaterialChoiceField(
     enabled: Boolean,
 ) {
     val effective = selected.ifBlank { options.firstOrNull().orEmpty() }
-    // Keep a raw value from loaded arguments selectable even when it is not declared.
-    val visible = remember(options, effective) {
-        if (effective.isNotBlank() && effective !in options) options + effective else options
-    }
+    // 严格校验：不认识的取值不再额外造一个 chip，直接标出来
+    val invalid = selected.isNotBlank() && options.isNotEmpty() && selected !in options
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
             label,
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        if (invalid) {
+            Text(
+                selected,
+                style = MaterialTheme.typography.bodySmall,
+                fontFamily = FontFamily.Monospace,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            visible.forEach { option ->
+            options.forEach { option ->
                 FilterChip(
                     selected = option == effective,
                     onClick = { onSelected(option) },
@@ -862,7 +947,7 @@ private fun copyMaterialKpmText(context: Context, text: String) {
 internal fun KpmInstallModeDialog(state: KpmUiState, actions: KpmActions) {
     if (!state.showInstallModeDialog) return
     val haptic = LocalHapticFeedback.current
-    AlertDialog(
+    ExpressiveDialog(
         onDismissRequest = actions.onDismissInstallDialog,
         icon = { Icon(Icons.Rounded.Extension, null) },
         title = { Text(stringResource(R.string.kpm_install_mode)) },

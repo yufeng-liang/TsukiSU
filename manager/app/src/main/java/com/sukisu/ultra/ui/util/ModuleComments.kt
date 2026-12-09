@@ -10,11 +10,16 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Instant
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 /**
@@ -32,7 +37,8 @@ import java.util.concurrent.TimeUnit
  *
  * ── 鉴权 ─────────────────────────────────────────────────────────────────────
  *
- * 写操作（发评论、删评论、点赞）与 `/my-comments` 用 `Authorization: Bearer <token>`，
+ * 写操作（发评论、删评论、点赞）与 `/my-comments` 用 `Authorization: Bearer <token>`；
+ * 只读的 `GET /likes` 令牌**可选**（不带就看游客视角：liked=false + 真实计数，服务端不会因此 401）；
  * token 就是投稿链路验证过的那张九十天会话令牌（[UploadSession.token]）：
  * 调用方传进来的是**已经过 [UploadSession.validAt] 检查**的会话，这里只做最后一道
  * 形状校验（64 位小写 hex），不合格直接按「需要验证」返回，不发请求。
@@ -58,6 +64,35 @@ object ModuleComments {
     private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
 
     /**
+     * 进程内的点赞状态缓存：key = moduleId，value = 最近一次查到/写回的 [LikeState]。
+     *
+     * 为什么要有它：`GET /likes` 是**按单个模块**查的接口，商店列表一屏十几张卡片
+     * 逐个查就是十几次往返，移动网络下不划算。于是只让详情页（评论区）查那一次，
+     * 结果留在这里；商店列表回去时直接取用 —— 用户进过详情的模块，红心与计数都能对上。
+     */
+    private val likeStateCache = ConcurrentHashMap<String, LikeState>()
+
+    /**
+     * 缓存版本号：每写入一次 +1。
+     *
+     * 列表页在 ViewModel 里 collect 这个 Flow 再回写 UiState，写法与
+     * [ModuleUploadPrefs.sessionVersion] 一致 —— 界面只认 StateFlow，不必感知缓存本身。
+     */
+    private val _likeStateVersion = MutableStateFlow(0)
+    val likeStateVersion: StateFlow<Int> = _likeStateVersion.asStateFlow()
+
+    /** 读某个模块缓存里的点赞态；没查过、也没点过时返回 null（调用方保持原样即可）。 */
+    fun cachedLikeState(moduleId: String): LikeState? = likeStateCache[moduleId.trim()]
+
+    private fun cacheLikeState(moduleId: String, state: LikeState) {
+        val id = moduleId.trim()
+        if (id.isEmpty()) return
+        // 计数没变也照发版本：liked 可能变了（例如服务端只改归属、总数不动），红心要跟着灭。
+        likeStateCache[id] = state
+        _likeStateVersion.update { it + 1 }
+    }
+
+    /**
      * 评论请求的统一出口。
      *
      * [ok] 携带解析好的载荷；[NeedVerify] 表示服务端回了 401 或本地令牌形状不合格——
@@ -69,6 +104,14 @@ object ModuleComments {
         data object NeedVerify : CommentsResult
         data class Failed(val message: String) : CommentsResult
     }
+
+    /**
+     * 一个模块的点赞状态快照：本人点过没 + 全站点赞数。
+     *
+     * 单独成类型而不是把裸 JSONObject 交给 ViewModel：字段名（like_count 是下划线风格）、
+     * 缺省值、非法值都收在这一层，日后契约变动只改一处，界面上层不受影响。
+     */
+    data class LikeState(val liked: Boolean, val likeCount: Int)
 
     /** 一条评论（或楼中楼里的一条回复）。字段与 Worker 的行结构一一对应。 */
     data class CommentItem(
@@ -183,8 +226,44 @@ object ModuleComments {
             } else {
                 builder.delete(body.toString().toRequestBody(JSON_MEDIA_TYPE)).build()
             }
-            executeRequest(request, WRITE_TIMEOUT_MS)
+            val result = executeRequest(request, WRITE_TIMEOUT_MS)
+            // 写接口回的 liked/like_count 是权威值：顺手刷进缓存，列表卡片一回去就能对上。
+            if (result is CommentsResult.Ok) cacheLikeState(moduleId, parseLikeState(result.value))
+            result
         }
+
+    /**
+     * 查「这个模块我点过没 + 现在的点赞数」：GET /likes?module_id=...
+     *
+     * 令牌可选——没令牌也照常发请求，服务端会回 liked=false 但 like_count 是真的。
+     * 这正是冷启动时唯一的信息来源：索引里带的只是个快照计数，且完全不知道本人点过没，
+     * 所以不能因为「没登录」就不发，否则界面永远显示未点。
+     *
+     * 令牌形状不合格时按「未登录」发，而不是回 [CommentsResult.NeedVerify]：这是只读查询，
+     * 一张过期/畸形的旧令牌不该把整页打成「去重新验证」——把计数读出来、红心按未点亮即可。
+     */
+    suspend fun fetchLikeState(
+        moduleId: String,
+        sessionToken: String? = null,
+    ): CommentsResult = withContext(Dispatchers.IO) {
+        val id = moduleId.trim()
+        if (id.isEmpty()) return@withContext CommentsResult.Failed("")
+        val url = ModuleContribution.BASE_URL.trimEnd('/').toHttpUrlOrNull()
+            ?.newBuilder()
+            ?.addPathSegments("likes")
+            ?.addQueryParameter("module_id", id)
+            ?.build()
+            ?.toString() ?: return@withContext CommentsResult.Failed("")
+        val builder = Request.Builder().url(url).get()
+        val token = sessionToken?.trim().orEmpty()
+        if (ModuleContribution.SESSION_TOKEN_RE.matches(token)) {
+            builder.header("Authorization", "Bearer " + token)
+        }
+        val result = executeRequest(builder.build(), QUERY_TIMEOUT_MS)
+        // 查到的准数进缓存：商店列表卡片据此纠正红心与计数（见 likeStateCache）。
+        if (result is CommentsResult.Ok) cacheLikeState(id, parseLikeState(result.value))
+        result
+    }
 
     /** 我的评论（跨模块），cursor 翻页。 */
     suspend fun fetchMyComments(sessionToken: String, cursor: String = ""): CommentsResult =
@@ -291,6 +370,17 @@ object ModuleComments {
     /** 把 `{"ok":true,"comment":{...}}` 拆成单条；结构异常时返回 null 由调用方降级。 */
     fun parsePostedComment(json: JSONObject): CommentItem? =
         json.optJSONObject("comment")?.let { parseComment(it) }
+
+    /**
+     * 把 `{"ok":true,"like_count":N,"liked":bool}` 读成 [LikeState]。
+     *
+     * 缺字段一律退到「未点 + 0」，不抛异常：点赞状态属于附加信息，个别字段缺失时
+     * 让界面显示保守值，比把整页评论打成「加载失败」合理。负数计数归零（计数不可能是负的）。
+     */
+    fun parseLikeState(json: JSONObject): LikeState = LikeState(
+        liked = json.optBoolean("liked", false),
+        likeCount = json.optInt("like_count", 0).coerceAtLeast(0),
+    )
 
     // ---- 内部 ----------------------------------------------------------------
 

@@ -66,6 +66,7 @@ import com.sukisu.ultra.ui.component.miuix.GlassBarSurface
 import com.sukisu.ultra.ui.component.rendered
 import com.sukisu.ultra.ui.component.CoolapkUidState
 import com.sukisu.ultra.ui.theme.LocalEnableBlur
+import com.sukisu.ultra.ui.theme.miuixSuccessColor
 import com.sukisu.ultra.ui.util.BlurredBar
 import com.sukisu.ultra.ui.component.TopBarVeil
 import top.yukonga.miuix.kmp.blur.layerBackdrop
@@ -90,6 +91,7 @@ import top.yukonga.miuix.kmp.basic.TextField
 import com.sukisu.ultra.ui.component.miuix.TopAppBar
 
 
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
@@ -206,7 +208,7 @@ fun ModuleUploadIdentityMiuix(
                                     if (commentMode) R.string.module_verify_why_title
                                     else R.string.module_upload_identity_why_title,
                                 ),
-                                fontSize = 16.sp,
+                                style = MiuixTheme.textStyles.headline2,
                                 fontWeight = FontWeight.SemiBold,
                                 color = colorScheme.onSurface,
                             )
@@ -215,7 +217,7 @@ fun ModuleUploadIdentityMiuix(
                                     if (commentMode) R.string.module_verify_why_body
                                     else R.string.module_upload_identity_why_body,
                                 ),
-                                fontSize = 13.sp,
+                                style = MiuixTheme.textStyles.footnote1,
                                 color = colorScheme.onSurfaceVariantSummary,
                             )
                         }
@@ -235,7 +237,10 @@ fun ModuleUploadIdentityMiuix(
                         ) {
                             SectionLabelMiuix(
                                 icon = Icons.Filled.VerifiedUser,
-                                text = stringResource(R.string.module_upload_section_identity),
+                                text = stringResource(
+                                    if (commentMode) R.string.module_verify_uid_section
+                                    else R.string.module_upload_section_identity,
+                                ),
                                 required = true,
                             )
                             // 核实状态挂在标题右侧：这一行高度恒定，输入过程中下面几张卡
@@ -287,7 +292,7 @@ fun ModuleUploadIdentityMiuix(
                         if (!commentMode) {
                             Text(
                                 text = stringResource(R.string.module_upload_identity_level),
-                                fontSize = 12.sp,
+                                style = MiuixTheme.textStyles.footnote1,
                                 color = colorScheme.onSurfaceVariantSummary,
                             )
                         }
@@ -324,7 +329,7 @@ fun ModuleUploadIdentityMiuix(
                                     R.string.module_verify_level_hint,
                                     state.session?.level ?: 0,
                                 ),
-                                fontSize = 13.sp,
+                                style = MiuixTheme.textStyles.footnote1,
                                 color = colorScheme.onSurfaceVariantSummary,
                             )
                         }
@@ -352,7 +357,7 @@ fun ModuleUploadIdentityMiuix(
                         if (commit == null) {
                             Text(
                                 text = stringResource(R.string.module_upload_identity_commit_pending),
-                                fontSize = 13.sp,
+                                style = MiuixTheme.textStyles.footnote1,
                                 color = colorScheme.onSurfaceVariantSummary,
                             )
                         } else {
@@ -401,7 +406,7 @@ fun ModuleUploadIdentityMiuix(
                                     Text(
                                         modifier = Modifier.weight(1f),
                                         text = commit,
-                                        fontSize = 16.sp,
+                                        style = MiuixTheme.textStyles.body1,
                                         fontWeight = FontWeight.Medium,
                                         fontFamily = FontFamily.Monospace,
                                         maxLines = 1,
@@ -426,7 +431,7 @@ fun ModuleUploadIdentityMiuix(
                             }
                             Text(
                                 text = stringResource(R.string.module_upload_identity_commit_hint),
-                                fontSize = 12.sp,
+                                style = MiuixTheme.textStyles.footnote1,
                                 color = colorScheme.onSurfaceVariantSummary,
                             )
                         }
@@ -440,7 +445,7 @@ fun ModuleUploadIdentityMiuix(
                         Text(
                             modifier = Modifier.fillMaxWidth(),
                             text = stringResource(R.string.module_upload_identity_pledge_title),
-                            fontSize = 16.sp,
+                            style = MiuixTheme.textStyles.headline2,
                             fontWeight = FontWeight.SemiBold,
                             textAlign = TextAlign.Center,
                             color = colorScheme.onSurface,
@@ -448,7 +453,7 @@ fun ModuleUploadIdentityMiuix(
                         Text(
                             modifier = Modifier.padding(top = 6.dp),
                             text = stringResource(R.string.module_upload_identity_pledge_lead),
-                            fontSize = 13.sp,
+                            style = MiuixTheme.textStyles.footnote1,
                             color = colorScheme.onSurfaceVariantSummary,
                         )
                         PledgeLineMiuix(stringResource(R.string.module_upload_identity_pledge_1))
@@ -479,7 +484,7 @@ fun ModuleUploadIdentityMiuix(
                             Text(
                                 modifier = Modifier.padding(start = 10.dp),
                                 text = stringResource(R.string.module_upload_identity_pledge),
-                                fontSize = 14.sp,
+                                style = MiuixTheme.textStyles.body2,
                                 color = colorScheme.onSurface,
                             )
                         }
@@ -506,7 +511,8 @@ private fun IdentityBarMiuix(
     onClearLevelBlock: () -> Unit,
     commentMode: Boolean,
 ) {
-    // 评论模式只看「UID 形状对 + 酷安查得到」：验证串与承诺是投稿链路的门槛，那里不数。
+    // 评论模式只看「UID 形状对 + 酷安查得到」：这两项是同一个填号动作的先后检查，
+    // 不能当成两步甩给用户。验证串与承诺是投稿链路的门槛，那里也不数。
     val missing = listOf(
         state.uid.trim().length in 4..12,
         // 形状对不算数：还得酷安那边确实有这个号。查无此人时服务端必然也查不到，
@@ -543,6 +549,8 @@ private fun IdentityBarMiuix(
         levelBlocked -> stringResource(R.string.module_upload_identity_level_blocked)
         coolingDown -> stringResource(R.string.module_upload_identity_cooldown, cooldownSeconds)
         verifying -> stringResource(R.string.module_upload_identity_verifying)
+        commentMode && missing > 0 -> stringResource(R.string.module_verify_uid_missing)
+        commentMode -> stringResource(R.string.module_verify_uid_ready)
         missing > 0 -> stringResource(R.string.module_upload_identity_missing, missing)
         else -> stringResource(R.string.module_upload_identity_ready)
     }
@@ -558,7 +566,7 @@ private fun IdentityBarMiuix(
                 Text(
                     modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp),
                     text = error,
-                    fontSize = 12.sp,
+                    style = MiuixTheme.textStyles.footnote1,
                     color = colorScheme.error,
                     // 不截断：失败原因里带着承诺串与「去哪改签名」，截掉尾巴等于把
                     // 用户唯一能照做的那半句藏起来。宁可让这条栏长高一点。
@@ -582,7 +590,7 @@ private fun IdentityBarMiuix(
                 Text(
                     modifier = Modifier.weight(1f),
                     text = hint,
-                    fontSize = 12.sp,
+                    style = MiuixTheme.textStyles.footnote1,
                     // 等级不足那句偏长，2 行会被截在后半句；这里给到 3 行。
                     maxLines = 3,
                     color = hintColor,
@@ -610,7 +618,7 @@ private fun IdentityBarMiuix(
                             if (verifying) R.string.module_upload_identity_verifying
                             else R.string.module_upload_identity_verify,
                         ),
-                        fontSize = 15.sp,
+                        style = MiuixTheme.textStyles.body1,
                         fontWeight = FontWeight.Medium,
                     )
                 }
@@ -646,13 +654,13 @@ private fun PledgeLineMiuix(text: String) {
     ) {
         Text(
             text = "·",
-            fontSize = 13.sp,
+            style = MiuixTheme.textStyles.footnote1,
             color = colorScheme.primary,
         )
         Text(
             modifier = Modifier.padding(start = 8.dp),
             text = text,
-            fontSize = 13.sp,
+            style = MiuixTheme.textStyles.footnote1,
             color = colorScheme.onSurface,
         )
     }
@@ -669,18 +677,18 @@ private fun UidFoundBadgeMiuix(avatarUrl: String, nickname: String) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         // 「✓ 已找到」放头像上方先报状态，头像+昵称压轴：视线从确认到看人是自上而下。
         Row(verticalAlignment = Alignment.CenterVertically) {
-            VerifiedMark(tint = colorScheme.primary, size = 12.dp)
+            VerifiedMark(tint = miuixSuccessColor(), size = 12.dp)
             Text(
                 modifier = Modifier.padding(start = 3.dp),
                 text = stringResource(R.string.module_upload_identity_uid_found),
-                fontSize = 10.sp,
-                color = colorScheme.primary,
+                style = MiuixTheme.textStyles.footnote2,
+                color = miuixSuccessColor(),
             )
         }
         VerifiedAvatar(
             modifier = Modifier.padding(top = 2.dp),
             avatarUrl = avatarUrl,
-            tint = colorScheme.primary,
+            tint = miuixSuccessColor(),
             placeholder = colorScheme.surfaceContainer,
             avatarSize = 36.dp,
             showMark = false,
@@ -688,9 +696,9 @@ private fun UidFoundBadgeMiuix(avatarUrl: String, nickname: String) {
         Text(
             modifier = Modifier.padding(top = 2.dp),
             text = nickname,
-            fontSize = 10.sp,
+            style = MiuixTheme.textStyles.footnote2,
             fontWeight = FontWeight.SemiBold,
-            color = colorScheme.primary,
+            color = miuixSuccessColor(),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -720,7 +728,7 @@ private fun UidStatusInlineMiuix(
                     R.string.module_upload_uid_checking
                 },
             ),
-            fontSize = 12.sp,
+            style = MiuixTheme.textStyles.footnote1,
             textAlign = TextAlign.End,
             color = colorScheme.onSurfaceVariantSummary,
         )
@@ -728,7 +736,7 @@ private fun UidStatusInlineMiuix(
         CoolapkUidState.NotFound -> Text(
             modifier = modifier,
             text = stringResource(R.string.module_upload_uid_not_found),
-            fontSize = 12.sp,
+            style = MiuixTheme.textStyles.footnote1,
             textAlign = TextAlign.End,
             color = colorScheme.error,
         )
@@ -736,7 +744,7 @@ private fun UidStatusInlineMiuix(
         CoolapkUidState.SelfReported -> Text(
             modifier = modifier,
             text = stringResource(R.string.module_upload_uid_self_reported),
-            fontSize = 12.sp,
+            style = MiuixTheme.textStyles.footnote1,
             textAlign = TextAlign.End,
             color = colorScheme.onSurfaceVariantSummary,
         )
@@ -749,7 +757,7 @@ private fun UidStatusInlineMiuix(
             Text(
                 modifier = Modifier.weight(1f, fill = false),
                 text = stringResource(R.string.module_upload_uid_unavailable),
-                fontSize = 12.sp,
+                style = MiuixTheme.textStyles.footnote1,
                 textAlign = TextAlign.End,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -765,4 +773,3 @@ private fun UidStatusInlineMiuix(
         CoolapkUidState.Empty, is CoolapkUidState.Verified -> Unit
     }
 }
-

@@ -109,6 +109,7 @@ fun FlashScreenMiuix(
             if (state.flashingStatus == FlashingStatus.SUCCESS) {
                 val isRebootAction = state.showRebootAction
                 FloatingActionButton(
+                    backdrop = backdrop,
                     modifier = Modifier
                         .padding(
                             bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() +

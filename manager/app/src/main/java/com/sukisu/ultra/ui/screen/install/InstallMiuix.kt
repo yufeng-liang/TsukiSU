@@ -287,7 +287,7 @@ internal fun InstallScreenMiuix(
                             ) {
                                 Text(
                                     text = stringResource(R.string.install_upload_lkm_file),
-                                    fontSize = 17.sp,
+                                    style = MiuixTheme.textStyles.main,
                                     fontWeight = FontWeight.Medium,
                                     color = colorScheme.onSurface,
                                 )
@@ -295,7 +295,7 @@ internal fun InstallScreenMiuix(
                                     Spacer(modifier = Modifier.height(4.dp))
                                     Text(
                                         text = stringResource(R.string.install_lkm_kmi_badge, lkmKmi),
-                                        fontSize = 12.sp,
+                                        style = MiuixTheme.textStyles.footnote1,
                                         fontWeight = FontWeight.Medium,
                                         color = colorScheme.onPrimaryContainer,
                                         modifier = Modifier
@@ -313,7 +313,7 @@ internal fun InstallScreenMiuix(
                                             R.string.selected_lkm,
                                             displayNameOf(context, it.uri) ?: "(file)"
                                         ),
-                                        fontSize = 13.sp,
+                                        style = MiuixTheme.textStyles.footnote1,
                                         color = colorScheme.onSurfaceVariantSummary,
                                     )
                                 }
@@ -502,7 +502,7 @@ internal fun InstallScreenMiuix(
                                                 R.string.install_block_modules_invalid
                                             }
                                         ),
-                                        fontSize = 12.sp,
+                                        style = MiuixTheme.textStyles.footnote1,
                                         color = if (uiState.blockModulesValid) {
                                             colorScheme.onSurfaceVariantSummary
                                         } else {
@@ -716,14 +716,14 @@ private fun SelectInstallMethod(
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
                             text = stringResource(id = option.label),
-                            fontSize = 16.sp,
+                            style = MiuixTheme.textStyles.body1,
                             fontWeight = FontWeight.Bold,
                             color = colorScheme.onSurface,
                         )
                         if (!option.summary.isNullOrBlank()) {
                             Text(
                                 text = option.summary.orEmpty(),
-                                fontSize = 13.sp,
+                                style = MiuixTheme.textStyles.footnote1,
                                 color = colorScheme.onSurfaceVariantSummary,
                             )
                         }

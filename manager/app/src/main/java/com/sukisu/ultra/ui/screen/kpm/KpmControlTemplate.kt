@@ -33,6 +33,26 @@ internal enum class KpmControlKind {
     FLAG_VALUE,
 }
 
+/** 引号字符用常量表示，免得在字符串字面量里反复转义。 */
+private val DOUBLE_QUOTE = 34.toChar()
+private val SINGLE_QUOTE = 39.toChar()
+
+/**
+ * 参数里的一段原始文本。[raw] 保留用户写的引号，[value] 是去掉引号后的值，
+ * 这样解析过的参数能按原样写回去，拼接时不会丢引号或丢空格。
+ */
+@Immutable
+internal data class KpmArgToken(
+    val raw: String,
+    val value: String,
+    val quoted: Boolean = false,
+) {
+    companion object {
+        /** 用户在表单里输入的值：没有原始片段，回写时按需要补引号。 */
+        fun typed(text: String): KpmArgToken = KpmArgToken(raw = "", value = text)
+    }
+}
+
 @Immutable
 internal data class KpmControlField(
     val kind: KpmControlKind,
@@ -44,6 +64,10 @@ internal data class KpmControlField(
     val options: List<String> = emptyList(),
     val flag: String = "",
     val valueLabel: String = "",
+    /** `<uid...>`：可以填任意多个值，表单提供增删。 */
+    val varargs: Boolean = false,
+    /** 用法串写成 `--flag=<value>`，新建的表单也按这种形式回写。 */
+    val attached: Boolean = false,
 )
 
 @Immutable
@@ -51,6 +75,10 @@ internal data class KpmFieldValue(
     val text: String = "",
     val choice: String = "",
     val checked: Boolean = false,
+    /** 解析得到的原始片段；用户改动之后清空，由 [text] 重新生成。 */
+    val tokens: List<KpmArgToken> = emptyList(),
+    /** 这个 flag 的取值在原始参数里写成了 `--flag=value`。 */
+    val attached: Boolean = false,
 )
 
 /**
@@ -72,6 +100,10 @@ internal data class KpmControlTemplate(
     val commandName: String,
     val variants: List<KpmControlVariant>,
 ) {
+    /**
+     * 把表单取值组装成参数串。引号、空格、负数和 `--flag=value` 都按原始写法还原；
+     * 必填项缺失或取值不合法时返回 null，而不是凑一个能跑的命令出来。
+     */
     fun build(values: Map<Int, KpmFieldValue>, variantIndex: Int = 0): String? {
         val variant = variants.getOrNull(variantIndex) ?: variants.firstOrNull() ?: return null
         val tokens = mutableListOf(variant.command ?: commandName)
@@ -79,52 +111,67 @@ internal data class KpmControlTemplate(
             val value = values[index] ?: KpmFieldValue()
             when (field.kind) {
                 KpmControlKind.LITERAL -> tokens += field.literal
-                KpmControlKind.TEXT -> {
+                KpmControlKind.TEXT, KpmControlKind.NUMBER -> {
                     if (field.optional && !value.checked) return@forEachIndexed
-                    val text = value.text.trim()
-                    if (text.isEmpty()) return null
-                    tokens += text
-                }
-                KpmControlKind.NUMBER -> {
-                    if (field.optional && !value.checked) return@forEachIndexed
-                    val text = value.text.trim()
-                    val number = text.toIntOrNull() ?: return null
-                    if (field.range != null && number !in field.range) return null
-                    tokens += text
+                    val parts = value.valueTokens()
+                    if (parts.isEmpty()) return null
+                    if (field.kind == KpmControlKind.NUMBER) {
+                        parts.forEach { token ->
+                            val number = token.value.toIntOrNull() ?: return null
+                            if (field.range != null && number !in field.range) return null
+                        }
+                    }
+                    parts.forEach { tokens += renderKpmArgument(it) }
                 }
                 KpmControlKind.CHOICE -> {
                     if (field.optional && !value.checked) return@forEachIndexed
                     val choice = value.choice.ifBlank { field.options.firstOrNull().orEmpty() }
+                    // 只接受用法串里列出的取值，未知取值不静默替换成第一个
                     if (choice.isEmpty()) return null
-                    tokens += choice
+                    if (field.options.isNotEmpty() && choice !in field.options) return null
+                    tokens += quoteKpmArgument(choice)
                 }
                 KpmControlKind.TOGGLE -> if (value.checked) tokens += field.flag
                 KpmControlKind.FLAG_VALUE -> {
                     if (field.optional && !value.checked) return@forEachIndexed
-                    tokens += field.flag
-                    when {
+                    val argument = when {
                         field.options.isNotEmpty() -> {
                             val choice = value.choice.ifBlank { field.options.firstOrNull().orEmpty() }
                             if (choice.isEmpty()) return null
-                            tokens += choice
+                            if (field.options.isNotEmpty() && choice !in field.options) return null
+                            quoteKpmArgument(choice)
                         }
                         field.numeric -> {
-                            val text = value.text.trim()
-                            val number = text.toIntOrNull() ?: return null
+                            val token = value.valueTokens().singleOrNull() ?: return null
+                            val number = token.value.toIntOrNull() ?: return null
                             if (field.range != null && number !in field.range) return null
-                            tokens += text
+                            renderKpmArgument(token)
                         }
                         else -> {
-                            val text = value.text.trim()
-                            if (text.isEmpty()) return null
-                            tokens += text
+                            val token = value.valueTokens().singleOrNull() ?: return null
+                            renderKpmArgument(token)
                         }
+                    }
+                    if (field.attached || value.attached) {
+                        tokens += field.flag + "=" + argument
+                    } else {
+                        tokens += field.flag
+                        tokens += argument
                     }
                 }
             }
         }
         return tokens.joinToString(" ")
     }
+}
+
+/** 表单值里的 token 列表；没解析过（用户刚输入）就按文本生成一个。 */
+private fun KpmFieldValue.valueTokens(): List<KpmArgToken> {
+    // 保留加载到的空引号参数（""）：它是合法参数，不能在组装时静默消失。
+    val parsed = tokens.filter { it.raw.isNotEmpty() || it.value.isNotEmpty() }
+    if (parsed.isNotEmpty()) return parsed
+    val trimmed = text.trim()
+    return if (trimmed.isEmpty()) emptyList() else listOf(KpmArgToken.typed(trimmed))
 }
 
 /**
@@ -141,6 +188,20 @@ internal class KpmControlFormState(
     var variantIndex by mutableStateOf(0)
         private set
 
+    /**
+     * 已经读出来、但当前形态里没有对应字段的参数。原样保留：用户写的参数既不
+     * 静默丢掉，也不允许悄悄换成别的命令执行。
+     */
+    var pendingTokens by mutableStateOf<List<KpmArgToken>>(emptyList())
+        private set
+
+    /** 是否有参数无法无损地放进表单。 */
+    val hasUnparsed: Boolean get() = pendingTokens.isNotEmpty()
+
+    /** 用户是否改过表单；没改过时不要用组装结果覆盖原始参数。 */
+    var edited by mutableStateOf(false)
+        private set
+
     val variant: KpmControlVariant
         get() = template.variants[variantIndex.coerceIn(0, template.variants.lastIndex.coerceAtLeast(0))]
 
@@ -155,48 +216,118 @@ internal class KpmControlFormState(
         variantValues.getOrNull(variantIndex)?.get(index) ?: KpmFieldValue()
 
     fun updateText(index: Int, text: String) {
-        values()[index] = value(index).copy(text = text)
+        markEdited()
+        val field = fields.getOrNull(index)
+        if (field != null && field.varargs) {
+            val tokens = value(index).tokens.toMutableList()
+            if (tokens.isEmpty()) tokens.add(KpmArgToken.typed(text)) else tokens[0] = KpmArgToken.typed(text)
+            values()[index] = value(index).copy(text = text, tokens = tokens)
+        } else {
+            values()[index] = value(index).copy(text = text, tokens = emptyList())
+        }
     }
 
     fun updateChoice(index: Int, choice: String) {
+        markEdited()
         values()[index] = value(index).copy(choice = choice)
     }
 
     fun updateChecked(index: Int, checked: Boolean) {
+        markEdited()
         values()[index] = value(index).copy(checked = checked)
+    }
+
+    /** 变长参数的输入框数量，至少给一个空位。 */
+    fun varargCount(index: Int): Int = value(index).tokens.size.coerceAtLeast(1)
+
+    fun varargValue(index: Int, slot: Int): String {
+        val value = value(index)
+        return value.tokens.getOrNull(slot)?.value ?: if (slot == 0) value.text else ""
+    }
+
+    fun updateVararg(index: Int, slot: Int, text: String) {
+        markEdited()
+        val tokens = value(index).tokens.toMutableList()
+        while (tokens.size <= slot) tokens.add(KpmArgToken.typed(""))
+        tokens[slot] = KpmArgToken.typed(text)
+        values()[index] = value(index).copy(text = tokens.firstOrNull()?.value.orEmpty(), tokens = tokens)
+    }
+
+    fun addVararg(index: Int) {
+        markEdited()
+        val tokens = value(index).tokens.toMutableList()
+        // UI 在 tokens 为空时已经显示一个空位；第一次点“添加”要真正多出第二行。
+        if (tokens.isEmpty()) tokens.add(KpmArgToken.typed(""))
+        tokens.add(KpmArgToken.typed(""))
+        values()[index] = value(index).copy(text = tokens.firstOrNull()?.value.orEmpty(), tokens = tokens)
+    }
+
+    fun removeVararg(index: Int, slot: Int) {
+        val tokens = value(index).tokens.toMutableList()
+        if (slot !in tokens.indices) return
+        markEdited()
+        tokens.removeAt(slot)
+        values()[index] = value(index).copy(text = tokens.firstOrNull()?.value.orEmpty(), tokens = tokens)
     }
 
     /** Switch to another usage form; its fields keep whatever was typed there. */
     fun selectVariant(index: Int) {
-        if (index in template.variants.indices) variantIndex = index
+        if (index in template.variants.indices) {
+            variantIndex = index
+            markEdited()
+        }
     }
 
     fun compose(): String? = template.build(values(), variantIndex)
 
+    /** 组装结果；存在无法识别的残留时把残留也原样带上，切到原始模式不丢参数。 */
+    fun composeWithPending(): String? {
+        val base = compose() ?: return null
+        if (pendingTokens.isEmpty()) return base
+        return base + " " + pendingTokens.joinToString(" ") { renderKpmArgument(it) }
+    }
+
     /** Reset every form and apply the tokens from [args] where they match. */
     fun load(args: String) {
         template.variants.indices.forEach { reset(it) }
-        val tokens = argumentTokens(args)
+        pendingTokens = emptyList()
+        edited = false
+        val tokens = parseKpmArguments(args)
         if (tokens.isEmpty()) {
             variantIndex = 0
             return
         }
-        val head = tokens.firstOrNull()
-        val known = head == template.commandName || template.variants.any { it.command == head }
+        val head = tokens.first()
+        val headValue = head.value
+        val known = !head.quoted && (headValue == template.commandName ||
+            template.variants.any { it.command == headValue })
         val body = if (known) tokens.drop(1) else tokens
 
+        val walks = template.variants.map { walk(it.fields, body) }
         var best = 0
         var bestScore = Int.MIN_VALUE
+        var bestLeftovers = Int.MAX_VALUE
         template.variants.forEachIndexed { index, variant ->
-            val score = (if (variant.command != null && variant.command == head) 8 else 0) +
-                walk(variant.fields, body, into = null)
-            if (score > bestScore) {
+            val walk = walks[index]
+            val score = (if (variant.command != null && variant.command == headValue) 8 else 0) + walk.score
+            // 分数相同时优先能解释更多参数的形态，别让残留落进平手的第一个形态
+            if (score > bestScore || (score == bestScore && walk.leftovers.size < bestLeftovers)) {
                 bestScore = score
+                bestLeftovers = walk.leftovers.size
                 best = index
             }
         }
         variantIndex = best
-        walk(template.variants[best].fields, body, into = variantValues[best])
+        val result = walks[best]
+        result.values.forEach { (index, value) -> variantValues[best][index] = value }
+        pendingTokens = result.leftovers
+    }
+
+    private fun markEdited() {
+        edited = true
+        // 用户开始编辑表单后，残留 token 已被显式取代；否则 hasUnparsed 会永久
+        // 锁死 Run，且 composeWithPending 会把旧残留重复拼进当前命令。
+        pendingTokens = emptyList()
     }
 
     private fun values(): MutableMap<Int, KpmFieldValue> = variantValues[variantIndex]
@@ -220,71 +351,125 @@ internal class KpmControlFormState(
         }
     }
 
+    private class WalkResult(
+        val score: Int,
+        val values: Map<Int, KpmFieldValue>,
+        val leftovers: List<KpmArgToken>,
+    )
+
     /**
      * Walk [fields] against [tokens]. Returns a match score (literals and known
-     * choices score higher than free values) and, when [into] is not null, the
-     * parsed values. Used both to pick the usage form of stored arguments and to
-     * fill the form from them.
+     * choices score higher than free values), the parsed values and whatever could
+     * not be placed. Used both to pick the usage form and to fill it.
      */
-    private fun walk(
-        fields: List<KpmControlField>,
-        tokens: List<String>,
-        into: MutableMap<Int, KpmFieldValue>?,
-    ): Int {
+    private fun walk(fields: List<KpmControlField>, tokens: List<KpmArgToken>): WalkResult {
+        val values = mutableMapOf<Int, KpmFieldValue>()
         var cursor = 0
         var score = 0
         fields.forEachIndexed { index, field ->
-            fun put(value: KpmFieldValue) {
-                into?.put(index, value)
-            }
             when (field.kind) {
                 KpmControlKind.LITERAL -> {
-                    if (tokens.getOrNull(cursor) == field.literal) {
+                    val next = tokens.getOrNull(cursor)
+                    if (next != null && !next.quoted && next.value == field.literal) {
                         cursor++
                         score += 2
                     }
                 }
                 KpmControlKind.TOGGLE -> {
-                    if (tokens.getOrNull(cursor) == field.flag) {
+                    val next = tokens.getOrNull(cursor)
+                    if (next != null && !next.quoted && next.value == field.flag) {
                         cursor++
                         score += 2
-                        put(KpmFieldValue(checked = true))
+                        values[index] = KpmFieldValue(checked = true)
                     }
                 }
                 KpmControlKind.FLAG_VALUE -> {
-                    if (tokens.getOrNull(cursor) == field.flag) {
+                    val next = tokens.getOrNull(cursor)
+                    if (next == null) return@forEachIndexed
+                    if (!next.quoted && next.value == field.flag) {
                         cursor++
                         score += 2
-                        val next = tokens.getOrNull(cursor)
-                        if (next != null && !next.startsWith("-")) {
+                        val after = tokens.getOrNull(cursor)
+                        if (after != null && !isFlagToken(after)) {
                             cursor++
                             score++
-                            put(KpmFieldValue(text = next, choice = next, checked = true))
+                            values[index] = KpmFieldValue(
+                                text = after.value,
+                                choice = after.value,
+                                checked = true,
+                                tokens = listOf(after),
+                            )
                         } else {
-                            put(KpmFieldValue(checked = true))
+                            values[index] = KpmFieldValue(checked = true)
                         }
+                    } else if (field.flag.isNotEmpty() && next.value.startsWith(field.flag + "=")) {
+                        // `--flag=value`：一个 token 里带着取值，剩余部分再解析一次以保留引号
+                        cursor++
+                        score += 2
+                        val remainder = next.value.substring(field.flag.length + 1)
+                        val inner = parseKpmArguments(remainder).singleOrNull()
+                            ?: KpmArgToken.typed(remainder)
+                        values[index] = KpmFieldValue(
+                            text = inner.value,
+                            choice = inner.value,
+                            checked = true,
+                            tokens = listOf(inner),
+                            attached = true,
+                        )
                     }
                 }
                 KpmControlKind.TEXT, KpmControlKind.NUMBER -> {
-                    val next = tokens.getOrNull(cursor)
-                    if (next != null && !next.startsWith("-")) {
-                        cursor++
-                        score++
-                        put(KpmFieldValue(text = next, checked = true))
+                    if (field.varargs) {
+                        val collected = mutableListOf<KpmArgToken>()
+                        while (true) {
+                            val next = tokens.getOrNull(cursor) ?: break
+                            if (isFlagToken(next)) break
+                            if (field.kind == KpmControlKind.NUMBER && next.value.toIntOrNull() == null) break
+                            collected += next
+                            cursor++
+                        }
+                        if (collected.isNotEmpty()) {
+                            score += collected.size
+                            values[index] = KpmFieldValue(
+                                text = collected.first().value,
+                                checked = true,
+                                tokens = collected,
+                            )
+                        }
+                    } else {
+                        val next = tokens.getOrNull(cursor)
+                        if (next != null && !isFlagToken(next) && acceptsValue(field, next)) {
+                            cursor++
+                            score++
+                            values[index] = KpmFieldValue(text = next.value, checked = true, tokens = listOf(next))
+                        }
                     }
                 }
                 KpmControlKind.CHOICE -> {
                     val next = tokens.getOrNull(cursor)
-                    if (next != null && !next.startsWith("-")) {
+                    // 严格校验：不认识的值留给残留提示，绝不静默换成第一个选项
+                    if (next != null && !isFlagToken(next) &&
+                        (field.options.isEmpty() || next.value in field.options)
+                    ) {
                         cursor++
-                        if (field.options.isEmpty() || next in field.options) score++
-                        put(KpmFieldValue(choice = next, checked = true))
+                        score += 2
+                        values[index] = KpmFieldValue(choice = next.value, checked = true)
                     }
                 }
             }
         }
-        return score
+        return WalkResult(score, values, tokens.drop(cursor))
     }
+
+    private fun acceptsValue(field: KpmControlField, token: KpmArgToken): Boolean =
+        field.kind != KpmControlKind.NUMBER || token.value.toIntOrNull() != null
+}
+
+/** 以 `-` 开头、又不是负数的 token 当作开关，`uid -1` 里的负数仍然是取值。 */
+private fun isFlagToken(token: KpmArgToken): Boolean {
+    if (token.quoted) return false
+    if (!token.value.startsWith("-")) return false
+    return token.value.toIntOrNull() == null
 }
 
 // ---------------------------------------------------------------------------
@@ -304,7 +489,6 @@ private sealed interface UsageToken {
 
 private const val MAX_VARIANTS = 32
 
-private val usageArgumentRegex = Regex("\"[^\"]*\"|'[^']*'|\\S+")
 private val numericRangeRegex = Regex("^(-?\\d+)\\s*(?:\\.\\.|-|~)\\s*(-?\\d+)$")
 
 private val numericWords = setOf(
@@ -546,9 +730,19 @@ private fun mergeFlagValues(fields: List<KpmControlField>): List<KpmControlField
         val literal = fields[index]
         val value = fields.getOrNull(index + 1)
         val pairsWithValue = value != null && !value.optional && value.kind in FLAG_VALUE_KINDS
-        if (literal.kind == KpmControlKind.LITERAL && literal.literal.startsWith("-") &&
-            !literal.literal.contains('=') && pairsWithValue
-        ) {
+        val flagLiteral = literal.kind == KpmControlKind.LITERAL &&
+            literal.literal.length > 1 && literal.literal.startsWith("-")
+        // `--flag=<value>`：用法串把取值写在同一段里，回写时也按这种形式
+        if (flagLiteral && literal.literal.endsWith("=") && pairsWithValue) {
+            merged += value.copy(
+                kind = KpmControlKind.FLAG_VALUE,
+                flag = literal.literal.dropLast(1),
+                label = literal.literal.dropLast(1).trimStart('-'),
+                optional = false,
+                attached = true,
+            )
+            index += 2
+        } else if (flagLiteral && !literal.literal.contains('=') && pairsWithValue) {
             merged += value.copy(
                 kind = KpmControlKind.FLAG_VALUE,
                 flag = literal.literal,
@@ -585,6 +779,17 @@ private fun choiceField(options: List<String>, optional: Boolean): KpmControlFie
 
 private fun valueField(content: String, optional: Boolean = false): KpmControlField {
     val text = content.trim()
+    // `<uid...>`：变长参数，表单要能增删多个输入
+    if (text.endsWith("...")) {
+        val base = text.dropLast(3).trim().ifEmpty { text }
+        return KpmControlField(
+            kind = KpmControlKind.TEXT,
+            label = base,
+            optional = optional,
+            valueLabel = text,
+            varargs = true,
+        )
+    }
     val options = text.split('|').map { it.trim() }.filter { it.isNotEmpty() }
     if (options.size >= 2) {
         return KpmControlField(
@@ -639,22 +844,101 @@ private fun variantLabel(commandName: String, fields: List<KpmControlField>): St
     return (listOf(commandName) + literals).joinToString(" ")
 }
 
-private fun argumentTokens(value: String): List<String> =
-    usageArgumentRegex.findAll(value).map { unquote(it.value) }.toList()
+/**
+ * 把参数串切成 token：保留用户写的引号片段（[KpmArgToken.raw]），同时给出
+ * 去掉引号后的值。[quoted] 标记整段被引号包住，用来区分 `-1` 和 `"-1"`、
+ * 以及 `add --reason "a b" /x` 里的空格参数。
+ */
+internal fun parseKpmArguments(value: String): List<KpmArgToken> {
+    val tokens = mutableListOf<KpmArgToken>()
+    val current = StringBuilder()
+    var quoted = false
+    var quote = ' '
+    var index = 0
+    while (index < value.length) {
+        val char = value[index]
+        when {
+            quote != ' ' -> {
+                current.append(char)
+                // 双引号内的反斜杠转义：连同下一个字符原样保留在 raw 里，
+                // 解析出的 value 再统一去掉转义。
+                if (char == '\\' && index + 1 < value.length) {
+                    current.append(value[++index])
+                } else if (char == quote) {
+                    quote = ' '
+                }
+            }
+            char == DOUBLE_QUOTE || char == SINGLE_QUOTE -> {
+                quoted = true
+                quote = char
+                current.append(char)
+            }
+            char.isWhitespace() -> {
+                if (current.isNotEmpty()) {
+                    tokens += buildToken(current.toString(), quoted)
+                    current.clear()
+                    quoted = false
+                }
+            }
+            else -> current.append(char)
+        }
+        index++
+    }
+    if (current.isNotEmpty()) tokens += buildToken(current.toString(), quoted)
+    return tokens
+}
+
+private fun buildToken(raw: String, quoted: Boolean): KpmArgToken {
+    val wrapped = raw.length >= 2 && quoted &&
+        (raw.first() == DOUBLE_QUOTE || raw.first() == SINGLE_QUOTE) && raw.last() == raw.first()
+    return KpmArgToken(
+        raw = raw,
+        value = if (wrapped) decodeKpmEscapes(raw.substring(1, raw.length - 1)) else raw,
+        quoted = wrapped,
+    )
+}
+
+/** 去掉引号串里的 `\\`、`\"`、`\'` 转义。 */
+private fun decodeKpmEscapes(value: String): String {
+    val out = StringBuilder(value.length)
+    var index = 0
+    while (index < value.length) {
+        val char = value[index]
+        if (char == '\\' && index + 1 < value.length) {
+            val next = value[index + 1]
+            if (next == '\\' || next == DOUBLE_QUOTE || next == SINGLE_QUOTE) {
+                out.append(next)
+                index += 2
+                continue
+            }
+        }
+        out.append(char)
+        index++
+    }
+    return out.toString()
+}
+
+/** 回写一段参数：解析过的按原始写法，用户新输入的按需补引号。 */
+internal fun renderKpmArgument(token: KpmArgToken): String =
+    if (token.raw.isNotEmpty()) token.raw else quoteKpmArgument(token.value)
+
+/** 含空白或引号的取值加双引号，保证回写后仍是一个参数。 */
+internal fun quoteKpmArgument(value: String): String {
+    if (value.isEmpty()) return "\"\""
+    // 负数是取值，裸写；其它以 '-' 开头的内容按自由文本加引号，
+    // 避免用户输入的 "-backup" 被模块当成未知 flag。
+    val leadingDashText = value.startsWith("-") && value.toIntOrNull() == null
+    val needsQuote = leadingDashText ||
+        value.any { it.isWhitespace() || it == DOUBLE_QUOTE || it == SINGLE_QUOTE }
+    if (!needsQuote) return value
+    // 双引号串里的反斜杠和双引号必须转义，否则一个值会被拆成多段。
+    val escaped = value.replace("\\", "\\\\").replace(DOUBLE_QUOTE.toString(), "\\" + DOUBLE_QUOTE)
+    return DOUBLE_QUOTE + escaped + DOUBLE_QUOTE
+}
 
 /**
  * First token of an argument string, used to line the visual command picker up
  * with the command a module was saved with (`kpm list` publishes `args`).
  */
 internal fun kpmFirstArgumentToken(value: String): String? =
-    argumentTokens(value).firstOrNull()
-
-private fun unquote(value: String): String {
-    if (value.length >= 2) {
-        val first = value.first()
-        if ((first == '"' || first == '\'') && value.last() == first) {
-            return value.substring(1, value.length - 1)
-        }
-    }
-    return value
-}
+    parseKpmArguments(value).firstOrNull()?.value

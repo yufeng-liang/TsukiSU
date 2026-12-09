@@ -20,7 +20,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.SystemUpdateAlt
 import androidx.compose.material.icons.rounded.Cloud
@@ -166,7 +166,7 @@ fun AboutScreenMaterial(
                     // 管理器自更新后是否删掉下载的 APK：与更新检查放一起，用户能一处配完
                     item {
                         SegmentedSwitchItem(
-                            icon = Icons.Filled.Delete,
+                            icon = Icons.Rounded.Delete,
                             title = customText(CustomTextKey.SETTING_AUTO_DELETE_UPDATE_APK),
                             summary = stringResource(id = R.string.settings_auto_delete_update_apk_summary),
                             checked = state.autoDeleteUpdateApk,

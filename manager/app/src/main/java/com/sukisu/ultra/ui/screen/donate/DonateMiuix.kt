@@ -71,6 +71,7 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.*
 import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
@@ -122,7 +123,7 @@ internal fun DonateMiuix(onBack: () -> Unit) {
 private fun DonateIntroMiuix() {
     Text(
         text = stringResource(R.string.donate_subtitle),
-        fontSize = 13.sp,
+        style = MiuixTheme.textStyles.footnote1,
         color = colorScheme.onSurfaceVariantSummary,
         textAlign = TextAlign.Center,
         modifier = Modifier
@@ -142,13 +143,13 @@ private fun DonateThanksMiuix() {
     ) {
         Text(
             text = stringResource(R.string.donate_thanks_title),
-            fontSize = 16.sp,
+            style = MiuixTheme.textStyles.body1,
             fontWeight = FontWeight.SemiBold,
         )
         Spacer(Modifier.height(6.dp))
         Text(
             text = stringResource(R.string.donate_thanks_body),
-            fontSize = 14.sp,
+            style = MiuixTheme.textStyles.body2,
             lineHeight = 20.sp,
             color = colorScheme.onSurfaceVariantSummary,
             textAlign = TextAlign.Center,
@@ -252,7 +253,7 @@ private fun DonateCodesMiuix(deck: DonateDeckState) {
         Spacer(Modifier.height(6.dp))
         Text(
             text = stringResource(R.string.donate_swipe_hint),
-            fontSize = 12.sp,
+            style = MiuixTheme.textStyles.footnote1,
             color = colorScheme.onSurfaceVariantSummary,
             textAlign = TextAlign.Center,
             modifier = Modifier
@@ -294,7 +295,7 @@ private fun DonateCodesMiuix(deck: DonateDeckState) {
                 text = stringResource(
                     if (savedRecently) R.string.donate_saved else R.string.donate_save,
                 ),
-                fontSize = 16.sp,
+                style = MiuixTheme.textStyles.body1,
                 fontWeight = FontWeight.Medium,
             )
         }
@@ -333,7 +334,7 @@ private fun DonateCardMiuix(channel: DonateChannel, modifier: Modifier = Modifie
                 Spacer(Modifier.width(6.dp))
                 Text(
                     text = stringResource(channel.labelRes),
-                    fontSize = 15.sp,
+                    style = MiuixTheme.textStyles.body1,
                     fontWeight = FontWeight.Medium,
                     color = Color.White,
                 )
@@ -355,27 +356,27 @@ private fun DonateIdentityMiuix() {
     ) {
         Text(
             text = stringResource(R.string.donate_identity_title),
-            fontSize = 16.sp,
+            style = MiuixTheme.textStyles.body1,
             fontWeight = FontWeight.SemiBold,
         )
         Spacer(Modifier.height(6.dp))
         Text(
             text = stringResource(R.string.donate_identity_body),
-            fontSize = 14.sp,
+            style = MiuixTheme.textStyles.body2,
             lineHeight = 20.sp,
             color = colorScheme.onSurfaceVariantSummary,
         )
         Spacer(Modifier.height(6.dp))
         Text(
             text = stringResource(R.string.donate_identity_repo),
-            fontSize = 14.sp,
+            style = MiuixTheme.textStyles.body2,
             lineHeight = 20.sp,
             color = colorScheme.onSurfaceVariantSummary,
         )
         Spacer(Modifier.height(6.dp))
         Text(
             text = stringResource(R.string.donate_identity_repo_link),
-            fontSize = 14.sp,
+            style = MiuixTheme.textStyles.body2,
             lineHeight = 20.sp,
             fontWeight = FontWeight.Medium,
             color = colorScheme.primary,

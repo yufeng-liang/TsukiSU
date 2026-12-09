@@ -116,6 +116,7 @@ import com.sukisu.ultra.ui.component.miuix.TopAppBar
 
 
 import top.yukonga.miuix.kmp.preference.ArrowPreference
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
@@ -264,7 +265,8 @@ fun ModuleUploadListMiuix(
                                         )
                                     }
                                 },
-                                glassEntries = listOf(
+                                backdrop = backdrop,
+                            glassEntries = listOf(
                                     DropdownEntry(
                                         items = listOf(
                                             GlassDropdownItem(
@@ -403,7 +405,7 @@ fun ModuleUploadListMiuix(
                                             } else Modifier,
                                         ),
                                 ) {
-                                    SearchBarFake(searchStatus.label, dynamicTopPadding)
+                                    SearchBarFake(searchStatus.label, dynamicTopPadding, backdrop)
                                 }
                                 Box(
                                     modifier = Modifier
@@ -675,7 +677,7 @@ private fun FilterRow(
                         .background(if (active) colorScheme.primary else colorScheme.surfaceContainer)
                         .padding(horizontal = 12.dp, vertical = 6.dp),
                     text = stringResource(label),
-                    fontSize = 13.sp,
+                    style = MiuixTheme.textStyles.footnote1,
                     fontWeight = if (active) FontWeight.Medium else FontWeight.Normal,
                     color = if (active) colorScheme.onPrimary else colorScheme.onSurfaceVariantSummary,
                 )
@@ -722,7 +724,7 @@ private fun CheckProgressMiuix(
 
             else -> stringResource(R.string.module_upload_progress_checked, checked, total)
         },
-        fontSize = 12.sp,
+        style = MiuixTheme.textStyles.footnote1,
         color = colorScheme.onSurfaceVariantSummary,
     )
 }
@@ -763,7 +765,7 @@ private fun EmptyStateMiuix(
                     else -> R.string.module_upload_empty
                 },
             ),
-            fontSize = 14.sp,
+            style = MiuixTheme.textStyles.body2,
             fontWeight = FontWeight.Medium,
             color = colorScheme.onSurface,
             textAlign = TextAlign.Center,
@@ -777,7 +779,7 @@ private fun EmptyStateMiuix(
                     else -> R.string.module_upload_empty_summary
                 },
             ),
-            fontSize = 12.sp,
+            style = MiuixTheme.textStyles.footnote1,
             color = colorScheme.onSurfaceVariantSummary,
             textAlign = TextAlign.Center,
         )
@@ -836,7 +838,7 @@ private fun UploadRowCardMiuix(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
+                .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             // 第一行：图标块 + 名字/元信息 + 状态 pill。状态与名字同一行才对得上
@@ -849,7 +851,7 @@ private fun UploadRowCardMiuix(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = row.name,
-                        fontSize = 16.sp,
+                        style = MiuixTheme.textStyles.body1,
                         fontWeight = FontWeight.Medium,
                         // 两行：大字体下模块名（动辄带日期和作者后缀）一行只剩两三个字。
                         maxLines = 2,
@@ -858,7 +860,7 @@ private fun UploadRowCardMiuix(
                     Text(
                         modifier = Modifier.padding(top = 2.dp),
                         text = meta,
-                        fontSize = 12.sp,
+                        style = MiuixTheme.textStyles.footnote1,
                         color = colorScheme.onSurfaceVariantSummary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -938,7 +940,7 @@ private fun UploadRowCardMiuix(
                         Text(
                             modifier = Modifier.padding(top = 4.dp),
                             text = stringResource(ownershipSummary),
-                            fontSize = 12.sp,
+                            style = MiuixTheme.textStyles.footnote1,
                             color = if (row.eligibility == UpdateEligibility.NOT_MINE) {
                                 colorScheme.error
                             } else {
@@ -950,7 +952,7 @@ private fun UploadRowCardMiuix(
                         Text(
                             modifier = Modifier.padding(top = 4.dp),
                             text = row.description,
-                            fontSize = 12.sp,
+                            style = MiuixTheme.textStyles.footnote1,
                             color = colorScheme.onSurfaceVariantSummary,
                             maxLines = 3,
                             overflow = TextOverflow.Ellipsis,
@@ -966,7 +968,7 @@ private fun UploadRowCardMiuix(
                         )
                         Text(
                             text = stringResource(R.string.module_upload_use_archived_zip_summary),
-                            fontSize = 12.sp,
+                            style = MiuixTheme.textStyles.footnote1,
                             color = colorScheme.onSurfaceVariantSummary,
                         )
                     }
@@ -981,7 +983,7 @@ private fun UploadRowCardMiuix(
                             CircularProgressIndicator(progress = null, size = 16.dp, strokeWidth = 2.dp)
                             Text(
                                 text = stringResource(R.string.module_upload_picking),
-                                fontSize = 12.sp,
+                                style = MiuixTheme.textStyles.footnote1,
                                 color = colorScheme.onSurfaceVariantSummary,
                             )
                         }
@@ -996,7 +998,7 @@ private fun UploadRowCardMiuix(
                                 R.string.module_upload_pick_original_zip_summary,
                                 row.id,
                             ),
-                            fontSize = 12.sp,
+                            style = MiuixTheme.textStyles.footnote1,
                             color = colorScheme.onSurfaceVariantSummary,
                         )
                     }
@@ -1051,7 +1053,7 @@ private fun StatusPill(status: CheckStatus?, checking: Boolean) {
             .background(background)
             .padding(horizontal = 8.dp, vertical = 3.dp),
         text = label,
-        fontSize = 11.sp,
+        style = MiuixTheme.textStyles.footnote2,
         color = content,
     )
 }
@@ -1069,7 +1071,7 @@ internal fun TagMiuix(
             .background(background ?: colorScheme.surfaceContainer)
             .padding(horizontal = 6.dp, vertical = 2.dp),
         text = text,
-        fontSize = 10.sp,
+        style = MiuixTheme.textStyles.footnote2,
         color = content ?: colorScheme.onSurfaceVariantSummary,
     )
 }

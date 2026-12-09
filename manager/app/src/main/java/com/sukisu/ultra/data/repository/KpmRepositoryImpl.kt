@@ -125,6 +125,9 @@ class KpmRepositoryImpl : KpmRepository {
         apply: Boolean,
     ): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
+            require(text.toByteArray(Charsets.UTF_8).size <= 64 * 1024) {
+                "KPM configuration exceeds the 64 KiB limit"
+            }
             val temp = File.createTempFile("kpm-config-", ".conf", context.cacheDir)
             try {
                 temp.writeText(text)
@@ -199,7 +202,8 @@ class KpmRepositoryImpl : KpmRepository {
                 null
             }
         }.sortedWith(compareBy<KpmModule> { it.id.lowercase() }.thenBy { it.id })
-        return KpmOverview(configSupported = false, host = "legacy", modules = modules)
+        // 标记降级：结构化接口不可用，调用方需要把兼容模式提示出来，而不是当作正常数据
+        return KpmOverview(configSupported = false, host = "legacy", modules = modules, degraded = true)
     }
 
 }

@@ -49,6 +49,8 @@ import com.sukisu.ultra.ui.component.miuix.AppScaffold
 import com.sukisu.ultra.ui.component.miuix.WarningCard
 import com.sukisu.ultra.ui.theme.LocalBackgroundImagePath
 import com.sukisu.ultra.ui.theme.LocalEnableBlur
+import com.sukisu.ultra.ui.theme.isInDarkTheme
+import com.sukisu.ultra.ai.api.UiSemanticColors
 import com.sukisu.ultra.ui.theme.backgroundAwareCardColors
 import com.sukisu.ultra.ui.util.BlurredBar
 import com.sukisu.ultra.ui.util.rememberBlurBackdrop
@@ -70,6 +72,7 @@ import top.yukonga.miuix.kmp.blur.layerBackdrop
 
 
 
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
@@ -177,7 +180,7 @@ internal fun PackageRenameMiuix(
                                 Spacer(modifier = Modifier.height(10.dp))
                                 Text(
                                     text = renameStageLabel(it),
-                                    fontSize = 14.sp,
+                                    style = MiuixTheme.textStyles.body2,
                                     color = colorScheme.onSurfaceVariantSummary,
                                 )
                             }
@@ -213,7 +216,7 @@ internal fun PackageRenameMiuix(
                     ) {
                         Text(
                             text = stringResource(R.string.pkg_rename_register_failed_after_install, pkg),
-                            fontSize = 14.sp,
+                            style = MiuixTheme.textStyles.body2,
                             color = colorScheme.onErrorContainer,
                             modifier = Modifier.padding(16.dp),
                         )
@@ -229,8 +232,16 @@ internal fun PackageRenameMiuix(
                             .fillMaxWidth()
                             .rowSpacing(),
                         colors = CardDefaults.defaultColors(
-                            color = colorScheme.primaryContainer,
-                            contentColor = colorScheme.onPrimaryContainer,
+                            color = if (isInDarkTheme()) {
+                                UiSemanticColors.SuccessContainerDark
+                            } else {
+                                UiSemanticColors.SuccessContainerLight
+                            },
+                            contentColor = if (isInDarkTheme()) {
+                                UiSemanticColors.OnSuccessTagDark
+                            } else {
+                                UiSemanticColors.OnSuccessTagLight
+                            },
                         ),
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
@@ -238,32 +249,32 @@ internal fun PackageRenameMiuix(
                                 Icon(
                                     painter = rememberSymbolPainter(MiuixIcons.Symbol.Ok),
                                     contentDescription = null,
-                                    tint = colorScheme.onPrimaryContainer,
+                                    tint = if (isInDarkTheme()) UiSemanticColors.OnSuccessTagDark else UiSemanticColors.OnSuccessTagLight,
                                     modifier = Modifier
                                         .padding(end = 10.dp)
                                         .size(22.dp),
                                 )
                                 Text(
                                     text = stringResource(R.string.pkg_rename_done_title, newPackage),
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight(550),
+                                    style = MiuixTheme.textStyles.body1,
+                                    fontWeight = FontWeight.Medium,
                                 )
                             }
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
                                 text = stringResource(
-                                    R.string.pkg_rename_done_body,
-                                    state.previousPackage.orEmpty(),
-                                ),
-                                fontSize = 14.sp,
-                                color = colorScheme.onPrimaryContainer,
+                                R.string.pkg_rename_done_body,
+                                state.previousPackage.orEmpty(),
+                            ),
+                            style = MiuixTheme.textStyles.body2,
+                            color = if (isInDarkTheme()) UiSemanticColors.OnSuccessTagDark else UiSemanticColors.OnSuccessTagLight,
                             )
                             if (state.dynamicManagerEnabledByUs) {
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Text(
-                                    text = stringResource(R.string.pkg_rename_enabled_by_us),
-                                    fontSize = 13.sp,
-                                    color = colorScheme.onPrimaryContainer,
+                                text = stringResource(R.string.pkg_rename_enabled_by_us),
+                                style = MiuixTheme.textStyles.footnote1,
+                                color = if (isInDarkTheme()) UiSemanticColors.OnSuccessTagDark else UiSemanticColors.OnSuccessTagLight,
                                 )
                             }
                         }
@@ -376,7 +387,7 @@ private fun CurrentPackageCard(currentPackage: String) {
         Column(modifier = Modifier.padding(16.dp)) {
             Text(
                 text = stringResource(R.string.pkg_rename_current),
-                fontSize = 13.sp,
+                style = MiuixTheme.textStyles.footnote1,
                 color = colorScheme.onSurfaceVariantSummary,
             )
             PackageNameText(
@@ -433,7 +444,7 @@ private fun TargetPackageCard(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = stringResource(R.string.pkg_rename_target),
-                    fontSize = 13.sp,
+                    style = MiuixTheme.textStyles.footnote1,
                     color = colorScheme.onPrimaryContainer,
                 )
                 PackageNameText(

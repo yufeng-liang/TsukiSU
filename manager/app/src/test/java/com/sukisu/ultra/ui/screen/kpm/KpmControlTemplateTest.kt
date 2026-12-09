@@ -208,4 +208,143 @@ class KpmControlTemplateTest {
         assertEquals("status", state.compose())
         assertNotNull(state.template.variants.firstOrNull())
     }
+
+    @Test
+    fun `quoted values keep their quotes when loaded back`() {
+        val state = form("add", "add --reason <text> <path>", "add --reason \"a b\" /x")
+        assertEquals("add --reason \"a b\" /x", state.compose())
+        assertEquals("a b", state.value(0).text)
+        assertEquals("a b", state.value(0).tokens.single().value)
+        assertEquals(false, state.hasUnparsed)
+    }
+
+    @Test
+    fun `negative numbers are values not flags`() {
+        val state = form("del", "del <uid>", "del -1")
+        assertEquals("del -1", state.compose())
+        assertEquals("-1", state.value(0).text)
+        assertEquals(false, state.hasUnparsed)
+    }
+
+    @Test
+    fun `variable length arguments collect every value and can grow`() {
+        val state = form("set", "set <uid...>", "set 1 2 3")
+        assertEquals(true, state.fields[0].varargs)
+        assertEquals(3, state.varargCount(0))
+        assertEquals("set 1 2 3", state.compose())
+        state.addVararg(0)
+        state.updateVararg(0, 3, "4")
+        assertEquals("set 1 2 3 4", state.compose())
+        state.removeVararg(0, 1)
+        assertEquals("set 1 3 4", state.compose())
+    }
+
+    @Test
+    fun `leftover tokens are kept instead of being dropped`() {
+        val state = form("target", "target add <uid>", "target add 1000 2000")
+        assertEquals(true, state.hasUnparsed)
+        assertEquals(listOf("2000"), state.pendingTokens.map { it.value })
+        assertEquals("target add 1000", state.compose())
+        // 切到原始模式时残留参数要一起带过去，不能丢
+        assertEquals("target add 1000 2000", state.composeWithPending())
+    }
+
+    @Test
+    fun `unknown choice values are reported not replaced`() {
+        val state = form("target", "target all|none|clear", "target bogus")
+        assertEquals(true, state.hasUnparsed)
+        assertEquals(listOf("bogus"), state.pendingTokens.map { it.value })
+        // 表单里的默认值仍是合法取值，但不会被当成用户写的 bogus
+        assertEquals("all", state.value(0).choice)
+    }
+
+    @Test
+    fun `arguments of another command are not silently dropped`() {
+        val state = form("status", "status", "log hide")
+        assertEquals(true, state.hasUnparsed)
+        assertEquals(listOf("log", "hide"), state.pendingTokens.map { it.value })
+        assertEquals("status", state.compose())
+    }
+
+    @Test
+    fun `switching variants keeps each form own values`() {
+        val state = form("target", "target all|add <uid>", "target add 1000")
+        assertEquals(1, state.variantIndex)
+        assertEquals("target add 1000", state.compose())
+        state.selectVariant(0)
+        assertEquals("target all", state.compose())
+        state.selectVariant(1)
+        assertEquals("target add 1000", state.compose())
+    }
+
+    @Test
+    fun `attached flag values round trip`() {
+        val state = form("hook", "hook --force=<before|after>", "hook --force=before")
+        assertEquals(KpmControlKind.FLAG_VALUE, state.fields[0].kind)
+        assertEquals(true, state.fields[0].attached)
+        assertEquals("hook --force=before", state.compose())
+
+        val quoted = form("add", "add --reason=<text> <path>", "add --reason=\"a b\" /x")
+        assertEquals("add --reason=\"a b\" /x", quoted.compose())
+        assertEquals("a b", quoted.value(0).text)
+    }
+
+    @Test
+    fun `loading arguments does not mark the form as edited`() {
+        val state = form("target", "target add <uid>", "target add 1000")
+        assertEquals(false, state.edited)
+        state.updateText(0, "2000")
+        assertEquals(true, state.edited)
+    }
+
+    @Test
+    fun `editing a field replaces leftover tokens instead of locking the form`() {
+        val state = form("target", "target add <uid>", "target add 1000 2000")
+        assertEquals(true, state.hasUnparsed)
+        state.updateText(state.fields.indexOfFirst { it.kind == KpmControlKind.NUMBER }, "2000")
+        assertEquals(false, state.hasUnparsed)
+        assertEquals("target add 2000", state.compose())
+        // 残留 token 已被用户编辑显式取代，不能再重复拼进结果
+        assertEquals("target add 2000", state.composeWithPending())
+    }
+
+    @Test
+    fun `empty quoted arguments survive the round trip`() {
+        val varargs = form("set", "set <uid...>", "set \"\" 2")
+        assertEquals(2, varargs.varargCount(0))
+        assertEquals("set \"\" 2", varargs.compose())
+
+        val reason = form("add", "add --reason <text> <path>", "add --reason \"\" /x")
+        assertEquals("", reason.value(0).text)
+        assertEquals("add --reason \"\" /x", reason.compose())
+    }
+
+    @Test
+    fun `quotes and backslashes survive the round trip`() {
+        val original = "a\"b\\c d"
+        val quoted = quoteKpmArgument(original)
+        assertEquals("\"a\\\"b\\\\c d\"", quoted)
+
+        val parsed = parseKpmArguments(quoted)
+        assertEquals(1, parsed.size)
+        assertEquals(original, parsed.single().value)
+        assertEquals(quoted, parsed.single().raw)
+    }
+
+    @Test
+    fun `leading dash text is quoted but negative numbers stay bare`() {
+        val state = form("add", "add <path>")
+        state.updateText(0, "-backup")
+        assertEquals("add \"-backup\"", state.compose())
+        state.updateText(0, "-1")
+        assertEquals("add -1", state.compose())
+    }
+
+    @Test
+    fun `adding the first vararg creates a second visible row`() {
+        val state = form("set", "set <uid...>")
+        assertEquals(1, state.varargCount(0))
+        state.addVararg(0)
+        assertEquals(2, state.varargCount(0))
+    }
 }

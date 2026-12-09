@@ -10,6 +10,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.sukisu.ultra.ui.theme.LocalBackgroundImagePath
+import top.yukonga.miuix.kmp.glass.glassSearchBarTransition
+import top.yukonga.miuix.kmp.glass.rememberGlassSearchBarAlpha
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import com.sukisu.ultra.ui.theme.LocalTopBarStyle
 
@@ -43,11 +45,17 @@ data class SearchStatus(
         content: @Composable () -> Unit
     ) {
         val hasCustomBackground = LocalBackgroundImagePath.current.isNotEmpty()
-        val bg = if (LocalTopBarStyle.current.isFloating || hasCustomBackground) {
+        val topBarStyle = LocalTopBarStyle.current
+        val bg = if (topBarStyle.isFloating || hasCustomBackground) {
             Color.Transparent
         } else {
             backgroundColor
         }
+        // 官方 GlassSearchOverlay 在进入/退出搜索时，会把顶栏动作区做 400ms 缩放 +
+        // 150ms/120ms 模糊和透明度过渡。这里按同样参数驱动页面顶栏，避免 App 搜索栏
+        // 返回时只有搜索层在动、底下的顶栏瞬间跳回。
+        val searchExpanded = shouldExpand()
+        val searchBarAlpha = rememberGlassSearchBarAlpha(searchExpanded)
         Box(modifier = modifier) {
             if (bg != Color.Transparent) {
                 Box(
@@ -57,8 +65,14 @@ data class SearchStatus(
                 )
             }
             Box(
-                modifier = Modifier
-                    .graphicsLayer { alpha = if (visible) 1f else 0f }
+                modifier = if (topBarStyle.isGlass) {
+                    Modifier.glassSearchBarTransition(
+                        expanded = searchExpanded,
+                        barAlpha = { searchBarAlpha.value },
+                    )
+                } else {
+                    Modifier.graphicsLayer { alpha = if (visible) 1f else 0f }
+                }
             ) { content() }
         }
     }

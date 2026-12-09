@@ -69,6 +69,13 @@ class ModuleRepoViewModel(
         }
 
         viewModelScope.launchSearchQueryCollector(searchQuery, ::applySearchText)
+
+        // 详情页评论区查到/点到的最新点赞态经 ModuleComments.likeStateVersion 广播出来：
+        // 回到列表时据此纠正卡片底栏的计数与红心。列表本身不逐卡发查询（一屏十几张卡就是
+        // 十几次往返，见 ModuleRepoUiState.likedModuleIds），只有进过详情的模块才会有缓存。
+        viewModelScope.launch {
+            ModuleComments.likeStateVersion.collect { applyCachedLikeStates() }
+        }
     }
 
     /**
@@ -89,6 +96,35 @@ class ModuleRepoViewModel(
     private fun reloadSources() {
         val sources = sourceRepo.loadSources()
         _uiState.update { it.copy(sources = sources, candidates = candidatesFor(sources)) }
+    }
+
+    /**
+     * 把 ModuleComments 缓存里的点赞态落到列表卡片上（没缓存的模块保持原样）。
+     *
+     * 只在值真的变了才发新 state：这个函数由版本 Flow 触发，每写一次缓存就跑一遍，
+     * 无脑 copy 会让整张列表无谓重组。
+     */
+    private fun applyCachedLikeStates() {
+        _uiState.update { state ->
+            // 主列表与搜索结果都画红心，两处一起对齐。
+            val visible = state.modules + state.searchResults
+            if (visible.isEmpty()) return@update state
+            var liked = state.likedModuleIds
+            var overrides = state.likeOverrides
+            var changed = false
+            visible.forEach { module ->
+                val cached = ModuleComments.cachedLikeState(module.moduleId) ?: return@forEach
+                if (overrides[module.moduleId] != cached.likeCount) {
+                    overrides = overrides + (module.moduleId to cached.likeCount)
+                    changed = true
+                }
+                if (liked.contains(module.moduleId) != cached.liked) {
+                    liked = if (cached.liked) liked + module.moduleId else liked - module.moduleId
+                    changed = true
+                }
+            }
+            if (changed) state.copy(likedModuleIds = liked, likeOverrides = overrides) else state
+        }
     }
 
     private fun sortModules(list: List<RepoModule>, order: RepoSort): List<RepoModule> {
@@ -324,6 +360,8 @@ class ModuleRepoViewModel(
                             offline = !hasAnyNetwork(ksuApp)
                         )
                     }
+                    // 新列表落地后补上详情页缓存过的点赞态，否则刚进过详情的卡片会退回索引计数。
+                    applyCachedLikeStates()
                     // 失败原因由列表里的错误卡片逐条给出（哪个源、什么原因），这里不再弹一遍 Toast：
                     // 同一件事说两次，而且 Toast 只带得走一条消息，信息量反而不如卡片。
                     refreshSearchResults()

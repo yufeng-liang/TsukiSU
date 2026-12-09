@@ -9,9 +9,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.add
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -75,7 +77,12 @@ fun KpmDetailMaterial(moduleId: String, onBack: () -> Unit) {
         topBar = {
             LargeFlexibleTopAppBar(
                 title = { Text(stringResource(R.string.kpm_detail_title)) },
-                navigationIcon = { TopBarBackButton(onClick = onBack) },
+                navigationIcon = {
+                    TopBarBackButton(
+                        onClick = onBack,
+                        contentDescription = stringResource(R.string.kpm_detail_back),
+                    )
+                },
                 scrollBehavior = scrollBehavior,
                 colors = expressiveTopAppBarColors(),
             )
@@ -104,7 +111,8 @@ fun KpmDetailMaterial(moduleId: String, onBack: () -> Unit) {
                         start = 16.dp,
                         end = 16.dp,
                         top = padding.calculateTopPadding() + 8.dp,
-                        bottom = padding.calculateBottomPadding() + 24.dp,
+                        bottom = padding.calculateBottomPadding() +
+                            WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 24.dp,
                     ),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
@@ -273,6 +281,19 @@ fun KpmDetailMaterial(moduleId: String, onBack: () -> Unit) {
                         },
                     ) {
                         Text(stringResource(if (installed) R.string.kpm_uninstall else R.string.kpm_unload))
+                    }
+                }
+            }
+
+            if (state.degraded) item(key = "degraded") {
+                TonalCard(Modifier.fillMaxWidth()) {
+                    Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            stringResource(R.string.kpm_degraded_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                        Text(stringResource(R.string.kpm_degraded_message), style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }

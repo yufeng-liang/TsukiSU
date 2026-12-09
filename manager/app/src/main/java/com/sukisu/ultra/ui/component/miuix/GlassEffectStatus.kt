@@ -17,10 +17,16 @@ import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
  * 未绘制的地方是全透明的，若只采样页面层，FAB 和下拉菜单会玻璃成透明残影。
  * 没有页面录制层时才回退到壁纸帧或应用背景层。
  * 下拉/动作菜单的弹层由 MiuixPopupHost 放在页面录制子树之外，因此不会把弹层自身录进采样源。
+ *
+ * [pageBackdrop] 供调用方显式传入本页采样源。LocalGlassBackdrop 是全局单槽登记，
+ * 主页 HorizontalPager 会同时组合多个 tab 页，最后组合的页面会覆盖它；tab 页内
+ * 顶栏组件若依赖全局值，就会采到别的页面录制层，表现为搜索框没有内容模糊。
  */
 @Composable
-fun rememberAppGlassBackdrop(): Backdrop? =
-    rememberBackdropWithAppBackground(LocalGlassBackdrop)
+fun rememberAppGlassBackdrop(
+    pageBackdrop: Backdrop? = LocalGlassBackdrop,
+): Backdrop? =
+    rememberBackdropWithAppBackground(pageBackdrop)
         ?: LocalDynamicWallpaperFrameBackdrop.current
         ?: LocalAppBackgroundBackdrop.current
 

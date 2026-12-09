@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.add
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
@@ -36,7 +37,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
@@ -58,6 +62,8 @@ import com.sukisu.ultra.ui.util.CustomTextKey
 import com.sukisu.ultra.ui.util.LocaleHelper
 import com.sukisu.ultra.ui.util.customText
 import com.sukisu.ultra.ui.util.rememberBlurBackdrop
+import top.yukonga.miuix.kmp.blur.Backdrop
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import com.sukisu.ultra.ui.viewmodel.MainPageRequest
 import com.sukisu.ultra.ui.component.KsuIsValid
 import com.sukisu.ultra.ui.component.dialog.rememberLoadingDialog
@@ -142,6 +148,13 @@ fun SettingPagerMiuix(
     val enableBlur = LocalEnableBlur.current
     val backdrop = rememberBlurBackdrop(enableBlur)
     val hasCustomBackground = LocalBackgroundImagePath.current.isNotEmpty()
+    // 下拉单独采样一层纯色背景，避免直接采样页面时把后方文字透出来。
+    // 使用 onDrawUnderlay：颜色只进入采样层，不绘制到设置页本身，页面仍是纯黑。
+    val dropdownSampleColor = colorScheme.surfaceContainer
+    val dropdownBackdrop = rememberLayerBackdrop(
+        backgroundColor = Color.Transparent,
+        onDrawUnderlay = { drawRect(dropdownSampleColor) },
+    )
     // Opaque while neither the bar blur nor a custom background is active: a transparent bar there
     // lets the list scroll through the title. Matches the other Miuix pages.
     val barColor = if (backdrop != null || hasCustomBackground) Color.Transparent else colorScheme.surface
@@ -169,10 +182,11 @@ fun SettingPagerMiuix(
                 )
             }
         },
-        popupHost = { },
         contentWindowInsets = WindowInsets.systemBars.add(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal),
     ) { innerPadding ->
         Box(modifier = if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier) {
+            // 只用于下拉玻璃采样；空内容不会改变页面观感。
+            Box(modifier = Modifier.fillMaxSize().layerBackdrop(dropdownBackdrop))
             LazyColumn(
                 modifier = Modifier
                     .fillMaxHeight()
@@ -189,7 +203,7 @@ fun SettingPagerMiuix(
                         modifier = Modifier
                             .bringIntoViewRequester(requester(SettingsSection.APPEARANCE))
                             .padding(top = 12.dp)
-                            .settingsAnchorHighlight(SettingsSection.APPEARANCE, highlightedAnchor, colorScheme.primary)
+                            .settingsAnchorHighlight(SettingsSection.APPEARANCE, highlightedAnchor, colorScheme.onSurface)
                             .fillMaxWidth(),
                     ) {
                         AppearancePreferences(
@@ -197,6 +211,7 @@ fun SettingPagerMiuix(
                             actions = actions,
                             registry = anchorRequesters,
                             highlightedAnchor = highlightedAnchor,
+                            dropdownBackdrop = if (hasCustomBackground) null else dropdownBackdrop,
                         )
                     }
                 }
@@ -251,6 +266,7 @@ private fun AppearancePreferences(
     actions: SettingsScreenActions,
     registry: MutableMap<String, BringIntoViewRequester>,
     highlightedAnchor: String?,
+    dropdownBackdrop: Backdrop?,
 ) {
     // 四行各自注册行级 requester：搜索/AI 跳到「语言」时只滚到那一行，而不是整张卡
     fun requester(anchor: String): BringIntoViewRequester =
@@ -270,9 +286,11 @@ private fun AppearancePreferences(
         },
         selectedIndex = if (uiState.uiMode == UiMode.Material.value) 1 else 0,
         onSelectedIndexChange = actions.onSetUiModeIndex,
+        renderInRootScaffold = false,
+        backdropOverride = dropdownBackdrop,
         modifier = Modifier
             .bringIntoViewRequester(requester(SettingsSection.UI_MODE))
-            .settingsAnchorHighlight(SettingsSection.UI_MODE, highlightedAnchor, colorScheme.primary)
+            .settingsAnchorHighlight(SettingsSection.UI_MODE, highlightedAnchor, colorScheme.onSurface)
     )
     val languageSystemLabel = stringResource(id = R.string.settings_language_system)
     val languageTags = remember { listOf(LocaleHelper.SYSTEM) + LocaleHelper.SUPPORTED_TAGS }
@@ -293,9 +311,11 @@ private fun AppearancePreferences(
         },
         selectedIndex = languageTags.indexOf(uiState.appLanguage).coerceAtLeast(0),
         onSelectedIndexChange = { index -> actions.onSetLanguage(languageTags[index]) },
+        renderInRootScaffold = false,
+        backdropOverride = dropdownBackdrop,
         modifier = Modifier
             .bringIntoViewRequester(requester(SettingsSection.LANGUAGE))
-            .settingsAnchorHighlight(SettingsSection.LANGUAGE, highlightedAnchor, colorScheme.primary)
+            .settingsAnchorHighlight(SettingsSection.LANGUAGE, highlightedAnchor, colorScheme.onSurface)
     )
     val themeTitle = customText(CustomTextKey.PAGE_APPEARANCE)
     ArrowPreference(
@@ -312,7 +332,7 @@ private fun AppearancePreferences(
         onClick = actions.onOpenTheme,
         modifier = Modifier
             .bringIntoViewRequester(requester(SettingsSection.THEME))
-            .settingsAnchorHighlight(SettingsSection.THEME, highlightedAnchor, colorScheme.primary)
+            .settingsAnchorHighlight(SettingsSection.THEME, highlightedAnchor, colorScheme.onSurface)
             .sinkPressFeedback()
     )
     val themeStoreTitle = customText(CustomTextKey.PAGE_THEME_STORE)
@@ -330,7 +350,7 @@ private fun AppearancePreferences(
         onClick = actions.onOpenThemeStore,
         modifier = Modifier
             .bringIntoViewRequester(requester(SettingsSection.THEME_STORE))
-            .settingsAnchorHighlight(SettingsSection.THEME_STORE, highlightedAnchor, colorScheme.primary)
+            .settingsAnchorHighlight(SettingsSection.THEME_STORE, highlightedAnchor, colorScheme.onSurface)
             .sinkPressFeedback()
     )
 }
@@ -357,7 +377,7 @@ private fun ModuleUploadPreference(actions: SettingsScreenActions, highlightedAn
         },
         onClick = actions.onOpenModuleUpload,
         modifier = Modifier
-            .settingsAnchorHighlight(SettingsSection.MODULE_UPLOAD, highlightedAnchor, colorScheme.primary)
+            .settingsAnchorHighlight(SettingsSection.MODULE_UPLOAD, highlightedAnchor, colorScheme.onSurface)
             .sinkPressFeedback()
     )
 }
@@ -378,7 +398,7 @@ private fun AboutPreference(actions: SettingsScreenActions, highlightedAnchor: S
         },
         onClick = actions.onOpenAbout,
         modifier = Modifier
-            .settingsAnchorHighlight(SettingsSection.ABOUT, highlightedAnchor, colorScheme.primary)
+            .settingsAnchorHighlight(SettingsSection.ABOUT, highlightedAnchor, colorScheme.onSurface)
             .sinkPressFeedback()
     )
 }
@@ -404,7 +424,7 @@ private fun GroupEntryPreferences(
             title = title,
             modifier = Modifier
                 .bringIntoViewRequester(requester(anchor))
-                .settingsAnchorHighlight(anchor, highlightedAnchor, colorScheme.primary)
+                .settingsAnchorHighlight(anchor, highlightedAnchor, colorScheme.onSurface)
                 .sinkPressFeedback(),
             summary = summary,
             startAction = {

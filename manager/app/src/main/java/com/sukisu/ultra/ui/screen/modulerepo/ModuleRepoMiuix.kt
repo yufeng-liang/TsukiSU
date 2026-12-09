@@ -105,6 +105,7 @@ import com.sukisu.ultra.ui.component.miuix.AppCard
 import com.sukisu.ultra.ui.component.miuix.AppScaffold
 import com.sukisu.ultra.ui.component.miuix.GlassActionMenuOrFallback
 import com.sukisu.ultra.ui.component.miuix.GlassBarSurface
+import com.sukisu.ultra.ui.component.miuix.isAppGlassEffectAvailable
 import com.sukisu.ultra.ui.component.miuix.SearchBarFake
 import com.sukisu.ultra.ui.component.miuix.SearchBox
 import com.sukisu.ultra.ui.component.miuix.SearchPager
@@ -114,6 +115,7 @@ import com.sukisu.ultra.ui.theme.LocalBackgroundImagePath
 import com.sukisu.ultra.ui.theme.LocalEnableBlur
 import com.sukisu.ultra.ui.theme.backgroundAwareColor
 import com.sukisu.ultra.ui.theme.isInDarkTheme
+import com.sukisu.ultra.ui.theme.miuixSuccessColor
 import com.sukisu.ultra.ui.util.BlurredBar
 import com.sukisu.ultra.ui.util.CoolapkLinks
 import com.sukisu.ultra.ui.util.formatEpochTime
@@ -147,6 +149,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Send
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.ui.graphics.vector.ImageVector
 import top.yukonga.miuix.kmp.basic.TextField
 import androidx.compose.ui.text.input.ImeAction
@@ -168,6 +171,10 @@ import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.TabRow
 import top.yukonga.miuix.kmp.basic.TabRowDefaults
 import top.yukonga.miuix.kmp.glass.GlassTabRow
+import top.yukonga.miuix.kmp.glass.GlassIconDropdownMenu
+import top.yukonga.miuix.kmp.glass.glassPopupAnchor
+import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
+import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import com.sukisu.ultra.ui.component.miuix.TopAppBar
@@ -183,6 +190,7 @@ import top.yukonga.miuix.kmp.blur.layerBackdrop
 
 
 
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
 import top.yukonga.miuix.kmp.utils.overScrollVertical
@@ -218,6 +226,31 @@ fun ModuleRepoScreenMiuix(
     val blurActive = backdrop != null
     val hasCustomBackground = LocalBackgroundImagePath.current.isNotEmpty()
     val barColor = if (blurActive || hasCustomBackground) Color.Transparent else colorScheme.surface
+    // 玻璃菜单必须挂在页面根 BoxScope 下；放在顶栏 actions 的窄 Box 里会被裁成按钮大小，
+    // 表现为点击排序后锚点消失但菜单完全不出现。这里把状态和锚点提到页面作用域。
+    val filterMenuAnchor = rememberGlassPopupAnchor()
+    val showSortPopup = remember { mutableStateOf(false) }
+    val useGlassSortMenu = isAppGlassEffectAvailable(backdrop)
+    val sortOptions = listOf(
+        RepoSort.UPDATED to R.string.module_repos_sort_updated,
+        RepoSort.CREATED to R.string.module_repos_sort_created,
+        RepoSort.NAME to R.string.module_repos_sort_name,
+        RepoSort.STARS to R.string.module_repos_sort_stars,
+    )
+    val sortGlassEntries = listOf(
+        DropdownEntry(
+            items = sortOptions.map { (order, resId) ->
+                GlassDropdownItem(
+                    text = stringResource(resId),
+                    selected = state.sortOrder == order,
+                    onClick = {
+                        actions.onSetSortOrder(order)
+                        showSortPopup.value = false
+                    },
+                )
+            },
+        ),
+    )
 
     AppScaffold(
         topBar = {
@@ -227,66 +260,68 @@ fun ModuleRepoScreenMiuix(
                         color = barColor,
                         title = customText(CustomTextKey.PAGE_MODULE_REPO),
                         actions = {
-                            val showSortPopup = remember { mutableStateOf(false) }
                             IconButton(
                                 onClick = { showSourcesDialog.value = true }
                             ) {
                                 Icon(
-                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.MoreCircle),
+                                    imageVector = Icons.Rounded.Tune,
                                     tint = colorScheme.onSurface,
                                     contentDescription = stringResource(R.string.module_repo_manage_sources),
                                 )
                             }
-                            val sortOptions = listOf(
-                                RepoSort.UPDATED to R.string.module_repos_sort_updated,
-                                RepoSort.CREATED to R.string.module_repos_sort_created,
-                                RepoSort.NAME to R.string.module_repos_sort_name,
-                                RepoSort.STARS to R.string.module_repos_sort_stars,
-                            )
-                            GlassActionMenuOrFallback(
-                                show = showSortPopup.value,
-                                onDismissRequest = { showSortPopup.value = false },
-                                anchorContent = {
+                            if (useGlassSortMenu) {
+                                Box(
+                                    modifier = Modifier.glassPopupAnchor(
+                                        anchor = filterMenuAnchor,
+                                        cornerRadius = 20.dp,
+                                        floating = true,
+                                    ),
+                                ) {
                                     IconButton(
                                         onClick = { showSortPopup.value = true },
-                                        holdDownState = showSortPopup.value
+                                        holdDownState = showSortPopup.value,
                                     ) {
                                         Icon(
                                             painter = rememberSymbolPainter(MiuixIcons.Symbol.Filter),
                                             tint = colorScheme.onSurface,
                                             contentDescription = stringResource(R.string.menu_sort),
+                                            modifier = Modifier.glassPopupAnchorContent(filterMenuAnchor),
                                         )
                                     }
-                                },
-                                glassEntries = listOf(
-                                    DropdownEntry(
-                                        items = sortOptions.map { (order, resId) ->
-                                            GlassDropdownItem(
+                                }
+                            } else {
+                                GlassActionMenuOrFallback(
+                                    show = showSortPopup.value,
+                                    onDismissRequest = { showSortPopup.value = false },
+                                    anchorContent = {
+                                        IconButton(
+                                            onClick = { showSortPopup.value = true },
+                                            holdDownState = showSortPopup.value,
+                                        ) {
+                                            Icon(
+                                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Filter),
+                                                tint = colorScheme.onSurface,
+                                                contentDescription = stringResource(R.string.menu_sort),
+                                            )
+                                        }
+                                    },
+                                    glassEntries = sortGlassEntries,
+                                    fallbackColumn = {
+                                        sortOptions.forEachIndexed { index, (order, resId) ->
+                                            DropdownImpl(
                                                 text = stringResource(resId),
-                                                selected = state.sortOrder == order,
-                                                onClick = {
+                                                optionSize = sortOptions.size,
+                                                isSelected = state.sortOrder == order,
+                                                onSelectedIndexChange = {
                                                     actions.onSetSortOrder(order)
                                                     showSortPopup.value = false
                                                 },
+                                                index = index,
                                             )
-                                        },
-                                    ),
-                                ),
-                                fallbackColumn = {
-                                    sortOptions.forEachIndexed { index, (order, resId) ->
-                                        DropdownImpl(
-                                            text = stringResource(resId),
-                                            optionSize = sortOptions.size,
-                                            isSelected = state.sortOrder == order,
-                                            onSelectedIndexChange = {
-                                                actions.onSetSortOrder(order)
-                                                showSortPopup.value = false
-                                            },
-                                            index = index,
-                                        )
-                                    }
-                                },
-                            )
+                                        }
+                                    },
+                                )
+                            }
                         },
                         navigationIcon = {
                             IconButton(
@@ -325,7 +360,7 @@ fun ModuleRepoScreenMiuix(
                                         } else Modifier,
                                     ),
                             ) {
-                                SearchBarFake(searchStatus.label, dynamicTopPadding)
+                                SearchBarFake(searchStatus.label, dynamicTopPadding, backdrop)
                             }
                         }
                     )
@@ -333,6 +368,7 @@ fun ModuleRepoScreenMiuix(
             }
         },
         popupHost = {
+            Box(Modifier.fillMaxSize()) {
             searchStatus.SearchPager(
                 onSearchStatusChange = actions.onSearchStatusChange,
                 defaultResult = {},
@@ -377,35 +413,35 @@ fun ModuleRepoScreenMiuix(
                                     if (module.moduleName.isNotEmpty()) {
                                         Text(
                                             text = module.moduleName,
-                                            fontSize = 17.sp,
-                                            fontWeight = FontWeight(550),
+                                            style = MiuixTheme.textStyles.main,
+                                            fontWeight = FontWeight.Medium,
                                             color = colorScheme.onSurface
                                         )
                                         if (module.metamodule) {
                                             Text(
                                                 text = "META",
-                                                fontSize = 12.sp,
+                                                style = MiuixTheme.textStyles.footnote1,
                                                 color = metaTint,
                                                 modifier = Modifier
                                                     .padding(start = 6.dp)
                                                     .clip(RoundedCornerShape(6.dp))
                                                     .background(metaBg)
                                                     .padding(horizontal = 6.dp, vertical = 2.dp),
-                                                fontWeight = FontWeight(750),
+                                                fontWeight = FontWeight.Bold,
                                                 maxLines = 1
                                             )
                                         }
                                         if (module.zygisk) {
                                             Text(
                                                 text = "ZYGISK",
-                                                fontSize = 12.sp,
+                                                style = MiuixTheme.textStyles.footnote1,
                                                 color = metaTint,
                                                 modifier = Modifier
                                                     .padding(start = 6.dp)
                                                     .clip(RoundedCornerShape(6.dp))
                                                     .background(metaBg)
                                                     .padding(horizontal = 6.dp, vertical = 2.dp),
-                                                fontWeight = FontWeight(750),
+                                                fontWeight = FontWeight.Bold,
                                                 maxLines = 1
                                             )
                                         }
@@ -413,14 +449,14 @@ fun ModuleRepoScreenMiuix(
                                            Text(
                                                 // 酷安社区源落盘名是中文，显示层换成本地化名。
                                                 text = sourceDisplayName(module.sourceId, module.sourceName),
-                                               fontSize = 12.sp,
+                                               style = MiuixTheme.textStyles.footnote1,
                                                color = sourceTint,
                                                 modifier = Modifier
                                                     .padding(start = 6.dp)
                                                     .clip(RoundedCornerShape(6.dp))
                                                     .background(sourceBg)
                                                     .padding(horizontal = 6.dp, vertical = 2.dp),
-                                                fontWeight = FontWeight(750),
+                                                fontWeight = FontWeight.Bold,
                                                 maxLines = 1
                                             )
                                         }
@@ -429,7 +465,7 @@ fun ModuleRepoScreenMiuix(
                                                 // 绿勾只给校验通过的两态；灰标没有勾。
                                                 text = (if (sourceBadge.isVerified) "✓ " else "") +
                                                     stringResource(repoSourceBadgeLabel(sourceBadge)),
-                                                fontSize = 12.sp,
+                                                style = MiuixTheme.textStyles.footnote1,
                                                 color = if (sourceBadge.isVerified) {
                                                     colorScheme.onPrimary
                                                 } else {
@@ -446,7 +482,7 @@ fun ModuleRepoScreenMiuix(
                                                         }
                                                     )
                                                     .padding(horizontal = 6.dp, vertical = 2.dp),
-                                                fontWeight = FontWeight(750),
+                                                fontWeight = FontWeight.Bold,
                                                 maxLines = 1
                                             )
                                         }
@@ -462,7 +498,7 @@ fun ModuleRepoScreenMiuix(
                                                 )
                                                 Text(
                                                     text = module.stargazerCount.toString(),
-                                                    fontSize = 12.sp,
+                                                    style = MiuixTheme.textStyles.footnote1,
                                                     color = colorScheme.onSurfaceVariantSummary,
                                                     modifier = Modifier.padding(start = 4.dp)
                                                 )
@@ -479,12 +515,12 @@ fun ModuleRepoScreenMiuix(
                                         ) {
                                             Text(
                                                 text = if (liked) "♥" else "♡",
-                                                fontSize = 12.sp,
+                                                style = MiuixTheme.textStyles.footnote1,
                                                 color = if (liked) colorScheme.primary else colorScheme.onSurfaceVariantSummary,
                                             )
                                             Text(
                                                 text = likes.toString(),
-                                                fontSize = 12.sp,
+                                                style = MiuixTheme.textStyles.footnote1,
                                                 color = if (liked) colorScheme.primary else colorScheme.onSurfaceVariantSummary,
                                                 modifier = Modifier.padding(start = 2.dp)
                                             )
@@ -493,22 +529,22 @@ fun ModuleRepoScreenMiuix(
                                 if (module.moduleId.isNotEmpty()) {
                                     Text(
                                         text = "ID: ${module.moduleId}",
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight(550),
+                                        style = MiuixTheme.textStyles.footnote1,
+                                        fontWeight = FontWeight.Medium,
                                         color = colorScheme.onSurfaceVariantSummary,
                                     )
                                 }
                                 Text(
                                     text = "${stringResource(id = R.string.module_author)}: ${module.authors}",
-                                    fontSize = 12.sp,
+                                    style = MiuixTheme.textStyles.footnote1,
                                     modifier = Modifier.padding(bottom = 1.dp),
-                                    fontWeight = FontWeight(550),
+                                    fontWeight = FontWeight.Medium,
                                     color = colorScheme.onSurfaceVariantSummary,
                                 )
                                 if (module.summary.isNotEmpty()) {
                                     Text(
                                         text = module.summary,
-                                        fontSize = 14.sp,
+                                        style = MiuixTheme.textStyles.body2,
                                         color = colorScheme.onSurfaceVariantSummary,
                                         modifier = Modifier.padding(top = 2.dp),
                                         overflow = TextOverflow.Ellipsis,
@@ -519,6 +555,24 @@ fun ModuleRepoScreenMiuix(
                         }
                     }
                 }
+            }
+            if (useGlassSortMenu) {
+                GlassIconDropdownMenu(
+                    show = showSortPopup.value,
+                    onDismissRequest = { showSortPopup.value = false },
+                    anchor = filterMenuAnchor,
+                    anchorContent = {
+                        Icon(
+                            painter = rememberSymbolPainter(MiuixIcons.Symbol.Filter),
+                            tint = colorScheme.onSurface,
+                            contentDescription = stringResource(R.string.menu_sort),
+                        )
+                    },
+                    entries = sortGlassEntries,
+                    backdrop = backdrop,
+                    horizontalAlignment = Alignment.End,
+                )
+            }
             }
         },
     ) { innerPadding ->
@@ -580,6 +634,9 @@ fun ModuleRepoScreenMiuix(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
+                            // 加载态也要登记页面采样层：转圈时内容分支尚未组合，玻璃筛选弹窗
+                            // 采样不到任何像素，表现为弹层透明。
+                            .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
                             .padding(
                                 top = innerPadding.calculateTopPadding(),
                                 start = innerPadding.calculateStartPadding(layoutDirection),
@@ -595,7 +652,7 @@ fun ModuleRepoScreenMiuix(
                                         else R.string.module_repo_unavailable
                                     ),
                                     color = colorScheme.onSurfaceVariantSummary,
-                                    fontSize = 16.sp
+                                    style = MiuixTheme.textStyles.body1,
                                 )
                                 Spacer(Modifier.height(12.dp))
                                 TextButton(
@@ -733,8 +790,8 @@ fun ModuleRepoScreenMiuix(
                                             Row(verticalAlignment = Alignment.CenterVertically) {
                                                 Text(
                                                     text = module.moduleName,
-                                                    fontSize = 17.sp,
-                                                    fontWeight = FontWeight(550),
+                                                    style = MiuixTheme.textStyles.main,
+                                                    fontWeight = FontWeight.Medium,
                                                     color = colorScheme.onSurface,
                                                     // 占满徽标之外的剩余宽度，超长省略，避免把徽标挤出卡片。
                                                     modifier = Modifier.weight(1f),
@@ -744,28 +801,28 @@ fun ModuleRepoScreenMiuix(
                                                 if (module.metamodule) {
                                                     Text(
                                                         text = "META",
-                                                        fontSize = 12.sp,
+                                                        style = MiuixTheme.textStyles.footnote1,
                                                         color = metaTint,
                                                         modifier = Modifier
                                                             .padding(start = 6.dp)
                                                             .clip(RoundedCornerShape(6.dp))
                                                             .background(metaBg)
                                                             .padding(horizontal = 6.dp, vertical = 2.dp),
-                                                        fontWeight = FontWeight(750),
+                                                        fontWeight = FontWeight.Bold,
                                                         maxLines = 1
                                                     )
                                                 }
                                                 if (module.zygisk) {
                                                     Text(
                                                         text = "ZYGISK",
-                                                        fontSize = 12.sp,
+                                                        style = MiuixTheme.textStyles.footnote1,
                                                         color = metaTint,
                                                         modifier = Modifier
                                                             .padding(start = 6.dp)
                                                             .clip(RoundedCornerShape(6.dp))
                                                             .background(metaBg)
                                                             .padding(horizontal = 6.dp, vertical = 2.dp),
-                                                        fontWeight = FontWeight(750),
+                                                        fontWeight = FontWeight.Bold,
                                                         maxLines = 1
                                                     )
                                                 }
@@ -773,14 +830,14 @@ fun ModuleRepoScreenMiuix(
                                                    Text(
                                                         // 酷安社区源落盘名是中文，显示层换成本地化名。
                                                         text = sourceDisplayName(module.sourceId, module.sourceName),
-                                                       fontSize = 12.sp,
+                                                       style = MiuixTheme.textStyles.footnote1,
                                                        color = sourceTint,
                                                         modifier = Modifier
                                                             .padding(start = 6.dp)
                                                             .clip(RoundedCornerShape(6.dp))
                                                             .background(sourceBg)
                                                             .padding(horizontal = 6.dp, vertical = 2.dp),
-                                                        fontWeight = FontWeight(750),
+                                                        fontWeight = FontWeight.Bold,
                                                         maxLines = 1
                                                     )
                                                 }
@@ -789,7 +846,7 @@ fun ModuleRepoScreenMiuix(
                                                         // 绿勾只给校验通过的两态；灰标没有勾。
                                                         text = (if (sourceBadge.isVerified) "✓ " else "") +
                                                             stringResource(repoSourceBadgeLabel(sourceBadge)),
-                                                        fontSize = 12.sp,
+                                                        style = MiuixTheme.textStyles.footnote1,
                                                         color = if (sourceBadge.isVerified) {
                                                             colorScheme.onPrimary
                                                         } else {
@@ -806,7 +863,7 @@ fun ModuleRepoScreenMiuix(
                                                                 }
                                                             )
                                                             .padding(horizontal = 6.dp, vertical = 2.dp),
-                                                        fontWeight = FontWeight(750),
+                                                        fontWeight = FontWeight.Bold,
                                                         maxLines = 1
                                                     )
                                                 }
@@ -815,22 +872,22 @@ fun ModuleRepoScreenMiuix(
                                         if (module.moduleId.isNotEmpty()) {
                                             Text(
                                                 text = "ID: ${module.moduleId}",
-                                                fontSize = 12.sp,
-                                                fontWeight = FontWeight(550),
+                                                style = MiuixTheme.textStyles.footnote1,
+                                                fontWeight = FontWeight.Medium,
                                                 color = colorScheme.onSurfaceVariantSummary,
                                             )
                                         }
                                         Text(
                                             text = "$moduleAuthor: ${module.authors}",
-                                            fontSize = 12.sp,
+                                            style = MiuixTheme.textStyles.footnote1,
                                             modifier = Modifier.padding(bottom = 1.dp),
-                                            fontWeight = FontWeight(550),
+                                            fontWeight = FontWeight.Medium,
                                             color = colorScheme.onSurfaceVariantSummary,
                                         )
                                         if (module.summary.isNotEmpty()) {
                                             Text(
                                                 text = module.summary,
-                                                fontSize = 14.sp,
+                                                style = MiuixTheme.textStyles.body2,
                                                 color = colorScheme.onSurfaceVariantSummary,
                                                 modifier = Modifier.padding(top = 2.dp),
                                                 overflow = TextOverflow.Ellipsis,
@@ -857,12 +914,12 @@ fun ModuleRepoScreenMiuix(
                                             ) {
                                                 Text(
                                                     text = if (liked) "♥" else "♡",
-                                                    fontSize = 12.sp,
+                                                    style = MiuixTheme.textStyles.footnote1,
                                                     color = if (liked) colorScheme.primary else colorScheme.onSurfaceVariantSummary,
                                                 )
                                                 Text(
                                                     text = likes.toString(),
-                                                    fontSize = 12.sp,
+                                                    style = MiuixTheme.textStyles.footnote1,
                                                     color = if (liked) colorScheme.primary else colorScheme.onSurfaceVariantSummary,
                                                     modifier = Modifier.padding(start = 2.dp)
                                                 )
@@ -877,7 +934,7 @@ fun ModuleRepoScreenMiuix(
                                                     )
                                                     Text(
                                                         text = module.stargazerCount.toString(),
-                                                        fontSize = 12.sp,
+                                                        style = MiuixTheme.textStyles.footnote1,
                                                         color = colorScheme.onSurfaceVariantSummary,
                                                         modifier = Modifier.padding(start = 4.dp)
                                                     )
@@ -887,7 +944,7 @@ fun ModuleRepoScreenMiuix(
                                             if (latestReleaseTime.isNotEmpty()) {
                                                 Text(
                                                     text = latestReleaseTime,
-                                                    fontSize = 12.sp,
+                                                    style = MiuixTheme.textStyles.footnote1,
                                                     color = colorScheme.onSurfaceVariantSummary,
                                                     textAlign = TextAlign.End
                                                 )
@@ -964,14 +1021,14 @@ private fun MiuixCoolapkCommunityCard(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = stringResource(R.string.module_repo_coolapk_title),
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight(550),
+                    style = MiuixTheme.textStyles.body1,
+                    fontWeight = FontWeight.Medium,
                     color = colorScheme.onSurface,
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
                     text = stringResource(R.string.module_repo_coolapk_summary),
-                    fontSize = 13.sp,
+                    style = MiuixTheme.textStyles.footnote1,
                     color = colorScheme.onSurfaceVariantSummary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -997,7 +1054,7 @@ private fun MiuixCoolapkCommunityCard(
                         if (awaitingConfirm) R.string.module_repo_coolapk_confirm
                         else R.string.module_repo_coolapk_enable
                     ),
-                    fontSize = 14.sp,
+                    style = MiuixTheme.textStyles.body2,
                     lineHeight = 18.sp,
                     maxLines = 1,
                 )
@@ -1040,8 +1097,8 @@ private fun MiuixSourceFilterRow(
             ) {
                 Text(
                     text = option.chipText(),
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight(550),
+                    style = MiuixTheme.textStyles.body2,
+                    fontWeight = FontWeight.Medium,
                     color = contentColor,
                     maxLines = 1,
                 )
@@ -1105,7 +1162,7 @@ private fun RepoEmptyPrompt(hint: String?, actionLabel: String? = null, onAction
             Text(
                 text = hint,
                 color = colorScheme.onSurfaceVariantSummary,
-                fontSize = 16.sp,
+                style = MiuixTheme.textStyles.body1,
             )
             Spacer(Modifier.height(12.dp))
         }
@@ -1191,7 +1248,7 @@ private fun ReadmePage(
                             // 加载完成但没有 README 内容：给一句占位说明而不是无限转圈。
                             Text(
                                 text = stringResource(R.string.module_repo_readme_empty),
-                                fontSize = 14.sp,
+                                style = MiuixTheme.textStyles.body2,
                                 color = colorScheme.onSurfaceVariantSummary,
                             )
                         } else {
@@ -1267,19 +1324,19 @@ fun ReleasesPage(
                                         .weight(1f)
                                 ) {
                                     Text(
-                                        text = title, fontSize = 17.sp, fontWeight = FontWeight(550), color = colorScheme.onSurface
+                                        text = title, style = MiuixTheme.textStyles.main, fontWeight = FontWeight.Medium, color = colorScheme.onSurface
                                     )
                                     Text(
                                         text = rel.tagName,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight(550),
+                                        style = MiuixTheme.textStyles.footnote1,
+                                        fontWeight = FontWeight.Medium,
                                         color = colorScheme.onSurfaceVariantSummary,
                                         modifier = Modifier.padding(top = 2.dp)
                                     )
                                 }
                                 Text(
                                     text = rel.publishedAt,
-                                    fontSize = 12.sp,
+                                    style = MiuixTheme.textStyles.footnote1,
                                     color = colorScheme.onSurfaceVariantSummary,
                                     modifier = Modifier
                                         .padding(start = 16.dp, end = 16.dp, top = 16.dp)
@@ -1388,11 +1445,11 @@ fun ReleasesPage(
                                                     .weight(1f)
                                             ) {
                                                 Text(
-                                                    text = fileName, fontSize = 14.sp, color = colorScheme.onSurface
+                                                    text = fileName, style = MiuixTheme.textStyles.body2, color = colorScheme.onSurface
                                                 )
                                                 Text(
                                                     text = sizeAndDownloads,
-                                                    fontSize = 12.sp,
+                                                    style = MiuixTheme.textStyles.footnote1,
                                                     color = colorScheme.onSurfaceVariantSummary,
                                                     modifier = Modifier.padding(top = 2.dp)
                                                 )
@@ -1435,7 +1492,7 @@ fun ReleasesPage(
                                                             text = stringResource(R.string.install),
                                                             color = actionIconTint,
                                                             fontWeight = FontWeight.Medium,
-                                                            fontSize = 15.sp
+                                                            style = MiuixTheme.textStyles.body1,
                                                         )
                                                     }
                                                 }
@@ -1464,7 +1521,7 @@ fun ReleasesPage(
                                                                 text = stringResource(R.string.download),
                                                                 color = actionIconTint,
                                                                 fontWeight = FontWeight.Medium,
-                                                                fontSize = 15.sp
+                                                                style = MiuixTheme.textStyles.body1,
                                                             )
                                                         }
                                                     }
@@ -1491,7 +1548,7 @@ fun ReleasesPage(
                                                                     text = stringResource(R.string.module_update_progress_percent, progress),
                                                                     color = pillContentColor,
                                                                     fontWeight = FontWeight.Medium,
-                                                                    fontSize = 14.sp,
+                                                                    style = MiuixTheme.textStyles.body2,
                                                                 )
                                                             }
                                                         }
@@ -1558,7 +1615,7 @@ fun InfoPage(
                     ) {
                        Text(
                             text = sourceDisplayName(module.sourceId, module.sourceName),
-                           fontSize = 14.sp,
+                           style = MiuixTheme.textStyles.body2,
                            color = colorScheme.onSurface
                         )
                     }
@@ -1580,7 +1637,7 @@ fun InfoPage(
                             module.alternateSourceNames.forEach { name ->
                                 Text(
                                     text = name,
-                                    fontSize = 14.sp,
+                                    style = MiuixTheme.textStyles.body2,
                                     color = colorScheme.onSurface
                                 )
                             }
@@ -1604,7 +1661,7 @@ fun InfoPage(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     Text(
-                                        text = author.name, fontSize = 14.sp, color = colorScheme.onSurface, modifier = Modifier.weight(1f)
+                                        text = author.name, style = MiuixTheme.textStyles.body2, color = colorScheme.onSurface, modifier = Modifier.weight(1f)
                                     )
                                     val clickable = author.link.isNotEmpty()
                                     val tint = if (clickable) actionIconTint else actionIconTint.copy(alpha = 0.35f)
@@ -1658,7 +1715,7 @@ fun InfoPage(
                         ) {
                             Text(
                                 text = sourceUrl,
-                                fontSize = 16.sp,
+                                style = MiuixTheme.textStyles.body1,
                                 color = colorScheme.onSurface,
                                 modifier = Modifier.weight(1f),
                                 maxLines = 1,
@@ -1687,6 +1744,7 @@ fun InfoPage(
             sourceEvidenceItemsMiuix(
                 evidence = module.repoEvidence,
                 includeRepoUrl = module.repoEvidence.repoUrl != sourceUrl,
+                hasPublicSource = module.repoEvidence.repoUrl.isNotEmpty() || sourceUrl.isNotEmpty(),
                 onOpenUrl = { uriHandler.openUri(it) },
             )
             item { Spacer(Modifier.height(12.dp)) }
@@ -1759,14 +1817,14 @@ private fun CoolapkInfoPageMiuix(
                         // 名字那行始终在：没有链接也要让人知道作者是谁，而不是整块消失。
                         Text(
                             text = authorName ?: stringResource(R.string.module_repo_author_unknown),
-                            fontSize = 14.sp,
+                            style = MiuixTheme.textStyles.body2,
                             color = colorScheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = stringResource(R.string.module_repo_author_unverified),
-                            fontSize = 11.sp,
+                            style = MiuixTheme.textStyles.footnote2,
                             color = colorScheme.onSurfaceVariantSummary
                         )
                         authorCoolapkUrl?.let { url ->
@@ -1810,7 +1868,7 @@ private fun CoolapkInfoPageMiuix(
                     ) {
                         Text(
                             text = postUrl,
-                            fontSize = 14.sp,
+                            style = MiuixTheme.textStyles.body2,
                             color = colorScheme.onSurface,
                             modifier = Modifier.weight(1f),
                             maxLines = 1,
@@ -1852,7 +1910,7 @@ private fun CoolapkInfoPageMiuix(
                     ) {
                         Text(
                             text = uploaderName,
-                            fontSize = 14.sp,
+                            style = MiuixTheme.textStyles.body2,
                             color = colorScheme.onSurface,
                             modifier = Modifier.weight(1f),
                             maxLines = 1,
@@ -1892,7 +1950,7 @@ private fun CoolapkInfoPageMiuix(
                     // 索引给的是 ISO 时间字符串；若数据侧换成时间戳，这里改走 formatEpochTime。
                     Text(
                         text = formatRepoTime(submittedAt),
-                        fontSize = 14.sp,
+                        style = MiuixTheme.textStyles.body2,
                         color = colorScheme.onSurface
                     )
                 }
@@ -1921,12 +1979,12 @@ private fun AuthorLinkRowMiuix(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = label,
-                fontSize = 13.sp,
+                style = MiuixTheme.textStyles.footnote1,
                 color = colorScheme.onSurface
             )
             Text(
                 text = url,
-                fontSize = 11.sp,
+                style = MiuixTheme.textStyles.footnote2,
                 color = colorScheme.onSurfaceVariantSummary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -2192,16 +2250,21 @@ fun ModuleRepoDetailScreenMiuix(
 private fun LazyListScope.sourceEvidenceItemsMiuix(
     evidence: RepoEvidenceArg,
     includeRepoUrl: Boolean = true,
+    // 详情页的 sourceUrl 与索引里的 repoEvidence.repoUrl 不是同一字段：前者由详情页
+    // 服务端给出，可能已经有仓库地址而索引没记证据。此时不能再写「作者未提供公开源码」。
+    hasPublicSource: Boolean = evidence.repoUrl.isNotEmpty(),
     onOpenUrl: (String) -> Unit,
 ) {
     if (evidence.repoUrl.isEmpty()) {
-        item {
-            Text(
-                text = stringResource(R.string.module_repo_no_public_source),
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                fontSize = 13.sp,
-                color = colorScheme.onSurfaceVariantSummary,
-            )
+        if (!hasPublicSource) {
+            item {
+                Text(
+                    text = stringResource(R.string.module_repo_no_public_source),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = colorScheme.onSurfaceVariantSummary,
+                )
+            }
         }
         return
     }
@@ -2259,8 +2322,8 @@ private fun LazyListScope.sourceEvidenceItemsMiuix(
                             R.string.module_repo_repo_stale
                         }
                     ),
-                    fontSize = 12.sp,
-                    color = if (evidence.repoVerified) colorScheme.primary else colorScheme.onSurfaceVariantSummary
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = if (evidence.repoVerified) miuixSuccessColor() else colorScheme.onSurfaceVariantSummary
                 )
             }
         }
@@ -2277,7 +2340,7 @@ private fun EvidenceLineMiuix(
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(
             text = stringResource(label),
-            fontSize = 12.sp,
+            style = MiuixTheme.textStyles.footnote1,
             color = colorScheme.onSurfaceVariantSummary
         )
         Row(
@@ -2287,7 +2350,7 @@ private fun EvidenceLineMiuix(
         ) {
             Text(
                 text = value,
-                fontSize = 14.sp,
+                style = MiuixTheme.textStyles.body2,
                 color = colorScheme.onSurface,
                 modifier = Modifier.weight(1f)
             )
@@ -2369,7 +2432,7 @@ private fun CommentsPageMiuix(
             item(key = "header") {
                 Text(
                     text = stringResource(R.string.module_comments_count, state.comments.size),
-                    fontSize = 15.sp,
+                    style = MiuixTheme.textStyles.body1,
                     fontWeight = FontWeight.Medium,
                     color = colorScheme.onSurface,
                 )
@@ -2405,6 +2468,7 @@ private fun CommentsPageMiuix(
                             message = stringResource(R.string.module_comments_login_required),
                             actionText = stringResource(R.string.module_comments_go_verify),
                             onAction = { navigator.push(Route.CommentVerify) },
+                            filledAction = true,
                         )
                     }
                 }
@@ -2475,7 +2539,7 @@ private fun CommentsPageMiuix(
                                     // 与 Material 版一致用文本按钮，不用 miuix 的大胶囊，避免两皮肤视觉重量差太多。
                                     Text(
                                         text = stringResource(R.string.module_comments_load_more),
-                                        fontSize = 14.sp,
+                                        style = MiuixTheme.textStyles.body2,
                                         color = colorScheme.onSurfaceVariantSummary,
                                         modifier = Modifier.clickable { viewModel.loadMore() },
                                     )
@@ -2553,13 +2617,13 @@ private fun CommentRowMiuix(
                 Text(
                     // 已删除评论服务端只给空昵称；不能回退到 uid，否则界面上是一串数字。
                     text = if (deleted) stringResource(R.string.module_comments_deleted_user) else comment.nickname.ifBlank { comment.uid },
-                    fontSize = 13.sp,
+                    style = MiuixTheme.textStyles.footnote1,
                     fontWeight = FontWeight.Medium,
                     color = colorScheme.onSurfaceVariantSummary,
                 )
                 Text(
                     text = formatRepoTime(comment.createdAt),
-                    fontSize = 11.sp,
+                    style = MiuixTheme.textStyles.footnote2,
                     color = colorScheme.outline,
                 )
             }
@@ -2580,7 +2644,7 @@ private fun CommentRowMiuix(
         if (deleted) {
             Text(
                 text = stringResource(R.string.module_comments_deleted),
-                fontSize = 14.sp,
+                style = MiuixTheme.textStyles.body2,
                 color = colorScheme.onSurfaceVariantSummary,
             )
         } else {
@@ -2589,7 +2653,7 @@ private fun CommentRowMiuix(
             } else ""
             Text(
                 text = replyPrefix + comment.content,
-                fontSize = 14.sp,
+                style = MiuixTheme.textStyles.body2,
                 color = colorScheme.onSurface,
             )
         }
@@ -2625,13 +2689,14 @@ private fun CommentsComposerMiuix(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         text = stringResource(R.string.module_comments_login_required),
-                        fontSize = 12.sp,
+                        style = MiuixTheme.textStyles.footnote1,
                         color = colorScheme.onSurfaceVariantSummary,
                         modifier = Modifier.weight(1f),
                     )
                     TextButton(
                         text = stringResource(R.string.module_comments_go_verify),
                         onClick = onGoVerify,
+                        colors = MiuixButtonDefaults.textButtonColorsPrimary(),
                     )
                 }
                 return@Column
@@ -2643,7 +2708,7 @@ private fun CommentsComposerMiuix(
                             R.string.module_comments_reply_hint,
                             target.nickname.ifBlank { target.uid },
                         ),
-                        fontSize = 12.sp,
+                        style = MiuixTheme.textStyles.footnote1,
                         color = colorScheme.primary,
                         modifier = Modifier.weight(1f),
                     )
@@ -2696,7 +2761,7 @@ private fun CommentsComposerMiuix(
                     Text(
                         // submitError 是服务端 code（或空串），展示前先映射成本地化文案。
                         text = stringResource(ModuleComments.submitFailureMessageRes(submitError)),
-                        fontSize = 12.sp,
+                        style = MiuixTheme.textStyles.footnote1,
                         color = colorScheme.error,
                         modifier = Modifier.weight(1f),
                     )
@@ -2705,7 +2770,7 @@ private fun CommentsComposerMiuix(
                 }
                 Text(
                     text = stringResource(R.string.module_comments_char_count, draft.length, charLimit),
-                    fontSize = 12.sp,
+                    style = MiuixTheme.textStyles.footnote1,
                     color = colorScheme.onSurfaceVariantSummary,
                 )
             }
@@ -2720,6 +2785,7 @@ private fun CommentsStateCardMiuix(
     message: String,
     actionText: String? = null,
     onAction: (() -> Unit)? = null,
+    filledAction: Boolean = false,
 ) {
     AppCard(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
         Column(
@@ -2735,14 +2801,23 @@ private fun CommentsStateCardMiuix(
             )
             Text(
                 text = message,
-                fontSize = 14.sp,
+                style = MiuixTheme.textStyles.body2,
                 color = colorScheme.onSurfaceVariantSummary,
             )
             if (actionText != null && onAction != null) {
-                TextButton(
-                    text = actionText,
-                    onClick = onAction,
-                )
+                if (filledAction) {
+                    MiuixButton(
+                        onClick = onAction,
+                        colors = MiuixButtonDefaults.buttonColorsPrimary(),
+                    ) {
+                        Text(actionText)
+                    }
+                } else {
+                    TextButton(
+                        text = actionText,
+                        onClick = onAction,
+                    )
+                }
             }
         }
     }
@@ -2763,7 +2838,7 @@ private fun CommentActionTextMiuix(
     ) {
         Text(
             text = text,
-            fontSize = 13.sp,
+            style = MiuixTheme.textStyles.footnote1,
             color = color,
         )
     }

@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ui.component.miuix
 
+import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.*
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
@@ -59,6 +60,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -96,6 +98,7 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.symbol.Search
 import top.yukonga.miuix.kmp.icon.symbol.SearchBoxClear
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 
 
@@ -403,15 +406,14 @@ fun SearchBar(
                     modifier = Modifier
                         .size(44.dp)
                         .padding(start = 16.dp, end = 8.dp),
-                        tint = colorScheme.onSurface,
+                        tint = colorScheme.onSurfaceContainerHigh,
                 )
                 Box(modifier = Modifier.weight(1f)) {
                     if (textFieldValue.text.isEmpty()) {
                         Text(
                             text = searchStatus.label,
-                            fontSize = 17.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = colorScheme.onSurface,
+                            style = MiuixTheme.textStyles.body1,
+                            color = colorScheme.onSurfaceVariantSummary,
                             maxLines = 1,
                         )
                     }
@@ -453,20 +455,23 @@ fun SearchBar(
 fun SearchBarFake(
     label: String,
     searchBarTopPadding: Dp = 12.dp,
+    pageBackdrop: Backdrop? = LocalGlassBackdrop,
 ) {
     val floating = LocalTopBarStyle.current.isFloating
     val glass = LocalTopBarStyle.current.isGlass
     val isDark = colorScheme.background.luminance() < 0.5f
     // 顶栏在页面 layerBackdrop 外；页面层与壁纸层合成后采样，避免自定义壁纸下
     // 搜索胶囊只采到透明空白，也避免直接采样页面层造成自采样。
-    val glassBackdrop = rememberAppGlassBackdrop()
+    // pageBackdrop 由各页显式传入：全局 LocalGlassBackdrop 会被 HorizontalPager 里
+    // 最后组合的 tab 页覆盖，采样到别的页面层会让搜索框失去内容模糊。
+    val glassBackdrop = rememberAppGlassBackdrop(pageBackdrop)
     val outerModifier = Modifier
         .fillMaxWidth()
         .padding(horizontal = 12.dp)
         .padding(top = searchBarTopPadding, bottom = 6.dp)
-    // 占位态搜索栏不再复用 InputField：InputField 的标签颜色固定为
-    // onSurfaceContainerHigh（浅色主题 #A2A2A2），放在玻璃/高亮胶囊上几乎看不清。
-    // 这里用纯展示行并统一使用 onSurface，保证图标和占位词满足正文对比度。
+    // 占位态搜索栏不再复用 InputField：输入框内部标签色由 InputField 写死。
+    // 这里用纯展示行，图标与占位词统一取设置页搜索框的 onSurfaceContainerHigh /
+    // onSurfaceVariantSummary，保证全 APP 搜索栏视觉一致。
     val field: @Composable () -> Unit = {
         Row(
             modifier = Modifier
@@ -489,14 +494,13 @@ fun SearchBarFake(
                 painter = rememberSymbolPainter(MiuixIcons.Symbol.Search),
                 contentDescription = null,
                 modifier = Modifier.size(24.dp),
-                tint = colorScheme.onSurface,
+                tint = colorScheme.onSurfaceContainerHigh,
             )
             Text(
                 text = label,
                 modifier = Modifier.padding(start = 8.dp),
-                fontSize = 17.sp,
-                fontWeight = FontWeight.Medium,
-                color = colorScheme.onSurface,
+                style = MiuixTheme.textStyles.body1,
+                color = colorScheme.onSurfaceVariantSummary,
                 maxLines = 1,
             )
         }
@@ -532,4 +536,98 @@ fun SearchBarFake(
     } else {
         field()
     }
+}
+
+/**
+ * 页面内可编辑搜索框：视觉与设置页搜索框一致（44dp 图标位、22.5dp 玻璃胶囊、
+ * surfaceContainerHigh 占位底色），供顶栏 bottomContent 里的页面使用。
+ *
+ * [backdrop] 传当前页面的录制层；该组件应放在页面 layerBackdrop 录制子树之外，
+ * 否则会自采样递归。没有可用采样源时由 glassPanel 的 fallback 退回实色胶囊。
+ */
+@Composable
+fun SearchBarField(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    placeholder: String,
+    backdrop: Backdrop?,
+) {
+    val focusManager = LocalFocusManager.current
+    val isDark = colorScheme.background.luminance() < 0.5f
+    val glass = LocalTopBarStyle.current.isGlass
+    val glassBackdrop = rememberAppGlassBackdrop(backdrop)
+    BasicTextField(
+        value = query,
+        onValueChange = onQueryChange,
+        singleLine = true,
+        textStyle = TextStyle(
+            fontWeight = FontWeight.Medium,
+            fontSize = 17.sp,
+            color = colorScheme.onSurface,
+        ),
+        cursorBrush = SolidColor(colorScheme.primary),
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = androidx.compose.foundation.text.KeyboardActions(
+            onSearch = { focusManager.clearFocus() },
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 12.dp, bottom = 12.dp)
+            .heightIn(min = 45.dp)
+            .then(
+                if (glass) {
+                    Modifier.glassPanel(
+                        backdrop = glassBackdrop,
+                        shape = GlassShape(22.5.dp),
+                        style = GlassDefaults.style(isDark),
+                        material = GlassSearchOverlayDefaults.material(),
+                        stroke = GlassTopAppBarDefaults.buttonStroke(),
+                        shading = false,
+                        fallback = Modifier.background(backgroundAwareColor(colorScheme.surfaceContainerHigh), CircleShape),
+                    )
+                } else {
+                    Modifier.background(backgroundAwareColor(colorScheme.surfaceContainerHigh), CircleShape)
+                },
+            ),
+        decorationBox = { innerTextField ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Search),
+                    contentDescription = null,
+                    modifier = Modifier
+                        .size(44.dp)
+                        .padding(start = 16.dp, end = 8.dp),
+                    tint = colorScheme.onSurfaceContainerHigh,
+                )
+                Box(modifier = Modifier.weight(1f)) {
+                    if (query.isEmpty()) {
+                        Text(
+                            text = placeholder,
+                            style = MiuixTheme.textStyles.body1,
+                            color = colorScheme.onSurfaceVariantSummary,
+                            maxLines = 1,
+                        )
+                    }
+                    innerTextField()
+                }
+                if (query.isNotEmpty()) {
+                    Icon(
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.SearchBoxClear),
+                        contentDescription = null,
+                        tint = colorScheme.onSurface,
+                        modifier = Modifier
+                            .size(44.dp)
+                            .padding(start = 8.dp, end = 16.dp)
+                            .clickable(
+                                interactionSource = null,
+                                indication = null,
+                            ) { onQueryChange("") },
+                    )
+                }
+            }
+        },
+    )
 }

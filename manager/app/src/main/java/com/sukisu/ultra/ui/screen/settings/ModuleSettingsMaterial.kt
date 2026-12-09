@@ -19,7 +19,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Rule
-import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Fence
 import androidx.compose.material.icons.filled.Memory
@@ -243,7 +243,7 @@ internal fun ModuleSettingsMaterial(
                             ) { highlighted ->
                                 // 「装完顺手删压缩包」只管家目录里的 zip，跟「更新后删安装包」是两件事
                                 SegmentedSwitchItem(
-                                    icon = Icons.Filled.Delete,
+                                    icon = Icons.Rounded.Delete,
                                     title = stringResource(R.string.settings_auto_delete_module_zip),
                                     summary = stringResource(R.string.settings_auto_delete_module_zip_summary),
                                     colors = rowColors(highlighted),

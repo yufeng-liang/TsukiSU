@@ -351,7 +351,7 @@ private fun CloudCardMiuix(state: BackupUiState, actions: BackupActions) {
                 Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                     Text(
                         text = stringResource(R.string.backup_cloud_intro),
-                        fontSize = 12.sp,
+                        style = MiuixTheme.textStyles.footnote1,
                         color = colorScheme.onSurfaceVariantSummary,
                     )
                     FlowRow(
@@ -387,7 +387,7 @@ private fun CloudCardMiuix(state: BackupUiState, actions: BackupActions) {
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     if (remembered) RememberedDotMiuix()
-                                    Text(text = stringResource(preset.labelRes), fontSize = 13.sp)
+                                    Text(text = stringResource(preset.labelRes), style = MiuixTheme.textStyles.footnote1)
                                 }
                             }
                         }
@@ -397,7 +397,7 @@ private fun CloudCardMiuix(state: BackupUiState, actions: BackupActions) {
                     state.cloudPresetHintRes?.let { hintRes ->
                         Text(
                             text = stringResource(hintRes),
-                            fontSize = 12.sp,
+                            style = MiuixTheme.textStyles.footnote1,
                             color = colorScheme.primary,
                             modifier = Modifier.padding(top = 8.dp),
                         )
@@ -431,7 +431,7 @@ private fun CloudCardMiuix(state: BackupUiState, actions: BackupActions) {
                     // 会跟"测试连接/保存"挤在一起，看着像按钮的说明。
                     Text(
                         text = stringResource(R.string.backup_cloud_hint),
-                        fontSize = 12.sp,
+                        style = MiuixTheme.textStyles.footnote1,
                         color = colorScheme.onSurfaceVariantSummary,
                         modifier = Modifier.padding(top = 6.dp),
                     )
@@ -500,7 +500,7 @@ internal fun ExpandChevron(expanded: Boolean) {
 private fun OriginTagMiuix(origin: BackupOrigin) {
     Text(
         text = stringResource(BackupLabels.origin(origin)),
-        fontSize = 11.sp,
+        style = MiuixTheme.textStyles.footnote2,
         color = BackupOriginColors.onContainer(origin),
         modifier = Modifier
             .clip(RoundedCornerShape(6.dp))
@@ -521,7 +521,7 @@ private fun OriginTagMiuix(origin: BackupOrigin) {
 private fun LocationLineMiuix() {
     Text(
         text = stringResource(R.string.backup_location_local, BackupDefaults.LOCAL_DIR),
-        fontSize = 12.sp,
+        style = MiuixTheme.textStyles.footnote1,
         color = colorScheme.onSurfaceVariantSummary,
         modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
     )
@@ -537,7 +537,7 @@ private fun LocationLineMiuix() {
 private fun GroupTitle(text: String) {
     Text(
         text = text,
-        fontSize = 14.sp,
+        style = MiuixTheme.textStyles.body2,
         color = colorScheme.onSurfaceVariantSummary,
         modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 6.dp),
     )
@@ -735,7 +735,7 @@ private fun RetentionCardMiuix(state: BackupUiState, actions: BackupActions) {
             Column {
                 Text(
                     text = stringResource(R.string.backup_retention_summary),
-                    fontSize = 12.sp,
+                    style = MiuixTheme.textStyles.footnote1,
                     color = colorScheme.onSurfaceVariantSummary,
                     modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
                 )
@@ -770,11 +770,11 @@ private fun RetentionSliderMiuix(
     Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(text = title, fontSize = 15.sp)
+                Text(text = title, style = MiuixTheme.textStyles.body1)
                 summary?.let {
                     Text(
                         text = it,
-                        fontSize = 12.sp,
+                        style = MiuixTheme.textStyles.footnote1,
                         color = colorScheme.onSurfaceVariantSummary,
                         modifier = Modifier.padding(top = 2.dp),
                     )
@@ -782,7 +782,7 @@ private fun RetentionSliderMiuix(
             }
             Text(
                 text = stringResource(R.string.backup_retention_count, dragging.floatValue.roundToInt()),
-                fontSize = 14.sp,
+                style = MiuixTheme.textStyles.body2,
                 color = colorScheme.onSurfaceVariantSummary,
             )
         }
@@ -998,7 +998,7 @@ private fun LazyListScope.backupTabItems(
             } else {
                 BackupText.autoBackupLine(context, state.autoBackupRecord, state.autoBackupEnabled)
             },
-            fontSize = 12.sp,
+            style = MiuixTheme.textStyles.footnote1,
             color = if (writesNothing || lastFailed) colorScheme.error else colorScheme.onSurfaceVariantSummary,
             modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
         )
@@ -1022,7 +1022,7 @@ private fun LazyListScope.restoreTabItems(
             AppCard(modifier = Modifier.padding(top = 12.dp).fillMaxWidth()) {
                 Text(
                     text = empty,
-                    fontSize = 14.sp,
+                    style = MiuixTheme.textStyles.body2,
                     color = colorScheme.onSurfaceVariantSummary,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                 )
@@ -1042,7 +1042,7 @@ private fun LazyListScope.restoreTabItems(
         item {
             Text(
                 text = stringResource(R.string.backup_selection_hint),
-                fontSize = 12.sp,
+                style = MiuixTheme.textStyles.footnote1,
                 color = colorScheme.onSurfaceVariantSummary,
                 modifier = Modifier.padding(start = 16.dp, top = 12.dp),
             )

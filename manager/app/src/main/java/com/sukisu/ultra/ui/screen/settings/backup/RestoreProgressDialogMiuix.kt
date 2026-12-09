@@ -16,6 +16,7 @@ import com.sukisu.ultra.data.repository.isSoftRebootPreferred
 import com.sukisu.ultra.ui.component.rebootlistpopup.rememberRebootAction
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import com.sukisu.ultra.ui.component.miuix.LocalGlassBackdrop
 import top.yukonga.miuix.kmp.glass.glassDialogSurface
@@ -92,7 +93,7 @@ fun RestoreProgressDialogMiuix(
                             Text(
                                 text = line,
                                 color = colorScheme.error,
-                                fontSize = 12.sp,
+                                style = MiuixTheme.textStyles.footnote1,
                                 modifier = Modifier.padding(top = 4.dp),
                             )
                         }

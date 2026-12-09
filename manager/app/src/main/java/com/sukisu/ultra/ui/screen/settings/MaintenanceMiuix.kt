@@ -22,7 +22,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.BugReport
-import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DeveloperMode
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.runtime.Composable
@@ -153,7 +152,7 @@ internal fun MaintenanceMiuix(
                     val title = customText(CustomTextKey.SETTING_UNINSTALL)
                     ArrowPreference(
                         title = title,
-                        startAction = { MiuixSettingsRowIcon(Icons.Rounded.Delete, title) },
+                        startAction = { MiuixSettingsRowIcon(rememberSymbolPainter(MiuixIcons.Symbol.Delete), title) },
                         enabled = !uiState.isLateLoadMode,
                         onClick = { showUninstallDialog = true },
                     )

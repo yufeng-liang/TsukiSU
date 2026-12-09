@@ -130,7 +130,6 @@ import com.sukisu.ultra.ui.component.miuix.AppCard
 import com.sukisu.ultra.ui.component.miuix.AppScaffold
 import com.sukisu.ultra.ui.component.miuix.GlassActionMenuOrFallback
 import com.sukisu.ultra.ui.component.miuix.isAppGlassEffectAvailable
-import com.sukisu.ultra.ui.component.miuix.rememberAppGlassBackdrop
 import com.sukisu.ultra.ui.component.miuix.SearchBarFake
 import com.sukisu.ultra.ui.component.miuix.SearchBox
 import com.sukisu.ultra.ui.component.miuix.SearchPager
@@ -166,6 +165,7 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.glass.GlassIconDropdownMenu
 import top.yukonga.miuix.kmp.glass.glassPopupAnchor
+import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
 import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import com.sukisu.ultra.ui.component.miuix.TopAppBar
 import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
@@ -180,6 +180,7 @@ import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogMotion
 import com.sukisu.ultra.ui.component.miuix.GlassTextFieldOrFallback
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
@@ -364,7 +365,9 @@ fun ModulePagerMiuix(
     val barColor = if (blurActive || hasCustomBackground) Color.Transparent else colorScheme.surface
     val filterMenuAnchor = rememberGlassPopupAnchor()
     val showFilterMenu = remember { mutableStateOf(false) }
-    val appGlassBackdrop = rememberAppGlassBackdrop()
+    // 菜单和 FAB 都使用当前页面自己的录制层：多个页面同时存活时，全局 holder
+    // 可能指向别的页面，合成后的 Backdrop 也可能让 Miuix 玻璃着色器采到空像素。
+    val appGlassBackdrop = backdrop
     val useGlassFilterMenu = isAppGlassEffectAvailable(appGlassBackdrop)
     val filterSortItems = listOf(
         Triple(stringResource(R.string.module_sort_enabled_first), uiState.sortEnabledFirst) {
@@ -412,7 +415,8 @@ fun ModulePagerMiuix(
         containerColor = if (hasCustomBackground) Color.Transparent else colorScheme.surface,
         // The expanded search pager already paints its own scrim; hiding the bar keeps its
         // surface and blur band from showing through the scrim as a dark rectangle.
-        topBarVisible = searchStatus.isCollapsed(),
+        // 收起搜索时先让顶栏参与官方 400ms 过渡，再随页面淡入；只在完全收起时显示会吞掉这段动画。
+        topBarVisible = !searchStatus.shouldExpand(),
         topBar = {
             BlurredBar(backdrop = backdrop, scrollBehavior = scrollBehavior) {
                 searchStatus.TopAppBarAnim(backgroundColor = barColor) {
@@ -437,6 +441,7 @@ fun ModulePagerMiuix(
                                         modifier = Modifier.glassPopupAnchor(
                                             anchor = filterMenuAnchor,
                                             cornerRadius = 20.dp,
+                                            floating = true,
                                         ),
                                     ) {
                                         IconButton(
@@ -447,6 +452,7 @@ fun ModulePagerMiuix(
                                                 painter = rememberSymbolPainter(MiuixIcons.Symbol.Filter),
                                                 tint = colorScheme.onSurface,
                                                 contentDescription = null,
+                                                modifier = Modifier.glassPopupAnchorContent(filterMenuAnchor),
                                             )
                                         }
                                     }
@@ -520,7 +526,7 @@ fun ModulePagerMiuix(
                                         } else Modifier,
                                     ),
                             ) {
-                                SearchBarFake(searchStatus.label, dynamicTopPadding)
+                                SearchBarFake(searchStatus.label, dynamicTopPadding, backdrop)
                             }
                         }
                     )
@@ -693,7 +699,7 @@ fun ModulePagerMiuix(
                 horizontalAlignment = Alignment.End,
             )
         }
-        if (uiState.installButtonVisible) {
+        if (uiState.installButtonVisible && !searchStatus.shouldExpand()) {
             ModuleFanFabHost(
                 expanded = fanOpen,
                 installLabel = stringResource(R.string.module_fab_install),
@@ -716,6 +722,7 @@ fun ModulePagerMiuix(
                 installIcon = Icons.Outlined.Download,
                 uploadIcon = Icons.Outlined.Storefront,
                 glassFab = true,
+                glassBackdrop = backdrop,
             )
         }
     }
@@ -907,7 +914,7 @@ private fun ModuleList(
                 Text(
                     text = summary,
                     modifier = Modifier.padding(start = 28.dp, end = 16.dp, bottom = 10.dp),
-                    fontSize = 14.sp,
+                    style = MiuixTheme.textStyles.body2,
                     color = colorScheme.onSurfaceVariantSummary,
                 )
             }
@@ -1054,13 +1061,13 @@ fun ModuleItem(
                                     if (module.metamodule) {
                                         Text(
                                             text = "META",
-                                            fontSize = 12.sp,
+                                            style = MiuixTheme.textStyles.footnote1,
                                             color = updateTint,
                                             modifier = Modifier
                                                 .clip(RoundedCornerShape(6.dp))
                                                 .background(updateBg)
                                                 .padding(horizontal = 6.dp, vertical = 2.dp),
-                                            fontWeight = FontWeight(750),
+                                            fontWeight = FontWeight.Bold,
                                             maxLines = 1,
                                             softWrap = false
                                         )
@@ -1068,13 +1075,13 @@ fun ModuleItem(
                                     if (module.zygisk) {
                                         Text(
                                             text = "ZYGISK",
-                                            fontSize = 12.sp,
+                                            style = MiuixTheme.textStyles.footnote1,
                                             color = updateTint,
                                             modifier = Modifier
                                                 .clip(RoundedCornerShape(6.dp))
                                                 .background(updateBg)
                                                 .padding(horizontal = 6.dp, vertical = 2.dp),
-                                            fontWeight = FontWeight(750),
+                                            fontWeight = FontWeight.Bold,
                                             maxLines = 1,
                                             softWrap = false
                                         )
@@ -1088,8 +1095,8 @@ fun ModuleItem(
                         val namePlaceable = subcompose("name") {
                             Text(
                                 text = module.name,
-                                fontSize = 17.sp,
-                                fontWeight = FontWeight(550),
+                                style = MiuixTheme.textStyles.main,
+                                fontWeight = FontWeight.Medium,
                                 color = colorScheme.onSurface,
                                 textDecoration = textDecoration,
                                 onTextLayout = { nameTextLayout = it }
@@ -1110,7 +1117,7 @@ fun ModuleItem(
                     }
                     Text(
                         text = "${module.version}, ${module.author}",
-                        fontSize = 12.sp,
+                        style = MiuixTheme.textStyles.footnote1,
                         modifier = Modifier.padding(top = 2.dp, bottom = 1.dp),
                         fontFamily = FontFamily.Monospace,
                         color = colorScheme.onSurfaceVariantSummary,
@@ -1119,9 +1126,9 @@ fun ModuleItem(
                     module.preinitWarning()?.let {
                         Text(
                             text = stringResource(it),
-                            fontSize = 12.sp,
+                            style = MiuixTheme.textStyles.footnote1,
                             modifier = Modifier.padding(bottom = 1.dp),
-                            fontWeight = FontWeight(550),
+                            fontWeight = FontWeight.Medium,
                             color = colorScheme.error
                         )
                     }
@@ -1214,7 +1221,7 @@ fun ModuleItem(
                                         text = stringResource(R.string.action),
                                         color = actionIconTint,
                                         fontWeight = FontWeight.Medium,
-                                        fontSize = 15.sp,
+                                        style = MiuixTheme.textStyles.body1,
                                     )
                                 }
                             }
@@ -1246,7 +1253,7 @@ fun ModuleItem(
                                         text = stringResource(R.string.open),
                                         color = actionIconTint,
                                         fontWeight = FontWeight.Medium,
-                                        fontSize = 15.sp,
+                                        style = MiuixTheme.textStyles.body1,
                                     )
                                 }
                             }
@@ -1286,7 +1293,7 @@ fun ModuleItem(
                                     text = stringResource(R.string.module_update),
                                     color = updateTint,
                                     fontWeight = FontWeight.Medium,
-                                    fontSize = 15.sp
+                                    style = MiuixTheme.textStyles.body1,
                                 )
                             }
                         }
@@ -1313,7 +1320,7 @@ fun ModuleItem(
                                         text = stringResource(R.string.module_update_progress_percent, updateProgress),
                                         color = pillContentColor,
                                         fontWeight = FontWeight.Medium,
-                                        fontSize = 14.sp,
+                                        style = MiuixTheme.textStyles.body2,
                                     )
                                 }
                             }
@@ -1345,7 +1352,7 @@ fun ModuleItem(
                             } else {
                                 rememberSymbolPainter(MiuixIcons.Symbol.Delete)
                             },
-                            tint = actionIconTint,
+                            tint = if (module.remove) actionIconTint else colorScheme.error,
                             contentDescription = null
                         )
                         AnimatedVisibility(
@@ -1358,9 +1365,9 @@ fun ModuleItem(
                                 text = stringResource(
                                     if (module.remove) R.string.undo else R.string.uninstall
                                 ),
-                                color = actionIconTint,
+                                color = if (module.remove) actionIconTint else colorScheme.error,
                                 fontWeight = FontWeight.Medium,
-                                fontSize = 15.sp
+                                style = MiuixTheme.textStyles.body1,
                             )
                         }
                     }

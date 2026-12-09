@@ -55,6 +55,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.theme.LocalEnableBlur
+import com.sukisu.ultra.ui.theme.isInDarkTheme
+import com.sukisu.ultra.ai.api.UiSemanticColors
 import com.sukisu.ultra.ui.util.BlurredBar
 import com.sukisu.ultra.ui.component.TopBarVeil
 import top.yukonga.miuix.kmp.blur.layerBackdrop
@@ -81,6 +83,7 @@ import com.sukisu.ultra.ui.component.miuix.TopAppBar
 
 
 
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
@@ -227,9 +230,9 @@ fun ModuleUploadHistoryMiuix(
             ) {
                 item {
                     Text(
-                        modifier = Modifier.padding(start = 4.dp, top = 12.dp, end = 4.dp),
+                        modifier = Modifier.padding(start = 16.dp, top = 12.dp, end = 16.dp),
                         text = stringResource(R.string.module_upload_mine_entry_summary),
-                        fontSize = 12.sp,
+                        style = MiuixTheme.textStyles.footnote1,
                         color = colorScheme.onSurfaceVariantSummary,
                     )
                 }
@@ -237,9 +240,9 @@ fun ModuleUploadHistoryMiuix(
                 if (notice != null) {
                     item {
                         Text(
-                            modifier = Modifier.padding(start = 4.dp, end = 4.dp),
+                            modifier = Modifier.padding(start = 16.dp, end = 16.dp),
                             text = notice,
-                            fontSize = 12.sp,
+                            style = MiuixTheme.textStyles.footnote1,
                             color = colorScheme.onSurfaceVariantSummary,
                         )
                     }
@@ -314,7 +317,7 @@ private fun HistoryEmptyMiuix() {
         Text(
             modifier = Modifier.padding(top = 10.dp),
             text = stringResource(R.string.module_upload_mine_empty),
-            fontSize = 14.sp,
+            style = MiuixTheme.textStyles.body2,
             fontWeight = FontWeight.Medium,
             color = colorScheme.onSurface,
             textAlign = TextAlign.Center,
@@ -322,7 +325,7 @@ private fun HistoryEmptyMiuix() {
         Text(
             modifier = Modifier.padding(top = 4.dp),
             text = stringResource(R.string.module_upload_mine_empty_summary),
-            fontSize = 12.sp,
+            style = MiuixTheme.textStyles.footnote1,
             color = colorScheme.onSurfaceVariantSummary,
             textAlign = TextAlign.Center,
         )
@@ -362,7 +365,7 @@ private fun HistoryCardMiuix(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
+                .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Row(
@@ -375,7 +378,7 @@ private fun HistoryCardMiuix(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = group.name.ifBlank { group.id },
-                        fontSize = 16.sp,
+                        style = MiuixTheme.textStyles.body1,
                         fontWeight = FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -387,7 +390,7 @@ private fun HistoryCardMiuix(
                             R.string.module_upload_history_versions,
                             group.versions.size,
                         ),
-                        fontSize = 12.sp,
+                        style = MiuixTheme.textStyles.footnote1,
                         color = colorScheme.onSurfaceVariantSummary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -423,7 +426,11 @@ private fun HistoryCardMiuix(
                                     ProgressStage.SUBMITTED -> colorScheme.surfaceContainer
                                     ProgressStage.REVIEWING -> colorScheme.tertiaryContainer
                                     ProgressStage.MERGED -> colorScheme.secondaryContainer
-                                    ProgressStage.PUBLISHED -> colorScheme.primaryContainer
+                                    ProgressStage.PUBLISHED -> if (isInDarkTheme()) {
+                                        UiSemanticColors.SuccessContainerDark
+                                    } else {
+                                        UiSemanticColors.SuccessContainerLight
+                                    }
                                     ProgressStage.REJECTED -> colorScheme.errorContainer
                                 },
                                 shape = RoundedCornerShape(8.dp),
@@ -432,13 +439,17 @@ private fun HistoryCardMiuix(
                     ) {
                         Text(
                             text = stringResource(stage.labelRes()),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight(750),
+                            style = MiuixTheme.textStyles.footnote1,
+                            fontWeight = FontWeight.Bold,
                             color = when (stage) {
                                 ProgressStage.SUBMITTED -> colorScheme.onSurfaceVariantSummary
                                 ProgressStage.REVIEWING -> colorScheme.onTertiaryContainer
                                 ProgressStage.MERGED -> colorScheme.onSecondaryContainer
-                                ProgressStage.PUBLISHED -> colorScheme.onPrimaryContainer
+                                ProgressStage.PUBLISHED -> if (isInDarkTheme()) {
+                                    UiSemanticColors.OnSuccessTagDark
+                                } else {
+                                    UiSemanticColors.OnSuccessTagLight
+                                }
                                 ProgressStage.REJECTED -> colorScheme.onErrorContainer
                             },
                             maxLines = 1,
@@ -468,7 +479,7 @@ private fun HistoryCardMiuix(
                                 // 但总得让每一行有能区分开的东西。
                                 text = version.version.ifBlank { "#${version.versionCode}" },
                                 modifier = Modifier.weight(1f),
-                                fontSize = 12.sp,
+                                style = MiuixTheme.textStyles.footnote1,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -476,7 +487,7 @@ private fun HistoryCardMiuix(
                             if (time.isNotEmpty()) {
                                 Text(
                                     text = time,
-                                    fontSize = 11.sp,
+                                    style = MiuixTheme.textStyles.footnote2,
                                     color = colorScheme.onSurfaceVariantSummary,
                                 )
                             }
@@ -497,7 +508,7 @@ private fun HistoryCardMiuix(
                             )
                             Text(
                                 text = stringResource(R.string.module_upload_picking),
-                                fontSize = 12.sp,
+                                style = MiuixTheme.textStyles.footnote1,
                                 color = colorScheme.onSurfaceVariantSummary,
                             )
                         }

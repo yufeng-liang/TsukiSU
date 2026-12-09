@@ -657,7 +657,7 @@ private fun McpReadyBannerMaterial(
     }
 }
 
-/** 内置条目的就绪提示条（Miuix）：结构与 Material3 版一一对应，图标用图标集里的 Info，暖黄只留在图标底色与图标本身。 */
+/** 内置条目的就绪提示条（Miuix）：结构与 Material3 版一一对应，图标用图标集里的 Info，状态色走统一成功绿/错误色。 */
 @Composable
 private fun McpReadyBannerMiuix(
     state: CoolapkReadyState,
@@ -671,7 +671,7 @@ private fun McpReadyBannerMiuix(
     val done = state.ready
     val checking = !state.loaded
     val ok = state.ready && failure == null
-    val tone = if (ok) McpOkColor else McpWarnColor
+    val tone = if (ok) aiSuccessColor(colorScheme.surface) else colorScheme.error
     val shape = RoundedCornerShape(18.dp)
     val haptics = rememberAiHaptics()
     Column(
@@ -1516,9 +1516,9 @@ private fun McpServerDetailPageMiuix(
                                 text = "· " + stateText,
                                 style = MiuixTheme.textStyles.footnote1.copy(fontSize = 12.sp),
                                 color = if (connState == McpConnState.READY) {
-                                    McpOkColor
+                                    aiSuccessColor(colorScheme.surface)
                                 } else {
-                                    McpWarnColor
+                                    colorScheme.error
                                 },
                             )
                         }

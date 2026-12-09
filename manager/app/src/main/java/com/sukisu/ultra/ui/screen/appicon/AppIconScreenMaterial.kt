@@ -380,7 +380,7 @@ private fun SectionTitle(text: String) {
         text = text,
         style = MaterialTheme.typography.titleSmallEmphasized,
         color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
+        modifier = Modifier.padding(start = 16.dp, bottom = 8.dp),
     )
 }
 

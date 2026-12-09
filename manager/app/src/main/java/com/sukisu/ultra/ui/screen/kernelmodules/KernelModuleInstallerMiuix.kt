@@ -40,7 +40,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.runtime.Composable
@@ -58,7 +57,6 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -67,6 +65,7 @@ import com.sukisu.ultra.ui.component.WarningLevel
 import com.sukisu.ultra.ui.component.miuix.AppCard
 import com.sukisu.ultra.ui.component.miuix.AppScaffold
 import com.sukisu.ultra.ui.component.miuix.rememberAppBackgroundGlassBackdrop
+import com.sukisu.ultra.ui.component.miuix.SearchBarField
 import com.sukisu.ultra.ui.component.miuix.TopAppBar
 import com.sukisu.ultra.ui.component.miuix.WarningCard
 import com.sukisu.ultra.ui.component.statustag.StatusTag
@@ -141,10 +140,6 @@ internal fun KernelModuleInstallerMiuix(
     val backdrop = rememberBlurBackdrop(enableBlur)
     val blurActive = backdrop != null
     val isDark = colorScheme.background.luminance() < 0.5f
-    // 搜索框本身就在 LazyColumn 的 layerBackdrop 录制子树内，不能拿同一个 backdrop
-    // 去采样（会自采样递归导致真机闪退），只使用应用背景层。
-    val searchGlassBackdrop = rememberAppBackgroundGlassBackdrop()
-    val glassSearch = LocalTopBarStyle.current.isGlass && enableBlur && searchGlassBackdrop != null
     val barColor = if (blurActive || hasCustomBackground) Color.Transparent else colorScheme.surface
 
     AppScaffold(
@@ -185,12 +180,27 @@ internal fun KernelModuleInstallerMiuix(
                         }
                     },
                     scrollBehavior = scrollBehavior,
+                    bottomContent = {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp),
+                        ) {
+                            SearchBarField(
+                                query = state.query,
+                                onQueryChange = actions.onSearchQueryChange,
+                                placeholder = stringResource(R.string.kmod_search),
+                                backdrop = backdrop,
+                            )
+                        }
+                    },
                 )
             }
         },
         floatingActionButton = {
             val installLabel = stringResource(R.string.install)
             FloatingActionButton(
+                backdrop = backdrop,
                 modifier = Modifier
                     .padding(bottom = 20.dp, end = 20.dp)
                     .alpha(if (state.busy || state.snapshot == null) 0.5f else 1f),
@@ -250,76 +260,6 @@ internal fun KernelModuleInstallerMiuix(
                 ) {
                     item(key = "overview") {
                         OverviewCardMiuix(snapshot)
-                    }
-
-                    item(key = "search") {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            val searchField: @Composable () -> Unit = {
-                                InputField(
-                                    query = state.query,
-                                    onQueryChange = actions.onSearchQueryChange,
-                                    onSearch = { },
-                                    expanded = false,
-                                    onExpandedChange = { },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    label = stringResource(R.string.kmod_search),
-                                    color = if (glassSearch) {
-                                        Color.Transparent
-                                    } else {
-                                        backgroundAwareColor(colorScheme.surfaceContainerHigh)
-                                    },
-                                    leadingIcon = {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Search,
-                                            contentDescription = null,
-                                            tint = colorScheme.onSurfaceVariantSummary,
-                                        )
-                                    },
-                                    trailingIcon = {
-                                        if (state.query.isNotEmpty()) {
-                                            IconButton(onClick = {
-                                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
-                                                actions.onClearSearch()
-                                            }) {
-                                                Icon(
-                                                    imageVector = Icons.Rounded.Close,
-                                                    contentDescription = stringResource(R.string.kmod_search_clear),
-                                                    tint = colorScheme.onSurface,
-                                                )
-                                            }
-                                        }
-                                    },
-                                )
-                            }
-                            if (glassSearch) {
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .glassPanel(
-                                            backdrop = searchGlassBackdrop,
-                                            shape = GlassShape(22.5.dp),
-                                            style = GlassDefaults.style(isDark),
-                                            material = GlassSearchOverlayDefaults.material(),
-                                            stroke = GlassTopAppBarDefaults.buttonStroke(),
-                                            shading = false,
-                                            fallback = Modifier.background(
-                                                color = backgroundAwareColor(colorScheme.surfaceContainerHigh),
-                                                shape = RoundedCornerShape(22.5.dp),
-                                            ),
-                                        ),
-                                ) {
-                                    searchField()
-                                }
-                            } else {
-                                Box(modifier = Modifier.weight(1f)) {
-                                    searchField()
-                                }
-                            }
-                        }
                     }
 
                     if (!snapshot.depAvailable) {
@@ -949,7 +889,7 @@ private fun SelfCardMiuix(
                     onRemove()
                 }, enabled = !busy) {
                     Icon(
-                        imageVector = Icons.Rounded.Delete,
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Delete),
                         contentDescription = stringResource(R.string.kmod_action_remove),
                         tint = colorScheme.error,
                     )
@@ -1147,9 +1087,8 @@ private fun MiuixEditorDialog(
         title = stringResource(
             if (editor.editing) R.string.kmod_editor_title_edit else R.string.kmod_editor_title_install,
         ),
-        summary = editor.fileName.ifBlank { editor.name },
+        summary = editor.fileName.ifBlank { editor.name }.takeIf { it.isNotBlank() },
         onDismissRequest = { if (!installing) actions.onDismissEditor() },
-        insideMargin = DpSize(0.dp, 24.dp),
         content = {
             Column(
                 modifier = Modifier
@@ -1239,20 +1178,18 @@ private fun MiuixEditorDialog(
                 )
 
                 if (editor.method == KmodLoadMethod.CUSTOM) {
-                    AppCard(modifier = Modifier.fillMaxWidth(), glassRim = false) {
-                        GlassTextFieldOrFallback(
-                            glass = true,
-                            value = editor.command,
-                            onValueChange = {
-                                if (!installing) actions.onEditorChange(editor.copy(command = it))
-                            },
-                            label = stringResource(R.string.kmod_editor_command),
-                            modifier = Modifier.fillMaxWidth(),
-                            enabled = !installing,
-                            useLabelAsPlaceholder = editor.command.isEmpty(),
-                            maxLines = 3,
-                        )
-                    }
+                    GlassTextFieldOrFallback(
+                        glass = true,
+                        value = editor.command,
+                        onValueChange = {
+                            if (!installing) actions.onEditorChange(editor.copy(command = it))
+                        },
+                        label = stringResource(R.string.kmod_editor_command),
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !installing,
+                        useLabelAsPlaceholder = editor.command.isEmpty(),
+                        maxLines = 3,
+                    )
                     Text(
                         text = stringResource(R.string.kmod_editor_command_hint),
                         modifier = Modifier.padding(horizontal = 16.dp),
@@ -1261,24 +1198,22 @@ private fun MiuixEditorDialog(
                     )
                 }
 
-                AppCard(modifier = Modifier.fillMaxWidth(), glassRim = false) {
-                    GlassTextFieldOrFallback(
-                        glass = true,
-                        value = editor.params,
-                        onValueChange = {
-                            if (!installing) {
-                                actions.onEditorChange(
-                                    editor.copy(params = it, paramsImported = false),
-                                )
-                            }
-                        },
-                        label = stringResource(R.string.kmod_editor_params),
-                        modifier = Modifier.fillMaxWidth(),
-                        enabled = !installing,
-                        useLabelAsPlaceholder = editor.params.isEmpty(),
-                        maxLines = 2,
-                    )
-                }
+                GlassTextFieldOrFallback(
+                    glass = true,
+                    value = editor.params,
+                    onValueChange = {
+                        if (!installing) {
+                            actions.onEditorChange(
+                                editor.copy(params = it, paramsImported = false),
+                            )
+                        }
+                    },
+                    label = stringResource(R.string.kmod_editor_params),
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !installing,
+                    useLabelAsPlaceholder = editor.params.isEmpty(),
+                    maxLines = 2,
+                )
                 Text(
                     text = stringResource(R.string.kmod_editor_params_hint),
                     modifier = Modifier.padding(horizontal = 16.dp),

@@ -1,6 +1,7 @@
 package com.sukisu.ultra.ui.screen.modulerepo
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -48,7 +49,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -92,6 +92,7 @@ import com.sukisu.ultra.data.model.freshness
 import com.sukisu.ultra.ui.LocalUiMode
 import com.sukisu.ultra.ui.UiMode
 import com.sukisu.ultra.ui.component.material.ExpressiveScaffold
+import com.sukisu.ultra.ui.component.material.LargeFlexibleTopAppBar
 import com.sukisu.ultra.ui.component.material.TonalCard
 import com.sukisu.ultra.ui.component.material.TopBarBackButton
 import com.sukisu.ultra.ui.component.material.expressiveTopAppBarColors
@@ -522,8 +523,31 @@ private fun ModuleColumnScreenMaterial(
         // 引导档位一律按 tier 匹配专题：硬编码 topicId 在索引改 id 或同专栏多档位时会跳错卡。
         val topic = column.topics.firstOrNull { it.tier == tier && it.steps.isNotEmpty() }
         if (topic != null) {
+            val topBarState = scrollBehavior.state
             scope.launch {
+                // 程序化滚动不会产生 nestedScroll 增量，顶栏需要同步收起到小标题位置，
+                // 否则跳转后只剩透明顶栏，没有滚动联动出来的模糊带。
+                launch {
+                    val collapsedOffset = topBarState.heightOffsetLimit
+                    if (collapsedOffset != 0f) {
+                        animate(
+                            initialValue = topBarState.heightOffset,
+                            targetValue = collapsedOffset,
+                            animationSpec = tween(durationMillis = 300),
+                        ) { value, _ -> topBarState.heightOffset = value }
+                    }
+                }
                 listState.animateScrollToItem(columnTopicsStartIndexMaterial(column) + column.topics.indexOf(topic))
+                // 程序化滚动过程中 nestedScroll 可能把顶栏 heightOffset 重新写成展开态，
+                // 滚动结束后再对齐一次，确保跳转后仍是收起小标题 + 模糊带。
+                val settledLimit = topBarState.heightOffsetLimit
+                if (settledLimit != 0f && topBarState.heightOffset != settledLimit) {
+                    animate(
+                        initialValue = topBarState.heightOffset,
+                        targetValue = settledLimit,
+                        animationSpec = tween(durationMillis = 200),
+                    ) { value, _ -> topBarState.heightOffset = value }
+                }
                 highlightedTopicId = topic.id
                 delay(1500)
                 highlightedTopicId = ""
@@ -810,6 +834,20 @@ private fun Section(title: String, lines: List<String>) {
  *
  * 文案全部来自索引（远程可改，不用发版），这里只负责排版，不替用户做判断。
  */
+private fun guideDisplayCopy(item: RepoColumnGuide): Pair<String, String> {
+    // 日用级标题把「日用级：说明」拆成短标题与下方小字，原 body 不再显示；其他档位保持原样。
+    // 索引里这张引导卡还叫「三项全绿」，但专题页统一用「谷歌三绿」，在展示层做一次归一。
+    val displayTitle = if (item.tier == "integrity") {
+        item.title.replaceFirst("三项全绿", "谷歌三绿")
+    } else {
+        item.title
+    }
+    if (item.tier != "day") return displayTitle to item.body
+    val separator = displayTitle.indexOfAny(charArrayOf('：', ':'))
+    if (separator <= 0) return displayTitle to item.body
+    return displayTitle.take(separator).trim() to displayTitle.substring(separator + 1).trim()
+}
+
 @Composable
 private fun ColumnGuideCard(guide: List<RepoColumnGuide>, onSelectTopic: (String) -> Unit = {}) {
     TonalCard(modifier = Modifier.fillMaxWidth()) {
@@ -824,6 +862,7 @@ private fun ColumnGuideCard(guide: List<RepoColumnGuide>, onSelectTopic: (String
             )
             guide.forEach { item ->
                 val tint = tierColor(item.tier)
+                val (displayTitle, displayBody) = guideDisplayCopy(item)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -855,7 +894,7 @@ private fun ColumnGuideCard(guide: List<RepoColumnGuide>, onSelectTopic: (String
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Text(
-                                text = item.title,
+                                text = displayTitle,
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.Medium,
                             )
@@ -871,9 +910,9 @@ private fun ColumnGuideCard(guide: List<RepoColumnGuide>, onSelectTopic: (String
                                 )
                             }
                         }
-                        if (item.body.isNotEmpty()) {
+                        if (displayBody.isNotEmpty()) {
                             Text(
-                                text = item.body,
+                                text = displayBody,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -899,10 +938,11 @@ private fun TierBadge(tier: String) {
         "tool" -> R.string.module_column_tier_tool
         else -> null
     } ?: return
+    val isDay = tier == "day"
     Surface(
         shape = RoundedCornerShape(50),
-        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f),
-        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        color = if (isDay) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f),
+        contentColor = if (isDay) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
     ) {
         Text(
             text = stringResource(labelRes),
@@ -958,17 +998,35 @@ private fun EvidenceBlock(evidence: RepoColumnEvidence) {
         // 证据口径（例如「依据 2026-08 的社区实测帖」）单独一行：它解释的是 verifiedAt 的来源，
         // 不是「商店最近核对时间」，混进 headline 会被读成「N 天前验证」。
         if (evidence.label.isNotEmpty()) {
+            // 标题已经写明证据日期，右侧只补机型；原来的「历史验证 · 日期实测帖」会重复。
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = evidence.label,
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                testedOn?.let {
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        } else {
             Text(
-                text = evidence.label,
+                text = headline,
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Text(
-            text = headline,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
         if (evidence.source.isNotEmpty()) {
             // 出处保留原文、最多两行：它写着「这条证据是谁验的」，删掉就成了没人背书的结论。
             Text(
@@ -1129,8 +1187,31 @@ private fun ModuleColumnScreenMiuix(
         // 引导档位一律按 tier 匹配专题：硬编码 topicId 在索引改 id 或同专栏多档位时会跳错卡。
         val topic = column.topics.firstOrNull { it.tier == tier && it.steps.isNotEmpty() }
         if (topic != null) {
+            val topBarState = scrollBehavior.state
             scope.launch {
+                // 程序化滚动不会产生 nestedScroll 增量：主动把顶栏收到小标题位置，
+                // 否则跳转后顶栏仍是展开态，透明背景上只剩大标题叠在内容上。
+                launch {
+                    val collapsedOffset = topBarState.heightOffsetLimit
+                    if (collapsedOffset != 0f) {
+                        animate(
+                            initialValue = topBarState.heightOffset,
+                            targetValue = collapsedOffset,
+                            animationSpec = tween(durationMillis = 300),
+                        ) { value, _ -> topBarState.heightOffset = value }
+                    }
+                }
                 listState.animateScrollToItem(columnTopicsStartIndex(column) + column.topics.indexOf(topic))
+                // 程序化滚动过程中 nestedScroll 可能把顶栏 heightOffset 重新写成展开态，
+                // 滚动结束后再对齐一次，确保跳转后仍是收起小标题 + 模糊带。
+                val settledLimit = topBarState.heightOffsetLimit
+                if (settledLimit != 0f && topBarState.heightOffset != settledLimit) {
+                    animate(
+                        initialValue = topBarState.heightOffset,
+                        targetValue = settledLimit,
+                        animationSpec = tween(durationMillis = 200),
+                    ) { value, _ -> topBarState.heightOffset = value }
+                }
                 highlightedTopicId = topic.id
                 delay(1500)
                 highlightedTopicId = ""
@@ -1190,6 +1271,7 @@ private fun ModuleColumnScreenMiuix(
                     SmallTitle(
                         text = stringResource(R.string.module_column_guide_title),
                         modifier = Modifier.padding(top = 6.dp),
+                        insideMargin = PaddingValues(start = 16.dp, top = 8.dp, bottom = 0.dp),
                     )
                 }
                 item(key = "column-guide") {
@@ -1201,6 +1283,7 @@ private fun ModuleColumnScreenMiuix(
                     SmallTitle(
                         text = stringResource(R.string.module_column_topic_count, column.topics.size),
                         modifier = Modifier.padding(top = 6.dp),
+                        insideMargin = PaddingValues(start = 16.dp, top = 8.dp, bottom = 0.dp),
                     )
                 }
             }
@@ -1291,6 +1374,7 @@ private fun ColumnGuideCardMiuix(guide: List<RepoColumnGuide>, onSelectTopic: (S
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             guide.forEach { item ->
                 val tint = tierColorMiuix(item.tier)
+                val (displayTitle, displayBody) = guideDisplayCopy(item)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1319,7 +1403,7 @@ private fun ColumnGuideCardMiuix(guide: List<RepoColumnGuide>, onSelectTopic: (S
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             MiuixText(
-                                text = item.title,
+                                text = displayTitle,
                                 color = colorScheme.onSurface,
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Medium,
@@ -1342,9 +1426,9 @@ private fun ColumnGuideCardMiuix(guide: List<RepoColumnGuide>, onSelectTopic: (S
                                 }
                             }
                         }
-                        if (item.body.isNotEmpty()) {
+                        if (displayBody.isNotEmpty()) {
                             MiuixText(
-                                text = item.body,
+                                text = displayBody,
                                 color = colorScheme.onSurfaceVariantSummary,
                                 fontSize = 13.sp,
                             )
@@ -1570,14 +1654,15 @@ private fun TierBadgeMiuix(tier: String) {
         "tool" -> R.string.module_column_tier_tool
         else -> null
     } ?: return
+    val isDay = tier == "day"
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(6.dp))
-            .background(colorScheme.onSurface.copy(alpha = 0.06f)),
+            .background(if (isDay) colorScheme.primary else colorScheme.onSurface.copy(alpha = 0.06f)),
     ) {
         MiuixText(
             text = stringResource(labelRes),
-            color = colorScheme.onSurfaceVariantSummary,
+            color = if (isDay) colorScheme.onPrimary else colorScheme.onSurfaceVariantSummary,
             fontSize = 11.sp,
             maxLines = 1,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
@@ -1636,17 +1721,35 @@ private fun EvidenceBlockMiuix(evidence: RepoColumnEvidence) {
     ) {
         // 与 Material 版一致：口径说明单独一行，避免把「证据来源日期」误读成「最近核对日期」。
         if (evidence.label.isNotEmpty()) {
+            // 标题已经写明证据日期，右侧只补机型；原来的「历史验证 · 日期实测帖」会重复。
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                MiuixText(
+                    text = evidence.label,
+                    modifier = Modifier.weight(1f),
+                    color = colorScheme.onSurface,
+                    fontSize = 11.sp,
+                )
+                testedOn?.let {
+                    MiuixText(
+                        text = it,
+                        color = colorScheme.onSurfaceVariantSummary,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        } else {
             MiuixText(
-                text = evidence.label,
-                color = colorScheme.onSurface,
+                text = headline,
+                color = colorScheme.onSurfaceVariantSummary,
                 fontSize = 11.sp,
             )
         }
-        MiuixText(
-            text = headline,
-            color = colorScheme.onSurfaceVariantSummary,
-            fontSize = 11.sp,
-        )
         if (evidence.source.isNotEmpty()) {
             // 出处保留原文、最多两行：它写着「这条证据是谁验的」，删掉就成了没人背书的结论。
             MiuixText(

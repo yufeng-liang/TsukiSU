@@ -165,6 +165,8 @@ import kotlinx.coroutines.withContext
 import com.sukisu.ultra.ui.component.miuix.AppScaffold
 import com.sukisu.ultra.ui.theme.LocalBackgroundImagePath
 import com.sukisu.ultra.ui.theme.LocalEnableBlur
+import com.sukisu.ultra.ui.theme.miuixSuccessColor
+import com.sukisu.ultra.ai.api.UiSemanticColors
 import com.sukisu.ultra.ui.util.BlurredBar
 import com.sukisu.ultra.ui.util.rememberBlurBackdrop
 import top.yukonga.miuix.kmp.basic.Button as MiuixButton
@@ -214,8 +216,8 @@ private const val STEP_KIND_RUN_COMMAND = "runCommand"
  * 会撞色），而这一屏的对勾/叉号是用户判断「做没做成」的唯一依据，所以这里固定一档绿，按底色明暗
  * 取深/浅两种，保证两套主题下都有足够对比。
  */
-private val SuccessGreenLight = Color(0xFF2E7D32)
-private val SuccessGreenDark = Color(0xFF7BD88F)
+private val SuccessGreenLight = UiSemanticColors.SuccessLight
+private val SuccessGreenDark = UiSemanticColors.SuccessDark
 
 /**
  * 专栏专题的执行向导。
@@ -2112,10 +2114,9 @@ private fun WizardBottomBarMiuix(
     }
 }
 
-/** 按底色明暗取成功色（Miuix）：AMOLED / 深色主题下用浅一档的绿，浅色主题下用深绿。 */
+/** 按底色明暗取成功色（Miuix）：统一使用项目定义的绿色成功色。 */
 @Composable
-private fun successGreenMiuix(): Color =
-    if (MiuixTheme.colorScheme.surface.luminance() < 0.5f) SuccessGreenDark else SuccessGreenLight
+private fun successGreenMiuix(): Color = miuixSuccessColor()
 
 /** 步骤状态文字的颜色（Miuix）。Miuix 没有 tertiary，NEEDS_USER 用 primary 顶上。 */
 @Composable

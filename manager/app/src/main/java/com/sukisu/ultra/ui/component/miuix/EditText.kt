@@ -3,7 +3,6 @@ package com.sukisu.ultra.ui.component.miuix
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.FocusInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -101,7 +100,7 @@ fun EditText(
                     textStyle = MiuixTheme.textStyles.main.copy(
                         textAlign = TextAlign.End,
                         color = if (isError) {
-                            Color.Red.copy(alpha = if (isSystemInDarkTheme()) 0.3f else 0.6f)
+                            colorScheme.error
                         } else {
                             rightActionColor.color(enabled)
                         }

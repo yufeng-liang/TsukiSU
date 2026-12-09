@@ -21,6 +21,8 @@ data class KpmDetailUiState(
     val configReadFailed: Boolean = false,
     val messageRes: Int? = null,
     val finished: Boolean = false,
+    // 模块数据来自降级（旧文本接口）时为 true，详情页需要提示当前处于兼容模式
+    val degraded: Boolean = false,
 ) {
     val configSize: Int get() = configText.toByteArray().size
     val configDirty: Boolean get() = configText != originalConfig

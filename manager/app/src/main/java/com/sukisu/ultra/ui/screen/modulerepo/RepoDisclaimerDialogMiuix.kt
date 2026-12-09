@@ -33,6 +33,7 @@ import com.sukisu.ultra.ui.component.miuix.GlassDialogButtonOrFallback
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogMotion
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 
 /**
@@ -84,13 +85,13 @@ fun RepoDisclaimerDialogMiuix(
                         stringResource(R.string.module_repo_disclaimer_body),
                         emphasis,
                     ),
-                    fontSize = 14.sp,
+                    style = MiuixTheme.textStyles.body2,
                     color = colorScheme.onSurfaceVariantSummary,
                 )
                 // 这一行一直占位（读完时留空）：否则它消失的瞬间下面整块会往上跳一下。
                 Text(
                     text = if (readToEnd) "" else stringResource(R.string.module_repo_disclaimer_scroll_hint),
-                    fontSize = 12.sp,
+                    style = MiuixTheme.textStyles.footnote1,
                     color = colorScheme.primary,
                 )
                 Row(
@@ -112,7 +113,7 @@ fun RepoDisclaimerDialogMiuix(
                     Text(
                         modifier = Modifier.padding(start = 8.dp),
                         text = stringResource(R.string.module_repo_disclaimer_commitment),
-                        fontSize = 14.sp,
+                        style = MiuixTheme.textStyles.body2,
                         color = if (readToEnd) colorScheme.onSurface else colorScheme.onSurfaceVariantSummary,
                     )
                 }

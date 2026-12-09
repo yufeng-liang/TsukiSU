@@ -499,7 +499,7 @@ private fun ThemeStoreSourcesMaterial(
                     MaterialText(
                         text = stringResource(R.string.theme_store_extra_sources),
                         style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.padding(start = 4.dp, top = 6.dp),
+                        modifier = Modifier.padding(start = 16.dp, top = 6.dp),
                     )
                 }
             }

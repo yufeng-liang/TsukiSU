@@ -32,7 +32,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExpandedFullScreenContainedSearchBar
 import androidx.compose.material3.FilledTonalButton
@@ -396,7 +396,7 @@ private fun ManagerCard(
         Column(
             modifier = Modifier
                 .alpha(if (current) 0.85f else 1f)
-                .padding(18.dp, 16.dp, 16.dp, 12.dp)
+                .padding(16.dp, 16.dp, 16.dp, 12.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -475,7 +475,7 @@ private fun ManagerCard(
                     ) {
                         Icon(
                             modifier = Modifier.size(20.dp),
-                            imageVector = Icons.Outlined.Delete,
+                            imageVector = Icons.Rounded.Delete,
                             contentDescription = null,
                         )
                         Text(
@@ -552,6 +552,6 @@ private fun SectionTitle(title: String) {
         text = title,
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(horizontal = 4.dp),
+        modifier = Modifier.padding(horizontal = 16.dp),
     )
 }

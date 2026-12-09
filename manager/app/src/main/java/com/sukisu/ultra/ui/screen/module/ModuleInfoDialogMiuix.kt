@@ -52,6 +52,7 @@ import com.sukisu.ultra.ui.component.miuix.GlassDialogButtonOrFallback
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogMotion
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles
 
@@ -220,7 +221,7 @@ private fun ModuleInfoBannerHeader(
                     .align(Alignment.BottomStart)
                     .padding(horizontal = 14.dp, vertical = 10.dp),
                 style = textStyles.title3,
-                fontWeight = FontWeight(650),
+                fontWeight = FontWeight.SemiBold,
                 color = Color.White,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

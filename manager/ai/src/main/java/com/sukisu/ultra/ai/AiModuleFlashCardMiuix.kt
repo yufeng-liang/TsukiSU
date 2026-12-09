@@ -363,20 +363,19 @@ internal fun aiModuleFlashAccentMiuix(phase: AiModuleFlashPhase): AiModuleFlashA
             colorScheme.onTertiaryContainer,
         )
 
-        // 成功态统一用语义绿（与「测试连接成功」同一色），不和下载/刷入的中性容器色混淆。
+        // 成功态统一用 Miuix 预设主色，与下载/刷入的中性容器色区分。
         AiModuleFlashPhase.SUCCESS -> AiModuleFlashAccentMiuix(
             AiModuleFlashSuccessContainer,
             AiModuleFlashSuccessContent,
-            // 成功态阶段文字色分深浅两套，集中在 AiUiKit.kt 里，见 aiModuleFlashSuccessLabelColor()。
             aiModuleFlashSuccessLabelColor(colorScheme.surfaceContainer),
         )
 
         // 失败态图标与文字都用纯 error 红：onErrorContainer 在深色主题下接近白/浅红，
         // 一眼看不出是错误，用户反馈「叉号不够红、错误文字也不红」。
         AiModuleFlashPhase.FAILED -> AiModuleFlashAccentMiuix(
-            colorScheme.errorContainer,
             colorScheme.error,
-            colorScheme.error,
+            colorScheme.onError,
+            colorScheme.onError,
         )
 
         AiModuleFlashPhase.CANCELLED -> AiModuleFlashAccentMiuix(

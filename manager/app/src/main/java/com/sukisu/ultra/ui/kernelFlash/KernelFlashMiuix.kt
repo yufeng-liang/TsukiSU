@@ -44,6 +44,7 @@ import com.sukisu.ultra.ui.component.miuix.AppScaffold
 import com.sukisu.ultra.ui.kernelFlash.state.FlashState
 import com.sukisu.ultra.ui.theme.LocalBackgroundImagePath
 import com.sukisu.ultra.ui.theme.LocalEnableBlur
+import com.sukisu.ultra.ui.theme.miuixSuccessColor
 import com.sukisu.ultra.ui.util.BlurredBar
 import com.sukisu.ultra.ui.util.rememberBlurBackdrop
 import top.yukonga.miuix.kmp.basic.CardDefaults
@@ -57,6 +58,7 @@ import top.yukonga.miuix.kmp.blur.layerBackdrop
 
 
 
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
@@ -129,6 +131,7 @@ fun KernelFlashMiuix(
         floatingActionButton = {
             if (state.isCompleted) {
                 FloatingActionButton(
+                    backdrop = backdrop,
                     onClick = actions.onReboot,
                     modifier = Modifier.padding(bottom = 20.dp, end = 20.dp)
                 ) {
@@ -162,7 +165,7 @@ fun KernelFlashMiuix(
                     Text(
                         modifier = Modifier.padding(16.dp),
                         text = logText,
-                        fontSize = 12.sp,
+                        style = MiuixTheme.textStyles.footnote1,
                         fontFamily = FontFamily.Monospace,
                         color = colorScheme.onSurfaceContainer
                     )
@@ -180,7 +183,7 @@ private fun FlashProgressIndicatorMiuix(
 ) {
     val statusColor = when {
         flashState.error.isNotEmpty() -> colorScheme.error
-        flashState.isCompleted -> colorScheme.primary
+        flashState.isCompleted -> miuixSuccessColor()
         else -> colorScheme.primary
     }
 
@@ -227,7 +230,7 @@ private fun FlashProgressIndicatorMiuix(
                         Icon(
                             imageVector = Icons.Default.CheckCircle,
                             contentDescription = null,
-                            tint = colorScheme.primary
+                            tint = miuixSuccessColor()
                         )
                     }
                 }
@@ -238,7 +241,7 @@ private fun FlashProgressIndicatorMiuix(
                 Text(
                     text = if (kpmUndoPatch) stringResource(R.string.kpm_undo_patch_mode)
                     else stringResource(R.string.kpm_patch_mode),
-                    fontSize = 14.sp,
+                    style = MiuixTheme.textStyles.body2,
                     color = colorScheme.onSurfaceVariantSummary
                 )
             }
@@ -247,7 +250,7 @@ private fun FlashProgressIndicatorMiuix(
                 Spacer(modifier = Modifier.height(12.dp))
                 Text(
                     text = flashState.currentStep,
-                    fontSize = 14.sp,
+                    style = MiuixTheme.textStyles.body2,
                     color = colorScheme.onSurfaceVariantSummary
                 )
             }
@@ -263,7 +266,7 @@ private fun FlashProgressIndicatorMiuix(
                 Spacer(modifier = Modifier.height(12.dp))
                 Text(
                     text = flashState.error,
-                    fontSize = 14.sp,
+                    style = MiuixTheme.textStyles.body2,
                     color = colorScheme.onErrorContainer,
                     modifier = Modifier
                         .fillMaxWidth()

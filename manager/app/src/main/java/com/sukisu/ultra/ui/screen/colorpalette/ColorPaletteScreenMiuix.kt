@@ -64,7 +64,6 @@ import androidx.compose.material.icons.rounded.CallToAction
 import androidx.compose.material.icons.rounded.Colorize
 import androidx.compose.material.icons.rounded.Crop
 import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.DesignServices
@@ -171,6 +170,7 @@ import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogMotion
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import com.sukisu.ultra.ui.component.miuix.GlassDropdownPreferenceOrFallback as OverlayDropdownPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
 import top.yukonga.miuix.kmp.utils.overScrollVertical
@@ -1450,7 +1450,7 @@ fun ColorPaletteScreenMiuix(
                                                 } else {
                                                     Text(
                                                         text = stringResource(R.string.settings_home_card_sticker_limit),
-                                                        fontSize = 12.sp,
+                                                        style = MiuixTheme.textStyles.footnote1,
                                                         color = colorScheme.onSurfaceVariantSummary,
                                                     )
                                                 }
@@ -2109,7 +2109,7 @@ fun ColorPaletteScreenMiuix(
                                     summary = stringResource(id = R.string.theme_clear_all_summary),
                                     startAction = {
                                         Icon(
-                                            Icons.Rounded.Delete,
+                                            painter = rememberSymbolPainter(MiuixIcons.Symbol.Delete),
                                             modifier = Modifier.padding(end = 6.dp),
                                             contentDescription = stringResource(id = R.string.theme_clear_all),
                                             tint = colorScheme.onBackground
@@ -2311,13 +2311,13 @@ private fun MiuixCompactPreviewCard(
             ) {
                 Text(
                     text = stringResource(R.string.theme_preview_caption_miuix),
-                    fontSize = 15.sp,
+                    style = MiuixTheme.textStyles.body1,
                     fontWeight = FontWeight.SemiBold,
                     color = colorScheme.onSurface,
                 )
                 Text(
                     text = modeLabel,
-                    fontSize = 12.sp,
+                    style = MiuixTheme.textStyles.footnote1,
                     color = colorScheme.onSurfaceVariantSummary,
                 )
                 ThemePaletteSwatches(
@@ -2330,7 +2330,7 @@ private fun MiuixCompactPreviewCard(
                 )
                 Text(
                     text = stringResource(R.string.theme_preview_compact_summary),
-                    fontSize = 11.sp,
+                    style = MiuixTheme.textStyles.footnote2,
                     color = colorScheme.onSurfaceVariantSummary,
                 )
             }
@@ -2409,7 +2409,7 @@ private fun MiuixCategoryTile(
         Spacer(Modifier.height(2.dp))
         Text(
             text = stringResource(category.labelRes),
-            fontSize = 11.sp,
+            style = MiuixTheme.textStyles.footnote2,
             color = contentColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -2457,13 +2457,13 @@ private fun MiuixBackgroundSliderSection(
     ) {
         Text(
             text = title,
-            fontSize = 16.sp,
+            style = MiuixTheme.textStyles.body1,
             fontWeight = FontWeight.Medium,
             color = colorScheme.onSurface
         )
         Text(
             text = summary,
-            fontSize = 13.sp,
+            style = MiuixTheme.textStyles.footnote1,
             color = colorScheme.onSurfaceVariantSummary
         )
         Spacer(Modifier.height(8.dp))
@@ -2477,13 +2477,13 @@ private fun MiuixBackgroundSliderSection(
             Row(modifier = Modifier.fillMaxWidth()) {
                 Text(
                     text = startLabel,
-                    fontSize = 12.sp,
+                    style = MiuixTheme.textStyles.footnote1,
                     color = colorScheme.onSurfaceVariantSummary
                 )
                 Spacer(Modifier.weight(1f))
                 Text(
                     text = endLabel,
-                    fontSize = 12.sp,
+                    style = MiuixTheme.textStyles.footnote1,
                     color = colorScheme.onSurfaceVariantSummary
                 )
             }

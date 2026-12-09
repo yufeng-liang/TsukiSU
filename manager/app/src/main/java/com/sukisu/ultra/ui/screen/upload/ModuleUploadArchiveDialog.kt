@@ -9,7 +9,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CleaningServices
-import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
@@ -104,7 +104,7 @@ fun ModuleUploadArchiveDialog(
                             summary = summary,
                             startAction = {
                                 Icon(
-                                    imageVector = Icons.Rounded.DeleteOutline,
+                                    imageVector = Icons.Rounded.Delete,
                                     contentDescription = null,
                                     modifier = Modifier.padding(end = 6.dp),
                                     tint = colorScheme.onBackground,
@@ -167,7 +167,7 @@ fun ModuleUploadArchiveDialog(
                                 },
                                 supportingContent = { Text(summary) },
                                 leadingContent = {
-                                    IconTile(Icons.Rounded.DeleteOutline, null, enabled = clearEnabled)
+                                    IconTile(Icons.Rounded.Delete, null, enabled = clearEnabled)
                                 },
                             )
                         }

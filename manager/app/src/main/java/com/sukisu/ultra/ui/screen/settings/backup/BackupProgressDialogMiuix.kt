@@ -16,6 +16,7 @@ import androidx.navigationevent.compose.rememberNavigationEventState
 import com.sukisu.ultra.R
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import com.sukisu.ultra.ui.component.miuix.LocalGlassBackdrop
 import top.yukonga.miuix.kmp.glass.glassDialogSurface
@@ -66,14 +67,14 @@ fun BackupProgressDialogMiuix(
                         ResultTableMiuix(table)
                     } ?: Text(
                         text = run.result.orEmpty(),
-                        fontSize = 14.sp,
+                        style = MiuixTheme.textStyles.body2,
                         modifier = Modifier.padding(top = 8.dp),
                     )
                     // 跑完之后瞬时速度就没意义了，用户想知道的是"这一份到底传了多久、平均多快"。
                     averageLine(run)?.let { average ->
                         Text(
                             text = average,
-                            fontSize = 12.sp,
+                            style = MiuixTheme.textStyles.footnote1,
                             color = colorScheme.onSurfaceVariantSummary,
                             modifier = Modifier.padding(top = 8.dp),
                         )
@@ -86,7 +87,7 @@ fun BackupProgressDialogMiuix(
                             run.total,
                             stringResource(BackupLabels.kind(run.kind)),
                         ),
-                        fontSize = 14.sp,
+                        style = MiuixTheme.textStyles.body2,
                         modifier = Modifier.padding(top = 8.dp),
                     )
                     LinearProgressIndicator(
@@ -100,7 +101,7 @@ fun BackupProgressDialogMiuix(
                     stageLines(run).forEach { stage ->
                         Text(
                             text = stage.text,
-                            fontSize = 12.sp,
+                            style = MiuixTheme.textStyles.footnote1,
                             color = if (stage.active) colorScheme.onSurface else colorScheme.onSurfaceVariantSummary,
                             modifier = Modifier.padding(top = 6.dp),
                         )
@@ -145,7 +146,7 @@ private fun ResultTableMiuix(result: BackupResult) {
         resultGroups(result.rows).forEachIndexed { index, rows ->
             Text(
                 text = stringResource(BackupLabels.origin(rows.first().origin)),
-                fontSize = 13.sp,
+                style = MiuixTheme.textStyles.footnote1,
                 fontWeight = FontWeight.Medium,
                 color = colorScheme.primary,
                 modifier = Modifier.padding(top = if (index == 0) 0.dp else 12.dp),
@@ -154,13 +155,13 @@ private fun ResultTableMiuix(result: BackupResult) {
                 Row(modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
                     Text(
                         text = stringResource(BackupLabels.kind(row.kind)),
-                        fontSize = 14.sp,
+                        style = MiuixTheme.textStyles.body2,
                         // 两列按比例分：右列起点在每一行都一样，这才有表格的样子。
                         modifier = Modifier.weight(0.42f),
                     )
                     Text(
                         text = row.outcome,
-                        fontSize = 14.sp,
+                        style = MiuixTheme.textStyles.body2,
                         color = colorScheme.onSurfaceVariantSummary,
                         modifier = Modifier.weight(0.58f),
                     )
@@ -170,7 +171,7 @@ private fun ResultTableMiuix(result: BackupResult) {
         if (result.failures.isNotEmpty()) {
             Text(
                 text = stringResource(R.string.backup_result_failed),
-                fontSize = 13.sp,
+                style = MiuixTheme.textStyles.footnote1,
                 fontWeight = FontWeight.Medium,
                 color = colorScheme.error,
                 modifier = Modifier.padding(top = 12.dp),
@@ -178,7 +179,7 @@ private fun ResultTableMiuix(result: BackupResult) {
             result.failures.forEach { line ->
                 Text(
                     text = line,
-                    fontSize = 12.sp,
+                    style = MiuixTheme.textStyles.footnote1,
                     color = colorScheme.error,
                     modifier = Modifier.padding(top = 4.dp),
                 )
@@ -189,7 +190,7 @@ private fun ResultTableMiuix(result: BackupResult) {
         result.note?.let { note ->
             Text(
                 text = note,
-                fontSize = 12.sp,
+                style = MiuixTheme.textStyles.footnote1,
                 color = colorScheme.onSurfaceVariantSummary,
                 modifier = Modifier.padding(top = 8.dp),
             )

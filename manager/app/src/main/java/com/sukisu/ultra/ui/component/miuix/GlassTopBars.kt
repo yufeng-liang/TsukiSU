@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -142,6 +143,9 @@ fun GlassMiuixTopAppBar(
             // actions 为空时不能画出空白的玻璃圆，只有真正有按钮时才让 Row 撑出底板。
             GlassTopBarIconSurface(iconVisibility) {
                 Row(
+                    // 多颗 action 共用一块长胶囊时，首尾两颗图标要留出与单颗按钮相同的
+                    // 4dp 内边距；否则胶囊边缘会贴着图标，观感比单颗按钮局促。
+                    modifier = Modifier.padding(horizontal = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     content = actions,

@@ -179,6 +179,11 @@ interface AiExtensionsService {
         path: String? = null,
         args: String? = null,
         embed: Boolean = false,
+        enabled: Boolean? = null,
+        stage: String? = null,
+        order: Int? = null,
+        config: String? = null,
+        apply: Boolean = false,
     ): String
 
     suspend fun susfs(action: String, enabled: Boolean? = null): String

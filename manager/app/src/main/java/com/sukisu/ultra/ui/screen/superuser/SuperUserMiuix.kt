@@ -116,6 +116,7 @@ import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 
 
 
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
@@ -145,7 +146,7 @@ private fun SuperUserHeader(
                     onClick()
                 }
                 .padding(horizontal = 14.dp, vertical = 7.dp),
-            fontSize = 14.sp,
+            style = MiuixTheme.textStyles.body2,
             fontWeight = FontWeight.Medium,
             color = if (selected) colorScheme.onPrimary else colorScheme.onSurfaceVariantSummary,
         )
@@ -158,7 +159,7 @@ private fun SuperUserHeader(
         Text(
             text = stringResource(R.string.superuser_granted_summary, grantedCount, totalCount),
             modifier = Modifier.padding(horizontal = 4.dp),
-            fontSize = 14.sp,
+            style = MiuixTheme.textStyles.body2,
             color = colorScheme.onSurfaceVariantSummary,
         )
         Row(
@@ -201,7 +202,7 @@ fun SuperUserPagerMiuix(
         containerColor = if (hasCustomBackground) Color.Transparent else colorScheme.surface,
         // The expanded search pager already paints its own scrim; hiding the bar keeps its
         // surface and blur band from showing through the scrim as a dark rectangle.
-        topBarVisible = searchStatus.isCollapsed(),
+        topBarVisible = !searchStatus.shouldExpand(),
         topBar = {
             BlurredBar(backdrop = backdrop, scrollBehavior = scrollBehavior) {
                 searchStatus.TopAppBarAnim(backgroundColor = barColor) {
@@ -244,6 +245,7 @@ fun SuperUserPagerMiuix(
                                         )
                                     }
                                 },
+                                backdrop = backdrop,
                                 glassEntries = listOf(
                                     DropdownEntry(
                                         items = sortEntries.map { (type, resId) ->
@@ -317,6 +319,7 @@ fun SuperUserPagerMiuix(
                                         )
                                     }
                                 },
+                                backdrop = backdrop,
                                 glassEntries = listOf(
                                     DropdownEntry(
                                         items = listOfNotNull(
@@ -390,7 +393,7 @@ fun SuperUserPagerMiuix(
                                         } else Modifier,
                                     ),
                             ) {
-                                SearchBarFake(searchStatus.label, dynamicTopPadding)
+                                SearchBarFake(searchStatus.label, dynamicTopPadding, backdrop)
                             }
                         }
                     )
@@ -419,7 +422,7 @@ fun SuperUserPagerMiuix(
                                 Spacer(Modifier.height(6.dp))
                                 Text(
                                     text = stringResource(R.string.recently_installed),
-                                    fontSize = 13.sp,
+                                    style = MiuixTheme.textStyles.footnote1,
                                     fontWeight = FontWeight.Medium,
                                     color = colorScheme.onSurfaceVariantSummary,
                                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
@@ -708,7 +711,7 @@ private fun GroupItem(
                 Text(
                     text = if (group.apps.size > 1) ownerNameForUid(group.uid) else group.primary.label,
                     modifier = Modifier.basicMarquee(),
-                    fontWeight = FontWeight(550),
+                    fontWeight = FontWeight.Medium,
                     color = colorScheme.onSurface,
                     maxLines = 1,
                     softWrap = false
@@ -721,8 +724,8 @@ private fun GroupItem(
                     },
                     modifier = Modifier
                         .basicMarquee(),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight(550),
+                    style = MiuixTheme.textStyles.footnote1,
+                    fontWeight = FontWeight.Medium,
                     fontFamily = if (group.apps.size > 1) null else FontFamily.Monospace,
                     color = colorScheme.onSurfaceVariantSummary,
                     maxLines = 1,

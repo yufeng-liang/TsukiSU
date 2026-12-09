@@ -52,6 +52,7 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 
 
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 
 @Composable
@@ -143,7 +144,7 @@ fun BackgroundCropScreenMiuix(
                 Column(modifier = Modifier.padding(14.dp)) {
                     Text(
                         text = stringResource(R.string.background_crop_hint),
-                        fontSize = 13.sp,
+                        style = MiuixTheme.textStyles.footnote1,
                         color = colorScheme.onSurfaceVariantSummary,
                     )
                     Spacer(Modifier.height(10.dp))
@@ -194,7 +195,7 @@ fun BackgroundCropScreenMiuix(
                                 Spacer(Modifier.width(6.dp))
                                 Text(
                                     text = stringResource(R.string.background_crop_gallery),
-                                    fontSize = 15.sp,
+                                    style = MiuixTheme.textStyles.body1,
                                     color = colorScheme.onSecondaryContainer,
                                 )
                             }
@@ -240,7 +241,7 @@ private fun MiuixRatioChip(
     ) {
         Text(
             text = label,
-            fontSize = 14.sp,
+            style = MiuixTheme.textStyles.body2,
             fontWeight = FontWeight.Medium,
             color = content,
         )

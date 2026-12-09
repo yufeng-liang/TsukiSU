@@ -2197,6 +2197,9 @@
     <string name="module_upload_identity_level_recheck">我已升级，重新验证</string>
     <string name="module_verify_title">评论区验证</string>
     <string name="module_verify_why_title">为什么要验证？</string>
+    <string name="module_verify_uid_section">酷安账号 UID</string>
+    <string name="module_verify_uid_missing">填写酷安 UID，核实通过后即可继续评论。</string>
+    <string name="module_verify_uid_ready">UID 已核实，可以继续评论。</string>
     <string name="module_verify_why_body">绑定酷安账号即可在模块商店点赞与评论，无需粘贴签名或作出承诺。评论验证只授予评论级会话，上传仍需完成完整验证。</string>
     <string name="module_verify_level_hint">已验证 Lv%1$d：等级达到 Lv2 并作出承诺后即可上传</string>
     <string name="module_upload_identity_pledge_title">承诺</string>
@@ -3070,4 +3073,8 @@
     <string name="builtin_zygisk_recommend_telegram">Telegram</string>
     <string name="builtin_zygisk_recommend_continue">仍然继续</string>
     <string name="kpm_control_form">命令形式</string>
+    <!-- KPM 详情页返回按钮与降级提示 -->
+    <string name="kpm_detail_back">返回</string>
+    <string name="kpm_degraded_title">兼容模式</string>
+    <string name="kpm_degraded_message">无法获取结构化 KPM 数据，已回退到旧版输出读取模块。配置编辑等功能可能不可用。</string>
 </resources>

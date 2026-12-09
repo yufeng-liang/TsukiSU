@@ -174,8 +174,8 @@ internal fun ThemeStoreSubmissionsScreen(
                                 onValueChange = { themeQuery = it },
                                 modifier = Modifier.fillMaxWidth(),
                                 singleLine = true,
-                                shape = MaterialTheme.shapes.large,
-                                label = {
+                                shape = MaterialTheme.shapes.extraLarge,
+                                placeholder = {
                                     Text(stringResource(R.string.theme_store_my_themes_search))
                                 },
                                 leadingIcon = {

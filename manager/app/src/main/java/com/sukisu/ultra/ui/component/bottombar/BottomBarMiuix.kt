@@ -186,7 +186,7 @@ fun BottomBarMiuix(
                     }
                     Text(
                         text = label,
-                        fontSize = 11.sp,
+                        style = MiuixTheme.textStyles.footnote2,
                         lineHeight = 14.sp,
                         maxLines = 1,
                         softWrap = false,

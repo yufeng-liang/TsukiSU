@@ -77,6 +77,7 @@ class KpmViewModel(
                                 moduleList = overview.modules,
                                 configSupported = overview.configSupported,
                                 host = overview.host,
+                                degraded = overview.degraded,
                                 hasLoaded = true,
                                 error = null,
                             )

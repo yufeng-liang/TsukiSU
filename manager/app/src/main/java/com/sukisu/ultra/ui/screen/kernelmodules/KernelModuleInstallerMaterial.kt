@@ -231,7 +231,7 @@ internal fun KernelModuleInstallerMaterial(
                                 modifier = Modifier.fillMaxWidth(),
                                 singleLine = true,
                                 shape = MaterialTheme.shapes.extraLarge,
-                                label = { Text(stringResource(R.string.kmod_search)) },
+                                placeholder = { Text(stringResource(R.string.kmod_search)) },
                                 leadingIcon = {
                                     Icon(Icons.Rounded.Search, contentDescription = null)
                                 },

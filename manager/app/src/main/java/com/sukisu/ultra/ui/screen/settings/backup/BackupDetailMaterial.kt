@@ -1,6 +1,7 @@
 package com.sukisu.ultra.ui.screen.settings.backup
 
 import com.sukisu.ultra.ui.component.material.TopBarActionIcon
+import com.sukisu.ultra.ui.component.material.TopBarBackButton
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -13,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -74,9 +74,10 @@ fun BackupDetailMaterial(
                 title = { Text(group.label) },
                 colors = expressiveTopAppBarColors(),
                 navigationIcon = {
-                    IconButton(onClick = actions.onCloseGroup, enabled = state.restoreRun?.done != false) {
-                        TopBarActionIcon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
-                    }
+                    TopBarBackButton(
+                        onClick = actions.onCloseGroup,
+                        enabled = state.restoreRun?.done != false,
+                    )
                 },
             )
         },

@@ -38,6 +38,7 @@ import com.sukisu.ultra.ui.component.ContributionSubmitState
 import com.sukisu.ultra.ui.component.CoolapkUidState
 import com.sukisu.ultra.ui.component.ModuleContributionRules
 import com.sukisu.ultra.ui.util.ModulePropInfo
+import com.sukisu.ultra.ui.theme.miuixSuccessColor
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.basic.Checkbox
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
@@ -47,6 +48,7 @@ import top.yukonga.miuix.kmp.basic.Text
 
 
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 
 /**
@@ -153,14 +155,14 @@ fun ModuleContributionDialogMiuix(
                         Text(
                             modifier = Modifier.padding(start = 8.dp),
                             text = stringResource(R.string.module_contribution_consent),
-                            fontSize = 13.sp,
+                            style = MiuixTheme.textStyles.footnote1,
                             color = colorScheme.onSurface,
                         )
                     }
                     if (form.consentMissing) {
                         Text(
                             text = stringResource(R.string.module_contribution_consent_required),
-                            fontSize = 13.sp,
+                            style = MiuixTheme.textStyles.footnote1,
                             color = colorScheme.error,
                         )
                     }
@@ -183,7 +185,7 @@ fun ModuleContributionDialogMiuix(
                             Text(
                                 modifier = Modifier.padding(start = 10.dp),
                                 text = stringResource(R.string.module_contribution_submitting),
-                                fontSize = 14.sp,
+                                style = MiuixTheme.textStyles.body2,
                             )
                         }
                     }
@@ -194,7 +196,7 @@ fun ModuleContributionDialogMiuix(
                             text = state.message.ifBlank {
                                 text(R.string.module_contribution_failed)
                             }.rendered(),
-                            fontSize = 14.sp,
+                            style = MiuixTheme.textStyles.body2,
                             color = colorScheme.error,
                         )
                     }
@@ -205,13 +207,13 @@ fun ModuleContributionDialogMiuix(
                                 text = state.message.ifBlank {
                                     text(R.string.module_contribution_success)
                                 }.rendered(),
-                                fontSize = 14.sp,
+                                style = MiuixTheme.textStyles.body2,
                                 color = colorScheme.primary,
                             )
                             state.prUrl?.let {
                                 Text(
                                     text = it,
-                                    fontSize = 12.sp,
+                                    style = MiuixTheme.textStyles.footnote1,
                                     color = colorScheme.primary,
                                 )
                             }
@@ -255,7 +257,7 @@ private fun UidStatusRow(form: ContributionForm, onRetry: () -> Unit) {
         is CoolapkUidState.Verified -> StatusLine(
             icon = rememberSymbolPainter(MiuixIcons.Symbol.Ok),
             text = stringResource(R.string.module_contribution_uid_verified, state.nickname),
-            color = colorScheme.primary,
+            color = miuixSuccessColor(),
         )
 
         CoolapkUidState.Checking -> Row(
@@ -265,7 +267,7 @@ private fun UidStatusRow(form: ContributionForm, onRetry: () -> Unit) {
             CircularProgressIndicator(progress = null, size = 16.dp, strokeWidth = 2.dp)
             Text(
                 text = stringResource(R.string.module_contribution_uid_checking),
-                fontSize = 13.sp,
+                style = MiuixTheme.textStyles.footnote1,
                 color = colorScheme.onSurfaceVariantSummary,
             )
         }
@@ -284,7 +286,7 @@ private fun UidStatusRow(form: ContributionForm, onRetry: () -> Unit) {
             Text(
                 modifier = Modifier.weight(1f),
                 text = stringResource(R.string.module_contribution_uid_unavailable),
-                fontSize = 13.sp,
+                style = MiuixTheme.textStyles.footnote1,
                 color = colorScheme.error,
             )
             GlassDialogButtonOrFallback(
@@ -297,7 +299,7 @@ private fun UidStatusRow(form: ContributionForm, onRetry: () -> Unit) {
 
         CoolapkUidState.SelfReported -> Text(
             text = stringResource(R.string.module_contribution_uid_self_reported),
-            fontSize = 13.sp,
+            style = MiuixTheme.textStyles.footnote1,
             color = colorScheme.onSurfaceVariantSummary,
         )
 
@@ -307,7 +309,7 @@ private fun UidStatusRow(form: ContributionForm, onRetry: () -> Unit) {
             } else {
                 stringResource(R.string.module_contribution_uid_hint)
             },
-            fontSize = 12.sp,
+            style = MiuixTheme.textStyles.footnote1,
             color = colorScheme.onSurfaceVariantSummary,
         )
     }
@@ -335,7 +337,7 @@ private fun ProofRow(form: ContributionForm, id: String, zipSha: String) {
             Text(
                 modifier = Modifier.weight(1f),
                 text = stringResource(R.string.module_contribution_proof_title),
-                fontSize = 12.sp,
+                style = MiuixTheme.textStyles.footnote1,
                 fontWeight = FontWeight.Medium,
                 color = colorScheme.onSurfaceVariantSummary,
             )
@@ -345,10 +347,10 @@ private fun ProofRow(form: ContributionForm, id: String, zipSha: String) {
                 role = GlassDialogButtonRole.Normal,
             )
         }
-        Text(text = proof, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+        Text(text = proof, style = MiuixTheme.textStyles.body2, fontWeight = FontWeight.Medium)
         Text(
             text = stringResource(R.string.module_contribution_proof_hint),
-            fontSize = 12.sp,
+            style = MiuixTheme.textStyles.footnote1,
             color = colorScheme.onSurfaceVariantSummary,
         )
     }
@@ -366,7 +368,7 @@ private fun StatusLine(icon: androidx.compose.ui.graphics.painter.Painter, text:
             tint = color,
             contentDescription = null,
         )
-        Text(text = text, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = color)
+        Text(text = text, style = MiuixTheme.textStyles.footnote1, fontWeight = FontWeight.Medium, color = color)
     }
 }
 
@@ -375,7 +377,7 @@ private fun SectionLabel(text: String) {
     Text(
         modifier = Modifier.padding(top = 2.dp, start = 2.dp),
         text = text,
-        fontSize = 12.sp,
+        style = MiuixTheme.textStyles.footnote1,
         fontWeight = FontWeight.Medium,
         color = colorScheme.onSurfaceVariantSummary,
     )
@@ -440,13 +442,13 @@ private fun ConsentLineMiuix(text: String) {
     ) {
         Text(
             text = "·",
-            fontSize = 13.sp,
+            style = MiuixTheme.textStyles.footnote1,
             color = colorScheme.primary,
         )
         Text(
             modifier = Modifier.padding(start = 8.dp),
             text = text,
-            fontSize = 13.sp,
+            style = MiuixTheme.textStyles.footnote1,
             color = colorScheme.onSurfaceVariantSummary,
         )
     }

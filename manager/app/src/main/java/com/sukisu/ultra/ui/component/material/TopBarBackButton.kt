@@ -19,6 +19,7 @@ fun TopBarBackButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     contentDescription: String? = null,
+    enabled: Boolean = true,
 ) {
     // A floating bar already paints one glass circle behind this button. Keeping the filled
     // container would nest a second circle inside it, and the horizontal padding would stretch
@@ -27,6 +28,7 @@ fun TopBarBackButton(
     IconButton(
         modifier = if (floating) modifier else modifier.padding(horizontal = 10.dp),
         onClick = onClick,
+        enabled = enabled,
         colors = IconButtonDefaults.iconButtonColors(
             containerColor = if (floating) {
                 Color.Transparent

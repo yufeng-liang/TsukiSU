@@ -82,6 +82,7 @@ import top.yukonga.miuix.kmp.glass.glassPanel
 import top.yukonga.miuix.kmp.material.GlassDefaults
 import top.yukonga.miuix.kmp.material.GlassShape
 import com.sukisu.ultra.ui.component.miuix.TopAppBar
+import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
@@ -175,7 +176,11 @@ internal fun SettingsSearchMiuix(
                                 .fillMaxWidth()
                                 .padding(horizontal = 12.dp),
                         ) {
-                            SettingsSearchFieldMiuix(query = query, onQueryChange = { query = it })
+                            SettingsSearchFieldMiuix(
+                                query = query,
+                                onQueryChange = { query = it },
+                                backdrop = backdrop,
+                            )
                         }
                     },
                 )
@@ -282,11 +287,13 @@ internal fun SettingsSearchMiuix(
 private fun SettingsSearchFieldMiuix(
     query: String,
     onQueryChange: (String) -> Unit,
+    backdrop: Backdrop?,
 ) {
     val focusManager = LocalFocusManager.current
     val isDark = colorScheme.background.luminance() < 0.5f
     // 顶栏在页面 layerBackdrop 外；页面层与壁纸层合成后采样，避免透明空白。
-    val glassBackdrop = rememberAppGlassBackdrop()
+    // 显式传本页 backdrop，避免全局单槽被其他 tab 页覆盖后采样到别的页面层。
+    val glassBackdrop = rememberAppGlassBackdrop(backdrop)
     BasicTextField(
         value = query,
         onValueChange = onQueryChange,

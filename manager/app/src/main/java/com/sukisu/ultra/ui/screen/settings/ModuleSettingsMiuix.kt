@@ -33,7 +33,6 @@ import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Rule
-import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.DeveloperMode
 import androidx.compose.material.icons.rounded.Memory
@@ -179,6 +178,20 @@ internal fun MiuixSettingsRowIcon(
 ) {
     Icon(
         imageVector = imageVector,
+        contentDescription = contentDescription,
+        tint = tint,
+        modifier = Modifier.padding(end = 6.dp),
+    )
+}
+
+@Composable
+internal fun MiuixSettingsRowIcon(
+    painter: androidx.compose.ui.graphics.painter.Painter,
+    contentDescription: String?,
+    tint: Color = colorScheme.onBackground,
+) {
+    Icon(
+        painter = painter,
         contentDescription = contentDescription,
         tint = tint,
         modifier = Modifier.padding(end = 6.dp),
@@ -545,7 +558,7 @@ internal fun ModuleSettingsMiuix(
                     SwitchPreference(
                         title = title,
                         summary = stringResource(R.string.settings_auto_delete_module_zip_summary),
-                        startAction = { MiuixSettingsRowIcon(Icons.Rounded.Delete, title) },
+                        startAction = { MiuixSettingsRowIcon(rememberSymbolPainter(MiuixIcons.Symbol.Delete), title) },
                         checked = uiState.autoDeleteModuleZip,
                         onCheckedChange = actions.onSetAutoDeleteModuleZip,
                     )

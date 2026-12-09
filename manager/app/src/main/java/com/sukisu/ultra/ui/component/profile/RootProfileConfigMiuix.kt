@@ -1,6 +1,5 @@
 package com.sukisu.ultra.ui.component.profile
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -20,7 +19,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -483,7 +481,7 @@ private fun SELinuxPanel(
                         borderColor = if (isDomainValid) {
                             colorScheme.primary
                         } else {
-                            Color.Red.copy(alpha = if (isSystemInDarkTheme()) 0.3f else 0.6f)
+                            colorScheme.error
                         },
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.Ascii,
@@ -502,7 +500,7 @@ private fun SELinuxPanel(
                         borderColor = if (isRulesValid) {
                             colorScheme.primary
                         } else {
-                            Color.Red.copy(alpha = if (isSystemInDarkTheme()) 0.3f else 0.6f)
+                            colorScheme.error
                         },
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.Ascii,

@@ -30,6 +30,8 @@ import com.sukisu.ultra.ui.component.miuix.AppCard
 import com.sukisu.ultra.ui.component.miuix.AppScaffold
 import com.sukisu.ultra.ui.theme.LocalBackgroundImagePath
 import com.sukisu.ultra.ui.theme.LocalEnableBlur
+import com.sukisu.ultra.ui.theme.isInDarkTheme
+import com.sukisu.ultra.ai.api.UiSemanticColors
 import com.sukisu.ultra.ui.util.BlurredBar
 import com.sukisu.ultra.ui.util.rememberBlurBackdrop
 import top.yukonga.miuix.kmp.basic.*
@@ -112,12 +114,12 @@ internal fun VersionSpoofMiuix(s: VersionSpoofState, a: VersionSpoofActions, ver
 @Composable
 private fun VersionFeedbackMiuix(success: Boolean, message: String) {
     val container = if (success) {
-        MiuixTheme.colorScheme.primaryContainer
+        if (isInDarkTheme()) UiSemanticColors.SuccessContainerDark else UiSemanticColors.SuccessContainerLight
     } else {
         MiuixTheme.colorScheme.errorContainer
     }
     val content = if (success) {
-        MiuixTheme.colorScheme.onPrimaryContainer
+        if (isInDarkTheme()) UiSemanticColors.OnSuccessTagDark else UiSemanticColors.OnSuccessTagLight
     } else {
         MiuixTheme.colorScheme.onErrorContainer
     }

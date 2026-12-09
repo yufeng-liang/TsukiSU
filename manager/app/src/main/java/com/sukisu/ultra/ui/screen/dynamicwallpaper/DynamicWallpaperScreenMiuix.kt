@@ -69,6 +69,7 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 
 
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import com.sukisu.ultra.ui.component.miuix.LocalGlassBackdrop
 import top.yukonga.miuix.kmp.glass.glassDialogSurface
@@ -169,7 +170,7 @@ fun DynamicWallpaperScreenMiuix(
                     Text(
                         text = stringResource(R.string.dynamic_wallpaper_pending),
                         color = topBarContentColor,
-                        fontSize = 13.sp,
+                        style = MiuixTheme.textStyles.footnote1,
                         modifier = Modifier
                             .clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
                             .background(
@@ -432,7 +433,7 @@ fun DynamicWallpaperScreenMiuix(
                                 Spacer(Modifier.width(6.dp))
                                 Text(
                                     text = stringResource(R.string.dynamic_wallpaper_apply),
-                                    fontSize = 15.sp,
+                                    style = MiuixTheme.textStyles.body1,
                                 )
                             }
                         }
@@ -457,7 +458,7 @@ fun DynamicWallpaperScreenMiuix(
                                         else -> R.string.dynamic_wallpaper_pick
                                     }
                                 ),
-                                fontSize = 15.sp,
+                                style = MiuixTheme.textStyles.body1,
                             )
                         }
                         if (state.hasSaved) {
@@ -586,14 +587,14 @@ private fun EmptyPreview(
                 }
             ),
             color = secondaryColor,
-            fontSize = 14.sp,
+            style = MiuixTheme.textStyles.body2,
             textAlign = TextAlign.Center,
         )
         if (rendererFailed && error.isNotBlank()) {
             Text(
                 text = error,
                 color = contentColor.copy(alpha = 0.62f),
-                fontSize = 11.sp,
+                style = MiuixTheme.textStyles.footnote2,
                 textAlign = TextAlign.Center,
                 maxLines = 3,
             )
@@ -651,14 +652,14 @@ private fun CardStageEmptyMiuix(
             Text(
                 text = stringResource(R.string.dynamic_wallpaper_retry),
                 color = colorScheme.primary,
-                fontSize = 12.sp,
+                style = MiuixTheme.textStyles.footnote1,
                 fontWeight = FontWeight.SemiBold,
             )
         } else if (!compact) {
             Text(
                 text = stringResource(R.string.dynamic_home_card_summary),
                 color = colorScheme.onSurfaceVariantSummary,
-                fontSize = 11.sp,
+                style = MiuixTheme.textStyles.footnote2,
                 textAlign = TextAlign.Center,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,

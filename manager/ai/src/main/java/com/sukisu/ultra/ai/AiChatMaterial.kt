@@ -85,6 +85,7 @@ import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.Badge
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
@@ -134,6 +135,7 @@ import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -218,6 +220,7 @@ fun AiChatMaterial(
         },
     )
     val keyboardController = LocalSoftwareKeyboardController.current
+    val pageFocusManager = LocalFocusManager.current
     LaunchedEffect(state.pendingQuestion) {
         if (state.pendingQuestion != null) keyboardController?.hide()
     }
@@ -339,7 +342,8 @@ fun AiChatMaterial(
                             // 固定顶栏不透明，列表视口整体下移，避免消息顶部被顶栏硬切。
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(top = topBarTotal + 8.dp),
+                                .padding(top = topBarTotal + 8.dp)
+                                .clearFocusOnPress(pageFocusManager),
                             contentPadding = PaddingValues(
                                 start = 16.dp,
                                 end = 16.dp,
@@ -790,11 +794,24 @@ fun AiChatMaterial(
                         .fillMaxWidth()
                         .offset(y = (-4).dp),
                 ) {
-                    Text(
-                        text = stringResource(R.string.ai_sessions),
-                        style = MaterialTheme.typography.titleMedium,
+                    Row(
                         modifier = Modifier.align(Alignment.Center),
-                    )
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.ai_sessions),
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        if (state.sessions.isNotEmpty()) {
+                            Badge(
+                                modifier = Modifier.padding(start = 8.dp),
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            ) {
+                                Text(state.sessions.size.toString())
+                            }
+                        }
+                    }
                     TextButton(
                         onClick = {
                             actions.onNewSession()
@@ -2054,6 +2071,7 @@ private fun AiComposerMaterial(
     // 记录正文实际行数：只有超过一行时才把全屏图标放右下角，单行仍在本行右对齐。
     var inputLineCount by remember { mutableStateOf(1) }
     val keyboardController = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
     // 生成中：输入框为空且没有待发图片时，发送键才变成「停止」；有内容时仍是「发送」（入队）。
     val hasInput = value.isNotBlank() || pendingImages.isNotEmpty() || pendingFiles.isNotEmpty()
     val showStop = isSending && !hasInput
@@ -2217,16 +2235,19 @@ private fun AiComposerMaterial(
                             },
                         )
                         if (inputFocused) {
-                            // 单行时在本行右侧；多行时才贴到最后一行右下角。
+                            // 单行时垂直居中在本行右侧；多行时才贴到最后一行右下角。
                             IconButton(
                                 onClick = { showFullScreen = true },
                                 modifier = Modifier
-                                    .align(Alignment.BottomEnd)
+                                    .align(
+                                        if (inputLineCount <= 1) Alignment.CenterEnd else Alignment.BottomEnd,
+                                    )
                                     // 单行时图标视觉右边距要等于正文左边距：按钮内 6dp、图标路径再内缩 2.25dp，
-                                    // 所以按钮外留 8dp（8 + 6 + 2.25 ≈ 16dp）；多行仍贴右下角。
+                                    // 所以按钮外留 8dp（8 + 6 + 2.25 ≈ 16dp）；单行上下也不留额外间距。
+                                    // 多行仍贴右下角，保留 4dp 底部间距。
                                     .padding(
-                                        end = if (inputFocused && inputLineCount <= 1) 8.dp else 4.dp,
-                                        bottom = 4.dp,
+                                        end = if (inputLineCount <= 1) 8.dp else 4.dp,
+                                        bottom = if (inputLineCount <= 1) 0.dp else 4.dp,
                                     )
                                     .size(30.dp),
                             ) {
@@ -2245,6 +2266,7 @@ private fun AiComposerMaterial(
                             } else {
                                 // 发送前先收起键盘，避免输入法遮住刚置顶的用户消息
                                 keyboardController?.hide()
+                                focusManager.clearFocus()
                                 onSend()
                             }
                         },

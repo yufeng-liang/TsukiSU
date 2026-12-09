@@ -31,10 +31,16 @@ data class ModuleRepoUiState(
      */
     val likeOverrides: Map<String, Int> = emptyMap(),
     /**
-     * 本会话内我点过赞的模块。
+     * 我点过赞的模块（列表卡片的红心底色）。
      *
-     * 服务端没有「我点过没」的查询（见 ModuleCommentsViewModel 的同名字段），
-     * 重进商店页按未点处理；这里只保证本次会话内的即时反馈。
+     * 列表页不为每张卡片单独发查询：`GET /likes` 是按单个 module_id 查的接口，
+     * 一屏十几张卡片就是十几次往返，移动网络下不划算，而商店列表也不带令牌语义
+     * 之外的「我」信息。所以这里保留两个来源：本次会话内点击产生的即时反馈，
+     * 以及详情页评论区用 [ModuleCommentsViewModel.refreshLikeState] 拉到的准数
+     * （查到的结果会经 [ModuleComments] 的缓存回填到列表卡片，见 ModuleRepoViewModel.applyCachedLikeStates）。
+     *
+     * 冷启动、且没进过任何详情页时列表仍只有索引计数与「未点」：这是刻意取舍，
+     * 一屏十几张卡片逐个查 `GET /likes` 的往返成本比首屏少一个红心更贵。
      */
     val likedModuleIds: Set<String> = emptySet(),
     /**

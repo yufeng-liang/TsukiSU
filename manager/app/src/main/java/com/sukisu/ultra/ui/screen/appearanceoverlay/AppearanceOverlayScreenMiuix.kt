@@ -26,7 +26,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Colorize
-import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Restore
@@ -87,6 +86,7 @@ import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 
 
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
@@ -156,7 +156,7 @@ fun AppearanceOverlayScreenMiuix(
                 AppCard(colors = backgroundAwareCardColors()) {
                     Text(
                         text = stringResource(R.string.appearance_page_summary),
-                        fontSize = 13.sp,
+                        style = MiuixTheme.textStyles.footnote1,
                         color = colorScheme.onSurface,
                         modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
                     )
@@ -260,14 +260,14 @@ fun AppearanceOverlayScreenMiuix(
                     if (!sharpenSupported) {
                         Text(
                             text = stringResource(R.string.appearance_overlay_sharpen_api_notice),
-                            fontSize = 12.sp,
+                            style = MiuixTheme.textStyles.footnote1,
                             color = colorScheme.primary,
                             modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
                         )
                     } else if (backgroundBlurred && sharpenDraft > 0f) {
                         Text(
                             text = stringResource(R.string.appearance_effect_sharpen_blur_notice),
-                            fontSize = 12.sp,
+                            style = MiuixTheme.textStyles.footnote1,
                             color = colorScheme.primary,
                             modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
                         )
@@ -368,7 +368,7 @@ fun AppearanceOverlayScreenMiuix(
                         summary = stringResource(R.string.appearance_clear_all_summary),
                         startAction = {
                             Icon(
-                                imageVector = Icons.Rounded.Delete,
+                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Delete),
                                 contentDescription = null,
                                 tint = colorScheme.error,
                                 modifier = Modifier.padding(end = 6.dp),
@@ -418,7 +418,7 @@ private fun AppScaffoldMiuix(
                             Icon(
                                 imageVector = Icons.Rounded.Restore,
                                 contentDescription = stringResource(R.string.appearance_clear_all),
-                                tint = Color(0xFFE53935),
+                                tint = colorScheme.error,
                             )
                         }
                     },
@@ -457,13 +457,13 @@ private fun OverlayCard(
             Column {
                 Text(
                     text = title,
-                    fontSize = 16.sp,
+                    style = MiuixTheme.textStyles.body1,
                     fontWeight = FontWeight.Medium,
                     color = colorScheme.onSurface,
                 )
                 Text(
                     text = summary,
-                    fontSize = 13.sp,
+                    style = MiuixTheme.textStyles.footnote1,
                     color = colorScheme.onSurfaceVariantSummary,
                 )
             }
@@ -540,18 +540,18 @@ private fun OverlaySliderRow(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
-                    fontSize = 15.sp,
+                    style = MiuixTheme.textStyles.body1,
                     color = colorScheme.onSurface,
                 )
                 Text(
                     text = summary,
-                    fontSize = 12.sp,
+                    style = MiuixTheme.textStyles.footnote1,
                     color = colorScheme.onSurfaceVariantSummary,
                 )
             }
             Text(
                 text = value.roundToInt().toString(),
-                fontSize = 14.sp,
+                style = MiuixTheme.textStyles.body2,
                 color = colorScheme.onSurfaceVariantSummary,
                 modifier = Modifier.padding(end = 6.dp),
             )
@@ -573,12 +573,12 @@ private fun OverlaySliderRow(
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(
                 text = valueRange.start.roundToInt().toString(),
-                fontSize = 11.sp,
+                style = MiuixTheme.textStyles.footnote2,
                 color = colorScheme.onSurfaceVariantSummary,
             )
             Text(
                 text = valueRange.endInclusive.roundToInt().toString(),
-                fontSize = 11.sp,
+                style = MiuixTheme.textStyles.footnote2,
                 color = colorScheme.onSurfaceVariantSummary,
             )
         }

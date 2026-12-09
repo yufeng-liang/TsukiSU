@@ -84,9 +84,8 @@ fun BottomBarMaterial(
 
     val mainPagerState = LocalMainPagerState.current
     val bottomBarIcons = rememberBottomBarIconPaths()
-    // 底栏只判断「模糊」总开关；「渐进模糊」是顶栏效果。底栏即使两个开关都开着
-    // 也必须使用均匀磨砂，否则底部会出现上清下糊的接缝。
-    val blurEnabled = LocalEnableBlur.current && isRuntimeShaderSupported()
+    // M3 悬浮底栏不参与模糊：整条底栏保持均匀实色，避免沿着屏幕底部出现
+    // 上清下糊的接缝。模糊开关仍只作用于顶栏。
 
     val items = listOf(
         MaterialNavItem(CustomTextKey.PAGE_HOME, Icons.Filled.Home, Icons.Outlined.Home, bottomBarIcons["home"]),
@@ -101,7 +100,6 @@ fun BottomBarMaterial(
             items = items,
             navigationBadge = navigationBadge,
             modifier = modifier,
-            isBlurEnabled = blurEnabled,
         )
         return
     }
@@ -119,21 +117,10 @@ fun BottomBarMaterial(
         contentAlignment = Alignment.Center,
     ) {
         val pillColor = backgroundAwareColor(MaterialTheme.colorScheme.surfaceContainerHighest)
-        val barBlurModifier = if (blurEnabled) {
-            rememberUniformBarBlurModifier(
-                backdrop = backdrop,
-                tint = MaterialTheme.colorScheme.surfaceContainerHighest,
-                tintAlpha = 0.2f,
-                shape = CircleShape,
-            )
-        } else {
-            Modifier
-        }
         Surface(
-            modifier = Modifier.widthIn(max = 480.dp).then(barBlurModifier),
+            modifier = Modifier.widthIn(max = 480.dp),
             shape = CircleShape,
-            // 均匀模糊需要一层半透明底色，既让磨砂透出来又保证标签可读。
-            color = if (blurEnabled) pillColor.copy(alpha = 0.5f) else pillColor,
+            color = pillColor,
             shadowElevation = 6.dp,
         ) {
             Row(
@@ -153,7 +140,7 @@ fun BottomBarMaterial(
                         icon = if (selected) item.selectedIcon else item.unselectedIcon,
                         iconPath = item.iconPath,
                         badge = badgeFor(index, navigationBadge),
-                        progressiveBlur = blurEnabled,
+                        progressiveBlur = false,
                         onClick = {
                             if (!selected) {
                                 mainPagerState.animateToPage(index)
@@ -174,7 +161,6 @@ private fun LiquidBottomBarMaterial(
     items: List<MaterialNavItem>,
     navigationBadge: NavigationBadgeState,
     modifier: Modifier,
-    isBlurEnabled: Boolean = true,
 ) {
     val mainPagerState = LocalMainPagerState.current
     val bottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -190,7 +176,7 @@ private fun LiquidBottomBarMaterial(
         onSelected = { mainPagerState.animateToPage(it) },
         backdrop = backdrop,
         tabsCount = items.size,
-        isBlurEnabled = isBlurEnabled,
+        isBlurEnabled = false,
         progressiveBlur = false,
         progressiveBlurEffect = false,
         accentColor = MaterialTheme.colorScheme.primary,

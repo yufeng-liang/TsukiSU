@@ -1,10 +1,24 @@
 package com.sukisu.ultra.ui.theme
 
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
+import com.sukisu.ultra.ai.api.UiSemanticColors
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 // Used instead of the system's dynamic color (Android 12+) on older releases.
-val FallbackSeedColor = Color(0xFFFF9CA8)
+// 取 Miuix 预设主色蓝，不再使用项目自定的粉色种子，保证旧系统上也落在同一套色板。
+val FallbackSeedColor = Color(0xFF3482FF)
+
+/** Miuix 页面统一的成功色：按当前 surface 明暗取深绿/亮绿，避免各页面自写绿色。 */
+@Composable
+fun miuixSuccessColor(): Color =
+    if (MiuixTheme.colorScheme.surface.luminance() < 0.5f) {
+        UiSemanticColors.SuccessDark
+    } else {
+        UiSemanticColors.SuccessLight
+    }
 
 val keyColorOptions = listOf(
     Color(0xFFF44336).toArgb(),
