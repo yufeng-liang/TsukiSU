@@ -42,8 +42,8 @@ fun FloatingActionButton(
 ) {
     // FAB 在 AppScaffold 的独立浮层槽位，不在页面 layerBackdrop 录制子树内；
     // 优先使用调用方传入的当前页面采样层（多页共存时全局 holder 可能指向别的页面），
-    // 未传时才回退到全局合成源，既能保留玻璃，也不会自采样。
-    val effectiveBackdrop = backdrop ?: rememberAppGlassBackdrop()
+    // 普通背景直接用页面层，自定义背景才叠加应用背景，避免按钮采成透明。
+    val effectiveBackdrop = rememberPageGlassBackdrop(backdrop ?: LocalGlassBackdrop)
     val useGlass = isAppGlassEffectAvailable(effectiveBackdrop)
     if (useGlass && onLongClick == null) {
         GlassFloatingActionButton(

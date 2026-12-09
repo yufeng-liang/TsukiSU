@@ -464,7 +464,7 @@ fun SearchBarFake(
     // 搜索胶囊只采到透明空白，也避免直接采样页面层造成自采样。
     // pageBackdrop 由各页显式传入：全局 LocalGlassBackdrop 会被 HorizontalPager 里
     // 最后组合的 tab 页覆盖，采样到别的页面层会让搜索框失去内容模糊。
-    val glassBackdrop = rememberAppGlassBackdrop(pageBackdrop)
+    val glassBackdrop = rememberPageGlassBackdrop(pageBackdrop)
     val outerModifier = Modifier
         .fillMaxWidth()
         .padding(horizontal = 12.dp)
@@ -555,7 +555,7 @@ fun SearchBarField(
     val focusManager = LocalFocusManager.current
     val isDark = colorScheme.background.luminance() < 0.5f
     val glass = LocalTopBarStyle.current.isGlass
-    val glassBackdrop = rememberAppGlassBackdrop(backdrop)
+    val glassBackdrop = rememberPageGlassBackdrop(backdrop)
     BasicTextField(
         value = query,
         onValueChange = onQueryChange,

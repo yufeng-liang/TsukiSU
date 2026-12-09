@@ -2,6 +2,7 @@ package com.sukisu.ultra.ui.component.miuix
 
 import androidx.compose.runtime.Composable
 import com.sukisu.ultra.ui.theme.LocalAppBackgroundBackdrop
+import com.sukisu.ultra.ui.theme.LocalBackgroundImagePath
 import com.sukisu.ultra.ui.theme.LocalDynamicWallpaperFrameBackdrop
 import com.sukisu.ultra.ui.theme.LocalEnableBlur
 import com.sukisu.ultra.ui.theme.LocalTopBarStyle
@@ -31,6 +32,22 @@ fun rememberAppGlassBackdrop(
         ?: LocalAppBackgroundBackdrop.current
 
 /**
+ * 页面本地玻璃采样源：普通背景直接复用页面录制层；自定义背景或动态壁纸下，
+ * 页面层未绘制区域是全透明的，才叠加应用背景层。
+ *
+ * 这样既不会在普通背景下重新引入合成 Backdrop 的采空问题，也不会在自定义背景下
+ * 把菜单、FAB、下拉和玻璃弹窗采成透明残影。
+ */
+@Composable
+fun rememberPageGlassBackdrop(pageBackdrop: Backdrop? = LocalGlassBackdrop): Backdrop? {
+    val combined = rememberAppGlassBackdrop(pageBackdrop)
+    val pageIsOpaque = LocalBackgroundImagePath.current.isEmpty() &&
+        LocalDynamicWallpaperFrameBackdrop.current == null &&
+        LocalAppBackgroundBackdrop.current == null
+    return if (pageBackdrop != null && pageIsOpaque) pageBackdrop else combined
+}
+
+/**
  * 只含应用背景的采样源，供已经在页面录制子树内、不能再采样页面 backdrop 的玻璃组件使用。
  *
  * 页面内的控件（例如内核模块页搜索框）自身位于页面 layerBackdrop 的录制范围内，
@@ -57,4 +74,4 @@ fun isAppGlassDialogActive(): Boolean =
         LocalEnableBlur.current &&
         isRenderEffectSupported() &&
         isRuntimeShaderSupported() &&
-        LocalGlassBackdrop != null
+        rememberPageGlassBackdrop() != null

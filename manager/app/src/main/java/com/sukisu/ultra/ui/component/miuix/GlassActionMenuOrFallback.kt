@@ -43,8 +43,8 @@ fun GlassActionMenuOrFallback(
     fallbackAlignment: PopupPositionProvider.Align = PopupPositionProvider.Align.TopEnd,
 ) {
     // 菜单弹层由 MiuixPopupHost 放在页面录制子树之外，可安全采样当前页面自己的录制层；
-    // 合成 Backdrop 在 Miuix 玻璃着色器上可能采到空像素，导致菜单透明。
-    val effectiveBackdrop = backdrop ?: LocalGlassBackdrop ?: rememberAppGlassBackdrop()
+    // 普通背景直接用页面层，自定义背景才叠加应用背景，避免菜单采成透明残影。
+    val effectiveBackdrop = rememberPageGlassBackdrop(backdrop ?: LocalGlassBackdrop)
     if (isAppGlassEffectAvailable(effectiveBackdrop)) {
         val anchor = rememberGlassPopupAnchor()
         // 菜单必须挂在根 Scaffold 的全屏弹层里：顶栏 actions 的 Box 只有按钮大小，

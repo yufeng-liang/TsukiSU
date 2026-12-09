@@ -130,6 +130,7 @@ import com.sukisu.ultra.ui.component.miuix.AppCard
 import com.sukisu.ultra.ui.component.miuix.AppScaffold
 import com.sukisu.ultra.ui.component.miuix.GlassActionMenuOrFallback
 import com.sukisu.ultra.ui.component.miuix.isAppGlassEffectAvailable
+import com.sukisu.ultra.ui.component.miuix.rememberPageGlassBackdrop
 import com.sukisu.ultra.ui.component.miuix.SearchBarFake
 import com.sukisu.ultra.ui.component.miuix.SearchBox
 import com.sukisu.ultra.ui.component.miuix.SearchPager
@@ -366,8 +367,8 @@ fun ModulePagerMiuix(
     val filterMenuAnchor = rememberGlassPopupAnchor()
     val showFilterMenu = remember { mutableStateOf(false) }
     // 菜单和 FAB 都使用当前页面自己的录制层：多个页面同时存活时，全局 holder
-    // 可能指向别的页面，合成后的 Backdrop 也可能让 Miuix 玻璃着色器采到空像素。
-    val appGlassBackdrop = backdrop
+    // 可能指向别的页面；自定义背景下再叠加应用背景，避免玻璃采成透明。
+    val appGlassBackdrop = rememberPageGlassBackdrop(backdrop)
     val useGlassFilterMenu = isAppGlassEffectAvailable(appGlassBackdrop)
     val filterSortItems = listOf(
         Triple(stringResource(R.string.module_sort_enabled_first), uiState.sortEnabledFirst) {
@@ -722,7 +723,7 @@ fun ModulePagerMiuix(
                 installIcon = Icons.Outlined.Download,
                 uploadIcon = Icons.Outlined.Storefront,
                 glassFab = true,
-                glassBackdrop = backdrop,
+                glassBackdrop = appGlassBackdrop,
             )
         }
     }

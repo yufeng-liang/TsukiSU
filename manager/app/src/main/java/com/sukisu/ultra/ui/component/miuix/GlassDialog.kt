@@ -13,7 +13,7 @@ import top.yukonga.miuix.kmp.glass.glassDialogSurface
 @Composable
 fun miuixGlassDialogSurface() =
     if (isAppGlassDialogActive()) {
-        LocalGlassBackdrop?.let { glassDialogSurface(backdrop = it) }
+        rememberPageGlassBackdrop()?.let { glassDialogSurface(backdrop = it) }
     } else {
         null
     }

@@ -50,9 +50,9 @@ fun GlassDropdownPreferenceOrFallback(
     onSelectedIndexChange: ((Int) -> Unit)? = null,
 ) {
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
-    // 优先采样当前页面自己的录制层；没有页面层时退回应用背景层。
-    // 不要使用页面层+应用背景的 CombinedBackdrop，Miuix 玻璃着色器在合成背板上可能采到空像素。
-    val backdrop = backdropOverride ?: LocalGlassBackdrop ?: rememberAppBackgroundGlassBackdrop()
+    // 优先采样当前页面自己的录制层；普通背景直接复用页面层，
+    // 自定义背景才叠加应用背景，避免下拉弹层采成透明残影。
+    val backdrop = rememberPageGlassBackdrop(backdropOverride ?: LocalGlassBackdrop)
     if (isAppGlassEffectAvailable(backdrop)) {
         GlassDropdownPreference(
             onSelectedIndexChange = { onSelectedIndexChange?.invoke(it) },

@@ -106,6 +106,7 @@ import com.sukisu.ultra.ui.component.miuix.AppScaffold
 import com.sukisu.ultra.ui.component.miuix.GlassActionMenuOrFallback
 import com.sukisu.ultra.ui.component.miuix.GlassBarSurface
 import com.sukisu.ultra.ui.component.miuix.isAppGlassEffectAvailable
+import com.sukisu.ultra.ui.component.miuix.rememberPageGlassBackdrop
 import com.sukisu.ultra.ui.component.miuix.SearchBarFake
 import com.sukisu.ultra.ui.component.miuix.SearchBox
 import com.sukisu.ultra.ui.component.miuix.SearchPager
@@ -230,7 +231,8 @@ fun ModuleRepoScreenMiuix(
     // 表现为点击排序后锚点消失但菜单完全不出现。这里把状态和锚点提到页面作用域。
     val filterMenuAnchor = rememberGlassPopupAnchor()
     val showSortPopup = remember { mutableStateOf(false) }
-    val useGlassSortMenu = isAppGlassEffectAvailable(backdrop)
+    val appGlassBackdrop = rememberPageGlassBackdrop(backdrop)
+    val useGlassSortMenu = isAppGlassEffectAvailable(appGlassBackdrop)
     val sortOptions = listOf(
         RepoSort.UPDATED to R.string.module_repos_sort_updated,
         RepoSort.CREATED to R.string.module_repos_sort_created,
@@ -569,7 +571,7 @@ fun ModuleRepoScreenMiuix(
                         )
                     },
                     entries = sortGlassEntries,
-                    backdrop = backdrop,
+                    backdrop = appGlassBackdrop,
                     horizontalAlignment = Alignment.End,
                 )
             }

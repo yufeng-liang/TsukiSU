@@ -62,7 +62,7 @@ import androidx.compose.ui.unit.sp
 import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.component.miuix.AppCard
 import com.sukisu.ultra.ui.component.miuix.AppScaffold
-import com.sukisu.ultra.ui.component.miuix.rememberAppGlassBackdrop
+import com.sukisu.ultra.ui.component.miuix.rememberPageGlassBackdrop
 import com.sukisu.ultra.ui.component.miuix.sinkPressFeedback
 import com.sukisu.ultra.ui.theme.LocalBackgroundImagePath
 import com.sukisu.ultra.ui.theme.LocalEnableBlur
@@ -293,7 +293,7 @@ private fun SettingsSearchFieldMiuix(
     val isDark = colorScheme.background.luminance() < 0.5f
     // 顶栏在页面 layerBackdrop 外；页面层与壁纸层合成后采样，避免透明空白。
     // 显式传本页 backdrop，避免全局单槽被其他 tab 页覆盖后采样到别的页面层。
-    val glassBackdrop = rememberAppGlassBackdrop(backdrop)
+    val glassBackdrop = rememberPageGlassBackdrop(backdrop)
     BasicTextField(
         value = query,
         onValueChange = onQueryChange,
