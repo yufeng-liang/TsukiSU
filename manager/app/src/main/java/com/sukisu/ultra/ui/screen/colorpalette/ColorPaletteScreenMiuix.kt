@@ -593,6 +593,7 @@ fun ColorPaletteScreenMiuix(
                                         val colorValues = listOf(0) + keyColorOptions
                                         OverlayDropdownPreference(
                                             title = stringResource(id = R.string.settings_key_color),
+                                            backdropOverride = backdrop,
                                             items = colorItems,
                                             startAction = {
                                                 Icon(
@@ -619,6 +620,7 @@ fun ColorPaletteScreenMiuix(
                                                 val styles = PaletteStyle.entries
                                                 OverlayDropdownPreference(
                                                     title = stringResource(R.string.settings_color_style),
+                                                    backdropOverride = backdrop,
                                                     startAction = {
                                                         Icon(
                                                             Icons.Rounded.Style,
@@ -637,6 +639,7 @@ fun ColorPaletteScreenMiuix(
                                                 val specs = ColorSpec.SpecVersion.entries
                                                 OverlayDropdownPreference(
                                                     title = stringResource(R.string.settings_color_spec),
+                                                    backdropOverride = backdrop,
                                                     startAction = {
                                                         Icon(
                                                             Icons.Rounded.DesignServices,
@@ -1203,6 +1206,7 @@ fun ColorPaletteScreenMiuix(
                                     if (state.homeCardImagePath.isNotBlank()) {
                                         OverlayDropdownPreference(
                                             title = stringResource(R.string.settings_home_card_image_position),
+                                            backdropOverride = backdrop,
                                             items = listOf(
                                                 stringResource(R.string.home_card_image_position_banner),
                                                 stringResource(R.string.home_card_image_position_off),
@@ -1248,6 +1252,7 @@ fun ColorPaletteScreenMiuix(
                                     }
                                     OverlayDropdownPreference(
                                         title = stringResource(R.string.settings_home_status_alignment),
+                                        backdropOverride = backdrop,
                                         items = listOf(
                                             stringResource(R.string.home_status_alignment_start),
                                             stringResource(R.string.home_status_alignment_end),
@@ -1601,6 +1606,7 @@ fun ColorPaletteScreenMiuix(
                                 HorizontalDivider()
                                 OverlayDropdownPreference(
                                     title = stringResource(id = R.string.settings_top_bar_style),
+                                    backdropOverride = backdrop,
                                     summary = stringResource(id = R.string.settings_top_bar_style_summary),
                                     items = listOf(
                                         stringResource(id = R.string.settings_top_bar_style_standard),
@@ -1850,6 +1856,7 @@ fun ColorPaletteScreenMiuix(
                         )
                         OverlayDropdownPreference(
                             title = stringResource(id = R.string.settings_pager_gesture_mode),
+                            backdropOverride = backdrop,
                             items = listOf(
                                 stringResource(id = R.string.settings_pager_gesture_native),
                                 stringResource(id = R.string.settings_pager_gesture_cross_axis),

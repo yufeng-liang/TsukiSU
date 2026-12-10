@@ -53,7 +53,11 @@ fun GlassDropdownPreferenceOrFallback(
     // 优先采样当前页面自己的录制层；普通背景直接复用页面层，
     // 自定义背景才叠加应用背景，避免下拉弹层采成透明残影。
     val backdrop = rememberPageGlassBackdrop(backdropOverride ?: LocalGlassBackdrop)
-    if (isAppGlassEffectAvailable(backdrop)) {
+    // 采样层本身也可能还没 attach（翻页/导航切换时序）：Miuix 的 drawBackdrop 此时直接返回，
+    // 弹层只剩材质叠层，页面文字就会从玻璃下面透出来。采不到内容时退回不透明弹层底，
+    // 宁可少一次模糊，也不能透出下层。
+    val sampleReady = backdrop != null && backdrop.backdropCoordinates != null
+    if (isAppGlassEffectAvailable(backdrop) && sampleReady) {
         GlassDropdownPreference(
             onSelectedIndexChange = { onSelectedIndexChange?.invoke(it) },
             items = items,

@@ -63,7 +63,6 @@ import com.sukisu.ultra.ui.util.LocaleHelper
 import com.sukisu.ultra.ui.util.customText
 import com.sukisu.ultra.ui.util.rememberBlurBackdrop
 import top.yukonga.miuix.kmp.blur.Backdrop
-import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import com.sukisu.ultra.ui.viewmodel.MainPageRequest
 import com.sukisu.ultra.ui.component.KsuIsValid
 import com.sukisu.ultra.ui.component.dialog.rememberLoadingDialog
@@ -148,13 +147,6 @@ fun SettingPagerMiuix(
     val enableBlur = LocalEnableBlur.current
     val backdrop = rememberBlurBackdrop(enableBlur)
     val hasCustomBackground = LocalBackgroundImagePath.current.isNotEmpty()
-    // 下拉单独采样一层纯色背景，避免直接采样页面时把后方文字透出来。
-    // 使用 onDrawUnderlay：颜色只进入采样层，不绘制到设置页本身，页面仍是纯黑。
-    val dropdownSampleColor = colorScheme.surfaceContainer
-    val dropdownBackdrop = rememberLayerBackdrop(
-        backgroundColor = Color.Transparent,
-        onDrawUnderlay = { drawRect(dropdownSampleColor) },
-    )
     // Opaque while neither the bar blur nor a custom background is active: a transparent bar there
     // lets the list scroll through the title. Matches the other Miuix pages.
     val barColor = if (backdrop != null || hasCustomBackground) Color.Transparent else colorScheme.surface
@@ -185,8 +177,6 @@ fun SettingPagerMiuix(
         contentWindowInsets = WindowInsets.systemBars.add(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal),
     ) { innerPadding ->
         Box(modifier = if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier) {
-            // 只用于下拉玻璃采样；空内容不会改变页面观感。
-            Box(modifier = Modifier.fillMaxSize().layerBackdrop(dropdownBackdrop))
             LazyColumn(
                 modifier = Modifier
                     .fillMaxHeight()
@@ -211,7 +201,7 @@ fun SettingPagerMiuix(
                             actions = actions,
                             registry = anchorRequesters,
                             highlightedAnchor = highlightedAnchor,
-                            dropdownBackdrop = if (hasCustomBackground) null else dropdownBackdrop,
+                            pageBackdrop = backdrop,
                         )
                     }
                 }
@@ -266,7 +256,7 @@ private fun AppearancePreferences(
     actions: SettingsScreenActions,
     registry: MutableMap<String, BringIntoViewRequester>,
     highlightedAnchor: String?,
-    dropdownBackdrop: Backdrop?,
+    pageBackdrop: Backdrop?,
 ) {
     // 四行各自注册行级 requester：搜索/AI 跳到「语言」时只滚到那一行，而不是整张卡
     fun requester(anchor: String): BringIntoViewRequester =
@@ -287,7 +277,7 @@ private fun AppearancePreferences(
         selectedIndex = if (uiState.uiMode == UiMode.Material.value) 1 else 0,
         onSelectedIndexChange = actions.onSetUiModeIndex,
         renderInRootScaffold = false,
-        backdropOverride = dropdownBackdrop,
+        backdropOverride = pageBackdrop,
         modifier = Modifier
             .bringIntoViewRequester(requester(SettingsSection.UI_MODE))
             .settingsAnchorHighlight(SettingsSection.UI_MODE, highlightedAnchor, colorScheme.onSurface)
@@ -312,7 +302,7 @@ private fun AppearancePreferences(
         selectedIndex = languageTags.indexOf(uiState.appLanguage).coerceAtLeast(0),
         onSelectedIndexChange = { index -> actions.onSetLanguage(languageTags[index]) },
         renderInRootScaffold = false,
-        backdropOverride = dropdownBackdrop,
+        backdropOverride = pageBackdrop,
         modifier = Modifier
             .bringIntoViewRequester(requester(SettingsSection.LANGUAGE))
             .settingsAnchorHighlight(SettingsSection.LANGUAGE, highlightedAnchor, colorScheme.onSurface)

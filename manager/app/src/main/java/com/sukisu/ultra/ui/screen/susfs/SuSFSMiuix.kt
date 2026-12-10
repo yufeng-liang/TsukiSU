@@ -111,6 +111,7 @@ internal fun SuSFSMiuix(
             item {
                 AppCard(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
                     OverlayDropdownPreference(
+                        backdropOverride = backdrop,
                         title = stringResource(R.string.susfs_config_title),
                         items = SuSFSTab.entries.map { stringResource(it.displayNameRes) },
                         selectedIndex = uiState.selectedTab.ordinal,

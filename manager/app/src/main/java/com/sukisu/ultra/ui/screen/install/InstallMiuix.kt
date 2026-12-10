@@ -196,6 +196,7 @@ internal fun InstallScreenMiuix(
                                 .padding(top = 12.dp),
                         ) {
                             OverlayDropdownPreference(
+                                backdropOverride = backdrop,
                                 items = partitionItems,
                                 selectedIndex = partitionIndex,
                                 title = if (isDownload) {
@@ -333,6 +334,7 @@ internal fun InstallScreenMiuix(
                                 exit = shrinkVertically() + fadeOut(),
                             ) {
                                 OverlayDropdownPreference(
+                                    backdropOverride = backdrop,
                                     title = stringResource(R.string.install_kpm_operation),
                                     summary = stringResource(R.string.install_kpm_summary),
                                     items = listOf(stringResource(R.string.kpm_follow_kernel_file), stringResource(R.string.enable_kpm_patch), stringResource(R.string.enable_kpm_undo_patch)),

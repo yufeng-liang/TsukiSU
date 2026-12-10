@@ -348,6 +348,7 @@ fun SulogScreenMiuix(
                                     .padding(bottom = 12.dp),
                             ) {
                                 OverlayDropdownPreference(
+                                    backdropOverride = backdrop,
                                     title = stringResource(R.string.sulog_log_files),
                                     items = fileSelector.items,
                                     enabled = fileSelector.items.isNotEmpty(),

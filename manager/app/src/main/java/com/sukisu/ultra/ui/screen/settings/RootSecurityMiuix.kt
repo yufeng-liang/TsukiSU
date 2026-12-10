@@ -146,6 +146,7 @@ internal fun RootSecurityMiuix(
                     val title = customText(CustomTextKey.SETTING_SUCOMPAT)
                     val enabled = uiState.suCompatStatus == "supported"
                     OverlayDropdownPreference(
+                        backdropOverride = backdrop,
                         title = title,
                         summary = featureStatusSummary(uiState.suCompatStatus, R.string.settings_sucompat_summary),
                         items = listOf(

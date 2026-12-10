@@ -171,6 +171,7 @@ fun KpmDetailMiuix(moduleId: String, onBack: () -> Unit) {
                         )
                     }
                     GlassDropdownPreferenceOrFallback(
+                        backdropOverride = backdrop,
                         title = stringResource(R.string.kpm_detail_stage),
                         items = KPM_BOOT_STAGES,
                         selectedIndex = KPM_BOOT_STAGES.indexOf(module?.bootStage).coerceAtLeast(0),
