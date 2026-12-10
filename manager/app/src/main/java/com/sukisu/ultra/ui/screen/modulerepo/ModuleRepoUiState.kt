@@ -44,6 +44,11 @@ data class ModuleRepoUiState(
      */
     val likedModuleIds: Set<String> = emptySet(),
     /**
+     * 点赞接口 404 的模块：`/likes` 只对已被收录的模块开放，未收录时网页端也不显示点赞。
+     * 卡片据此把点赞控件整块收起，不再让用户点一个注定失败的按钮（A8 的点赞侧语义）。
+     */
+    val unsupportedLikeIds: Set<String> = emptySet(),
+    /**
      * 专栏数据，来自索引仓的 `json/columns.json`，按 `order` 排好序。
      *
      * 空表示还没拉到或拉不到。专栏是可选内容：空的时候界面整块隐藏专栏区，不留空占位，也不报错。

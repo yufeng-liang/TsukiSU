@@ -767,6 +767,8 @@
     <string name="module_fab_install">模組刷入</string>
     <string name="module_fab_upload">上傳模組</string>
     <string name="module_comments_need_verify">先在模組上傳頁核實酷安帳號，才能按讚</string>
+    <string name="module_comments_like_failed">按讚失敗，請稍後再試</string>
+    <string name="module_comments_unsupported">該模組暫不支援評論</string>
     <string name="pkg_rename_title">更換套件名稱</string>
     <string name="pkg_rename_entry_summary">以隨機套件名稱偽裝管理員，減低套件名稱偵測命中</string>
     <string name="pkg_rename_current">目前套件名稱</string>

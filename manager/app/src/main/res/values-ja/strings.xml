@@ -263,6 +263,7 @@
     <string name="module_verify_level_hint">Lv%1$d で確認済み：レベルが Lv2 に達して誓約に同意すればアップロードも可能になります</string>
     <string name="module_comments_char_count">%1$d/%2$d</string>
     <string name="module_comments_count">コメント %1$d件</string>
+    <string name="module_comments_unsupported">このモジュールはコメントに対応していません。</string>
 
     <!-- 我的评论 -->
     <string name="module_my_comments_open">自分のコメント</string>

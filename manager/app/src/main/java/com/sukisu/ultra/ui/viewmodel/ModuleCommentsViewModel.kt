@@ -51,7 +51,8 @@ class ModuleCommentsViewModel(
         /**
          * 我点赞过的模块 id 集合。进页面与身份变化时由 [refreshLikeState] 从
          * `GET /likes` 回填，所以重进页面、换账号后红心状态都是服务端口径；
-         * 本地点击产生的即时态也记在这里，供 [toggleLike] 判断这次是点还是取消。
+         * 列表卡片上的点赞/取消写路径在 ModuleRepoViewModel.toggleLike，那边也会把服务端
+         * 回的权威值经 [ModuleComments] 缓存同步到这里，所以本页红心不必自己再算一遍。
          */
         val likedModuleIds: Set<String> = emptySet(),
         /**
@@ -59,6 +60,13 @@ class ModuleCommentsViewModel(
          * 点赞/取消点赞成功后再用写接口回的权威值校正一次。
          */
         val likeCount: Int = 0,
+        /**
+         * 服务端的评论总数（不含已删除）。-1 表示还没拿到（首屏未加载完成），
+         * 界面此时回退到「已加载条数」，别显示 0（A5）。
+         */
+        val totalComments: Int = -1,
+        /** 评论接口 404：该模块暂不支持评论（未收录、或端点还没部署），整块换成说明卡片（A8）。 */
+        val commentsUnsupported: Boolean = false,
     )
 
     private val _uiState = MutableStateFlow(UiState())
@@ -66,19 +74,12 @@ class ModuleCommentsViewModel(
 
     private var sessionToken: String = ""
 
-    /**
-     * 本地点赞写操作的自增序号。
-     *
-     * `GET /likes` 这条查询可能慢过用户的点击：请求发出时记下序号，回来时若序号已经
-     * 变过，说明期间发生过点赞/取消点赞，这次结果就是过时的，直接丢弃 —— 否则一个慢
-     * 查询会把刚点亮的红心又盖回「未点」。
-     */
-    private var likeWriteGeneration = 0
-
     init {
         _uiState.update { it.copy(likeCount = initialLikeCount) }
         refresh()
         readSession()
+        // 先把本地记忆里的权威态铺上：缓存命中时红心与计数立刻对，省一帧闪烁，且不发请求。
+        applyCachedLikeState()
         // 读完会话再查点赞状态：带不带令牌决定服务端回 liked 还是 liked=false，
         // 顺序反了会先按游客查一次、白白多一次往返。
         refreshLikeState()
@@ -86,6 +87,9 @@ class ModuleCommentsViewModel(
         // drop(1) 跳过当前值 —— 首次读会话上面那一行已经做了。
         viewModelScope.launch {
             ModuleUploadPrefs.sessionVersion.drop(1).collect {
+                // 进程级点赞缓存没有身份维度：换账号/退出时先抹掉，否则下一个用户会看到
+                // 上一个人的红心与计数（A3）。抹完再读会话，避免读到一半又被旧缓存盖回去。
+                ModuleComments.clearLikeStateCache()
                 readSession()
                 // 换了身份，红心归属跟着变：重查一次，否则新身份会顶着上一个人的点赞状态。
                 refreshLikeState()
@@ -135,6 +139,8 @@ class ModuleCommentsViewModel(
                             loadFailed = false,
                             comments = page.comments,
                             nextCursor = page.nextCursor,
+                            totalComments = page.total,
+                            commentsUnsupported = false,
                             error = "",
                         )
                     }
@@ -143,12 +149,26 @@ class ModuleCommentsViewModel(
                     it.copy(loading = false, loadFailed = false, needVerify = true, canInteract = false)
                 }
                 is ModuleComments.CommentsResult.Failed -> _uiState.update {
-                    // 空列表 + 失败 → 显示整页错误态；已有内容 → 保留旧内容只记错误。
-                    it.copy(
-                        loading = false,
-                        loadFailed = it.comments.isEmpty(),
-                        error = result.message,
-                    )
+                    if (result.httpStatus == 404) {
+                        // 404 不是「加载失败」：评论端点没开（模块未收录，或网关说明端点还没部署）。
+                        // 换成说明卡片，别让用户对着「重试」按钮白按（A8）。
+                        it.copy(
+                            loading = false,
+                            loadFailed = false,
+                            commentsUnsupported = true,
+                            comments = emptyList(),
+                            nextCursor = "",
+                            totalComments = 0,
+                            error = "",
+                        )
+                    } else {
+                        // 空列表 + 失败 → 显示整页错误态；已有内容 → 保留旧内容只记错误。
+                        it.copy(
+                            loading = false,
+                            loadFailed = it.comments.isEmpty(),
+                            error = result.message,
+                        )
+                    }
                 }
             }
         }
@@ -172,6 +192,14 @@ class ModuleCommentsViewModel(
                         )
                     }
                 }
+                is ModuleComments.CommentsResult.Failed -> _uiState.update {
+                    // 翻页撞上 404：这个模块的评论端点不可用，别再把「加载更多」留给用户点。
+                    if (result.httpStatus == 404) {
+                        it.copy(paging = false, nextCursor = "", commentsUnsupported = true)
+                    } else {
+                        it.copy(paging = false)
+                    }
+                }
                 else -> _uiState.update { it.copy(paging = false) }
             }
         }
@@ -192,7 +220,9 @@ class ModuleCommentsViewModel(
             return
         }
         val trimmed = content.trim()
-        if (trimmed.isEmpty() || trimmed.length > ModuleComments.MAX_COMMENT_LENGTH) return
+        // 按 Unicode 码点计长：与服务端 `Array.from(s).length` 对齐，emoji 不会被算成两个
+        // 字符而挤掉一半余量；输入框一侧同样用码点计（A7）。
+        if (trimmed.isEmpty() || ModuleComments.codePointLength(trimmed) > ModuleComments.MAX_COMMENT_LENGTH) return
         _uiState.update { it.copy(submitting = true, submitError = "") }
         viewModelScope.launch {
             val result = ModuleComments.postComment(sessionToken, moduleId, trimmed, parentId, replyToUid)
@@ -217,7 +247,16 @@ class ModuleCommentsViewModel(
                     it.copy(submitting = false, needVerify = true, submitError = "")
                 }
                 is ModuleComments.CommentsResult.Failed -> _uiState.update {
-                    it.copy(submitting = false, submitError = result.message)
+                    // 404 = 评论功能没开（不是「发送失败」）：转成 UI 侧键，由发送框映射成说明文案（A8）。
+                    it.copy(
+                        submitting = false,
+                        submitError = if (result.httpStatus == 404) {
+                            ModuleComments.ERROR_COMMENTS_UNSUPPORTED
+                        } else {
+                            result.message
+                        },
+                        commentsUnsupported = result.httpStatus == 404,
+                    )
                 }
             }
         }
@@ -240,7 +279,9 @@ class ModuleCommentsViewModel(
                     // 顶级：按服务端行为置成「已删除」占位（保留楼中楼）；楼中楼：整条摘掉。
                     val newComments = state.comments.map { top ->
                         when {
-                            top.id == commentId -> top.copy(content = "", uid = "")
+                            // 标 deleted=true：服务端回的是 {deleted:true,content:""}，界面据此渲染
+                            // 「该评论已删除」占位，而不是靠 content 空串猜（A6）。
+                            top.id == commentId -> top.copy(content = "", uid = "", deleted = true)
                             else -> top.copy(replies = top.replies.filterNot { it.id == commentId })
                         }
                     }
@@ -250,50 +291,22 @@ class ModuleCommentsViewModel(
                     it.copy(submitting = false, needVerify = true)
                 }
                 is ModuleComments.CommentsResult.Failed -> _uiState.update {
-                    it.copy(submitting = false, submitError = result.message)
+                    // 删除打的是同一个 /comments 端点：404 同样说明评论功能没部署，按 A8 提示不支持。
+                    it.copy(
+                        submitting = false,
+                        submitError = if (result.httpStatus == 404) {
+                            ModuleComments.ERROR_COMMENTS_UNSUPPORTED
+                        } else {
+                            result.message
+                        },
+                        commentsUnsupported = result.httpStatus == 404,
+                    )
                 }
             }
             onDone(result is ModuleComments.CommentsResult.Ok)
         }
     }
 
-    /** 点赞/取消点赞；成功后用服务端回的计数覆盖本地值。 */
-    fun toggleLike(moduleIdArg: String = moduleId, liked: Boolean, onDone: (Boolean, Int) -> Unit = { _, _ -> }) {
-        val s = _uiState.value
-        if (sessionToken.isEmpty()) {
-            _uiState.update { it.copy(needVerify = true) }
-            onDone(false, s.likeCount)
-            return
-        }
-        // 用户已经手动操作：让可能还在飞的 GET /likes 结果作废（见 likeWriteGeneration）。
-        likeWriteGeneration++
-        viewModelScope.launch {
-            val result = ModuleComments.setLike(sessionToken, moduleIdArg, liked)
-            when (result) {
-                is ModuleComments.CommentsResult.Ok -> {
-                    // 写接口回的 liked/like_count 是权威值：并发点赞（另一台设备、或快速连点）
-                    // 时「我以为点成了」和「服务端实际算成什么」可能不同，用它校正本地的乐观态。
-                    // 字段缺失时退回「按本次意图 + 不计」的旧行为，不让服务端漏字段把数字打回 0。
-                    val server = ModuleComments.parseLikeState(result.value)
-                    val likedNow = if (result.value.has("liked")) server.liked else liked
-                    val count = if (result.value.has("like_count")) server.likeCount else s.likeCount
-                    _uiState.update {
-                        it.copy(
-                            // likeCount 只描述当前这个模块：万一被拿去点别的模块，别把本页计数带歪。
-                            likeCount = if (moduleIdArg == moduleId) count else it.likeCount,
-                            likedModuleIds = if (likedNow) {
-                                it.likedModuleIds + moduleIdArg
-                            } else {
-                                it.likedModuleIds - moduleIdArg
-                            },
-                        )
-                    }
-                    onDone(true, count)
-                }
-                else -> onDone(false, s.likeCount)
-            }
-        }
-    }
 
     /**
      * 从服务端拉「我点过没 + 真实点赞数」，补齐冷启动时的红心与计数。
@@ -304,28 +317,62 @@ class ModuleCommentsViewModel(
      * 未登录也照常请求：服务端对无令牌请求回 liked=false + 真实计数，这是游客唯一能拿到的准数。
      */
     fun refreshLikeState() {
-        val generation = likeWriteGeneration
+        // 写路径（列表卡片那次点赞、或本页刷新前的写）会 bump 缓存版本：请求发出时记下版本，
+        // 回来若已变，说明期间用户点过赞，这次 GET 就是过时的，丢弃 —— 否则慢查询会把刚点亮
+        // 的红心盖回「未点」。防护挂在真正会被调用的读路径上，靠版本号而非独立计数器（A2）。
+        val version = ModuleComments.likeStateVersion.value
         viewModelScope.launch {
             val result = ModuleComments.fetchLikeState(moduleId, sessionToken = sessionToken.ifEmpty { null })
-            if (result !is ModuleComments.CommentsResult.Ok) return@launch
-            // 期间用户点过赞/取消过：本次结果已过时，丢弃（用户操作优先）。
-            if (generation != likeWriteGeneration) return@launch
-            val state = ModuleComments.parseLikeState(result.value)
-            // 只有仍属当前代际的读结果才能进缓存，避免旧 GET 覆盖用户刚完成的点赞。
-            ModuleComments.cacheLikeState(moduleId, state)
-            _uiState.update { current ->
-                // 本地记忆里已点亮就保持点亮：刚点完立刻重查时服务端读取可能有延迟，
-                // 不能让一次「旧读」把用户刚做的操作回滚。
-                val likedNow = state.liked || current.likedModuleIds.contains(moduleId)
-                current.copy(
-                    likeCount = state.likeCount,
-                    likedModuleIds = if (likedNow) {
-                        current.likedModuleIds + moduleId
-                    } else {
-                        current.likedModuleIds - moduleId
-                    },
-                )
+            when (result) {
+                is ModuleComments.CommentsResult.Ok -> {
+                    if (version != ModuleComments.likeStateVersion.value) return@launch
+                    val state = ModuleComments.parseLikeState(result.value)
+                    // 只有仍属当前代际的读结果才能进缓存，避免旧 GET 覆盖用户刚完成的点赞。
+                    ModuleComments.cacheLikeState(moduleId, state)
+                    _uiState.update { current ->
+                        // 本地记忆里已点亮就保持点亮：刚点完立刻重查时服务端读取可能有延迟，
+                        // 不能让一次「旧读」把用户刚做的操作回滚。
+                        val likedNow = state.liked || current.likedModuleIds.contains(moduleId)
+                        current.copy(
+                            likeCount = state.likeCount,
+                            likedModuleIds = if (likedNow) {
+                                current.likedModuleIds + moduleId
+                            } else {
+                                current.likedModuleIds - moduleId
+                            },
+                        )
+                    }
+                }
+                ModuleComments.CommentsResult.NeedVerify -> {
+                    // 401：令牌失效，服务端不认这个人；本模块的点赞记忆随之作废，红心不能还亮着。
+                    // 缓存里也可能留着上一张令牌时期的态，一并抹掉，等重新验证后由下一次读取回填（A11）。
+                    ModuleComments.clearLikeStateCache()
+                    _uiState.update { current ->
+                        current.copy(
+                            likedModuleIds = current.likedModuleIds - moduleId,
+                            canInteract = false,
+                        )
+                    }
+                }
+                // 404（模块未收录 / 端点未部署）与网络失败都静默：点赞是附加信息，不打扰用户。
+                is ModuleComments.CommentsResult.Failed -> Unit
             }
+        }
+    }
+
+    /** 把本地记忆里的点赞态回填进首屏：缓存没有就什么都不做，绝不额外发请求（A10）。 */
+    private fun applyCachedLikeState() {
+        val cached = ModuleComments.cachedLikeState(moduleId) ?: return
+        _uiState.update { current ->
+            current.copy(
+                // 计数缺失（-1）时保留索引带过来的快照值，别把列表数打回 0。
+                likeCount = if (cached.likeCount >= 0) cached.likeCount else current.likeCount,
+                likedModuleIds = if (cached.liked) {
+                    current.likedModuleIds + moduleId
+                } else {
+                    current.likedModuleIds - moduleId
+                },
+            )
         }
     }
 

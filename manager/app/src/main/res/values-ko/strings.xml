@@ -279,6 +279,7 @@
     <string name="module_verify_level_hint">Lv%1$d 인증 완료: 레벨이 Lv2에 도달하고 서약에 동의하면 업로드도 가능합니다</string>
     <string name="module_comments_char_count">%1$d/%2$d</string>
     <string name="module_comments_count">댓글 %1$d개</string>
+    <string name="module_comments_unsupported">이 모듈은 댓글을 지원하지 않습니다.</string>
 
     <!-- 我的评论 -->
     <string name="module_my_comments_open">내 댓글</string>

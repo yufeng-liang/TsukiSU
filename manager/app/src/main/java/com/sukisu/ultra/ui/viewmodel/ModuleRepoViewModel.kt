@@ -8,6 +8,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -35,6 +36,7 @@ import com.sukisu.ultra.ui.util.PinyinUtil
 import com.sukisu.ultra.ui.util.hasAnyNetwork
 import java.text.Collator
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
 class ModuleRepoViewModel(
     private val repo: ModuleRepoRepository = ModuleRepoRepositoryImpl(),
@@ -53,6 +55,14 @@ class ModuleRepoViewModel(
     val uiState: StateFlow<ModuleRepoUiState> = _uiState.asStateFlow()
 
     private val searchQuery = MutableStateFlow("")
+
+    /**
+     * 正在写点赞的模块 id（A2）。
+     *
+     * 连点两次时，两个协程会各自读到同一个「未点」并按取反发 POST，服务端收到两次同向写。
+     * 用集合把同一模块的写串起来：后一次点击直接丢弃（点赞不是必须成功的操作，不值得排队重发）。
+     */
+    private val likingModules = ConcurrentHashMap.newKeySet<String>()
 
     init {
         val ordinal = settingsRepo.moduleRepoSortOrder
@@ -75,6 +85,21 @@ class ModuleRepoViewModel(
         // 十几次往返，见 ModuleRepoUiState.likedModuleIds），只有进过详情的模块才会有缓存。
         viewModelScope.launch {
             ModuleComments.likeStateVersion.collect { applyCachedLikeStates() }
+        }
+
+        // 登录态变了（登出、换账号）：点赞缓存是进程级、键里没有身份维度，先抹掉；列表上的
+        // 红心/计数/404 收起标记也一起复位，别让上一个人的点赞状态留在卡片上（A3）。
+        viewModelScope.launch {
+            ModuleUploadPrefs.sessionVersion.drop(1).collect {
+                ModuleComments.clearLikeStateCache()
+                _uiState.update { state ->
+                    state.copy(
+                        likedModuleIds = emptySet(),
+                        likeOverrides = emptyMap(),
+                        unsupportedLikeIds = emptySet(),
+                    )
+                }
+            }
         }
     }
 
@@ -288,35 +313,56 @@ class ModuleRepoViewModel(
     fun toggleLike(module: RepoModule) {
         val moduleId = module.moduleId
         if (moduleId.isEmpty()) return
-        val likedNow = _uiState.value.likedModuleIds.contains(moduleId)
+        // 同一模块同时只跑一个写：连点时后一次直接丢弃，否则两个 POST 会互相踩（A2）。
+        if (!likingModules.add(moduleId)) return
         viewModelScope.launch {
-            val session = withContext(Dispatchers.IO) { ModuleUploadPrefs.readSession() }
-            if (session == null) {
-                Toast.makeText(ksuApp, R.string.module_comments_need_verify, Toast.LENGTH_SHORT).show()
-                return@launch
-            }
-            when (val result = ModuleComments.setLike(session.token, moduleId, !likedNow)) {
-                is ModuleComments.CommentsResult.Ok -> {
-                    val count = result.value.optInt("like_count", -1)
-                    _uiState.update { state ->
-                        state.copy(
-                            likedModuleIds = if (likedNow) {
-                                state.likedModuleIds - moduleId
-                            } else {
-                                state.likedModuleIds + moduleId
-                            },
-                            likeOverrides = if (count >= 0) {
-                                state.likeOverrides + (moduleId to count)
-                            } else {
-                                state.likeOverrides
-                            },
-                        )
+            try {
+                val session = withContext(Dispatchers.IO) { ModuleUploadPrefs.readSession() }
+                if (session == null) {
+                    Toast.makeText(ksuApp, R.string.module_comments_need_verify, Toast.LENGTH_SHORT).show()
+                    return@launch
+                }
+                // 点击意图必须在协程内重读：launch 只是排队，真正跑起来时上一次写可能已经落库，
+                // 协程外读到的 likedNow 会过期——两次连点都发 POST 就死在这一步（A2）。
+                val likedNow = _uiState.value.likedModuleIds.contains(moduleId)
+                when (val result = ModuleComments.setLike(session.token, moduleId, !likedNow)) {
+                    is ModuleComments.CommentsResult.Ok -> {
+                        // 状态以服务端回的 liked/like_count 为准，再退回「本地取反 / 旧计数」：
+                        // 并发点赞（另一台设备）时「我以为点成了」与服务端实际结果可能相反。
+                        val serverLiked = result.value.optBoolean("liked", !likedNow)
+                        val count = result.value.optInt("like_count", -1)
+                        _uiState.update { state ->
+                            state.copy(
+                                likedModuleIds = if (serverLiked) {
+                                    state.likedModuleIds + moduleId
+                                } else {
+                                    state.likedModuleIds - moduleId
+                                },
+                                likeOverrides = if (count >= 0) {
+                                    state.likeOverrides + (moduleId to count)
+                                } else {
+                                    state.likeOverrides
+                                },
+                            )
+                        }
+                    }
+                    ModuleComments.CommentsResult.NeedVerify ->
+                        Toast.makeText(ksuApp, R.string.module_comments_need_verify, Toast.LENGTH_SHORT).show()
+                    is ModuleComments.CommentsResult.Failed -> {
+                        // 404 = 模块未收录或点赞端点还没部署：网页此刻不显示点赞，客户端也静默收掉，
+                        // 不拿「点赞失败」的 toast 把用户拽去点一个没实现的功能；其余失败照旧提示（A8）。
+                        if (result.httpStatus == 404) {
+                            _uiState.update { state ->
+                                state.copy(unsupportedLikeIds = state.unsupportedLikeIds + moduleId)
+                            }
+                        } else {
+                            Toast.makeText(ksuApp, R.string.module_comments_like_failed, Toast.LENGTH_SHORT).show()
+                        }
                     }
                 }
-                ModuleComments.CommentsResult.NeedVerify ->
-                    Toast.makeText(ksuApp, R.string.module_comments_need_verify, Toast.LENGTH_SHORT).show()
-                is ModuleComments.CommentsResult.Failed ->
-                    Toast.makeText(ksuApp, R.string.module_comments_like_failed, Toast.LENGTH_SHORT).show()
+            } finally {
+                // 失败、取消、提前 return 都要放行；漏了这一步这个模块的点赞按钮就永久点不动。
+                likingModules.remove(moduleId)
             }
         }
     }

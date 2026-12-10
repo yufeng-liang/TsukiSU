@@ -61,6 +61,26 @@ object ModuleComments {
     /** 服务端单条评论的长度上限（500 字）；客户端先拦一道，省一次注定失败的往返。 */
     const val MAX_COMMENT_LENGTH = 500
 
+    /** Worker 业务错误键：/likes 404 时模块未被收录（网页侧此时不显示点赞）。 */
+    const val ERROR_MODULE_NOT_FOUND = "module_not_found"
+
+    /**
+     * UI 侧错误键：该模块暂不支持评论。
+     *
+     * 评论接口 404（模块未收录、或网关兜底 404 说明端点还没部署）时写进 ViewModel 的
+     * `submitError`，再由 [submitFailureMessageRes] 映射成文案 —— 服务端不会真的回这个键。
+     */
+    const val ERROR_COMMENTS_UNSUPPORTED = "comments_unsupported"
+
+    /** 网关兜底 404 的 body 文案：出现它就说明端点还没部署（Cloudflare Pages 的 fallback）。 */
+    private const val GATEWAY_ENDPOINT_MISSING = "接口不存在"
+
+    /**
+     * 按 Unicode 码点计字数，与服务端的 `Array.from(s).length` 一致：emoji 只算 1，
+     * 不会因为 UTF-16 代理对多算一倍（A7）。
+     */
+    fun codePointLength(text: String): Int = text.codePointCount(0, text.length)
+
     private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
 
     /**
@@ -84,6 +104,16 @@ object ModuleComments {
     /** 读某个模块缓存里的点赞态；没查过、也没点过时返回 null（调用方保持原样即可）。 */
     fun cachedLikeState(moduleId: String): LikeState? = likeStateCache[moduleId.trim()]
 
+    /**
+     * 清空点赞缓存。
+     *
+     * 缓存是进程级的，键里没有身份维度：换账号/退出登录时必须抹掉，否则下一个用户会顶着
+     * 上一个人的红心与计数（A3）。调用点见两个 ViewModel 的 sessionVersion 收集分支。
+     */
+    fun clearLikeStateCache() {
+        likeStateCache.clear()
+    }
+
     /** 写入点赞缓存；仅供 ViewModel 在通过代际校验后调用。 */
     fun cacheLikeState(moduleId: String, state: LikeState) {
         val id = moduleId.trim()
@@ -103,7 +133,14 @@ object ModuleComments {
     sealed interface CommentsResult {
         data class Ok(val value: JSONObject) : CommentsResult
         data object NeedVerify : CommentsResult
-        data class Failed(val message: String) : CommentsResult
+        /**
+         * 失败。[message] 是服务端的业务错误键（先读 `code`、再读 `error`，见 [readErrorReason]）。
+         *
+         * [httpStatus] 单独留一份：调用方要按 404 分语义处理——评论接口 404 说明该模块
+         * 暂不支持评论，点赞接口 404 则静默（模块未收录 / 端点未部署），只看 [message]
+         * 分不出这两种 404。0 表示没拿到响应（网络异常、超时、解析失败）。
+         */
+        data class Failed(val message: String, val httpStatus: Int = 0) : CommentsResult
     }
 
     /**
@@ -127,12 +164,16 @@ object ModuleComments {
         val replyToNickname: String = "",
         /** 楼中楼：只挂在这条评论是顶级评论时；回复本身不再有回复。 */
         val replies: List<CommentItem> = emptyList(),
+        /** 服务端已删（`{deleted:true,content:""}`）：界面显示「该评论已删除」占位（A6 契约）。 */
+        val deleted: Boolean = false,
     )
 
     /** 一页评论：列表 + 翻页游标（空串表示没有下一页）。 */
     data class CommentPage(
         val comments: List<CommentItem>,
         val nextCursor: String,
+        /** 该模块的评论总数（不含已删除）；旧服务端缺 `total` 时退化为本页条数。 */
+        val total: Int,
     )
 
     /** 「我的评论」里的一行。 */
@@ -228,8 +269,14 @@ object ModuleComments {
                 builder.delete(body.toString().toRequestBody(JSON_MEDIA_TYPE)).build()
             }
             val result = executeRequest(request, WRITE_TIMEOUT_MS)
-            // 写接口回的 liked/like_count 是权威值：顺手刷进缓存，列表卡片一回去就能对上。
-            if (result is CommentsResult.Ok) cacheLikeState(moduleId, parseLikeState(result.value))
+            // 写接口回的 liked/like_count 是权威值：两个字段都在才顺手刷进缓存，列表卡片一回去就能对上。
+            // 缺字段不写：缓存只存完整快照，否则半份数据会盖掉之前查到的真实态（与读取方的 has() 防御一致，A4）。
+            if (result is CommentsResult.Ok &&
+                result.value.has("liked") &&
+                result.value.has("like_count")
+            ) {
+                cacheLikeState(moduleId, parseLikeState(result.value))
+            }
             result
         }
 
@@ -301,7 +348,14 @@ object ModuleComments {
         } else {
             ""
         }
-        return CommentPage(comments = list, nextCursor = nextCursor)
+        // total 是服务端统计的真实条数（不含已删除）；旧服务端没有这个字段时退回本页条数，
+        // 保证列表头部不会因为缺字段显示 0（A5）。
+        val total = json.optInt("total", -1)
+        return CommentPage(
+            comments = list,
+            nextCursor = nextCursor,
+            total = if (total >= 0) total else list.size,
+        )
     }
 
     /**
@@ -338,6 +392,7 @@ object ModuleComments {
                             content = r.optString("content", "").trim(),
                             createdAt = readCreatedAt(r),
                             replyToNickname = r.optString("reply_to_nickname", "").trim(),
+                            deleted = r.optBoolean("deleted", false),
                         )
                     )
                 }
@@ -351,6 +406,7 @@ object ModuleComments {
             content = row.optString("content", "").trim(),
             createdAt = readCreatedAt(row),
             replies = replies,
+            deleted = row.optBoolean("deleted", false),
         )
     }
 
@@ -396,10 +452,21 @@ object ModuleComments {
             .getOrElse { OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).build() }
 
     /**
+     * 读服务端业务错误的键：先 `code`、再 `error`。
+     *
+     * Worker 的业务错误（限流、敏感词、未收录）走 `error` 字段，早期客户端只读 `code`，
+     * 结果所有业务文案都退化成通用失败；两种契约定都要能读到，所以先 code 后 error（A1）。
+     */
+    private fun readErrorReason(json: JSONObject): String =
+        json.optString("code", "").trim().ifEmpty { json.optString("error", "").trim() }
+
+    /**
      * 发一个请求并把响应统一成 [CommentsResult]。
      *
-     * 401 → NeedVerify；其余非 2xx → Failed（服务端 body 里的 code 优先展示）。
-     * 网络异常按 Failed 降级，超时也一样——评论区没有「值得让用户等」的操作。
+     * 401 → NeedVerify；404 → Failed(httpStatus=404)（两种来源：Worker 的 module_not_found、
+     * 网关兜底 404「接口不存在」，区别留给调用方按语义处理）；其余非 2xx → Failed
+     * （服务端 body 里的 code/error 优先展示）。网络异常按 Failed 降级，超时也一样——
+     * 评论区没有「值得让用户等」的操作。返回前一定 cancel：协程取消不会打断阻塞的 execute()（A9）。
      */
     private suspend fun executeRequest(request: Request, timeoutMs: Long): CommentsResult =
         withContext(Dispatchers.IO) {
@@ -411,16 +478,28 @@ object ModuleComments {
                     call.execute().use { response ->
                         val body = runCatching { response.body.string() }.getOrNull().orEmpty()
                         if (response.code == 401) return@use CommentsResult.NeedVerify
+                        if (response.code == 404) {
+                            // 404 必须带上状态码出栈：调用方要分开「模块未收录」与「端点未部署」，
+                            // 前者不显示点赞、后者提示不支持评论（A8）。
+                            // 网关兜底 404 的 body 是 {"ok":false,"error":"接口不存在"}：那是「端点还没部署」，
+                            // 不是业务错误键，别把它当文案往上传，直接留空交给调用方按 404 分支处理（A8/契约 3）。
+                            val reason = runCatching { JSONObject(body) }.getOrNull()
+                                ?.let { readErrorReason(it) }
+                                ?.takeUnless { it == GATEWAY_ENDPOINT_MISSING }.orEmpty()
+                            return@use CommentsResult.Failed(reason, httpStatus = 404)
+                        }
                         if (!response.isSuccessful) {
-                            val reason = runCatching { JSONObject(body).optString("code", "") }.getOrNull().orEmpty()
-                            return@use CommentsResult.Failed(reason)
+                            val reason = runCatching { JSONObject(body) }.getOrNull()
+                                ?.let { readErrorReason(it) }.orEmpty()
+                            return@use CommentsResult.Failed(reason, httpStatus = response.code)
                         }
                         val json = runCatching { JSONObject(body) }.getOrNull()
-                            ?: return@use CommentsResult.Failed("")
+                            ?: return@use CommentsResult.Failed("", httpStatus = response.code)
                         if (!json.optBoolean("ok", false)) {
-                            // ok=false 但 HTTP 200：服务端的业务失败（如 sensitive/rate_limited），code 在 body 里。
-                            val reason = json.optString("code", "").trim()
-                            return@use if (reason == "unauthorized") CommentsResult.NeedVerify else CommentsResult.Failed(reason)
+                            // ok=false 但 HTTP 200：服务端的业务失败（如 sensitive/rate_limited），键在 body 里。
+                            val reason = readErrorReason(json)
+                            return@use if (reason == "unauthorized") CommentsResult.NeedVerify
+                            else CommentsResult.Failed(reason, httpStatus = response.code)
                         }
                         CommentsResult.Ok(json)
                     }
@@ -429,6 +508,10 @@ object ModuleComments {
                 if (e is TimeoutCancellationException) CommentsResult.Failed("") else throw e
             } catch (e: Throwable) {
                 CommentsResult.Failed("")
+            } finally {
+                // 协程取消时 withTimeout 直接退出，但 call.execute() 的阻塞读不会跟着停：
+                // 显式 cancel 才能把底层连接摘掉，否则线程会被一次没人要的请求占着（A9）。
+                runCatching { call.cancel() }
             }
         }
 
@@ -443,6 +526,8 @@ object ModuleComments {
     fun submitFailureMessageRes(reason: String): Int = when (reason) {
         "rate_limited" -> R.string.module_repo_comment_rate_limited
         "sensitive" -> R.string.module_repo_comment_sensitive
+        // 评论接口 404：不是「提交失败」，而是这个模块根本没有评论区（A8）。
+        ERROR_COMMENTS_UNSUPPORTED -> R.string.module_comments_unsupported
         else -> R.string.module_repo_comment_failed
     }
 }

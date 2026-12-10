@@ -152,6 +152,8 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import top.yukonga.miuix.kmp.basic.TextField
 import androidx.compose.ui.text.input.ImeAction
 import top.yukonga.miuix.kmp.basic.Button as MiuixButton
@@ -396,6 +398,11 @@ fun ModuleRepoScreenMiuix(
                         // 点赞数优先用本次会话的覆盖值，否则用索引快照。
                         val likes = state.likeOverrides[module.moduleId] ?: module.likes
                         val liked = module.moduleId in state.likedModuleIds
+                        // 点赞接口 404 的模块（未收录或端点未部署）：网页端也不显示点赞，这里整块收起（A8）。
+                        val likeUnsupported = module.moduleId in state.unsupportedLikeIds
+                        val likeDescription = stringResource(
+                            if (liked) R.string.module_comments_unlike else R.string.module_comments_like
+                        )
                         AppCard(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -506,26 +513,29 @@ fun ModuleRepoScreenMiuix(
                                                 )
                                             }
                                         }
-                                        // 点赞数放卡片底栏，0 也画：位置固定，用户才知道这里能点。
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(50))
-                                                .clickable(enabled = module.moduleId.isNotEmpty()) {
-                                                    actions.onToggleLike(module)
-                                                },
-                                        ) {
-                                            Text(
-                                                text = if (liked) "♥" else "♡",
-                                                style = MiuixTheme.textStyles.footnote1,
-                                                color = if (liked) colorScheme.primary else colorScheme.onSurfaceVariantSummary,
-                                            )
-                                            Text(
-                                                text = likes.toString(),
-                                                style = MiuixTheme.textStyles.footnote1,
-                                                color = if (liked) colorScheme.primary else colorScheme.onSurfaceVariantSummary,
-                                                modifier = Modifier.padding(start = 2.dp)
-                                            )
+                                        if (!likeUnsupported) {
+                                            // 点赞数放卡片底栏，0 也画：位置固定，用户才知道这里能点。
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(50))
+                                                    .clickable(enabled = module.moduleId.isNotEmpty()) {
+                                                        actions.onToggleLike(module)
+                                                    },
+                                            ) {
+                                                Text(
+                                                    text = if (liked) "♥" else "♡",
+                                                    modifier = Modifier.semantics { contentDescription = likeDescription },
+                                                    style = MiuixTheme.textStyles.footnote1,
+                                                    color = if (liked) colorScheme.primary else colorScheme.onSurfaceVariantSummary,
+                                                )
+                                                Text(
+                                                    text = likes.toString(),
+                                                    style = MiuixTheme.textStyles.footnote1,
+                                                    color = if (liked) colorScheme.primary else colorScheme.onSurfaceVariantSummary,
+                                                    modifier = Modifier.padding(start = 2.dp)
+                                                )
+                                            }
                                         }
                                 }
                                 if (module.moduleId.isNotEmpty()) {
@@ -776,6 +786,11 @@ fun ModuleRepoScreenMiuix(
                                 // 点赞数优先用本次会话的覆盖值，否则用索引快照。
                                 val likes = state.likeOverrides[module.moduleId] ?: module.likes
                                 val liked = module.moduleId in state.likedModuleIds
+                                // 点赞接口 404 的模块：底栏整块收起，别让用户点一个必然失败的按钮（A8）。
+                                val likeUnsupported = module.moduleId in state.unsupportedLikeIds
+                                val likeDescription = stringResource(
+                                    if (liked) R.string.module_comments_unlike else R.string.module_comments_like
+                                )
 
                                 AppCard(
                                     modifier = Modifier
@@ -905,26 +920,29 @@ fun ModuleRepoScreenMiuix(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                                         ) {
-                                            // 点赞固定在最左，左沿与上方模块名同一条基准线。
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                modifier = Modifier
-                                                    .clip(RoundedCornerShape(50))
-                                                    .clickable(enabled = module.moduleId.isNotEmpty()) {
-                                                        actions.onToggleLike(module)
-                                                    },
-                                            ) {
-                                                Text(
-                                                    text = if (liked) "♥" else "♡",
-                                                    style = MiuixTheme.textStyles.footnote1,
-                                                    color = if (liked) colorScheme.primary else colorScheme.onSurfaceVariantSummary,
-                                                )
-                                                Text(
-                                                    text = likes.toString(),
-                                                    style = MiuixTheme.textStyles.footnote1,
-                                                    color = if (liked) colorScheme.primary else colorScheme.onSurfaceVariantSummary,
-                                                    modifier = Modifier.padding(start = 2.dp)
-                                                )
+                                            if (!likeUnsupported) {
+                                                // 点赞固定在最左，左沿与上方模块名同一条基准线。
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    modifier = Modifier
+                                                        .clip(RoundedCornerShape(50))
+                                                        .clickable(enabled = module.moduleId.isNotEmpty()) {
+                                                            actions.onToggleLike(module)
+                                                        },
+                                                ) {
+                                                    Text(
+                                                        text = if (liked) "♥" else "♡",
+                                                        modifier = Modifier.semantics { contentDescription = likeDescription },
+                                                        style = MiuixTheme.textStyles.footnote1,
+                                                        color = if (liked) colorScheme.primary else colorScheme.onSurfaceVariantSummary,
+                                                    )
+                                                    Text(
+                                                        text = likes.toString(),
+                                                        style = MiuixTheme.textStyles.footnote1,
+                                                        color = if (liked) colorScheme.primary else colorScheme.onSurfaceVariantSummary,
+                                                        modifier = Modifier.padding(start = 2.dp)
+                                                    )
+                                                }
                                             }
                                             if (module.stargazerCount > 0) {
                                                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -2392,8 +2410,10 @@ private fun CommentsPageMiuix(
     // 「去验证」卡并刷新列表；init 那次 readSession 比较不出变化，这里补上。
     LaunchedEffect(Unit) { viewModel.recheckSession() }
 
-    // 已加载条数变化（首拉/翻页/删除）就报给外层，tab 标题跟着变。
-    LaunchedEffect(state.comments.size) { onCommentCountChange(state.comments.size) }
+    // 服务端给了 total 就用真实总数：首屏只拉第一页，直接显示已加载条数会偏少（A5）。
+    val commentTotal = if (state.totalComments >= 0) state.totalComments else state.comments.size
+    // 总数变化（首拉/翻页/删除）就报给外层，tab 标题跟着变。
+    LaunchedEffect(commentTotal) { onCommentCountChange(commentTotal) }
 
     var draft by remember { mutableStateOf("") }
     var replyTarget by remember { mutableStateOf<CommentItem?>(null) }
@@ -2433,7 +2453,7 @@ private fun CommentsPageMiuix(
             // 头部只留条数：点赞是模块维度的热度，展示与操作都在商店列表卡片的底栏。
             item(key = "header") {
                 Text(
-                    text = stringResource(R.string.module_comments_count, state.comments.size),
+                    text = stringResource(R.string.module_comments_count, commentTotal),
                     style = MiuixTheme.textStyles.body1,
                     fontWeight = FontWeight.Medium,
                     color = colorScheme.onSurface,
@@ -2459,6 +2479,16 @@ private fun CommentsPageMiuix(
                             message = stringResource(R.string.module_comments_load_failed),
                             actionText = stringResource(R.string.network_retry),
                             onAction = viewModel::refresh,
+                        )
+                    }
+                }
+
+                // 404（模块未收录或评论端点还没部署）：别显示「抢沙发」空态，直接说明这里不支持评论（A8）。
+                state.commentsUnsupported -> {
+                    item(key = "comments_unsupported") {
+                        CommentsStateCardMiuix(
+                            icon = Icons.Rounded.Info,
+                            message = stringResource(R.string.module_comments_unsupported),
                         )
                     }
                 }
@@ -2554,44 +2584,47 @@ private fun CommentsPageMiuix(
         }
 
         // 发布条：钉在底部，回复目标变化时占位文案跟着换。
-        CommentsComposerMiuix(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth(),
-            draft = draft,
-            onDraftChange = { draft = it },
-            replyTarget = replyTarget,
-            onCancelReply = { replyTarget = null },
-            charLimit = ModuleComments.MAX_COMMENT_LENGTH,
-            submitting = state.submitting,
-            submitError = state.submitError,
-            canInteract = state.canInteract,
-            onSend = {
-                val target = replyTarget
-                viewModel.submit(
-                    content = draft,
-                    // 回复顶级评论：parent_id = 顶级 id；回复楼中楼：parent_id = 所属顶级 id（B 站模式）。
-                    parentId = target?.let { t ->
-                        state.comments.firstOrNull { it.id == t.id }?.id
-                            ?: state.comments.firstOrNull { top -> top.replies.any { it.id == t.id } }?.id
-                    },
-                    replyToUid = target?.uid,
-                ) { ok ->
-                    if (ok) {
-                        draft = ""
-                        replyTarget = null
+        // 评论端点未部署/模块未收录时连输入条一起收起：留着它只会让用户白写一遍（A8）。
+        if (!state.commentsUnsupported) {
+            CommentsComposerMiuix(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth(),
+                draft = draft,
+                onDraftChange = { draft = it },
+                replyTarget = replyTarget,
+                onCancelReply = { replyTarget = null },
+                charLimit = ModuleComments.MAX_COMMENT_LENGTH,
+                submitting = state.submitting,
+                submitError = state.submitError,
+                canInteract = state.canInteract,
+                onSend = {
+                    val target = replyTarget
+                    viewModel.submit(
+                        content = draft,
+                        // 回复顶级评论：parent_id = 顶级 id；回复楼中楼：parent_id = 所属顶级 id（B 站模式）。
+                        parentId = target?.let { t ->
+                            state.comments.firstOrNull { it.id == t.id }?.id
+                                ?: state.comments.firstOrNull { top -> top.replies.any { it.id == t.id } }?.id
+                        },
+                        replyToUid = target?.uid,
+                    ) { ok ->
+                        if (ok) {
+                            draft = ""
+                            replyTarget = null
+                        }
                     }
-                }
-            },
-            onGoVerify = { navigator.push(Route.CommentVerify) },
-        )
+                },
+                onGoVerify = { navigator.push(Route.CommentVerify) },
+            )
+        }
     }
 }
 
 /**
  * 一条评论（或楼中楼里的一条回复），Miuix 版。
  *
- * 已删除的顶级评论（content 为空串）：正文换成「已删除」占位，回复保留。
+ * 已删除的顶级评论（服务端给 deleted:true、content 为空串）：正文换成「已删除」占位，回复保留。
  */
 @Composable
 private fun CommentRowMiuix(
@@ -2601,7 +2634,7 @@ private fun CommentRowMiuix(
     onReply: (CommentItem) -> Unit,
     onDelete: (CommentItem) -> Unit,
 ) {
-    val deleted = comment.content.isEmpty()
+    val deleted = comment.deleted || comment.content.isEmpty()
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -2771,7 +2804,7 @@ private fun CommentsComposerMiuix(
                     Spacer(Modifier.weight(1f))
                 }
                 Text(
-                    text = stringResource(R.string.module_comments_char_count, draft.length, charLimit),
+                    text = stringResource(R.string.module_comments_char_count, ModuleComments.codePointLength(draft), charLimit),
                     style = MiuixTheme.textStyles.footnote1,
                     color = colorScheme.onSurfaceVariantSummary,
                 )
