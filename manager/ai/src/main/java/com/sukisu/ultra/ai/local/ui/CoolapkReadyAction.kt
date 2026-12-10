@@ -3,6 +3,7 @@ package com.sukisu.ultra.ai.local.ui
 import android.content.Context
 import com.sukisu.ultra.ai.local.CoolapkCredentials
 import com.sukisu.ultra.ai.local.CoolapkCredentialsStore
+import com.sukisu.ultra.ai.local.CoolapkAppReadFailure
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.cancellation.CancellationException
@@ -33,6 +34,10 @@ internal data class CoolapkReadyState(
      * 只读快照看不到本机酷安的昵称，所以这个值通常由深读或一键就绪补上。
      */
     val identity: String? = null,
+    /** 当前生效凭据来源（manual/app/none）：只用来判断深读失败能否推翻已有登录态 */
+    val credentialSource: String = "",
+    /** 本机是否装了酷安；没装时不要再说成「没给 root 授权」 */
+    val appInstalled: Boolean = true,
 ) {
     val ready: Boolean get() = loggedIn && hasDeviceCode && blobCached
 
@@ -54,6 +59,8 @@ internal data class CoolapkReadyResult(
     val state: CoolapkReadyState,
     val failedStep: CoolapkReadyStep? = null,
     val reasonKind: String? = null,
+    /** 异常自带的中文说明；有值时界面优先显示它，核心技术原因仍走 reasonKind */
+    val message: String? = null,
 ) {
     val ok: Boolean get() = failedStep == null && state.ready
 }
@@ -67,10 +74,25 @@ internal data class CoolapkReadyResult(
  */
 internal object CoolapkReadyCache {
 
+    /** 深读复核 TTL：已登录也要定期重读，否则用户在酷安里退出后界面永远停在已就绪 */
+    private const val DEEP_CHECK_TTL_MILLIS = 60_000L
+
     @Volatile
     private var cached: CoolapkReadyState? = null
 
+    @Volatile
+    private var deepCheckedAtMillis = 0L
+
     fun peek(): CoolapkReadyState? = cached
+
+    /** 上次真正读过本机酷安是否已过期 */
+    fun deepStale(): Boolean =
+        System.currentTimeMillis() - deepCheckedAtMillis >= DEEP_CHECK_TTL_MILLIS
+
+    /** 深读完成（无论成功失败）后调用，让同一分钟内切回页面不再重复走 su */
+    fun markDeepChecked() {
+        deepCheckedAtMillis = System.currentTimeMillis()
+    }
 
     fun put(state: CoolapkReadyState) {
         cached = state
@@ -104,6 +126,7 @@ internal object CoolapkReadyCache {
     /** 手动凭据被改写或清空后调用：丢掉「已确认登录」的旧结论，下一次 probe 重新判定。 */
     fun clear() {
         cached = null
+        deepCheckedAtMillis = 0L
     }
 }
 
@@ -118,38 +141,71 @@ internal object CoolapkReady {
      */
     suspend fun probe(context: Context): CoolapkReadyState = withContext(Dispatchers.IO) {
         val snapshot = coolapkQuiet { CoolapkAuthActions.loadSnapshot(context) }.getOrNull()
+        // 安装判断只走 PackageManager、不跑 su；查询异常时保守当作已安装，
+        // 避免一次 PM 故障就把用户引到「未安装」的错误结论上
+        val installed = coolapkQuiet {
+            CoolapkCredentialsStore.isCoolapkInstalled(context)
+        }.getOrDefault(true)
         // 只读快照看不到本机酷安的登录态：并入缓存时保留已经确认过的结论，
         // 否则详情页每次进页面 probe 一次，都会把设置页深读补出来的「已就绪」冲回去
-        CoolapkReadyCache.reconcile(snapshot?.toState() ?: CoolapkReadyState(loaded = true))
+        CoolapkReadyCache.reconcile(
+            (snapshot?.toState() ?: CoolapkReadyState(loaded = true)).copy(appInstalled = installed),
+        )
     }
 
     /**
-     * 静默深读：先拿 [probe] 的快照，快照里没有登录态时再读一次本机酷安（走 su，最坏几十秒）。
+     * 静默深读：先拿 [probe] 的快照，深读 TTL 过期时再读一次本机酷安（走 su，最坏几十秒）。
      *
-     * 只有「本机酷安已登录、手动配置却是空的」用户才会真的走到 su；已经有登录态就直接返回，
-     * 不白弹一次 root 授权。调用方必须放进后台协程，不要 await 在首帧路径上。
+     * 手动凭据优先：resolve 命中手动登录态时不会走到 App 读取；已登录但 TTL 过期仍会重新确认，
+     * 这样用户在酷安里退出后能回落。未装酷安时传 forProbe=true，不允许 spawn su。
+     * 调用方必须放进后台协程，不要 await 在首帧路径上。
      */
     suspend fun probeDeep(context: Context): CoolapkReadyState {
         val base = probe(context)
-        if (base.loggedIn) return base
-        val fromApp = coolapkQuiet { CoolapkAuthActions.readFromApp(context) }.getOrNull() ?: return base
-        val deep = if (CoolapkCredentialsStore.isLoggedIn(fromApp)) {
-            base.copy(
+        // 已登录时一分钟内不重复走 su；未登录时保留原来的「每次回页面都试一次」，
+        // 否则用户切到酷安登录完马上回来，会被误判成还没登录、要等一分钟才恢复。
+        if (base.loggedIn && !CoolapkReadyCache.deepStale()) return base
+        // 静默路径：未装酷安时不探测 root，也不强制跳过缓存
+        val read = coolapkQuiet { CoolapkAuthActions.readFromApp(context, forProbe = true) }
+        val fromApp = read.getOrNull()
+        val stillLoggedIn = fromApp != null && CoolapkCredentialsStore.isLoggedIn(fromApp)
+        // 手动填的 Cookie 与酷安 App 装没装无关：App 卸载或退出登录不能把它一起判死
+        val manualLogin = base.credentialSource == CoolapkCredentialsStore.SOURCE_MANUAL
+        // 只有「没装酷安」与「酷安里确实没有登录信息」能证明登录态已失效；
+        // 没 root、su 失败、解析失败都只说明这次读不到，不能把已确认的登录态冲掉。
+        // 读取抛异常时 failure 为 null，同样不降级。
+        val failure = if (read.isFailure) null else CoolapkCredentialsStore.readFailure()
+        val canDowngrade = !manualLogin && (
+            failure == CoolapkAppReadFailure.NOT_INSTALLED ||
+                failure == CoolapkAppReadFailure.NO_IDENTITY
+            )
+        val deep = when {
+            stillLoggedIn -> base.copy(
                 loggedIn = true,
                 identity = fromApp.identityTextOrNull() ?: base.identity,
                 diagnostic = CoolapkCredentialsStore.readDiag(),
+                credentialSource = if (manualLogin) base.credentialSource else fromApp.source,
             )
-        } else {
-            base
+            base.loggedIn && !canDowngrade -> base
+            else -> base.copy(
+                loggedIn = false,
+                identity = null,
+                diagnostic = CoolapkCredentialsStore.readDiag() ?: base.diagnostic,
+            )
         }
         CoolapkReadyCache.put(deep)
+        CoolapkReadyCache.markDeepChecked()
         return deep
     }
 
     /** 一键就绪：按 登录 → 设备标识 → 签名材料 的顺序补齐，任一步失败就停在那里并带回原因。 */
     suspend fun ensure(context: Context): CoolapkReadyResult = withContext(Dispatchers.IO) {
         var snapshot = coolapkQuiet { CoolapkAuthActions.loadSnapshot(context) }.getOrNull()
-        var state = snapshot?.toState() ?: CoolapkReadyState(loaded = true)
+        val installed = coolapkQuiet {
+            CoolapkCredentialsStore.isCoolapkInstalled(context)
+        }.getOrDefault(true)
+        var state = (snapshot?.toState() ?: CoolapkReadyState(loaded = true))
+            .copy(appInstalled = installed)
 
         // 1) 登录态：只有明显没登录时才去读本机酷安，避免明明能用还白弹一次 root 授权
         if (!state.loggedIn) {
@@ -160,18 +216,33 @@ internal object CoolapkReady {
                 state = state.copy(
                     loggedIn = CoolapkCredentialsStore.isLoggedIn(resolved),
                     identity = resolved.identityTextOrNull() ?: state.identity,
+                    credentialSource = resolved.source,
                 )
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                return@withContext CoolapkReadyResult(state, CoolapkReadyStep.COOKIE, e.coolapkKind())
+                return@withContext CoolapkReadyResult(
+                    state,
+                    CoolapkReadyStep.COOKIE,
+                    e.coolapkKind(),
+                    e.message,
+                )
             }
-            // 读到内容但既没有 uid + token 也没有有效 SESSID：用户需要先去酷安 App 登录一次
+            // 读到内容但既没有 uid + token 也没有有效 SESSID：用户需要先去酷安 App 登录一次。
+            // 失败原因按凭据层的结构化枚举分流：「没装酷安」「酷安里没登录」「没 root」文案不同
             if (!state.loggedIn) {
                 // 读取失败的具体原因留在凭据层，这里带出去给「技术详情」看
                 state = state.copy(diagnostic = CoolapkCredentialsStore.readDiag())
-                // 读不到登录态时区分「真的没登录」与「进程没拿到 root」，文案与排查指引不同
-                val reason = if (CoolapkCredentialsStore.rootAvailable()) "no_identity" else "root_denied"
+                val reason = when (CoolapkCredentialsStore.readFailure()) {
+                    CoolapkAppReadFailure.NOT_INSTALLED -> "not_installed"
+                    CoolapkAppReadFailure.NO_ROOT -> "root_denied"
+                    CoolapkAppReadFailure.PREFS_MISSING -> "prefs_missing"
+                    CoolapkAppReadFailure.PARSE_ERROR -> "parse_error"
+                    CoolapkAppReadFailure.SU_FAILED -> "su_failed"
+                    CoolapkAppReadFailure.NO_IDENTITY, null -> {
+                        if (CoolapkCredentialsStore.rootAvailable()) "no_identity" else "root_denied"
+                    }
+                }
                 return@withContext CoolapkReadyResult(state, CoolapkReadyStep.COOKIE, reason)
             }
         }
@@ -184,7 +255,12 @@ internal object CoolapkReady {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                return@withContext CoolapkReadyResult(state, CoolapkReadyStep.DEVICE, e.coolapkKind())
+                return@withContext CoolapkReadyResult(
+                    state,
+                    CoolapkReadyStep.DEVICE,
+                    e.coolapkKind(),
+                    e.message,
+                )
             }
         }
 
@@ -199,12 +275,21 @@ internal object CoolapkReady {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                return@withContext CoolapkReadyResult(state, CoolapkReadyStep.BLOB, e.coolapkKind())
+                return@withContext CoolapkReadyResult(
+                    state,
+                    CoolapkReadyStep.BLOB,
+                    e.coolapkKind(),
+                    e.message,
+                )
             }
         }
 
         CoolapkReadyResult(state)
-    }.also { CoolapkReadyCache.put(it.state) }
+    }.also {
+        CoolapkReadyCache.put(it.state)
+        // 一键就绪刚做过深读（成功或卡在后面的步骤都算），记下时间避免回页面立刻再读一次
+        CoolapkReadyCache.markDeepChecked()
+    }
 }
 
 /**
@@ -229,6 +314,7 @@ private fun CoolapkAuthSnapshot.toState(): CoolapkReadyState = CoolapkReadyState
     blobCached = blobCached,
     diagnostic = CoolapkCredentialsStore.readDiag(),
     identity = credentials.identityTextOrNull(),
+    credentialSource = credentials.source,
 )
 
 /** 界面展示用的登录身份：昵称优先，没有昵称退到 uid；两者都没有就是 null。 */

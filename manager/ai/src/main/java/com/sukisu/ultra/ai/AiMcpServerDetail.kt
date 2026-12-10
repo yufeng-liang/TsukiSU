@@ -83,6 +83,7 @@ import com.sukisu.ultra.ai.local.ui.CoolapkReady
 import com.sukisu.ultra.ai.local.ui.CoolapkReadyCache
 import com.sukisu.ultra.ai.local.ui.CoolapkReadyState
 import com.sukisu.ultra.ai.local.ui.CoolapkReadyStep
+import com.sukisu.ultra.ai.local.ui.coolapkReasonText
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
@@ -294,12 +295,23 @@ private const val MCP_TOOL_REVEAL_DELAY_MS = 420L
 
 // 自检工具（echo / local_status）由协议层过滤，不下发给模型，界面拿到的就是全部可见工具
 
-/** 就绪提示的说明文案：按第一个缺失的前提取对应的一句。 */
-private fun mcpReadyDescRes(state: CoolapkReadyState): Int = when (state.missing) {
-    CoolapkReadyStep.COOKIE -> R.string.ai_mcp_ready_desc_no_login
-    CoolapkReadyStep.DEVICE -> R.string.ai_mcp_ready_desc_no_device
-    CoolapkReadyStep.BLOB -> R.string.ai_mcp_ready_desc_no_blob
-    null -> R.string.ai_mcp_ready_desc_no_login
+/** 失败原因的一句话：失败值是 kind，翻成当前语言；原始值仍留给技术详情。 */
+@Composable
+private fun mcpReadyFailureText(failure: String): String =
+    coolapkReasonText(LocalContext.current, failure, null)
+
+/** 就绪提示的说明文案：先区分「没装酷安」，再按第一个缺失的前提取对应的一句。 */
+private fun mcpReadyDescRes(state: CoolapkReadyState): Int {
+    // 未安装优先于「缺哪一步」：缺设备码或签名材料时也要先告诉用户装酷安
+    if (!state.appInstalled) {
+        return R.string.ai_mcp_ready_desc_not_installed
+    }
+    return when (state.missing) {
+        CoolapkReadyStep.COOKIE -> R.string.ai_mcp_ready_desc_no_login
+        CoolapkReadyStep.DEVICE -> R.string.ai_mcp_ready_desc_no_device
+        CoolapkReadyStep.BLOB -> R.string.ai_mcp_ready_desc_no_blob
+        null -> R.string.ai_mcp_ready_desc_no_login
+    }
 }
 
 /** 技术详情那一行：失败原因与卡住的步骤都是排障用的原始标识，不做翻译。 */
@@ -618,7 +630,10 @@ private fun McpReadyBannerMaterial(
             Text(
                 text = when {
                     done -> stringResource(R.string.ai_mcp_ready_done)
-                    failure != null -> stringResource(R.string.ai_mcp_ready_failed, failure)
+                    failure != null -> stringResource(
+                        R.string.ai_mcp_ready_failed,
+                        mcpReadyFailureText(failure),
+                    )
                     else -> stringResource(mcpReadyDescRes(state))
                 },
                 // 说明文字与图标左对齐、不再缩进到标题下方：长句一行到底更好读
@@ -743,7 +758,10 @@ private fun McpReadyBannerMiuix(
             MiuixText(
                 text = when {
                     done -> stringResource(R.string.ai_mcp_ready_done)
-                    failure != null -> stringResource(R.string.ai_mcp_ready_failed, failure)
+                    failure != null -> stringResource(
+                        R.string.ai_mcp_ready_failed,
+                        mcpReadyFailureText(failure),
+                    )
                     else -> stringResource(mcpReadyDescRes(state))
                 },
                 // 与 Material3 版一致：说明文字与图标左对齐，不再缩进到标题下方

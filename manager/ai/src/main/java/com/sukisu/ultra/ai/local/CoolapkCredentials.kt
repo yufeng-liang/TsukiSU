@@ -2,6 +2,7 @@ package com.sukisu.ultra.ai.local
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.content.pm.PackageManager
 import android.os.Build
 import android.util.Xml
 import com.sukisu.ultra.ai.AiSecureStore
@@ -31,12 +32,71 @@ internal data class CoolapkCredentials(
 }
 
 /**
+ * 本机酷安读取失败的结构化原因。
+ *
+ * 诊断文本是给「技术详情」看的原始串；这个枚举给界面判断「没装酷安」「没 root」「酷安里没登录」用，
+ * 避免把「手机没装酷安」误报成「没给 root 授权」，也避免为了一个不存在的 App 去弹 su 授权框。
+ */
+internal enum class CoolapkAppReadFailure {
+    NOT_INSTALLED,
+    NO_ROOT,
+    PREFS_MISSING,
+    NO_IDENTITY,
+    PARSE_ERROR,
+    SU_FAILED,
+}
+
+/**
  * 登录态解析：手动 Cookie 优先，其次读已装酷安 App 的偏好文件，最后回落空凭据。
  *
  * 读 App 偏好需要 root（/data/data 下的文件普通应用读不到），读不到就当作没有，
  * 不抛异常，让用户还能手动填 Cookie。
  */
 internal object CoolapkCredentialsStore {
+
+    /** 酷安正式包名：PackageManager 查询和默认偏好目录都用它 */
+    private const val COOLAPK_PACKAGE = "com.coolapk.market"
+
+    /** 安装状态缓存 TTL：只压掉同一次检测里的重复查询，用户装完酷安切回来几秒内就能重新识别 */
+    private const val INSTALL_CACHE_TTL_MILLIS = 5_000L
+
+    @Volatile
+    private var installCached: Boolean? = null
+
+    @Volatile
+    private var installCachedAtMillis = 0L
+
+    /**
+     * 本机是否装了酷安（走 PackageManager，不跑 su）。
+     *
+     * Android 11+ 的包可见性依赖清单里的 <queries> 声明；查询结果按 5 秒缓存。
+     * 只有 [PackageManager.NameNotFoundException] 才代表「确实没装」；其他查询异常
+     * （PM 临时故障、权限问题）原样抛给调用方，让上层按「未知」保守处理，避免误报成未安装。
+     * 用户没装酷安时连 root 都不该探测：有些机型一 spawn su 就弹授权框。
+     */
+    fun isCoolapkInstalled(context: Context): Boolean {
+        val cached = installCached
+        if (cached != null && System.currentTimeMillis() - installCachedAtMillis < INSTALL_CACHE_TTL_MILLIS) {
+            return cached
+        }
+        val installed = try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                context.packageManager.getPackageInfo(
+                    COOLAPK_PACKAGE,
+                    PackageManager.PackageInfoFlags.of(0L),
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                context.packageManager.getPackageInfo(COOLAPK_PACKAGE, 0)
+            }
+            true
+        } catch (missing: PackageManager.NameNotFoundException) {
+            false
+        }
+        installCached = installed
+        installCachedAtMillis = System.currentTimeMillis()
+        return installed
+    }
 
     const val SOURCE_MANUAL = "manual"
     const val SOURCE_APP = "app"
@@ -98,6 +158,12 @@ internal object CoolapkCredentialsStore {
         if (diag.summary.isEmpty()) diag.status else diag.status + " | " + diag.summary
     }
 
+    @Volatile
+    private var lastAppFailure: CoolapkAppReadFailure? = null
+
+    /** 最近一次读本机酷安失败的结构化原因；读取成功或还没读过时为 null */
+    fun readFailure(): CoolapkAppReadFailure? = lastAppFailure
+
     /** 诊断摘要的长度上限，超出直接截断 */
     private const val DIAG_SUMMARY_MAX_CHARS = 120
 
@@ -127,10 +193,20 @@ internal object CoolapkCredentialsStore {
         return out
     }
 
-    /** 实际生效的登录态：手动 > 已装 App > 空 */
-    fun resolve(context: Context): CoolapkCredentials {
+    /**
+     * 实际生效的登录态：手动 > 已装 App > 空。
+     *
+     * [allowRootWhenNotInstalled] 只影响「当前用户 PM 查不到酷安」的场景：默认仍不去 spawn su；
+     * 设置页的显式读取/一键就绪传 true，才允许探测一次 root 去覆盖工作资料或应用分身。
+     * [force] 为 true 时跳过 App 读取缓存，用于用户主动点「读取登录态」后必须拿到最新结果。
+     */
+    fun resolve(
+        context: Context,
+        allowRootWhenNotInstalled: Boolean = false,
+        force: Boolean = false,
+    ): CoolapkCredentials {
         load(context).takeIf { hasIdentity(it) }?.let { return it }
-        readFromCoolapkApp()?.let { return it }
+        readFromCoolapkApp(context, allowRootWhenNotInstalled, force)?.let { return it }
         return CoolapkCredentials(source = SOURCE_NONE)
     }
 
@@ -311,28 +387,51 @@ internal object CoolapkCredentialsStore {
     @Volatile
     private var appReadCached: CoolapkCredentials? = null
 
+    /** 与 [appReadCached] 配套的失败原因：缓存命中时仍要能回答「为什么没读到」 */
+    @Volatile
+    private var appFailureCached: CoolapkAppReadFailure? = null
+
     /**
-     * 读已装酷安 App 的偏好文件，拿不到（无 root 或文件不存在）返回 null。
+     * 读已装酷安 App 的偏好文件，拿不到（未安装、无 root、偏好文件缺失、解析失败等）返回 null，
+     * 具体原因见 [readFailure]。
      *
      * 每次 resolve() 都会走到这里，而直读加 su 回退的代价很高（要 spawn su 进程），
      * 所以结果按 TTL 缓存：成功 60 秒、失败 10 秒，两份都会过期，不存在永不过期的缓存。
+     * 未安装的失败缓存会挡住「分身装在别的用户下」的补救：显式允许 root 时跳过这条缓存重新探测。
      */
-    private fun readFromCoolapkApp(): CoolapkCredentials? {
+    private fun readFromCoolapkApp(
+        context: Context,
+        allowRootWhenNotInstalled: Boolean,
+        force: Boolean,
+    ): CoolapkCredentials? {
         val stamped = appReadAtMillis
-        if (stamped != 0L) {
+        if (!force && stamped != 0L) {
             val ttl = if (appReadCached != null) APP_READ_TTL_MILLIS else APP_READ_FAIL_TTL_MILLIS
-            if (System.currentTimeMillis() - stamped < ttl) return appReadCached
+            val cachedNotInstalled = appReadCached == null &&
+                appFailureCached == CoolapkAppReadFailure.NOT_INSTALLED
+            if (System.currentTimeMillis() - stamped < ttl && !(allowRootWhenNotInstalled && cachedNotInstalled)) {
+                lastAppFailure = appFailureCached
+                return appReadCached
+            }
         }
-        val fresh = readFromCoolapkAppUncached()
+        val fresh = readFromCoolapkAppUncached(context, allowRootWhenNotInstalled)
         appReadCached = fresh
+        appFailureCached = lastAppFailure
         appReadAtMillis = System.currentTimeMillis()
         return fresh
     }
 
     /** 真正的读取实现，不带缓存 */
-    private fun readFromCoolapkAppUncached(): CoolapkCredentials? {
-        val entries = readCoolapkPrefs() ?: return null
-        if (entries.isEmpty()) return null
+    private fun readFromCoolapkAppUncached(
+        context: Context,
+        allowRootWhenNotInstalled: Boolean,
+    ): CoolapkCredentials? {
+        lastAppFailure = null
+        val entries = readCoolapkPrefs(context, allowRootWhenNotInstalled) ?: return null
+        if (entries.isEmpty()) {
+            lastAppFailure = CoolapkAppReadFailure.PARSE_ERROR
+            return null
+        }
         val fullCookie = entries["cookie"] ?: entries["login_cookie"]
         val sessid = entries["SESSID"] ?: entries["sessid"]
         val uid = entries["uid"] ?: entries["UID"]
@@ -344,6 +443,7 @@ internal object CoolapkCredentialsStore {
             buildCookie(sessid, uid, username, token)
         }
         if (cookie.isEmpty() && (uid.isNullOrBlank() || token.isNullOrBlank())) {
+            lastAppFailure = CoolapkAppReadFailure.NO_IDENTITY
             setDiag("no_uid_token", "cookie_len=" + cookie.length)
             return null
         }
@@ -362,6 +462,7 @@ internal object CoolapkCredentialsStore {
             "read=" + readPath + " cookie_len=" + cookie.length +
                 " sessid=" + hasValidSessid(cookie) + " device_len=" + deviceCode.length,
         )
+        lastAppFailure = null
         return CoolapkCredentials(
             uid = uid.orEmpty(),
             username = username,
@@ -387,8 +488,11 @@ internal object CoolapkCredentialsStore {
     }
 
     /** 解析 SharedPreferences 的 xml：只关心顶层带 name 属性的标量节点 */
-    private fun readCoolapkPrefs(): Map<String, String>? {
-        val raw = readPrefsText() ?: return null
+    private fun readCoolapkPrefs(
+        context: Context,
+        allowRootWhenNotInstalled: Boolean,
+    ): Map<String, String>? {
+        val raw = readPrefsText(context, allowRootWhenNotInstalled) ?: return null
         // su 的输出可能混进提示行或 stderr，截到第一个 map 标签再解析，避免整份 XML 因为前缀解析失败
         val start = raw.indexOf("<map")
         val text = if (start > 0) raw.substring(start) else raw
@@ -414,17 +518,31 @@ internal object CoolapkCredentialsStore {
             }
         } catch (e: Exception) {
             setDiag("parse_ex=" + e.javaClass.simpleName, "keys=" + result.size)
-            return result.ifEmpty { null }
+            if (result.isEmpty()) {
+                lastAppFailure = CoolapkAppReadFailure.PARSE_ERROR
+                return null
+            }
+            return result
         }
-        if (result.isEmpty()) setDiag("parsed=0")
+        if (result.isEmpty()) {
+            setDiag("parsed=0")
+            lastAppFailure = CoolapkAppReadFailure.PARSE_ERROR
+            return null
+        }
         return result
     }
 
     /**
      * 取偏好文件正文。酷安的 /data/data 目录对其他应用不可读，普通应用直读必然失败，
      * 所以先直读；直读失败且确实拿到 root 时才用 su 读，没 root 直接放弃、不 spawn su 进程。
+     *
+     * [allowRootWhenNotInstalled] 控制「当前用户 PM 查不到酷安」时的策略：默认只复用已缓存的
+     * root 授权结果（不弹框）；显式读取/一键就绪允许探测一次 root，扫 /data/user/<id> 下的分身。
      */
-    private fun readPrefsText(): String? {
+    private fun readPrefsText(
+        context: Context,
+        allowRootWhenNotInstalled: Boolean = false,
+    ): String? {
         val file = File(COOLAPK_PREFS_PATH)
         if (file.canRead()) {
             val direct = runCatching { file.readText() }.getOrNull()
@@ -433,22 +551,49 @@ internal object CoolapkCredentialsStore {
                 return direct
             }
         }
-        // 没有 root 就不去 spawn su：不少机型会弹授权框甚至一直挂着，直读失败已经足够说明问题
+        // 先确认装没装：没装酷安时默认连 root 都不探测，避免为一个不存在的目标弹 su 授权框。
+        // 放在直读之后：万一 App 已卸载但数据残留，直读成功仍然能用。
+        // 例外：显式读取允许探测一次 root；静默路径只在已有 root 授权缓存时继续，
+        // 这样「分身装在 user 999、当前用户 PM 查不到」仍能靠 discoverCoolapkPrefs 救回来。
+        val installed = try {
+            isCoolapkInstalled(context)
+        } catch (error: Exception) {
+            // PM 查询异常时无法下「没装」的结论：保守按已安装继续，让 root 读取决定结果。
+            true
+        }
+        if (!installed && !allowRootWhenNotInstalled && cachedRoot() != true) {
+            lastAppFailure = CoolapkAppReadFailure.NOT_INSTALLED
+            setDiag("not_installed", "pkg=" + COOLAPK_PACKAGE)
+            return null
+        }
+        // 没有 root 就不去 spawn su：不少机型会弹授权框甚至一直挂着，直读失败已经足够说明问题。
+        // 未安装 + 显式探测仍没 root 时，根因还是「没装」，不要误报成「没给 root 授权」。
         if (!rootAvailable()) {
-            setDiag("no_root", "direct_denied file=" + file.name)
+            lastAppFailure = if (!installed) {
+                CoolapkAppReadFailure.NOT_INSTALLED
+            } else {
+                CoolapkAppReadFailure.NO_ROOT
+            }
+            setDiag(
+                if (!installed) "not_installed" else "no_root",
+                "direct_denied file=" + file.name + " installed=" + installed,
+            )
             return null
         }
         val rooted = runRoot("cat " + COOLAPK_PREFS_PATH)
         if (rooted == null) {
             // 具体原因（su_timeout / su_exit=N / su_ex=...）已由 execSu 写进诊断，这里不再覆盖
+            lastAppFailure = CoolapkAppReadFailure.SU_FAILED
             return null
         }
         if (!rooted.contains("<map")) {
             val discovered = discoverCoolapkPrefs()
             if (discovered != null) return discovered
+            lastAppFailure = CoolapkAppReadFailure.PREFS_MISSING
             setDiag("su_no_map", "out_len=" + rooted.length + " head=" + rooted.take(60))
             return null
         }
+        lastAppFailure = null
         setDiag("su_ok", "len=" + rooted.length)
         return rooted
     }
@@ -461,26 +606,33 @@ internal object CoolapkCredentialsStore {
     private val SAFE_SHELL_SEGMENT = Regex("^[A-Za-z0-9._]+$")
 
     private fun discoverCoolapkPrefs(): String? {
-        val packages = runRoot("ls -1 /data/data | grep -i coolapk") ?: return null
-        // ls 的输出会拼进 su 命令，必须过白名单，命中不上的直接跳过，防命令注入
-        val candidates = packages.lineSequence().map { it.trim() }
-            .filter { it.isNotEmpty() && it.contains("coolapk") && SAFE_SHELL_SEGMENT.matches(it) }
-            .take(4).toList()
-        if (candidates.isEmpty()) {
-            setDiag("discover_none", "out_len=" + packages.length)
-            return null
-        }
-        for (pkg in candidates) {
-            for (name in COOLAPK_PREF_NAMES) {
-                if (!SAFE_SHELL_SEGMENT.matches(name)) continue
-                val text = runRoot("cat /data/data/$pkg/shared_prefs/$name") ?: continue
-                if (text.contains("<map")) {
-                    setDiag("discover_ok", "pkg=" + pkg + " file=" + name)
-                    return text
+        // 先扫主用户；主用户没有时再扫 /data/user/<id>，覆盖工作资料与「应用分身」
+        // （分身装在独立用户下，例如小米的 999），避免这类机器被误判成没装酷安。
+        val bases = mutableListOf("/data/data")
+        runRoot("ls -1 /data/user")?.lineSequence()
+            ?.map { it.trim() }
+            ?.filter { it.matches(Regex("^[1-9][0-9]{0,9}$")) }
+            ?.take(4)
+            ?.forEach { bases.add("/data/user/" + it) }
+        for (base in bases) {
+            val packages = runRoot("ls -1 $base | grep -i coolapk") ?: continue
+            // ls 的输出会拼进 su 命令，必须过白名单，命中不上的直接跳过，防命令注入
+            val candidates = packages.lineSequence().map { it.trim() }
+                .filter { it.isNotEmpty() && it.contains("coolapk") && SAFE_SHELL_SEGMENT.matches(it) }
+                .take(4).toList()
+            if (candidates.isEmpty()) continue
+            for (pkg in candidates) {
+                for (name in COOLAPK_PREF_NAMES) {
+                    if (!SAFE_SHELL_SEGMENT.matches(name)) continue
+                    val text = runRoot("cat $base/$pkg/shared_prefs/$name") ?: continue
+                    if (text.contains("<map")) {
+                        setDiag("discover_ok", "base=" + base + " pkg=" + pkg + " file=" + name)
+                        return text
+                    }
                 }
             }
         }
-        setDiag("discover_nofile", "pkgs=" + candidates.joinToString(","))
+        setDiag("discover_nofile", "bases=" + bases.joinToString(","))
         return null
     }
 

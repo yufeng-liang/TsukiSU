@@ -587,6 +587,20 @@
     <string name="ai_coolapk_auth_blob_ok">Signature data ready (%1$s bytes)</string>
     <string name="ai_coolapk_auth_blob_failed">Extract failed: %1$s</string>
 
+    <!-- Coolapk sign-in failures: one plain sentence in the UI, raw kind stays in Technical details -->
+    <string name="ai_coolapk_reason_not_installed">Coolapk is not installed on this phone</string>
+    <string name="ai_coolapk_reason_root_denied">Root access is not granted, so Coolapk sign-in info cannot be read</string>
+    <string name="ai_coolapk_reason_no_identity">Coolapk itself is not signed in; sign in there and retry</string>
+    <string name="ai_coolapk_reason_prefs_missing">Coolapk\'s sign-in file was not found; the version may differ or the data is not created yet</string>
+    <string name="ai_coolapk_reason_parse_error">Could not parse Coolapk\'s sign-in info</string>
+    <string name="ai_coolapk_reason_su_failed">The root read failed; check the grant and retry</string>
+    <string name="ai_coolapk_reason_apk_missing">Coolapk\'s APK was not found; make sure it is installed</string>
+    <string name="ai_coolapk_reason_blob_missing">No usable signing material in the Coolapk APK; update Coolapk and retry</string>
+    <string name="ai_coolapk_reason_blob_empty">Signing material is empty; extract it again</string>
+    <string name="ai_coolapk_reason_sign_failed">Request signing failed; retry, or update Coolapk and read the sign-in info again</string>
+    <string name="ai_coolapk_reason_device_missing">The device identifier is missing; tap Regenerate and retry</string>
+    <string name="ai_coolapk_reason_unknown">Unknown failure; open Technical details for the raw reason</string>
+
     <!-- 内置酷安 MCP：一键就绪、连接状态与详情页提示 -->
     <string name="ai_mcp_builtin_server_name">Coolapk MCP</string>
     <string name="ai_mcp_reconnect">Reconnect</string>
@@ -598,8 +612,9 @@
     <string name="ai_mcp_ready_title">Coolapk sign-in info not read</string>
     <string name="ai_mcp_ready_title_checking">Checking Coolapk sign-in info…</string>
     <string name="ai_mcp_ready_desc_no_login">Reading the Coolapk sign-in info on this device needs root access. Grant it to this app in TsukiSU, Superuser, then retry. Most tools also work without it.</string>
+    <string name="ai_mcp_ready_desc_not_installed">Coolapk is not installed, so its sign-in info cannot be read. Paste a Cookie by hand, or install Coolapk, sign in and tap One-tap setup. Most tools work signed out.</string>
     <string name="ai_mcp_ready_desc_no_blob">Signing material is missing; the first setup needs one root grant.</string>
-    <string name="ai_mcp_ready_desc_no_device">The device identifier is missing; the first setup needs one root grant.</string>
+    <string name="ai_mcp_ready_desc_no_device">The device identifier is missing; One-tap setup creates it without root.</string>
     <string name="ai_mcp_ready_action">One-tap setup</string>
     <string name="ai_mcp_ready_running">Setting up…</string>
     <string name="ai_mcp_ready_done">Ready</string>
@@ -608,12 +623,14 @@
     <string name="ai_coolapk_auth_state_loading">Checking…</string>
     <string name="ai_coolapk_auth_state_ready">Ready, every Coolapk tool works</string>
     <string name="ai_coolapk_auth_state_no_login">Sign-in info not read (most tools work signed out)</string>
-    <string name="ai_coolapk_auth_state_no_device">Device identifier not read (root access required)</string>
+    <string name="ai_coolapk_auth_state_no_device">Device identifier not read (regenerate it)</string>
     <string name="ai_coolapk_auth_state_no_blob">Signing material not ready (root access required)</string>
+    <string name="ai_coolapk_auth_state_not_installed">Coolapk is not installed (Cookie can be entered by hand)</string>
     <string name="ai_coolapk_auth_ready_now">Set up</string>
     <string name="ai_coolapk_auth_ready_running">Reading from Coolapk on this phone…</string>
     <string name="ai_coolapk_auth_ready_ok">Read from Coolapk on this phone</string>
     <string name="ai_coolapk_auth_offline_hint">Most tools work signed out; tap One-tap ready to complete setup</string>
+    <string name="ai_coolapk_auth_offline_hint_not_installed">Coolapk not detected: paste a Cookie by hand; signing material needs the installed app</string>
     <string name="ai_coolapk_auth_manual_title">Manual setup</string>
     <string name="ai_coolapk_auth_tech">Technical details</string>
     <string name="ai_coolapk_auth_ready_done">Ready</string>

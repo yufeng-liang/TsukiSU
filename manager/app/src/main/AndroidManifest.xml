@@ -40,6 +40,9 @@
              向导会把「已装」误判成「未装」并重复下载安装。 -->
         <package android:name="com.chunqiunativecheck" />
         <package android:name="com.eltavine.duckdetector" />
+        <!-- 酷安登录态读取：Android 11+ 不声明就看 detect 不到已安装的酷安，
+             会把「装了酷安」误报成「未安装」，也读不到它的应用信息。 -->
+        <package android:name="com.coolapk.market" />
     </queries>
 
     <application

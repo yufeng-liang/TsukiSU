@@ -99,6 +99,8 @@ internal fun CoolapkAuthCard(modifier: Modifier = Modifier) {
     // 一键就绪的结果：成功一句话；失败一句话加一个可展开的技术原因
     var readyOk by remember { mutableStateOf(false) }
     var failReason by remember { mutableStateOf<String?>(null) }
+    // 原始失败标识 + 诊断，只给「技术详情」；failReason 存的是翻好的用户文案
+    var failTech by remember { mutableStateOf<String?>(null) }
     var failStep by remember { mutableStateOf<CoolapkReadyStep?>(null) }
     var techExpanded by remember { mutableStateOf(false) }
     var manualExpanded by remember { mutableStateOf(false) }
@@ -116,7 +118,11 @@ internal fun CoolapkAuthCard(modifier: Modifier = Modifier) {
                 blobCached = it.blobCached
             }
             .onFailure {
-                notice = CoolapkNotice(R.string.ai_coolapk_auth_load_failed, it.coolapkKind(), isError = true)
+                notice = CoolapkNotice(
+                    R.string.ai_coolapk_auth_load_failed,
+                    coolapkReasonText(context, it.coolapkKind(), it.message),
+                    isError = true,
+                )
             }
     }
 
@@ -129,7 +135,7 @@ internal fun CoolapkAuthCard(modifier: Modifier = Modifier) {
             reloadSnapshot()
             val probed = coolapkAttempt { CoolapkReady.probe(context) }.getOrNull() ?: return@launch
             state = probed
-            if (!probed.loggedIn) {
+            if (!probed.loggedIn || CoolapkReadyCache.deepStale()) {
                 val deep = coolapkAttempt { CoolapkReady.probeDeep(context) }.getOrNull()
                 if (deep != null) state = deep
             }
@@ -142,6 +148,7 @@ internal fun CoolapkAuthCard(modifier: Modifier = Modifier) {
         busy = true
         readyOk = false
         failReason = null
+        failTech = null
         failStep = null
         scope.launch {
             try {
@@ -151,15 +158,20 @@ internal fun CoolapkAuthCard(modifier: Modifier = Modifier) {
                     readyOk = true
                 } else {
                     failStep = done.failedStep
-                    failReason = listOfNotNull(
-                        done.reasonKind ?: done.failedStep?.name ?: "-",
+                    // 界面只显示翻成当前语言的一句人话；原始 kind 与诊断留给技术详情
+                    failReason = coolapkReasonText(context, done.reasonKind, done.message)
+                    failTech = listOfNotNull(
+                        done.reasonKind ?: done.failedStep?.name,
                         done.state.diagnostic,
-                    ).joinToString(" | ")
+                    ).joinToString(" | ").ifEmpty { "-" }
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Throwable) {
-                failReason = error.coolapkKind()
+                val kind = error.coolapkKind()
+                failReason = coolapkReasonText(context, kind, error.message)
+                failTech = listOfNotNull(kind, CoolapkCredentialsStore.readDiag())
+                    .joinToString(" | ").ifEmpty { "-" }
             }
             // 状态以 probe 为准：ensure 之后本机可能又被别处改过
             state = CoolapkReady.probe(context)
@@ -173,20 +185,28 @@ internal fun CoolapkAuthCard(modifier: Modifier = Modifier) {
         if (busy) return
         busy = true
         notice = null
+        // 用户主动读取必须跳过 60 秒深读缓存，并且先丢掉旧的「已登录」结论：
+        // 否则在酷安里退出后再点读取，下面 probe 的只升不降策略会把旧结论又捞回来。
+        CoolapkReadyCache.clear()
         scope.launch {
-            coolapkAttempt { CoolapkAuthActions.readFromApp(context) }
+            coolapkAttempt { CoolapkAuthActions.readFromApp(context, force = true) }
                 .onSuccess { resolved ->
                     credentials = resolved
                     // 深读结果只活在这次调用里、不落手动配置：不并入缓存的话，
                     // 下面的 probe 只看 prefs，会立刻把刚读到的登录态抹掉
-                    if (CoolapkCredentialsStore.isLoggedIn(resolved)) {
-                        state = state.copy(
-                            loggedIn = true,
-                            identity = resolved.identityTextOrNull() ?: state.identity,
-                            diagnostic = CoolapkCredentialsStore.readDiag(),
-                        )
-                        CoolapkReadyCache.put(state)
-                    }
+                    val loggedIn = CoolapkCredentialsStore.isLoggedIn(resolved)
+                    state = state.copy(
+                        loggedIn = loggedIn,
+                        identity = if (loggedIn) {
+                            resolved.identityTextOrNull() ?: state.identity
+                        } else {
+                            null
+                        },
+                        diagnostic = CoolapkCredentialsStore.readDiag(),
+                        credentialSource = resolved.source,
+                    )
+                    // 成功和失败都要落这份结论，避免旧的已登录状态在 probe 时复活
+                    CoolapkReadyCache.put(state)
                     val uid = resolved.uid.textOrNull()
                     notice = if (uid == null) {
                         CoolapkNotice(R.string.ai_coolapk_auth_read_ok_unknown_uid)
@@ -195,8 +215,14 @@ internal fun CoolapkAuthCard(modifier: Modifier = Modifier) {
                     }
                 }
                 .onFailure {
-                    notice = CoolapkNotice(R.string.ai_coolapk_auth_read_failed, it.coolapkKind(), isError = true)
-                }
+                    notice = CoolapkNotice(
+                        R.string.ai_coolapk_auth_read_failed,
+                        coolapkReasonText(context, it.coolapkKind(), it.message),
+                        isError = true,
+                    )
+            }
+            // 用户主动深读过一次，记下时间，避免紧接着的 ON_RESUME 又走一次 su
+            CoolapkReadyCache.markDeepChecked()
             state = CoolapkReady.probe(context)
             busy = false
         }
@@ -217,7 +243,11 @@ internal fun CoolapkAuthCard(modifier: Modifier = Modifier) {
                     notice = CoolapkNotice(okRes)
                 }
                 .onFailure {
-                    notice = CoolapkNotice(R.string.ai_coolapk_auth_save_failed, it.coolapkKind(), isError = true)
+                    notice = CoolapkNotice(
+                        R.string.ai_coolapk_auth_save_failed,
+                        coolapkReasonText(context, it.coolapkKind(), it.message),
+                        isError = true,
+                    )
                 }
             state = CoolapkReady.probe(context)
             busy = false
@@ -242,7 +272,7 @@ internal fun CoolapkAuthCard(modifier: Modifier = Modifier) {
                 .onFailure {
                     notice = CoolapkNotice(
                         res = R.string.ai_coolapk_auth_device_failed,
-                        arg = it.coolapkKind(),
+                        arg = coolapkReasonText(context, it.coolapkKind(), it.message),
                         isError = true,
                         group = CoolapkNoticeGroup.DEVICE,
                     )
@@ -269,7 +299,7 @@ internal fun CoolapkAuthCard(modifier: Modifier = Modifier) {
                 .onFailure {
                     notice = CoolapkNotice(
                         res = R.string.ai_coolapk_auth_blob_failed,
-                        arg = it.coolapkKind(),
+                        arg = coolapkReasonText(context, it.coolapkKind(), it.message),
                         isError = true,
                         group = CoolapkNoticeGroup.BLOB,
                     )
@@ -286,6 +316,8 @@ internal fun CoolapkAuthCard(modifier: Modifier = Modifier) {
     val statusText = when {
         !state.loaded -> stringResource(R.string.ai_coolapk_auth_state_loading)
         state.ready -> stringResource(R.string.ai_coolapk_auth_state_ready)
+        // 未安装优先于「缺哪一步」：DEVICE/BLOB 缺失时也不能说成需要 root 授权
+        !state.appInstalled -> stringResource(R.string.ai_coolapk_auth_state_not_installed)
         state.missing == CoolapkReadyStep.COOKIE -> stringResource(R.string.ai_coolapk_auth_state_no_login)
         state.missing == CoolapkReadyStep.DEVICE -> stringResource(R.string.ai_coolapk_auth_state_no_device)
         else -> stringResource(R.string.ai_coolapk_auth_state_no_blob)
@@ -321,6 +353,7 @@ internal fun CoolapkAuthCard(modifier: Modifier = Modifier) {
         failReason != null -> stringResource(R.string.ai_coolapk_auth_ready_failed, failReason.orEmpty())
         readyOk -> stringResource(R.string.ai_coolapk_auth_ready_ok)
         ready -> stringResource(R.string.ai_coolapk_auth_source, sourceText)
+        !state.appInstalled -> stringResource(R.string.ai_coolapk_auth_offline_hint_not_installed)
         else -> stringResource(R.string.ai_coolapk_auth_offline_hint)
     }
 
@@ -498,7 +531,7 @@ internal fun CoolapkAuthCard(modifier: Modifier = Modifier) {
                                     onClick = { techExpanded = !techExpanded },
                                 )
                             }
-                            // 技术原因只放原始值：失败原因与卡住的那一步，不加新词；
+                            // 技术原因只放原始值：失败 kind、诊断与卡住的那一步，不加新词；
                             // 展开/收起同样走纵向伸缩，和上面的手动设置区一致
                             AnimatedVisibility(
                                 visible = techExpanded,
@@ -506,7 +539,7 @@ internal fun CoolapkAuthCard(modifier: Modifier = Modifier) {
                                 exit = shrinkVertically() + fadeOut(),
                             ) {
                                 Text(
-                                    text = reason + " · " + (failStep?.name ?: "-"),
+                                    text = (failTech ?: reason) + " · " + (failStep?.name ?: "-"),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -649,9 +682,22 @@ internal object CoolapkAuthActions {
         CoolapkAuthSnapshot(creds, code, cached)
     }
 
-    /** 从已安装的酷安 App 读登录态（需要 root）。 */
-    suspend fun readFromApp(context: Context): CoolapkCredentials = withContext(Dispatchers.IO) {
-        CoolapkCredentialsStore.resolve(context)
+    /**
+     * 从已安装的酷安 App 读登录态（需要 root）。
+     *
+     * [forProbe] 是静默深读：未装酷安时不允许 spawn su；[force] 是用户主动点「读取」：
+     * 必须跳过缓存重新读，否则退出酷安后 60 秒内还会显示旧登录态。
+     */
+    suspend fun readFromApp(
+        context: Context,
+        forProbe: Boolean = false,
+        force: Boolean = false,
+    ): CoolapkCredentials = withContext(Dispatchers.IO) {
+        CoolapkCredentialsStore.resolve(
+            context,
+            allowRootWhenNotInstalled = !forProbe,
+            force = force,
+        )
     }
 
     /** 保存或清除手写 Cookie（空串表示清除），返回落盘后的最新凭据。 */

@@ -586,6 +586,20 @@
     <string name="ai_coolapk_auth_blob_ok">签名数据已就绪（%1$s 字节）</string>
     <string name="ai_coolapk_auth_blob_failed">提取失败：%1$s</string>
 
+    <!-- 酷安登录态失败原因：界面显示一句人话，原始 kind 只留在「技术详情」 -->
+    <string name="ai_coolapk_reason_not_installed">手机上没有安装酷安 App</string>
+    <string name="ai_coolapk_reason_root_denied">没有拿到 root 授权，读不到酷安的登录信息</string>
+    <string name="ai_coolapk_reason_no_identity">酷安里还没有登录，先在酷安 App 登录后再试</string>
+    <string name="ai_coolapk_reason_prefs_missing">找不到酷安的登录信息文件，可能是酷安版本不同或还没生成数据</string>
+    <string name="ai_coolapk_reason_parse_error">酷安的登录信息解析失败</string>
+    <string name="ai_coolapk_reason_su_failed">root 读取失败，请检查授权后重试</string>
+    <string name="ai_coolapk_reason_apk_missing">找不到酷安安装包，请确认手机装着酷安</string>
+    <string name="ai_coolapk_reason_blob_missing">酷安安装包里没有可用的签名材料，请更新酷安后重试</string>
+    <string name="ai_coolapk_reason_blob_empty">签名材料为空，请重新提取</string>
+    <string name="ai_coolapk_reason_sign_failed">生成请求签名失败，请重试；仍失败可更新酷安后重新读取登录态</string>
+    <string name="ai_coolapk_reason_device_missing">读不到设备标识，点「重新生成」再试</string>
+    <string name="ai_coolapk_reason_unknown">失败原因未知，可在「技术详情」里查看</string>
+
     <!-- 内置酷安 MCP：一键就绪、连接状态与详情页提示 -->
     <string name="ai_mcp_builtin_server_name">酷安 MCP</string>
     <string name="ai_mcp_reconnect">重新连接</string>
@@ -597,8 +611,9 @@
     <string name="ai_mcp_ready_title">未读取到酷安登录信息</string>
     <string name="ai_mcp_ready_title_checking">正在检测酷安登录信息…</string>
     <string name="ai_mcp_ready_desc_no_login">读取本机酷安的登录信息需要 root 授权。到 TsukiSU 的「超级用户」里给本应用授权后重试；不授权也能正常使用搜索、看帖等大部分工具。</string>
+    <string name="ai_mcp_ready_desc_not_installed">手机上没有安装酷安，读不到登录信息。可以手动粘贴 Cookie，或安装酷安并登录后点「一键就绪」。多数工具无需登录也能用。</string>
     <string name="ai_mcp_ready_desc_no_blob">缺少签名材料，首次使用需授予一次 root 权限。</string>
-    <string name="ai_mcp_ready_desc_no_device">缺少设备标识，首次使用需授予一次 root 权限。</string>
+    <string name="ai_mcp_ready_desc_no_device">缺少设备标识，点「一键就绪」会自动生成，不需要 root。</string>
     <string name="ai_mcp_ready_action">一键就绪</string>
     <string name="ai_mcp_ready_running">正在准备…</string>
     <string name="ai_mcp_ready_done">已就绪</string>
@@ -607,12 +622,14 @@
     <string name="ai_coolapk_auth_state_loading">检测中…</string>
     <string name="ai_coolapk_auth_state_ready">已就绪，所有酷安工具可用</string>
     <string name="ai_coolapk_auth_state_no_login">未读取到登录信息（多数工具无需登录）</string>
-    <string name="ai_coolapk_auth_state_no_device">未读取到设备标识（需要 root 授权）</string>
+    <string name="ai_coolapk_auth_state_no_device">未读取到设备标识（可重新生成）</string>
     <string name="ai_coolapk_auth_state_no_blob">签名材料未就绪（需要 root 授权）</string>
+    <string name="ai_coolapk_auth_state_not_installed">手机上没有安装酷安（可手动填写 Cookie）</string>
     <string name="ai_coolapk_auth_ready_now">一键就绪</string>
     <string name="ai_coolapk_auth_ready_running">正在从本机酷安读取…</string>
     <string name="ai_coolapk_auth_ready_ok">已从本机酷安读取</string>
     <string name="ai_coolapk_auth_offline_hint">多数工具无需登录，点右侧「一键就绪」可补齐</string>
+    <string name="ai_coolapk_auth_offline_hint_not_installed">未检测到酷安 App：可手动粘贴 Cookie；签名材料需安装酷安后提取</string>
     <string name="ai_coolapk_auth_manual_title">手动设置</string>
     <string name="ai_coolapk_auth_tech">技术详情</string>
     <string name="ai_coolapk_auth_ready_done">已就绪</string>
