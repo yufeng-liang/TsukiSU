@@ -576,10 +576,10 @@ private fun ActiveStatusCard(
                     Color.Transparent
                 } else {
                     backgroundAwareColor(
-                        if (isDark) {
-                            UiSemanticColors.SuccessContainerDark
-                        } else {
-                            UiSemanticColors.SuccessContainerLight
+                        when {
+                            isDynamicColor -> colorScheme.secondaryContainer
+                            isDark -> UiSemanticColors.SuccessContainerDark
+                            else -> UiSemanticColors.SuccessContainerLight
                         }
                     )
                 }
@@ -596,7 +596,7 @@ private fun ActiveStatusCard(
                         .offset(27.dp, 31.dp)
                         .size(150.dp),
                     imageVector = Icons.Rounded.CheckCircleOutline,
-                    tint = accentColor.copy(alpha = if (isDynamicColor) 0.8f else 1f),
+                    tint = accentColor,
                     contentDescription = null
                 )
             }

@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import com.sukisu.ultra.ai.api.UiSemanticColors
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.theme.MiuixTheme.isDynamicColor
 
 // Used instead of the system's dynamic color (Android 12+) on older releases.
 // 取 Miuix 预设主色蓝，不再使用项目自定的粉色种子，保证旧系统上也落在同一套色板。
@@ -20,23 +21,23 @@ fun miuixSuccessColor(): Color =
         UiSemanticColors.SuccessLight
     }
 
-/** Notice 警示卡的容器色：按当前 surface 明暗取浅/深两档。 */
+/** Notice 警示卡的容器色：动态取色跟主题，否则恢复旧的浅黄/深黄两档。 */
 @Composable
-fun miuixWarningContainer(): Color =
-    if (MiuixTheme.colorScheme.surface.luminance() < 0.5f) {
+fun miuixWarningContainer(): Color = when {
+    isDynamicColor -> MiuixTheme.colorScheme.tertiaryContainer
+    MiuixTheme.colorScheme.surface.luminance() < 0.5f ->
         UiSemanticColors.WarningContainerDark
-    } else {
-        UiSemanticColors.WarningContainerLight
-    }
+    else -> UiSemanticColors.WarningContainerLight
+}
 
-/** Notice 警示卡的文字与图标色。 */
+/** Notice 警示卡的文字与图标色：恢复旧的琥珀色。 */
 @Composable
-fun miuixWarningContent(): Color =
-    if (MiuixTheme.colorScheme.surface.luminance() < 0.5f) {
+fun miuixWarningContent(): Color = when {
+    isDynamicColor -> MiuixTheme.colorScheme.onTertiaryContainer
+    MiuixTheme.colorScheme.surface.luminance() < 0.5f ->
         UiSemanticColors.WarningContentDark
-    } else {
-        UiSemanticColors.WarningContentLight
-    }
+    else -> UiSemanticColors.WarningContentLight
+}
 
 val keyColorOptions = listOf(
     Color(0xFFF44336).toArgb(),
