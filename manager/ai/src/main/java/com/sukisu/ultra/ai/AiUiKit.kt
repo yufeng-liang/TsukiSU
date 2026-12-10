@@ -618,20 +618,20 @@ internal fun formatDurationShort(ms: Long): String {
 /** 测试连接成功时的绿色容器；Material 与 Miuix 两套按钮共用，避免各自散落色值。 */
 internal val AiTestSuccessContainer = UiSemanticColors.SuccessLight
 
-/** 绿色容器上的文字与图标颜色，白字对比度约 5:1。 */
+/** 亮绿容器上的文字与图标颜色：墨绿字，对比度约 8:1。 */
 internal val AiTestSuccessContent = UiSemanticColors.SuccessContent
 
 /** 刷入成功态的图标底：与「测试连接成功」共用同一套语义绿，避免两处绿色不一致。 */
 internal val AiModuleFlashSuccessContainer = UiSemanticColors.SuccessLight
 
-/** 刷入成功态图标块里的对勾颜色（绿底白勾）。 */
+/** 刷入成功态图标块里的对勾颜色（亮绿底墨绿勾）。 */
 internal val AiModuleFlashSuccessContent = UiSemanticColors.SuccessContent
 
 /**
  * 刷入成功态的阶段文字色（直接排在卡片/浮层背景上的那行绿字）。
  *
- * 必须分深浅两套：0xFF4CAF50 在浅色背景上对比度只有约 2.8:1，达不到 WCAG AA 的 4.5:1；
- * 深色背景上反过来需要更亮的一档才看得清。
+ * 现在统一为品牌成功绿 #36D167，深浅两档取同一值；保留 surface 判据与双档命名，
+ * 是为了以后若再拆深浅绿时调用方无需改动。
  *
  * 判据不能用 isSystemInDarkTheme()：MD3 调色板由设置的「颜色模式」决定，用户可以「强制浅色 +
  * 系统深色」，那时系统判深但卡片其实是浅色，会取到亮绿落在浅底上。所以由调用方把真正铺在

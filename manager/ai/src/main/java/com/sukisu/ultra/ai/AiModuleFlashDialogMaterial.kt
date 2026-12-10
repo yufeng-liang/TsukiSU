@@ -168,7 +168,7 @@ internal fun AiModuleFlashDialogMaterial(
                                 // 成功态用语义绿、失败态用 error 红，和卡片里的阶段文字一致；
                                 // 其余阶段沿用正文色。
                                 color = when (state.phase) {
-                                    // 深浅两套主题各取一档绿：浅色底用更深的 0xFF2E7D32 才够对比度（M16）。
+                                    // 成功态统一走品牌绿 #36D167，按底层 surface 明暗取同一档（M16）。
                                     AiModuleFlashPhase.SUCCESS -> aiModuleFlashSuccessLabelColor(MaterialTheme.colorScheme.surfaceContainerLow)
                                     AiModuleFlashPhase.FAILED -> MaterialTheme.colorScheme.error
                                     else -> MaterialTheme.colorScheme.onSurface

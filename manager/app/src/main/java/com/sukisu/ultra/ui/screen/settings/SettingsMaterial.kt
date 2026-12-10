@@ -416,5 +416,5 @@ internal fun ProxyStatusDot(health: ProxyHealth?, enabled: Boolean = true) {
     )
 }
 
-/** Material3 配色里没有「成功」语义色，测速结果又与主题无关，用一个固定的绿。 */
-private val ProxyReachableGreen = Color(0xFF2E7D32)
+/** Material3 配色里没有「成功」语义色，测速结果又与主题无关，统一用 App 成功绿。 */
+private val ProxyReachableGreen = Color(0xFF36D167)
