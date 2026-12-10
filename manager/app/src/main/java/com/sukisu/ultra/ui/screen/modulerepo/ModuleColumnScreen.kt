@@ -995,34 +995,16 @@ private fun EvidenceBlock(evidence: RepoColumnEvidence) {
             .padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        // 证据口径（例如「依据 2026-08 的社区实测帖」）单独一行：它解释的是 verifiedAt 的来源，
-        // 不是「商店最近核对时间」，混进 headline 会被读成「N 天前验证」。
+        // headline（状态 / 核对日期 / 机型）必须始终显示；label 只补充日期口径，
+        // 单独一行，避免把「证据来源日期」误读成「最近核对日期」。
+        Text(
+            text = headline,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         if (evidence.label.isNotEmpty()) {
-            // 标题已经写明证据日期，右侧只补机型；原来的「历史验证 · 日期实测帖」会重复。
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    text = evidence.label,
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                testedOn?.let {
-                    Text(
-                        text = it,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        } else {
             Text(
-                text = headline,
+                text = evidence.label,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -1719,33 +1701,15 @@ private fun EvidenceBlockMiuix(evidence: RepoColumnEvidence) {
             .padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        // 与 Material 版一致：口径说明单独一行，避免把「证据来源日期」误读成「最近核对日期」。
+        // 与 Material 版一致：headline 始终显示，label 作为日期口径单独一行。
+        MiuixText(
+            text = headline,
+            color = colorScheme.onSurfaceVariantSummary,
+            fontSize = 11.sp,
+        )
         if (evidence.label.isNotEmpty()) {
-            // 标题已经写明证据日期，右侧只补机型；原来的「历史验证 · 日期实测帖」会重复。
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                MiuixText(
-                    text = evidence.label,
-                    modifier = Modifier.weight(1f),
-                    color = colorScheme.onSurface,
-                    fontSize = 11.sp,
-                )
-                testedOn?.let {
-                    MiuixText(
-                        text = it,
-                        color = colorScheme.onSurfaceVariantSummary,
-                        fontSize = 11.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        } else {
             MiuixText(
-                text = headline,
+                text = evidence.label,
                 color = colorScheme.onSurfaceVariantSummary,
                 fontSize = 11.sp,
             )

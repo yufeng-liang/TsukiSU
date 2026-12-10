@@ -1446,17 +1446,19 @@ fun installKpmModule(
     load: Boolean,
 ): Boolean {
     val cmd = buildString {
-        append("${getKsuDaemonPath()} kpm install ${SuSFSConfig.shellQuote(path)}")
-        append(" --id ${SuSFSConfig.shellQuote(id)}")
+        append("${getKsuDaemonPath()} kpm install")
         if (!stage.isNullOrBlank()) append(" --stage ${SuSFSConfig.shellQuote(stage)}")
-        if (!args.isNullOrBlank()) append(" --args ${SuSFSConfig.shellQuote(args)}")
+        // 空串是合法参数，用于清掉旧的 load args，不能按 null 处理。
+        if (args != null) append(" --args ${SuSFSConfig.shellQuote(args)}")
         if (load) append(" --load")
+        append(" --id ${SuSFSConfig.shellQuote(id)}")
+        append(" -- ${SuSFSConfig.shellQuote(path)}")
     }
     return ShellUtils.fastCmdResult(getRootShell(), cmd)
 }
 
 fun uninstallKpmModule(id: String): Boolean {
-    val cmd = "${getKsuDaemonPath()} kpm uninstall ${SuSFSConfig.shellQuote(id)}"
+    val cmd = "${getKsuDaemonPath()} kpm uninstall -- ${SuSFSConfig.shellQuote(id)}"
     return ShellUtils.fastCmdResult(getRootShell(), cmd)
 }
 
@@ -1468,11 +1470,12 @@ fun setKpmModule(
     order: Int?,
 ): Boolean {
     val cmd = buildString {
-        append("${getKsuDaemonPath()} kpm set ${SuSFSConfig.shellQuote(id)}")
+        append("${getKsuDaemonPath()} kpm set")
         enabled?.let { append(" --enabled $it") }
         if (!stage.isNullOrBlank()) append(" --stage ${SuSFSConfig.shellQuote(stage)}")
         args?.let { append(" --args ${SuSFSConfig.shellQuote(it)}") }
         order?.let { append(" --order $it") }
+        append(" -- ${SuSFSConfig.shellQuote(id)}")
     }
     return ShellUtils.fastCmdResult(getRootShell(), cmd)
 }

@@ -8,7 +8,6 @@ import com.sukisu.ultra.ksuApp
 import com.sukisu.ultra.ui.screen.extensions.ExtensionCatalog
 import com.sukisu.ultra.ui.screen.extensions.ExtensionEntry
 import com.sukisu.ultra.ui.screen.extensions.VersionSpoofRepository
-import com.sukisu.ultra.ui.screen.kpm.KpmOperations
 import com.sukisu.ultra.ui.screen.kpm.KPM_BOOT_STAGES
 import com.sukisu.ultra.ui.screen.kpm.KPM_CONFIG_LIMIT
 import com.sukisu.ultra.ui.screen.kpm.extractModuleName
@@ -491,13 +490,25 @@ object AiExtensionsController : AiExtensionsService {
                 require(moduleName.toByteArray(Charsets.UTF_8).size < 32) {
                     "KPM module names must be shorter than 32 UTF-8 bytes"
                 }
-                KpmOperations.install(ksuApp, target, moduleName, embed).getOrThrow()
-                "Installed and loaded $moduleName" + if (embed) " (kept in /data/adb/kpm)." else "."
+                if (embed) {
+                    repository.installModule(
+                        context = ksuApp,
+                        tempFile = target,
+                        moduleId = moduleName,
+                        stage = stage,
+                        args = args,
+                        load = true,
+                    ).getOrThrow()
+                    "Installed and loaded $moduleName (kept in /data/adb/kpm)."
+                } else {
+                    repository.loadModule(target.absolutePath, args).getOrThrow()
+                    "Loaded $moduleName."
+                }
             }
 
             "uninstall" -> {
                 val moduleName = requireModuleName(name)
-                KpmOperations.uninstall(ksuApp, moduleName).getOrThrow()
+                repository.uninstallModule(moduleName).getOrThrow()
                 "Unloaded $moduleName and removed its boot-time copy."
             }
 

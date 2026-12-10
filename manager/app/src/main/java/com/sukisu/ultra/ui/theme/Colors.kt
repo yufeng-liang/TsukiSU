@@ -20,6 +20,24 @@ fun miuixSuccessColor(): Color =
         UiSemanticColors.SuccessLight
     }
 
+/** Notice 警示卡的容器色：按当前 surface 明暗取浅/深两档。 */
+@Composable
+fun miuixWarningContainer(): Color =
+    if (MiuixTheme.colorScheme.surface.luminance() < 0.5f) {
+        UiSemanticColors.WarningContainerDark
+    } else {
+        UiSemanticColors.WarningContainerLight
+    }
+
+/** Notice 警示卡的文字与图标色。 */
+@Composable
+fun miuixWarningContent(): Color =
+    if (MiuixTheme.colorScheme.surface.luminance() < 0.5f) {
+        UiSemanticColors.WarningContentDark
+    } else {
+        UiSemanticColors.WarningContentLight
+    }
+
 val keyColorOptions = listOf(
     Color(0xFFF44336).toArgb(),
     Color(0xFFE91E63).toArgb(),

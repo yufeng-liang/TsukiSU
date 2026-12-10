@@ -229,4 +229,6 @@
     <string name="install_force_backup_summary">Пожалуйста, убедитесь, что выбранный образ boot является оригинальным образом</string>
     <!-- 关于页：提需求 / Bug 反馈入口 -->
     <string name="about_issue_feedback">Запросы функций и сообщения об ошибках</string>
+    <string name="module_repo_search_hint">Поиск в магазине модулей</string>
+    <string name="sulog_search_hint">Поиск по журналу</string>
 </resources>

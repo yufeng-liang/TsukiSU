@@ -723,7 +723,9 @@ fun ModulePagerMiuix(
                 installIcon = Icons.Outlined.Download,
                 uploadIcon = Icons.Outlined.Storefront,
                 glassFab = true,
-                glassBackdrop = appGlassBackdrop,
+                // 这里必须传原始页面录制层：GlassFab 内部会统一按背景合成一次。
+                // 若传 appGlassBackdrop（已合成），GlassFab 会再合成一遍，导致玻璃发灰/性能浪费。
+                glassBackdrop = backdrop,
             )
         }
     }

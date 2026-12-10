@@ -140,6 +140,9 @@ object AiTools {
     private const val MAX_QUESTION_LENGTH = 1_500
     private const val MAX_ANSWER_LENGTH = 1_500
 
+    /** AI 暂存待安装 KPM 的文件上限：与 ksud 的 32 MiB 安装限制保持一致。 */
+    private const val MAX_STAGED_FILE_BYTES = 32L * 1024 * 1024
+
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
     /** 备份类别：与 AiBackupService 的 kind wireName 一致（对应 ArchiveNaming.LIVE_KINDS）。 */
@@ -892,6 +895,8 @@ object AiTools {
                                 aiContext.getString(R.string.ai_approval_kpm),
                                 detail,
                                 force = true,
+                                // KPM 写操作涉及内核模块与持久化文件，不允许“始终允许”批量放行。
+                                allowRemember = false,
                             )
                         ) {
                             return denied()
@@ -2389,7 +2394,21 @@ object AiTools {
         try {
             val input = aiContext.contentResolver.openInputStream(uri)
                 ?: throw IllegalStateException("Could not read the selected file")
-            input.use { source -> file.outputStream().use { source.copyTo(it) } }
+            input.use { source ->
+                file.outputStream().use { output ->
+                    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                    var total = 0L
+                    while (true) {
+                        val read = source.read(buffer)
+                        if (read < 0) break
+                        total += read
+                        require(total <= MAX_STAGED_FILE_BYTES) {
+                            "Selected file is larger than 32 MiB"
+                        }
+                        output.write(buffer, 0, read)
+                    }
+                }
+            }
             return file
         } catch (error: Exception) {
             file.delete()

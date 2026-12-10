@@ -396,4 +396,6 @@
     <string name="settings_proxy_empty">현재 사용 가능한 프록시가 없습니다. 잠시 후 이 페이지를 다시 열면 자동으로 재시도합니다.</string>
     <!-- 关于页：提需求 / Bug 反馈入口 -->
     <string name="about_issue_feedback">기능 요청 및 버그 신고</string>
+    <string name="module_repo_search_hint">모듈 스토어 검색</string>
+    <string name="sulog_search_hint">로그 검색</string>
 </resources>

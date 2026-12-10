@@ -84,7 +84,8 @@ object ModuleComments {
     /** 读某个模块缓存里的点赞态；没查过、也没点过时返回 null（调用方保持原样即可）。 */
     fun cachedLikeState(moduleId: String): LikeState? = likeStateCache[moduleId.trim()]
 
-    private fun cacheLikeState(moduleId: String, state: LikeState) {
+    /** 写入点赞缓存；仅供 ViewModel 在通过代际校验后调用。 */
+    fun cacheLikeState(moduleId: String, state: LikeState) {
         val id = moduleId.trim()
         if (id.isEmpty()) return
         // 计数没变也照发版本：liked 可能变了（例如服务端只改归属、总数不动），红心要跟着灭。
@@ -259,10 +260,9 @@ object ModuleComments {
         if (ModuleContribution.SESSION_TOKEN_RE.matches(token)) {
             builder.header("Authorization", "Bearer " + token)
         }
-        val result = executeRequest(builder.build(), QUERY_TIMEOUT_MS)
-        // 查到的准数进缓存：商店列表卡片据此纠正红心与计数（见 likeStateCache）。
-        if (result is CommentsResult.Ok) cacheLikeState(id, parseLikeState(result.value))
-        result
+        // 这里不直接写缓存：GET 可能乱序返回，调用方要通过点赞代际校验后才能写，
+        // 否则旧快照会覆盖用户刚完成的点赞（见 ModuleCommentsViewModel.refreshLikeState）。
+        executeRequest(builder.build(), QUERY_TIMEOUT_MS)
     }
 
     /** 我的评论（跨模块），cursor 翻页。 */

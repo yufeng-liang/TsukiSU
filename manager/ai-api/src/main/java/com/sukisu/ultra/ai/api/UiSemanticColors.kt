@@ -35,4 +35,16 @@ object UiSemanticColors {
 
     /** 深色成功标签文字色。 */
     val OnSuccessTagDark = Color(0xFFB8E8C5)
+
+    /** 浅色警告容器：用于 Notice 级别的提示卡。 */
+    val WarningContainerLight = Color(0xFFFDF0D5)
+
+    /** 深色警告容器。 */
+    val WarningContainerDark = Color(0xFF3A2C10)
+
+    /** 浅色警告容器上的文字与图标。 */
+    val WarningContentLight = Color(0xFF6B4A00)
+
+    /** 深色警告容器上的文字与图标。 */
+    val WarningContentDark = Color(0xFFFFD180)
 }

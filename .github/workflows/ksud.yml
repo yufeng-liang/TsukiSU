@@ -100,6 +100,10 @@ jobs:
           cargo build --target "$TRIPLE" --release --manifest-path ./userspace/ksud/Cargo.toml
         fi
 
+    - name: Test ksud host-side helpers
+      # 只编译纯逻辑测试文件：ksud 的 bin 目标含 Android-only 模块，宿主 cargo test 会失败。
+      run: rustc --edition 2024 --test userspace/ksud/tests/kpm_ids.rs
+
     - name: Upload ksud artifact
       uses: actions/upload-artifact@v7
       with:

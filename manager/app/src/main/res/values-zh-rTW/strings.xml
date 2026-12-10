@@ -2619,4 +2619,5 @@
     <string name="kpm_detail_back">返回</string>
     <string name="kpm_degraded_title">相容模式</string>
     <string name="kpm_degraded_message">無法取得結構化 KPM 資料，已回退到舊版輸出讀取模組。設定編輯等功能可能無法使用。</string>
+    <string name="ai_page_kpm">KPM</string>
 </resources>

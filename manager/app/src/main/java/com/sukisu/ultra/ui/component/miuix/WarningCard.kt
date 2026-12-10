@@ -16,6 +16,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sukisu.ultra.ui.component.WarningLevel
 import com.sukisu.ultra.ui.theme.backgroundAwareColor
+import com.sukisu.ultra.ui.theme.miuixWarningContainer
+import com.sukisu.ultra.ui.theme.miuixWarningContent
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
@@ -86,11 +88,11 @@ fun WarningCard(
 @Composable
 private fun WarningLevel.containerColor(): Color = when (this) {
     WarningLevel.Error -> colorScheme.errorContainer
-    WarningLevel.Notice -> colorScheme.tertiaryContainer
+    WarningLevel.Notice -> miuixWarningContainer()
 }
 
 @Composable
 private fun WarningLevel.contentColor(): Color = when (this) {
     WarningLevel.Error -> colorScheme.onErrorContainer
-    WarningLevel.Notice -> colorScheme.onTertiaryContainer
+    WarningLevel.Notice -> miuixWarningContent()
 }

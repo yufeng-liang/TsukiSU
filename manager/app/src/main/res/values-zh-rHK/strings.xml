@@ -1129,4 +1129,9 @@
     <string name="kpm_degraded_message">無法取得結構化 KPM 資料，已回退到舊版輸出讀取模組。設定編輯等功能可能無法使用。</string>
     <string name="add">新增</string>
     <string name="delete">刪除</string>
+    <string name="builtin_zygisk_opt_detach_init">開機後從 init 分離</string>
+    <string name="builtin_zygisk_opt_detach_init_summary">注入後釋放 PID 1 的 ptrace，讓監控程序不再追蹤 init。</string>
+    <string name="builtin_zygisk_status_detached">已分離</string>
+    <string name="cancel">取消</string>
+    <string name="ai_page_kpm">KPM</string>
 </resources>

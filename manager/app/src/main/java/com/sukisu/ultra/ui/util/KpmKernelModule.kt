@@ -190,14 +190,20 @@ fun installKpmKernelModule(
             val loadedNow = run("$ksud insmod ${remotePath.shellQuote()}")
             // The name lives in the ELF, not in the file name, so take whatever
             // appeared in /sys/module instead of requiring one specific name.
-            val appeared = moduleNames() - before
-            if (appeared.isNotEmpty()) {
+            val afterNames = moduleNames()
+            val appeared = afterNames - before
+            // Prefer the name declared in .modinfo: another module loaded by a
+            // concurrent process must not be mistaken for the KPM host.
+            val declaredName = readKoModInfo(cached)?.name?.trim()?.takeIf { it.isNotEmpty() }
+            val hostName = declaredName?.takeIf { it in afterNames } ?: appeared.singleOrNull()
+            if (hostName != null) {
                 if (appeared.size > 1) {
                     onStdout("- Modules that appeared while loading: ${appeared.joinToString(", ")}")
                 }
-                val hostName = appeared.first()
                 run("printf '%s' ${hostName.shellQuote()} > ${HOST_NAME_FILE.shellQuote()}")
                 onStdout("- Loaded host module: $hostName")
+            } else if (appeared.size > 1) {
+                onStdout("- Several modules appeared while loading; cannot identify the KPM host automatically")
             } else if (loadedNow.code == 0) {
                 onStdout("- Module is loaded, but /sys/module shows no new entry")
             } else if (hostActive(ksud)) {

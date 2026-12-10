@@ -143,8 +143,8 @@ mod tests {
         assert!(check_disk_id(&"a".repeat(32)).is_ok());
         assert!(check_disk_id(&"a".repeat(33)).is_err());
         // 8 个四字节字符 = 恰好 32 字节：磁盘身份允许，内核 ioctl 名不允许。
-        assert!(check_disk_id(&"模".repeat(8)).is_ok());
-        assert!(check_id(&"模".repeat(8)).is_err());
+        assert!(check_disk_id(&"😀".repeat(8)).is_ok());
+        assert!(check_id(&"😀".repeat(8)).is_err());
         assert!(is_safe_id(&"a".repeat(32)));
         assert!(!is_safe_id(&"a".repeat(33)));
     }

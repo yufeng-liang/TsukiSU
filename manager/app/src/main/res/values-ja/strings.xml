@@ -508,4 +508,17 @@
     <string name="kpm_degraded_message">構造化された KPM 情報を取得できなかったため、旧形式の情報を表示しています。設定の編集など一部の機能は利用できません。</string>
     <string name="add">追加</string>
     <string name="delete">削除</string>
+    <string name="builtin_zygisk_opt_detach_init">起動後に init から切り離す</string>
+    <string name="builtin_zygisk_opt_detach_init_summary">インジェクション後に PID 1 の ptrace を解放し、モニターが init を追跡し続けないようにします。</string>
+    <string name="builtin_zygisk_recommend_title">単体版 NyaZygisk を推奨</string>
+    <string name="builtin_zygisk_recommend_message">内蔵 Zygisk は推奨されなくなり、モジュールと競合する可能性があります。互換性と更新のため、単体版 NyaZygisk モジュールの使用を検討してください。</string>
+    <string name="builtin_zygisk_recommend_github">GitHub</string>
+    <string name="builtin_zygisk_recommend_telegram">Telegram</string>
+    <string name="builtin_zygisk_recommend_continue">このまま続行</string>
+    <string name="builtin_zygisk_status_detached">デタッチ済み</string>
+    <string name="module_repo_search_hint">モジュールストアを検索</string>
+    <string name="module_verify_uid_section">Coolapk アカウント UID</string>
+    <string name="module_verify_uid_missing">Coolapk UID を入力し、認証を完了すると続行できます。</string>
+    <string name="module_verify_uid_ready">UID を確認しました。続行できます。</string>
+    <string name="sulog_search_hint">ログを検索</string>
 </resources>

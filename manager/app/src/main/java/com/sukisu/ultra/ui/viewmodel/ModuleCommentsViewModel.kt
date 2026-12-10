@@ -210,6 +210,8 @@ class ModuleCommentsViewModel(
                         state.copy(submitting = false, comments = newComments, submitError = "")
                     }
                     onDone(true)
+                    // 本地插入只保证即时反馈；重拉第一页让服务端排序与分页游标追上。
+                    refresh()
                 }
                 ModuleComments.CommentsResult.NeedVerify -> _uiState.update {
                     it.copy(submitting = false, needVerify = true, submitError = "")
@@ -309,6 +311,8 @@ class ModuleCommentsViewModel(
             // 期间用户点过赞/取消过：本次结果已过时，丢弃（用户操作优先）。
             if (generation != likeWriteGeneration) return@launch
             val state = ModuleComments.parseLikeState(result.value)
+            // 只有仍属当前代际的读结果才能进缓存，避免旧 GET 覆盖用户刚完成的点赞。
+            ModuleComments.cacheLikeState(moduleId, state)
             _uiState.update { current ->
                 // 本地记忆里已点亮就保持点亮：刚点完立刻重查时服务端读取可能有延迟，
                 // 不能让一次「旧读」把用户刚做的操作回滚。

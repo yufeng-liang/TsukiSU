@@ -235,7 +235,11 @@ internal fun KpmMiuixControlDialog(
                                         text = command.name,
                                         selected = command.name == input.selectedCommand,
                                         enabled = !input.isExecuting,
-                                        onClick = { actions.onSelectCommand(command.name) },
+                                        onClick = {
+                                            // 手动切命令后不再沿用上一命令的参数，避免 pendingTokens 残留锁死执行。
+                                            rawArgs = ""
+                                            actions.onSelectCommand(command.name)
+                                        },
                                     )
                                 }
                             }

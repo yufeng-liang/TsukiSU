@@ -472,9 +472,9 @@ fun SearchBarFake(
     // 占位态搜索栏不再复用 InputField：输入框内部标签色由 InputField 写死。
     // 这里用纯展示行，图标与占位词统一取设置页搜索框的 onSurfaceContainerHigh /
     // onSurfaceVariantSummary，保证全 APP 搜索栏视觉一致。
-    val field: @Composable () -> Unit = {
+    val field: @Composable (Modifier) -> Unit = { fieldModifier ->
         Row(
-            modifier = Modifier
+            modifier = fieldModifier
                 .fillMaxWidth()
                 .heightIn(min = 45.dp)
                 .then(
@@ -520,7 +520,7 @@ fun SearchBarFake(
                 ),
             )
         ) {
-            field()
+            field(Modifier)
         }
     } else if (floating) {
         FloatingTopBarPill(
@@ -531,10 +531,10 @@ fun SearchBarFake(
                 alpha = 0.35f,
             ),
         ) {
-            field()
+            field(Modifier)
         }
     } else {
-        field()
+        field(outerModifier)
     }
 }
 

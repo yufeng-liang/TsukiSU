@@ -195,6 +195,9 @@ where
     P: AsRef<Path>,
 {
     let path = path.as_ref();
+    if let Some(args) = args {
+        validate_args(args)?;
+    }
     let ret = load_module_result(path, args, None)?;
     check_result(
         &format!("Failed to load KPM module {}", path.display()),
@@ -1164,11 +1167,25 @@ fn apply_config_text(id: &str, text: &str, apply: bool) -> Result<()> {
     match load_entry(&module, Some(text), "reload", true) {
         Ok(()) => Ok(()),
         Err(error) => {
-            let _ = restore_config(id, old.as_deref());
-            if was_loaded {
-                let _ = load_entry(&module, old.as_deref(), "reload", false);
+            // 只在配置文件仍是我们刚写入的新内容时才回滚。若已被另一个写入者
+            // 改写，继续恢复旧值会覆盖对方的配置，因此明确报告跳过回滚。
+            let still_ours = matches!(read_config(id), Ok(Some(current)) if current == text);
+            if !still_ours {
+                return Err(error)
+                    .context("apply KPM config failed; config changed by another writer, rollback skipped");
             }
-            Err(error).context("apply KPM config failed; previous config restored")
+            let restore_result = restore_config(id, old.as_deref());
+            let reload_result = if was_loaded {
+                load_entry(&module, old.as_deref(), "reload", false)
+            } else {
+                Ok(())
+            };
+            let context = if restore_result.is_ok() && reload_result.is_ok() {
+                "apply KPM config failed; previous config restored"
+            } else {
+                "apply KPM config failed; rollback incomplete"
+            };
+            Err(error).context(context)
         }
     }
 }
@@ -1424,8 +1441,15 @@ pub fn install(
     config: Option<&Path>,
     load: bool,
 ) -> Result<()> {
+    const MAX_KPM_BYTES: u64 = 32 * 1024 * 1024;
+    let size = fs::metadata(path)
+        .with_context(|| format!("stat {}", path.display()))?
+        .len();
+    if size > MAX_KPM_BYTES {
+        bail!("KPM file is larger than 32 MiB");
+    }
     let data = fs::read(path).with_context(|| format!("read {}", path.display()))?;
-    if data.len() > 32 * 1024 * 1024 {
+    if data.len() as u64 > MAX_KPM_BYTES {
         bail!("KPM file is larger than 32 MiB");
     }
     let meta_name = kpm_info_name(&data)
@@ -1440,6 +1464,7 @@ pub fn install(
     if let Err(reason) = kpm_ids::check_disk_id(id) {
         bail!("invalid KPM module id: {reason}");
     }
+    let args_provided = args.is_some();
     let args = args.unwrap_or_default();
     validate_args(&args)?;
     let config_text = config
@@ -1486,11 +1511,12 @@ pub fn install(
         .map_or(0, |duration| duration.as_secs());
     if let Some(entry) = manifest.modules.iter_mut().find(|entry| entry.id == id) {
         entry.file = target_name.clone();
-        entry.enabled = true;
         if let Some(stage) = stage {
             entry.boot_stage = stage;
         }
-        if !args.is_empty() {
+        // 重装保留原来的启用状态；显式传入 --args（包括空串）才替换参数，
+        // 这样用户可以用空串清掉旧参数。
+        if args_provided {
             entry.args = args;
         }
         entry.installed_at = now;

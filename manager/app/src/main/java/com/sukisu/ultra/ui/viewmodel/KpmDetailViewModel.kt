@@ -33,6 +33,9 @@ class KpmDetailViewModel(
     fun bind(moduleId: String) {
         if (boundModuleId == moduleId && _uiState.value.module != null && !_uiState.value.finished) return
         boundModuleId = moduleId
+        // 详情页不是独立导航目的地，离开时不会清理 ViewModel；先同步复位，
+        // 避免旧的 finished=true 在重组首帧触发 LaunchedEffect 直接返回列表。
+        if (_uiState.value.finished) _uiState.update { it.copy(finished = false) }
         load()
     }
 
@@ -201,10 +204,12 @@ class KpmDetailViewModel(
         _uiState.update { it.copy(finished = true) }
     }
 
-    fun unload() = runOperation {
+    fun unload() = runOperation { gen ->
         val moduleId = boundModuleId ?: return@runOperation
         repo.unloadModule(moduleId).getOrThrow()
-        _uiState.update { it.copy(finished = true) }
+        _uiState.update { it.copy(messageRes = R.string.kpm_unloaded) }
+        // Unload 只卸载运行时，模块仍然安装；留在详情页并刷新状态，不要触发返回。
+        loadData(moduleId, gen, clearMessage = false)
     }
 
     /** 操作任务与加载任务共用任务槽：isBusy 与 isLoading 都从同一个 activeJob 派生，不会各管一段。 */
