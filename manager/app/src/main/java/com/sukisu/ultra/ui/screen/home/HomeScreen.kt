@@ -175,6 +175,7 @@ fun HomePager(
             state = state,
             actions = actions,
             bottomInnerPadding = bottomInnerPadding,
+            isCurrentPage = isCurrentPage,
         )
 
         UiMode.Material -> HomePagerMaterial(

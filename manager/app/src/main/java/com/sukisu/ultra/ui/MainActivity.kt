@@ -23,7 +23,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import coil.compose.AsyncImage
@@ -350,7 +350,7 @@ class MainActivity : ComponentActivity() {
                 else -> Color.White.copy(alpha = scrimPercent / 100f)
             }
             val dynamicFrameScrimState = rememberUpdatedState(dynamicFrameScrim)
-            val dynamicFrameOnDraw = remember<ContentDrawScope.() -> Unit> {
+            val dynamicFrameOnDraw = remember<DrawScope.() -> Unit> {
                 {
                     val frame = dynamicFrame.value
                     val width = size.width.roundToInt()
@@ -366,7 +366,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
-            val dynamicFrameBackdrop = rememberLayerBackdrop(onDraw = dynamicFrameOnDraw)
+            val dynamicFrameBackdrop = rememberLayerBackdrop(onDrawUnderlay = dynamicFrameOnDraw)
             // A replaced wallpaper must not keep showing the previous video's frozen frame.
             LaunchedEffect(uiState.dynamicWallpaperPath, uiState.dynamicWallpaperUpdatedAt) {
                 dynamicFrame.value = null
@@ -1149,27 +1149,17 @@ fun MainScreen(
         (enableFloatingBottomBarBlur || enableProgressiveBlur ||
             (uiMode == UiMode.Miuix && enableFloatingBottomBar))
 
-    val backdrop = rememberLayerBackdrop {
-        if (!hasCustomBackground) {
-            drawRect(surfaceColor)
-        } else {
-            drawRect(surfaceColor.copy(alpha = cardAlpha))
-        }
-        drawContent()
-    }
+    val backdrop = rememberLayerBackdrop(
+        backgroundColor = if (hasCustomBackground) surfaceColor.copy(alpha = cardAlpha) else surfaceColor,
+    )
 
     // 玻璃侧栏的采样层与展开状态只在 Miuix 宽屏导航栏模式下创建；
     // 玻璃条件不成立时继续使用原有的 SideRail + NavigationRail 布局。
     val railLayoutActive = uiMode == UiMode.Miuix && useNavigationRail
     val railBackdrop = if (railLayoutActive) {
-        rememberLayerBackdrop {
-            if (!hasCustomBackground) {
-                drawRect(surfaceColor)
-            } else {
-                drawRect(surfaceColor.copy(alpha = cardAlpha))
-            }
-            drawContent()
-        }
+        rememberLayerBackdrop(
+            backgroundColor = if (hasCustomBackground) surfaceColor.copy(alpha = cardAlpha) else surfaceColor,
+        )
     } else {
         null
     }

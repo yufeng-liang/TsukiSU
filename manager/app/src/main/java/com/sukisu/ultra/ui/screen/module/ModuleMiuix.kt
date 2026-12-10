@@ -171,6 +171,7 @@ import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import com.sukisu.ultra.ui.component.miuix.TopAppBar
 import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
 import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 
 
 
@@ -181,6 +182,7 @@ import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogMotion
 import com.sukisu.ultra.ui.component.miuix.GlassTextFieldOrFallback
+import com.sukisu.ultra.ui.component.miuix.registerGlassBackdrop
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
@@ -197,6 +199,7 @@ fun ModulePagerMiuix(
     bottomInnerPadding: Dp,
     updatingModuleId: String? = null,
     updateProgress: Int = 0,
+    isCurrentPage: Boolean = true,
 ) {
     val modules = uiState.moduleList
     val searchStatus = uiState.searchStatus.copy(label = stringResource(R.string.module_upload_search_hint))
@@ -360,9 +363,29 @@ fun ModulePagerMiuix(
         selectZipLauncher.launch(intent)
     }
 
-    val backdrop = rememberBlurBackdrop(enableBlur)
+    val backdrop = rememberBlurBackdrop(enableBlur, registerForOverlays = isCurrentPage)
     val blurActive = backdrop != null
     val hasCustomBackground = LocalBackgroundImagePath.current.isNotEmpty()
+    // 供弹窗采样的整页录制层：弹窗叠在窗口外，能看到整页内容（含 FAB 与顶栏）。
+    // 原来的 list 采样层继续给顶栏/FAB 自己用：rc06 会跳过“被采样层祖先包住”的消费者，
+    // 若把 FAB 包进它自己采样的层里，FAB 的玻璃会被跳过而退化成实心。
+    val overlayBackdrop = if (backdrop != null) {
+        rememberLayerBackdrop(
+            backgroundColor = if (hasCustomBackground) Color.Unspecified else colorScheme.surface,
+        )
+    } else {
+        null
+    }
+    // 与官方 GlassPage 一致：整页录制层只在浮层可见时挂载，平时不产生任何整页录制开销。
+    val pageBackdropActive by remember(confirmDialog, fanConfirmDialog) {
+        derivedStateOf {
+            confirmDialog.isShown ||
+                fanConfirmDialog.isShown ||
+                infoModuleId != null ||
+                showShortcutDialog.value
+        }
+    }
+    registerGlassBackdrop(overlayBackdrop, enabled = isCurrentPage && pageBackdropActive)
     val barColor = if (blurActive || hasCustomBackground) Color.Transparent else colorScheme.surface
     val filterMenuAnchor = rememberGlassPopupAnchor()
     val showFilterMenu = remember { mutableStateOf(false) }
@@ -411,7 +434,17 @@ fun ModulePagerMiuix(
         ),
     )
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .then(
+                if (overlayBackdrop != null && pageBackdropActive) {
+                    Modifier.layerBackdrop(overlayBackdrop)
+                } else {
+                    Modifier
+                }
+            ),
+    ) {
     AppScaffold(
         containerColor = if (hasCustomBackground) Color.Transparent else colorScheme.surface,
         // The expanded search pager already paints its own scrim; hiding the bar keeps its

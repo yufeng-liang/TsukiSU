@@ -183,6 +183,7 @@ fun SuperUserPagerMiuix(
     uiState: SuperUserUiState,
     actions: SuperUserActions,
     bottomInnerPadding: Dp,
+    isCurrentPage: Boolean = true,
 ) {
     val searchStatus = uiState.searchStatus.copy(label = stringResource(R.string.search_apps))
     val enableBlur = LocalEnableBlur.current
@@ -193,7 +194,7 @@ fun SuperUserPagerMiuix(
         derivedStateOf { 12.dp * (1f - scrollBehavior.state.collapsedFraction) }
     }
 
-    val backdrop = rememberBlurBackdrop(enableBlur)
+    val backdrop = rememberBlurBackdrop(enableBlur, registerForOverlays = isCurrentPage)
     val blurActive = backdrop != null
     val hasCustomBackground = LocalBackgroundImagePath.current.isNotEmpty()
     val barColor = if (blurActive || hasCustomBackground) Color.Transparent else colorScheme.surface

@@ -274,10 +274,7 @@ fun AiChatMaterial(
     // 只在 API 33+ 时挂上还不够，用户关掉开关就该彻底不付这笔 GPU 成本。
     val blurEnabled = blurSupported && LocalAiEnableBlur.current
     val topBarSurface = MaterialTheme.colorScheme.surface
-    val blurBackdrop = rememberLayerBackdrop {
-        drawRect(topBarSurface)
-        drawContent()
-    }
+    val blurBackdrop = rememberLayerBackdrop(backgroundColor = topBarSurface)
     val topBarInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     // 顶栏不再显示模型名，标题最多两行，行高扩到 64dp。
     val topBarContentBottom = topBarInset + 64.dp

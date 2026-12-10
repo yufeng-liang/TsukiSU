@@ -269,6 +269,7 @@ fun SettingPager(
             uiState = uiState,
             actions = actions,
             bottomInnerPadding = bottomInnerPadding,
+            isCurrentPage = isCurrentPage,
             sectionRequest = sectionRequest,
             onSectionConsumed = { token -> mainViewModel.consumePageRequest(token) },
         )

@@ -340,10 +340,7 @@ fun AiChatMiuix(
     // layerBackdrop 每帧都要重录整层内容，用户关掉开关就该彻底不付这笔 GPU 成本。
     val blurEnabled = isAiGlassEffectAvailable()
     val topBarSurface = colorScheme.surface
-    val blurBackdrop = rememberLayerBackdrop {
-        drawRect(topBarSurface)
-        drawContent()
-    }
+    val blurBackdrop = rememberLayerBackdrop(backgroundColor = topBarSurface)
     // 把聊天页自己的采样源登记给 ai 弹窗（会话历史、更多等），不然弹窗只能退回实底。
     AiPageBackdropRegistration(if (blurEnabled) blurBackdrop else null)
     val topBarInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()

@@ -53,10 +53,13 @@ import androidx.compose.ui.unit.sp
 import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.component.background.DynamicWallpaperFit
 import com.sukisu.ultra.ui.component.miuix.AppCard
+import top.yukonga.miuix.kmp.blur.layerBackdrop
+import com.sukisu.ultra.ui.theme.LocalEnableBlur
 import com.sukisu.ultra.ui.theme.isInDarkTheme
 import com.sukisu.ultra.ui.util.HomeLayout
 import com.sukisu.ultra.ui.util.HomeStatusStyle
 import com.sukisu.ultra.ui.util.ImageStorage
+import com.sukisu.ultra.ui.util.rememberBlurBackdrop
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.CardDefaults
@@ -104,6 +107,13 @@ fun DynamicWallpaperScreenMiuix(
         colorScheme.onSurfaceVariantSummary
     }
     val canPick = !state.busy
+    val enableBlur = LocalEnableBlur.current
+    // 弹窗玻璃要采样本页（全屏动态壁纸预览），否则会取到下层主题设置页的采样层。
+    // 只在确认框打开时挂录制层，避免视频播放期间每帧额外录制整页。
+    val dialogBackdrop = rememberBlurBackdrop(
+        enableBlur,
+        registerForOverlays = state.showRemoveConfirm,
+    )
     val maxPanelHeight = with(LocalDensity.current) {
         maxOf(180.dp, LocalWindowInfo.current.containerSize.height.toDp() * 0.55f)
     }
@@ -111,6 +121,13 @@ fun DynamicWallpaperScreenMiuix(
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .then(
+                if (dialogBackdrop != null && state.showRemoveConfirm) {
+                    Modifier.layerBackdrop(dialogBackdrop)
+                } else {
+                    Modifier
+                }
+            )
             .background(if (mediaVisible) Color.Transparent else colorScheme.surface)
     ) {
         // Keeps the floating top bar readable over both bright and dark media.

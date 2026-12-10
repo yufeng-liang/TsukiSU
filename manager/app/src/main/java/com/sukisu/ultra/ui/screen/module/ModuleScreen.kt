@@ -299,6 +299,7 @@ fun ModulePager(
             actions = actions,
             contribution = contribution,
             bottomInnerPadding = bottomInnerPadding,
+            isCurrentPage = isCurrentPage,
             updatingModuleId = updatingModuleId,
             updateProgress = updateProgress,
         )

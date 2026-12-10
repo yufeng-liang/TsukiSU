@@ -104,6 +104,7 @@ fun SettingPagerMiuix(
     bottomInnerPadding: Dp,
     sectionRequest: MainPageRequest? = null,
     onSectionConsumed: (Long) -> Unit = {},
+    isCurrentPage: Boolean = true,
 ) {
     val scrollBehavior = MiuixScrollBehavior()
     val listState = rememberLazyListState()
@@ -145,7 +146,7 @@ fun SettingPagerMiuix(
         highlightedAnchor = null
     }
     val enableBlur = LocalEnableBlur.current
-    val backdrop = rememberBlurBackdrop(enableBlur)
+    val backdrop = rememberBlurBackdrop(enableBlur, registerForOverlays = isCurrentPage)
     val hasCustomBackground = LocalBackgroundImagePath.current.isNotEmpty()
     // Opaque while neither the bar blur nor a custom background is active: a transparent bar there
     // lets the list scroll through the title. Matches the other Miuix pages.

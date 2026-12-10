@@ -65,6 +65,8 @@ const val OpaqueBarTintAlpha = 0.87f
 fun rememberBlurBackdrop(
     enableBlur: Boolean,
     allowProgressive: Boolean = true,
+    // 横向 pager 中不可见的 tab 页仍然常驻组合，不能把自己登记的采样层盖到当前页头上。
+    registerForOverlays: Boolean = true,
 ): LayerBackdrop? {
     // 渐进模糊只是「模糊风格」，不能绕过「模糊」总开关：总开关关掉时连采样层都不录，
     // 顶栏/玻璃带自然退回实底。玻璃档也只是外观，同样受这两个开关约束。
@@ -76,17 +78,16 @@ fun rememberBlurBackdrop(
     if (!isRenderEffectSupported()) return null
     val hasCustomBackground = LocalBackgroundImagePath.current.isNotEmpty()
     val surfaceColor = MiuixTheme.colorScheme.surface
-    val backdrop = rememberLayerBackdrop {
-        // Without a custom background the layer has to be opaque on its own. With one, the page
-        // stays transparent so the wallpaper shows through, and BlurredBar adds the wallpaper
-        // back underneath when it samples this layer.
-        if (!hasCustomBackground) {
-            drawRect(surfaceColor)
-        }
-        drawContent()
-    }
+    // Without a custom background the layer has to be opaque on its own. With one, the page
+    // stays transparent so the wallpaper shows through, and BlurredBar adds the wallpaper
+    // back underneath when it samples this layer.
+    // rc06 起 rememberLayerBackdrop 不再接收 onDraw：纯色填充改用 backgroundColor，
+    // 录制内容本身由 modifier 自动采集。
+    val backdrop = rememberLayerBackdrop(
+        backgroundColor = if (hasCustomBackground) Color.Unspecified else surfaceColor,
+    )
     // 浮层（对话框/底部弹窗/吸底栏）不在页面录制子树里，必须登记后才能取到同一份采样源。
-    registerGlassBackdrop(backdrop)
+    registerGlassBackdrop(backdrop, enabled = registerForOverlays)
     return backdrop
 }
 
