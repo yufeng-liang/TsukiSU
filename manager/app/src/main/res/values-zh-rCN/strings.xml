@@ -134,6 +134,10 @@
     <string name="module_repo_stars">GitHub 星标</string>
     <string name="module_repo_attestation">构建来源证明（Attestation）</string>
     <string name="module_repo_release_page">Release 页面</string>
+    <string name="module_repo_summary">介绍</string>
+    <string name="module_repo_no_description">暂无介绍</string>
+    <string name="module_repo_platform_coolapk">酷安</string>
+    <string name="module_repo_platform_github">GitHub</string>
     <string name="module_update_unverifiable">无法通过模块商店校验 %s 的更新，已取消下载</string>
     <string name="uninstall">卸载</string>
     <string name="module_install">安装</string>

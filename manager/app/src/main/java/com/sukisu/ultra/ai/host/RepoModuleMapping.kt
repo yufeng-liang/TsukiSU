@@ -14,6 +14,7 @@ import com.sukisu.ultra.ui.screen.modulerepo.repoModuleReleases
 internal fun RepoModule.toRepoModuleArg(): RepoModuleArg = RepoModuleArg(
     moduleId = moduleId,
     moduleName = moduleName,
+    summary = summary,
     authors = authors,
     authorsList = authorList.map { AuthorArg(it.name, it.link) },
     latestRelease = latestRelease,

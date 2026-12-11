@@ -88,6 +88,8 @@ data class RepoModuleArg(
     val registryBaseUrl: String? = null,
     /** That registry's document for this module, which carries its releases. */
     val registryDetailUrl: String? = null,
+    /** 索引里的模块简介；空表示索引没给。README 不可用时，信息页用它兜底。 */
+    val summary: String = "",
 ) : Parcelable {
     /**
      * The index listed this module's releases itself, so its readme is markdown that still has to

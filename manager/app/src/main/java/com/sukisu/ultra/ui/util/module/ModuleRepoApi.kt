@@ -2,6 +2,7 @@ package com.sukisu.ultra.ui.util.module
 
 import com.sukisu.ultra.data.repository.KERNELSU_REGISTRY_BASE
 import com.sukisu.ultra.data.repository.registryDocumentUrl
+import com.sukisu.ultra.data.model.GitHubRepoAddress
 import com.sukisu.ultra.ksuApp
 import com.sukisu.ultra.ui.screen.modulerepo.RepoModuleArg
 import com.sukisu.ultra.ui.util.isNetworkAvailable
@@ -106,7 +107,12 @@ suspend fun fetchModuleDetail(module: RepoModuleArg): ModuleDetail? {
 
 /** MMRL modules carry all metadata in the repository index; only the markdown files are fetched here. */
 private suspend fun fetchMmrlModuleDetail(module: RepoModuleArg): ModuleDetail? {
-    val readme = module.readmeUrl?.let { fetchText(it) } ?: ""
+    // 索引没给 readme 地址、或者那个地址抓不到时，再从公开仓库根目录兜底一次；
+    // 两处都失败就留空，信息页会把索引里的简介摆出来。
+    val readme = module.readmeUrl
+        ?.let { fetchText(it) }
+        ?.takeIf { it.isNotBlank() }
+        ?: fetchRepoReadme(module)
     val releases = coroutineScope {
         module.releases.take(MAX_CHANGELOG_FETCHES).map { rel ->
             async {
@@ -143,6 +149,23 @@ private suspend fun fetchMmrlModuleDetail(module: RepoModuleArg): ModuleDetail? 
         sourceUrl = module.webUrl ?: "",
         url = module.webUrl ?: "",
     )
+}
+
+/**
+ * 索引没给 README 地址时的兜底：公开仓库的 README 通常在默认分支根目录。
+ *
+ * 只试 main / master 两个最常见的分支，不调用 GitHub API；详情页打开时才走这里，
+ * 能少一次请求就少一次。
+ */
+private suspend fun fetchRepoReadme(module: RepoModuleArg): String {
+    val repoUrl = module.repoEvidence.repoUrl.takeIf { it.isNotBlank() }
+        ?: module.webUrl.orEmpty()
+    val ownerRepo = GitHubRepoAddress.ownerRepo(repoUrl) ?: return ""
+    for (branch in listOf("main", "master")) {
+        val text = fetchText("https://raw.githubusercontent.com/$ownerRepo/$branch/README.md")
+        if (!text.isNullOrBlank()) return text
+    }
+    return ""
 }
 
 /**

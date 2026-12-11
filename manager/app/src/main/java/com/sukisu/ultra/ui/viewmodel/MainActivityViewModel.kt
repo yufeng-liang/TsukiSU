@@ -130,6 +130,14 @@ class MainActivityViewModel(
         val useSystemWallpaper = settingRepo.useSystemWallpaper
         val systemWallpaperPath = ImageStorage.systemWallpaperFile(ksuApp)
             .takeIf { it.isFile }?.absolutePath.orEmpty()
+        val staticBackgroundPath = settingRepo.customBackgroundUri
+            .takeIf { it.isNotEmpty() && File(it).isFile }
+        // 文件被清理或换机后，偏好里可能还留着失效路径。继续把它当背景会让顶栏透明、
+        // 内容从顶栏下面穿过去，但实际没有任何图片可画；这里直接清掉并按无背景处理。
+        if (settingRepo.customBackgroundUri.isNotEmpty() && staticBackgroundPath == null) {
+            settingRepo.customBackgroundUri = ""
+            settingRepo.customBackgroundUpdatedAt = 0L
+        }
         return MainActivityUiState(
             appSettings = ThemeController.getAppSettings(),
             pageScale = settingRepo.pageScale,
@@ -149,7 +157,7 @@ class MainActivityViewModel(
             ) {
                 systemWallpaperPath
             } else {
-                settingRepo.customBackgroundUri
+                staticBackgroundPath.orEmpty()
             },
             customBackgroundUpdatedAt = settingRepo.customBackgroundUpdatedAt,
             dynamicWallpaperPath = ImageStorage.dynamicWallpaperFile(ksuApp)?.absolutePath.orEmpty(),

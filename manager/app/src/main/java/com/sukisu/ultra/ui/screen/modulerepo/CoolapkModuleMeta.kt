@@ -38,6 +38,8 @@ internal data class CoolapkModuleMeta(
     /** 作者主页，由上传者填写；空表示没填。详情页必须同时标注「未验证」。 */
     val authorCoolapkUrl: String? = null,
     val authorGithubUrl: String? = null,
+    /** 上传者的酷安主页，由 UID 拼出；空表示没有可稳定跳转的 UID。 */
+    val uploaderProfileUrl: String? = null,
 )
 
 /** 这条模块是不是来自酷安社区索引。 */
@@ -54,20 +56,30 @@ internal fun RepoModuleArg.isCoolapkCommunityModule(): Boolean =
  */
 internal fun RepoModuleArg.coolapkMeta(): CoolapkModuleMeta? {
     val postUrl = source.takeIf { it.isNotBlank() }
+    val uploaderName = uploader.takeIf { it.isNotBlank() }
+    val uploaderUid = coolapkUid.takeIf { it.isNotBlank() }
+    val submittedIso = submittedAt.takeIf { it > 0L }?.let(::epochToIso)
+    // MMRL 只保留单作者；优先用作者列表里的名字，老索引只有 authors 串时退回它。
+    val authorName = authorsList.firstOrNull()?.name?.takeIf { it.isNotBlank() }
+        ?: authors.takeIf { it.isNotBlank() }
     val authorCoolapk = authorCoolapkUrl.takeIf { it.isNotBlank() }
     val authorGithub = authorGithubUrl.takeIf { it.isNotBlank() }
-    if (postUrl == null && authorCoolapk == null && authorGithub == null) return null
+    // 只要还有任何一条能展示的出处字段，就把整组信息交出去：上传者有时是唯一能对上
+    // 投稿记录的人，不能因为没帖子、没作者链接就把他一起丢掉。
+    if (postUrl == null && uploaderName == null && uploaderUid == null && submittedIso == null &&
+        authorName == null && authorCoolapk == null && authorGithub == null
+    ) return null
     return CoolapkModuleMeta(
         postUrl = postUrl,
-        uploaderName = uploader.takeIf { it.isNotBlank() },
+        uploaderName = uploaderName,
         // 昵称在酷安站内不唯一，只有 UID 能稳定跳主页，所以按钮的有无看 UID。
-        coolapkUid = coolapkUid.takeIf { it.isNotBlank() },
-        submittedAt = submittedAt.takeIf { it > 0L }?.let(::epochToIso),
-        // MMRL 只保留单作者；优先用作者列表里的名字，老索引只有 authors 串时退回它。
-        authorName = authorsList.firstOrNull()?.name?.takeIf { it.isNotBlank() }
-            ?: authors.takeIf { it.isNotBlank() },
+        coolapkUid = uploaderUid,
+        submittedAt = submittedIso,
+        authorName = authorName,
         authorCoolapkUrl = authorCoolapk,
         authorGithubUrl = authorGithub,
+        // 上传者没有单独的主页输入框；索引里只记 UID，主页地址由它拼出来。
+        uploaderProfileUrl = uploaderUid?.let { "https://www.coolapk.com/u/$it" },
     )
 }
 

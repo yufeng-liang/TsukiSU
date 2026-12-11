@@ -146,6 +146,10 @@
     <string name="module_repo_coolapk_source_name">Coolapk community modules</string>
     <string name="module_repo_attestation">Build provenance (attestation)</string>
     <string name="module_repo_release_page">Release page</string>
+    <string name="module_repo_summary">Description</string>
+    <string name="module_repo_no_description">No description</string>
+    <string name="module_repo_platform_coolapk">Coolapk</string>
+    <string name="module_repo_platform_github">GitHub</string>
     <string name="module_update_unverifiable">The update of %s could not be verified against the module store and was not downloaded</string>
     <string name="confirm">Confirm</string>
     <string name="uninstall">Uninstall</string>

@@ -60,6 +60,10 @@
     <string name="module_repo_author_coolapk">酷安主頁</string>
     <string name="module_repo_author_github">GitHub 主頁</string>
     <string name="module_repo_author_unknown">作者未知</string>
+    <string name="module_repo_summary">介紹</string>
+    <string name="module_repo_no_description">暫無介紹</string>
+    <string name="module_repo_platform_coolapk">酷安</string>
+    <string name="module_repo_platform_github">GitHub</string>
     <string name="show_system_apps">顯示系統程式</string>
     <string name="send_log">傳送日誌</string>
     <string name="safe_mode">安全模式</string>

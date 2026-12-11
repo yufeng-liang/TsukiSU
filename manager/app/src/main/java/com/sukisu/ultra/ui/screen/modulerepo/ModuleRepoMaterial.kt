@@ -105,6 +105,7 @@ import com.sukisu.ultra.ui.util.customText
 import com.sukisu.ultra.ui.util.CustomTextKey
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -114,7 +115,6 @@ import com.sukisu.ultra.R
 import com.sukisu.ultra.data.model.RepoColumn
 import com.sukisu.ultra.data.model.RepoModule
 import com.sukisu.ultra.data.repository.RepoSource
-import top.yukonga.miuix.kmp.utils.PagerNavigationSpringSpec
 import com.sukisu.ultra.ui.component.ProgressFillCapsule
 import com.sukisu.ultra.ui.component.ScrollToTopOnChange
 import com.sukisu.ultra.ui.component.dialog.ConfirmDialogHandle
@@ -988,16 +988,22 @@ fun ModuleRepoDetailScreenMaterial(
         val tabReadme = stringResource(R.string.tab_readme)
         val tabReleases = stringResource(R.string.tab_releases)
         val tabInfo = stringResource(R.string.tab_info)
-        // 酷安条目没有 README，这一页整个去掉；只要还有出处信息或者源码仓库证据，
-        // 「信息」页就值得留——两条都没有时不摆一张空页。
+        val hasRepo = module.repoEvidence.repoUrl.isNotBlank()
+        // 有仓库就摆「自述」；没有仓库的酷安条目按「信息 → 版本 → 评论」排。
+        // 「信息」在没有出处又没有仓库证据时才不摆，免得留一张空页。
         val pages = when {
-            isCoolapkModule && (coolapkMeta != null || module.repoEvidence.repoUrl.isNotEmpty()) -> listOf(
+            isCoolapkModule && hasRepo -> listOf(
+                RepoDetailPageKind.README,
                 RepoDetailPageKind.RELEASES,
                 RepoDetailPageKind.INFO,
                 RepoDetailPageKind.COMMENTS,
             )
 
-            isCoolapkModule -> listOf(RepoDetailPageKind.RELEASES, RepoDetailPageKind.COMMENTS)
+            isCoolapkModule -> listOf(
+                RepoDetailPageKind.INFO,
+                RepoDetailPageKind.RELEASES,
+                RepoDetailPageKind.COMMENTS,
+            )
             else -> listOf(
                 RepoDetailPageKind.README,
                 RepoDetailPageKind.RELEASES,
@@ -1005,6 +1011,8 @@ fun ModuleRepoDetailScreenMaterial(
                 RepoDetailPageKind.COMMENTS,
             )
         }
+        // 有仓库时信息页不抢 README 的内容：只有 README 真的没抓到才用索引简介兜底。
+        val showSummary = !hasRepo || (state.readmeLoaded && state.readmeHtml.isNullOrBlank())
         val tabComments = stringResource(R.string.module_comments_tab)
         val tabCommentsCount = stringResource(R.string.module_comments_tab_count)
         // 评论数由评论区页上报（首拉完成后才有值，-1 表示还没加载）。
@@ -1024,7 +1032,11 @@ fun ModuleRepoDetailScreenMaterial(
             HorizontalPager(
                 state = pagerState,
                 modifier = Modifier.fillMaxSize(),
+                // 详情页最多四个 tab：全部保活，切回来时直接复用已渲染的 README WebView，
+                // 不再重新加载一遍（否则每次切回都闪一次加载转圈）。
+                beyondViewportPageCount = tabs.size,
                 overscrollEffect = null,
+                userScrollEnabled = false,
             ) { page ->
                 val paddedInnerPadding = PaddingValues(
                     top = innerPadding.calculateTopPadding() + 56.dp + 8.dp,
@@ -1061,6 +1073,8 @@ fun ModuleRepoDetailScreenMaterial(
                         // 页里按「有就画、没有就跳过」处理。
                         CoolapkInfoPage(
                             meta = coolapkMeta,
+                            summary = module.summary,
+                            showSummary = showSummary,
                             evidence = module.repoEvidence,
                             innerPadding = paddedInnerPadding,
                             scrollBehavior = scrollBehavior,
@@ -1099,14 +1113,9 @@ fun ModuleRepoDetailScreenMaterial(
                 }
             }
             ExpressiveTabRow(
-                selectedTabIndex = pagerState.currentPage,
+                selectedTabIndex = pagerState.settledPage,
                 tabs = tabs,
-                onTabClick = { scope.launch {
-                    pagerState.animateScrollToPage(
-                        page = it,
-                        animationSpec = PagerNavigationSpringSpec,
-                    )
-                } },
+                onTabClick = { scope.launch { pagerState.scrollToPage(it) } },
                 modifier = Modifier.padding(top = innerPadding.calculateTopPadding()),
             )
         }
@@ -1117,15 +1126,18 @@ fun ModuleRepoDetailScreenMaterial(
 private enum class RepoDetailPageKind { README, RELEASES, INFO, COMMENTS }
 
 /**
- * 酷安条目的「信息」页：出处（帖子链接）、上传者（昵称，有 UID 时挂主页入口）、提交时间，
+ * 酷安条目的「信息」页：介绍、出处（帖子链接）、作者（未验证）、上传者、提交时间，
  * 以及源码仓库的校验证据。
  *
- * 没有 GitHub 仓库、星标、README——索引里没有的东西整块不画，而不是画一行空占位。
- * 有仓库证据但没有酷安元数据时也走这一页，所以 [meta] 可空。
+ * 介绍只在没有 README 可看时出现：有仓库且 README 抓到了，正文已经在「自述」页，
+ * 信息页再抄一遍只会让人以为有两份不同的说明。没有仓库的酷安条目则始终保留这一块，
+ * 索引没给介绍就显示「暂无介绍」，不留空壳。
  */
 @Composable
 private fun CoolapkInfoPage(
     meta: CoolapkModuleMeta?,
+    summary: String,
+    showSummary: Boolean,
     evidence: RepoEvidenceArg,
     innerPadding: PaddingValues,
     scrollBehavior: TopAppBarScrollBehavior,
@@ -1137,6 +1149,7 @@ private fun CoolapkInfoPage(
     val postUrl = meta?.postUrl?.takeIf { it.isNotBlank() }
     val uploaderName = meta?.uploaderName?.takeIf { it.isNotBlank() }
     val uploaderUid = meta?.coolapkUid?.takeIf { it.isNotBlank() }
+    val uploaderProfileUrl = meta?.uploaderProfileUrl?.takeIf { it.isNotBlank() }
     val submittedAt = meta?.submittedAt?.takeIf { it.isNotBlank() }
     // 作者与上传者是两个人：作者是写包的人，上传者是把它贴到酷安的人。作者主页由上传者
     // 填写，服务端没有核验过，所以这一块必须把「未验证」写在链接旁边。
@@ -1155,49 +1168,26 @@ private fun CoolapkInfoPage(
             bottom = innerPadding.calculateBottomPadding(),
         ),
     ) {
-        if (hasAuthor) {
+        if (showSummary) {
             item {
-                val authorItems = buildList<@Composable () -> Unit> {
-                    // 名字那行始终在：没有链接也要让人知道作者是谁，而不是整块消失。
-                    add {
-                        SegmentedListItem(
-                            headlineContent = {
-                                Text(authorName ?: stringResource(R.string.module_repo_author_unknown))
-                            },
-                            supportingContent = {
-                                Text(stringResource(R.string.module_repo_author_unverified))
-                            },
-                        )
-                    }
-                    authorCoolapkUrl?.let { url ->
-                        add {
-                            SegmentedListItem(
-                                headlineContent = {
-                                    Text(stringResource(R.string.module_repo_author_coolapk))
-                                },
-                                supportingContent = { Text(text = url) },
-                                trailingContent = { DetailLinkButton(onClick = { onOpenUrl(url) }) },
-                            )
-                        }
-                    }
-                    authorGithubUrl?.let { url ->
-                        add {
-                            SegmentedListItem(
-                                headlineContent = {
-                                    Text(stringResource(R.string.module_repo_author_github))
-                                },
-                                supportingContent = { Text(text = url) },
-                                trailingContent = { DetailLinkButton(onClick = { onOpenUrl(url) }) },
-                            )
-                        }
-                    }
-                }
                 SegmentedColumn(
-                    title = stringResource(R.string.module_author),
+                    title = stringResource(R.string.module_repo_summary),
                     modifier = Modifier
                         .padding(horizontal = 16.dp)
                         .padding(bottom = 8.dp),
-                    content = authorItems,
+                    content = listOf(
+                        {
+                            SegmentedListItem(
+                                headlineContent = {
+                                    Text(
+                                        text = summary.ifBlank {
+                                            stringResource(R.string.module_repo_no_description)
+                                        },
+                                    )
+                                },
+                            )
+                        }
+                    ),
                 )
             }
         }
@@ -1221,9 +1211,66 @@ private fun CoolapkInfoPage(
                 )
             }
         }
+        if (hasAuthor) {
+            item {
+                // 名字固定一行；两个平台各给一个「平台名 + 🔗」入口，省得读者猜哪一行是哪个站。
+                val authorActions: (@Composable () -> Unit)? =
+                    if (authorCoolapkUrl != null || authorGithubUrl != null) {
+                        {
+                            Column(
+                                horizontalAlignment = Alignment.End,
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                authorCoolapkUrl?.let { url ->
+                                    PlatformLinkButton(
+                                        label = stringResource(R.string.module_repo_platform_coolapk),
+                                        onClick = { onOpenUrl(url) },
+                                    )
+                                }
+                                authorGithubUrl?.let { url ->
+                                    PlatformLinkButton(
+                                        label = stringResource(R.string.module_repo_platform_github),
+                                        onClick = { onOpenUrl(url) },
+                                    )
+                                }
+                            }
+                        }
+                    } else null
+                SegmentedColumn(
+                    title = stringResource(R.string.module_author),
+                    modifier = Modifier
+                        .padding(horizontal = 16.dp)
+                        .padding(bottom = 8.dp),
+                    content = listOf(
+                        {
+                            SegmentedListItem(
+                                headlineContent = {
+                                    Text(
+                                        text = authorName
+                                            ?: stringResource(R.string.module_repo_author_unknown),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                                supportingContent = {
+                                    Text(stringResource(R.string.module_repo_author_unverified))
+                                },
+                                trailingContent = authorActions,
+                            )
+                        }
+                    ),
+                )
+            }
+        }
         if (uploaderName != null) {
-            val uploaderAction: (@Composable () -> Unit)? = uploaderUid?.let { uid ->
-                { DetailLinkButton(onClick = { onOpenUser(uid) }) }
+            // 上传者没有单独的「主页」输入框；有 UID 才由索引拼得出主页，没有就不摆入口。
+            val uploaderAction: (@Composable () -> Unit)? = uploaderProfileUrl?.let { profile ->
+                {
+                    DetailLinkButton(onClick = {
+                        val uid = uploaderUid
+                        if (uid != null) onOpenUser(uid) else onOpenUrl(profile)
+                    })
+                }
             }
             item {
                 SegmentedColumn(
@@ -1275,6 +1322,27 @@ private fun DetailLinkButton(onClick: () -> Unit) {
             imageVector = Icons.Outlined.Link,
             contentDescription = null,
         )
+    }
+}
+
+/** 作者页里的平台入口：平台名与链接图标并排，一个平台一行。 */
+@Composable
+private fun PlatformLinkButton(
+    label: String,
+    onClick: () -> Unit,
+) {
+    FilledTonalButton(
+        modifier = Modifier.defaultMinSize(52.dp, 32.dp),
+        onClick = onClick,
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+    ) {
+        Icon(
+            modifier = Modifier.size(16.dp),
+            imageVector = Icons.Outlined.Link,
+            contentDescription = null,
+        )
+        Spacer(Modifier.size(4.dp))
+        Text(text = label, style = MaterialTheme.typography.labelMedium)
     }
 }
 
@@ -1911,15 +1979,6 @@ internal fun CommentsPage(
             ),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            // 头部只留条数：点赞是模块维度的热度，展示与操作都在商店列表卡片的底栏。
-            item(key = "header") {
-                Text(
-                    text = stringResource(R.string.module_comments_count, commentTotal),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-            }
-
             when {
                 state.loading && state.comments.isEmpty() -> {
                     item(key = "loading") {
@@ -1953,24 +2012,19 @@ internal fun CommentsPage(
                     }
                 }
 
-                state.needVerify -> {
-                    item(key = "need_verify") {
-                        CommentsStateCardMaterial(
-                            icon = Icons.Rounded.Info,
-                            message = stringResource(R.string.module_comments_login_required),
-                            actionText = stringResource(R.string.module_comments_go_verify),
-                            onAction = { navigator.push(Route.CommentVerify) },
-                            filledAction = true,
-                        )
-                    }
-                }
-
                 else -> {
                     if (state.comments.isEmpty()) {
                         item(key = "empty") {
                             CommentsStateCardMaterial(
                                 icon = Icons.AutoMirrored.Outlined.Chat,
-                                message = stringResource(R.string.module_comments_empty),
+                                // 需要验证只影响发言，不把列表替换成验证卡；空列表时给对应说明。
+                                message = stringResource(
+                                    if (state.needVerify) {
+                                        R.string.module_comments_login_required
+                                    } else {
+                                        R.string.module_comments_empty
+                                    },
+                                ),
                             )
                         }
                     }
@@ -2113,13 +2167,15 @@ private fun CommentRowMaterial(
                 avatarSize = if (isReply) 22.dp else 32.dp,
                 showMark = false,
             )
-            Column {
+            Column(modifier = Modifier.weight(1f)) {
                 // 昵称次级色、时间更弱，把视觉重量留给正文。
                 Text(
                     // 已删除评论服务端只给空昵称；不能回退到 uid，否则界面上是一串数字。
                     text = if (deleted) stringResource(R.string.module_comments_deleted_user) else comment.nickname.ifBlank { comment.uid },
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = formatRepoTime(comment.createdAt),
@@ -2127,12 +2183,13 @@ private fun CommentRowMaterial(
                     color = MaterialTheme.colorScheme.outline,
                 )
             }
-            Spacer(Modifier.weight(1f))
-            CommentActionTextMaterial(
-                text = stringResource(R.string.module_comments_reply),
-                color = MaterialTheme.colorScheme.primary,
-                onClick = { onReply(comment) },
-            )
+            if (!deleted) {
+                CommentActionTextMaterial(
+                    text = stringResource(R.string.module_comments_reply),
+                    color = MaterialTheme.colorScheme.primary,
+                    onClick = { onReply(comment) },
+                )
+            }
             if (isMine && !deleted) {
                 CommentActionTextMaterial(
                     text = stringResource(R.string.module_comments_delete),
@@ -2213,6 +2270,8 @@ private fun CommentsComposerMaterial(
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.weight(1f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                     CommentActionTextMaterial(
                         text = stringResource(R.string.cancel),
@@ -2221,7 +2280,8 @@ private fun CommentsComposerMaterial(
                     )
                 }
             }
-            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // 输入框和发送钮按垂直中线对齐，避免底对齐时按钮看起来偏下。
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 // 胶囊输入框：填充容器 + 主题色描边（聚焦时变主色），不再出现默认裸描边。
                 OutlinedTextField(
                     value = draft,
@@ -2229,11 +2289,13 @@ private fun CommentsComposerMaterial(
                     modifier = Modifier.weight(1f),
                     placeholder = {
                         Text(
-                            text = replyTarget?.let {
-                                stringResource(R.string.module_comments_reply_hint, it.nickname.ifBlank { it.uid })
-                            } ?: stringResource(R.string.module_comments_hint),
+                            // 回复目标只放在上方横幅：长昵称塞进占位会被撑成多行，
+                            // 横幅本身已经单行省略，输入框保持固定提示即可。
+                            text = stringResource(R.string.module_comments_hint),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     },
                     shape = RoundedCornerShape(24.dp),

@@ -69,6 +69,7 @@ fun ModuleRepoScreen(selectedSourceId: String? = null) {
             val args = RepoModuleArg(
                 moduleId = module.moduleId,
                 moduleName = module.moduleName,
+                summary = module.summary,
                 authors = module.authors,
                 authorsList = module.authorList.map { AuthorArg(it.name, it.link) },
                 latestRelease = module.latestRelease,
