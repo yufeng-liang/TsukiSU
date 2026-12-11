@@ -105,8 +105,6 @@ import com.sukisu.ultra.ui.util.drawPainterCover
 import com.sukisu.ultra.ui.util.module.LatestVersionInfo
 import com.sukisu.ultra.ui.util.rememberBlurBackdrop
 import androidx.compose.ui.draw.alpha
-import com.sukisu.ultra.ui.util.AiSharedTransition
-import com.sukisu.ultra.ui.util.aiSharedElement
 import com.sukisu.ultra.ui.component.background.DynamicWallpaperBackground
 import com.sukisu.ultra.ui.theme.AiAssistantMaterialTheme
 import com.sukisu.ultra.ui.theme.LocalDynamicWallpaperActive

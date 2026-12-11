@@ -76,6 +76,10 @@ fun rememberBlurBackdrop(
         isRuntimeShaderSupported()
     if (!enableBlur && !progressiveBlur) return null
     if (!isRenderEffectSupported()) return null
+    // 转场期间照常录页面图层。曾经在这里判断 `navScope.isRunning` 就 return null，
+    // 想让那 450ms 动画里省掉每帧重录——实测对帧耗时没有可测收益，代价却是转场中顶栏/底栏
+    // 从玻璃变实底、按钮底板掉成方角，与官方 demo 的观感不一致（demo 转场时玻璃一直在）。
+    // 观感优先，这里不做任何降级。
     val hasCustomBackground = LocalBackgroundImagePath.current.isNotEmpty()
     val surfaceColor = MiuixTheme.colorScheme.surface
     // Without a custom background the layer has to be opaque on its own. With one, the page

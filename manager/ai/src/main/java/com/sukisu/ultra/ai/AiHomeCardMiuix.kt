@@ -42,9 +42,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
@@ -57,7 +54,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sukisu.ultra.ai.R
-import com.sukisu.ultra.ai.api.AiHomeCardBounds
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Badge
 import top.yukonga.miuix.kmp.basic.Button
@@ -94,18 +90,9 @@ fun AiHomeCardMiuix(onOpenChat: () -> Unit) {
             state.sessionTitle.ifBlank { stringResource(R.string.ai_session_untitled) },
         )
     }
-    val rootView = LocalView.current
     AiAppCard(
         modifier = Modifier
-            .fillMaxWidth()
-            .onGloballyPositioned { coordinates ->
-                // 记录卡片矩形，供 Container Transform 过渡从这张卡片展开页面。
-                AiHomeCardBounds.update(
-                    rect = coordinates.boundsInRoot(),
-                    rootWidth = rootView.width.toFloat(),
-                    rootHeight = rootView.height.toFloat(),
-                )
-            },
+            .fillMaxWidth(),
     ) {
         Column(
             modifier = Modifier

@@ -543,6 +543,12 @@ object AiSettingsController : AiSettingsService {
             getter = { repo -> repo.enableSwipeDismiss },
             setter = { repo, value -> repo.enableSwipeDismiss = value },
         ),
+        integerSetting(
+            key = "nav_transition_style",
+            description = "page transition style: 0 MIUIX, 1 AOSP (clamped to 0-1)",
+            getter = { repo -> repo.navTransitionStyle },
+            setter = { repo, value -> repo.navTransitionStyle = value },
+        ),
     ).associateBy { it.key }
 
     private fun stringSetting(

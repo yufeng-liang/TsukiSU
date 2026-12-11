@@ -18,6 +18,7 @@ ndk = "29.0.14206865"
 libsu = "6.0.0"
 apksign = "1.5"
 miuix = "0.9.5-rc06"
+profileinstaller = "1.4.1"
 
 miuix-icons-symbol = "0.9.5-rc06"
 reorderable = "3.1.0"
@@ -50,6 +51,7 @@ protobuf = { id = "com.google.protobuf", version = "0.10.1" }
 androidx-activity-compose = { group = "androidx.activity", name = "activity-compose", version.ref = "activity-compose" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "core-ktx" }
 androidx-core-splashscreen = { group = "androidx.core", name = "core-splashscreen", version.ref = "core-splashscreen" }
+androidx-profileinstaller = { group = "androidx.profileinstaller", name = "profileinstaller", version.ref = "profileinstaller" }
 
 androidx-compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "compose-bom" }
 androidx-compose-material-icons-core = { group = "androidx.compose.material", name = "material-icons-core" }

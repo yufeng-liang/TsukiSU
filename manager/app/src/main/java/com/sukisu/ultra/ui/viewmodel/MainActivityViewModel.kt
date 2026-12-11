@@ -149,6 +149,7 @@ class MainActivityViewModel(
             topBarPillFade = settingRepo.topBarPillFade,
             enableNavigationBadge = settingRepo.enableNavigationBadge,
             enableSwipeDismiss = settingRepo.enableSwipeDismiss,
+            navTransitionStyle = settingRepo.navTransitionStyle,
             pagerInterceptionMode = settingRepo.pagerInterceptionMode,
             moduleDescriptionMaxLines = settingRepo.moduleDescriptionMaxLines,
             // The rest of the app only needs the effective background source.
@@ -205,6 +206,7 @@ class MainActivityViewModel(
             "top_bar_pill_fade",
             "enable_navigation_badge",
             "enable_swipe_dismiss",
+            "nav_transition_style",
             "pager_interception_mode",
             "custom_bg_uri",
             "custom_bg_updated_at",

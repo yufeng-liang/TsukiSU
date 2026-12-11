@@ -63,6 +63,7 @@ import androidx.compose.material.icons.filled.Brightness1
 import androidx.compose.material.icons.filled.Brightness3
 import androidx.compose.material.icons.filled.Brightness4
 import androidx.compose.material.icons.filled.Brightness7
+import androidx.compose.material.icons.rounded.Animation
 import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.BlurOn
 import androidx.compose.material.icons.rounded.Check
@@ -1878,6 +1879,27 @@ fun ColorPaletteScreenMaterial(
                                 )
                             }
                         }
+                    }
+                }
+            }
+            // 转场风格不属于上面那组「手势」：单独一张卡，用分割线隔开。
+            item {
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
+            }
+            item {
+                SegmentedColumn(modifier = Modifier.padding(horizontal = 16.dp)) {
+                    item(visible = true) {
+                        SegmentedDropdownItem(
+                            icon = Icons.Rounded.Animation,
+                            title = stringResource(id = R.string.settings_transition_style),
+                            summary = stringResource(id = R.string.settings_transition_style_summary),
+                            items = listOf(
+                                stringResource(id = R.string.settings_transition_style_miuix),
+                                stringResource(id = R.string.settings_transition_style_aosp),
+                            ),
+                            selectedIndex = uiState.navTransitionStyle.coerceIn(0, 1),
+                            onItemSelected = actions.onSetNavTransitionStyle,
+                        )
                     }
                 }
             }

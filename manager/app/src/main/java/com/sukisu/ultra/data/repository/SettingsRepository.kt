@@ -116,6 +116,8 @@ interface SettingsRepository {
     var colorSpec: String
     var enablePredictiveBack: Boolean
     var enableSwipeDismiss: Boolean
+    /** 页面转场风格，存 [com.sukisu.ultra.ui.util.NavTransitionStyle] 的 value。 */
+    var navTransitionStyle: Int
     var pagerInterceptionMode: Int
     var enableBlur: Boolean
     /** Progressive (edge gradient) blur behind the top and bottom bars. */

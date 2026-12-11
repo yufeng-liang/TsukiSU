@@ -9,12 +9,14 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.onSizeChanged
@@ -55,6 +57,15 @@ private fun GlassTopBarIconSurface(
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
     var contentSize by remember { mutableStateOf(IntSize.Zero) }
     val hasContent = contentSize.width > 0 && contentSize.height > 0
+    // 底板轮廓：单颗是正圆，多颗挤在一块是长胶囊。fallback 必须按同一个轮廓裁，
+    // 否则没有 backdrop（关模糊 / 转场降级）时会画成一块方角矩形。
+    val buttonShape = remember { GlassShape(GlassTopAppBarDefaults.ButtonSize / 2) }
+    // 资料底板在白底状态下是隐形的（alpha 0），官方 GlassIconButton 也是这样：
+    // 只有顶栏滚起来（keepMaterial）才真的跑玻璃着色器，静止时直接用实底。
+    // 一直跑玻璃的话，每次转场都会让每颗图标每帧采样整页 backdrop，纯浪费 GPU。
+    val materialVisible by remember(visibility) {
+        derivedStateOf { (visibility?.invoke() ?: 1f) > 0.01f }
+    }
     Box(
         modifier = if (hasContent) {
             Modifier.sizeIn(
@@ -77,15 +88,21 @@ private fun GlassTopBarIconSurface(
                         Modifier
                     }
                 )
-                .glassPanel(
-                    backdrop = LocalGlassBarBackdrop.current,
-                    shape = GlassShape(GlassTopAppBarDefaults.ButtonSize / 2),
-                    // 玻璃材质和光学风格都按当前主题取，深色下不会套浅色高光变成亮圆。
-                    style = GlassDefaults.style(isDark),
-                    material = GlassTopAppBarDefaults.buttonMaterial(),
-                    stroke = GlassTopAppBarDefaults.buttonStroke(),
-                    shading = false,
-                    fallback = Modifier.background(GlassTopAppBarDefaults.buttonFill()),
+                .then(
+                    if (materialVisible) {
+                        Modifier.glassPanel(
+                            backdrop = LocalGlassBarBackdrop.current,
+                            shape = buttonShape,
+                            // 玻璃材质和光学风格都按当前主题取，深色下不会套浅色高光变成亮圆。
+                            style = GlassDefaults.style(isDark),
+                            material = GlassTopAppBarDefaults.buttonMaterial(),
+                            stroke = GlassTopAppBarDefaults.buttonStroke(),
+                            shading = false,
+                            fallback = Modifier.clip(buttonShape).background(GlassTopAppBarDefaults.buttonFill()),
+                        )
+                    } else {
+                        Modifier.clip(buttonShape).background(GlassTopAppBarDefaults.buttonFill())
+                    }
                 ),
         )
         Box(

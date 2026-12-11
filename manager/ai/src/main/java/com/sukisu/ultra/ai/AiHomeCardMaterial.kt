@@ -77,9 +77,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -91,7 +88,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sukisu.ultra.ai.R
-import com.sukisu.ultra.ai.api.AiHomeCardBounds
 import kotlinx.coroutines.launch
 
 /**
@@ -118,18 +114,9 @@ fun AiHomeCardMaterial(onOpenChat: () -> Unit) {
             state.sessionTitle.ifBlank { stringResource(R.string.ai_session_untitled) },
         )
     }
-    val rootView = LocalView.current
     AiTonalCard(
         modifier = Modifier
-            .fillMaxWidth()
-            .onGloballyPositioned { coordinates ->
-                // 记录卡片矩形，供 Container Transform 过渡从这张卡片展开页面。
-                AiHomeCardBounds.update(
-                    rect = coordinates.boundsInRoot(),
-                    rootWidth = rootView.width.toFloat(),
-                    rootHeight = rootView.height.toFloat(),
-                )
-            },
+            .fillMaxWidth(),
         // 与首页「超级用户」等统计卡同底色（surfaceBright），避免 AI 卡比其它卡深一档。
         containerColor = MaterialTheme.colorScheme.surfaceBright,
         shape = RoundedCornerShape(28.dp),

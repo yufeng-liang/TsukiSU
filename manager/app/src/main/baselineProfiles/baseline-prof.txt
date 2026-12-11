@@ -1,0 +1,28 @@
+# TsukiSU 管理器自身的 baseline profile。
+#
+# 依赖库（Compose、miuix、kotlinx、okhttp）的 profile 由 AGP 从各自 AAR 里合并进 release 包，
+# 但 app 自己的类一直没有任何 profile：冷启动、第一次进设置/主题设置、第一次滑动全靠 JIT，
+# 这正是"官方 demo（自带 baselineprofile 模块）比管理器顺"的一部分。
+#
+# 规则格式与 miuix 库内 src/androidMain/baselineProfiles/baseline-prof.txt 一致：
+# HSP = 启动路径上的热点，P = 运行期热点，L 开头单独一行表示只编译整个类。
+# 这里按包给通配，等以后接入 macrobenchmark 生成器再换成实测规则。
+
+# 启动链
+HSPLcom/sukisu/ultra/KernelSUApplication;->onCreate()V
+HSPLcom/sukisu/ultra/ui/MainActivity;->**(**)**
+HSPLcom/sukisu/ultra/ui/MainActivityKt**->**(**)**
+HSPLcom/sukisu/ultra/ui/MainActivityViewModel;->**(**)**
+HSPLcom/sukisu/ultra/ui/MainActivityUiState;->**(**)**
+
+# ViewModel / 设置与仓库读写：几乎每个页面首帧都会碰
+HSPLcom/sukisu/ultra/ui/viewmodel/**->**(**)**
+HSPLcom/sukisu/ultra/data/repository/**->**(**)**
+HSPLcom/sukisu/ultra/core/**->**(**)**
+HSPLcom/sukisu/ultra/profile/**->**(**)**
+
+# 主题、组件、工具、页面：转场与滑动时真正在跑的合成代码
+HSPLcom/sukisu/ultra/ui/theme/**->**(**)**
+HSPLcom/sukisu/ultra/ui/component/**->**(**)**
+HSPLcom/sukisu/ultra/ui/util/**->**(**)**
+HSPLcom/sukisu/ultra/ui/screen/**->**(**)**

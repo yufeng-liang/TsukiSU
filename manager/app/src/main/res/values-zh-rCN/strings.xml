@@ -249,6 +249,10 @@
     <string name="settings_pager_gesture_native">默认</string>
     <string name="settings_pager_gesture_cross_axis">跨轴拦截</string>
     <string name="settings_pager_gesture_ios_like">iOS 风格</string>
+    <string name="settings_transition_style">转场风格</string>
+    <string name="settings_transition_style_summary">页面切换时播放的过渡动画</string>
+    <string name="settings_transition_style_miuix">MIUIX</string>
+    <string name="settings_transition_style_aosp">AOSP</string>
     <string name="settings_module_check_update">检查模块更新</string>
     <string name="settings_auto_delete_module_zip">安装后删除模块压缩包</string>
     <string name="settings_auto_delete_module_zip_summary">安装成功后自动删除模块压缩包，包括手动选择的、模块更新和从商店下载的</string>
@@ -341,7 +345,7 @@
     <string name="settings_top_bar_pill_fade">按钮背景随滚动淡入</string>
     <string name="settings_top_bar_pill_fade_summary">开启后按钮背景在页面滚动时才会完全显现；关闭后始终显示。</string>
     <string name="settings_section_interaction">交互与手势</string>
-    <string name="settings_section_interaction_summary">预测性返回、滑动关闭、翻页手势和页面缩放</string>
+    <string name="settings_section_interaction_summary">预测性返回、滑动关闭、翻页手势、页面缩放和转场风格</string>
     <string name="settings_section_details">界面细节</string>
     <string name="settings_section_details_summary">模块描述的显示密度</string>
     <string name="settings_theme_mode_system">跟随系统</string>

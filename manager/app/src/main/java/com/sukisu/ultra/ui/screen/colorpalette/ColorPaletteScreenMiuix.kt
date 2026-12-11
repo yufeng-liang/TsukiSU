@@ -1923,6 +1923,32 @@ fun ColorPaletteScreenMiuix(
                             }
                         }
                     }
+
+                    // 转场风格不属于上面那组「手势」：单独一张卡，用分割线隔开。
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
+                    AppCard(modifier = Modifier.fillMaxWidth()) {
+                        OverlayDropdownPreference(
+                            title = stringResource(id = R.string.settings_transition_style),
+                            summary = stringResource(id = R.string.settings_transition_style_summary),
+                            items = listOf(
+                                stringResource(id = R.string.settings_transition_style_miuix),
+                                stringResource(id = R.string.settings_transition_style_aosp),
+                            ),
+                            startAction = {
+                                // MIUIX 主题下这一行用 HyperOS 符号图标（两窗互换：页面切换），
+                                // 不再拿裁剪过的 Material 图标兜着。
+                                Icon(
+                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.SwapSmallWindows),
+                                    modifier = Modifier.padding(end = 6.dp),
+                                    contentDescription = stringResource(id = R.string.settings_transition_style),
+                                    tint = colorScheme.onBackground,
+                                )
+                            },
+                            selectedIndex = uiState.navTransitionStyle.coerceIn(0, 1),
+                            onSelectedIndexChange = actions.onSetNavTransitionStyle,
+                            backdropOverride = backdrop,
+                        )
+                    }
                     }
 
                     if (selectedCategory == ThemeSettingsCategory.DETAILS) {

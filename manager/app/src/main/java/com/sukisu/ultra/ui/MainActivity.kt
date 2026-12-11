@@ -189,6 +189,7 @@ import com.sukisu.ultra.ui.screen.upload.ModuleUploadScreen
 import com.sukisu.ultra.ui.screen.upload.MyCommentsScreen
 import com.sukisu.ultra.ui.theme.AiAssistantMaterialTheme
 import com.sukisu.ultra.ui.theme.KernelSUTheme
+import com.sukisu.ultra.ui.theme.isInDarkTheme
 import com.sukisu.ultra.ui.theme.LocalColorMode
 import com.sukisu.ultra.ui.theme.LocalEnableBlur
 import com.sukisu.ultra.ui.theme.LocalEnableFloatingBottomBar
@@ -196,11 +197,13 @@ import com.sukisu.ultra.ui.theme.LocalEnableFloatingBottomBarBlur
 import com.sukisu.ultra.ui.theme.LocalEnableNavigationBadge
 import com.sukisu.ultra.ui.theme.LocalEnableProgressiveBlur
 import com.sukisu.ultra.ui.theme.LocalModuleDescriptionMaxLines
-import com.sukisu.ultra.ui.util.AiHomeBackgroundTransition
+import com.sukisu.ultra.ui.util.AospBackgroundTransition
+import com.sukisu.ultra.ui.util.AospTransition
 import com.sukisu.ultra.ui.util.BackgroundNavTransition
 import com.sukisu.ultra.ui.util.BlurredBar
 import com.sukisu.ultra.ui.util.ImageStorage
 import com.sukisu.ultra.ui.util.LocaleHelper
+import com.sukisu.ultra.ui.util.NavTransitionStyle
 import com.sukisu.ultra.ui.util.ThemeTrialManager
 import com.sukisu.ultra.ui.util.getSuperuserCount
 import com.sukisu.ultra.ui.util.install
@@ -224,6 +227,7 @@ import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassNavigationRailState
+import top.yukonga.miuix.kmp.nav.core.NavCornerClipMode
 import top.yukonga.miuix.kmp.nav.core.NavDisplay
 import top.yukonga.miuix.kmp.nav.core.NavDisplayEffects
 import top.yukonga.miuix.kmp.nav.core.rememberNavSystemCornerRadius
@@ -536,25 +540,48 @@ class MainActivity : ComponentActivity() {
                     val navDisplay = @Composable {
                         val backgroundActive = uiState.customBackgroundUri.isNotEmpty() ||
                             uiState.dynamicWallpaperPath.isNotEmpty()
-                        // 卡片展开过渡期间不要给下层首页蒙灰：容器本身就是从卡片长出来的，
-                        // 蒙灰会让卡片和动画看起来是“两个东西”。
-                        val topRouteForDim = navigator.backStack.lastOrNull()
+                        // 「转场风格」只有两档，默认 MIUIX；AOSP 是平台跨 Activity 的那套动效。
+                        val transitionStyle = NavTransitionStyle.fromValue(uiState.navTransitionStyle)
+                        val isAosp = transitionStyle == NavTransitionStyle.AOSP
+                        // 自定义背景（静态图/动态壁纸）下页面本身透明，被盖住的那页必须随进度淡掉，
+                        // 否则旧页会从新页下面透出来；两种风格各有一档这样的背景变体。
+                        val navTransition = when (transitionStyle) {
+                            NavTransitionStyle.MIUIX ->
+                                if (backgroundActive) BackgroundNavTransition else NavTransitions.MiuixDefault
+
+                            NavTransitionStyle.AOSP ->
+                                if (backgroundActive) AospBackgroundTransition else AospTransition
+                        }
+                        // AOSP 的预测性返回会把页面缩成卡片，露出来的地方要铺页面底色；MIUIX 档不铺。
+                        // 开着自定义背景时不铺，否则卡片缩小时会把底图盖成一块纯色。
+                        val navBackdropColor = if (isAosp && !backgroundActive) {
+                            when (uiMode) {
+                                UiMode.Miuix -> MiuixTheme.colorScheme.surface
+                                UiMode.Material -> MaterialTheme.colorScheme.surface
+                            }
+                        } else {
+                            Color.Unspecified
+                        }
                         NavDisplay(
                             backStack = navigator.backStack,
-                            transition = if (backgroundActive) {
-                                BackgroundNavTransition
-                            } else {
-                                NavTransitions.MiuixDefault
-                            },
+                            transition = navTransition,
                             effects = NavDisplayEffects(
                                 cornerClipRadius = rememberNavSystemCornerRadius(),
+                                // 卡片式转场会缩整页，四角都露在背景上；滑入式只裁住前缘。
+                                cornerClipMode = if (isAosp) {
+                                    NavCornerClipMode.All
+                                } else {
+                                    NavCornerClipMode.Leading
+                                },
                                 // The dim scrim sits under the top destination even when idle; an
                                 // opaque page hid it, but a transparent one would stay darkened.
-                                dimAmount = if (backgroundActive || topRouteForDim == Route.AiAssistant) {
-                                    0f
-                                } else {
-                                    0.5f
+                                dimAmount = when {
+                                    backgroundActive -> 0f
+                                    // 平台跨 Activity 的蒙灰比 MIUIX 更重：暗色 0.8、亮色 0.2。
+                                    isAosp -> if (isInDarkTheme()) 0.8f else 0.2f
+                                    else -> 0.5f
                                 },
+                                backdropColor = navBackdropColor,
                             ),
                             onBack = {
                                 when (val top = navigator.current()) {
@@ -570,7 +597,6 @@ class MainActivity : ComponentActivity() {
                                 }
                             }) {
                             entry<Route.Main>(
-                                transition = AiHomeBackgroundTransition,
                                 swipeDismiss = swipeDismiss,
                             ) { mainScreenEntry() }
                             entry<Route.About>(swipeDismiss = swipeDismiss) { AboutScreen() }
@@ -758,9 +784,12 @@ class MainActivity : ComponentActivity() {
                                 entry<Route.BuiltinZygisk>(swipeDismiss = swipeDismiss) { BuiltinZygiskScreen() }
                                 entry<Route.CpuSpoof>(swipeDismiss = swipeDismiss) { CpuSpoofScreen() }
                                 entry<Route.VersionSpoof>(swipeDismiss = swipeDismiss) { VersionSpoofScreen() }
+                                entry<Route.SettingsSearch>(swipeDismiss = swipeDismiss) { SettingsSearchScreen(navigator) }
+                                entry<Route.BuiltinZygisk>(swipeDismiss = swipeDismiss) { BuiltinZygiskScreen() }
+                                entry<Route.CpuSpoof>(swipeDismiss = swipeDismiss) { CpuSpoofScreen() }
+                                entry<Route.VersionSpoof>(swipeDismiss = swipeDismiss) { VersionSpoofScreen() }
                                 entry<Route.AiAssistant>(
-                                    // 容器变换由页面内的共享元素动画负责，nav 侧保持瞬时切换；
-                                    // 滑动返回也关掉，返回键交给 AiChatContainer 先播完收起动画再出栈。
+                                    // 助手页和别的页面一样吃全局转场风格，不再单独挂容器变换。
                                     swipeDismiss = swipeDismiss,
                                 ) {
                                     if (!AiFeatureBridge.isAvailable) {
@@ -1197,7 +1226,9 @@ fun MainScreen(
                         // Material always floats its bar, so only the glass/progressive band matters there.
                         .then(if (needsBottomBarBackdrop) Modifier.layerBackdrop(backdrop) else Modifier),
                     state = mainPagerState.pagerState,
-                    beyondViewportPageCount = if (contentReady) 3 else 0,
+                    // 只常驻当前页的左右邻居：四页全留（3）会把「设置」这种重页面一直挂在
+                    // 组合树里，转场和滑动时都要陪跑布局与绘制，官方 demo 用 1。
+                    beyondViewportPageCount = if (contentReady) 1 else 0,
                     overscrollEffect = null,
                     userScrollEnabled = userScrollEnabled,
                     pageNestedScrollConnection = pageNestedScrollConnection(

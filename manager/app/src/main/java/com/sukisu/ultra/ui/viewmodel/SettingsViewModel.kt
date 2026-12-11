@@ -64,6 +64,7 @@ import com.sukisu.ultra.ui.util.HomeCardSticker
 import com.sukisu.ultra.ui.util.HomeCardStickerTransform
 import com.sukisu.ultra.ui.util.HomeCardImageStyle
 import com.sukisu.ultra.ui.util.HomeLayout
+import com.sukisu.ultra.ui.util.NavTransitionStyle
 import com.sukisu.ultra.ui.util.HomeStatusAlignment
 import com.sukisu.ultra.ui.util.HomeStatusStyle
 import com.sukisu.ultra.ui.util.ImportedTheme
@@ -179,6 +180,7 @@ private fun syncSettingsState(repo: SettingsRepository, base: SettingsUiState): 
         keyColor = repo.keyColor,
         enablePredictiveBack = repo.enablePredictiveBack,
         enableSwipeDismiss = repo.enableSwipeDismiss,
+        navTransitionStyle = repo.navTransitionStyle,
         pagerInterceptionMode = repo.pagerInterceptionMode,
         enableBlur = repo.enableBlur,
         enableProgressiveBlur = repo.enableProgressiveBlur,
@@ -3203,6 +3205,12 @@ homePillScale = repo.homePillScale,
     fun setEnableSwipeDismiss(enabled: Boolean) {
         repo.enableSwipeDismiss = enabled
         _uiState.update { it.copy(enableSwipeDismiss = enabled) }
+    }
+
+    fun setNavTransitionStyle(style: Int) {
+        val coerced = NavTransitionStyle.fromValue(style).value
+        repo.navTransitionStyle = coerced
+        _uiState.update { it.copy(navTransitionStyle = coerced) }
     }
 
     fun setPagerInterceptionMode(mode: Int) {

@@ -74,6 +74,7 @@ fun ColorPaletteScreen(section: String? = null, importUri: String? = null) {
             activity?.recreate()
         },
         onSetEnableSwipeDismiss = viewModel::setEnableSwipeDismiss,
+        onSetNavTransitionStyle = viewModel::setNavTransitionStyle,
         onSetPagerInterceptionMode = viewModel::setPagerInterceptionMode,
         onSetPageScale = viewModel::setPageScale,
         onSetModuleDescriptionMaxLines = viewModel::setModuleDescriptionMaxLines,

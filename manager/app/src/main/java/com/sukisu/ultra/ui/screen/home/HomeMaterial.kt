@@ -122,8 +122,6 @@ import com.sukisu.ultra.ui.util.HomeLayout
 import com.sukisu.ultra.ui.util.customText
 import com.sukisu.ultra.ui.util.drawPainterCover
 import androidx.compose.ui.draw.alpha
-import com.sukisu.ultra.ui.util.AiSharedTransition
-import com.sukisu.ultra.ui.util.aiSharedElement
 import com.sukisu.ultra.ui.util.module.LatestVersionInfo
 import com.sukisu.ultra.ui.theme.LocalDynamicWallpaperActive
 import java.io.File

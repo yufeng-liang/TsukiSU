@@ -301,6 +301,9 @@ dependencies {
 
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.core.splashscreen)
+    // 安装期把 APK 里合并好的 baseline profile 真正落到设备上（Android 12 以下也生效）。
+    // 没有它，release 包里那份 profile 只有部分 ROM 会主动使用。
+    implementation(libs.androidx.profileinstaller)
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.material.icons.core)

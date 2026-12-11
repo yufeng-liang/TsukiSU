@@ -145,6 +145,10 @@
     <string name="settings_pager_gesture_native">預設</string>
     <string name="settings_pager_gesture_cross_axis">跨軸攔截</string>
     <string name="settings_pager_gesture_ios_like">iOS 風格</string>
+    <string name="settings_transition_style">轉場風格</string>
+    <string name="settings_transition_style_summary">頁面切換時播放的過渡動畫</string>
+    <string name="settings_transition_style_miuix">MIUIX</string>
+    <string name="settings_transition_style_aosp">AOSP</string>
     <string name="select_file">選擇並修補檔案</string>
     <string name="download_file">下載並修補檔案</string>
     <string name="download_dialog_title">輸入連結</string>
@@ -1403,7 +1407,7 @@
     <string name="settings_top_bar_pill_fade_summary">開啟後按鈕背景在頁面捲動時才會完全顯現；關閉後始終顯示。</string>
     <string name="theme_category_top_bar">頂欄</string>
     <string name="settings_section_interaction">互動與手勢</string>
-    <string name="settings_section_interaction_summary">預測性返回、滑動關閉、翻頁手勢與頁面縮放</string>
+    <string name="settings_section_interaction_summary">預測性返回、滑動關閉、翻頁手勢、頁面縮放與轉場風格</string>
     <string name="settings_section_details">介面細節</string>
     <string name="settings_section_details_summary">模組描述的顯示密度</string>
     <string name="theme_adaptive_title">自適應主題</string>

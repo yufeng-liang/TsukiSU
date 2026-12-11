@@ -29,6 +29,7 @@ import com.sukisu.ultra.ui.util.getFeaturePersistValue
 import com.sukisu.ultra.ui.util.getFeatureValue
 import com.sukisu.ultra.ui.util.getFeatureStatus
 import com.sukisu.ultra.ui.util.LocaleHelper
+import com.sukisu.ultra.ui.util.NavTransitionStyle
 import java.security.SecureRandom
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.encodeToString
@@ -558,6 +559,14 @@ class SettingsRepositoryImpl : SettingsRepository {
         get() = prefs.getBoolean("enable_swipe_dismiss", false)
         set(value) = prefs.edit { putBoolean("enable_swipe_dismiss", value) }
 
+    // 默认 MIUIX：这是管理器一直以来的观感，换风格要用户自己选。
+    override var navTransitionStyle: Int
+        get() = prefs.getInt(
+            "nav_transition_style",
+            NavTransitionStyle.MIUIX.value,
+        )
+        set(value) = prefs.edit { putInt("nav_transition_style", NavTransitionStyle.fromValue(value).value) }
+
     override var pagerInterceptionMode: Int
         get() = prefs.getInt("pager_interception_mode", 1)
         set(value) = prefs.edit { putInt("pager_interception_mode", value.coerceIn(0, 2)) }
@@ -580,7 +589,7 @@ class SettingsRepositoryImpl : SettingsRepository {
         set(value) = prefs.edit { putBoolean("enable_floating_bottom_bar_blur", value) }
 
     override var topBarStyle: Int
-        get() = prefs.getInt("top_bar_style", 0).coerceIn(0, 2)
+        get() = prefs.getInt("top_bar_style", 2).coerceIn(0, 2)
         set(value) = prefs.edit { putInt("top_bar_style", value.coerceIn(0, 2)) }
 
     override var topBarPillFade: Boolean

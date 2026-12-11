@@ -265,6 +265,10 @@
     <string name="settings_pager_gesture_native">Default</string>
     <string name="settings_pager_gesture_cross_axis">Cross-axis</string>
     <string name="settings_pager_gesture_ios_like">iOS-like</string>
+    <string name="settings_transition_style">Transition style</string>
+    <string name="settings_transition_style_summary">Animation played when switching between pages.</string>
+    <string name="settings_transition_style_miuix">MIUIX</string>
+    <string name="settings_transition_style_aosp">AOSP</string>
     <string name="settings_module_check_update">Check for module updates</string>
     <string name="settings_auto_delete_module_zip">Delete module zip after install</string>
     <string name="settings_auto_delete_module_zip_summary">Automatically delete module zips after a successful installation, including updates, store installs and files you picked manually.</string>
@@ -370,7 +374,7 @@
     <string name="settings_top_bar_pill_fade">Fade control backgrounds on scroll</string>
     <string name="settings_top_bar_pill_fade_summary">Control backgrounds reach full opacity while the page scrolls; turn off to always show them.</string>
     <string name="settings_section_interaction">Interaction &amp; gestures</string>
-    <string name="settings_section_interaction_summary">Predictive back, swipe dismiss, pager gestures and page scale</string>
+    <string name="settings_section_interaction_summary">Predictive back, swipe dismiss, pager gestures, page scale and transition style</string>
     <string name="settings_section_details">Interface details</string>
     <string name="settings_section_details_summary">Module description density</string>
     <string name="settings_theme_mode_system">Follow system</string>

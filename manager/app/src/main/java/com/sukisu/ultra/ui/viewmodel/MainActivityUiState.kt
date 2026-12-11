@@ -16,6 +16,8 @@ data class MainActivityUiState(
     val topBarPillFade: Boolean = true,
     val enableNavigationBadge: Boolean,
     val enableSwipeDismiss: Boolean,
+    /** 页面转场风格，见 [com.sukisu.ultra.ui.util.NavTransitionStyle]。 */
+    val navTransitionStyle: Int = 0,
     val pagerInterceptionMode: Int,
     val moduleDescriptionMaxLines: Int = 4,
     
