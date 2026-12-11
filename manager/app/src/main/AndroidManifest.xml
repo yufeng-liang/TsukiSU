@@ -60,6 +60,11 @@
         android:theme="@style/Theme.KernelSU"
         android:zygotePreloadName="com.sukisu.ultra.magica.AppZygotePreload"
         tools:targetApi="R">
+        <!-- 让 shell 能对这个包做 profiling：生成基线 profile 时 BaselineProfileRule
+             靠它启动采集，缺了会报「Generated Profile is empty」。 -->
+        <profileable
+            android:shell="true"
+            tools:targetApi="29" />
         <activity
             android:name=".ui.MainActivity"
             android:exported="true"

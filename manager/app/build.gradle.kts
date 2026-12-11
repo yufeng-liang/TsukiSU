@@ -14,6 +14,7 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.lsplugin.apksign)
     alias(libs.plugins.protobuf)
+    alias(libs.plugins.androidx.baselineprofile)
     id("kotlin-parcelize")
 }
 
@@ -138,6 +139,19 @@ android {
                     )
                 }
             }
+        }
+        // 基线 profile 生成器（:baselineprofile）跑在 benchmarkRelease 上：
+        // 不混淆以保证热点方法名可采，但不带 debuggable，跑出来才接近发布包。
+        create("nonMinifiedRelease") {
+            initWith(getByName("release"))
+            isMinifyEnabled = false
+            isShrinkResources = false
+            matchingFallbacks += listOf("release")
+        }
+        create("benchmarkRelease") {
+            initWith(getByName("nonMinifiedRelease"))
+            isDebuggable = false
+            matchingFallbacks += listOf("nonMinifiedRelease")
         }
     }
 
@@ -280,6 +294,9 @@ base {
 }
 
 dependencies {
+    // 真机基线 profile 生成器：只在 generateBaselineProfile 时用到，不进 APK。
+    "baselineProfile"(project(":baselineprofile"))
+
     // java.time and java.nio.file are used throughout the manager but only exist
     // from Android 8.0; desugaring keeps them available on Android 7.
     coreLibraryDesugaring(libs.desugar.jdk.libs.nio)
