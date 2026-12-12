@@ -1792,15 +1792,16 @@ private fun StepBadgeMiuix(index: Int, status: ColumnStepStatus, installed: Bool
     }
 }
 
-/** 代码块统一使用的深色背景，Material / Miuix 两套主题共用。 */
+/** 代码块底色：深色主题用近黑底，浅色主题用浅灰底并配深色语法高亮。 */
 private val CodeBlockBackground = Color(0xFF11151C)
+private val CodeBlockBackgroundLight = Color(0xFFF5F7FA)
+private val CodeBlockBorderLight = Color(0xFFD8DEE9)
 
 /**
  * shell 高亮的调色板。
  *
- * 代码块底色是固定深色（[CodeBlockBackground]），高亮色却不能跟着固定死：暗色主题下再上深色文字
- * 糊成一团，亮色主题下过亮的字又会刺眼。仿 [SuccessGreenLight]/[SuccessGreenDark] 的口径，
- * 暗暗亮亮各备一档，由调用方（两处 CommandBlock 都是 @Composable）判明暗后传入。
+ * 底色跟随明暗主题：深色主题是近黑底 + 亮色高亮，浅色主题是浅灰底 + 深色高亮。
+ * 两档颜色都按各自底色调过对比度，不能只换背景不换字色，否则浅色模式下会出现深灰字压黑底。
  *
  * 顺序：命令名 / 管道与重定向 / 选项 / 路径 / 普通文本。
  */
@@ -1849,16 +1850,25 @@ private fun highlightCommand(command: String, colors: CommandHighlightColors): A
     }
 }
 
-/** 命令原文块（Miuix）：深色圆角底，等宽字体 + 语法高亮，长按可以选中复制。 */
+/** 命令原文块（Miuix）：圆角底、等宽字体 + 语法高亮，长按可以选中复制。 */
 @Composable
 private fun CommandBlockMiuix(command: String) {
-    val palette = if (MiuixTheme.colorScheme.surface.luminance() < 0.5f) CommandHighlightDark else CommandHighlightLight
+    val isDark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
+    val palette = if (isDark) CommandHighlightDark else CommandHighlightLight
+    val background = if (isDark) CodeBlockBackground else CodeBlockBackgroundLight
     SelectionContainer {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(12.dp))
-                .background(CodeBlockBackground)
+                .background(background)
+                .then(
+                    if (isDark) {
+                        Modifier
+                    } else {
+                        Modifier.border(1.dp, CodeBlockBorderLight, RoundedCornerShape(12.dp))
+                    },
+                )
                 .padding(12.dp),
         ) {
             MiuixText(
@@ -2964,16 +2974,25 @@ private fun StepBadge(index: Int, status: ColumnStepStatus, installed: Boolean =
     }
 }
 
-/** 命令原文：深色圆角底，等宽字体 + 语法高亮，长按可以选中复制。 */
+/** 命令原文：圆角底、等宽字体 + 语法高亮，长按可以选中复制。 */
 @Composable
 private fun CommandBlock(command: String) {
-    val palette = if (MaterialTheme.colorScheme.surfaceBright.luminance() < 0.5f) CommandHighlightDark else CommandHighlightLight
+    val isDark = MaterialTheme.colorScheme.surfaceBright.luminance() < 0.5f
+    val palette = if (isDark) CommandHighlightDark else CommandHighlightLight
+    val background = if (isDark) CodeBlockBackground else CodeBlockBackgroundLight
     SelectionContainer {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(12.dp))
-                .background(CodeBlockBackground)
+                .background(background)
+                .then(
+                    if (isDark) {
+                        Modifier
+                    } else {
+                        Modifier.border(1.dp, CodeBlockBorderLight, RoundedCornerShape(12.dp))
+                    },
+                )
                 .padding(12.dp),
         ) {
             Text(
