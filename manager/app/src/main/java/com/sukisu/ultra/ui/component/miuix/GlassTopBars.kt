@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import com.sukisu.ultra.ui.component.bottombar.LocalRailCenterObstructionStart
 import com.sukisu.ultra.ui.theme.LocalEnableBlur
 import com.sukisu.ultra.ui.theme.LocalEnableProgressiveBlur
 import com.sukisu.ultra.ui.theme.LocalTopBarStyle
@@ -148,6 +149,8 @@ fun GlassMiuixTopAppBar(
         expandable = expandable,
         progressiveBlur = true,
         backdrop = LocalGlassBarBackdrop.current,
+        // 宽屏折叠侧栏的胶囊会压住页面左缘：把它的末端交给顶栏，居中标题据此收窄避让。
+        centerObstructionStart = LocalRailCenterObstructionStart.current(),
         largeTitle = largeTitle,
         subtitle = subtitle,
         scrollBehavior = scrollBehavior,

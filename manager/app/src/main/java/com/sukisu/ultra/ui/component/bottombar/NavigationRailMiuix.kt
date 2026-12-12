@@ -2,9 +2,11 @@ package com.sukisu.ultra.ui.component.bottombar
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import com.sukisu.ultra.Natives
 import com.sukisu.ultra.R
 import com.sukisu.ultra.data.repository.SettingsRepositoryImpl
@@ -67,6 +69,14 @@ fun NavigationRailMiuix(
         }
     }
 }
+
+/**
+ * 折叠态侧栏「胶囊末端」的横坐标，供顶栏收窄居中标题用。
+ *
+ * 侧栏收起时那条玻璃胶囊会压在页面左缘上，居中大标题可能被它盖住；侧栏把末端位置
+ * 公布出来，顶栏据此收窄标题，而不是让标题钻到胶囊下面（对应上游 1669b9933）。
+ */
+internal val LocalRailCenterObstructionStart = compositionLocalOf<() -> Dp> { { Dp.Unspecified } }
 
 /**
  * 记住官方玻璃侧栏的展开状态，并在展开/收起变化时写回设置。

@@ -103,6 +103,7 @@ import kotlinx.coroutines.withContext
 import com.sukisu.ultra.Natives
 import com.sukisu.ultra.ui.component.bottombar.BottomBar
 import com.sukisu.ultra.ui.component.bottombar.GlassNavigationRailMiuix
+import com.sukisu.ultra.ui.component.bottombar.LocalRailCenterObstructionStart
 import com.sukisu.ultra.ui.component.bottombar.MainPagerState
 import com.sukisu.ultra.ui.component.bottombar.NavigationBadgeState
 import com.sukisu.ultra.ui.component.bottombar.SideRail
@@ -1195,6 +1196,18 @@ fun MainScreen(
         null
     }
     val glassRailState = if (railLayoutActive) rememberGlassNavigationRailMiuixState() else null
+    // 折叠态侧栏的玻璃胶囊会压在页面左缘上：把它的末端横坐标告诉顶栏，让居中标题收窄避让
+    // 而不是钻到胶囊下面（对应上游 1669b9933）。
+    val railCenterObstructionStart: () -> Dp = remember(glassRailState) {
+        {
+            val state = glassRailState
+            if (state != null && !state.expanded && state.collapsedWidth > 0.dp) {
+                state.collapsedStart
+            } else {
+                Dp.Unspecified
+            }
+        }
+    }
     val glassRailEnabled = if (railLayoutActive) {
         isAppGlassEffectAvailable(railBackdrop)
     } else {
@@ -1279,22 +1292,26 @@ fun MainScreen(
                 ) { _ ->
                     if (glassRailEnabled && railBackdrop != null && glassRailState != null) {
                         Box(modifier = Modifier.fillMaxSize()) {
-                            Row {
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .consumeWindowInsets(startInsets)
-                                        .layerBackdrop(railBackdrop)
-                                        .glassRailPageInset(glassRailState)
-                                ) {
-                                    pagerContent(navBarBottomPadding)
+                            CompositionLocalProvider(
+                                LocalRailCenterObstructionStart provides railCenterObstructionStart,
+                            ) {
+                                Row {
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .consumeWindowInsets(startInsets)
+                                            .layerBackdrop(railBackdrop)
+                                            .glassRailPageInset(glassRailState)
+                                    ) {
+                                        pagerContent(navBarBottomPadding)
+                                    }
                                 }
+                                GlassNavigationRailMiuix(
+                                    navigationBadge = navigationBadge,
+                                    backdrop = railBackdrop,
+                                    state = glassRailState,
+                                )
                             }
-                            GlassNavigationRailMiuix(
-                                navigationBadge = navigationBadge,
-                                backdrop = railBackdrop,
-                                state = glassRailState,
-                            )
                         }
                     } else {
                         Row {
