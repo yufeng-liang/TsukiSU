@@ -575,7 +575,7 @@ private fun ActiveStatusCard(
                 } else {
                     backgroundAwareColor(
                         when {
-                            isDynamicColor -> colorScheme.secondaryContainer
+                            isDynamicColor -> colorScheme.secondaryContainerVariant
                             isDark -> UiSemanticColors.SuccessContainerDark
                             else -> UiSemanticColors.SuccessContainerLight
                         }
@@ -675,7 +675,15 @@ private fun InactiveStatusCard(
 ) {
     AppCard(
         modifier = Modifier.fillMaxWidth(),
-        colors = backgroundAwareCardColors(),
+        // 未安装/未激活是一張需要被看见的卡：动态取色下用错误色容器，静态主题保持原样。
+        colors = if (isDynamicColor) {
+            backgroundAwareCardColors(
+                color = colorScheme.errorContainer,
+                contentColor = colorScheme.onErrorContainer,
+            )
+        } else {
+            backgroundAwareCardColors()
+        },
         onClick = onClick,
         showIndication = !state.isLateLoadMode,
         pressFeedbackType = PressFeedbackType.Tilt
