@@ -169,7 +169,6 @@ import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.PullToRefresh
-import top.yukonga.miuix.kmp.basic.RefreshState
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.TabRow
@@ -595,6 +594,10 @@ fun ModuleRepoScreenMiuix(
         val isLoading = !state.hasLoadedOnce
         val hadDataOnEntry = remember { state.modules.isNotEmpty() }
         val contentReady = hadDataOnEntry || rememberContentReady()
+        // 重新进商店时 hasLoadedOnce 可能已经是 true，但列表还在刷新、modules 还是空的。
+        // 只看 hasLoadedOnce 会直接进列表分支，出现「先空白再突然出列表」。
+        val showInitialLoading = !contentReady || isLoading ||
+            (state.isRefreshing && state.modules.isEmpty())
         val offline = state.offline
 
         searchStatus.SearchBox {
@@ -642,7 +645,7 @@ fun ModuleRepoScreenMiuix(
                     top = verticalPadding.calculateTopPadding() + 6.dp
                 ),
             ) {
-                if (!contentReady || isLoading) {
+                if (showInitialLoading) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -681,7 +684,10 @@ fun ModuleRepoScreenMiuix(
                                 actionLabel = stringResource(R.string.module_repo_add_repo),
                                 onAction = { showSourcesDialog.value = true },
                             )
-                        } else if (pullToRefreshState.refreshState == RefreshState.Idle) {
+                        } else {
+                            // 首屏/重新进页统一用 Miuix 预设的加载态。不要再看
+                            // refreshState：进页触发的刷新会让它离开 Idle，转圈被跳过，
+                            // 结果就是一片空白。
                             InfiniteProgressIndicator()
                         }
                     }

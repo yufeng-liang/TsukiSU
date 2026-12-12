@@ -297,8 +297,12 @@ fun ModuleRepoScreenMaterial(
         val isLoading = !state.hasLoadedOnce
         val hadDataOnEntry = remember { state.modules.isNotEmpty() }
         val contentReady = hadDataOnEntry || rememberContentReady()
+        // 重新进商店时 hasLoadedOnce 可能已经是 true，但列表还在刷新、modules 还是空的。
+        // 只看 hasLoadedOnce 会直接进列表分支，出现「先空白再突然出列表」。
+        val showInitialLoading = !contentReady || isLoading ||
+            (state.isRefreshing && state.modules.isEmpty())
 
-        if (!contentReady || isLoading) {
+        if (showInitialLoading) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -334,7 +338,7 @@ fun ModuleRepoScreenMaterial(
                 }
             }
         }
-        if (!isLoading && contentReady) {
+        if (!showInitialLoading) {
             val latestModules = rememberUpdatedState(state.modules)
             val latestRefreshing = rememberUpdatedState(state.isRefreshing)
             // 切换来源筛选也算换了一批要看的模块，跟着回到顶部，而不是留在原来的滚动位置。
