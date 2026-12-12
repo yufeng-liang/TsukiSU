@@ -1881,12 +1881,8 @@ fun ColorPaletteScreenMiuix(
                                 actions.onSetPageScale(it)
                             }
                         )
-                            }
-                        }
-                    }
-
-                    // 转场风格不属于上面那组「手势」：单独一张卡。
-                    AppCard(modifier = Modifier.fillMaxWidth()) {
+                        // 转场风格也是交互的一部分，留在同一张卡里，用分隔线跟上面的手势项隔开。
+                        HorizontalDivider()
                         OverlayDropdownPreference(
                             title = stringResource(id = R.string.settings_transition_style),
                             summary = stringResource(id = R.string.settings_transition_style_summary),
@@ -1908,6 +1904,8 @@ fun ColorPaletteScreenMiuix(
                             onSelectedIndexChange = actions.onSetNavTransitionStyle,
                             backdropOverride = backdrop,
                         )
+                            }
+                        }
                     }
                     }
 

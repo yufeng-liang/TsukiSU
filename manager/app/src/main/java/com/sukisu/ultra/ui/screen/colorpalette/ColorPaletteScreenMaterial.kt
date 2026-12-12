@@ -1880,14 +1880,7 @@ fun ColorPaletteScreenMaterial(
                             }
                         }
                     }
-                }
-            }
-            // 转场风格不属于上面那组「手势」：单独一张卡。
-            item {
-                Spacer(Modifier.height(12.dp))
-            }
-            item {
-                SegmentedColumn(modifier = Modifier.padding(horizontal = 16.dp)) {
+                    // 转场风格也是交互的一部分，留在同一个分段分组里。
                     item(visible = true) {
                         SegmentedDropdownItem(
                             icon = Icons.Rounded.Animation,
