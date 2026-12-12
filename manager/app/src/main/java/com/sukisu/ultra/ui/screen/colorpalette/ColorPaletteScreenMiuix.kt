@@ -19,6 +19,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -532,11 +533,7 @@ fun ColorPaletteScreenMiuix(
                                 actions.onSetColorsSectionExpanded(!colorsSectionExpanded)
                             },
                         )
-                        AnimatedVisibility(
-                            visible = true,
-                            enter = expandVertically() + fadeIn(),
-                            exit = shrinkVertically() + fadeOut(),
-                        ) {
+                        SectionReveal {
                             Column {
                                 val themeItems = listOf(
                                     stringResource(id = R.string.settings_theme_mode_system),
@@ -568,9 +565,7 @@ fun ColorPaletteScreenMiuix(
                                     }
                                 )
 
-                                AnimatedVisibility(
-                                    visible = state.miuixMonet
-                                ) {
+                                SectionReveal(visible = state.miuixMonet) {
                                     Column {
                                         val colorItems = listOf(
                                             stringResource(id = R.string.settings_key_color_default),
@@ -613,9 +608,7 @@ fun ColorPaletteScreenMiuix(
                                             }
                                         )
 
-                                        AnimatedVisibility(
-                                            visible = state.keyColor != 0
-                                        ) {
+                                        SectionReveal(visible = (state.keyColor != 0)) {
                                             Column {
                                                 val styles = PaletteStyle.entries
                                                 OverlayDropdownPreference(
@@ -699,11 +692,7 @@ fun ColorPaletteScreenMiuix(
                                 actions.onSetBackgroundSectionExpanded(!backgroundSectionExpanded)
                             },
                         )
-                        AnimatedVisibility(
-                            visible = true,
-                            enter = expandVertically() + fadeIn(),
-                            exit = shrinkVertically() + fadeOut(),
-                        ) {
+                        SectionReveal {
                             Column {
                                 HorizontalDivider()
                                 // A bar treatment, not a wallpaper property: keep it available with
@@ -895,11 +884,7 @@ fun ColorPaletteScreenMiuix(
                                             actions.onSetBackgroundAppearanceExpanded(!appearanceExpanded)
                                         },
                                     )
-                                    AnimatedVisibility(
-                                        visible = appearanceExpanded,
-                                        enter = expandVertically() + fadeIn(),
-                                        exit = shrinkVertically() + fadeOut(),
-                                    ) {
+                                    SectionReveal(visible = appearanceExpanded) {
                                         Column {
                                             HorizontalDivider()
                                             MiuixBackgroundSliderSection(
@@ -977,11 +962,7 @@ fun ColorPaletteScreenMiuix(
                                 actions.onSetAppearanceSectionExpanded(!appearanceSectionExpanded)
                             },
                         )
-                        AnimatedVisibility(
-                            visible = true,
-                            enter = expandVertically() + fadeIn(),
-                            exit = shrinkVertically() + fadeOut(),
-                        ) {
+                        SectionReveal {
                             Column {
                                 HorizontalDivider()
                                 ArrowPreference(
@@ -1086,11 +1067,7 @@ fun ColorPaletteScreenMiuix(
                                 actions.onSetHomeCardSectionExpanded(!homeCardSectionExpanded)
                             },
                         )
-                        AnimatedVisibility(
-                            visible = true,
-                            enter = expandVertically() + fadeIn(),
-                            exit = shrinkVertically() + fadeOut(),
-                        ) {
+                        SectionReveal {
                             Column {
                                 val dynamicHomeCardFile = state.dynamicHomeCardPath
                                     .takeIf { it.isNotEmpty() }?.let(::File)
@@ -1376,11 +1353,7 @@ fun ColorPaletteScreenMiuix(
                                     },
                                     onClick = { stickerEditorExpanded = !stickerEditorExpanded },
                                 )
-                                AnimatedVisibility(
-                                    visible = stickerEditorExpanded,
-                                    enter = expandVertically() + fadeIn(),
-                                    exit = shrinkVertically() + fadeOut(),
-                                ) {
+                                SectionReveal(visible = stickerEditorExpanded) {
                                     Column {
                                         HorizontalDivider()
                                         Column(
@@ -1597,11 +1570,7 @@ fun ColorPaletteScreenMiuix(
                                 )
                             },
                         )
-                        AnimatedVisibility(
-                            visible = true,
-                            enter = expandVertically() + fadeIn(),
-                            exit = shrinkVertically() + fadeOut(),
-                        ) {
+                        SectionReveal {
                             Column {
                                 HorizontalDivider()
                                 OverlayDropdownPreference(
@@ -1661,11 +1630,7 @@ fun ColorPaletteScreenMiuix(
                                 )
                             },
                         )
-                        AnimatedVisibility(
-                            visible = true,
-                            enter = expandVertically() + fadeIn(),
-                            exit = shrinkVertically() + fadeOut(),
-                        ) {
+                        SectionReveal {
                             Column {
                                 HorizontalDivider()
                         val bottomBarIconPaths = uiState.bottomBarIcons
@@ -1759,7 +1724,7 @@ fun ColorPaletteScreenMiuix(
                                 actions.onSetEnableFloatingBottomBar(it)
                             }
                         )
-                        AnimatedVisibility(visible = state.enableFloatingBottomBar && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        SectionReveal(visible = (state.enableFloatingBottomBar && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)) {
                             SwitchPreference(
                                 title = stringResource(id = R.string.settings_enable_glass),
                                 summary = stringResource(id = R.string.settings_enable_glass_summary),
@@ -1815,11 +1780,7 @@ fun ColorPaletteScreenMiuix(
                                 )
                             },
                         )
-                        AnimatedVisibility(
-                            visible = true,
-                            enter = expandVertically() + fadeIn(),
-                            exit = shrinkVertically() + fadeOut(),
-                        ) {
+                        SectionReveal {
                             Column {
                                 HorizontalDivider()
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
@@ -1968,11 +1929,7 @@ fun ColorPaletteScreenMiuix(
                                 )
                             },
                         )
-                        AnimatedVisibility(
-                            visible = true,
-                            enter = expandVertically() + fadeIn(),
-                            exit = shrinkVertically() + fadeOut(),
-                        ) {
+                        SectionReveal {
                             Column {
                                 HorizontalDivider()
                         var linesValue by remember(state.moduleDescriptionMaxLines) { mutableIntStateOf(state.moduleDescriptionMaxLines) }
@@ -2051,11 +2008,7 @@ fun ColorPaletteScreenMiuix(
                                 actions.onSetThemePackageSectionExpanded(!themePackageSectionExpanded)
                             },
                         )
-                        AnimatedVisibility(
-                            visible = true,
-                            enter = expandVertically() + fadeIn(),
-                            exit = shrinkVertically() + fadeOut(),
-                        ) {
+                        SectionReveal {
                             Column {
                                 HorizontalDivider()
                                 BasicComponent(
@@ -2310,6 +2263,30 @@ fun ColorPaletteScreenMiuix(
                 expanded = true,
             )
         }
+    }
+}
+
+/**
+ * 区块内容的展开容器：首帧直接按最终尺寸布局，不再每次进入页面都放一遍展开动画。
+ *
+ * 原来这里写的是 `AnimatedVisibility(visible = true, enter = expandVertically() ...)`：
+ * 首次组合时 Compose 会从 0 高度动画展开，整段动画期间每帧都要重新测量这一整块内容。
+ * 主题设置页实测首帧 measure 70ms（demo 同结构只有 15ms），这就是主要来源。
+ * 现在用 currentState 已经是 true 的 MutableTransitionState，首帧即为最终尺寸，
+ * 静态观感完全一致；只有以后需要真正切换可见性时才会走动画。
+ */
+@Composable
+private fun SectionReveal(visible: Boolean = true, content: @Composable () -> Unit) {
+    // currentState 与 targetState 一致，首帧即最终尺寸，不产生展开动画；
+    // 之后 visible 变化时才走动画。
+    val state = remember { MutableTransitionState(visible) }
+    LaunchedEffect(visible) { state.targetState = visible }
+    AnimatedVisibility(
+        visibleState = state,
+        enter = expandVertically() + fadeIn(),
+        exit = shrinkVertically() + fadeOut(),
+    ) {
+        content()
     }
 }
 
