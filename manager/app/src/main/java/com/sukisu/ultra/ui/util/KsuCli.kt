@@ -235,6 +235,12 @@ fun install() {
  */
 fun listModules(requireSuccess: Boolean = false): String {
     val shell = getRootShell()
+    // 非 root shell 执行 module list 可能退出码为 0、输出为空。调用方会把
+    // 这个空串当成「确实一个模块都没装」，然后清空列表。这里必须显式失败，
+    // 让上层保留上一次的模块列表并提示 root 异常。
+    if (requireSuccess) {
+        check(shell.isRoot) { "root shell is not root" }
+    }
 
     val result = shell.newJob()
         .add("${getKsuDaemonPath()} module list").to(ArrayList(), null).exec()

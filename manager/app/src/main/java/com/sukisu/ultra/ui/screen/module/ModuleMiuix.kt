@@ -650,9 +650,15 @@ fun ModulePagerMiuix(
                 contentPadding = contentPadding,
             ) {
                 if (modules.isEmpty()) {
+                    // 空列表也必须录制页面图层：顶栏搜索框和 FAB 的玻璃采样源就是
+                    // 这个 backdrop。以前只在非空分支挂 layerBackdrop，模块清空后
+                    // 采样层里什么都没有，玻璃就退化成全透明。
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
+                            .then(
+                                if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier
+                            )
                             .padding(
                                 top = verticalPadding.calculateTopPadding(),
                                 bottom = bottomInnerPadding
