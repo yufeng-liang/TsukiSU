@@ -1261,11 +1261,17 @@ fun MainScreen(
                     ),
                 ) { page ->
                     val isCurrentPage = page == settledPage
-                    when (page) {
-                        0 -> if (contentReady || isCurrentPage) HomePager(navController, bottomInnerPadding, isCurrentPage)
-                        1 -> if (contentReady || isCurrentPage) SuperUserPager(navController, bottomInnerPadding, isCurrentPage)
-                        2 -> if (contentReady || isCurrentPage) ModulePager(bottomInnerPadding, isCurrentPage)
-                        3 -> if (contentReady || isCurrentPage) SettingPager(navController, bottomInnerPadding, isCurrentPage)
+                    MainPagerPage(
+                        page = page,
+                        pagerState = mainPagerState.pagerState,
+                        railState = if (glassRailEnabled) glassRailState else null,
+                    ) {
+                        when (page) {
+                            0 -> if (contentReady || isCurrentPage) HomePager(navController, bottomInnerPadding, isCurrentPage)
+                            1 -> if (contentReady || isCurrentPage) SuperUserPager(navController, bottomInnerPadding, isCurrentPage)
+                            2 -> if (contentReady || isCurrentPage) ModulePager(bottomInnerPadding, isCurrentPage)
+                            3 -> if (contentReady || isCurrentPage) SettingPager(navController, bottomInnerPadding, isCurrentPage)
+                        }
                     }
                 }
             }
@@ -1306,7 +1312,6 @@ fun MainScreen(
                                             .weight(1f)
                                             .consumeWindowInsets(startInsets)
                                             .layerBackdrop(railBackdrop)
-                                            .glassRailPageInset(glassRailState)
                                     ) {
                                         pagerContent(navBarBottomPadding)
                                     }
@@ -1396,17 +1401,54 @@ private fun MainScreenBackHandler(
 
 /**
  * 玻璃侧栏展开时按 morph 进度给 pager 左侧让位。
- * progress 仅在 layout 阶段读取，避免动画每帧触发组合重组。
+ *
+ * 让位放在**每一页自己身上**：容器宽度保持不变，侧栏展开/收起时 pager 不需要整页重排，
+ * 只有当前页跟着改宽度；不在屏幕上的预加载页在侧栏动画期间冻结上一次的让位量，
+ * 既不用每帧重新测量，也不会带着旧宽度滑进来（对应上游 b38dab521）。
  */
-private fun Modifier.glassRailPageInset(state: GlassNavigationRailState): Modifier = layout { measurable, constraints ->
-    val inset = (12.dp + 250.dp * state.progress).roundToPx()
-    val maxWidth = (constraints.maxWidth - inset).coerceAtLeast(0)
-    val minWidth = (constraints.minWidth - inset).coerceIn(0, maxWidth)
-    val placeable = measurable.measure(
-        constraints.copy(minWidth = minWidth, maxWidth = maxWidth)
-    )
-    layout(placeable.width + inset, placeable.height) {
-        placeable.placeRelative(inset, 0)
+@Composable
+private fun MainPagerPage(
+    page: Int,
+    pagerState: androidx.compose.foundation.pager.PagerState,
+    railState: GlassNavigationRailState?,
+    content: @Composable () -> Unit,
+) {
+    if (railState == null) {
+        content()
+        return
+    }
+    // 进度和展开态都只在真正需要布局时才读，避免侧栏动画每帧触发整页重组。
+    val freeze = remember(pagerState, page, railState) {
+        derivedStateOf {
+            val offset = page - pagerState.currentPage - pagerState.currentPageOffsetFraction
+            kotlin.math.abs(offset) >= 1f &&
+                railState.progress != if (railState.expanded) 1f else 0f
+        }
+    }
+    Box(modifier = Modifier.glassRailPageInset(railState) { freeze.value }) {
+        content()
+    }
+}
+
+private fun Modifier.glassRailPageInset(
+    state: GlassNavigationRailState,
+    freeze: () -> Boolean,
+): Modifier {
+    var lastInset = -1
+    return layout { measurable, constraints ->
+        val inset = if (freeze() && lastInset >= 0) {
+            lastInset
+        } else {
+            (12.dp + 250.dp * state.progress).roundToPx().also { lastInset = it }
+        }
+        val maxWidth = (constraints.maxWidth - inset).coerceAtLeast(0)
+        val minWidth = (constraints.minWidth - inset).coerceIn(0, maxWidth)
+        val placeable = measurable.measure(
+            constraints.copy(minWidth = minWidth, maxWidth = maxWidth)
+        )
+        layout(placeable.width + inset, placeable.height) {
+            placeable.placeRelative(inset, 0)
+        }
     }
 }
 
