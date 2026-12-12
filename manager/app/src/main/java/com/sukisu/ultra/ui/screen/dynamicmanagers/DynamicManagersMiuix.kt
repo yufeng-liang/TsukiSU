@@ -74,6 +74,8 @@ import com.sukisu.ultra.ui.theme.LocalEnableBlur
 import com.sukisu.ultra.ui.theme.backgroundAwareColor
 import com.sukisu.ultra.ui.theme.isInDarkTheme
 import com.sukisu.ultra.ui.util.BlurredBar
+import com.sukisu.ultra.ui.util.horizontalOnly
+import com.sukisu.ultra.ui.util.verticalOnly
 import com.sukisu.ultra.ui.util.CustomTextKey
 import com.sukisu.ultra.ui.util.customText
 import com.sukisu.ultra.ui.util.DynamicManagerState
@@ -114,8 +116,6 @@ internal fun DynamicManagersMiuix(
     val enableBlur = LocalEnableBlur.current
     val scrollBehavior = MiuixScrollBehavior()
     val listState: LazyListState = rememberLazyListState()
-    val layoutDirection = LocalLayoutDirection.current
-
     val backdrop = rememberBlurBackdrop(enableBlur)
     val blurActive = backdrop != null
     val hasCustomBackground = LocalBackgroundImagePath.current.isNotEmpty()
@@ -170,6 +170,7 @@ internal fun DynamicManagersMiuix(
             .add(WindowInsets.displayCutout)
             .only(WindowInsetsSides.Horizontal),
     ) { innerPadding ->
+        val verticalPadding = innerPadding.verticalOnly()
         val pullToRefreshState = rememberPullToRefreshState()
         val refreshTexts = listOf(
             stringResource(R.string.refresh_pulling),
@@ -178,13 +179,12 @@ internal fun DynamicManagersMiuix(
             stringResource(R.string.refresh_complete),
         )
         val contentPadding = PaddingValues(
-            top = innerPadding.calculateTopPadding() + 6.dp,
-            start = innerPadding.calculateStartPadding(layoutDirection),
-            end = innerPadding.calculateEndPadding(layoutDirection),
+            top = verticalPadding.calculateTopPadding() + 6.dp,
             bottom = FloatingActionButtonDefaults.MinHeight + 20.dp + 12.dp,
         )
 
         PullToRefresh(
+            modifier = Modifier.padding(innerPadding.horizontalOnly()),
             isRefreshing = busy,
             pullToRefreshState = pullToRefreshState,
             onRefresh = actions.onRefresh,

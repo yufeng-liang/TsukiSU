@@ -140,6 +140,8 @@ import com.sukisu.ultra.ui.theme.LocalModuleDescriptionMaxLines
 import com.sukisu.ultra.ui.theme.backgroundAwareCardColors
 import com.sukisu.ultra.ui.theme.isInDarkTheme
 import com.sukisu.ultra.ui.util.BlurredBar
+import com.sukisu.ultra.ui.util.horizontalOnly
+import com.sukisu.ultra.ui.util.verticalOnly
 import com.sukisu.ultra.ui.util.getFileName
 import com.sukisu.ultra.ui.util.reboot
 import com.sukisu.ultra.ui.util.rememberBlurBackdrop
@@ -623,7 +625,7 @@ fun ModulePagerMiuix(
             }
             return@AppScaffold
         }
-        val layoutDirection = LocalLayoutDirection.current
+        val verticalPadding = innerPadding.verticalOnly()
         searchStatus.SearchBox {
             val pullToRefreshState = rememberPullToRefreshState()
             val refreshTexts = listOf(
@@ -633,12 +635,11 @@ fun ModulePagerMiuix(
                 stringResource(R.string.refresh_complete),
             )
             val contentPadding = PaddingValues(
-                top = innerPadding.calculateTopPadding() + 6.dp,
-                start = innerPadding.calculateStartPadding(layoutDirection),
-                end = innerPadding.calculateEndPadding(layoutDirection),
+                top = verticalPadding.calculateTopPadding() + 6.dp,
                 bottom = bottomInnerPadding + FloatingActionButtonDefaults.MinHeight + 20.dp + 12.dp,
             )
             PullToRefresh(
+                modifier = Modifier.padding(innerPadding.horizontalOnly()),
                 isRefreshing = uiState.isRefreshing,
                 pullToRefreshState = pullToRefreshState,
                 onRefresh = {
@@ -653,9 +654,7 @@ fun ModulePagerMiuix(
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(
-                                top = innerPadding.calculateTopPadding(),
-                                start = innerPadding.calculateStartPadding(layoutDirection),
-                                end = innerPadding.calculateEndPadding(layoutDirection),
+                                top = verticalPadding.calculateTopPadding(),
                                 bottom = bottomInnerPadding
                             ),
                         contentAlignment = Alignment.Center

@@ -72,6 +72,8 @@ import com.sukisu.ultra.ui.theme.LocalEnableBlur
 import com.sukisu.ultra.ui.theme.LocalTopBarStyle
 import com.sukisu.ultra.ui.theme.backgroundAwareColor
 import com.sukisu.ultra.ui.util.BlurredBar
+import com.sukisu.ultra.ui.util.horizontalOnly
+import com.sukisu.ultra.ui.util.verticalOnly
 import com.sukisu.ultra.ui.util.CustomTextKey
 import com.sukisu.ultra.ui.util.customText
 import com.sukisu.ultra.ui.util.rememberBlurBackdrop
@@ -116,7 +118,6 @@ fun KpmMiuix(viewModel: KpmViewModel, actions: KpmActions, bottomInnerPadding: D
     // 搜索框位于 LazyColumn 的 layerBackdrop 录制子树内，只能采样应用背景层，避免自采样递归。
     val searchGlassBackdrop = rememberAppBackgroundGlassBackdrop()
     val glassSearch = LocalTopBarStyle.current.isGlass && LocalEnableBlur.current && searchGlassBackdrop != null
-    val layoutDirection = LocalLayoutDirection.current
     val preferences = LocalContext.current.getSharedPreferences("app_preferences", Context.MODE_PRIVATE)
     var noticeClosed by remember { mutableStateOf(preferences.getBoolean("is_notice_closed", false)) }
     val modules = remember(state.moduleList, state.searchQuery) { state.visibleModules }
@@ -166,17 +167,19 @@ fun KpmMiuix(viewModel: KpmViewModel, actions: KpmActions, bottomInnerPadding: D
         },
         contentWindowInsets = WindowInsets.systemBars.add(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal)
     ) { padding ->
+        val verticalPadding = padding.verticalOnly()
         val contentPadding = PaddingValues(
-            top = padding.calculateTopPadding() + 8.dp,
-            start = padding.calculateStartPadding(layoutDirection) + 16.dp,
-            end = padding.calculateEndPadding(layoutDirection) + 16.dp,
+            top = verticalPadding.calculateTopPadding() + 8.dp,
+            start = 16.dp,
+            end = 16.dp,
             bottom = bottomInnerPadding + 112.dp
         )
         PullToRefresh(
+            modifier = Modifier.padding(padding.horizontalOnly()),
             isRefreshing = state.isRefreshing, onRefresh = actions.onRefresh,
             refreshTexts = listOf(stringResource(R.string.refresh_pulling), stringResource(R.string.refresh_release),
                 stringResource(R.string.refresh_refresh), stringResource(R.string.refresh_complete)),
-            contentPadding = PaddingValues(top = padding.calculateTopPadding())
+            contentPadding = PaddingValues(top = verticalPadding.calculateTopPadding())
         ) {
             Box(modifier = if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier) {
                 LazyColumn(

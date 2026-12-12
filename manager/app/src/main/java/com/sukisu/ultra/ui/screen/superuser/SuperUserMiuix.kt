@@ -92,6 +92,8 @@ import com.sukisu.ultra.ui.theme.LocalEnableBlur
 import com.sukisu.ultra.ui.theme.backgroundAwareCardColors
 import com.sukisu.ultra.ui.theme.isInDarkTheme
 import com.sukisu.ultra.ui.util.BlurredBar
+import com.sukisu.ultra.ui.util.horizontalOnly
+import com.sukisu.ultra.ui.util.verticalOnly
 import com.sukisu.ultra.ui.util.customText
 import com.sukisu.ultra.ui.util.CustomTextKey
 import com.sukisu.ultra.ui.util.ownerNameForUid
@@ -513,7 +515,7 @@ fun SuperUserPagerMiuix(
         },
         contentWindowInsets = WindowInsets.systemBars.add(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal)
     ) { innerPadding ->
-        val layoutDirection = LocalLayoutDirection.current
+        val verticalPadding = innerPadding.verticalOnly()
         val lazyListState = rememberLazyListState()
         searchStatus.SearchBox {
             val refreshTick = remember { mutableIntStateOf(0) }
@@ -546,6 +548,7 @@ fun SuperUserPagerMiuix(
 
             val expandedUids = remember { mutableStateOf(setOf<Int>()) }
             PullToRefresh(
+                modifier = Modifier.padding(innerPadding.horizontalOnly()),
                 isRefreshing = uiState.isRefreshing,
                 pullToRefreshState = pullToRefreshState,
                 onRefresh = {
@@ -554,9 +557,7 @@ fun SuperUserPagerMiuix(
                 },
                 refreshTexts = refreshTexts,
                 contentPadding = PaddingValues(
-                    top = innerPadding.calculateTopPadding() + 6.dp,
-                    start = innerPadding.calculateStartPadding(layoutDirection),
-                    end = innerPadding.calculateEndPadding(layoutDirection)
+                    top = verticalPadding.calculateTopPadding() + 6.dp
                 ),
             ) {
                 Box(modifier = if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier) {
@@ -568,9 +569,7 @@ fun SuperUserPagerMiuix(
                             .overScrollVertical()
                             .nestedScroll(scrollBehavior.nestedScrollConnection),
                         contentPadding = PaddingValues(
-                            top = innerPadding.calculateTopPadding() + 6.dp,
-                            start = innerPadding.calculateStartPadding(layoutDirection),
-                            end = innerPadding.calculateEndPadding(layoutDirection)
+                            top = verticalPadding.calculateTopPadding() + 6.dp
                         ),
                         overscrollEffect = null,
                     ) {

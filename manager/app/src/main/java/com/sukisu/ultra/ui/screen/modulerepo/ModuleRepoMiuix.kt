@@ -117,6 +117,8 @@ import com.sukisu.ultra.ui.theme.backgroundAwareColor
 import com.sukisu.ultra.ui.theme.isInDarkTheme
 import com.sukisu.ultra.ui.theme.miuixSuccessColor
 import com.sukisu.ultra.ui.util.BlurredBar
+import com.sukisu.ultra.ui.util.horizontalOnly
+import com.sukisu.ultra.ui.util.verticalOnly
 import com.sukisu.ultra.ui.util.CoolapkLinks
 import com.sukisu.ultra.ui.util.formatEpochTime
 import com.sukisu.ultra.ui.util.formatFileSize
@@ -587,7 +589,7 @@ fun ModuleRepoScreenMiuix(
             }
         },
     ) { innerPadding ->
-        val layoutDirection = LocalLayoutDirection.current
+        val verticalPadding = innerPadding.verticalOnly()
         // An empty list means "loading" only until the first fetch settles; after that it
         // means every source failed and the error banner below is the thing to show.
         val isLoading = !state.hasLoadedOnce
@@ -628,6 +630,7 @@ fun ModuleRepoScreenMiuix(
                 stringResource(R.string.refresh_complete),
             )
             PullToRefresh(
+                modifier = Modifier.padding(innerPadding.horizontalOnly()),
                 isRefreshing = state.isRefreshing,
                 pullToRefreshState = pullToRefreshState,
                 onRefresh = {
@@ -636,9 +639,7 @@ fun ModuleRepoScreenMiuix(
                 },
                 refreshTexts = refreshTexts,
                 contentPadding = PaddingValues(
-                    top = innerPadding.calculateTopPadding() + 6.dp,
-                    start = innerPadding.calculateStartPadding(layoutDirection),
-                    end = innerPadding.calculateEndPadding(layoutDirection)
+                    top = verticalPadding.calculateTopPadding() + 6.dp
                 ),
             ) {
                 if (!contentReady || isLoading) {
@@ -649,9 +650,7 @@ fun ModuleRepoScreenMiuix(
                             // 采样不到任何像素，表现为弹层透明。
                             .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
                             .padding(
-                                top = innerPadding.calculateTopPadding(),
-                                start = innerPadding.calculateStartPadding(layoutDirection),
-                                end = innerPadding.calculateEndPadding(layoutDirection),
+                                top = verticalPadding.calculateTopPadding(),
                             ),
                         contentAlignment = Alignment.Center
                     ) {
@@ -696,9 +695,7 @@ fun ModuleRepoScreenMiuix(
                                 .overScrollVertical()
                                 .nestedScroll(scrollBehavior.nestedScrollConnection),
                             contentPadding = PaddingValues(
-                                top = innerPadding.calculateTopPadding() + 6.dp,
-                                start = innerPadding.calculateStartPadding(layoutDirection),
-                                end = innerPadding.calculateEndPadding(layoutDirection)
+                                top = verticalPadding.calculateTopPadding() + 6.dp
                             ),
                             overscrollEffect = null,
                         ) {

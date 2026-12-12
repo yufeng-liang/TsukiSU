@@ -79,6 +79,8 @@ import com.sukisu.ultra.ui.component.miuix.DropdownItem
 import com.sukisu.ultra.ui.theme.LocalBackgroundImagePath
 import com.sukisu.ultra.ui.theme.LocalEnableBlur
 import com.sukisu.ultra.ui.util.BlurredBar
+import com.sukisu.ultra.ui.util.horizontalOnly
+import com.sukisu.ultra.ui.util.verticalOnly
 import com.sukisu.ultra.ui.util.rememberBlurBackdrop
 import com.sukisu.ultra.ui.component.miuix.FloatingActionButton
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
@@ -238,16 +240,15 @@ fun AppProfileTemplateScreenMiuix(
             stringResource(R.string.refresh_refresh),
             stringResource(R.string.refresh_complete),
         )
-        val layoutDirection = LocalLayoutDirection.current
+        val verticalPadding = innerPadding.verticalOnly()
         PullToRefresh(
+            modifier = Modifier.padding(innerPadding.horizontalOnly()),
             isRefreshing = state.isRefreshing,
             pullToRefreshState = pullToRefreshState,
             onRefresh = { actions.onRefresh(true) },
             refreshTexts = refreshTexts,
             contentPadding = PaddingValues(
-                top = innerPadding.calculateTopPadding() + 12.dp,
-                start = innerPadding.calculateStartPadding(layoutDirection),
-                end = innerPadding.calculateEndPadding(layoutDirection)
+                top = verticalPadding.calculateTopPadding() + 12.dp,
             ),
         ) {
             Box(modifier = if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier) {
@@ -259,7 +260,7 @@ fun AppProfileTemplateScreenMiuix(
                         .nestedScroll(nestedScrollConnection)
                         .nestedScroll(scrollBehavior.nestedScrollConnection)
                         .padding(horizontal = 12.dp),
-                    contentPadding = innerPadding,
+                    contentPadding = verticalPadding,
                     overscrollEffect = null
                 ) {
                     item {
