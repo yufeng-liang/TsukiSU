@@ -121,7 +121,7 @@ private fun VersionFeedbackMiuix(success: Boolean, message: String) {
     val content = if (success) {
         if (isInDarkTheme()) UiSemanticColors.OnSuccessTagDark else UiSemanticColors.OnSuccessTagLight
     } else {
-        MiuixTheme.colorScheme.onErrorContainer
+        MiuixTheme.colorScheme.error
     }
     AppCard(
         insideMargin = PaddingValues(12.dp),

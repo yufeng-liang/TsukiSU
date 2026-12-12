@@ -1003,8 +1003,7 @@ private fun EvidenceBlock(evidence: RepoColumnEvidence) {
             .padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        // headline（状态 / 核对日期 / 机型）必须始终显示；label 只补充日期口径，
-        // 单独一行，避免把「证据来源日期」误读成「最近核对日期」。
+        // headline（状态 / 核对日期 / 机型）必须始终显示；社区实测帖的日期口径已并入 headline，不再单独占一行。
         Text(
             text = headline,
             style = MaterialTheme.typography.labelSmall,
@@ -1711,7 +1710,7 @@ private fun EvidenceBlockMiuix(evidence: RepoColumnEvidence) {
             .padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        // 与 Material 版一致：headline 始终显示，label 作为日期口径单独一行。
+        // 与 Material 版一致：headline 始终显示；社区实测帖的日期口径已并入 headline。
         MiuixText(
             text = headline,
             color = colorScheme.onSurfaceVariantSummary,

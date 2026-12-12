@@ -108,7 +108,7 @@ internal fun ThemeStoreInlineNotice(
         MaterialTheme.colorScheme.secondaryContainer
     }
     val contentColor = if (isError) {
-        MaterialTheme.colorScheme.onErrorContainer
+        MaterialTheme.colorScheme.error
     } else {
         MaterialTheme.colorScheme.onSecondaryContainer
     }

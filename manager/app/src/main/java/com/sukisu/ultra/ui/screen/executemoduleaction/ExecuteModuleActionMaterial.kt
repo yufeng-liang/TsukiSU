@@ -171,7 +171,7 @@ private fun ResultNoticeMaterial(notice: ActionResultNotice) {
     val (container, content) = when (notice.kind) {
         ActionResultKind.SUCCESS -> colors.secondaryContainer to colors.onSecondaryContainer
         ActionResultKind.NOT_APPLICABLE -> colors.tertiaryContainer to colors.onTertiaryContainer
-        ActionResultKind.FAILURE -> colors.errorContainer to colors.onErrorContainer
+        ActionResultKind.FAILURE -> colors.errorContainer to colors.error
     }
     Card(
         modifier = Modifier

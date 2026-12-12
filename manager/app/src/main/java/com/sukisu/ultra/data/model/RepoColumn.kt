@@ -122,6 +122,8 @@ data class RepoColumnEvidence(
      *
      * 单独一个字段是因为 [verifiedAt] 是那份实测帖的日期，不是「商店最近一次核对」的日期：
      * 直接把它算成「N 天前验证」会让用户以为这套配置 N 天没更新过。
+     *
+     * UI 已不再单独展示这句话（日期口径并入证据标题），字段保留用于索引兼容和后续解析。
      */
     val label: String = "",
     val device: String,

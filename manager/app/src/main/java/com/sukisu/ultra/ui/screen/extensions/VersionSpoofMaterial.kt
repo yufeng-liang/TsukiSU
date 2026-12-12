@@ -112,7 +112,7 @@ private fun VersionFeedbackMaterial(success: Boolean, message: String) {
     val content = if (success) {
         MaterialTheme.colorScheme.onPrimaryContainer
     } else {
-        MaterialTheme.colorScheme.onErrorContainer
+        MaterialTheme.colorScheme.error
     }
     Surface(shape = MaterialTheme.shapes.medium, color = container) {
         Row(
