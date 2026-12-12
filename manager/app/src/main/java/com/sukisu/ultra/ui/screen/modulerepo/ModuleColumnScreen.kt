@@ -657,59 +657,58 @@ private fun TopicCard(
                 },
             ),
     ) {
-        Column {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    text = topic.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f),
-                )
-                // 进度紧贴标题：用户要一眼看到「这张卡做到了第几步」，放摘要下面会滑进正文里。
-                if (progress != null) {
-                    TopicProgressChip(progress)
-                }
-                TierBadge(topic.tier)
-            }
-            if (topic.summary.isNotEmpty()) {
-                Text(
-                    text = topic.summary,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            // 「开始执行」紧跟在摘要后面：详情页卡片很长，按钮沉底会让用户翻完 11 个步骤才找到它。
-            if (topic.visibleSteps.isNotEmpty()) {
-                // 主色容器 + onPrimaryContainer：和商店页其它主按钮同一套配色，不再是紫色调。
-                Button(
-                    onClick = { onOpenWizard(topic) },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    ),
-                    modifier = Modifier.fillMaxWidth(),
+        // 卡片内边距包住「标题区 + 折叠区」：展开时详情不会顶到卡片左右边缘，
+        // 收起时 AnimatedVisibility 高度归零，底部只留卡片自身的 16dp，不再多一截间距。
+        Column(modifier = Modifier.padding(16.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text(text = stringResource(R.string.column_wizard_open))
+                    Text(
+                        text = topic.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f),
+                    )
+                    // 进度紧贴标题：用户要一眼看到「这张卡做到了第几步」，放摘要下面会滑进正文里。
+                    if (progress != null) {
+                        TopicProgressChip(progress)
+                    }
+                    TierBadge(topic.tier)
+                }
+                if (topic.summary.isNotEmpty()) {
+                    Text(
+                        text = topic.summary,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                // 「开始执行」紧跟在摘要后面：详情页卡片很长，按钮沉底会让用户翻完 11 个步骤才找到它。
+                if (topic.visibleSteps.isNotEmpty()) {
+                    // 主色容器 + onPrimaryContainer：和商店页其它主按钮同一套配色，不再是紫色调。
+                    Button(
+                        onClick = { onOpenWizard(topic) },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(text = stringResource(R.string.column_wizard_open))
+                    }
+                }
+                EvidenceBlock(topic.evidence)
+                if (hasDetails) {
+                    DetailsToggle(
+                        expanded = detailsExpanded,
+                        stepCount = topic.visibleSteps.size,
+                        onToggle = { detailsExpanded = !detailsExpanded },
+                    )
                 }
             }
-            EvidenceBlock(topic.evidence)
-            if (hasDetails) {
-                DetailsToggle(
-                    expanded = detailsExpanded,
-                    stepCount = topic.visibleSteps.size,
-                    onToggle = { detailsExpanded = !detailsExpanded },
-                )
-            }
-            }
-            // 折叠区放在带 spacedBy 的 Column 外面：收起后 AnimatedVisibility 高度为 0，
-            // 如果它还是 spacedBy 的子项，卡片底部会永远多留一段 10dp 空白。
+            // 折叠区不再作为 spacedBy 的子项：收起后不会残留 10dp 间距；
+            // 它仍在 16dp 内边距之内，展开时左右与标题对齐。
             if (hasDetails) {
                 // 展开/收起用高度动画，列表不会因为内容突然出现而整体跳一下。
                 AnimatedVisibility(
