@@ -551,7 +551,8 @@ class SettingsRepositoryImpl : SettingsRepository {
         set(value) = prefs.edit { putString("color_spec", value) }
 
     override var enablePredictiveBack: Boolean
-        get() = prefs.getBoolean("enable_predictive_back", false)
+        // 默认开启：现在的页面都走 Navigation 3 + 预测性返回，关掉反而拿不到系统边缘手势的预览。
+        get() = prefs.getBoolean("enable_predictive_back", true)
         set(value) = prefs.edit { putBoolean("enable_predictive_back", value) }
 
     // 默认关闭：横滑返回会和列表里的横滑操作抢手势，用户没主动开就不该接管。
@@ -559,11 +560,11 @@ class SettingsRepositoryImpl : SettingsRepository {
         get() = prefs.getBoolean("enable_swipe_dismiss", false)
         set(value) = prefs.edit { putBoolean("enable_swipe_dismiss", value) }
 
-    // 默认 MIUIX：这是管理器一直以来的观感，换风格要用户自己选。
+    // 默认 AOSP：和系统跨 Activity 的观感一致，预测性返回的卡片缩放也走这条。
     override var navTransitionStyle: Int
         get() = prefs.getInt(
             "nav_transition_style",
-            NavTransitionStyle.MIUIX.value,
+            NavTransitionStyle.AOSP.value,
         )
         set(value) = prefs.edit { putInt("nav_transition_style", NavTransitionStyle.fromValue(value).value) }
 

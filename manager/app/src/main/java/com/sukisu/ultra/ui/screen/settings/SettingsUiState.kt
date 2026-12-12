@@ -30,10 +30,10 @@ data class SettingsUiState(
     val keyColor: Int = 0,
     val colorStyle: String = PaletteStyle.TonalSpot.name,
     val colorSpec: String = ColorSpec.SpecVersion.SPEC_2025.name,
-    val enablePredictiveBack: Boolean = false,
+    val enablePredictiveBack: Boolean = true,
     val enableSwipeDismiss: Boolean = true,
     /** 页面转场风格，存 [com.sukisu.ultra.ui.util.NavTransitionStyle] 的 value。 */
-    val navTransitionStyle: Int = 0,
+    val navTransitionStyle: Int = 1,
     val pagerInterceptionMode: Int = 1,
     val enableBlur: Boolean = true,
     val enableProgressiveBlur: Boolean = true,
