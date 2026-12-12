@@ -70,6 +70,7 @@ import com.sukisu.ultra.ui.util.BlurredBar
 import com.sukisu.ultra.ui.util.ModuleComments
 import com.sukisu.ultra.ui.util.formatRepoTime
 import com.sukisu.ultra.ui.util.rememberBlurBackdrop
+import top.yukonga.miuix.kmp.blur.layerBackdrop
 import com.sukisu.ultra.ui.viewmodel.ModuleMyCommentsViewModel
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
@@ -371,7 +372,12 @@ private fun MyCommentsScreenMiuix(viewModel: ModuleMyCommentsViewModel) {
             .add(WindowInsets.displayCutout)
             .only(WindowInsetsSides.Horizontal),
     ) { innerPadding ->
-        Box(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                // 加载/失败/空态都在这棵子树里，统一挂一层，别让顶栏玻璃采样落空。
+                .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
+        ) {
             when {
                 state.needVerify -> MyCommentsVerifyPaneMiuix(
                     onGoVerify = { navigator.push(Route.ModuleUpload) },
