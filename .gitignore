@@ -19,3 +19,5 @@ test-artifacts/
 /tools/tmp/
 /tools/*.log
 
+# JVM 崩溃日志（构建/运行异常时生成，不入库）
+hs_err_pid*.log
