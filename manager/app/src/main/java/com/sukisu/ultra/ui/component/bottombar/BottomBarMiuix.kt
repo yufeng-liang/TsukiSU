@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
@@ -41,6 +42,7 @@ import com.sukisu.ultra.ui.theme.backgroundAwareColor
 import com.sukisu.ultra.ui.util.BlurredBar
 import com.sukisu.ultra.ui.util.CustomTextKey
 import com.sukisu.ultra.ui.util.customText
+import com.sukisu.ultra.ui.util.rememberBackdropWithAppBackground
 import top.yukonga.miuix.kmp.basic.Badge
 import top.yukonga.miuix.kmp.basic.BadgedBox
 import top.yukonga.miuix.kmp.basic.NavigationBar
@@ -87,46 +89,34 @@ fun BottomBarMiuix(
             bottomBarIcons[destination.key],
         )
     }
+    // Both bars sample this capture; stacking the wallpaper sources under the page layer is what
+    // keeps the glass correct over a custom background and over a dynamic wallpaper.
+    val glassBackdrop = rememberBackdropWithAppBackground(blurBackdrop)
+    // The bar sits in its own bottom slot, so a tap that misses a destination must not reach the
+    // page behind it.
+    val guardedModifier = modifier.pointerInput(Unit) {
+        detectTapGestures { }
+    }
     if (!enableFloatingBottomBar) {
-        BlurredBar(
-            blurBackdrop,
-            progressiveGradient = ProgressiveBlur.Bottom,
-            // 底部导航栏不是顶栏：玻璃档也要保留自己的底部模糊，否则关掉悬浮底栏会变透明。
-            glassTopBar = false,
-            // 底栏用均匀模糊，不要渐进模糊。
-            allowProgressiveBlur = false,
-        ) {
-            NavigationBar(
-                modifier = modifier,
-                color = if (blurBackdrop != null) Color.Transparent else backgroundAwareColor(MiuixTheme.colorScheme.surface),
-                content = {
-                    items.forEachIndexed { index, (destination, label, iconPath) ->
-                        val selected = mainState.selectedPage == index
-                        if (iconPath.isNullOrBlank()) {
-                            NavigationBarItem(
-                                modifier = Modifier.weight(1f),
-                                icon = destination.icon,
-                                label = label,
-                                selected = selected,
-                                onClick = {
-                                    mainState.animateToPage(index)
-                                },
-                                badge = navigationBadgeFor(index, navigationBadge),
-                            )
-                        } else {
-                            MiuixCustomNavigationBarItem(
-                                selected = selected,
-                                onClick = { mainState.animateToPage(index) },
-                                icon = destination.icon,
-                                iconPath = iconPath,
-                                label = label,
-                                badge = navigationBadgeFor(index, navigationBadge),
-                            )
-                        }
-                    }
-                }
-            )
-        }
+        // Docked: a single glass capsule, centred and capped, with the page scrolling under it.
+        // 「模糊」总开关仍然优先：关掉后 backdrop 传 null，胶囊回退到不透明底色。
+        GlassDockMiuix(
+            items = items.mapIndexed { index, (destination, label, iconPath) ->
+                GlassDockItem(
+                    icon = destination.icon,
+                    iconPath = iconPath,
+                    label = label,
+                    contentDescription = label,
+                    badge = navigationBadgeFor(index, navigationBadge),
+                )
+            },
+            selectedIndex = mainState.selectedPage,
+            onSelect = { mainState.animateToPage(it) },
+            backdrop = glassBackdrop?.takeIf { blurEnabled && isRuntimeShaderSupported() },
+            modifier = guardedModifier
+                .padding(horizontal = 24.dp)
+                .widthIn(max = 400.dp),
+        )
     } else if (useGlassNavigationBar) {
         val glassNavigationItems = items.mapIndexed { index, (destination, label, _) ->
             GlassNavigationItem(
