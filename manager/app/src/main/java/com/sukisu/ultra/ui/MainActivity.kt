@@ -1425,21 +1425,24 @@ private fun MainPagerPage(
                 railState.progress != if (railState.expanded) 1f else 0f
         }
     }
-    Box(modifier = Modifier.glassRailPageInset(railState) { freeze.value }) {
+    // lastInset 要跨重组保留：Modifier 每次重组都会重建，局部变量会被重置成 -1，
+    // 导致「冻结」在最需要它的那次重组后立刻失效。
+    val lastInset = remember { intArrayOf(-1) }
+    Box(modifier = Modifier.glassRailPageInset(railState, lastInset) { freeze.value }) {
         content()
     }
 }
 
 private fun Modifier.glassRailPageInset(
     state: GlassNavigationRailState,
+    lastInset: IntArray,
     freeze: () -> Boolean,
 ): Modifier {
-    var lastInset = -1
     return layout { measurable, constraints ->
-        val inset = if (freeze() && lastInset >= 0) {
-            lastInset
+        val inset = if (freeze() && lastInset[0] >= 0) {
+            lastInset[0]
         } else {
-            (12.dp + 250.dp * state.progress).roundToPx().also { lastInset = it }
+            (12.dp + 250.dp * state.progress).roundToPx().also { lastInset[0] = it }
         }
         val maxWidth = (constraints.maxWidth - inset).coerceAtLeast(0)
         val minWidth = (constraints.minWidth - inset).coerceIn(0, maxWidth)

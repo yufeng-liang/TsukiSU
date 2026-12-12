@@ -94,6 +94,9 @@ class TemplateRepositoryImpl : TemplateRepository {
                     Request.Builder().url(TEMPLATE_URL.format(id)).build()
                 ).runCatching {
                     readBody(TEMPLATE_TIMEOUT_MS) { it.string() }
+                }.onFailure {
+                    // 取消要往外抛，否则会继续给剩下的模板发请求，页面退了还在下载。
+                    if (it is CancellationException) throw it
                 }.getOrNull() ?: return@forEach
                 Log.i(TAG, "template: $templateJson")
 

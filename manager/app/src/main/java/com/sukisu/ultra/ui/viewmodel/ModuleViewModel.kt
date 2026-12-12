@@ -369,14 +369,20 @@ class ModuleViewModel(
     )
 
     suspend fun loadModuleList(resort: Boolean = true) {
+        // null 表示这次没读到（daemon 还没起来、ksud 报错），要和「读到 0 个模块」区分开：
+        // 前者必须保留上一次的列表并等下次 resume 重试，不能把列表清空成「你没有模块」。
         val parsedModules = withContext(Dispatchers.IO) {
             repo.getModules().getOrElse {
                 Log.e(TAG, "fetchModuleList: ", it)
-                emptyList()
+                null
             }
         }
 
         withContext(Dispatchers.Main) {
+            if (parsedModules == null) {
+                isNeedRefresh = true
+                return@withContext
+            }
             _uiState.update {
                 it.copy(
                     modules = parsedModules,
