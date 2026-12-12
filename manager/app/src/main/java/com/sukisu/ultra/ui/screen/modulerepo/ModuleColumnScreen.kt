@@ -645,6 +645,7 @@ private fun TopicCard(
     val verifyHints = remember(topic.verifyHints) { topic.verifyHints.filter { it.isNotBlank() } }
     // 没有步骤但还有前置/验证时，折叠区照样要留入口，否则那两块内容永远看不到。
     val hasDetails = topic.visibleSteps.isNotEmpty() || requires.isNotEmpty() || verifyHints.isNotEmpty()
+    var detailsExpanded by remember(topic.id) { mutableStateOf(false) }
     TonalCard(
         modifier = Modifier
             .fillMaxWidth()
@@ -656,10 +657,11 @@ private fun TopicCard(
                 },
             ),
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
+        Column {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -699,19 +701,26 @@ private fun TopicCard(
             }
             EvidenceBlock(topic.evidence)
             if (hasDetails) {
-                var detailsExpanded by remember(topic.id) { mutableStateOf(false) }
                 DetailsToggle(
                     expanded = detailsExpanded,
                     stepCount = topic.visibleSteps.size,
                     onToggle = { detailsExpanded = !detailsExpanded },
                 )
+            }
+            }
+            // 折叠区放在带 spacedBy 的 Column 外面：收起后 AnimatedVisibility 高度为 0，
+            // 如果它还是 spacedBy 的子项，卡片底部会永远多留一段 10dp 空白。
+            if (hasDetails) {
                 // 展开/收起用高度动画，列表不会因为内容突然出现而整体跳一下。
                 AnimatedVisibility(
                     visible = detailsExpanded,
                     enter = expandVertically() + fadeIn(),
                     exit = shrinkVertically() + fadeOut(),
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(
+                        modifier = Modifier.padding(top = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
                         // 「前置条件 → 步骤 → 怎么确认」按用户实际动手的顺序排。
                         if (requires.isNotEmpty()) {
                             Section(
@@ -1448,7 +1457,8 @@ private fun TopicCardMiuix(
             ),
         insideMargin = PaddingValues(16.dp),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1491,13 +1501,21 @@ private fun TopicCardMiuix(
                     stepCount = topic.visibleSteps.size,
                     onToggle = { detailsExpanded = !detailsExpanded },
                 )
+            }
+            }
+            // 折叠区放在带 spacedBy 的 Column 外面：收起后 AnimatedVisibility 高度为 0，
+            // 如果它还是 spacedBy 的子项，卡片底部会永远多留一段 10dp 空白。
+            if (hasDetails) {
                 // 展开/收起用高度动画，列表不会因为内容突然出现而整体跳一下。
                 AnimatedVisibility(
                     visible = detailsExpanded,
                     enter = expandVertically() + fadeIn(),
                     exit = shrinkVertically() + fadeOut(),
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(
+                        modifier = Modifier.padding(top = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
                         // 「前置条件 → 步骤 → 怎么确认」按用户实际动手的顺序排。
                         if (requires.isNotEmpty()) {
                             SectionMiuix(
