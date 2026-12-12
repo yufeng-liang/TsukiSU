@@ -1,6 +1,5 @@
 package com.sukisu.ultra.ai
 
-import android.util.Log
 import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalBottomSheetProperties
@@ -205,11 +204,12 @@ fun AiChatMaterial(
     var sessionToDelete by remember { mutableStateOf<AiSession?>(null) }
     // AI 页是独立路由，必须自己接 NavigationEvent；旧 activity BackHandler
     // 在当前壳层不会收到事件，页面级返回会整个失效。
+    // 但根页面不能一直拦截：没有问答卡、没有 + 面板时关掉它，让宿主的
+    // NavDisplay 接 predictive back，AOSP 转场才会跟着手势走。
     NavigationBackHandler(
         state = rememberNavigationEventState(NavigationEventInfo.None),
-        isBackEnabled = true,
+        isBackEnabled = state.pendingQuestion != null || showPlusSheet,
         onBackCompleted = {
-            Log.d("AiNavBack", "page handler pending=${state.pendingQuestion != null} plus=$showPlusSheet page=$plusPage")
             if (state.pendingQuestion != null) {
                 actions.onAnswerQuestion(null)
             } else if (showPlusSheet) {

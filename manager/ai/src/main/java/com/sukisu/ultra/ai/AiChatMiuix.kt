@@ -254,11 +254,12 @@ fun AiChatMiuix(
         wasSending = state.isSending
     }
     // 同 Material 分支：AI 路由单独接 NavigationEvent，负责 sheet 逐级回退与页面关闭。
+    // 注意根页面（没有问答卡、没有 + 面板）必须让处理器失效，否则它会先吞掉系统返回，
+    // 宿主的 NavDisplay 收不到 predictive back，AOSP 的缩放/揭示动画就没了。
     NavigationBackHandler(
         state = rememberNavigationEventState(NavigationEventInfo.None),
-        isBackEnabled = true,
+        isBackEnabled = state.pendingQuestion != null || showPlusSheet,
         onBackCompleted = {
-            android.util.Log.d("AiNavBack", "page handler pending=${state.pendingQuestion != null} plus=$showPlusSheet page=$plusPage")
             if (state.pendingQuestion != null) {
                 actions.onAnswerQuestion(null)
             } else if (showPlusSheet) {
