@@ -1670,7 +1670,8 @@ fun InfoPage(
                         text = stringResource(R.string.module_author), modifier = Modifier.padding(top = 6.dp)
                     )
                     AppCard(
-                        modifier = Modifier.padding(horizontal = 12.dp), insideMargin = PaddingValues(16.dp)
+                        modifier = Modifier.padding(horizontal = 12.dp),
+                        insideMargin = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
                     ) {
                         Column {
                             module.authorsList.forEachIndexed { index, author ->
