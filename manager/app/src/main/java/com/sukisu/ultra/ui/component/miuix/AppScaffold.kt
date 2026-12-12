@@ -17,6 +17,7 @@ import com.sukisu.ultra.ui.component.TopBarVeil
 import com.sukisu.ultra.ui.theme.LocalBackgroundImagePath
 import androidx.compose.ui.graphics.graphicsLayer
 import com.sukisu.ultra.ui.theme.LocalTopBarBandProgress
+import com.sukisu.ultra.ui.theme.LocalTopBarStyle
 import com.sukisu.ultra.ui.theme.TopBarBandProgressState
 import top.yukonga.miuix.kmp.basic.FabPosition
 import top.yukonga.miuix.kmp.basic.Scaffold
@@ -64,6 +65,10 @@ fun AppScaffold(
     // The large bars publish their collapse progress here; BlurredBar fades its band with it so
     // the frost appears while content scrolls under the bar and disappears again at the top.
     val topBarBandProgress = remember { TopBarBandProgressState() }
+    // 玻璃顶栏（GlassTopAppBar）自己采样「页面图层」来磨砂，它磨到的就是紧贴它后面画的东西。
+    // 再垫一层 TopBarVeil 会让它去磨那层色罩，自定义壁纸下顶栏就变成一条暗带；
+    // 所以玻璃档不再垫色罩，直接把页面内容透给它磨。
+    val glassTopBar = LocalTopBarStyle.current.isGlass
     CompositionLocalProvider(LocalTopBarBandProgress provides topBarBandProgress) {
         Scaffold(
             modifier = modifier,
@@ -82,7 +87,11 @@ fun AppScaffold(
                     // gets a lighter scrim, while the page's BlurredBar keeps supplying the blur
                     // band. Keeping the same wrapper in every style also avoids rebuilding the
                     // bar's composition (and its scroll state) when the setting is flipped.
-                    TopBarVeil(MiuixTheme.colorScheme.surface) { topBar() }
+                    if (glassTopBar) {
+                        topBar()
+                    } else {
+                        TopBarVeil(MiuixTheme.colorScheme.surface) { topBar() }
+                    }
                 }
             },
             bottomBar = bottomBar,
