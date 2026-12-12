@@ -14,8 +14,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
@@ -102,11 +106,11 @@ fun RootProfileConfigMaterial(
             enabled = enabled,
             context = profile.context,
             rules = profile.rules,
-            onContextChange = { domain ->
-                onProfileChange(profile.copy(context = domain, rootUseDefault = false))
-            },
-            onRulesChange = { rules ->
-                onProfileChange(profile.copy(rules = rules, rootUseDefault = false))
+            onSELinuxChange = { domain, newRules ->
+                // domain 和 rules 一次改完：分两次 copy 会先写出「新 domain + 旧 rules」的中间态。
+                onProfileChange(
+                    profile.copy(context = domain, rules = newRules, rootUseDefault = false)
+                )
             }
         )
     }
@@ -371,8 +375,7 @@ private fun SELinuxPanel(
     enabled: Boolean,
     context: String,
     rules: String,
-    onContextChange: (String) -> Unit,
-    onRulesChange: (String) -> Unit
+    onSELinuxChange: (domain: String, rules: String) -> Unit
 ) {
     val showDialog = remember { mutableStateOf(false) }
 
@@ -381,8 +384,7 @@ private fun SELinuxPanel(
             domain = context,
             rules = rules,
             onConfirm = { domain, r ->
-                onContextChange(domain)
-                onRulesChange(r)
+                onSELinuxChange(domain, r)
                 showDialog.value = false
             },
             onDismiss = { showDialog.value = false }
@@ -417,7 +419,24 @@ private fun SELinuxDialog(
         val regex = Regex("^[a-z_]+:[a-z0-9_]+:[a-z0-9_]+(:[a-z0-9_]+)?$")
         currentDomain.matches(regex)
     }
-    val isRulesValid = remember(currentRules) { isSepolicyValid(currentRules) }
+    // 校验要起一个 root shell 跑 `ksud sepolicy check`，不能在组合期同步做：
+    // 每敲一个字都会卡住一帧。这里放到 IO 线程，并用 250ms 防抖合并连续输入。
+    // 校验期间 `isRulesChecking` 为 true，确认按钮先禁用，避免拿旧结果放行。
+    var isRulesChecking by remember { mutableStateOf(false) }
+    val isRulesValid by produceState(initialValue = true, currentRules) {
+        if (currentRules.isBlank()) {
+            isRulesChecking = false
+            value = true
+            return@produceState
+        }
+        isRulesChecking = true
+        try {
+            delay(250)
+            value = withContext(Dispatchers.IO) { isSepolicyValid(currentRules) }
+        } finally {
+            isRulesChecking = false
+        }
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -441,7 +460,7 @@ private fun SELinuxDialog(
                     value = currentRules,
                     onValueChange = { currentRules = it },
                     label = { Text(stringResource(R.string.profile_selinux_rules)) },
-                    isError = !isRulesValid,
+                    isError = !isRulesValid && !isRulesChecking,
                     modifier = Modifier.fillMaxWidth(),
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Ascii
@@ -454,7 +473,7 @@ private fun SELinuxDialog(
         confirmButton = {
             TextButton(
                 onClick = { onConfirm(currentDomain, currentRules) },
-                enabled = isDomainValid && isRulesValid
+                enabled = isDomainValid && isRulesValid && !isRulesChecking
             ) {
                 Text(stringResource(R.string.confirm))
             }

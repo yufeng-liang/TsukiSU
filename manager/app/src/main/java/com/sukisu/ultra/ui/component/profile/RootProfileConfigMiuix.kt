@@ -16,8 +16,12 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
@@ -460,7 +464,23 @@ private fun SELinuxPanel(
         val regex = Regex("^[a-z_]+:[a-z0-9_]+:[a-z0-9_]+(:[a-z0-9_]+)?$")
         domain.matches(regex)
     }
-    val isRulesValid = remember(rules) { isSepolicyValid(rules) }
+    // 同 Material 版：规则校验走 root shell，放到 IO 线程并防抖，避免每次按键卡一帧。
+    // 校验期间禁用确认按钮，避免用过期的校验结果放行。
+    var isRulesChecking by remember { mutableStateOf(false) }
+    val isRulesValid by produceState(initialValue = true, rules) {
+        if (rules.isBlank()) {
+            isRulesChecking = false
+            value = true
+            return@produceState
+        }
+        isRulesChecking = true
+        try {
+            delay(250)
+            value = withContext(Dispatchers.IO) { isSepolicyValid(rules) }
+        } finally {
+            isRulesChecking = false
+        }
+    }
 
     OverlayDialog(surface = miuixGlassDialogSurface(), 
     motion = miuixGlassDialogMotion(),
@@ -497,7 +517,7 @@ private fun SELinuxPanel(
                             .fillMaxWidth()
                             .padding(vertical = 8.dp),
                         label = stringResource(id = R.string.profile_selinux_rules),
-                        borderColor = if (isRulesValid) {
+                        borderColor = if (isRulesValid || isRulesChecking) {
                             colorScheme.primary
                         } else {
                             colorScheme.error
@@ -525,7 +545,7 @@ private fun SELinuxPanel(
                             showDialog.value = false
                         },
                         text = stringResource(R.string.confirm),
-                        enabled = isDomainValid && isRulesValid,
+                        enabled = isDomainValid && isRulesValid && !isRulesChecking,
                         modifier = Modifier.weight(1f),
                         role = GlassDialogButtonRole.Primary,
                     )
