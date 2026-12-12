@@ -1370,7 +1370,9 @@ private fun LazyListScope.sourceEvidenceItems(
             item {
                 Text(
                     text = stringResource(R.string.module_repo_no_public_source),
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    // SegmentedColumn 的标题自带 16dp start，外层分组再有 16dp：
+                    // 这行灰字也要 32dp 才能和上面的「介绍」对齐。
+                    modifier = Modifier.padding(horizontal = 32.dp, vertical = 8.dp),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -1494,6 +1496,7 @@ private fun ReadmePage(
                                 isMarkdown = isMarkdown,
                                 onLoadingChange = { loaded = !it },
                                 containerColor = MaterialTheme.colorScheme.surface,
+                                modifier = Modifier.padding(horizontal = 16.dp),
                             )
                         }
                     }
@@ -2019,17 +2022,25 @@ internal fun CommentsPage(
                 else -> {
                     if (state.comments.isEmpty()) {
                         item(key = "empty") {
-                            CommentsStateCardMaterial(
-                                icon = Icons.AutoMirrored.Outlined.Chat,
-                                // 需要验证只影响发言，不把列表替换成验证卡；空列表时给对应说明。
-                                message = stringResource(
-                                    if (state.needVerify) {
-                                        R.string.module_comments_login_required
-                                    } else {
-                                        R.string.module_comments_empty
-                                    },
-                                ),
-                            )
+                            // 评论为空时页面只剩这一块内容：占满可视区并垂直居中，
+                            // 不再顶在 tab 下面；同时去掉卡片背景融进页面。
+                            Box(
+                                modifier = Modifier.fillParentMaxSize(),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                CommentsStateCardMaterial(
+                                    icon = Icons.AutoMirrored.Outlined.Chat,
+                                    // 需要验证只影响发言，不把列表替换成验证卡；空列表时给对应说明。
+                                    message = stringResource(
+                                        if (state.needVerify) {
+                                            R.string.module_comments_login_required
+                                        } else {
+                                            R.string.module_comments_empty
+                                        },
+                                    ),
+                                    plain = true,
+                                )
+                            }
                         }
                     }
                     itemsIndexed(
@@ -2360,7 +2371,7 @@ private fun CommentsComposerMaterial(
     }
 }
 
-/** 状态卡（Material）：大图标 + 文案 + 可选操作按钮，居中摆在一张圆角卡里。 */
+/** 状态卡（Material）：大图标 + 文案 + 可选操作按钮，默认摆在一张圆角卡里。 */
 @Composable
 private fun CommentsStateCardMaterial(
     icon: ImageVector,
@@ -2368,17 +2379,14 @@ private fun CommentsStateCardMaterial(
     actionText: String? = null,
     onAction: (() -> Unit)? = null,
     filledAction: Boolean = false,
+    plain: Boolean = false,
 ) {
     // 与 Miuix 空态卡对齐：卡片撑满列表宽度、上下留 20dp，不额外加垂直外边距。
     Box(
         modifier = Modifier.fillMaxWidth(),
         contentAlignment = Alignment.Center,
     ) {
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(20.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-        ) {
+        val content: @Composable () -> Unit = {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -2408,6 +2416,18 @@ private fun CommentsStateCardMaterial(
                         }
                     }
                 }
+            }
+        }
+        if (plain) {
+            // 空态直接融进页面背景，不加卡片边框。
+            content()
+        } else {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+            ) {
+                content()
             }
         }
     }

@@ -171,6 +171,7 @@ import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.PullToRefresh
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.SmallTitle
+import top.yukonga.miuix.kmp.basic.SmallTitleDefaults
 import top.yukonga.miuix.kmp.basic.TabRow
 import top.yukonga.miuix.kmp.basic.TabRowDefaults
 import top.yukonga.miuix.kmp.glass.GlassTabRow
@@ -1239,7 +1240,13 @@ private fun ReadmePage(
                         animationSpec = tween(durationMillis = 150),
                         label = "MiuixReadmePlaceholderAlpha",
                     )
-                    Box {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            // README 也是正文：跟详情页其他 tab 的 16dp 内容边距一致，
+                            // 否则标题和正文会贴着屏幕边缘。
+                            .padding(horizontal = 16.dp),
+                    ) {
                         if (isReady) {
                             Box(modifier = Modifier.graphicsLayer { this.alpha = alpha }) {
                                 Column {
@@ -1399,6 +1406,9 @@ fun ReleasesPage(
                                             Box(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
+                                                    // 更新日志是卡片内正文：和标题、附件行一样留 16dp，
+                                                    // 不能贴着卡片左右边缘。
+                                                    .padding(horizontal = 16.dp)
                                                     .animateContentSize(animationSpec = tween(durationMillis = 300)),
                                             ) {
                                                 if (descReady) {
@@ -2328,7 +2338,8 @@ private fun LazyListScope.sourceEvidenceItemsMiuix(
             item {
                 Text(
                     text = stringResource(R.string.module_repo_no_public_source),
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    // 与 SmallTitle（「介绍」「作者」等）使用同一组内边距，灰字不能比标题更靠左。
+                    modifier = Modifier.padding(SmallTitleDefaults.InsideMargin),
                     style = MiuixTheme.textStyles.footnote1,
                     color = colorScheme.onSurfaceVariantSummary,
                 )
@@ -2535,17 +2546,25 @@ private fun CommentsPageMiuix(
                 else -> {
                     if (state.comments.isEmpty()) {
                         item(key = "empty") {
-                            CommentsStateCardMiuix(
-                                icon = Icons.AutoMirrored.Outlined.Chat,
-                                // 需要验证只影响发言，不把列表替换成验证卡；空列表时给对应说明。
-                                message = stringResource(
-                                    if (state.needVerify) {
-                                        R.string.module_comments_login_required
-                                    } else {
-                                        R.string.module_comments_empty
-                                    },
-                                ),
-                            )
+                            // 评论为空时页面只剩这一块内容：占满可视区并垂直居中，
+                            // 不再顶在 tab 下面；同时去掉卡片边框融进背景。
+                            Box(
+                                modifier = Modifier.fillParentMaxSize(),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                CommentsStateCardMiuix(
+                                    icon = Icons.AutoMirrored.Outlined.Chat,
+                                    // 需要验证只影响发言，不把列表替换成验证卡；空列表时给对应说明。
+                                    message = stringResource(
+                                        if (state.needVerify) {
+                                            R.string.module_comments_login_required
+                                        } else {
+                                            R.string.module_comments_empty
+                                        },
+                                    ),
+                                    plain = true,
+                                )
+                            }
                         }
                     }
                     itemsIndexed(
@@ -2853,7 +2872,7 @@ private fun CommentsComposerMiuix(
     }
 }
 
-/** 状态卡（Miuix）：大图标 + 文案 + 可选文字按钮，居中摆在一张 AppCard 里。 */
+/** 状态卡（Miuix）：大图标 + 文案 + 可选文字按钮，默认摆在一张 AppCard 里。 */
 @Composable
 private fun CommentsStateCardMiuix(
     icon: ImageVector,
@@ -2861,38 +2880,55 @@ private fun CommentsStateCardMiuix(
     actionText: String? = null,
     onAction: (() -> Unit)? = null,
     filledAction: Boolean = false,
+    plain: Boolean = false,
 ) {
-    AppCard(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                modifier = Modifier.size(40.dp),
-                tint = colorScheme.onSurfaceVariantSummary,
-            )
-            Text(
-                text = message,
-                style = MiuixTheme.textStyles.body2,
-                color = colorScheme.onSurfaceVariantSummary,
-            )
-            if (actionText != null && onAction != null) {
-                if (filledAction) {
-                    MiuixButton(
-                        onClick = onAction,
-                        colors = MiuixButtonDefaults.buttonColorsPrimary(),
-                    ) {
-                        Text(actionText)
-                    }
-                } else {
-                    TextButton(
-                        text = actionText,
-                        onClick = onAction,
-                    )
+    if (plain) {
+        // 空态直接融进页面背景，不加卡片边框。
+        CommentsStateContentMiuix(icon, message, actionText, onAction, filledAction)
+    } else {
+        AppCard(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
+            CommentsStateContentMiuix(icon, message, actionText, onAction, filledAction)
+        }
+    }
+}
+
+@Composable
+private fun CommentsStateContentMiuix(
+    icon: ImageVector,
+    message: String,
+    actionText: String?,
+    onAction: (() -> Unit)?,
+    filledAction: Boolean,
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            modifier = Modifier.size(40.dp),
+            tint = colorScheme.onSurfaceVariantSummary,
+        )
+        Text(
+            text = message,
+            style = MiuixTheme.textStyles.body2,
+            color = colorScheme.onSurfaceVariantSummary,
+        )
+        if (actionText != null && onAction != null) {
+            if (filledAction) {
+                MiuixButton(
+                    onClick = onAction,
+                    colors = MiuixButtonDefaults.buttonColorsPrimary(),
+                ) {
+                    Text(actionText)
                 }
+            } else {
+                TextButton(
+                    text = actionText,
+                    onClick = onAction,
+                )
             }
         }
     }
