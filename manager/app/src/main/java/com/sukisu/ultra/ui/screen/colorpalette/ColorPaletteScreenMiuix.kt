@@ -1885,8 +1885,7 @@ fun ColorPaletteScreenMiuix(
                         }
                     }
 
-                    // 转场风格不属于上面那组「手势」：单独一张卡，用分割线隔开。
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
+                    // 转场风格不属于上面那组「手势」：单独一张卡。
                     AppCard(modifier = Modifier.fillMaxWidth()) {
                         OverlayDropdownPreference(
                             title = stringResource(id = R.string.settings_transition_style),

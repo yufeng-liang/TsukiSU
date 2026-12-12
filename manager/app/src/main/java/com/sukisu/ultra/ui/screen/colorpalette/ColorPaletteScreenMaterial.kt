@@ -1882,9 +1882,9 @@ fun ColorPaletteScreenMaterial(
                     }
                 }
             }
-            // 转场风格不属于上面那组「手势」：单独一张卡，用分割线隔开。
+            // 转场风格不属于上面那组「手势」：单独一张卡。
             item {
-                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
+                Spacer(Modifier.height(12.dp))
             }
             item {
                 SegmentedColumn(modifier = Modifier.padding(horizontal = 16.dp)) {

@@ -29,29 +29,6 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * 「转场风格 - AOSP」：平台跨 Activity 的那套动效。
- *
- * 程序化 push/pop 走经典的窗口动画（两页各滑 96dp、新页 83ms 淡入、不蒙灰不缩放），
- * 手势返回走预测性返回的卡片缩放；两条通道的分发由 miuix-nav 的 `navDirectionalTransition`
- * 负责，和系统行为一致（返回键的 pop 不会播手势动画）。
- */
-val AospTransition: NavTransition = aospTransition(coverFade = false)
-
-/**
- * 同上，但被盖住的那页随覆盖进度淡出。
- *
- * 给「自定义背景」用：那时每个页面本身是透明的，被盖住的页不淡掉就会从新页下面透出来，
- * 和 MIUIX 档的 [BackgroundNavTransition] 是同一个道理。
- */
-val AospBackgroundTransition: NavTransition = aospTransition(coverFade = true)
-
-private fun aospTransition(coverFade: Boolean): NavTransition = navDirectionalTransition(
-    push = classicActivityOpen(coverFade),
-    pop = classicActivityClose(coverFade),
-    predictivePop = CrossActivityPredictive,
-)
-
-/**
  * Exact port of the reference window-animation interpolator (`fast_out_extra_slow_in`), a
  * two-segment cubic path: `M 0,0 C 0.05,0 0.133333,0.06 0.166666,0.4` then
  * `C 0.208333,0.82 0.25,1 1,1`. Each segment is evaluated as a unit-square cubic (the same
@@ -427,3 +404,30 @@ private val CrossActivityDrift = 96.dp
  * (the reference `cross_task_back_vertical_margin = 8dp`, reused as the display-bounds margin).
  */
 private val CrossActivityEdgeMargin = 8.dp
+
+// 这两个值必须放在文件末尾：它们依赖 ClassicMotion 和 CrossActivityPredictive。
+// Kotlin 顶层 val 按源码顺序初始化，放在前面会在 <clinit> 里读到还没赋值的 null，
+// 一选 AOSP 风格就 NPE 闪退。
+/**
+ * 「转场风格 - AOSP」：平台跨 Activity 的那套动效。
+ *
+ * 程序化 push/pop 走经典的窗口动画（两页各滑 96dp、新页 83ms 淡入、不蒙灰不缩放），
+ * 手势返回走预测性返回的卡片缩放；两条通道的分发由 miuix-nav 的 `navDirectionalTransition`
+ * 负责，和系统行为一致（返回键的 pop 不会播手势动画）。
+ */
+val AospTransition: NavTransition = aospTransition(coverFade = false)
+
+/**
+ * 同上，但被盖住的那页随覆盖进度淡出。
+ *
+ * 给「自定义背景」用：那时每个页面本身是透明的，被盖住的页不淡掉就会从新页下面透出来，
+ * 和 MIUIX 档的 [BackgroundNavTransition] 是同一个道理。
+ */
+val AospBackgroundTransition: NavTransition = aospTransition(coverFade = true)
+
+private fun aospTransition(coverFade: Boolean): NavTransition = navDirectionalTransition(
+    push = classicActivityOpen(coverFade),
+    pop = classicActivityClose(coverFade),
+    predictivePop = CrossActivityPredictive,
+)
+
