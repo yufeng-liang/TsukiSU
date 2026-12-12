@@ -229,6 +229,8 @@ internal fun KernelModuleInstallerMiuix(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
+                        // 加载态没有列表内容，但顶栏玻璃仍要采样：不挂这层就会全透明。
+                        .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
                         .padding(padding),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -240,6 +242,7 @@ internal fun KernelModuleInstallerMiuix(
                 ErrorStateMiuix(
                     modifier = Modifier
                         .fillMaxSize()
+                        .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
                         .padding(padding),
                     onRetry = actions.onRefresh,
                 )

@@ -615,6 +615,8 @@ fun ModulePagerMiuix(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    // 冲突提示也是整页空态，顶栏玻璃同样需要一层可采样的页面图层。
+                    .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
                     .padding(12.dp),
                 contentAlignment = Alignment.Center
             ) {
