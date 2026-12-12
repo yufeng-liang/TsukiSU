@@ -1670,14 +1670,14 @@ homePillScale = if (options.homeCardDisplay) source.homePillScale else null,
             // does not carry fall back to the app defaults instead of surviving from the old
             // preset, and the apply step below restores the package values that are present.
             repo.enableBlur = false
-            repo.enableProgressiveBlur = false
-            repo.enableFloatingBottomBar = false
+            repo.enableProgressiveBlur = true
+            repo.enableFloatingBottomBar = true
             repo.enableFloatingBottomBarBlur = false
             repo.enableNavigationBadge = true
             updated = updated.copy(
                 enableBlur = false,
-                enableProgressiveBlur = false,
-                enableFloatingBottomBar = false,
+                enableProgressiveBlur = true,
+                enableFloatingBottomBar = true,
                 enableFloatingBottomBarBlur = false,
                 enableNavigationBadge = true,
             )

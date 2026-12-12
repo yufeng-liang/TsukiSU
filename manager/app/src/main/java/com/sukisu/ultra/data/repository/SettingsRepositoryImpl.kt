@@ -577,11 +577,13 @@ class SettingsRepositoryImpl : SettingsRepository {
         set(value) = prefs.edit { putBoolean("enable_blur", value) }
 
     override var enableProgressiveBlur: Boolean
-        get() = prefs.getBoolean("enable_progressive_blur", false)
+        // 默认开启：顶栏/底栏的渐进模糊是这套 UI 的默认观感。
+        get() = prefs.getBoolean("enable_progressive_blur", true)
         set(value) = prefs.edit { putBoolean("enable_progressive_blur", value) }
 
     override var enableFloatingBottomBar: Boolean
-        get() = prefs.getBoolean("enable_floating_bottom_bar", false)
+        // 默认开启：与 MIUIX 的悬浮玻璃底栏保持一致；用户显式关过仍保留 false。
+        get() = prefs.getBoolean("enable_floating_bottom_bar", true)
         set(value) = prefs.edit { putBoolean("enable_floating_bottom_bar", value) }
 
     override var enableFloatingBottomBarBlur: Boolean
