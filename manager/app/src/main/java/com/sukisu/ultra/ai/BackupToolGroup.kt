@@ -48,20 +48,28 @@ internal object BackupToolGroup : AiToolGroup {
         ),
         AiToolSpec(
             name = "backup_restore",
-            description = "Restore one existing backup entry. The confirmation card always shows the gate " +
-                "facts for that kind first: the entry name, size and sha256, then for a partition snapshot " +
-                "the snapshot partition size against the current partition and the snapshot kernel release " +
-                "against the running kernel, for a module archive the module identity and whether it was " +
-                "disabled at backup time, and for the other four kinds the merge rule that applies (the repo " +
-                "config is replaced whole, the manager and AI settings merge key by key, the chat history " +
-                "merges by session id with the newer one winning). A KMI mismatch is shown, not refused, so " +
-                "the user decides. Without entry_id this returns that side's entry list and shows no card; " +
-                "ask the user which entry to restore first.",
+            description = "Restore one existing backup entry. mode picks how the archive treats what is " +
+                "already on this device: merge (compatible, default) writes only what the archive adds or " +
+                "updates and keeps items that exist only locally; overwrite makes the archive the whole " +
+                "state and deletes local-only items (for chat history beyond the 1000-session limit the " +
+                "oldest are dropped; partition snapshots ignore the mode). The confirmation card always " +
+                "starts with the restore mode and what it does, then shows the gate facts for that kind: " +
+                "the entry name, size and sha256, and for a partition snapshot the snapshot partition size " +
+                "against the current partition and the snapshot kernel release against the running kernel; " +
+                "for a module archive the module identity and whether it was disabled at backup time. A KMI " +
+                "mismatch is shown, not refused, so the user decides. Without entry_id this returns that " +
+                "side's entry list and shows no card; ask the user which entry to restore first.",
             parameters = AiTools.objectSchema(
                 "origin" to AiTools.enumSchema("Where the entry lives.", origins),
                 "kind" to AiTools.enumSchema("Which kind the entry belongs to.", kinds),
                 "entry_id" to AiTools.stringSchema(
                     "Entry id from the list. Omit to get the list of that origin and kind first.",
+                ),
+                "mode" to AiTools.enumSchema(
+                    "How to treat what is already on this device: merge (compatible; keep local-only " +
+                        "items) or overwrite (the archive becomes the whole state, local-only items are " +
+                        "deleted). Omit for merge.",
+                    listOf("merge", "overwrite"),
                 ),
                 required = listOf("origin", "kind"),
             ),
@@ -220,6 +228,12 @@ internal object BackupToolGroup : AiToolGroup {
             return "Error: kind must be one of " + kinds.joinToString(", ") + "."
         }
         val entryId = context.args.string("entry_id")?.trim().orEmpty()
+        // 恢复方式：默认兼容（只加不删）。模型可以显式要覆盖，但覆盖也必须弹卡——
+        // 下面 confirm 的 force=true 对两种模式一视同仁，不存在「覆盖模式跳过确认」的捷径。
+        val mode = context.args.string("mode")?.trim()?.lowercase().orEmpty().ifEmpty { "merge" }
+        if (mode != "merge" && mode != "overwrite") {
+            return "Error: mode must be merge or overwrite."
+        }
         if (entryId.isEmpty()) {
             // 没给条目就先给清单，让模型去问用户选哪一条；这一步不弹确认卡。
             return "No entry_id was given. Ask the user which entry to restore, " +
@@ -228,22 +242,28 @@ internal object BackupToolGroup : AiToolGroup {
         }
         // 恢复前先取闸门事实：分区尺寸与内核 KMI 的差异要原样摆到确认卡上，
         // 不一致也照样把两个版本号给用户看，由用户自己决定，不在这里硬拒。
-        val facts = service.inspect(origin, kind, entryId)
-        // force = true：spec 承诺「总是弹确认卡」；scope 把授权锁到这一条条目，
-        // 用户点「本次请求始终允许」也只对这一条生效，换一条要重新点。
+        val facts = service.inspect(origin, kind, entryId, mode)
+        val modeLine = if (mode == "overwrite") {
+            "Restore mode: overwrite — the archive becomes the whole state; items that exist only on this device are deleted."
+        } else {
+            "Restore mode: compatible — only what the archive adds or updates is written; items that exist only on this device are kept."
+        }
+        // force = true：spec 承诺「总是弹确认卡」；scope 把授权锁到这一条条目 + 这个模式，
+        // 用户点「本次请求始终允许」也只对这一条生效，换一条或换一种模式都要重新点。
         if (!context.confirm(
                 aiContext.getString(R.string.ai_approval_backup_restore),
-                facts,
+                modeLine + "\n" + facts,
                 force = true,
-                scope = "backup_restore:" + origin + "/" + kind + "#" + entryId,
+                scope = "backup_restore:" + origin + "/" + kind + "#" + entryId + "/" + mode,
             )
         ) {
             return context.denied()
         }
         // 闸门事实以前只进确认卡，模型看不到；恢复完把事实和结果一起回给模型，
         // 它才能按提示词要求把分区尺寸 / 内核 KMI 差异摆给用户。
-        val restored = service.restore(origin, kind, entryId, context.onProgress)
-        return "Restore gate facts (shown to the user):\n" + facts + "\n\n" + restored
+        val restored = service.restore(origin, kind, entryId, mode, context.onProgress)
+        return "Restore mode: " + mode + "\nRestore gate facts (shown to the user):\n" + facts +
+            "\n\n" + restored
     }
 
     private suspend fun runDelete(context: AiToolContext): String {

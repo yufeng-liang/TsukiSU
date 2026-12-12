@@ -182,6 +182,60 @@ sealed interface BackupReason {
     data class AiChatInvalid(val external: String?) : BackupReason
 
     /**
+     * 有一轮对话正在生成，聊天记录暂时不能整表替换。
+     *
+     * 生成中的那一轮在收尾时会把当前会话快照写回存储；这时恢复（尤其是覆盖）会把整张
+     * 会话表换掉，两边一撞，恢复出来的会话会被半截快照盖回去。这不是永久失败——等这一轮
+     * 结束再来一次就行，所以文案是「稍后再试」而不是「归档有问题」。
+     */
+    data object AiChatBusy : BackupReason
+
+    /**
+     * 归档正文（解压后）超过这一类内容允许的大小。
+     *
+     * 与 [ImportTooLarge] 分开：那条讲的是「用户手选的导入文件太大」，这条讲的是「备份目录里
+     * 这一份归档读进来会撑爆内存」。以前这类超限复用 [IndexUnreadable]，用户会被告知
+     * 「索引读不出来」——他备份的是聊天记录，根本不知道索引是什么。
+     */
+    data class EntryTooLarge(val fileName: String?, val limitBytes: Long) : BackupReason
+
+    /**
+     * 归档正文读不出来：gzip 头坏了、流被截断。
+     *
+     * 与「JSON 格式不对」分开：压缩坏了和内容格式不对是两件事，用户能做的处置也不同
+     * （前者多半是文件传坏了，后者多半是归档来自不兼容的版本）。
+     */
+    data class EntryCorrupt(val fileName: String?, val external: String?) : BackupReason
+
+    /**
+     * 恢复写回设置时，前面几个 prefs 文件已经落盘、后面某个失败了。
+     *
+     * 安卓的 SharedPreferences 没有跨文件事务，逐文件 commit 是唯一的做法；失败时本机可能停在
+     * 「一部分已是归档、一部分还是本机」的半完成状态。这件事必须照实说：不说，用户会以为
+     * 要么全恢复、要么一点没动。[appliedFiles] 是已经落盘的文件数，[failedFiles] 是失败后的剩余数。
+     */
+    data class RestoreWritePartial(
+        val appliedFiles: Int,
+        val failedFiles: Int,
+        val external: String?,
+    ) : BackupReason
+
+    /**
+     * 恢复时一条都没写进去（磁盘满、目录不可写）。
+     *
+     * 与 [WriteFailed] 分开：那条讲的是「备份没写成」，而这条是「恢复没写成」，方向反了文案
+     * 就不能互借。与 [RestoreWritePartial] 的区别是「一条都没成」还是「成了一部分」。
+     */
+    data class RestoreWriteFailed(val external: String?) : BackupReason
+
+    /**
+     * 恢复队列没在预期时间内完成（后台写索引卡住、被别的写任务堵住）。
+     *
+     * 不是「归档坏了」，也不是「没有内容可恢复」：等一会儿重试通常就好，所以文案是「稍后再试」。
+     */
+    data object RestoreStalled : BackupReason
+
+    /**
      * 当前安装没有 AI 助手（`:ai` 模块未打进包里）。
      *
      * AI 数据只存在于装了助手的版本里；在没有助手的版本上恢复这类归档，必须明确告诉

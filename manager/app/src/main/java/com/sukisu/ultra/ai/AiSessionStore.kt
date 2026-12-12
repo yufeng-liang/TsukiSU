@@ -1,13 +1,21 @@
 package com.sukisu.ultra.ai
 
 import androidx.core.content.edit
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import java.io.File
+import java.security.MessageDigest
+import java.util.LinkedHashMap
+import kotlin.coroutines.cancellation.CancellationException
 
 /**
  * 一个聊天会话：标题 + 轮次快照。
@@ -25,25 +33,77 @@ data class AiSession(
     val mcpServerIds: Set<String>? = null,
 )
 
+/** 会话列表用的轻量元数据：只够画列表和排序，不含轮次。 */
+@Serializable
+data class AiSessionMeta(
+    val id: String,
+    val title: String = "",
+    val updatedAt: Long = 0L,
+    val turnCount: Int = 0,
+)
+
+/**
+ * 一次恢复写回的结果：写了几条、因上限丢了几条、删了几条。
+ *
+ * [dropped] 只算「被 1000 条上限挤掉」的；[failed] 是「写文件失败」的。两者分开是因为原因
+ * 完全不同：前者是容量满了（再删点旧会话就能进），后者是磁盘写不进去（要用户腾空间）。
+ * 混成一个数，文案只能挑一个原因说，总有一半是错的。
+ *
+ * [status] 说明这一趟到底跑没跑完：
+ * - [Status.DONE]：正常跑完，上面的计数都作数；
+ * - [Status.BUSY]：执行前发现有一轮正在生成，整趟没动（见 [AiChatActivity.isGenerating]）；
+ * - [Status.STALLED]：队列超时或队列里抛了异常，**不保证一条都没写**，但没能在预期时间内完成。
+ * 后两种都不是「归档坏了」，调用方要据此给一句「稍后再试」，而不是报「没有内容可恢复」。
+ */
+data class SessionRestoreResult(
+    val written: Int,
+    val dropped: Int = 0,
+    val removed: Int = 0,
+    val failed: Int = 0,
+    val status: Status = Status.DONE,
+) {
+    enum class Status { DONE, BUSY, STALLED }
+}
+
 /**
  * 多会话存储。
  *
- * 用 SharedPreferences 存一段 JSON（几十条会话的量级足够），不引 Room。
- * 会话列表整体读写，`save` 内部按 id 覆盖。
+ * 存法：prefs 里一份**索引**（id / 标题 / 更新时间 / 轮次数），每个会话的轮次单独一个文件
+ * （`filesDir/ai_sessions/<id>.json`）。早期版本把全部会话塞在 prefs 的一个 `sessions_json`
+ * 字符串里，条数上限 100；改成索引 + 分文件之后：
+ *
+ * - 每轮回复结束只写**自己那一个文件**，不再把所有会话重新编码一遍；
+ * - 会话弹窗只读索引，不为画 1000 个标题把所有轮次读进内存；
+ * - 上限提到 [MAX_SESSIONS]（1000），旧数据在第一次读盘时迁移一次。
  *
  * 线程模型：
- * - 解码结果缓存在 `cached` 里，读路径（list/load/visible）只碰内存，不再每次全量解析；
- * - 写路径先改缓存，再把列表快照交给 `persistQueue`，由 `ioScope` 在 IO 线程做
- *   JSON 编码与 SharedPreferences 落盘，主线程不再承担编解码；
- * - 落盘任务串行且只保留最新一份快照（CONFLATED），保证「后写覆盖先写」，同时避免
- *   流式结束、切会话连续触发写时堆积一堆已过期的全量编码。
+ * - 读路径（index/visible/titles/load）只碰内存索引 + 一个小的 LRU 会话缓存；
+ * - 写路径先更新内存索引（调用方立刻能读到自己刚存的会话），再把落盘任务交给串行
+ *   [ioScope]：**先写会话文件、再写索引**。顺序反过来的话，进程在两步之间被杀会留下
+ *   「索引里有、文件不在」的死条目，会话就直接消失了。
+ * - 恢复（[applyRestore]）也走同一个串行队列：它要整表替换，不能和正在进行的保存交错。
  */
 object AiSessionStore {
 
     private const val PREFS = "ai_sessions"
+    private const val KEY_INDEX = "index_json"
     private const val KEY_SESSIONS = "sessions_json"
     private const val KEY_ACTIVE = "active_session_id"
-    private const val MAX_SESSIONS = 100
+    private const val DIR = "ai_sessions"
+
+    /** 上限。到顶之后按 last updated 淘汰最旧的一条。 */
+    private const val MAX_SESSIONS = 1000
+
+    /** 只缓存最近碰过的几个会话：列表靠索引，轮次按需读。 */
+    private const val CACHE_SESSIONS = 16
+
+    /**
+     * 等恢复队列的上限。
+     *
+     * 恢复本身是「写 N 个文件 + 写一次索引」，1000 条也就几十毫秒；要等这么久说明队列被堵住了
+     * （后台写盘卡死、线程被占），再等下去只会让界面一直转圈。超时按「没跑完」报，用户重试即可。
+     */
+    private const val RESTORE_TIMEOUT_MS = 30_000L
 
     private val json = Json {
         ignoreUnknownKeys = true
@@ -53,79 +113,139 @@ object AiSessionStore {
     /** 只用来跑落盘任务，不参与任何业务调度。 */
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    /** 待落盘的会话列表快照。容量 1：连续写只保留最新一份，避免堆积过期的全量编码。 */
-    private val persistQueue = Channel<List<AiSession>>(Channel.CONFLATED)
+    /** 串行落盘队列。不能用 CONFLATED：两次保存是两条不同的会话，丢掉一条就是丢消息。 */
+    private val queue = Channel<Op>(Channel.UNLIMITED)
 
-    /** 解码后的会话列表缓存；null 表示还没读过盘。读写都在 [lock] 保护下进行。 */
-    private var cached: List<AiSession>? = null
-
-    /** 保护 [cached]，并把「改缓存」与「取快照」做成一个原子操作。 */
+    /** 保护 [liveIndex] / [persistedIndex] / [cache]。 */
     private val lock = Any()
 
+    /** 读路径看到的索引：包含刚 save 还没落盘的那些。 */
+    private var liveIndex: List<AiSessionMeta>? = null
+
+    /** 已经写进索引文件的那些；只有 IO 线程改它。 */
+    private var persistedIndex: MutableList<AiSessionMeta> = mutableListOf()
+    private var persistedReady = false
+
+    /**
+     * 恢复代数：每跑一次恢复 +1。
+     *
+     * 写入操作带着发起时的代数，执行时比一下：小于当前值说明它是「恢复之前就排队」的旧快照，
+     * 不能覆盖恢复结果（见 [Op.Put]）。
+     */
+    private var restoreGeneration = 0
+
+    /** 最近读/写过的会话；按访问顺序淘汰。 */
+    private val cache = object : LinkedHashMap<String, AiSession>(CACHE_SESSIONS, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, AiSession>?): Boolean =
+            size > CACHE_SESSIONS
+    }
+
+    /**
+     * [generation] 是发起这次写入时 [restoreGeneration] 的值。
+     *
+     * 恢复（尤其覆盖）会把整张表换掉；一次「恢复开始前就发起的保存」如果在恢复之后才轮到执行，
+     * 它写回去的是恢复前的半截快照，会把刚恢复出来的会话盖掉。执行时比一下代数就知道该不该写。
+     * 这一招只挡「恢复期间已经排队的那些」——恢复之后才发起的保存代数更新，照常落盘。
+     */
+    private sealed interface Op {
+        val generation: Int
+
+        data class Put(val session: AiSession, override val generation: Int) : Op
+        data class Delete(val id: String, override val generation: Int) : Op
+        data class Restore(
+            val incoming: List<AiSession>,
+            val replace: Boolean,
+            val done: CompletableDeferred<SessionRestoreResult>,
+        ) : Op {
+            override val generation: Int get() = 0
+        }
+    }
+
     init {
-        // 单消费者串行落盘：后提交的快照一定覆盖先提交的，编码与写盘都不在主线程。
+        // 单消费者串行落盘：迁移 → 之后的所有写。迁移必须在任何 Put 之前跑完，
+        // 否则会拿旧 blob 覆盖掉刚存进来的会话。
         ioScope.launch {
-            for (snapshot in persistQueue) {
-                runCatching {
-                    val encoded = json.encodeToString(snapshot)
-                    prefs().edit().putString(KEY_SESSIONS, encoded).apply()
-                }
+            runCatching { migrateIfNeeded() }
+            for (op in queue) {
+                runCatching { handle(op) }
             }
         }
     }
 
     private fun prefs() = aiContext.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
 
-    /** 必须持锁调用：缓存命中直接返回，未命中才解码一次并回填缓存。 */
-    private fun loadAllLocked(): List<AiSession> {
-        cached?.let { return it }
-        val raw = prefs().getString(KEY_SESSIONS, null)
-        val all = if (raw == null) {
-            emptyList()
+    private fun dir(): File = File(aiContext.filesDir, DIR).also { it.mkdirs() }
+
+    // ------------------------------------------------------------------ 读
+
+    /** 必须持锁调用：缓存命中直接返回，未命中才读盘并把元数据接上。 */
+    private fun liveLocked(): List<AiSessionMeta> {
+        liveIndex?.let { return it }
+        val base = if (prefs().contains(KEY_INDEX)) {
+            decodeIndex(prefs().getString(KEY_INDEX, null))
         } else {
-            runCatching { json.decodeFromString<List<AiSession>>(raw) }
-                .getOrDefault(emptyList())
+            // 迁移还没跑完：直接读旧 blob 的元数据。首读成本与旧版本一致，之后就走索引了。
+            emptyList()
         }
-        val sorted = all.sortedByDescending { it.updatedAt }
-        cached = sorted
-        return sorted
+        // 上次迁移有会话没写成文件时会故意留着旧 blob（见 migrateIfNeeded）：那些会话既不在
+        // 索引里、也没有自己的文件，读路径必须把它们补进列表，否则用户会以为记录丢了。
+        val list = (base + pendingLegacyLocked(base)).sortedByDescending { it.updatedAt }
+        liveIndex = list
+        return list
     }
 
-    /** 把快照交给 IO 线程落盘；调用方（通常是主线程）立即返回。 */
-    private fun schedulePersist(snapshot: List<AiSession>) {
-        persistQueue.trySend(snapshot)
+    /** 必须持锁调用：旧 blob 里还没迁移完的那几条（索引里已有同 id 的以索引为准）。 */
+    private fun pendingLegacyLocked(base: List<AiSessionMeta>): List<AiSessionMeta> {
+        if (!prefs().contains(KEY_SESSIONS)) return emptyList()
+        val known = base.mapTo(mutableSetOf()) { it.id }
+        return decodeLegacy(prefs().getString(KEY_SESSIONS, null))
+            .filter { it.id.isNotBlank() && it.id !in known }
+            .map { metaOf(it) }
     }
 
-    fun list(): List<AiSession> = synchronized(lock) { loadAllLocked() }
+    fun index(): List<AiSessionMeta> = synchronized(lock) { liveLocked() }
 
-    fun save(session: AiSession) {
-        val snapshot = synchronized(lock) {
-            val all = loadAllLocked().filterNot { it.id == session.id }
-                .plus(session)
-                .sortedByDescending { it.updatedAt }
-                .take(MAX_SESSIONS)
-            cached = all
-            all
+    /** 会话名列表：新会话编号要用，读索引就够，不必把轮次全读出来。 */
+    fun titles(): List<String> = index().map { it.title }
+
+    /**
+     * 全部会话（含轮次）。只给备份用：1000 条会逐个读文件，不要在 UI 线程上调。
+     *
+     * 迁移没完成时索引会缺几条，`load()` 对没有文件的那几条会回落到旧 blob（见 [load]），
+     * 所以这里不必再按 `KEY_INDEX` 分叉。
+     */
+    fun list(): List<AiSession> = index().mapNotNull { meta -> load(meta.id) }
+
+    fun load(id: String): AiSession? {
+        val cached = synchronized(lock) { cache[id] }
+        if (cached != null) {
+            // 缓存里可能是已经被删掉/被上限淘汰的那条：索引里没有它就不要交出去。
+            val stillListed = synchronized(lock) { liveIndex?.any { it.id == id } }
+            if (stillListed != false) return cached
+            synchronized(lock) { cache.remove(id) }
         }
-        schedulePersist(snapshot)
+        val file = File(dir(), fileNameFor(id))
+        val session = if (file.isFile) {
+            runCatching { json.decodeFromString<AiSession>(file.readText()) }.getOrNull()
+        } else {
+            null
+        } ?: legacySession(id) ?: return null
+        synchronized(lock) { cache[id] = session }
+        return session
     }
 
-    fun delete(id: String) {
-        val snapshot = synchronized(lock) {
-            val all = loadAllLocked().filterNot { it.id == id }
-            cached = all
-            all
-        }
-        schedulePersist(snapshot)
-        if (activeId() == id) {
-            prefs().edit().remove(KEY_ACTIVE).apply()
-        }
+    /** 迁移失败留下的旧 blob 里的某一条：那条会话的文件还没写出来，只能从这里读。 */
+    private fun legacySession(id: String): AiSession? {
+        if (!prefs().contains(KEY_SESSIONS)) return null
+        return decodeLegacy(prefs().getString(KEY_SESSIONS, null)).firstOrNull { it.id == id }
     }
 
-    fun load(id: String): AiSession? = list().firstOrNull { it.id == id }
-
-    /** 弹窗里要展示的会话，过滤规则见 [visibleSessions]。 */
-    fun visible(activeId: String): List<AiSession> = visibleSessions(list(), activeId)
+    /** 弹窗里要展示的会话，过滤规则见 [visibleSessions]。只带标题，轮次在切过去时再读。 */
+    fun visible(activeId: String): List<AiSession> = synchronized(lock) {
+        liveLocked()
+            .filter { it.turnCount > 0 || it.id == activeId }
+            .map { AiSession(id = it.id, title = it.title, updatedAt = it.updatedAt) }
+    }
 
     fun create(title: String = ""): AiSession = AiSession(
         id = "s_" + System.currentTimeMillis().toString(36) + "_" + (1000..9999).random(),
@@ -139,6 +259,41 @@ object AiSessionStore {
         prefs().edit().putString(KEY_ACTIVE, id).apply()
     }
 
+    // ------------------------------------------------------------------ 写
+
+    fun save(session: AiSession) {
+        val evicted: List<String>
+        val generation: Int
+        synchronized(lock) {
+            val current = liveLocked()
+            val next = (current.filterNot { it.id == session.id } + metaOf(session))
+                .sortedByDescending { it.updatedAt }
+                .take(MAX_SESSIONS)
+            val kept = next.mapTo(mutableSetOf()) { it.id }
+            liveIndex = next
+            cache[session.id] = session
+            evicted = current.mapNotNull { if (it.id !in kept) it.id else null }
+            // 被挤掉的会话同时从缓存里清掉：留着它，`load()` 还能把已经删掉的会话交出去。
+            evicted.forEach { cache.remove(it) }
+            generation = restoreGeneration
+        }
+        // 先删被上限挤掉的，再写新的：反过来的话新一轮 Put 会把它们又写回索引。
+        evicted.forEach { queue.trySend(Op.Delete(it, generation)) }
+        queue.trySend(Op.Put(session, generation))
+    }
+
+    fun delete(id: String) {
+        val generation = synchronized(lock) {
+            liveIndex = liveLocked().filterNot { it.id == id }
+            cache.remove(id)
+            restoreGeneration
+        }
+        queue.trySend(Op.Delete(id, generation))
+        if (activeId() == id) {
+            prefs().edit().remove(KEY_ACTIVE).apply()
+        }
+    }
+
     /** 当前会话；没有就建一个并设为当前。 */
     fun ensureActive(): AiSession {
         val id = activeId()
@@ -149,4 +304,242 @@ object AiSessionStore {
         setActiveId(created.id)
         return created
     }
+
+    /**
+     * 恢复写回：一次把整批会话放进存储，并给出「写了几条 / 因上限丢了几条 / 删了几条」。
+     *
+     * [replace] = true 是覆盖：本机独有的会话会被删掉；false 是兼容：只把 [incoming] 里
+     * 那些写进来（调用方已经按 id/时间挑过），其余本机会话原样保留。
+     *
+     * 走串行队列而不是直接写：恢复可能和正在收尾的一轮对话交错，两边同时改索引会丢条目。
+     */
+    suspend fun applyRestore(incoming: List<AiSession>, replace: Boolean): SessionRestoreResult {
+        val done = CompletableDeferred<SessionRestoreResult>()
+        if (queue.trySend(Op.Restore(incoming, replace, done)).isFailure) {
+            return SessionRestoreResult(written = 0, status = SessionRestoreResult.Status.STALLED)
+        }
+        return withContext(Dispatchers.IO) {
+            try {
+                // 超时兜底：队列里真卡住（写索引被堵、后台线程被占）时不能让恢复界面一直转圈。
+                withTimeout(RESTORE_TIMEOUT_MS) { done.await() }
+            } catch (cancelled: CancellationException) {
+                // withTimeout 抛的是 CancellationException 的子类；调用方自己取消要照原样抛出去，
+                // 否则「用户点了取消」会被当成「恢复卡住了」。
+                if (cancelled is TimeoutCancellationException) {
+                    SessionRestoreResult(written = 0, status = SessionRestoreResult.Status.STALLED)
+                } else {
+                    throw cancelled
+                }
+            } catch (@Suppress("TooGenericExceptionCaught") error: Throwable) {
+                // 队列里抛了异常（completeExceptionally）：不把 JDK 原文丢给用户，统一按"没跑完"处理。
+                SessionRestoreResult(written = 0, status = SessionRestoreResult.Status.STALLED)
+            }
+        }
+    }
+
+    // ------------------------------------------------------------- IO 线程
+
+    private fun migrateIfNeeded() {
+        val hasIndex = prefs().contains(KEY_INDEX)
+        if (hasIndex) {
+            persistedIndex = decodeIndex(prefs().getString(KEY_INDEX, null)).toMutableList()
+            persistedReady = true
+            // 索引在、旧 blob 也在：上次迁移有会话没写成文件（见下面的 failed 分支），接着迁移。
+            if (!prefs().contains(KEY_SESSIONS)) return
+        }
+        val raw = prefs().getString(KEY_SESSIONS, null)
+        if (raw == null) {
+            if (!hasIndex) writeIndex(emptyList())
+            return
+        }
+        val legacy = runCatching { json.decodeFromString<List<AiSession>>(raw) }.getOrNull()
+        if (legacy == null) {
+            // 旧 blob 读不出来：**不写索引、也不删 blob**，读路径继续走 blob，下次启动再试。
+            // （以前这里会把 persistedReady 置真，之后第一条 Put 用只含新会话的索引把旧数据永久挡住。）
+            return
+        }
+        val merged = if (hasIndex) synchronized(lock) { persistedLocked().toMutableList() } else mutableListOf()
+        val known = merged.mapTo(mutableSetOf()) { it.id }
+        var failed = 0
+        legacy.asSequence()
+            .filter { it.id.isNotBlank() && it.id !in known }
+            .distinctBy { it.id }
+            .sortedByDescending { it.updatedAt }
+            .take(MAX_SESSIONS)
+            .forEach { session ->
+                val file = File(dir(), fileNameFor(session.id))
+                if (!file.isFile) {
+                    val ok = runCatching { file.writeText(json.encodeToString(session)) }.isSuccess
+                    if (!ok) {
+                        // 写不进去（磁盘满 / 目录不可写）：这一条**不能**只留在内存里，
+                        // 也不能把 blob 删掉——它下次启动还要重试。计数留着决定删不删 blob。
+                        failed++
+                        return@forEach
+                    }
+                }
+                merged += metaOf(session)
+            }
+        // 只写迁移出来的这批：迁移期间主线程 save() 的新会话会由后面的 Put 自己补进索引。
+        writeIndex(merged.sortedByDescending { it.updatedAt }.take(MAX_SESSIONS))
+        if (failed == 0) {
+            // 全部落盘才敢删旧 blob。任何一条失败都留着：读路径会把没迁移过来的补进列表，
+            // 下次启动再迁移一次；删掉就等于把那条会话永久丢了。
+            prefs().edit().remove(KEY_SESSIONS).commit()
+        }
+    }
+
+    private fun handle(op: Op) {
+        when (op) {
+            is Op.Put -> {
+                // 恢复开始前就排队的旧快照不写：它会把刚恢复出来的会话盖回恢复前的样子。
+                if (isStale(op.generation)) return
+                val session = op.session
+                File(dir(), fileNameFor(session.id)).writeText(json.encodeToString(session))
+                val next = synchronized(lock) {
+                    val index = persistedLocked()
+                    index.removeAll { it.id == session.id }
+                    index.add(0, metaOf(session))
+                    index.sortByDescending { it.updatedAt }
+                    while (index.size > MAX_SESSIONS) {
+                        index.removeAt(index.lastIndex)
+                    }
+                    index.toList()
+                }
+                writeIndex(next)
+            }
+
+            is Op.Delete -> {
+                if (isStale(op.generation)) return
+                // 先写索引、再删文件：反过来在两步之间被杀，索引里会留着「有记录、没文件」的死条目。
+                val next = synchronized(lock) {
+                    val index = persistedLocked()
+                    index.removeAll { it.id == op.id }
+                    index.toList()
+                }
+                writeIndex(next)
+                File(dir(), fileNameFor(op.id)).delete()
+                synchronized(lock) { cache.remove(op.id) }
+            }
+
+            // 队列里抛异常也要让等待方知道：completeExceptionally 会被 applyRestore 折成 STALLED，
+            // 而不了结它就是一个永远不会有人敲的接力棒——恢复界面会一直转圈。
+            is Op.Restore -> runCatching { restoreNow(op) }
+                .onSuccess { result -> op.done.complete(result) }
+                .onFailure { error -> op.done.completeExceptionally(error) }
+        }
+    }
+
+    /** 这次写入是不是「恢复之前就发起」的旧快照。 */
+    private fun isStale(generation: Int): Boolean =
+        synchronized(lock) { generation < restoreGeneration }
+
+    private fun restoreNow(op: Op.Restore): SessionRestoreResult {
+        // 闸门下沉到这里：`AiChatBackupSource` 入口已经查过一次，这次查的是「检查之后、排队期间
+        // 才开始的那一轮」。生成中的一轮收尾时会整条写回；让它先结束，比"恢复了但少最后几条"好。
+        if (AiChatActivity.isGenerating) {
+            return SessionRestoreResult(written = 0, status = SessionRestoreResult.Status.BUSY)
+        }
+        // 从这一刻起，任何「现在之前发起」的保存都不能再往盘上写——它们带的是旧快照。
+        synchronized(lock) { restoreGeneration++ }
+
+        val current = synchronized(lock) { liveLocked().toList() }
+        val incoming = op.incoming
+            .filter { it.id.isNotBlank() }
+            .sortedByDescending { it.updatedAt }
+            .distinctBy { it.id }
+
+        val target = LinkedHashMap<String, AiSessionMeta>()
+        if (!op.replace) current.forEach { target[it.id] = it }
+        incoming.forEach { target[it.id] = metaOf(it) }
+        val capped = target.values
+            .sortedByDescending { it.updatedAt }
+            .take(MAX_SESSIONS)
+        val keptIds = capped.mapTo(mutableSetOf()) { it.id }
+
+        val kept = incoming.filter { it.id in keptIds }
+        // 真正的删除数 = 本机有、而恢复后不再有的会话。两种模式共用这一个口径：
+        // 覆盖是「本机独有的全删」，兼容是「被 1000 上限挤掉的那些」——后者以前报 0，
+        // 用户看到「删了 0 条」而磁盘上明明少了几条最旧的会话。
+        val removed = current.count { it.id !in keptIds }
+
+        // 先写会话文件、再写索引、最后删多余文件：任何一步之间被杀，索引都还指向存在的文件。
+        // 反过来先删再写，中途失败就会留下「索引里有、文件不在」的死条目，会话直接消失。
+        val failedIds = mutableSetOf<String>()
+        kept.forEach { session ->
+            val written = runCatching {
+                File(dir(), fileNameFor(session.id)).writeText(json.encodeToString(session))
+            }.isSuccess
+            if (!written) failedIds += session.id
+        }
+        // 写失败的不能留在索引里：留着等于告诉界面「这条会话在」，点开却是空的。
+        val finalMetas = capped.filterNot { it.id in failedIds }
+        writeIndex(finalMetas)
+        // 覆盖：本机独有的删掉；兼容：被上限挤掉的删掉。两种都只看最终留下的那一批——
+        // 文件留在盘上但索引里没有，只会变成永远读不到、也删不掉的垃圾。
+        current.forEach { meta ->
+            if (meta.id !in keptIds) {
+                File(dir(), fileNameFor(meta.id)).delete()
+            }
+        }
+        synchronized(lock) {
+            liveIndex = finalMetas
+            // 恢复之后缓存里可能躺着被删掉的会话（覆盖删掉的本机会话、被上限挤掉的）：
+            // 只留最终还在索引里的那些，其余按需重读。
+            cache.keys.toList().filter { it !in keptIds }.forEach { cache.remove(it) }
+        }
+        return SessionRestoreResult(
+            written = kept.size - failedIds.size,
+            dropped = incoming.size - kept.size,
+            removed = removed,
+            failed = failedIds.size,
+        )
+    }
+
+    /** 必须持锁调用；第一次用时把索引文件读进来。 */
+    private fun persistedLocked(): MutableList<AiSessionMeta> {
+        if (!persistedReady) {
+            persistedIndex = decodeIndex(prefs().getString(KEY_INDEX, null)).toMutableList()
+            persistedReady = true
+        }
+        return persistedIndex
+    }
+
+    private fun writeIndex(list: List<AiSessionMeta>) {
+        synchronized(lock) {
+            persistedIndex = list.toMutableList()
+            persistedReady = true
+        }
+        prefs().edit().putString(KEY_INDEX, json.encodeToString(list)).commit()
+    }
+
+    // ------------------------------------------------------------------ 杂项
+
+    private fun decodeIndex(raw: String?): List<AiSessionMeta> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching { json.decodeFromString<List<AiSessionMeta>>(raw) }
+            .getOrDefault(emptyList())
+            .sortedByDescending { it.updatedAt }
+    }
+
+    private fun decodeLegacy(raw: String?): List<AiSession> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching { json.decodeFromString<List<AiSession>>(raw) }.getOrDefault(emptyList())
+    }
+
+    private fun metaOf(session: AiSession) = AiSessionMeta(
+        id = session.id,
+        title = session.title,
+        updatedAt = session.updatedAt,
+        turnCount = session.turns.size,
+    )
+
+    /** 会话 id 来自归档（外部可写），落成文件名前必须收窄；认不出的用哈希兜底。 */
+    private fun fileNameFor(id: String): String =
+        if (SAFE_ID.matches(id)) "$id.json" else sha256Hex(id) + ".json"
+
+    private fun sha256Hex(text: String): String =
+        MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+
+    private val SAFE_ID = Regex("[A-Za-z0-9._-]{1,64}")
 }

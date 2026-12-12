@@ -33,6 +33,19 @@ interface BackupSource {
     suspend fun restore(entry: BackupEntry, metaJson: String?, content: InputStream): Result<RestoreOutcome>
 
     /**
+     * 带恢复方式的恢复入口。
+     *
+     * 默认等价于 [restore]（兼容/合并）：只补本机缺的、或归档更新的那些。需要区分「覆盖」的源
+     * 重写它。分区快照没有合并语义，两种方式对它没有区别，因此不重写。
+     */
+    suspend fun restoreWithMode(
+        entry: BackupEntry,
+        metaJson: String?,
+        content: InputStream,
+        mode: RestoreMode,
+    ): Result<RestoreOutcome> = restore(entry, metaJson, content)
+
+    /**
      * 从外部导入的归档需要什么才能被恢复。
      *
      * 默认什么都不需要（模块 zip 自带 module.prop，装上去即可）。分区快照例外：归档里只

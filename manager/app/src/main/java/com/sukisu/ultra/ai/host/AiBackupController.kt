@@ -15,6 +15,7 @@ import com.sukisu.ultra.data.backup.KernelKmi
 import com.sukisu.ultra.data.backup.LocalBackupStorage
 import com.sukisu.ultra.data.backup.PackingProgress
 import com.sukisu.ultra.data.backup.PartitionInfo
+import com.sukisu.ultra.data.backup.RestoreMode
 import com.sukisu.ultra.data.backup.ShellPartitionIo
 import com.sukisu.ultra.data.backup.TransferProgress
 import com.sukisu.ultra.data.backup.WebDavBackupStorage
@@ -66,10 +67,15 @@ object AiBackupController : AiBackupService {
         }
     }
 
-    override suspend fun inspect(origin: String, kind: String, entryId: String): String =
+    override suspend fun inspect(
+        origin: String,
+        kind: String,
+        entryId: String,
+        mode: String,
+    ): String =
         withContext(Dispatchers.IO) {
             try {
-                renderInspect(origin, kind, entryId)
+                renderInspect(origin, kind, entryId, parseMode(mode), modeNote(mode))
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
@@ -96,10 +102,11 @@ object AiBackupController : AiBackupService {
         origin: String,
         kind: String,
         entryId: String,
+        mode: String,
         onProgress: (String) -> Unit,
     ): String = withContext(Dispatchers.IO) {
         try {
-            renderRestore(origin, kind, entryId, onProgress)
+            renderRestore(origin, kind, entryId, parseMode(mode), onProgress, modeNote(mode))
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
@@ -315,6 +322,8 @@ object AiBackupController : AiBackupService {
         rawOrigin: String,
         rawKind: String,
         rawEntryId: String,
+        mode: RestoreMode,
+        modeNote: String? = null,
     ): String {
         val origin = parseOrigin(rawOrigin)
             ?: return "Unknown origin '" + rawOrigin + "'. Supported: " + SUPPORTED_ORIGINS + "."
@@ -337,25 +346,84 @@ object AiBackupController : AiBackupService {
             appendLine("- Size: " + formatFileSize(entry.sizeBytes) + " (" + entry.sizeBytes + " bytes)")
             appendLine("- sha256: " + entry.sha256)
             appendLine("- Created: " + clamp(entry.createdAt, NAME_CHARS))
+            // 恢复方式先写：它决定「这一下会不会删掉本机的东西」，比分区尺寸更能左右用户决定。
+            appendLine(modeLine(kind, mode))
+            // 传了一个认不出的 mode 时别静默当兼容：模型会照着"compatible"告诉用户，而用户
+            // 以为自己要的是覆盖。说清"没认出、按兼容处理"。
+            modeNote?.let { appendLine(it) }
             when (kind) {
                 BackupKind.PARTITION -> appendLine(partitionFacts(repository, origin, entry))
                 BackupKind.MODULE -> appendLine(moduleFacts(repository, origin, entry))
-                BackupKind.REPO_CONFIG ->
-                    appendLine("- Restore mode: whole-batch replace, the repository source list from the archive overwrites the current source list; it is not a merge.")
-                BackupKind.APP_SETTINGS ->
-                    appendLine("- Restore mode: merge. Only the keys present in the archive are written; keys that exist only on this device stay untouched.")
-                BackupKind.AI_SETTINGS -> {
-                    appendLine("- Restore mode: merge. An empty API key keeps the current local key; providers, models, MCP servers and search setup follow the archive. AI permissions (root, module ops, settings writes, ...) always stay as they are on this device.")
-                    aiSettingsFacts(repository, origin, entry).forEach { appendLine(it) }
-                }
-                BackupKind.AI_CHAT -> {
-                    appendLine("- Restore mode: merge by session id. For the same session the newer updatedAt wins; extra local sessions are kept, and the archive's current session becomes the current one.")
-                    aiChatFacts(repository, origin, entry).forEach { appendLine(it) }
-                }
-                BackupKind.BOOT ->
-                    appendLine("- This is an archive of the retired legacy boot image; this version cannot restore it.")
+                BackupKind.AI_SETTINGS -> aiSettingsFacts(repository, origin, entry).forEach { appendLine(it) }
+                BackupKind.AI_CHAT -> aiChatFacts(repository, origin, entry).forEach { appendLine(it) }
+                // 仓库源与 APP 设置的后果已经由 modeLine 说全，没有额外要探测的东西。
+                BackupKind.REPO_CONFIG, BackupKind.APP_SETTINGS, BackupKind.BOOT -> Unit
             }
         }.trimEnd()
+    }
+
+    /**
+     * 「这一下会怎么覆盖本机」——按类别 × 模式各写一句。
+     *
+     * 这段文字直接进助手的确认卡，措辞要能让人判断后果，而不是复述按钮名：用户是看着它
+     * 决定点不点「确认」的。分区没有模式（两种都一样按校验结果刷回），也必须写出来，
+     * 否则界面上有选项、卡片里没提，会让人以为助手漏了什么。
+     */
+    private fun modeLine(kind: BackupKind, mode: RestoreMode): String {
+        val overwrite = mode == RestoreMode.OVERWRITE
+        return when (kind) {
+            BackupKind.MODULE -> if (overwrite) {
+                "- Restore mode: overwrite. The module is reinstalled even when this device already has the same or a newer version, and its enabled/disabled state is taken from the archive. Modules that exist only on this device are not deleted — overwrite applies to this one module."
+            } else {
+                "- Restore mode: compatible. The module is installed only when this device does not have it, or has an older version. When this device already has the same version, nothing is reinstalled; if the archive records a different enabled/disabled state, only that state is synced. A newer local copy is left completely untouched. Other modules are not affected."
+            }
+
+            BackupKind.PARTITION ->
+                "- Restore mode: not applicable. A partition snapshot is always flashed as-is after the size and KMI checks; the two restore modes make no difference here."
+
+            BackupKind.REPO_CONFIG -> if (overwrite) {
+                "- Restore mode: overwrite. The repository source list is replaced by the archive's list; sources that exist only on this device are removed."
+            } else {
+                "- Restore mode: compatible. Sources are merged by URL, the archive's copy wins when a URL appears on both sides, and sources that exist only on this device are kept."
+            }
+
+            BackupKind.APP_SETTINGS -> if (overwrite) {
+                "- Restore mode: overwrite. Restorable keys that exist only on this device are removed, then the archive's keys are written. Passwords, backup destinations and device-specific theme access are never touched."
+            } else {
+                "- Restore mode: compatible. Only the keys present in the archive are written; keys that exist only on this device stay untouched."
+            }
+
+            BackupKind.AI_SETTINGS -> if (overwrite) {
+                "- Restore mode: overwrite. Providers, MCP servers and search settings are replaced by the archive's; a provider that still exists keeps its local API key when the archive has none. AI permissions (root, module ops, settings writes, ...) always stay as they are on this device."
+            } else {
+                "- Restore mode: compatible. Providers, MCP servers and search settings are merged by id; an empty API key keeps the current local key. AI permissions (root, module ops, settings writes, ...) always stay as they are on this device."
+            }
+
+            BackupKind.AI_CHAT -> if (overwrite) {
+                "- Restore mode: overwrite. The archive's session list becomes the whole list: sessions that exist only on this device are deleted, and the legacy history is replaced too. Beyond the 1000-session limit the oldest sessions are dropped."
+            } else {
+                "- Restore mode: compatible. Sessions are merged by id and the newer updatedAt wins; sessions that exist only on this device are kept. Beyond the 1000-session limit the oldest sessions are dropped."
+            }
+
+            BackupKind.BOOT ->
+                "- This is an archive of the retired legacy boot image; this version cannot restore it."
+        }
+    }
+
+    /** 把模型传来的 mode 字符串转成枚举；认不出来按兼容处理（保守的一边）。 */
+    private fun parseMode(raw: String): RestoreMode = RestoreMode.parse(raw) ?: RestoreMode.MERGE
+
+    /**
+     * 传了一个认不出的 mode 时的说明。
+     *
+     * 静默退化成兼容是"不会误删"的方向，但会让模型照着"compatible"对用户描述一场它以为的
+     * 覆盖恢复。宁可多一句话，让模型去跟用户确认到底要哪种。
+     */
+    private fun modeNote(raw: String): String? = if (RestoreMode.parse(raw) == null) {
+        "- Unrecognised restore mode '" + clamp(raw, NAME_CHARS) +
+            "'; compatible mode is used instead. Confirm with the user which mode they want before restoring."
+    } else {
+        null
     }
 
     /** AI 设置归档的事实：provider / MCP 数量，以及这份归档带不带 API Key。 */
@@ -628,7 +696,9 @@ object AiBackupController : AiBackupService {
         rawOrigin: String,
         rawKind: String,
         rawEntryId: String,
+        mode: RestoreMode,
         onProgress: (String) -> Unit,
+        modeNote: String? = null,
     ): String {
         val origin = parseOrigin(rawOrigin)
             ?: return "Unknown origin '" + rawOrigin + "'. Supported: " + SUPPORTED_ORIGINS + "."
@@ -644,24 +714,44 @@ object AiBackupController : AiBackupService {
             ?: return "In the " + originLabel(origin) + " " + kindLabel(kind) + ", no entry named '" +
                 clamp(rawEntryId, NAME_CHARS) + "' was found; use backup_list to see which entries exist."
         onProgress("Restoring the " + kindLabel(kind) + ": " + clamp(entry.entryId, NAME_CHARS))
-        val outcome = repository.restore(origin, entry).getOrElse { error ->
+        val outcome = repository.restore(origin, entry, mode).getOrElse { error ->
             return "Restore failed: " + failureText(error) + "."
         }
         onProgress("Restore finished, assembling the result...")
         // 显式列出每一类，不用 else 兜底：BOOT 早已停用，把它归进「仓库源配置不需要重启」是错的；
         // 以后再加 kind 时编译器也会在这里提醒补一句。
         val rebootHint = when (kind) {
-            BackupKind.MODULE, BackupKind.PARTITION -> "Module and partition restores take effect only after a reboot."
-            BackupKind.REPO_CONFIG -> "Restoring the repository source configuration needs no reboot."
+            BackupKind.MODULE, BackupKind.PARTITION -> " Module and partition restores take effect only after a reboot."
+            BackupKind.REPO_CONFIG -> " Restoring the repository source configuration needs no reboot."
             BackupKind.APP_SETTINGS, BackupKind.AI_SETTINGS, BackupKind.AI_CHAT ->
-                "Settings restores need no reboot; reopen the manager to see the change."
-            BackupKind.BOOT -> "This kind is retired, so the restore makes no changes."
+                " Settings restores need no reboot; reopen the manager to see the change."
+            BackupKind.BOOT -> " This kind is retired, so the restore makes no changes."
         }
         // 命中多条时先说清「取的是哪一条」，否则模型会以为自己动的是另一份同名归档。
-        val ambiguousLine = ambiguityNote(hits)?.let { it + "." } ?: ""
+        val ambiguousLine = listOfNotNull(modeNote, ambiguityNote(hits)?.let { it + "." })
+            .joinToString(" ")
         if (outcome.success) {
+            val modeName = if (mode == RestoreMode.OVERWRITE) "overwrite" else "compatible"
+            if (outcome.skipped) {
+                // 兼容模式下「本机已是最新」：什么都没装，说成 Restored 会让模型告诉用户设备变了。
+                return ambiguousLine + "Skipped: " + clamp(entry.entryId, NAME_CHARS) + " (" +
+                    originLabel(origin) + " | " + kindLabel(kind) + ", " + modeName + " mode). " +
+                    "This device already has the same or a newer version, so nothing was installed and the " +
+                    "enabled/disabled state was left as it is."
+            }
+            val details = buildString {
+                if (outcome.removed > 0) {
+                    append(" Removed " + outcome.removed + " local item(s) that the archive did not contain.")
+                }
+                if (outcome.dropped > 0) {
+                    append(" " + outcome.dropped + " session(s) could not be stored because the 1000-session limit is full.")
+                }
+                if (outcome.typeMismatch > 0) {
+                    append(" " + outcome.typeMismatch + " setting(s) kept this device's value because their type changed since the backup was made.")
+                }
+            }
             return ambiguousLine + "Restored: " + clamp(entry.entryId, NAME_CHARS) + " (" +
-                originLabel(origin) + " | " + kindLabel(kind) + ")." + rebootHint
+                originLabel(origin) + " | " + kindLabel(kind) + ", " + modeName + " mode)." + details + rebootHint
         }
         val reason = outcome.reason
         // 统一走本文件的 reasonText：它自带 try/catch 与长度裁剪，ksuApp 未初始化时也不会把

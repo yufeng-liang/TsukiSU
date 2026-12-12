@@ -20,6 +20,7 @@ import com.sukisu.ultra.data.backup.KernelKmi
 import com.sukisu.ultra.data.backup.KeystoreKeyProvider
 import com.sukisu.ultra.data.backup.ModuleBackupMeta
 import com.sukisu.ultra.data.backup.OriginEntry
+import com.sukisu.ultra.data.backup.RestoreMode
 import com.sukisu.ultra.data.backup.RestoreOutcome
 import com.sukisu.ultra.data.backup.WebDavPreset
 import com.sukisu.ultra.data.backup.reasonOf
@@ -42,6 +43,7 @@ import com.sukisu.ultra.ui.screen.settings.backup.PartitionKmiCheck
 import com.sukisu.ultra.ui.screen.settings.backup.entryToggleSelection
 import com.sukisu.ultra.ui.screen.settings.backup.oneCopyPerContent
 import com.sukisu.ultra.ui.screen.settings.backup.pruneSelection
+import com.sukisu.ultra.ui.screen.settings.backup.restoreCountLines
 import com.sukisu.ultra.ui.screen.settings.backup.snapshotKernelReleaseOf
 import com.sukisu.ultra.ui.util.BackupText
 import com.sukisu.ultra.ui.util.formatSessionTime
@@ -741,7 +743,11 @@ class BackupViewModel(application: Application) : AndroidViewModel(application) 
      * 一条一条来、逐个记结果：中途失败不能把已经恢复成功的那几条说成没恢复，也不能因为第一条
      * 失败就放弃后面几条——用户勾了 5 个，最坏情况是「3 个好了、2 个没好」，那就照实说。
      */
-    fun restoreSelected(chosen: List<BackupRow>, deduped: Boolean = false) = viewModelScope.launch {
+    fun restoreSelected(
+        chosen: List<BackupRow>,
+        mode: RestoreMode = RestoreMode.MERGE,
+        deduped: Boolean = false,
+    ) = viewModelScope.launch {
         if (chosen.isEmpty() || restoreJob?.isActive == true) return@launch
         restoreJob = coroutineContext[Job]
         _uiState.update {
@@ -752,6 +758,12 @@ class BackupViewModel(application: Application) : AndroidViewModel(application) 
             )
         }
         var restored = 0
+        var skipped = 0
+        var dropped = 0
+        var typeMismatch = 0
+        // 删除数按类别分开记：一个「删了 5 项」看不出删的是仓库源还是聊天记录，而两者的后果
+        // 差得远（前者加回来就行，后者找不回来）。
+        val removedByKind = mutableMapOf<BackupKind, Int>()
         // 恢复了什么决定要不要提示重启：仓库源配置只是整批替换 prefs，仓库页每次打开都现读，
         // 不需要重启；模块和分区快照才需要。只恢复了仓库源时提示"重启生效"是一句谎话。
         val restoredKinds = mutableSetOf<BackupKind>()
@@ -777,14 +789,23 @@ class BackupViewModel(application: Application) : AndroidViewModel(application) 
                     failures += string(R.string.backup_entry_missing)
                     return@forEachIndexed
                 }
-                repository.restore(row.origin, entry).fold(
+                repository.restore(row.origin, entry, mode).fold(
                     onSuccess = { outcome ->
-                        if (outcome.success) {
-                            restored++
-                            restoredKinds += row.kind
-                        } else {
-                            failures += BackupText.restoreFailure(context(), outcome.reason)
+                        when {
+                            // 兼容模式下「本机已经是同一或更新版本」不是失败，也不是恢复：
+                            // 它确实没动任何东西，单独计数，结果里说清。
+                            outcome.success && outcome.skipped -> skipped++
+                            outcome.success -> {
+                                restored++
+                                restoredKinds += row.kind
+                            }
+                            else -> failures += BackupText.restoreFailure(context(), outcome.reason)
                         }
+                        if (outcome.removed > 0) {
+                            removedByKind[row.kind] = (removedByKind[row.kind] ?: 0) + outcome.removed
+                        }
+                        dropped += outcome.dropped
+                        typeMismatch += outcome.typeMismatch
                     },
                     onFailure = { error -> failures += describe(error) },
                 )
@@ -798,19 +819,19 @@ class BackupViewModel(application: Application) : AndroidViewModel(application) 
             it.copy(
                 loading = false,
                 restoreRun = RestoreRunState(
-                    current = if (cancelled) restored + failures.size else chosen.size,
+                    current = if (cancelled) restored + skipped + failures.size else chosen.size,
                     total = chosen.size,
                     label = "",
                     done = true,
                     cancelled = cancelled,
-                    result = restoreCountMessage(restored, failures.size),
+                    result = restoreCountMessage(restored, failures.size, skipped, removedByKind, dropped, typeMismatch),
                     failures = failures.distinct(),
                     // 只有模块和分区快照要重启设备才生效；设置类写回偏好即可（见下面那条提示）。
                     needsReboot = restored > 0 && restoredKinds.any { it == BackupKind.MODULE || it == BackupKind.PARTITION },
                 ),
                 message = buildList {
                     if (cancelled) add(string(R.string.backup_restore_cancelled))
-                    add(restoreCountMessage(restored, failures.size))
+                    add(restoreCountMessage(restored, failures.size, skipped, removedByKind, dropped, typeMismatch))
                     // 两侧各有一份时把"只恢复了一次"说出来：用户看着两行、默认还全选，不说一句
                     // 就不知道到底恢复了几份、动的是哪一份。
                     if (deduped) add(string(R.string.backup_restore_deduped))
@@ -849,11 +870,30 @@ class BackupViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    private fun restoreCountMessage(restored: Int, failed: Int): String = when {
-        failed == 0 -> string(R.string.backup_restore_done, restored)
-        restored == 0 -> string(R.string.backup_restore_all_failed, failed)
-        else -> string(R.string.backup_restore_partial, restored, failed)
-    }
+    /**
+     * 「已恢复 X 项」之后补几句可能的差异：跳过（兼容模式下本机已是最新）、删除（按类别，
+     * 覆盖删掉的本机独有项 + 兼容模式下被 1000 上限挤掉的会话）、丢弃（上限没写进去）、
+     * 类型不符（保留了本机值）。不补的话，用户会以为归档里的每一条都回来了。
+     *
+     * 具体出哪几句由 [restoreCountLines] 这个纯函数决定（有单测），这里只负责把资源 id 渲染成
+     * 当前语言的字符串。
+     */
+    private fun restoreCountMessage(
+        restored: Int,
+        failed: Int,
+        skipped: Int = 0,
+        removedByKind: Map<BackupKind, Int> = emptyMap(),
+        dropped: Int = 0,
+        typeMismatch: Int = 0,
+    ): String = restoreCountLines(
+        restored = restored,
+        failed = failed,
+        skipped = skipped,
+        removedByKind = removedByKind.toList(),
+        dropped = dropped,
+        typeMismatch = typeMismatch,
+        kindLabel = { kind -> string(BackupLabels.kind(kind)) },
+    ).joinToString(BackupListFormatter.SEPARATOR) { line -> string(line.resId, *line.args.toTypedArray()) }
 
     /**
      * 导出/分享勾中的那些条目。

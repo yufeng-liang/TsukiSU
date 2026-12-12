@@ -19,8 +19,10 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
@@ -31,11 +33,14 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sukisu.ultra.R
 import com.sukisu.ultra.data.backup.BackupKind
 import com.sukisu.ultra.data.backup.BackupOrigin
+import com.sukisu.ultra.data.backup.RestoreMode
 import com.sukisu.ultra.data.backup.partitionFromName
 import com.sukisu.ultra.ui.LocalUiMode
 import com.sukisu.ultra.ui.UiMode
 import com.sukisu.ultra.ui.component.dialog.ConfirmResult
 import com.sukisu.ultra.ui.component.dialog.rememberConfirmDialog
+import com.sukisu.ultra.ui.component.restoremode.RestoreModeDialog
+import com.sukisu.ultra.ui.component.restoremode.RestoreModeRequest
 import com.sukisu.ultra.ui.navigation3.LocalNavigator
 import com.sukisu.ultra.ui.viewmodel.BackupViewModel
 import kotlinx.coroutines.launch
@@ -89,25 +94,31 @@ fun BackupScreen(viewModel: BackupViewModel = viewModel()) {
     ) { uri -> uri?.let { viewModel.importFrom(it) } }
 
     // 恢复分区快照是往块设备写镜像：写错分区、或者镜像和现在的分区长度不符，都可能开不了机，
-    // 而且没有撤销——所以这一项必须问一次。单个模块恢复只是重装那一个模块，不必拦；但单条
-    // 仓库源恢复是整批替换（点一下就把现在配的全部源换成归档里的），也要问；详情页一进来就是
-    // 全选，"恢复"一下可能把整组模块按备份里的版本重装一遍，同样要问（见下）。
+    // 而且没有撤销——所以这一项必须问一次。其余可恢复项统一由「兼容 / 覆盖」弹窗问一次：
+    // 前者只补不改，后者会把本机独有的内容删掉，后果差得远，不能替用户默认。
     val confirmDialog = rememberConfirmDialog()
     val confirmScope = rememberCoroutineScope()
     val partitionConfirmTitle = stringResource(R.string.backup_partition_restore_confirm_title)
     val partitionConfirmBody = stringResource(R.string.backup_partition_restore_confirm_body)
     val deleteConfirmTitle = stringResource(R.string.backup_delete_confirm_title)
     val deleteSelectedConfirmTitle = stringResource(R.string.backup_delete_selected_confirm_title)
-    // 标题里要拼条数，而拼的时候在普通 lambda 里：stringResource 只能在 @Composable 里调，
-    // 正文先在这里取好。
-    val restoreManyConfirmBody = stringResource(R.string.backup_restore_many_confirm_body)
-    val repoRestoreConfirmTitle = stringResource(R.string.backup_repo_restore_confirm_title)
-    val repoRestoreConfirmBody = stringResource(R.string.backup_repo_restore_confirm_body)
-    // 设置类也是整批覆盖，所以单条也要问一次（见 RestoreConfirm）。
-    val appRestoreConfirmTitle = stringResource(R.string.backup_app_settings_restore_confirm_title)
-    val appRestoreConfirmBody = stringResource(R.string.backup_app_settings_restore_confirm_body)
-    val aiRestoreConfirmTitle = stringResource(R.string.backup_ai_settings_restore_confirm_title)
-    val aiRestoreConfirmBody = stringResource(R.string.backup_ai_settings_restore_confirm_body)
+
+    // 恢复方式选择：每次点恢复都新开一张单，选完即弃，不记「上次选了什么」。
+    var restoreModeRequest by remember { mutableStateOf<RestoreModeRequest?>(null) }
+    restoreModeRequest?.let { request ->
+        RestoreModeDialog(
+            show = true,
+            hasPartition = request.hasPartition,
+            onDismissRequest = {
+                request.finish(null)
+                restoreModeRequest = null
+            },
+            onConfirm = { mode ->
+                request.finish(mode)
+                restoreModeRequest = null
+            },
+        )
+    }
 
     val actions = BackupActions(
         onBack = { navigator.pop() },
@@ -122,9 +133,13 @@ fun BackupScreen(viewModel: BackupViewModel = viewModel()) {
         onToggleGroupOrigin = viewModel::toggleGroupOrigin,
         onSetOriginEntries = viewModel::setOriginEntries,
         onToggleGroupEntry = viewModel::toggleGroupEntry,
-        onRestoreSelected = {
-            // 恢复要过两道确认：先问「这份包该不该装到这台机器上」（设备闸门），
-            // 再问「这一步会造成什么后果」（分区不可逆 / 多条覆盖 / 整批替换）。
+        onRestoreSelected = restore@{
+            // 单飞：已经有一张等待中的恢复方式单时，再点一次直接忽略。否则第二张单会覆盖第一张，
+            // 第一张的 CompletableDeferred 再也收不到结果，那条协程就永远挂在 await 上。
+            if (restoreModeRequest != null) return@restore
+            // 恢复要过三道确认：先问「这份包该不该装到这台机器上」（设备闸门），
+            // 再问「分区刷回会不会开不了机」（只有勾了分区才有），最后问
+            // 「本机独有的内容留不留」（兼容 / 覆盖，非分区项都要问）。
             val selection = state.openGroupSelection
             // 设备闸门：比「恢复几条」「刷哪个分区」都更靠前——后两者问的是「怎么恢复」，
             // 这一步问的是「这份包该不该装到这台机器上」。
@@ -147,134 +162,82 @@ fun BackupScreen(viewModel: BackupViewModel = viewModel()) {
                     ) == ConfirmResult.Confirmed
                     if (!confirmed) return@launch
                 }
-                when (restoreConfirmFor(selection)) {
-                    RestoreConfirm.PARTITION -> confirmScope.launch {
-                        // 原子选择保证勾中的分区一定是整组；把分区名说进正文，按下去之前
-                        // 用户知道刷回的是哪几个（boot_a / init_boot_a / vendor_boot_a）。
-                        // 这份快照同时也是执行的输入：KMI 检查/弹窗期间用户再改勾选，改的只是
-                        // 屏幕状态，不会让"弹窗说的"和"实际恢复的"变成两份东西。
-                        val chosen = oneCopyPerContent(selection)
-                        val moduleCount = chosen.count { it.kind == BackupKind.MODULE }
-                        val separator = context.getString(R.string.backup_list_separator)
-                        val partitions = chosen
-                            .filter { it.kind == BackupKind.PARTITION }
-                            .mapNotNull { partitionFromName(it.fileName) }
-                            // 名单必须数得齐：mapNotNull 漏掉的行进不了正文，那就退回通用文案——
-                            // 宁可少说细节，也不能把「将刷回 2 个分区」说成实际刷 3 个。
-                            .takeIf { it.size == chosen.count { row -> row.kind == BackupKind.PARTITION } }
-                        // 先比 KMI：快照记了拍它时的 uname，和当前的属于不同 KMI 时（系统升级过）
-                        // 刷回去大概率开不了机——这句话必须赶在普通确认之前说。检查期间恢复按钮
-                        // 已被 busy 禁掉（见 partitionKmiCheck），不会在等待中再点出第二个确认。
-                        val kmi = viewModel.partitionKmiCheck(selection)
-                        if (kmi != null) {
-                            val kmiConfirmed = confirmDialog.awaitConfirm(
-                                title = context.getString(R.string.backup_kmi_mismatch_title),
-                                content = context.getString(
-                                    R.string.backup_kmi_mismatch_body,
-                                    kmi.snapshotRelease,
-                                    kmi.currentRelease,
-                                ),
-                            ) == ConfirmResult.Confirmed
-                            // KMI 警告是多出来的一道提醒，不是替代：确认后仍走普通确认，
-                            // 分区名单/模块说明在普通框里说，两层各管各的信息。
-                            if (!kmiConfirmed) return@launch
-                        }
-                        val count = { n: Int ->
-                            context.resources.getQuantityString(R.plurals.backup_partition_count, n, n)
-                        }
-                        val body = when {
-                            // 理论上到不了（分区行必有可认的文件名），认不出时退回普通文案兜底。
-                            partitions.isNullOrEmpty() && moduleCount > 0 -> context.getString(
-                                R.string.backup_partition_restore_confirm_body_mixed,
-                                moduleCount,
-                            )
-                            partitions.isNullOrEmpty() -> partitionConfirmBody
-                            moduleCount > 0 -> context.getString(
-                                R.string.backup_partition_restore_confirm_body_mixed_partitions,
-                                count(partitions.size),
-                                partitions.joinToString(separator),
-                                moduleCount,
-                            )
-                            else -> context.getString(
-                                R.string.backup_partition_restore_confirm_body_partitions,
-                                count(partitions.size),
-                                partitions.joinToString(separator),
-                            )
-                        }
-                        val confirmed = confirmDialog.awaitConfirm(
-                            title = partitionConfirmTitle,
-                            content = body,
-                            destructive = true,
-                        ) == ConfirmResult.Confirmed
-                        if (confirmed) {
-                            viewModel.restoreSelected(chosen, deduped = chosen.size < selection.size)
-                        }
-                    }
+                // 从这里开始只认这一份快照：弹窗期间用户再改勾选，改的只是屏幕状态，
+                // 不会让「弹窗说的」和「实际恢复的」变成两份东西。
+                val chosen = oneCopyPerContent(selection)
+                if (chosen.isEmpty()) return@launch
+                // 该过哪几道闸由一个纯函数决定（RestoreGate，有 JVM 单测）：这里只负责照着过。
+                val gate = restoreGateFor(chosen)
+                val hasPartition = gate.needsPartitionConfirm
 
-                    // 一次恢复好几条：详情页默认全选，这一下会把整组模块按备份里的版本重装一遍
-                    // ——备份可能比现在旧，而且恢复没有撤销。多选里带仓库源时正文已说明会整批替换。
-                    RestoreConfirm.MANY -> confirmScope.launch {
-                        // 弹窗数字和执行用同一份快照：等待确认的间隙改勾选，弹窗说的仍是确认时那份。
-                        val chosen = oneCopyPerContent(selection)
-                        val confirmed = confirmDialog.awaitConfirm(
-                            title = context.getString(
-                                R.string.backup_restore_many_confirm_title,
-                                chosen.size,
+                if (hasPartition) {
+                    // 原子选择保证勾中的分区一定是整组；把分区名说进正文，按下去之前
+                    // 用户知道刷回的是哪几个（boot_a / init_boot_a / vendor_boot_a）。
+                    val moduleCount = chosen.count { it.kind == BackupKind.MODULE }
+                    val separator = context.getString(R.string.backup_list_separator)
+                    val partitions = chosen
+                        .filter { it.kind == BackupKind.PARTITION }
+                        .mapNotNull { partitionFromName(it.fileName) }
+                        // 名单必须数得齐：mapNotNull 漏掉的行进不了正文，那就退回通用文案——
+                        // 宁可少说细节，也不能把「将刷回 2 个分区」说成实际刷 3 个。
+                        .takeIf { it.size == chosen.count { row -> row.kind == BackupKind.PARTITION } }
+                    // 先比 KMI：快照记了拍它时的 uname，和当前的属于不同 KMI 时（系统升级过）
+                    // 刷回去大概率开不了机——这句话必须赶在普通确认之前说。检查期间恢复按钮
+                    // 已被 busy 禁掉（见 partitionKmiCheck），不会在等待中再点出第二个确认。
+                    val kmi = viewModel.partitionKmiCheck(chosen)
+                    if (kmi != null) {
+                        val kmiConfirmed = confirmDialog.awaitConfirm(
+                            title = context.getString(R.string.backup_kmi_mismatch_title),
+                            content = context.getString(
+                                R.string.backup_kmi_mismatch_body,
+                                kmi.snapshotRelease,
+                                kmi.currentRelease,
                             ),
-                            content = restoreManyConfirmBody,
-                            destructive = true,
                         ) == ConfirmResult.Confirmed
-                        if (confirmed) {
-                            viewModel.restoreSelected(chosen, deduped = chosen.size < selection.size)
-                        }
+                        // KMI 警告是多出来的一道提醒，不是替代：确认后仍走普通确认，
+                        // 分区名单/模块说明在普通框里说，两层各管各的信息。
+                        if (!kmiConfirmed) return@launch
                     }
-
-                    // 单条仓库源恢复同样是整批替换：只恢复一条不拦的豁免理由（"只动那一个模块"）
-                    // 对它不成立，所以单独问一次。
-                    RestoreConfirm.REPO_CONFIG -> confirmScope.launch {
-                        val chosen = oneCopyPerContent(selection)
-                        val confirmed = confirmDialog.awaitConfirm(
-                            title = repoRestoreConfirmTitle,
-                            content = repoRestoreConfirmBody,
-                            destructive = true,
-                        ) == ConfirmResult.Confirmed
-                        if (confirmed) {
-                            viewModel.restoreSelected(chosen, deduped = chosen.size < selection.size)
-                        }
+                    val count = { n: Int ->
+                        context.resources.getQuantityString(R.plurals.backup_partition_count, n, n)
                     }
-
-                    // 管理器设置整批覆盖：一次恢复会把界面、主题、代理、一键脚本全换一遍，
-                    // 单条也不例外——它不是"只动那一个模块"。
-                    RestoreConfirm.APP_SETTINGS -> confirmScope.launch {
-                        val chosen = oneCopyPerContent(selection)
-                        val confirmed = confirmDialog.awaitConfirm(
-                            title = appRestoreConfirmTitle,
-                            content = appRestoreConfirmBody,
-                            destructive = true,
-                        ) == ConfirmResult.Confirmed
-                        if (confirmed) {
-                            viewModel.restoreSelected(chosen, deduped = chosen.size < selection.size)
-                        }
+                    val body = when {
+                        // 理论上到不了（分区行必有可认的文件名），认不出时退回普通文案兜底。
+                        partitions.isNullOrEmpty() && moduleCount > 0 -> context.getString(
+                            R.string.backup_partition_restore_confirm_body_mixed,
+                            moduleCount,
+                        )
+                        partitions.isNullOrEmpty() -> partitionConfirmBody
+                        moduleCount > 0 -> context.getString(
+                            R.string.backup_partition_restore_confirm_body_mixed_partitions,
+                            count(partitions.size),
+                            partitions.joinToString(separator),
+                            moduleCount,
+                        )
+                        else -> context.getString(
+                            R.string.backup_partition_restore_confirm_body_partitions,
+                            count(partitions.size),
+                            partitions.joinToString(separator),
+                        )
                     }
-
-                    // AI 设置同样整批替换（密钥按"本机有的保留"合并，见 AiBackupCodec）。
-                    RestoreConfirm.AI_SETTINGS -> confirmScope.launch {
-                        val chosen = oneCopyPerContent(selection)
-                        val confirmed = confirmDialog.awaitConfirm(
-                            title = aiRestoreConfirmTitle,
-                            content = aiRestoreConfirmBody,
-                            destructive = true,
-                        ) == ConfirmResult.Confirmed
-                        if (confirmed) {
-                            viewModel.restoreSelected(chosen, deduped = chosen.size < selection.size)
-                        }
-                    }
-
-                    RestoreConfirm.NONE -> {
-                        val chosen = oneCopyPerContent(selection)
-                        viewModel.restoreSelected(chosen, deduped = chosen.size < selection.size)
-                    }
+                    val confirmed = confirmDialog.awaitConfirm(
+                        title = partitionConfirmTitle,
+                        content = body,
+                        destructive = true,
+                    ) == ConfirmResult.Confirmed
+                    if (!confirmed) return@launch
                 }
+
+                // 分区快照不参与模式选择：两种模式对它没有区别，只勾了分区就直接刷。
+                // 有非分区项时必须问一次——默认选兼容，选覆盖会把本机独有的内容删掉。
+                val mode = if (gate.needsModeChoice) {
+                    val request = RestoreModeRequest(hasPartition = hasPartition)
+                    restoreModeRequest = request
+                    request.await() ?: return@launch
+                } else {
+                    RestoreMode.MERGE
+                }
+                viewModel.restoreSelected(chosen, mode, deduped = chosen.size < selection.size)
             }
         },
         onShareSelected = viewModel::shareSelected,

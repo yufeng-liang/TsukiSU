@@ -147,6 +147,20 @@ object AutoBackupRecordJson {
             is BackupReason.AppDataInvalid -> put("type", "app_data_invalid").putExternal(reason.external)
             is BackupReason.AiSettingsInvalid -> put("type", "ai_settings_invalid").putExternal(reason.external)
             is BackupReason.AiChatInvalid -> put("type", "ai_chat_invalid").putExternal(reason.external)
+            // 自动备份只覆盖模块与仓库源，不会产生这个原因；补这一支是为了让枚举保持穷尽。
+            BackupReason.AiChatBusy -> put("type", "ai_chat_busy")
+            // 下面四条只出现在手动恢复路径上（自动备份只写模块与仓库源），补分支是为了让枚举
+            // 保持穷尽：以后再有新原因，编译器会在这里提醒补一句。
+            is BackupReason.EntryTooLarge -> put("type", "entry_too_large")
+                .put("path", reason.fileName ?: "").put("limitBytes", reason.limitBytes)
+            is BackupReason.EntryCorrupt -> put("type", "entry_corrupt")
+                .put("path", reason.fileName ?: "").putExternal(reason.external)
+            is BackupReason.RestoreWritePartial -> put("type", "restore_write_partial")
+                .put("appliedFiles", reason.appliedFiles).put("failedFiles", reason.failedFiles)
+                .putExternal(reason.external)
+            BackupReason.RestoreStalled -> put("type", "restore_stalled")
+            is BackupReason.RestoreWriteFailed -> put("type", "restore_write_failed")
+                .putExternal(reason.external)
             BackupReason.AiUnavailable -> put("type", "ai_unavailable")
             BackupReason.NothingToRestore -> put("type", "nothing_to_restore")
         }
@@ -219,6 +233,22 @@ object AutoBackupRecordJson {
             "app_data_invalid" -> BackupReason.AppDataInvalid(json.externalOrNull())
             "ai_settings_invalid" -> BackupReason.AiSettingsInvalid(json.externalOrNull())
             "ai_chat_invalid" -> BackupReason.AiChatInvalid(json.externalOrNull())
+            "ai_chat_busy" -> BackupReason.AiChatBusy
+            "entry_too_large" -> BackupReason.EntryTooLarge(
+                fileName = json.optString("path").ifBlank { null },
+                limitBytes = json.optLong("limitBytes"),
+            )
+            "entry_corrupt" -> BackupReason.EntryCorrupt(
+                fileName = json.optString("path").ifBlank { null },
+                external = json.externalOrNull(),
+            )
+            "restore_write_partial" -> BackupReason.RestoreWritePartial(
+                appliedFiles = json.optInt("appliedFiles"),
+                failedFiles = json.optInt("failedFiles"),
+                external = json.externalOrNull(),
+            )
+            "restore_stalled" -> BackupReason.RestoreStalled
+            "restore_write_failed" -> BackupReason.RestoreWriteFailed(json.externalOrNull())
             "ai_unavailable" -> BackupReason.AiUnavailable
             "nothing_to_restore" -> BackupReason.NothingToRestore
             // 认不出来的类型（更旧的记录、或将来加了新原因又回退版本）：退化成原文，

@@ -177,9 +177,14 @@ object ArchiveNaming {
     fun aiSettingsArchiveName(timestamp: String): String =
         "$AI_SETTINGS_PREFIX$timestamp$SETTINGS_SUFFIX"
 
-    /** AI 助手聊天记录归档名，例如 `ai_chat_20261128_120000.json`。 */
+    /**
+     * AI 助手聊天记录归档名，例如 `ai_chat_20261128_120000.json.gz`。
+     *
+     * 和另外三类设置归档不同，聊天记录可以到几十 MB（1000 条会话），所以压一层 gzip 再写：
+     * 云端上传和共享目录里的体积都小一个量级。旧版本产出的 `.json` 仍然认。
+     */
     fun aiChatArchiveName(timestamp: String): String =
-        "$AI_CHAT_PREFIX$timestamp$SETTINGS_SUFFIX"
+        "$AI_CHAT_PREFIX$timestamp$SETTINGS_SUFFIX$GZIP_SUFFIX"
 
     fun kindOf(archiveName: String): BackupKind? = when {
         archiveName.startsWith(MODULE_PREFIX) && archiveName.endsWith(MODULE_SUFFIX) -> BackupKind.MODULE
@@ -189,7 +194,10 @@ object ArchiveNaming {
             BackupKind.PARTITION
         archiveName.startsWith(BOOT_PREFIX) && archiveName.endsWith(PARTITION_SUFFIX) -> BackupKind.BOOT
         // 三类设置归档共用 .json 后缀，靠前缀区分；AI 前缀先判，避免被宽泛的 settings_ 吃掉。
-        archiveName.startsWith(AI_CHAT_PREFIX) && archiveName.endsWith(SETTINGS_SUFFIX) -> BackupKind.AI_CHAT
+        // 聊天记录可能是 `.json.gz`（新）或 `.json`（旧），两种都认。
+        archiveName.startsWith(AI_CHAT_PREFIX) &&
+            (archiveName.endsWith(SETTINGS_SUFFIX) || archiveName.endsWith("$SETTINGS_SUFFIX$GZIP_SUFFIX")) ->
+            BackupKind.AI_CHAT
         archiveName.startsWith(AI_SETTINGS_PREFIX) && archiveName.endsWith(SETTINGS_SUFFIX) -> BackupKind.AI_SETTINGS
         archiveName.startsWith(SETTINGS_PREFIX) && archiveName.endsWith(SETTINGS_SUFFIX) -> BackupKind.APP_SETTINGS
         archiveName.startsWith(REPO_PREFIX) && archiveName.endsWith(REPO_SUFFIX) -> BackupKind.REPO_CONFIG

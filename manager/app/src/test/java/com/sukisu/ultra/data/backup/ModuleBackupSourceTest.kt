@@ -183,8 +183,62 @@ class ModuleBackupSourceTest {
     }
 
     @Test
-    fun `restore reports failure when install fails`() {
+    fun `a same-version module in the same state is skipped without reinstalling`() {
         runBlocking {
+            val calls = mutableListOf<String>()
+            val restorer = object : ModuleRestorer {
+                override suspend fun install(zip: File): Result<Unit> {
+                    calls += "install"; return Result.success(Unit)
+                }
+
+                override suspend fun setDisabled(id: String, disabled: Boolean): Result<Unit> {
+                    calls += "disable:$id=$disabled"; return Result.success(Unit)
+                }
+            }
+            // 本机装着同版本、也已经禁用；归档记录的也是禁用 —— 状态一致，什么都不该动。
+            val meta = ModuleBackupMeta("a", "Name a", "1.0", 12L, "author", false, true, "dev", "2026-10-08T12:00:00Z")
+            val entry = BackupEntry(BackupKind.MODULE, "a", "module_a_12_20261008_120000.zip", null, 3L, "x", "2026-10-08T12:00:00Z")
+
+            val outcome = source(listOf(module("a", versionCode = 12L, enabled = false)), restorer)
+                .restore(entry, BackupManifest.renderModuleMeta(meta), moduleZip("a").inputStream())
+                .getOrThrow()
+
+            assertTrue(outcome.success)
+            assertTrue("state matched, so nothing should be claimed as restored", outcome.skipped)
+            assertTrue("nothing should be installed or toggled: $calls", calls.isEmpty())
+        }
+    }
+
+    @Test
+    fun `a same-version module only syncs the enabled state instead of reinstalling`() {
+        runBlocking {
+            val calls = mutableListOf<String>()
+            val restorer = object : ModuleRestorer {
+                override suspend fun install(zip: File): Result<Unit> {
+                    calls += "install"; return Result.success(Unit)
+                }
+
+                override suspend fun setDisabled(id: String, disabled: Boolean): Result<Unit> {
+                    calls += "disable:$id=$disabled"; return Result.success(Unit)
+                }
+            }
+            // 本机同版本但**是启用状态**，归档里是禁用：包不重装，只把开关同步过去。
+            // 以前这种情况一律 skipped，用户以为「恢复成归档那样了」，其实开关一动没动。
+            val meta = ModuleBackupMeta("a", "Name a", "1.0", 12L, "author", false, true, "dev", "2026-10-08T12:00:00Z")
+            val entry = BackupEntry(BackupKind.MODULE, "a", "module_a_12_20261008_120000.zip", null, 3L, "x", "2026-10-08T12:00:00Z")
+
+            val outcome = source(listOf(module("a", versionCode = 12L, enabled = true)), restorer)
+                .restore(entry, BackupManifest.renderModuleMeta(meta), moduleZip("a").inputStream())
+                .getOrThrow()
+
+            assertTrue(outcome.success)
+            assertFalse("the state did change, so it is not a skip", outcome.skipped)
+            assertEquals(listOf("disable:a=true"), calls)
+        }
+    }
+
+    @Test
+    fun `restore reports failure when install fails`() {        runBlocking {
             val restorer = object : ModuleRestorer {
                 override suspend fun install(zip: File) = Result.failure<Unit>(IllegalStateException("ksud said no"))
                 override suspend fun setDisabled(id: String, disabled: Boolean) = Result.success(Unit)

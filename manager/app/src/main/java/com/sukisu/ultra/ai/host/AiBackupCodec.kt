@@ -183,6 +183,41 @@ object AiBackupCodec {
         search = mergeSearch(archive.search, local.search),
     )
 
+    /**
+     * 覆盖：归档的结构就是本机之后的结构。
+     *
+     * 与本文件的合并不同，本机独有的 provider / MCP 服务器不再保留；密钥仍按 id 从本机回填
+     * （归档是被脱敏过的，空值代表「这份归档没有这个 key」，不代表「要把本机的删掉」），
+     * 能力位照旧锁本机。
+     */
+    fun overwriteSettings(archive: SettingsBundle, local: SettingsBundle): SettingsBundle = SettingsBundle(
+        config = overwriteConfig(archive.config, local.config),
+        servers = archive.servers.map { server ->
+            val current = local.servers.firstOrNull { it.id == server.id }
+            if (current == null) {
+                server.copy(headers = server.headers.filterValues { it.isNotBlank() })
+            } else {
+                server.copy(headers = mergeSecrets(server.headers, current.headers))
+            }
+        },
+        search = mergeSearch(archive.search, local.search),
+    )
+
+    private fun overwriteConfig(archive: AiConfig, local: AiConfig): AiConfig = withLocalCapabilities(
+        archive.copy(
+            apiKey = archive.apiKey.ifBlank { local.apiKey },
+            providers = archive.providers.map { provider ->
+                val current = local.providers.firstOrNull { it.id == provider.id }
+                if (provider.apiKey.isNotBlank() || current == null) {
+                    provider
+                } else {
+                    provider.copy(apiKey = current.apiKey)
+                }
+            },
+        ),
+        local,
+    )
+
     /** 归档里 app 本机没有的会话不会动本机数据；同 id 只保留 [updatedAt] 大的那条。 */
     fun mergeSessions(archive: List<AiSession>, local: List<AiSession>): List<AiSession> {
         val byId = linkedMapOf<String, AiSession>()
@@ -231,35 +266,58 @@ object AiBackupCodec {
                 }
             } + local.providers.filter { it.id !in archiveIds }
         }
-        return archive.copy(
-            apiKey = archive.apiKey.ifBlank { local.apiKey },
-            providers = providers,
-            // 能力位（allow*）不随归档走。这些不是偏好，是「AI 能做什么」的授权：
-            // 旧机上开过 ROOT / 模块操作、本机关掉的用户，恢复一份旧归档会被静默提权，
-            // 而确认框只说「其它设置跟随归档」。授权只由本机用户在本机打开。
-            allowRootAccess = local.allowRootAccess,
-            allowSuperuserAccess = local.allowSuperuserAccess,
-            allowModuleAccess = local.allowModuleAccess,
-            allowExtensionAccess = local.allowExtensionAccess,
-            allowWebAccess = local.allowWebAccess,
-            allowThemeRead = local.allowThemeRead,
-            allowThemeWrite = local.allowThemeWrite,
-            allowExtensionWrite = local.allowExtensionWrite,
-            allowSuperuserRootControl = local.allowSuperuserRootControl,
-            allowSuperuserTemporaryRoot = local.allowSuperuserTemporaryRoot,
-            allowSuperuserSwitch = local.allowSuperuserSwitch,
-            allowModuleInstall = local.allowModuleInstall,
-            allowBackupWrite = local.allowBackupWrite,
-            allowThemeStoreRead = local.allowThemeStoreRead,
-            allowThemeStoreWrite = local.allowThemeStoreWrite,
-            allowProxyWrite = local.allowProxyWrite,
-            allowModuleOps = local.allowModuleOps,
-            allowSettingsWrite = local.allowSettingsWrite,
-            allowMaintenanceWrite = local.allowMaintenanceWrite,
-            allowPackageRename = local.allowPackageRename,
-            allowCodeExecution = local.allowCodeExecution,
+        return withLocalCapabilities(
+            archive.copy(
+                apiKey = archive.apiKey.ifBlank { local.apiKey },
+                providers = providers,
+            ),
+            local,
         )
     }
+
+    /**
+     * 能力位（allow*）与写权限范围不随归档走。
+     *
+     * 这些不是偏好，是「AI 能做什么」的授权：旧机上开过 ROOT / 模块操作 / 模块刷写、本机关掉的
+     * 用户，恢复一份旧归档会被静默提权，而确认框只说「其它设置跟随归档」。授权只由本机用户在
+     * 本机打开。
+     *
+     * 同一类东西还有三处：
+     * - [AiConfig.requireConfirmation]：归档里关着「每次操作都要确认」时，恢复不能把本机的
+     *   确认流程一起关掉——那是把一道安全闸交给一份旧文件。
+     * - [AiConfig.toolCalling]：工具调用总开关。关着它的用户恢复一份开着的旧归档，助手就又能
+     *   动手了——它和上面那个开关是同一层「允不允许 AI 做事」的授权，只是粒度更粗。
+     * - 主题/扩展的写权限范围：主子开关关了时它不起作用，但主子开关开着、范围被用户收窄过的话，
+     *   跟着归档走会被悄悄放宽回全部 feature。
+     */
+    private fun withLocalCapabilities(config: AiConfig, local: AiConfig): AiConfig = config.copy(
+        allowRootAccess = local.allowRootAccess,
+        allowSuperuserAccess = local.allowSuperuserAccess,
+        allowModuleAccess = local.allowModuleAccess,
+        allowExtensionAccess = local.allowExtensionAccess,
+        allowWebAccess = local.allowWebAccess,
+        allowThemeRead = local.allowThemeRead,
+        allowThemeWrite = local.allowThemeWrite,
+        allowExtensionWrite = local.allowExtensionWrite,
+        allowSuperuserRootControl = local.allowSuperuserRootControl,
+        allowSuperuserTemporaryRoot = local.allowSuperuserTemporaryRoot,
+        allowSuperuserSwitch = local.allowSuperuserSwitch,
+        allowModuleInstall = local.allowModuleInstall,
+        allowBackupWrite = local.allowBackupWrite,
+        allowThemeStoreRead = local.allowThemeStoreRead,
+        allowThemeStoreWrite = local.allowThemeStoreWrite,
+        allowProxyWrite = local.allowProxyWrite,
+        allowModuleOps = local.allowModuleOps,
+        allowSettingsWrite = local.allowSettingsWrite,
+        allowMaintenanceWrite = local.allowMaintenanceWrite,
+        allowPackageRename = local.allowPackageRename,
+        allowModuleFlash = local.allowModuleFlash,
+        allowCodeExecution = local.allowCodeExecution,
+        requireConfirmation = local.requireConfirmation,
+        toolCalling = local.toolCalling,
+        themeWriteFeatures = local.themeWriteFeatures,
+        extensionWriteFeatures = local.extensionWriteFeatures,
+    )
 
     private fun mergeSearch(archive: AiSearchConfig, local: AiSearchConfig): AiSearchConfig = archive.copy(
         apiKey = archive.apiKey.ifBlank { local.apiKey },

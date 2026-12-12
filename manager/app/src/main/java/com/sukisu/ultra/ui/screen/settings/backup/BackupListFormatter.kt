@@ -111,54 +111,6 @@ internal fun oneCopyPerContent(rows: List<BackupRow>): List<BackupRow> {
 internal fun resultGroups(rows: List<BackupResultRow>): List<List<BackupResultRow>> =
     rows.groupBy { it.origin }.entries.sortedBy { it.key.ordinal }.map { it.value }
 
-/** 「恢复勾选」按下之后要先问哪一句。 */
-internal enum class RestoreConfirm {
-    /** 不用问，直接恢复。 */
-    NONE,
-
-    /**
-     * 勾了分区快照：恢复它就是往块设备写镜像，写错分区变砖、且没有撤销。
-     *
-     * 这一档比 [MANY] 优先，因为它的后果不是"备份可能旧了"而是"可能开不了机"。
-     */
-    PARTITION,
-
-    /** 一次恢复好几条：备份可能比现在旧，而且恢复没有撤销。 */
-    MANY,
-
-    /** 单条仓库源也是整批替换：那条"只动一个模块"的豁免理由对它不成立。 */
-    REPO_CONFIG,
-
-    /** 管理器设置同样是一整批：恢复就是把这一份里的键按原样写回偏好，没有逐条挑的余地。 */
-    APP_SETTINGS,
-
-    /** AI 设置会覆盖提供商、模型与开关，恢复完界面上的模型列表就换了一套。 */
-    AI_SETTINGS,
-}
-
-/**
- * 这次「恢复勾选」该弹哪个确认框。
- *
- * 条数按**内容**数算，不按行数：本机与云端各一份的只恢复一次（见 [oneCopyPerContent]），
- * 拿行数去判会两头出错——标题说"恢复这 2 项"而实际只动一个，同时"两条同名、一份内容"的
- * 仓库源恢复会从确认框下面溜过去。
- *
- * 分区快照不看条数：勾上一个就该问，它和别的条混在一起时也一样。
- */
-internal fun restoreConfirmFor(selection: List<BackupRow>): RestoreConfirm {
-    val contents = oneCopyPerContent(selection)
-    return when {
-        selection.any { it.kind == BackupKind.PARTITION } -> RestoreConfirm.PARTITION
-        contents.size > 1 -> RestoreConfirm.MANY
-        contents.singleOrNull()?.kind == BackupKind.REPO_CONFIG -> RestoreConfirm.REPO_CONFIG
-        // 设置类一次性覆盖一大片，单条也要问：它不像模块那样只是动那一个东西。
-        contents.singleOrNull()?.kind == BackupKind.APP_SETTINGS -> RestoreConfirm.APP_SETTINGS
-        contents.singleOrNull()?.kind == BackupKind.AI_SETTINGS -> RestoreConfirm.AI_SETTINGS
-        // 聊天记录是按 id 合并（只补本机没有的、或归档更新的那些），不动已有对话，不必问。
-        else -> RestoreConfirm.NONE
-    }
-}
-
 /** meta 里没记机型、或记的是兜底值时，两边都无从判断，这时不该弹窗。 */
 private const val UNKNOWN_DEVICE = "unknown"
 

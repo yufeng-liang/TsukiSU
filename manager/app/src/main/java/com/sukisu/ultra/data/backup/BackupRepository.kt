@@ -257,12 +257,16 @@ class BackupRepository(private val context: Context = ksuApp) {
     }
 
     /** 恢复 [entry]：从它所属的后端读归档，交给对应的源装回设备。 */
-    suspend fun restore(origin: BackupOrigin, entry: BackupEntry): Result<RestoreOutcome> =
+    suspend fun restore(
+        origin: BackupOrigin,
+        entry: BackupEntry,
+        mode: RestoreMode = RestoreMode.MERGE,
+    ): Result<RestoreOutcome> =
         withContext(Dispatchers.IO) {
             unavailableReason(entry.kind)?.let { reason ->
                 return@withContext Result.failure(BackupReasonException(reason))
             }
-            engineFor(listOf(origin)).restore(storageFor(origin), entry)
+            engineFor(listOf(origin)).restore(storageFor(origin), entry, mode)
         }
 
     /** 删掉这几条备份：归档、边车 meta 和索引一起清。 */

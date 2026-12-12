@@ -22,6 +22,51 @@ import org.junit.Test
 class BackupTextTest {
 
     @Test
+    fun `a busy assistant has its own sentence`() {
+        // 生成中不是"归档坏了"，也不是"没有内容可恢复"：文案必须是「等这一轮结束再来」。
+        assertEquals(
+            ReasonText(R.string.backup_reason_ai_chat_busy),
+            BackupText.reasonText(BackupReason.AiChatBusy),
+        )
+        assertEquals(
+            ReasonText(R.string.backup_reason_restore_stalled),
+            BackupText.reasonText(BackupReason.RestoreStalled),
+        )
+    }
+
+    @Test
+    fun `an oversized entry blames the size, not the index`() {
+        // 曾经复用 IndexUnreadable：用户备份的是聊天记录，却看到「索引读不出来」。
+        assertEquals(
+            ReasonText(
+                R.string.backup_reason_entry_too_large,
+                listOf("ai_chat_1.json.gz", 128L),
+            ),
+            BackupText.reasonText(BackupReason.EntryTooLarge("ai_chat_1.json.gz", 128L * 1024 * 1024)),
+        )
+    }
+
+    @Test
+    fun `a corrupt entry names the file`() {
+        assertEquals(
+            ReasonText(R.string.backup_reason_entry_corrupt, listOf("ai_chat_1.json.gz")),
+            BackupText.reasonText(BackupReason.EntryCorrupt("ai_chat_1.json.gz", "Not in GZIP format")),
+        )
+    }
+
+    @Test
+    fun `a half-applied settings restore says how many files went through`() {
+        assertEquals(
+            ReasonText(R.string.backup_reason_restore_write_partial, listOf(2, 2)),
+            BackupText.reasonText(BackupReason.RestoreWritePartial(appliedFiles = 2, failedFiles = 2, external = null)),
+        )
+        assertEquals(
+            ReasonText(R.string.backup_reason_restore_write_failed),
+            BackupText.reasonText(BackupReason.RestoreWriteFailed(null)),
+        )
+    }
+
+    @Test
     fun `the duplicate reason names the archive it matched`() {
         assertEquals(
             ReasonText(R.string.backup_reason_duplicate_content, listOf("module_x_1_20261008_130000.zip")),

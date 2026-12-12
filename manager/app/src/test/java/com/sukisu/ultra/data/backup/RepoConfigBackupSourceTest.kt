@@ -153,6 +153,61 @@ class RepoConfigBackupSourceTest {
         )
     }
 
+    @Test
+    fun `compatible restore merges by url and keeps local-only sources`() = runBlocking {
+        val writer = FakeWriter()
+        val local = listOf(
+            RepoSource("id-1", "本机旧名", "https://example.com/a.json", enabled = false),
+            RepoSource("id-2", "只有本机", "https://example.com/local.json"),
+        )
+        val (src, _) = source(local, writer = writer)
+        val text = "{\"schema\":\"sukisu.repo-config.backup\",\"version\":1,\"sources\":[" +
+            "{\"id\":\"id-1\",\"name\":\"归档名\",\"url\":\"https://example.com/a.json\",\"enabled\":true}," +
+            "{\"id\":\"id-3\",\"name\":\"只有归档\",\"url\":\"https://example.com/archive.json\"}" +
+            "]}"
+
+        val outcome = src.restoreWithMode(
+            entryOf(),
+            metaJson = null,
+            content = ByteArrayInputStream(text.toByteArray()),
+            mode = RestoreMode.MERGE,
+        ).getOrThrow()
+
+        assertTrue(outcome.success)
+        assertEquals(0, outcome.removed)
+        // 同 URL 以归档那份为准（名称/开关都跟归档），本机独有的接在后面。
+        assertEquals(
+            listOf("https://example.com/a.json", "https://example.com/archive.json", "https://example.com/local.json"),
+            writer.applied?.map { it.url },
+        )
+        assertEquals("归档名", writer.applied?.first()?.name)
+        assertTrue(writer.applied?.first()?.enabled == true)
+    }
+
+    @Test
+    fun `overwrite restore drops local-only sources and reports the count`() = runBlocking {
+        val writer = FakeWriter()
+        val local = listOf(
+            RepoSource("id-1", "本机", "https://example.com/a.json"),
+            RepoSource("id-2", "只有本机", "https://example.com/local.json"),
+        )
+        val (src, _) = source(local, writer = writer)
+        val text = "{\"schema\":\"sukisu.repo-config.backup\",\"version\":1,\"sources\":[" +
+            "{\"id\":\"id-1\",\"name\":\"归档\",\"url\":\"https://example.com/a.json\"}]}"
+
+        val outcome = src.restoreWithMode(
+            entryOf(),
+            metaJson = null,
+            content = ByteArrayInputStream(text.toByteArray()),
+            mode = RestoreMode.OVERWRITE,
+        ).getOrThrow()
+
+        assertTrue(outcome.success)
+        assertEquals(listOf("https://example.com/a.json"), writer.applied?.map { it.url })
+        // 本机独有的那条被删了：用户选了覆盖，就该知道这一下删掉了几条。
+        assertEquals(1, outcome.removed)
+    }
+
     private fun entryOf(artifact: BackupArtifact? = null) = BackupEntry(
         kind = BackupKind.REPO_CONFIG,
         entryId = artifact?.entryId ?: RepoConfigBackupSource.ENTRY_ID,

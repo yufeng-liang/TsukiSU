@@ -2,10 +2,12 @@ package com.sukisu.ultra.ai.host
 
 import com.sukisu.ultra.ai.AiAdvancedOptions
 import com.sukisu.ultra.ai.AiConfig
+import com.sukisu.ultra.ai.AiExtensionFeature
 import com.sukisu.ultra.ai.AiMcpServer
 import com.sukisu.ultra.ai.AiProvider
 import com.sukisu.ultra.ai.AiSearchConfig
 import com.sukisu.ultra.ai.AiSession
+import com.sukisu.ultra.ai.AiThemeFeature
 import com.sukisu.ultra.ai.AiTurn
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -218,5 +220,183 @@ class AiBackupCodecTest {
 
         // JsonNull 的 content 是字面量 "null"，直接取会把「没有当前会话」变成一个叫 null 的会话 id。
         assertEquals(null, AiBackupCodec.parseChat(raw).activeSessionId)
+    }
+
+    @Test
+    fun `overwrite takes the archive list as the whole list`() {
+        val archived = AiBackupCodec.parseSettings(
+            AiBackupCodec.renderSettings(
+                settingsBundle().let {
+                    it.copy(
+                        config = it.config.copy(providers = listOf(AiProvider(id = "p1", name = "归档"))),
+                        servers = listOf(
+                            AiMcpServer(id = "mcp-1", name = "归档", url = "https://a.example/mcp", headers = emptyMap()),
+                        ),
+                    )
+                },
+                includeSecrets = true,
+            )
+        )
+        val local = settingsBundle().let {
+            it.copy(
+                config = it.config.copy(
+                    providers = listOf(AiProvider(id = "p1", name = "本机"), AiProvider(id = "p2", name = "只有本机")),
+                ),
+                servers = it.servers + AiMcpServer(
+                    id = "mcp-2",
+                    name = "只有本机",
+                    url = "https://b.example/mcp",
+                    headers = emptyMap(),
+                ),
+            )
+        }
+
+        val overwritten = AiBackupCodec.overwriteSettings(archive = archived, local = local)
+
+        // 覆盖：本机独有的 provider / 服务器不该再出现，归档的结构就是之后的结构。
+        assertEquals(listOf("p1"), overwritten.config.providers.map { it.id })
+        assertEquals("归档", overwritten.config.providers.single().name)
+        assertEquals(listOf("mcp-1"), overwritten.servers.map { it.id })
+
+        // 同一份归档走兼容：本机独有的原样保留，两种模式的差别钉在这里。
+        val merged = AiBackupCodec.mergeSettings(archive = archived, local = local)
+        assertEquals(setOf("p1", "p2"), merged.config.providers.map { it.id }.toSet())
+        assertEquals(setOf("mcp-1", "mcp-2"), merged.servers.map { it.id }.toSet())
+    }
+
+    @Test
+    fun `overwrite refills keys only for entries the archive still has`() {
+        val archived = AiBackupCodec.parseSettings(
+            AiBackupCodec.renderSettings(
+                settingsBundle().let {
+                    it.copy(
+                        config = it.config.copy(
+                            providers = listOf(
+                                AiProvider(id = "p1", name = "归档"),
+                                AiProvider(id = "p3", name = "归档带 key", apiKey = "sk-archive"),
+                            ),
+                            apiKey = "",
+                        ),
+                        search = AiSearchConfig(apiKey = ""),
+                    )
+                },
+                includeSecrets = false,
+            )
+        )
+        val local = settingsBundle().let {
+            it.copy(
+                config = it.config.copy(
+                    providers = listOf(
+                        AiProvider(id = "p1", name = "本机", apiKey = "sk-local"),
+                        AiProvider(id = "p2", name = "本机独有", apiKey = "sk-gone"),
+                    ),
+                ),
+            )
+        }
+
+        val overwritten = AiBackupCodec.overwriteSettings(archive = archived, local = local)
+        val providers = overwritten.config.providers.associateBy { it.id }
+
+        // 归档脱敏过：同 id 还在的，用本机 key 回填，别让用户恢复一次就丢 key。
+        assertEquals("sk-local", providers.getValue("p1").apiKey)
+        // 本机独有的 provider 被删了，它的 key 无处可去的也不该漂到别人身上。
+        assertEquals(setOf("p1", "p3"), providers.keys)
+    }
+
+    @Test
+    fun `every capability flag follows the local device in both modes`() {
+        val fieldNames = AiConfig::class.java.declaredFields
+            .filter {
+                it.type == Boolean::class.javaPrimitiveType &&
+                    (
+                        it.name.startsWith("allow") ||
+                            it.name == "requireConfirmation" ||
+                            // 工具调用总开关：关着它的用户恢复一份开着的旧归档，助手就又能动手了。
+                            // 它不是 allow* 前缀，但和 requireConfirmation 同一层「允不允许 AI 做事」。
+                            it.name == "toolCalling"
+                        )
+            }
+            .onEach { it.isAccessible = true }
+        // 这条断言是给未来加能力位的人看的：新增一个 allow* 却不补进 capabilityConfig()，
+        // 下面那圈检查会漏掉它，等于「能力位锁本机」这条承诺悄悄失效。
+        assertEquals(CAPABILITY_FIELD_NAMES.size, fieldNames.size)
+        // 钉住数量：24 = 22 个 allow* + requireConfirmation + toolCalling。加了新闸门就该改这里，
+        // 改的时候自然会想到把它补进 withLocalCapabilities。
+        assertEquals(24, CAPABILITY_FIELD_NAMES.size)
+
+        val localConfig = capabilityConfig(enabled = false)
+        val archiveBundle = settingsBundle().copy(config = capabilityConfig(enabled = true))
+        val localBundle = settingsBundle().copy(config = localConfig)
+
+        // 两种模式都必须把能力位锁在本机：恢复归档不是给人授权，一份旧归档不该静默提权。
+        listOf(
+            AiBackupCodec.mergeSettings(archive = archiveBundle, local = localBundle),
+            AiBackupCodec.overwriteSettings(archive = archiveBundle, local = localBundle),
+        ).forEach { restored ->
+            fieldNames.forEach { field ->
+                assertEquals(field.name, field.get(localConfig), field.get(restored.config))
+            }
+            assertEquals(localConfig.themeWriteFeatures, restored.config.themeWriteFeatures)
+            assertEquals(localConfig.extensionWriteFeatures, restored.config.extensionWriteFeatures)
+        }
+    }
+
+    /** 所有能力位一起开/一起关；列表必须与 [CAPABILITY_FIELD_NAMES] 一一对应。 */
+    private fun capabilityConfig(enabled: Boolean) = AiConfig(
+        allowRootAccess = enabled,
+        allowSuperuserAccess = enabled,
+        allowModuleAccess = enabled,
+        allowExtensionAccess = enabled,
+        allowWebAccess = enabled,
+        allowThemeRead = enabled,
+        allowThemeWrite = enabled,
+        allowExtensionWrite = enabled,
+        allowSuperuserRootControl = enabled,
+        allowSuperuserTemporaryRoot = enabled,
+        allowSuperuserSwitch = enabled,
+        allowModuleInstall = enabled,
+        allowBackupWrite = enabled,
+        allowThemeStoreRead = enabled,
+        allowThemeStoreWrite = enabled,
+        allowProxyWrite = enabled,
+        allowModuleOps = enabled,
+        allowSettingsWrite = enabled,
+        allowMaintenanceWrite = enabled,
+        allowPackageRename = enabled,
+        allowModuleFlash = enabled,
+        requireConfirmation = enabled,
+        allowCodeExecution = enabled,
+        toolCalling = enabled,
+        themeWriteFeatures = if (enabled) AiThemeFeature.ALL_IDS else emptySet(),
+        extensionWriteFeatures = if (enabled) AiExtensionFeature.ALL_IDS else emptySet(),
+    )
+
+    private companion object {
+        val CAPABILITY_FIELD_NAMES = setOf(
+            "allowRootAccess",
+            "allowSuperuserAccess",
+            "allowModuleAccess",
+            "allowExtensionAccess",
+            "allowWebAccess",
+            "allowThemeRead",
+            "allowThemeWrite",
+            "allowExtensionWrite",
+            "allowSuperuserRootControl",
+            "allowSuperuserTemporaryRoot",
+            "allowSuperuserSwitch",
+            "allowModuleInstall",
+            "allowBackupWrite",
+            "allowThemeStoreRead",
+            "allowThemeStoreWrite",
+            "allowProxyWrite",
+            "allowModuleOps",
+            "allowSettingsWrite",
+            "allowMaintenanceWrite",
+            "allowPackageRename",
+            "allowModuleFlash",
+            "requireConfirmation",
+            "allowCodeExecution",
+            "toolCalling",
+        )
     }
 }

@@ -116,6 +116,42 @@ class AppSettingsBackupSourceTest {
     }
 
     @Test
+    fun `the repo source list is neither backed up nor touched on restore`() {
+        // 仓库源有自己那份归档（RepoConfigBackupSource）。两份各存一份、按不同顺序恢复，
+        // 就会互相盖掉：一份说 A、B，另一份说 B、C，最后剩哪个全看运气。
+        assertTrue(AppSettingsBackupSource.skipOnBackup("repo_sources"))
+        assertTrue(AppSettingsBackupSource.skipOnRestore("repo_sources"))
+        // 这个标记被清掉，下次进仓库页会把用户手动删掉的酷安源重新种回来。
+        assertTrue(AppSettingsBackupSource.skipOnBackup("repo_coolapk_source_seeded"))
+        assertTrue(AppSettingsBackupSource.skipOnRestore("repo_coolapk_source_seeded"))
+    }
+
+    @Test
+    fun `runtime flags that only this device has seen are never deleted`() {
+        // 「备份时是什么样」和「这台设备上发生过什么」是两件事：把这些当设置恢复，
+        // 会让已经播过的庆祝动画重播、重启不再续跑、已读的免责声明再弹一次。
+        assertTrue(AppSettingsBackupSource.skipOnRestore("celebrated/2026_new_year"))
+        assertTrue(AppSettingsBackupSource.skipOnRestore("last_run:cleanup_script"))
+        assertTrue(AppSettingsBackupSource.skipOnRestore("pending_resume"))
+        assertTrue(AppSettingsBackupSource.skipOnRestore("module_repo_disclaimer_accepted"))
+        // 前缀匹配必须只认前缀，不能把普通键一起带走。
+        assertFalse(AppSettingsBackupSource.skipOnRestore("celebrated"))
+        assertFalse(AppSettingsBackupSource.skipOnRestore("language"))
+    }
+
+    @Test
+    fun `local file paths stay home so their files never become orphans`() {
+        // 归档里只有路径字符串、没有文件本体。覆盖模式一旦把键删掉，文件就留在磁盘上没人引用；
+        // 写回去则是一条指向别人机器的路径。两种都不对，所以整类键不参与恢复。
+        assertTrue(AppSettingsBackupSource.skipOnRestore("custom_bg_uri"))
+        assertTrue(AppSettingsBackupSource.skipOnRestore("dynamic_wallpaper_path"))
+        assertTrue(AppSettingsBackupSource.skipOnRestore("home_card_image_path"))
+        assertTrue(AppSettingsBackupSource.skipOnRestore("adaptive_theme_draft"))
+        // 纯样式数值不受影响，仍然跟着归档走。
+        assertFalse(AppSettingsBackupSource.skipOnRestore("custom_bg_blur_percent"))
+    }
+
+    @Test
     fun `restore writes the archive through and reports success`() = runBlocking {
         val snapshot = AppSettingsSnapshot(mapOf("settings" to mapOf("language" to "en-US")))
         val (_, writer) = source(snapshot)
@@ -160,6 +196,33 @@ class AppSettingsBackupSourceTest {
 
         assertFalse(outcome.success)
         assertTrue(outcome.reason is BackupReason.NothingToRestore)
+    }
+
+    @Test
+    fun `overwrite mode reaches the writer and reports removed keys`() = runBlocking {
+        val snapshot = AppSettingsSnapshot(mapOf("settings" to mapOf("language" to "zh-CN")))
+        val json = AppSettingsBackupSource.render(snapshot).toByteArray(Charsets.UTF_8)
+        var seenMode: RestoreMode? = null
+        val writer = object : AppSettingsWriter {
+            override fun applyAll(snapshot: AppSettingsSnapshot): Int = snapshot.keyCount
+
+            override fun applyAllWithMode(
+                snapshot: AppSettingsSnapshot,
+                mode: RestoreMode,
+            ): AppSettingsWriteResult {
+                seenMode = mode
+                return AppSettingsWriteResult(applied = 1, removed = 4)
+            }
+        }
+
+        val outcome = AppSettingsBackupSource(reader = { snapshot }, writer = writer)
+            .restoreWithMode(entry(), null, ByteArrayInputStream(json), RestoreMode.OVERWRITE)
+            .getOrThrow()
+
+        assertTrue(outcome.success)
+        // 模式要原样传到写侧：覆盖要删归档里没有的键，兼容一个都不能删。
+        assertEquals(RestoreMode.OVERWRITE, seenMode)
+        assertEquals(4, outcome.removed)
     }
 
     @Test

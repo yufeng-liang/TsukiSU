@@ -377,8 +377,16 @@ interface AiBackupService {
      *
      * 分区条目必须把 partitionSizeBytes 与当前 blockdev 尺寸、kernelRelease 与 uname -r 都摆出来；
      * KMI 不一致也要照实写出两个版本号——由用户在确认卡上自己决定，不在这里硬拒。
+     *
+     * [mode] 是恢复方式（merge/overwrite，见数据层 RestoreMode），决定「这一下会怎么覆盖本机」，
+     * 必须原样写进确认卡：用户是要看着后果点确认的，不是点完再发现。
      */
-    suspend fun inspect(origin: String, kind: String, entryId: String): String
+    suspend fun inspect(
+        origin: String,
+        kind: String,
+        entryId: String,
+        mode: String = "merge",
+    ): String
 
     /**
      * 执行备份。origins 为 local/cloud 的子集，selected 为空表示该类别的全部条目。
@@ -398,6 +406,7 @@ interface AiBackupService {
         origin: String,
         kind: String,
         entryId: String,
+        mode: String = "merge",
         onProgress: (String) -> Unit = {},
     ): String
 

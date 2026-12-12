@@ -514,7 +514,7 @@ class AiChatViewModel : ViewModel() {
 
     /** 新会话默认名带序号（会话 1、会话 2……），与提供商新增共用一套编号规则。 */
     private fun numberedSessionTitle(): String = nextNumberedName(
-        AiSessionStore.list().map { it.title },
+        AiSessionStore.titles(),
         aiContext.getString(R.string.ai_session_default_name),
     )
 
@@ -596,7 +596,11 @@ class AiChatViewModel : ViewModel() {
             _uiState.update { it.copy(sessions = AiSessionStore.visible(it.activeSessionId)) }
             return
         }
-        val fallback = AiSessionStore.list().firstOrNull { it.turns.isNotEmpty() }
+        // 只读索引挑「最近一个还有内容的」，再单独把那一条读出来：删一个会话不该把
+        // 1000 个会话文件全读一遍（那会卡在主线程上）。第一条读盘失败（文件被删、内容坏了）
+        // 就继续看下一条：以前只试第一条，失败就直接新建空会话，明明还有别的记录在。
+        val fallback = AiSessionStore.visible("")
+            .firstNotNullOfOrNull { meta -> AiSessionStore.load(meta.id) }
         if (fallback == null) {
             createNewSession(persistCurrent = false)
             return
@@ -1501,6 +1505,9 @@ class AiChatViewModel : ViewModel() {
         val stopEpochAtLaunch = stopEpoch
         val sendTokenAtLaunch = ++sendToken
         chatJob = viewModelScope.launch {
+            // 恢复聊天记录时会检查这个计数：生成中的这一轮在收尾时会把整份会话快照写回，
+            // 和「整表替换」的恢复撞在一起，后者写进去的会话会被半截盖掉。
+            AiChatActivity.begin()
             try {
                 runChat(config, text, generation, images, files, appendUserMessage)
             } catch (cancelled: CancellationException) {
@@ -1510,6 +1517,7 @@ class AiChatViewModel : ViewModel() {
                     appendErrorMessage(error.message ?: error.javaClass.simpleName)
                 }
             } finally {
+                AiChatActivity.end()
                 // 仅当前任务可以收尾；用户停止后立刻发新消息时，旧 finally 不得把新任务的 isSending 改回 false。
                 if (generation == historyGeneration) {
                     if (sendTokenAtLaunch != sendToken) {

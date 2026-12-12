@@ -255,23 +255,6 @@ class BackupListFormatterTest {
         assertTrue(rows.all { it.subtitle == "2.0 KB" })
     }
 
-    @Test
-    fun `only the settings restoring without merge ask for confirmation`() {
-        // 聊天记录按会话 id 合并、只补本机没有的会话，所以不弹确认框。
-        assertEquals(
-            RestoreConfirm.APP_SETTINGS,
-            restoreConfirmFor(rowsOf(settingsEntry(BackupKind.APP_SETTINGS, "app-settings", "settings_20261128_120000.json"))),
-        )
-        assertEquals(
-            RestoreConfirm.AI_SETTINGS,
-            restoreConfirmFor(rowsOf(settingsEntry(BackupKind.AI_SETTINGS, "ai-settings", "ai_settings_20261128_120000.json"))),
-        )
-        assertEquals(
-            RestoreConfirm.NONE,
-            restoreConfirmFor(rowsOf(settingsEntry(BackupKind.AI_CHAT, "ai-chat", "ai_chat_20261128_120000.json"))),
-        )
-    }
-
     private companion object {
         val SEP = BackupListFormatter.SEPARATOR
     }

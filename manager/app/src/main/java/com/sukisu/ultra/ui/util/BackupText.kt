@@ -100,6 +100,24 @@ object BackupText {
         is BackupReason.AppDataInvalid -> ReasonText(R.string.backup_reason_app_data_invalid)
         is BackupReason.AiSettingsInvalid -> ReasonText(R.string.backup_reason_ai_settings_invalid)
         is BackupReason.AiChatInvalid -> ReasonText(R.string.backup_reason_ai_chat_invalid)
+        // 生成中不能整表替换：这不是归档坏了，等这一轮结束再来一次就行。
+        BackupReason.AiChatBusy -> ReasonText(R.string.backup_reason_ai_chat_busy)
+        // 正文（解压后）太大：别再说成"索引读不出来"——用户备份的是聊天记录，跟索引没关系。
+        is BackupReason.EntryTooLarge -> ReasonText(
+            R.string.backup_reason_entry_too_large,
+            listOf(reason.fileName.orEmpty(), reason.limitBytes / (1024L * 1024L)),
+        )
+        is BackupReason.EntryCorrupt -> ReasonText(
+            R.string.backup_reason_entry_corrupt,
+            listOf(reason.fileName.orEmpty()),
+        )
+        // 设置恢复逐文件落盘，中途失败可能停在半完成状态：说清已经写了几个文件。
+        is BackupReason.RestoreWritePartial -> ReasonText(
+            R.string.backup_reason_restore_write_partial,
+            listOf(reason.appliedFiles, reason.failedFiles),
+        )
+        BackupReason.RestoreStalled -> ReasonText(R.string.backup_reason_restore_stalled)
+        is BackupReason.RestoreWriteFailed -> ReasonText(R.string.backup_reason_restore_write_failed)
         // 不带 AI 库的构建里没有恢复这些内容的代码，只能老实说一句。
         BackupReason.AiUnavailable -> ReasonText(R.string.backup_reason_ai_unavailable)
         // 归档没坏，只是里面没有一条需要写回本机的内容（会话都比本机旧、设置键全被排除）。
@@ -124,6 +142,9 @@ object BackupText {
         is BackupReason.AppDataInvalid -> reason.external
         is BackupReason.AiSettingsInvalid -> reason.external
         is BackupReason.AiChatInvalid -> reason.external
+        // 压缩层坏了的原文（Not in GZIP format / Unexpected end of ZLIB input stream）压到括号里。
+        is BackupReason.EntryCorrupt -> reason.external
+        is BackupReason.RestoreWritePartial -> reason.external
         else -> null
     }?.takeIf { it.isNotBlank() }?.let { Redaction.redactMessage(it) }
 

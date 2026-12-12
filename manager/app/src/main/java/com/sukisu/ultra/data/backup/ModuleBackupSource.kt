@@ -107,12 +107,44 @@ class ModuleBackupSource(
         entry: BackupEntry,
         metaJson: String?,
         content: InputStream,
+    ): Result<RestoreOutcome> = restoreWithMode(entry, metaJson, content, RestoreMode.MERGE)
+
+    override suspend fun restoreWithMode(
+        entry: BackupEntry,
+        metaJson: String?,
+        content: InputStream,
+        mode: RestoreMode,
     ): Result<RestoreOutcome> = runCatchingCancellable {
         // entryId 直接来自索引（共享存储或远端，外部可写），恢复禁用状态时会被拼进以 root 执行的
         // ksud 命令。形状不对就地拒绝：装上了也不会去执行那条命令，与其说"恢复了"再说"禁用态没恢复"，
         // 不如一开始就告诉用户这份备份的 id 不可用。
         if (!ArchiveNaming.isValidModuleId(entry.entryId)) {
             return@runCatchingCancellable RestoreOutcome(false, BackupReason.ModuleIdUnusable(entry.entryId))
+        }
+        val meta = metaJson?.let { runCatching { BackupManifest.parseModuleMeta(it) }.getOrNull() }
+        // 兼容模式：本机已经装着同版本或更新的，就不动它。装回一份旧版本等于降级，用户选
+        // 「兼容」要的正是「别拿旧归档盖掉我现在的东西」。没有 meta（第三方导入的归档）时
+        // 判不出新旧，按归档装——那时用户只能靠包本身。
+        if (mode == RestoreMode.MERGE && meta != null) {
+            val installed = runCatching { lister.list() }.getOrNull()
+                ?.firstOrNull { it.id == entry.entryId }
+            if (installed != null && installed.versionCode >= meta.versionCode) {
+                // 同版本：包不重装，但「启用/禁用」不是包的一部分。归档里是禁用、本机是启用
+                // （或反过来）时，状态差异必须同步——以前一律 skipped，用户以为「恢复成归档
+                // 那样了」，其实开关一动没动。本机版本更新的情况不动它：那是降级前的旧状态。
+                val wantedDisabled = meta.disabled
+                if (installed.versionCode == meta.versionCode && installed.enabled == wantedDisabled) {
+                    restorer.setDisabled(entry.entryId, wantedDisabled).getOrElse { error ->
+                        return@runCatchingCancellable RestoreOutcome(
+                            false,
+                            BackupReason.ModuleDisableFailed(entry.entryId, externalTextOrNull(error)),
+                        )
+                    }
+                    // 状态确实变了：算「已恢复」，界面会跟着提示重启（模块的开关要重启才生效）。
+                    return@runCatchingCancellable RestoreOutcome(true)
+                }
+                return@runCatchingCancellable RestoreOutcome(true, skipped = true)
+            }
         }
         staging.cleanupStale()
         val staged = staging.newFile("restore-", ".zip")
@@ -134,7 +166,6 @@ class ModuleBackupSource(
                     BackupReason.ModuleInstallFailed(entry.entryId, externalTextOrNull(error)),
                 )
             }
-            val meta = metaJson?.let { runCatching { BackupManifest.parseModuleMeta(it) }.getOrNull() }
             if (meta?.disabled == true) {
                 restorer.setDisabled(entry.entryId, true).getOrElse { error ->
                     return@runCatchingCancellable RestoreOutcome(

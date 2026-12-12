@@ -212,7 +212,7 @@ class BackupEngine(
      */
     suspend fun readEntryText(storage: BackupStorage, entry: BackupEntry): Result<String> =
         runCatchingCancellable {
-            storage.get(entry.fileName).getOrThrow().use { it.readBytes().toString(Charsets.UTF_8) }
+            storage.get(entry.fileName).getOrThrow().use { it.readEntryText(entry.fileName) }
         }
 
     suspend fun list(storage: BackupStorage, kind: BackupKind): Result<List<BackupEntry>> =
@@ -281,6 +281,7 @@ class BackupEngine(
     suspend fun restore(
         storage: BackupStorage,
         entry: BackupEntry,
+        mode: RestoreMode = RestoreMode.MERGE,
     ): Result<RestoreOutcome> = runCatchingCancellable {
         // 没有对应源就当场报"这类内容没有来源"，而不是让 Map.getValue 抛一句 NoSuchElementException：
         // 那句话既不像原因，也没法被 BackupText 翻译成用户看得懂的话。
@@ -293,7 +294,7 @@ class BackupEngine(
             ?.let { name -> storage.readText(name).getOrThrow() }
             ?.takeIf { it.isNotBlank() }
         storage.get(entry.fileName).getOrThrow().use { raw ->
-            source.restore(entry, metaJson, verify(raw, entry)).getOrThrow()
+            source.restoreWithMode(entry, metaJson, verify(raw, entry), mode).getOrThrow()
         }
     }
 

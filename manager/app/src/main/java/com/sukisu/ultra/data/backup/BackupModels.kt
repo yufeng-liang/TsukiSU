@@ -151,5 +151,54 @@ data class BackupRunResult(
     }
 }
 
-/** [reason] 只在失败时有值：成功时没什么可说的，恢复到了哪一项由调用方自己知道。 */
-data class RestoreOutcome(val success: Boolean, val reason: BackupReason? = null)
+/**
+ * 恢复的两种口径。
+ *
+ * [MERGE] 是默认：归档里有的按归档、本机独有的留着；[OVERWRITE] 是「让归档成为全部真相」，
+ * 本机独有的内容会被删掉。它不是「归档存放的位置」（那是 [BackupOrigin]）。
+ */
+enum class RestoreMode(val wireName: String) {
+    /** 兼容：归档出现的条目以归档为准，本机独有的内容保留。 */
+    MERGE("merge"),
+
+    /** 覆盖：让归档成为唯一真相，本机独有的内容被删除。 */
+    OVERWRITE("overwrite"),
+    ;
+
+    companion object {
+        fun parse(raw: String?): RestoreMode? = when (raw?.trim()?.lowercase()) {
+            null, "" -> MERGE
+            MERGE.wireName -> MERGE
+            OVERWRITE.wireName -> OVERWRITE
+            else -> null
+        }
+    }
+}
+
+/**
+ * 一条恢复的结果。
+ *
+ * [reason] 只在失败时有值：成功时没什么可说的，恢复到了哪一项由调用方自己知道。
+ *
+ * [skipped] 表示「这份归档本来就是本机的状态，什么都没动」——模块在兼容模式下已是最新时
+ * 走这条路。它不是失败，但也不能算进「已恢复 N 项」，否则用户会以为设备上动了 N 个东西。
+ *
+ * [removed] 是这一下**真正删掉**的本机内容条数（会话、设置键、仓库源、provider…），不是
+ * 「覆盖模式下猜着会删多少」。兼容模式也可能非零：会话上限 1000 条时，混排后被挤出上限的
+ * 本机会话文件是真的被删了。报数必须与磁盘上的结果一致，否则用户会以为本机东西都在。
+ *
+ * [dropped] 是因为存储上限没能写进去的条数（会话上限 1000）。它既不是失败也不是全部成功，
+ * 结果里要单独说一句，否则用户会以为归档里每一条都回来了。
+ *
+ * [typeMismatch] 是同名但类型变了的设置键数：这些键**保留本机值**（硬写进去会让下一次读取
+ * 抛 ClassCastException），所以它们既不算写入也不算删除，但必须在结果里说一句，否则用户
+ * 以为「覆盖」之后每个键都是归档里的值。
+ */
+data class RestoreOutcome(
+    val success: Boolean,
+    val reason: BackupReason? = null,
+    val skipped: Boolean = false,
+    val removed: Int = 0,
+    val dropped: Int = 0,
+    val typeMismatch: Int = 0,
+)

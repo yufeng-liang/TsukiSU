@@ -8,6 +8,7 @@ import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.io.InputStream
 import java.time.Instant
+import java.util.UUID
 
 fun interface RepoConfigReader {
     fun load(): List<RepoSource>
@@ -22,7 +23,7 @@ fun interface RepoConfigWriter {
  *
  * 与模块/boot 不同，这里没有用户可勾的条目：所有源打包成**一份**归档，内容确定性
  * （不带时间戳）让引擎的去重规则自然生效——源没变时重复备份只记 skipped，不产生新条目。
- * 恢复走整批替换：归档里的列表就是恢复后的全部源，逐条合并会把已删除的源又长回来。
+ * 恢复按用户选的方式走：兼容按地址合并（本机独有的源保留），覆盖用归档整批替换。
  */
 class RepoConfigBackupSource(
     private val reader: RepoConfigReader,
@@ -66,8 +67,15 @@ class RepoConfigBackupSource(
         entry: BackupEntry,
         metaJson: String?,
         content: InputStream,
+    ): Result<RestoreOutcome> = restoreWithMode(entry, metaJson, content, RestoreMode.MERGE)
+
+    override suspend fun restoreWithMode(
+        entry: BackupEntry,
+        metaJson: String?,
+        content: InputStream,
+        mode: RestoreMode,
     ): Result<RestoreOutcome> = runCatchingCancellable {
-        val text = content.use { it.readBytes().toString(Charsets.UTF_8) }
+        val text = content.readEntryText(entry.fileName)
         val sources = runCatching { parse(text) }.getOrElse { error ->
             return@runCatchingCancellable RestoreOutcome(false, BackupReason.RepoConfigInvalid(error.message))
         }
@@ -76,8 +84,43 @@ class RepoConfigBackupSource(
         if (sources.isEmpty() || sources.any { it.url.isBlank() }) {
             return@runCatchingCancellable RestoreOutcome(false, BackupReason.RepoConfigInvalid(null))
         }
-        writer.applyAll(sources)
-        RestoreOutcome(true)
+        val local = reader.load()
+        // 兼容：按 URL 合并——同 URL 用归档里的那份（名称/开关跟着归档），本机独有的源保留。
+        // 覆盖：归档的列表就是恢复后的全部源，本机独有的那些随之消失。
+        val target = if (mode == RestoreMode.OVERWRITE) sources else mergeSources(sources, local)
+        val removed = if (mode == RestoreMode.OVERWRITE) {
+            local.count { current -> sources.none { isSameSource(it.url, current.url) } }
+        } else {
+            0
+        }
+        writer.applyAll(target)
+        RestoreOutcome(true, removed = removed)
+    }
+
+    /**
+     * 兼容模式的合并结果：归档在前，本机独有的源接在后面。
+     *
+     * 同址判定用 [isSameSource]（与「添加源」时的去重同一套规则），否则 `xxx/` 与 `xxx` 会被
+     * 当成两个源，恢复完列表里出现两份指向同一个人的仓库。
+     *
+     * 本机源的 id 若与归档里另一条撞了，换一个新 id：`removeSource(id)` 是按 id 过滤的，
+     * 两条同 id 会让用户删一条时两条一起消失。
+     */
+    private fun mergeSources(archive: List<RepoSource>, local: List<RepoSource>): List<RepoSource> {
+        val merged = archive.toMutableList()
+        val usedIds = archive.mapTo(mutableSetOf()) { it.id }
+        local.forEach { current ->
+            if (merged.none { isSameSource(it.url, current.url) }) {
+                val adopted = if (current.id in usedIds) {
+                    current.copy(id = UUID.randomUUID().toString())
+                } else {
+                    current
+                }
+                merged += adopted
+                usedIds += adopted.id
+            }
+        }
+        return merged
     }
 
     companion object {
