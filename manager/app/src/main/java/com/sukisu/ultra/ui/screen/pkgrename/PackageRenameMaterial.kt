@@ -131,7 +131,7 @@ internal fun PackageRenameMaterial(
                         icon = Icons.Rounded.ErrorOutline,
                         text = message,
                         containerColor = MaterialTheme.colorScheme.errorContainer,
-                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                        contentColor = MaterialTheme.colorScheme.error,
                     )
                 }
 
@@ -239,7 +239,7 @@ private fun PrimaryAction(
 private fun UnregisteredCard(pkg: String) {
     Surface(
         color = MaterialTheme.colorScheme.errorContainer,
-        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        contentColor = MaterialTheme.colorScheme.error,
         shape = MaterialTheme.shapes.large,
         modifier = Modifier.fillMaxWidth(),
     ) {

@@ -1422,7 +1422,7 @@ private fun AiMessageBubbleMaterial(
                     text = message.content,
                     modifier = Modifier.padding(14.dp),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onErrorContainer,
+                    color = MaterialTheme.colorScheme.error,
                 )
             }
         }
@@ -2098,14 +2098,14 @@ private fun AiComposerMaterial(
                         text = error.orEmpty(),
                         modifier = Modifier.weight(1f),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        color = MaterialTheme.colorScheme.error,
                     )
                     IconButton(onClick = onDismissError) {
                         Icon(
                             imageVector = Icons.Rounded.Close,
                             contentDescription = stringResource(R.string.ai_close),
                             modifier = Modifier.size(18.dp),
-                            tint = MaterialTheme.colorScheme.onErrorContainer,
+                            tint = MaterialTheme.colorScheme.error,
                         )
                     }
                 }

@@ -280,7 +280,7 @@ internal fun KernelModuleInstallerMaterial(
                                 TonalCard(
                                     modifier = Modifier.fillMaxWidth(),
                                     containerColor = MaterialTheme.colorScheme.errorContainer,
-                                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                                    contentColor = MaterialTheme.colorScheme.error,
                                     shape = MaterialTheme.shapes.large,
                                 ) {
                                     Text(

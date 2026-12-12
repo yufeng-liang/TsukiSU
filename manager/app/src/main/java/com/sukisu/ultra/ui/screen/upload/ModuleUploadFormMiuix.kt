@@ -508,14 +508,14 @@ private fun OutcomeMiuix(
                             .size(18.dp),
                         painter = rememberSymbolPainter(MiuixIcons.Symbol.Close2),
                         contentDescription = null,
-                        tint = colorScheme.onErrorContainer,
+                        tint = colorScheme.error,
                     )
                     Text(
                         modifier = Modifier.weight(1f),
                         text = outcome.message.rendered(),
                         style = MiuixTheme.textStyles.body2,
                         fontWeight = FontWeight.Medium,
-                        color = colorScheme.onErrorContainer,
+                        color = colorScheme.error,
                     )
                 }
             }

@@ -1370,12 +1370,12 @@ private fun WizardErrorBannerMiuix(message: String) {
                 imageVector = Icons.Rounded.Warning,
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
-                tint = colorScheme.onErrorContainer,
+                tint = colorScheme.error,
             )
             MiuixText(
                 text = message,
                 modifier = Modifier.weight(1f),
-                color = colorScheme.onErrorContainer,
+                color = colorScheme.error,
                 fontSize = 13.sp,
             )
         }
@@ -2467,13 +2467,13 @@ private fun WizardErrorBanner(message: String) {
             Icon(
                 imageVector = Icons.Rounded.Warning,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onErrorContainer,
+                tint = MaterialTheme.colorScheme.error,
                 modifier = Modifier.size(18.dp),
             )
             Text(
                 text = message,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onErrorContainer,
+                color = MaterialTheme.colorScheme.error,
                 modifier = Modifier.weight(1f),
             )
         }

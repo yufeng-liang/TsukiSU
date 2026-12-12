@@ -54,7 +54,7 @@ internal fun SlotInfoSheetMaterial(
             if (loading) LinearWavyProgressIndicator(modifier = Modifier.fillMaxWidth())
             error?.let {
                 Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.errorContainer) {
-                    Text(it, Modifier.fillMaxWidth().padding(16.dp), color = MaterialTheme.colorScheme.onErrorContainer)
+                    Text(it, Modifier.fillMaxWidth().padding(16.dp), color = MaterialTheme.colorScheme.error)
                 }
             }
             if (slots.isNotEmpty()) {

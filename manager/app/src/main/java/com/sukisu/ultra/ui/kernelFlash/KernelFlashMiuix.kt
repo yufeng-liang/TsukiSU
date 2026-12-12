@@ -267,7 +267,7 @@ private fun FlashProgressIndicatorMiuix(
                 Text(
                     text = flashState.error,
                     style = MiuixTheme.textStyles.body2,
-                    color = colorScheme.onErrorContainer,
+                    color = colorScheme.error,
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(colorScheme.errorContainer)

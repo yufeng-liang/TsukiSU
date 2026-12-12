@@ -733,7 +733,12 @@ private fun WarningCard(
             Text(
                 text = message,
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.contentColorFor(containerColor)
+                // 错误级别统一用 error 红；Notice 继续用容器对应的内容色。
+                color = if (level == WarningLevel.Error) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.contentColorFor(containerColor)
+                }
             )
         }
     }

@@ -211,13 +211,13 @@ internal fun PackageRenameMiuix(
                             .rowSpacing(),
                         colors = CardDefaults.defaultColors(
                             color = colorScheme.errorContainer,
-                            contentColor = colorScheme.onErrorContainer,
+                            contentColor = colorScheme.error,
                         ),
                     ) {
                         Text(
                             text = stringResource(R.string.pkg_rename_register_failed_after_install, pkg),
                             style = MiuixTheme.textStyles.body2,
-                            color = colorScheme.onErrorContainer,
+                            color = colorScheme.error,
                             modifier = Modifier.padding(16.dp),
                         )
                     }

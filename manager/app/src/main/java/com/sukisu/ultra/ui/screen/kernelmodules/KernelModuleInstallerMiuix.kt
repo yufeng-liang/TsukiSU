@@ -1397,6 +1397,7 @@ private fun ErrorStateMiuix(
             text = stringResource(R.string.kmod_load_failed),
             style = textStyles.title3,
             textAlign = TextAlign.Center,
+            color = colorScheme.error,
         )
         TextButton(
             text = stringResource(R.string.kmod_retry),

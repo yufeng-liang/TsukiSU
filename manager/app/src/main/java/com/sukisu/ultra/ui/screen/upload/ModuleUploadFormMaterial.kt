@@ -483,7 +483,7 @@ private fun OutcomeMaterial(
             // 滚动时很容易被当成又一条说明文字。
             is UploadOutcome.Failure -> OutcomeCardMaterial(
                 container = MaterialTheme.colorScheme.errorContainer,
-                content = MaterialTheme.colorScheme.onErrorContainer,
+                content = MaterialTheme.colorScheme.error,
                 icon = Icons.Rounded.Warning,
                 title = outcome.message.rendered(),
             )

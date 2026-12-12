@@ -1010,13 +1010,6 @@ private fun EvidenceBlock(evidence: RepoColumnEvidence) {
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        if (evidence.label.isNotEmpty()) {
-            Text(
-                text = evidence.label,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
         if (evidence.source.isNotEmpty()) {
             // 出处保留原文、最多两行：它写着「这条证据是谁验的」，删掉就成了没人背书的结论。
             Text(
@@ -1724,13 +1717,6 @@ private fun EvidenceBlockMiuix(evidence: RepoColumnEvidence) {
             color = colorScheme.onSurfaceVariantSummary,
             fontSize = 11.sp,
         )
-        if (evidence.label.isNotEmpty()) {
-            MiuixText(
-                text = evidence.label,
-                color = colorScheme.onSurfaceVariantSummary,
-                fontSize = 11.sp,
-            )
-        }
         if (evidence.source.isNotEmpty()) {
             // 出处保留原文、最多两行：它写着「这条证据是谁验的」，删掉就成了没人背书的结论。
             MiuixText(

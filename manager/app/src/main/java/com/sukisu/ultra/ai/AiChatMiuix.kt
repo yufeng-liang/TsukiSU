@@ -1750,7 +1750,7 @@ private fun AiMessageBubbleMiuix(
                     text = message.content,
                     modifier = Modifier.fillMaxWidth().padding(12.dp),
                     style = MiuixTheme.textStyles.body2,
-                    color = colorScheme.onErrorContainer,
+                    color = colorScheme.error,
                 )
             }
         }
@@ -2389,14 +2389,14 @@ private fun AiComposerMiuix(
                         text = error.orEmpty(),
                         modifier = Modifier.weight(1f),
                         style = MiuixTheme.textStyles.body2,
-                        color = colorScheme.onErrorContainer,
+                        color = colorScheme.error,
                     )
                     IconButton(onClick = onDismissError) {
                         Icon(
                             imageVector = Icons.Rounded.Close,
                             contentDescription = stringResource(R.string.ai_close),
                             modifier = Modifier.size(18.dp),
-                            tint = colorScheme.onErrorContainer,
+                            tint = colorScheme.error,
                         )
                     }
                 }

@@ -877,7 +877,7 @@ private fun SourceErrorBanner(
     message: String,
     onDismiss: () -> Unit,
 ) {
-    val contentColor = MaterialTheme.colorScheme.onErrorContainer
+    val contentColor = MaterialTheme.colorScheme.error
     TonalCard(containerColor = MaterialTheme.colorScheme.errorContainer) {
         Row(
             modifier = Modifier

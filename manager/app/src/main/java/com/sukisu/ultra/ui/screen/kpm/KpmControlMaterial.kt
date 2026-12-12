@@ -359,13 +359,13 @@ internal fun KpmMaterialControlDialog(
                                         Text(
                                             stringResource(R.string.kpm_control_incomplete),
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onErrorContainer,
+                                            color = MaterialTheme.colorScheme.error,
                                         )
                                         Text(
                                             form.pendingTokens.joinToString(" ") { renderKpmArgument(it) },
                                             style = MaterialTheme.typography.bodySmall,
                                             fontFamily = FontFamily.Monospace,
-                                            color = MaterialTheme.colorScheme.onErrorContainer,
+                                            color = MaterialTheme.colorScheme.error,
                                         )
                                     }
                                 }
@@ -445,7 +445,7 @@ internal fun KpmMaterialControlDialog(
                                 error,
                                 Modifier.fillMaxWidth().padding(14.dp),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                color = MaterialTheme.colorScheme.error,
                             )
                         }
                     }

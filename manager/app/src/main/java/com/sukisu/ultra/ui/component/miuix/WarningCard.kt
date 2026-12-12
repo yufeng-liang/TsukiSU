@@ -93,6 +93,7 @@ private fun WarningLevel.containerColor(): Color = when (this) {
 
 @Composable
 private fun WarningLevel.contentColor(): Color = when (this) {
-    WarningLevel.Error -> colorScheme.onErrorContainer
+    // 错误文案统一用 error 红：onErrorContainer 在浅色主题下偏黑，和普通正文混在一起不醒目。
+    WarningLevel.Error -> colorScheme.error
     WarningLevel.Notice -> miuixWarningContent()
 }
