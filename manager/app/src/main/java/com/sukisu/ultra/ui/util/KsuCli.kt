@@ -224,12 +224,23 @@ fun install() {
     Log.w(TAG, "install result: $result, cost: ${SystemClock.elapsedRealtime() - start}ms")
 }
 
-fun listModules(): String {
+/**
+ * 读模块列表。
+ *
+ * [requireSuccess] 为真时，命令失败会直接抛异常、并且原样返回输出（不把空输出补成 `[]`）。
+ * 列表页必须用这种严格模式：进程被杀后 daemon 还没起来时，宽松模式会返回空数组，
+ * 页面就“成功地”显示成「没有模块」，看起来像模块全丢了。
+ */
+fun listModules(requireSuccess: Boolean = false): String {
     val shell = getRootShell()
 
-    val out = shell.newJob()
-        .add("${getKsuDaemonPath()} module list").to(ArrayList(), null).exec().out
-    return out.joinToString("\n").ifBlank { "[]" }
+    val result = shell.newJob()
+        .add("${getKsuDaemonPath()} module list").to(ArrayList(), null).exec()
+    if (requireSuccess) {
+        check(result.isSuccess) { "ksud module list failed with code ${result.code}" }
+    }
+    val output = result.out.joinToString("\n")
+    return if (requireSuccess) output else output.ifBlank { "[]" }
 }
 
 fun getModuleCount(): Int {

@@ -70,7 +70,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -89,6 +88,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigationevent.NavigationEventInfo
@@ -1115,31 +1115,36 @@ fun MainScreen(
             .distinctUntilChanged()
     }.collectAsStateWithLifecycle(0)
 
-    var startupPreloadStarted by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(isFullFeatured) {
-        if (!isFullFeatured || startupPreloadStarted) {
-            return@LaunchedEffect
-        }
-
-        moduleViewModel.initializePreferences()
-        val moduleState = moduleViewModel.uiState.value
-        if (!moduleState.hasLoaded) {
-            if (!moduleState.isRefreshing) moduleViewModel.fetchModuleList()
-            moduleViewModel.uiState.first { it.hasLoaded }
-        }
-        moduleViewModel.syncModuleUpdateInfo(moduleViewModel.uiState.value.modules)
-
-        val superUserState = superUserViewModel.uiState.value
-        if (!superUserState.hasLoaded) {
-            superUserViewModel.initializePreferences()
-            if (superUserState.isRefreshing) {
-                superUserViewModel.uiState.first { it.hasLoaded }
-            } else {
-                superUserViewModel.loadAppList().join()
+    // 每回到前台都补一次：进程被杀（系统回收）后 Activity 会被重建，原来那个 rememberSaveable
+    // 的「已预热」标记会把首次加载整段跳过，列表就一直空着。改成在 resume 时按「是否真的加载过」
+    // 判断，进程重建后也能自动重读（对应上游 c46b5d947）。
+    LifecycleResumeEffect(isFullFeatured, moduleViewModel) {
+        if (isFullFeatured) {
+            val state = moduleViewModel.uiState.value
+            if (!state.hasLoaded && !state.isRefreshing) {
+                moduleViewModel.initializePreferences()
+                moduleViewModel.fetchModuleList()
             }
         }
+        onPauseOrDispose {}
+    }
 
-        startupPreloadStarted = true
+    // 更新信息要等第一次读取真正落地再同步，不能拿「还没读」的空列表去同步。
+    LaunchedEffect(isFullFeatured, moduleViewModel) {
+        if (isFullFeatured) {
+            val state = moduleViewModel.uiState.first { it.hasLoaded }
+            moduleViewModel.syncModuleUpdateInfo(state.modules)
+        }
+    }
+
+    LaunchedEffect(isFullFeatured, superUserViewModel) {
+        if (isFullFeatured) {
+            val state = superUserViewModel.uiState.value
+            if (!state.hasLoaded && !state.isRefreshing) {
+                superUserViewModel.initializePreferences()
+                superUserViewModel.loadAppList()
+            }
+        }
     }
 
     // Loading the app list just for a badge is too expensive; read the kernel allowlist instead.
