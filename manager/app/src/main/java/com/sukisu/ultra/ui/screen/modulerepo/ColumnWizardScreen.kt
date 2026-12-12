@@ -3,8 +3,11 @@
 package com.sukisu.ultra.ui.screen.modulerepo
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.core.animateFloat
@@ -77,7 +80,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.clickable
@@ -814,14 +817,6 @@ private fun ColumnWizardScreenMiuix(
     val orderedStates = topic.steps.filter { !it.hidden }.map { step ->
         state.stepStates.firstOrNull { it.step.id == step.id } ?: ColumnStepUiState(step = step)
     }
-    // 从主页「接着进行」进来时高亮下一步：先把列表滚到那一步，用户才看得到。
-    val listState = rememberLazyListState()
-    LaunchedEffect(highlightStepId) {
-        if (highlightStepId.isNotEmpty()) {
-            val index = orderedStates.indexOfFirst { it.step.id == highlightStepId }
-            if (index >= 0) listState.animateScrollToItem(index)
-        }
-    }
     // 未勾选的可选步骤不进进度分母：用户明确不装时，底栏不该再显示一格永远完不成的进度。
     val progressStates = orderedStates.filter { it.status == ColumnStepStatus.SUCCESS || it.status == ColumnStepStatus.SKIPPED || !it.step.optIn || it.step.id in state.optedIn }
     val total = progressStates.size
@@ -842,6 +837,18 @@ private fun ColumnWizardScreenMiuix(
     // 商店只把用户选中的文件原样交给执行器写进设备，不保存、不转存、不上传。
     val needsKeybox = remember(topic) {
         topic.keybox != null || topic.steps.any { it.fileContent.contains("\${keybox}") }
+    }
+    // 列表状态按专题隔离，且不恢复上次的滚动位置：重新进入专题时从第一项「设备初检」开始。
+    // 主页「接着进行」带了高亮步骤时，再按实际 LazyColumn 下标滚过去（前面可能还有体检/keybox/错误项）。
+    val listState = remember(topic.id) { LazyListState() }
+    val leadingItemCount =
+        (if (topic.id != "self-check" && (state.healthScanning || state.health != null)) 1 else 0) +
+            (if (needsKeybox && !state.keyboxReady) 1 else 0) +
+            (if (state.error.isNotEmpty()) 1 else 0)
+    LaunchedEffect(topic.id, highlightStepId) {
+        if (highlightStepId.isEmpty()) return@LaunchedEffect
+        val stepIndex = orderedStates.indexOfFirst { it.step.id == highlightStepId }
+        if (stepIndex >= 0) listState.animateScrollToItem(leadingItemCount + stepIndex)
     }
     var keyboxError by remember { mutableStateOf("") }
     val context = LocalContext.current
@@ -1112,30 +1119,43 @@ private fun ColumnHealthCardMiuix(
                         okText = stringResource(R.string.column_health_ready),
                         noText = stringResource(R.string.column_health_not_ready),
                     )
-                    if (expanded) {
-                        Spacer(Modifier.height(10.dp))
-                        MiuixHorizontalDivider()
-                        Spacer(Modifier.height(8.dp))
-                        report.checks.forEachIndexed { index, check ->
-                            if (index > 0) Spacer(Modifier.height(6.dp))
-                            HealthCheckDetailRowMiuix(
-                                check = check,
-                                keyboxAgeDays = keyboxAgeDays,
-                                keyboxUpdating = keyboxUpdating,
-                                onUpdateKeybox = onUpdateKeybox,
+                    AnimatedVisibility(
+                        visible = expanded,
+                        enter = expandVertically(animationSpec = tween(220)) + fadeIn(tween(220)),
+                        exit = shrinkVertically(animationSpec = tween(220)) + fadeOut(tween(160)),
+                    ) {
+                        Column {
+                            Spacer(Modifier.height(10.dp))
+                            MiuixHorizontalDivider()
+                            Spacer(Modifier.height(8.dp))
+                            report.checks.forEachIndexed { index, check ->
+                                if (index > 0) Spacer(Modifier.height(6.dp))
+                                HealthCheckDetailRowMiuix(
+                                    check = check,
+                                    keyboxAgeDays = keyboxAgeDays,
+                                    keyboxUpdating = keyboxUpdating,
+                                    onUpdateKeybox = onUpdateKeybox,
+                                )
+                            }
+                        }
+                    }
+                    AnimatedVisibility(
+                        visible = !expanded,
+                        enter = expandVertically(animationSpec = tween(220)) + fadeIn(tween(220)),
+                        exit = shrinkVertically(animationSpec = tween(220)) + fadeOut(tween(160)),
+                    ) {
+                        Column {
+                            Spacer(Modifier.height(8.dp))
+                            MiuixText(
+                                text = if (missing.isEmpty()) {
+                                    stringResource(R.string.column_health_all_pass)
+                                } else {
+                                    stringResource(R.string.column_health_missing_hint, missing.size)
+                                },
+                                color = colorScheme.onSurfaceVariantSummary,
+                                fontSize = 13.sp,
                             )
                         }
-                    } else {
-                        Spacer(Modifier.height(8.dp))
-                        MiuixText(
-                            text = if (missing.isEmpty()) {
-                                stringResource(R.string.column_health_all_pass)
-                            } else {
-                                stringResource(R.string.column_health_missing_hint, missing.size)
-                            },
-                            color = colorScheme.onSurfaceVariantSummary,
-                            fontSize = 13.sp,
-                        )
                     }
                 }
             }
@@ -1522,6 +1542,7 @@ private fun WizardStepCardMiuix(
                         onTextLayout = { if (!noteExpanded) noteOverflowsMiuix = it.hasVisualOverflow },
                         modifier = Modifier
                             .fillMaxWidth()
+                            .animateContentSize(animationSpec = tween(220))
                             .clickable(enabled = noteCanExpand) {
                                 haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                 noteExpanded = !noteExpanded
@@ -1866,7 +1887,9 @@ private fun WizardLogCardMiuix(log: List<String>, expanded: Boolean, onToggle: (
     }
     val logText = remember(visible) { visible.joinToString("\n") }
     AppCard(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .animateContentSize(animationSpec = tween(220)),
         insideMargin = PaddingValues(16.dp),
     ) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -2156,14 +2179,6 @@ private fun ColumnWizardScreenMaterial(
     val orderedStates = topic.steps.filter { !it.hidden }.map { step ->
         state.stepStates.firstOrNull { it.step.id == step.id } ?: ColumnStepUiState(step = step)
     }
-    // 从主页「接着进行」进来时高亮下一步：先把列表滚到那一步，用户才看得到。
-    val listState = rememberLazyListState()
-    LaunchedEffect(highlightStepId) {
-        if (highlightStepId.isNotEmpty()) {
-            val index = orderedStates.indexOfFirst { it.step.id == highlightStepId }
-            if (index >= 0) listState.animateScrollToItem(index)
-        }
-    }
     // 未勾选的可选步骤不进进度分母：用户明确不装时，底栏不该再显示一格永远完不成的进度。
     val progressStates = orderedStates.filter { it.status == ColumnStepStatus.SUCCESS || it.status == ColumnStepStatus.SKIPPED || !it.step.optIn || it.step.id in state.optedIn }
     val total = progressStates.size
@@ -2184,6 +2199,18 @@ private fun ColumnWizardScreenMaterial(
     // 商店只把用户选中的文件原样交给执行器写进设备，不保存、不转存、不上传。
     val needsKeybox = remember(topic) {
         topic.keybox != null || topic.steps.any { it.fileContent.contains("\${keybox}") }
+    }
+    // 列表状态按专题隔离，且不恢复上次的滚动位置：重新进入专题时从第一项「设备初检」开始。
+    // 主页「接着进行」带了高亮步骤时，再按实际 LazyColumn 下标滚过去（前面可能还有体检/keybox/错误项）。
+    val listState = remember(topic.id) { LazyListState() }
+    val leadingItemCount =
+        (if (topic.id != "self-check" && (state.healthScanning || state.health != null)) 1 else 0) +
+            (if (needsKeybox && !state.keyboxReady) 1 else 0) +
+            (if (state.error.isNotEmpty()) 1 else 0)
+    LaunchedEffect(topic.id, highlightStepId) {
+        if (highlightStepId.isEmpty()) return@LaunchedEffect
+        val stepIndex = orderedStates.indexOfFirst { it.step.id == highlightStepId }
+        if (stepIndex >= 0) listState.animateScrollToItem(leadingItemCount + stepIndex)
     }
     var keyboxError by remember { mutableStateOf("") }
     val context = LocalContext.current
@@ -2607,6 +2634,7 @@ private fun WizardStepCard(
                     },
                     modifier = Modifier
                         .fillMaxWidth()
+                        .animateContentSize(animationSpec = tween(220))
                         .clickable(enabled = noteOverflows) {
                             haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                             noteExpanded = !noteExpanded
@@ -2978,7 +3006,11 @@ private fun WizardLogCard(
     }
     // 拼接也只随日志内容变化重算，避免每帧都 join 整份日志。
     val logText = remember(visible) { visible.joinToString("\n") }
-    WizardCard(modifier = Modifier.fillMaxWidth()) {
+    WizardCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .animateContentSize(animationSpec = tween(220)),
+    ) {
         Column(
             modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -3326,30 +3358,43 @@ private fun ColumnHealthCard(
                             okText = stringResource(R.string.column_health_ready),
                             noText = stringResource(R.string.column_health_not_ready),
                         )
-                        if (expanded) {
-                            Spacer(Modifier.height(10.dp))
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                            Spacer(Modifier.height(8.dp))
-                            report.checks.forEachIndexed { index, check ->
-                                if (index > 0) Spacer(Modifier.height(6.dp))
-                                HealthCheckDetailRow(
-                                    check = check,
-                                    keyboxAgeDays = keyboxAgeDays,
-                                    keyboxUpdating = keyboxUpdating,
-                                    onUpdateKeybox = onUpdateKeybox,
+                        AnimatedVisibility(
+                            visible = expanded,
+                            enter = expandVertically(animationSpec = tween(220)) + fadeIn(tween(220)),
+                            exit = shrinkVertically(animationSpec = tween(220)) + fadeOut(tween(160)),
+                        ) {
+                            Column {
+                                Spacer(Modifier.height(10.dp))
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                Spacer(Modifier.height(8.dp))
+                                report.checks.forEachIndexed { index, check ->
+                                    if (index > 0) Spacer(Modifier.height(6.dp))
+                                    HealthCheckDetailRow(
+                                        check = check,
+                                        keyboxAgeDays = keyboxAgeDays,
+                                        keyboxUpdating = keyboxUpdating,
+                                        onUpdateKeybox = onUpdateKeybox,
+                                    )
+                                }
+                            }
+                        }
+                        AnimatedVisibility(
+                            visible = !expanded,
+                            enter = expandVertically(animationSpec = tween(220)) + fadeIn(tween(220)),
+                            exit = shrinkVertically(animationSpec = tween(220)) + fadeOut(tween(160)),
+                        ) {
+                            Column {
+                                Spacer(Modifier.height(8.dp))
+                                Text(
+                                    text = if (missing.isEmpty()) {
+                                        stringResource(R.string.column_health_all_pass)
+                                    } else {
+                                        stringResource(R.string.column_health_missing_hint, missing.size)
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
-                        } else {
-                            Spacer(Modifier.height(8.dp))
-                            Text(
-                                text = if (missing.isEmpty()) {
-                                    stringResource(R.string.column_health_all_pass)
-                                } else {
-                                    stringResource(R.string.column_health_missing_hint, missing.size)
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
                         }
                     }
                 }
