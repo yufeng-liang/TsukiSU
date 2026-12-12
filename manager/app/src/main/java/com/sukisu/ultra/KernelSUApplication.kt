@@ -29,7 +29,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.sukisu.ultra.BuildConfig
 import okhttp3.Cache
+import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
+import java.util.concurrent.TimeUnit
 import org.lsposed.hiddenapibypass.HiddenApiBypass
 import java.io.File
 import java.util.Locale
@@ -50,6 +52,20 @@ class KernelSUApplication : Application(), ViewModelStoreOwner, coil.ImageLoader
     }
 
     lateinit var okhttpClient: OkHttpClient
+
+    /**
+     * 查模块更新专用客户端。
+     *
+     * 一次刷新可能有十几个模块同时查更新，如果和主题商店、图片这些请求共用 Dispatcher，
+     * 它们会互相排队；这里给更新检查一个独立 Dispatcher，并加整体超时，
+     * 保证某个慢地址不会把这一轮刷新拖到没有尽头（对应上游 b5291a799 的一部分）。
+     */
+    val updateHttpClient: OkHttpClient by lazy {
+        okhttpClient.newBuilder()
+            .dispatcher(Dispatcher())
+            .callTimeout(15, TimeUnit.SECONDS)
+            .build()
+    }
     private val appViewModelStore by lazy { ViewModelStore() }
 
     override fun attachBaseContext(base: Context) {

@@ -13,6 +13,7 @@ import com.sukisu.ultra.ksuApp
 import com.sukisu.ultra.ui.util.isNetworkAvailable
 import com.sukisu.ultra.ui.util.listModules
 import com.sukisu.ultra.ui.util.module.sanitizeVersionString
+import okhttp3.CacheControl
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.Request
@@ -132,8 +133,13 @@ class ModuleRepositoryImpl : ModuleRepository {
         var lastFailure: Exception? = null
         for (candidate in candidates) {
             try {
-                val body = ksuApp.okhttpClient.newCall(
-                    Request.Builder().url(candidate).build()
+                // 更新描述不能吃 HTTP 缓存：缓存里可能还是上一版，导致「有新版本」一直不出现。
+                // 走独立的 updateHttpClient，顺带拿到一个 15s 的整体超时（对应上游 b5291a799）。
+                val body = ksuApp.updateHttpClient.newCall(
+                    Request.Builder()
+                        .url(candidate)
+                        .cacheControl(CacheControl.Builder().noCache().build())
+                        .build()
                 ).awaitModuleUpdateBody()
                 val parsed = runCatching { JSONObject(body) }.getOrNull()
                 if (body.isNotEmpty() && parsed != null &&
