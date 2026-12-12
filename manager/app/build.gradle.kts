@@ -250,6 +250,9 @@ android {
     }
 
     testOptions {
+        // AI 助手从独立模块合入后，部分单测会走到 android.util.Log；
+        // 本地 JVM 单测没有真实 Android 实现，保持与旧 :ai 模块一致的默认返回。
+        unitTests.isReturnDefaultValues = true
         unitTests.all {
             // 换包名全链路单测需要真实 APK，路径用 -PpkgRenameApk 传入。
             // 不复用环境变量：Gradle 复用已有 daemon 时不会带上客户端新加的 env。
@@ -301,20 +304,8 @@ dependencies {
     // from Android 8.0; desugaring keeps them available on Android 7.
     coreLibraryDesugaring(libs.desugar.jdk.libs.nio)
 
-    // Stable bridge shared with the optional assistant AAR.
-    implementation(project(":ai-api"))
+    // AI 助手已经直接合入 app，不再依赖 :ai-api / :ai 或 app/libs/ai.aar。
     implementation(libs.androidx.exifinterface)
-
-    // The assistant itself is optional: a drop-in app/libs/ai.aar wins,
-    // otherwise the :ai module is used when it is part of the build. Without
-    // either, the host compiles and AiFeatureBridge hides every AI entry.
-    val aiAar = file("libs/ai.aar")
-    val aiProject = findProject(":ai")
-    if (aiAar.isFile) {
-        implementation(files(aiAar))
-    } else if (aiProject != null) {
-        implementation(project(":ai"))
-    }
 
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.core.splashscreen)
@@ -352,6 +343,12 @@ dependencies {
     implementation(libs.commonmark.ext.gfm.strikethrough)
     implementation(libs.commonmark.ext.autolink)
     implementation(libs.commonmark.ext.task.list.items)
+    // AI 助手的富文本渲染（Markdown / LaTeX / 代码高亮）。
+    implementation(platform("com.github.re-ovo.bettertext:bom:0.1.7"))
+    implementation("com.github.re-ovo.bettertext:text")
+    implementation("com.github.re-ovo.bettertext:latex")
+    implementation("com.github.re-ovo.bettertext:markdown")
+    implementation("com.github.re-ovo.bettertext:highlight")
     implementation(libs.syntaxmp.tokenizer)
     implementation(libs.jsoup)
     implementation(libs.androidsvg)

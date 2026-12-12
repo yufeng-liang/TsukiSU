@@ -1,7 +1,7 @@
 package com.sukisu.ultra.ui.screen.colorpalette
 
 import android.annotation.SuppressLint
-import com.sukisu.ultra.ai.api.R as AiR
+import com.sukisu.ultra.R as AiR
 import com.sukisu.ultra.ai.api.AiFeatureBridge
 import android.net.Uri
 import java.io.File

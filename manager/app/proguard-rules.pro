@@ -17,3 +17,9 @@
 -keepclassmembers class com.sukisu.nova.ui.component.background.DynamicWallpaperBridge {
     @android.webkit.JavascriptInterface <methods>;
 }
+
+# AI assistant（已从 :ai 合并进 app）：保留持久化状态用到的序列化器。
+-keepclassmembers class **$* implements kotlinx.serialization.KSerializer { *; }
+
+# AiFeatureBridge 仍按类名创建实现；保留无参构造，避免 R8 改名后查不到。
+-keep class com.sukisu.ultra.ai.AiFeatureProviderImpl { *; }

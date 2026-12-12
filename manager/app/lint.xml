@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<lint>
+    <!-- AI 助手从 :ai 合并进来后只带英文与 zh-rCN，其余语言回退英文。 -->
+    <issue id="MissingTranslation">
+        <ignore regexp="ai_.*|cancel" />
+    </issue>
+</lint>

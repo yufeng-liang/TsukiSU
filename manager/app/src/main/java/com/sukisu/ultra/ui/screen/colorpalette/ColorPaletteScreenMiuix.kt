@@ -6,7 +6,7 @@ import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 
 import com.sukisu.ultra.ui.component.miuix.MiuixTextButtonAffectedByBackground
 import com.sukisu.ultra.ui.component.miuix.GlassTextFieldOrFallback
-import com.sukisu.ultra.ai.api.R as AiR
+import com.sukisu.ultra.R as AiR
 import com.sukisu.ultra.ai.api.AiFeatureBridge
 import android.annotation.SuppressLint
 import android.net.Uri
