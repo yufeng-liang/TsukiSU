@@ -1,4 +1,4 @@
-@file:Suppress("DEPRECATION")
+@file:Suppress("DEPRECATION", "RETURN_VALUE_NOT_USED", "RETURN_VALUE_NOT_USED_COERCION")
 
 package com.sukisu.ultra.ui.component.background
 

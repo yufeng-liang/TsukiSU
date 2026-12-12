@@ -14,6 +14,8 @@
  * limitations under the License.
  */
 
+@file:Suppress("RETURN_VALUE_NOT_USED")
+
 package com.sukisu.ultra.ui.util
 
 import com.sukisu.ultra.R

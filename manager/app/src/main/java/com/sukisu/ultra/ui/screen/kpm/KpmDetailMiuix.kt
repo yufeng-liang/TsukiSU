@@ -192,7 +192,7 @@ fun KpmDetailMiuix(moduleId: String, onBack: () -> Unit) {
                     TextButton(
                         text = stringResource(R.string.kpm_detail_save_args),
                         onClick = { viewModel.setArgs(argsDraft) },
-                        enabled = module != null && !state.isBusy && argsDraft != module?.args,
+                        enabled = module != null && !state.isBusy && argsDraft != module.args,
                         colors = ButtonDefaults.textButtonColorsPrimary(),
                     )
                 }

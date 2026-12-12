@@ -175,7 +175,7 @@ fun KpmDetailMaterial(moduleId: String, onBack: () -> Unit) {
                         )
                         OutlinedButton(
                             onClick = { viewModel.setArgs(argsDraft) },
-                            enabled = module != null && !state.isBusy && argsDraft != module?.args,
+                            enabled = module != null && !state.isBusy && argsDraft != module.args,
                         ) {
                             Text(stringResource(R.string.kpm_detail_save_args))
                         }

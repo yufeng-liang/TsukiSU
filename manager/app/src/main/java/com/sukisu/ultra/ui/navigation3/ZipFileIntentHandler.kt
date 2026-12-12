@@ -1,3 +1,5 @@
+@file:Suppress("RETURN_VALUE_NOT_USED")
+
 package com.sukisu.ultra.ui.navigation3
 
 import android.content.Context

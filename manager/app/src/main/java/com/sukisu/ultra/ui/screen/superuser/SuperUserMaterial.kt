@@ -1,3 +1,5 @@
+@file:Suppress("RETURN_VALUE_NOT_USED", "RETURN_VALUE_NOT_USED_COERCION")
+
 package com.sukisu.ultra.ui.screen.superuser
 
 import com.sukisu.ultra.ui.component.material.TopBarActionIcon

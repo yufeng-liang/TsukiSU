@@ -1,3 +1,5 @@
+@file:Suppress("RETURN_VALUE_NOT_USED", "RETURN_VALUE_NOT_USED_COERCION")
+
 package com.sukisu.ultra.ui.screen.upload
 
 import android.content.ClipData
@@ -901,7 +903,7 @@ internal fun UidStatusRowMaterial(
                 color = MaterialTheme.colorScheme.primary,
             )
             if (state.sessionActive && onSignOut != null) {
-                TextButton(onClick = { onSignOut?.invoke() }, enabled = !state.submitting) {
+                TextButton(onClick = { onSignOut() }, enabled = !state.submitting) {
                     Text(stringResource(R.string.module_upload_session_signout))
                 }
             }

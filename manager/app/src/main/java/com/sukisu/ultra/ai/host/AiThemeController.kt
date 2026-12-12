@@ -1,3 +1,5 @@
+@file:Suppress("RETURN_VALUE_NOT_USED")
+
 package com.sukisu.ultra.ai.host
 
 import com.sukisu.ultra.ai.api.*

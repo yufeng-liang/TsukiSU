@@ -75,7 +75,7 @@ class ModuleMyCommentsViewModel : ViewModel() {
         fetchJob = null
         val session = ModuleUploadPrefs.readSession()
         val valid = session != null && session.validAt(System.currentTimeMillis())
-        sessionToken = if (valid) session!!.token else ""
+        sessionToken = if (valid) session.token else ""
         if (!valid) {
             _uiState.update {
                 it.copy(

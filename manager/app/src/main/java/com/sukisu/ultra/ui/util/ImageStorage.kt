@@ -1,4 +1,4 @@
-@file:Suppress("UNEXHAUSTIVE_WHEN_BASED_ON_JAVA_ANNOTATIONS")
+@file:Suppress("UNEXHAUSTIVE_WHEN_BASED_ON_JAVA_ANNOTATIONS", "RETURN_VALUE_NOT_USED")
 
 package com.sukisu.ultra.ui.util
 

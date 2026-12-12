@@ -115,7 +115,7 @@ internal object ApkRepackager {
                     out.write(eocdOut)
                     out.channel.force(true)
                 }
-                verifyWritten(tmp, expectedLen, newCdOffset.toLong(), kept.size)
+                verifyWritten(tmp, expectedLen, newCdOffset, kept.size)
                 if (!tmp.renameTo(dest)) {
                     // 部分文件系统（含 FAT/exFAT 的某些实现）不允许覆盖已存在的目标。
                     if (!dest.delete() || !tmp.renameTo(dest)) {

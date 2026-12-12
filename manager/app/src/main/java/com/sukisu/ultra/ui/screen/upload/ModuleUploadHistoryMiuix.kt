@@ -1,3 +1,5 @@
+@file:Suppress("RETURN_VALUE_NOT_USED", "RETURN_VALUE_NOT_USED_COERCION")
+
 package com.sukisu.ultra.ui.screen.upload
 
 import top.yukonga.miuix.kmp.icon.MiuixIcons

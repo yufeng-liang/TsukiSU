@@ -1,3 +1,5 @@
+@file:Suppress("RETURN_VALUE_NOT_USED")
+
 package com.sukisu.ultra.ai.host
 
 import android.content.Context
@@ -861,7 +863,7 @@ object ModuleFlashManager {
                 Request.Builder().url(current).header("Range", "bytes=0-3").get().build()
             }.use { response ->
                 val total = response.header("Content-Range")?.substringAfterLast('/')?.toLongOrNull()
-                val header = response.body?.let { body ->
+                val header = response.body.let { body ->
                     val buffer = ByteArray(4)
                     val read = body.byteStream().let { stream ->
                         var totalRead = 0

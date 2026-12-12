@@ -1,3 +1,5 @@
+@file:Suppress("RETURN_VALUE_NOT_USED", "RETURN_VALUE_NOT_USED_COERCION")
+
 package com.sukisu.ultra.ui.screen.upload
 
 import top.yukonga.miuix.kmp.icon.MiuixIcons
@@ -927,7 +929,7 @@ internal fun UidStatusRowMiuix(
             if (state.sessionActive && onSignOut != null) {
                 TextButton(
                     text = stringResource(R.string.module_upload_session_signout),
-                    onClick = { onSignOut?.invoke() },
+                    onClick = { onSignOut() },
                     enabled = !state.submitting,
                 )
             }
