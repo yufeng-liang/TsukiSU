@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!--
+      `profileable` 只服务于基线 profile 采集：采集跑在 nonMinifiedRelease 变体上，
+      那个变体继续从 main 清单继承这个标签。正式 release 包不需要被 adb shell 采样，
+      这里把它移除，避免发布包长期处于可 profiling 状态。
+    -->
+    <application>
+        <profileable tools:node="remove" />
+    </application>
+
+</manifest>
