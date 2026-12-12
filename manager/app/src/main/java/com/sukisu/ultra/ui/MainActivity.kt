@@ -203,6 +203,7 @@ import com.sukisu.ultra.ui.util.BackgroundNavTransition
 import com.sukisu.ultra.ui.util.BlurredBar
 import com.sukisu.ultra.ui.util.ImageStorage
 import com.sukisu.ultra.ui.util.LocaleHelper
+import com.sukisu.ultra.ui.util.MiuixDefaultKeepCovered
 import com.sukisu.ultra.ui.util.NavTransitionStyle
 import com.sukisu.ultra.ui.util.ThemeTrialManager
 import com.sukisu.ultra.ui.util.getSuperuserCount
@@ -232,7 +233,6 @@ import top.yukonga.miuix.kmp.nav.core.NavDisplay
 import top.yukonga.miuix.kmp.nav.core.NavDisplayEffects
 import top.yukonga.miuix.kmp.nav.core.rememberNavSystemCornerRadius
 import top.yukonga.miuix.kmp.nav.transition.NavSwipeDirection
-import top.yukonga.miuix.kmp.nav.transition.NavTransitions
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.PagerNavigationSpringSpec
@@ -546,8 +546,10 @@ class MainActivity : ComponentActivity() {
                         // 自定义背景（静态图/动态壁纸）下页面本身透明，被盖住的那页必须随进度淡掉，
                         // 否则旧页会从新页下面透出来；两种风格各有一档这样的背景变体。
                         val navTransition = when (transitionStyle) {
+                            // 非自定义背景时用 MiuixDefault 的等价实现，只把 opaqueDepth 抬到 1.02：
+                            // 视觉逐像素相同，但被盖住的那页不会被 cull，pop 回来不用整页重组。
                             NavTransitionStyle.MIUIX ->
-                                if (backgroundActive) BackgroundNavTransition else NavTransitions.MiuixDefault
+                                if (backgroundActive) BackgroundNavTransition else MiuixDefaultKeepCovered
 
                             NavTransitionStyle.AOSP ->
                                 if (backgroundActive) AospBackgroundTransition else AospTransition
