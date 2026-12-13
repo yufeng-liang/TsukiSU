@@ -4,6 +4,7 @@ import android.content.Context
 import com.sukisu.ultra.ai.local.CoolapkCredentials
 import com.sukisu.ultra.ai.local.CoolapkCredentialsStore
 import com.sukisu.ultra.ai.local.CoolapkAppReadFailure
+import com.sukisu.ultra.ai.local.crypto.BlobSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.cancellation.CancellationException
@@ -212,7 +213,7 @@ internal object CoolapkReady {
             try {
                 val resolved = CoolapkAuthActions.readFromApp(context)
                 snapshot = snapshot?.copy(credentials = resolved)
-                    ?: CoolapkAuthSnapshot(resolved, null, state.blobCached)
+                    ?: CoolapkAuthSnapshot(resolved, null, state.blobCached, BlobSource.NONE)
                 state = state.copy(
                     loggedIn = CoolapkCredentialsStore.isLoggedIn(resolved),
                     identity = resolved.identityTextOrNull() ?: state.identity,
@@ -264,12 +265,12 @@ internal object CoolapkReady {
             }
         }
 
-        // 3) 签名材料：这里不主动失效缓存，已缓存时上面就已经是 true，不会走到这儿
+        // 3) 签名材料：内置数据直接算就绪（不需要 root），只有两边都没有时才走到提取与报错
         if (!state.blobCached) {
             try {
-                val cached = CoolapkAuthActions.extractBlob(context, invalidateFirst = false).second
-                state = state.copy(blobCached = cached)
-                if (!cached) {
+                val status = CoolapkAuthActions.extractBlob(context, invalidateFirst = false)
+                state = state.copy(blobCached = status.ready)
+                if (!status.ready) {
                     return@withContext CoolapkReadyResult(state, CoolapkReadyStep.BLOB, "blob_empty")
                 }
             } catch (e: CancellationException) {

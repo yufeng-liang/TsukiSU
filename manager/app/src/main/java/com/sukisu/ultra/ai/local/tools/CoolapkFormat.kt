@@ -750,6 +750,8 @@ internal object CoolapkFormat {
     }
 
     // 统一错误文案：协议层会把异常变成 isError，但友好中文文案对模型更可用。
+    // 除了「哪里错了」，这里再给一句「接下来该做什么」：错误分类不同，下一步差异很大，
+    // 模型自己猜很容易把「等冷却」猜成「去重新登录」，白让用户折腾一遍。
     fun failText(e: Throwable): String {
         if (e is CoolapkException) {
             val kind = e.kind.ifBlank { "api" }
@@ -758,11 +760,50 @@ internal object CoolapkFormat {
             if (e.errorCode != -1) sb.append("（code=").append(e.errorCode).append("）")
             val retry = e.retryAfter
             if (retry != null) sb.append("，建议 ").append(retry).append(" 秒后重试")
+            sb.append("\n下一步：").append(nextActionText(e))
             return sb.toString()
         }
         val name = e.javaClass.simpleName ?: "未知异常"
         return "调用失败：internal — " + name + "：" + (e.message ?: "无详细信息")
     }
+
+    /**
+     * 按错误分类给一句可执行的下一步。
+     *
+     * 自带 [CoolapkException.nextAction] 的优先用它（调用点更清楚当时缺什么）；
+     * 其余的按 kind 给通用建议，宁可保守也不要让模型把「风控」误判成「重新登录」。
+     */
+    fun nextActionText(e: CoolapkException): String = e.nextAction
+        ?: if (e.challenge != null) {
+            "告诉用户这次需要过一次人机验证：请他在聊天界面点「完成验证」，验完再重试本请求；" +
+                "刚才那份验证凭证没被接受或已过期。"
+        } else {
+            when (e.kind) {
+                CoolapkException.KIND_CAPTCHA ->
+                    "端点正在验证码冷却期，先别重复调用：等冷却结束后原样重试；" +
+                        "反复出现就运行 coolapk_doctor，看登录态与设备码来源是否正常。"
+                CoolapkException.KIND_RISK ->
+                    "告诉用户等 1~2 分钟再试；风控通常与登录态无关，不要让用户重新导入 Cookie；" +
+                        "持续出现再运行 coolapk_doctor。"
+                CoolapkException.KIND_AUTH_EXPIRED ->
+                    "到「设置 - AI 助手 - 酷安」点「一键就绪」重新读取本机酷安登录态，或粘贴新的 Cookie，然后重试。"
+                CoolapkException.KIND_CONFIG ->
+                    "到「设置 - AI 助手 - 酷安」点「一键就绪」补齐设备码与签名材料；" +
+                        "签名材料已随包内置，通常不再需要 root 提取。"
+                CoolapkException.KIND_NETWORK ->
+                    "检查网络或代理是否可用（本机酷安工具走的是设备自己的网络），然后原样重试。"
+                CoolapkException.KIND_TRANSIENT -> "服务端临时故障，等一会儿原样重试，不必改参数。"
+                CoolapkException.KIND_PARSE ->
+                    "接口返回的不是 JSON（多是风控页或网关错误页）：稍后重试；把原文交给用户能帮他判断是不是网络被劫持。"
+                CoolapkException.KIND_API ->
+                    if (e.errorCode == -415) {
+                        "让用户到「设置 - AI 助手 - 酷安」重新生成设备码，然后重试。"
+                    } else {
+                        "核对参数后重试；不确定就先跑 coolapk_doctor 看登录态与设备码。"
+                    }
+                else -> "原样重试；连续失败时运行 coolapk_doctor 排查。"
+            }
+        }
 
     // ---- 输入解析 ----
 

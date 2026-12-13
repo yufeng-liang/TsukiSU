@@ -36,6 +36,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import com.sukisu.ultra.R
 import com.sukisu.ultra.ai.aiSuccessColor
 import com.sukisu.ultra.ai.rememberAiHaptics
+import com.sukisu.ultra.ai.local.crypto.BlobSource
 import com.sukisu.ultra.ai.local.CoolapkCredentials
 import com.sukisu.ultra.ai.local.CoolapkCredentialsStore
 import kotlinx.coroutines.CancellationException
@@ -80,10 +81,12 @@ internal fun CoolapkAuthCardMiuix(modifier: Modifier = Modifier) {
     val scope = rememberCoroutineScope()
     val haptics = rememberAiHaptics()
 
-    // 手动档要用的技术信息：凭据、设备码、签名材料缓存标记
+    // 手动档要用的技术信息：凭据、设备码、签名材料来源
     var credentials by remember { mutableStateOf<CoolapkCredentials?>(null) }
     var deviceCode by remember { mutableStateOf<String?>(null) }
     var blobCached by remember { mutableStateOf(false) }
+    // 签名材料来自随包内置还是从酷安 APK 提取：前者不需要 root，文案要说清楚
+    var blobSource by remember { mutableStateOf(BlobSource.NONE) }
     // 状态点与第一行文案只看这一份
     var state by remember { mutableStateOf(CoolapkReadyCache.peek() ?: CoolapkReadyState(loaded = false)) }
     // 有耗时操作在跑：按钮统一置灰，避免连点重复写盘或重复解包
@@ -107,6 +110,7 @@ internal fun CoolapkAuthCardMiuix(modifier: Modifier = Modifier) {
                 credentials = it.credentials
                 deviceCode = it.deviceCode
                 blobCached = it.blobCached
+                blobSource = it.blobSource
             }
             .onFailure {
                 notice = CoolapkNotice(
@@ -278,11 +282,12 @@ internal fun CoolapkAuthCardMiuix(modifier: Modifier = Modifier) {
             coolapkAttempt {
                 CoolapkAuthActions.extractBlob(context, invalidateFirst = blobCached)
             }
-                .onSuccess { pair ->
-                    blobCached = pair.second
+                .onSuccess { status ->
+                    blobCached = status.ready
+                    blobSource = status.source
                     notice = CoolapkNotice(
                         res = R.string.ai_coolapk_auth_blob_ok,
-                        arg = pair.first.toString(),
+                        arg = status.size.toString(),
                         group = CoolapkNoticeGroup.BLOB,
                     )
                 }
@@ -595,10 +600,12 @@ internal fun CoolapkAuthCardMiuix(modifier: Modifier = Modifier) {
                 ) {
                     Text(
                         text = stringResource(
-                            if (blobCached) {
-                                R.string.ai_coolapk_auth_blob_ready
-                            } else {
-                                R.string.ai_coolapk_auth_blob_missing
+                            when {
+                                // 内置数据不需要 root，别让用户以为还得去提取一遍
+                                blobSource == BlobSource.BUNDLED ->
+                                    R.string.ai_coolapk_auth_blob_bundled
+                                blobCached -> R.string.ai_coolapk_auth_blob_ready
+                                else -> R.string.ai_coolapk_auth_blob_missing
                             },
                         ),
                         style = MiuixTheme.textStyles.footnote1.copy(fontSize = CoolapkHintSp),

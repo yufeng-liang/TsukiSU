@@ -41,6 +41,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.sukisu.ultra.R
 import com.sukisu.ultra.ai.rememberAiHaptics
+import com.sukisu.ultra.ai.local.crypto.BlobSource
+import com.sukisu.ultra.ai.local.crypto.BlobStatus
 import com.sukisu.ultra.ai.local.crypto.CoolapkAuthException
 import com.sukisu.ultra.ai.local.CoolapkCredentials
 import com.sukisu.ultra.ai.local.CoolapkCredentialsStore
@@ -88,10 +90,12 @@ internal fun CoolapkAuthCard(modifier: Modifier = Modifier) {
     val scope = rememberCoroutineScope()
     val haptics = rememberAiHaptics()
 
-    // 手动档要用的技术信息：凭据、设备码、签名材料缓存标记
+    // 手动档要用的技术信息：凭据、设备码、签名材料来源
     var credentials by remember { mutableStateOf<CoolapkCredentials?>(null) }
     var deviceCode by remember { mutableStateOf<String?>(null) }
     var blobCached by remember { mutableStateOf(false) }
+    // 签名材料来自随包内置还是从酷安 APK 提取：前者不需要 root，文案要说清楚
+    var blobSource by remember { mutableStateOf(BlobSource.NONE) }
     // 状态点与第一行文案只看这一份
     var state by remember { mutableStateOf(CoolapkReadyCache.peek() ?: CoolapkReadyState(loaded = false)) }
     // 有耗时操作在跑：按钮统一置灰，避免连点重复写盘或重复解包
@@ -116,6 +120,7 @@ internal fun CoolapkAuthCard(modifier: Modifier = Modifier) {
                 credentials = it.credentials
                 deviceCode = it.deviceCode
                 blobCached = it.blobCached
+                blobSource = it.blobSource
             }
             .onFailure {
                 notice = CoolapkNotice(
@@ -288,11 +293,12 @@ internal fun CoolapkAuthCard(modifier: Modifier = Modifier) {
         busy = true
         scope.launch {
             coolapkAttempt { CoolapkAuthActions.extractBlob(context, invalidateFirst = blobCached) }
-                .onSuccess { pair ->
-                    blobCached = pair.second
+                .onSuccess { status ->
+                    blobCached = status.ready
+                    blobSource = status.source
                     notice = CoolapkNotice(
                         res = R.string.ai_coolapk_auth_blob_ok,
-                        arg = pair.first.toString(),
+                        arg = status.size.toString(),
                         group = CoolapkNoticeGroup.BLOB,
                     )
                 }
@@ -628,10 +634,12 @@ internal fun CoolapkAuthCard(modifier: Modifier = Modifier) {
                     ) {
                         Text(
                             text = stringResource(
-                                if (blobCached) {
-                                    R.string.ai_coolapk_auth_blob_ready
-                                } else {
-                                    R.string.ai_coolapk_auth_blob_missing
+                                when {
+                                    // 内置数据不需要 root，别让用户以为还得去提取一遍
+                                    blobSource == BlobSource.BUNDLED ->
+                                        R.string.ai_coolapk_auth_blob_bundled
+                                    blobCached -> R.string.ai_coolapk_auth_blob_ready
+                                    else -> R.string.ai_coolapk_auth_blob_missing
                                 },
                             ),
                             style = MaterialTheme.typography.bodySmall.copy(fontSize = CoolapkHintSp),
@@ -650,6 +658,8 @@ internal data class CoolapkAuthSnapshot(
     val credentials: CoolapkCredentials,
     val deviceCode: String?,
     val blobCached: Boolean,
+    /** 签名材料来源：随包内置还是从酷安 APK 提取；界面据此说明要不要 root */
+    val blobSource: BlobSource = BlobSource.NONE,
 )
 
 /**
@@ -673,13 +683,15 @@ internal data class CoolapkNotice(
  * 失败一律抛出（不吞），由各自的界面翻成一行可读提示。
  */
 internal object CoolapkAuthActions {
-    /** 读本地凭据 + 设备码 + blob 缓存标记；设备码与 blob 各自兜底，互不拖累。 */
+    /** 读本地凭据 + 设备码 + 签名材料状态；设备码与 blob 各自兜底，互不拖累。 */
     suspend fun loadSnapshot(context: Context): CoolapkAuthSnapshot = withContext(Dispatchers.IO) {
         // probe 要求不跑 su，所以这里只读手动配置；本机酷安的登录态由卡片在后台补读
         val creds = CoolapkCredentialsStore.load(context)
         val code = runCatching { CoolapkRuntime.deviceCodeOrThrow(context) }.getOrNull()
-        val cached = runCatching { LibauthBlob.isCached(context) }.getOrDefault(false)
-        CoolapkAuthSnapshot(creds, code, cached)
+        // 只看状态、不触发提取：内置数据直接算就绪，因此没有 root 的新装也能显示「已就绪」
+        val blob = runCatching { LibauthBlob.status(context) }.getOrNull()
+            ?: BlobStatus(BlobSource.NONE, 0)
+        CoolapkAuthSnapshot(creds, code, blob.ready, blob.source)
     }
 
     /**
@@ -720,11 +732,12 @@ internal object CoolapkAuthActions {
     }
 
     /** 提取 libauth blob；invalidateFirst 为真时先失效再重取，按钮顺便兼作「重新提取」。 */
-    suspend fun extractBlob(context: Context, invalidateFirst: Boolean): Pair<Int, Boolean> =
+    suspend fun extractBlob(context: Context, invalidateFirst: Boolean): BlobStatus =
         withContext(Dispatchers.IO) {
             if (invalidateFirst) LibauthBlob.invalidate(context)
-            val size = LibauthBlob.load(context).size
-            size to LibauthBlob.isCached(context)
+            // load 成功后内存里就有数据，status 会带回真实来源（内置 / 从 APK 提取）
+            LibauthBlob.load(context)
+            LibauthBlob.status(context)
         }
 }
 

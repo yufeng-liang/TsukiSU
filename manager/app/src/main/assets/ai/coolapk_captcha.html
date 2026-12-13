@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-__CSP_NONCE__' https://cstaticdun.126.net; style-src 'unsafe-inline'; img-src data: https://cstaticdun.126.net; connect-src https://cstaticdun.126.net; frame-src https://cstaticdun.126.net; base-uri 'none'; form-action 'none'">
+<title>Coolapk captcha</title>
+<style>
+:root{--fg:__FG__;--sub:__SUB__;--accent:__ACCENT__}
+html,body{margin:0;padding:0;background:transparent;color:var(--sub);
+  font:15px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-text-size-adjust:100%}
+.wrap{padding:4px 2px}
+h2{font-size:16px;margin:0 0 6px;color:var(--fg)}
+p{margin:0 0 10px}
+button{font:inherit;border:0;border-radius:10px;background:var(--accent);color:#fff;
+  padding:10px 22px;cursor:pointer;min-width:132px}
+button[disabled]{opacity:.55;cursor:default}
+#status{white-space:pre-wrap;color:var(--sub);font-size:13px}
+#captcha{position:fixed;inset:0;z-index:9999;pointer-events:none}
+#captcha>*{pointer-events:auto}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <p id="hint"></p>
+  <button id="start" disabled></button>
+  <p id="status"></p>
+</div>
+<div id="captcha"></div>
+<script nonce="__CSP_NONCE__">
+// 文案与验证结果都交给原生：页面只管摆放控件，不再自带一套中英文
+const bridge = window.CoolapkCaptcha;
+const captchaId = __CAPTCHA_ID__;
+const elHint = document.getElementById('hint');
+const elStatus = document.getElementById('status');
+const button = document.getElementById('start');
+
+function label(key, fallback) {
+  try { const value = bridge && bridge.label(key); return value || fallback; }
+  catch (error) { return fallback; }
+}
+
+elHint.textContent = label('hint', '');
+button.textContent = label('loading', '');
+
+let pendingToken = '';
+function submit(token) {
+  pendingToken = '';
+  if (bridge && bridge.onValidate) bridge.onValidate(token);
+  elStatus.textContent = label('done', '');
+  button.textContent = label('doneButton', '');
+  button.disabled = true;
+}
+
+// 原生判断凭证不可接受时回调这里：把「已完成」回滚成「再试一次」
+window.__nativeFailed = () => {
+  elStatus.textContent = label('invalid', '');
+  button.disabled = false;
+  button.textContent = label('retry', '');
+};
+
+const script = document.createElement('script');
+script.src = 'https://cstaticdun.126.net/load.min.js';
+script.onload = () => { button.disabled = false; button.textContent = label('start', ''); };
+script.onerror = () => {
+  elStatus.textContent = label('loadFailed', '');
+  button.disabled = false;
+  button.textContent = label('retry', '');
+};
+document.head.appendChild(script);
+
+button.onclick = () => {
+  if (pendingToken) { submit(pendingToken); return; }
+  if (typeof window.initNECaptcha !== 'function') {
+    elStatus.textContent = label('notReady', '');
+    return;
+  }
+  button.disabled = true;
+  elStatus.textContent = label('verifying', '');
+  window.initNECaptcha({
+    captchaId, element: '#captcha', mode: 'popup', apiVersion: 2,
+    protocol: 'https', width: '320px', lang: 'zh-CN',
+    onVerify: (error, data) => {
+      if (error || !data || !data.validate) {
+        elStatus.textContent = label('failed', '');
+        button.disabled = false;
+        button.textContent = label('retry', '');
+        return;
+      }
+      pendingToken = `NEC:${captchaId.slice(0, 8)}:${data.validate}`;
+      submit(pendingToken);
+    },
+    onClose: () => {
+      if (!button.disabled) return;
+      button.disabled = false;
+      button.textContent = label('start', '');
+    }
+  }, instance => instance.verify(), () => {
+    elStatus.textContent = label('initFailed', '');
+    button.disabled = false;
+    button.textContent = label('retry', '');
+  });
+};
+</script>
+</body>
+</html>

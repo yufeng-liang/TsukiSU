@@ -4,6 +4,8 @@ import com.sukisu.ultra.ai.local.tools.CoolapkAppDetailTool
 import com.sukisu.ultra.ai.local.tools.CoolapkAuthorDigestTool
 import com.sukisu.ultra.ai.local.tools.CoolapkAuthorTool
 import com.sukisu.ultra.ai.local.tools.CoolapkBoardTool
+import com.sukisu.ultra.ai.local.tools.CoolapkCaptchaTool
+import com.sukisu.ultra.ai.local.tools.CoolapkDoctorTool
 import com.sukisu.ultra.ai.local.tools.CoolapkFeedDetailTool
 import com.sukisu.ultra.ai.local.tools.CoolapkGetUrlTool
 import com.sukisu.ultra.ai.local.tools.CoolapkHomeTool
@@ -86,7 +88,7 @@ internal data class LocalMcpToolResult(
 /**
  * 酷安工具的集中构造点。
  *
- * 16 个工具类的构造签名一旦变化，只需要改这里，不用动注册表与协议层。
+ * 18 个工具类的构造签名一旦变化，只需要改这里，不用动注册表与协议层。
  * HTTP 客户端全进程共用一个实例，懒创建，避免每次 tools/list 都新建连接池。
  */
 internal object CoolapkToolFactory {
@@ -120,6 +122,9 @@ internal object CoolapkToolFactory {
             CoolapkLoginStatusTool(http),
             CoolapkReadImageTool(http),
             CoolapkGetUrlTool(),
+            // 收尾两个是运维工具：验证码入口与自检，摆在最后，不抢业务工具的位置
+            CoolapkCaptchaTool(http),
+            CoolapkDoctorTool(http),
         )
     }
 }

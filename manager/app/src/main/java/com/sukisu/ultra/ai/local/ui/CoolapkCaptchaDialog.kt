@@ -1,0 +1,327 @@
+package com.sukisu.ultra.ai.local.ui
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Color as AndroidColor
+import android.webkit.JavascriptInterface
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.sukisu.ultra.R
+import com.sukisu.ultra.ai.local.CoolapkCaptchaHub
+import com.sukisu.ultra.ai.local.CoolapkCaptchaChallenge
+import kotlinx.coroutines.launch
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
+import top.yukonga.miuix.kmp.squircle.squircleBackground
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
+import java.util.Locale
+import java.util.UUID
+
+/** 易盾组件固定走这个源，页面 CSP 也只放它 */
+private const val CAPTCHA_BASE_URL = "https://cstaticdun.126.net/"
+
+/** 页面模板在 assets 里：文案与颜色都靠占位符替换，页面本身不带中英文 */
+private const val CAPTCHA_PAGE_ASSET = "ai/coolapk_captcha.html"
+
+/**
+ * 挂在聊天页外层的验证码门。
+ *
+ * 网络层命中易盾挑战后，[CoolapkCaptchaHub.prompt] 会变成非空；
+ * 这里弹出验证窗口，用户验完凭证落盘，原请求在 [CoolapkCaptchaHub.request] 里继续。
+ * 只有挂了这个门的界面才能弹窗：后台任务不该干等两分钟。
+ */
+@Composable
+internal fun CoolapkCaptchaGate(miuix: Boolean) {
+    val prompt by CoolapkCaptchaHub.prompt.collectAsStateWithLifecycle()
+    DisposableEffect(Unit) {
+        CoolapkCaptchaHub.attach()
+        onDispose { CoolapkCaptchaHub.detach() }
+    }
+    val current = prompt ?: return
+    if (miuix) {
+        CoolapkCaptchaDialogMiuix(current)
+    } else {
+        CoolapkCaptchaDialogMaterial(current)
+    }
+}
+
+/** Material 皮肤：与设置页里那张卡同一套配色，不额外引入新的视觉语言 */
+@Composable
+private fun CoolapkCaptchaDialogMaterial(prompt: CoolapkCaptchaHub.Prompt) {
+    var accepted by remember(prompt.id) { mutableStateOf(false) }
+    val onDismiss = { if (!accepted) CoolapkCaptchaHub.cancel(prompt.id) }
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false),
+    ) {
+        Box(
+            modifier = Modifier.fillMaxSize().padding(24.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(28.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            ) {
+                Column(modifier = Modifier.padding(20.dp)) {
+                    Text(
+                        text = stringResource(R.string.ai_coolapk_captcha_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = stringResource(R.string.ai_coolapk_captcha_subtitle),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    CaptchaWebContent(
+                        prompt = prompt,
+                        foreground = MaterialTheme.colorScheme.onSurface,
+                        secondary = MaterialTheme.colorScheme.onSurfaceVariant,
+                        accent = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.fillMaxWidth().height(236.dp),
+                        onAccepted = { accepted = true },
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        TextButton(onClick = onDismiss) {
+                            Text(stringResource(R.string.ai_coolapk_captcha_close))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Miuix 皮肤：圆角卡片与 Miuix 的字号，按钮用同一套主色 */
+@Composable
+private fun CoolapkCaptchaDialogMiuix(prompt: CoolapkCaptchaHub.Prompt) {
+    var accepted by remember(prompt.id) { mutableStateOf(false) }
+    val onDismiss = { if (!accepted) CoolapkCaptchaHub.cancel(prompt.id) }
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false),
+    ) {
+        Box(
+            modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 24.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .squircleBackground(color = colorScheme.surface, cornerRadius = 24.dp)
+                    .padding(20.dp),
+            ) {
+                MiuixText(
+                    text = stringResource(R.string.ai_coolapk_captcha_title),
+                    style = MiuixTheme.textStyles.title3,
+                    color = colorScheme.onSurface,
+                )
+                MiuixText(
+                    text = stringResource(R.string.ai_coolapk_captcha_subtitle),
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = colorScheme.onSurfaceVariantSummary,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                CaptchaWebContent(
+                    prompt = prompt,
+                    foreground = colorScheme.onSurface,
+                    secondary = colorScheme.onSurfaceVariantSummary,
+                    accent = colorScheme.primary,
+                    modifier = Modifier.fillMaxWidth().height(236.dp),
+                    onAccepted = { accepted = true },
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    MiuixText(
+                        text = stringResource(R.string.ai_coolapk_captcha_close),
+                        style = MiuixTheme.textStyles.button,
+                        color = colorScheme.primary,
+                        modifier = Modifier
+                            .padding(top = 8.dp, end = 4.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(onClick = onDismiss)
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 验证页面本体：一个开着 JS 桥的 WebView。
+ *
+ * 页面自己不带文案，`label(key)` 每次都回字符串资源，切系统语言立刻跟着变；
+ * 页面也不联网提交结果，`onValidate` 直接把 validate 交给 Kotlin 落盘。
+ */
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
+private fun CaptchaWebContent(
+    prompt: CoolapkCaptchaHub.Prompt,
+    foreground: Color,
+    secondary: Color,
+    accent: Color,
+    modifier: Modifier,
+    onAccepted: () -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var webView by remember(prompt.id) { mutableStateOf<WebView?>(null) }
+    val page = remember(prompt.id, foreground, secondary, accent) {
+        buildCaptchaPage(context, prompt.challenge, foreground, secondary, accent)
+    }
+    AndroidView(
+        modifier = modifier,
+        factory = { ctx ->
+            WebView(ctx).apply {
+                settings.javaScriptEnabled = true
+                settings.domStorageEnabled = true
+                // 页面只需要加载 CDN 上的组件：本地文件与 content:// 一概不开，降低被页面脚本摸到本地的面
+                settings.allowFileAccess = false
+                settings.allowContentAccess = false
+                setBackgroundColor(AndroidColor.TRANSPARENT)
+                webViewClient = object : WebViewClient() {
+                    // 页面不该跳走：验证组件用 iframe 弹层，主框架一旦要跳转就说明出了意外
+                    override fun shouldOverrideUrlLoading(
+                        view: WebView?,
+                        request: WebResourceRequest?,
+                    ): Boolean = true
+                }
+                addJavascriptInterface(
+                    CaptchaBridge(
+                        labels = { key -> context.getString(captchaLabelRes(key)) },
+                        onValidate = { token ->
+                            scope.launch {
+                                if (CoolapkCaptchaHub.complete(prompt.id, token)) {
+                                    onAccepted()
+                                } else {
+                                    // 页面已经把「已完成」写上去了，这里要回滚成「再试一次」
+                                    evaluateJavascript("window.__nativeFailed && window.__nativeFailed()", null)
+                                }
+                            }
+                        },
+                    ),
+                    "CoolapkCaptcha",
+                )
+                loadDataWithBaseURL(CAPTCHA_BASE_URL, page, "text/html", "utf-8", null)
+                webView = this
+            }
+        },
+    )
+    DisposableEffect(prompt.id) {
+        onDispose {
+            // 先摘掉桥再销毁：页面可能还在跑回调，留着桥等于让已关闭的窗口继续写状态
+            webView?.removeJavascriptInterface("CoolapkCaptcha")
+            webView?.destroy()
+            webView = null
+        }
+    }
+}
+
+/** 页面里的 `window.CoolapkCaptcha` 落到这里 */
+private class CaptchaBridge(
+    private val labels: (String) -> String,
+    private val onValidate: (String) -> Unit,
+) {
+
+    /** 文案由原生给，页面只负责摆放 */
+    @JavascriptInterface
+    fun label(key: String): String = labels(key)
+
+    /** 验证通过：validate 串交给 Kotlin，页面不参与提交 */
+    @JavascriptInterface
+    fun onValidate(token: String) {
+        onValidate(token)
+    }
+
+    /** 组件加载或初始化失败的提示由页面自己显示，这里不再重复上报 */
+    @JavascriptInterface
+    fun onError(reason: String) {
+        // 页面已显示对应文案；保留方法是为了 JS 契约稳定，不把原因外传到工具结果里
+    }
+}
+
+/** 页面文案键 → 字符串资源；未知键回落到提示句，页面永远有字可显示 */
+private fun captchaLabelRes(key: String): Int = when (key) {
+    "loading" -> R.string.ai_coolapk_captcha_loading
+    "start" -> R.string.ai_coolapk_captcha_start
+    "verifying" -> R.string.ai_coolapk_captcha_verifying
+    "done" -> R.string.ai_coolapk_captcha_done
+    "doneButton" -> R.string.ai_coolapk_captcha_done_button
+    "failed" -> R.string.ai_coolapk_captcha_failed
+    "retry" -> R.string.ai_coolapk_captcha_retry
+    "loadFailed" -> R.string.ai_coolapk_captcha_load_failed
+    "notReady" -> R.string.ai_coolapk_captcha_not_ready
+    "invalid" -> R.string.ai_coolapk_captcha_invalid
+    "initFailed" -> R.string.ai_coolapk_captcha_init_failed
+    else -> R.string.ai_coolapk_captcha_hint
+}
+
+/**
+ * 拼页面：占位符替换比在 Kotlin 里拼 HTML 更稳，也便于以后单独改视觉。
+ *
+ * nonce 每弹一次重生成；captchaId 走 JSON 字符串形态注入，避免拼接出可执行的代码。
+ */
+private fun buildCaptchaPage(
+    context: Context,
+    challenge: CoolapkCaptchaChallenge,
+    foreground: Color,
+    secondary: Color,
+    accent: Color,
+): String {
+    val raw = context.assets.open(CAPTCHA_PAGE_ASSET).use { it.readBytes() }.toString(Charsets.UTF_8)
+    val nonce = UUID.randomUUID().toString().replace("-", "")
+    return raw
+        .replace("__CSP_NONCE__", nonce)
+        .replace("__CAPTCHA_ID__", "\"" + challenge.captchaId + "\"")
+        .replace("__FG__", hexOf(foreground))
+        .replace("__SUB__", hexOf(secondary))
+        .replace("__ACCENT__", hexOf(accent))
+}
+
+private fun hexOf(color: Color): String =
+    String.format(Locale.US, "#%06X", color.toArgb() and 0xFFFFFF)

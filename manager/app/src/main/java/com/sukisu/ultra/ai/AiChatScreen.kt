@@ -30,6 +30,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.sukisu.ultra.ai.local.ui.CoolapkCaptchaGate
 
 /**
  * One conversation shared by the chat screen and the home-card status, so the
@@ -370,6 +371,10 @@ fun AiChatScreen(
             cleaned = state.flashState?.let { it.id in state.flashCleanedIds } == true,
         )
     }
+
+    // 酷安人机验证：工具命中易盾挑战时弹一次，验完凭证落盘、原请求原地重试。
+    // 挂在聊天页外层而不是某张卡片上：验证窗要盖住整页，也不该随消息滚出视口就消失。
+    CoolapkCaptchaGate(miuix = miuix)
 
     val shareMessage = shareMessageId?.let { id ->
         val index = state.messages.indexOfLast { it.id == id }

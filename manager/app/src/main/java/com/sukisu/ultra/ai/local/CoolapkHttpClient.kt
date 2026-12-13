@@ -198,6 +198,11 @@ internal class CoolapkHttpClient {
     var lastTokenError: String? = null
         private set
 
+    /** 最近一次收到的易盾挑战；doctor 与 coolapk_captcha 的 status 都读它 */
+    @Volatile
+    var lastCaptchaChallenge: CoolapkCaptchaChallenge? = null
+        private set
+
     /** 图片下载专用：自己跟跳转、每跳都验域名，所以关掉 OkHttp 的自动重定向 */
     private val imageClient: OkHttpClient by lazy {
         sharedClient.newBuilder()
@@ -274,6 +279,9 @@ internal class CoolapkHttpClient {
         }
         var lastError: CoolapkException? = null
         var lastStatus = -1
+        // 一次请求里最多弹一次验证：反复被拦说明登录态或设备码本身有问题，
+        // 无限弹窗只会把用户困在验证页里
+        var captchaAttempted = false
         for (attempt in 0..MAX_RETRIES) {
             if (attempt > 0) backoff(attempt - 1, lastError?.retryAfter ?: 0f)
             try {
@@ -287,6 +295,23 @@ internal class CoolapkHttpClient {
             } catch (e: CoolapkException) {
                 lastError = e
                 lastStatus = if (e.errorCode > 0) e.errorCode else -1
+                // 易盾挑战：能人工过的验证码就别让用户干等冷却。验过之后清掉端点冷却并原地重试，
+                // 这样同一轮对话里助手不必再发一次请求，用户也只看到「结果晚了十几秒」。
+                val challenge = e.challenge
+                if (challenge != null && !captchaAttempted) {
+                    captchaAttempted = true
+                    lastCaptchaChallenge = challenge
+                    if (verifyCaptcha(credentials, challenge)) {
+                        clearBlocked(basePath)
+                        // 已经过掉了这个挑战：清掉「最近挑战」，免得 doctor 与 coolapk_captcha 一直报「有挑战」
+                        lastCaptchaChallenge = null
+                        // 不带上这次挑战的 retryAfter：验完就重试，退避不能去读「冷却 300 秒」那个数
+                        lastError = null
+                        lastStatus = -1
+                        continue
+                    }
+                    throw e
+                }
                 // 只有 GET 重试：点赞、评论、关注这类写操作重放会重复提交
                 if (upper != "GET" || !e.retryable) throw e
             } catch (e: IOException) {
@@ -447,9 +472,17 @@ internal class CoolapkHttpClient {
         credentials: CoolapkCredentials,
     ): String {
         throttle()
-        val url = buildUrl(path, query)
+        val device = deviceCode(credentials)
+        val captcha = captchaCredential(credentials, device)
+        // 服务端指定了参数名时走查询串：OkHttp 会替我们编码，token 里的 ! 与 : 不会被拆坏
+        val effectiveQuery = if (captcha != null && captcha.field.isNotEmpty()) {
+            query + (captcha.field to captcha.token)
+        } else {
+            query
+        }
+        val url = buildUrl(path, effectiveQuery)
             ?: throw CoolapkException("非法请求路径：" + path, CoolapkException.KIND_CONFIG)
-        val headers = buildHeaders(credentials)
+        val headers = buildHeaders(credentials, device, captcha)
         val builder = Request.Builder().url(url).headers(headers)
         val request = when (method) {
             "GET" -> builder.get().build()
@@ -494,14 +527,18 @@ internal class CoolapkHttpClient {
         return text
     }
 
-    private suspend fun buildHeaders(credentials: CoolapkCredentials): Headers {
+    private suspend fun buildHeaders(
+        credentials: CoolapkCredentials,
+        deviceCode: String,
+        captcha: CoolapkCaptchaCredential?,
+    ): Headers {
         val builder = Headers.Builder()
             .add("X-Sdk-Int", "35")
             .add("X-Sdk-Locale", "zh-CN")
             .add("X-App-Mode", "universal")
             .add("X-App-Channel", "coolapk")
             .add("X-App-Id", CoolapkAuth.PACKAGE_NAME)
-            .add("X-App-Device", headerValue("X-App-Device", deviceCode(credentials)))
+            .add("X-App-Device", headerValue("X-App-Device", deviceCode))
             .add("X-App-Version", CoolapkAuth.APP_VERSION)
             .add("X-App-Code", CoolapkAuth.VERSION_CODE.toString())
             .add("X-Api-Version", "16")
@@ -516,10 +553,21 @@ internal class CoolapkHttpClient {
         tokenOrNull(credentials)?.let { token -> builder.add("X-App-Token", headerValue("X-App-Token", token)) }
         // 登录判定必须和解析侧一致：只贴整串 Cookie 时 uid+token 可能为空，
         // 但仍带有效 SESSID，用 CoolapkCredentialsStore.isLoggedIn 才不会再出现「判已登录却不带 Cookie」
-        if (CoolapkCredentialsStore.isLoggedIn(credentials)) {
-            cookieHeader(credentials)?.let { cookie -> builder.add("Cookie", headerValue("Cookie", cookie)) }
-        }
+        val cookie = if (CoolapkCredentialsStore.isLoggedIn(credentials)) cookieHeader(credentials) else null
+        // 验证凭证落在 validate= 上：服务端要求走查询参数时（captchaField 非空）这里不再重复挂
+        val merged = withCaptchaCookie(cookie, captcha)
+        if (merged != null) builder.add("Cookie", headerValue("Cookie", merged))
         return builder.build()
+    }
+
+    /** 把验证凭证并进 Cookie；没有凭证、或服务端要求走查询参数时原样返回 */
+    private fun withCaptchaCookie(
+        cookie: String?,
+        captcha: CoolapkCaptchaCredential?,
+    ): String? {
+        if (captcha == null || captcha.field.isNotEmpty()) return cookie
+        val entry = "validate=" + encode(captcha.token)
+        return if (cookie.isNullOrBlank()) entry else cookie + "; " + entry
     }
 
     /**
@@ -692,6 +740,37 @@ internal class CoolapkHttpClient {
         CoolapkCredentialsStore.resolve(CoolapkRuntime.requireContext())
     }
 
+    // ------------------------------------------------------------ 验证码
+
+    /**
+     * 取本次请求要带的验证凭证；身份变了就自然读不到（文件名按身份哈希）。
+     *
+     * 读盘失败一律当作没有凭证：大不了再验一次，不该因为一个坏文件把请求打回配置错误。
+     */
+    private suspend fun captchaCredential(
+        credentials: CoolapkCredentials,
+        deviceCode: String,
+    ): CoolapkCaptchaCredential? = withContext(Dispatchers.IO) {
+        val key = CoolapkCaptchaStore.identityKey(credentials, deviceCode)
+        CoolapkCaptchaStore.load(CoolapkRuntime.requireContext(), key)
+    }
+
+    /**
+     * 命中易盾挑战：请聊天页弹一次验证页，等用户验完。
+     *
+     * 旧凭证先删 —— 服务端这次仍然要挑战，说明上一份已经被拒了，留着只会让重试再撞一次。
+     * 没有界面挂载（后台、导出）时 [CoolapkCaptchaHub] 会立即返回 false，工具结果里会写明要用户自己验。
+     */
+    private suspend fun verifyCaptcha(
+        credentials: CoolapkCredentials,
+        challenge: CoolapkCaptchaChallenge,
+    ): Boolean {
+        val context = CoolapkRuntime.requireContext()
+        val key = CoolapkCaptchaStore.identityKey(credentials, deviceCode(credentials))
+        withContext(Dispatchers.IO) { CoolapkCaptchaStore.clear(context, key) }
+        return CoolapkCaptchaHub.request(context, key, challenge)
+    }
+
     // ------------------------------------------------------------ 限流与退避
 
     /**
@@ -748,6 +827,19 @@ internal class CoolapkHttpClient {
     ): CoolapkException {
         val retryAfter = parseRetryAfter(retryAfterHeader)
         if (code == 401 || code == 403) {
+            // 403 的响应体里也可能直接带易盾挑战。先解析挑战，再谈风控/登录态：
+            // 把它当成「登录失效」会让验证页与恢复路径整条落空，用户只能等冷却
+            val challenge = challengeOfBody(body)
+            if (challenge != null) {
+                markBlocked(basePath, CAPTCHA_COOLDOWN_SECONDS)
+                return CoolapkException(
+                    "请求要求人机验证（HTTP " + code + "）；完成验证后可重试",
+                    CoolapkException.KIND_CAPTCHA,
+                    code,
+                    CAPTCHA_COOLDOWN_SECONDS,
+                    challenge,
+                )
+            }
             val lower = body.lowercase(Locale.ROOT)
             val hit = RISK_HINTS.firstOrNull { lower.contains(it) }
             if (hit != null) {
@@ -789,6 +881,12 @@ internal class CoolapkHttpClient {
         }
         val kind = if (code >= 500) CoolapkException.KIND_TRANSIENT else CoolapkException.KIND_HTTP
         return CoolapkException("HTTP " + code + " 请求失败", kind, code, retryAfter)
+    }
+
+    /** 从错误响应体里读易盾挑战；JSON 解析失败或没有挑战一律返回 null（不猜、不构造） */
+    private fun challengeOfBody(body: String): CoolapkCaptchaChallenge? {
+        val root = runCatching { CoolapkJson.parse(body) }.getOrNull() as? JsonObject ?: return null
+        return CoolapkCaptchaChallenge.fromErrorRoot(root)
     }
 
     /** 把响应体压成单行短摘要：只取一句，避免把整段 HTML 塞进工具结果 */
@@ -837,7 +935,20 @@ internal class CoolapkHttpClient {
             errorCode = statusValue.toInt()
         }
         val haystack = root.toString()
+        // 易盾挑战先读：响应里带 captchaId 就说明这一趟能靠人工过掉，
+        // 不该被 403 / 「验证码」两个分支抢判成「只能等冷却」
+        val challenge = CoolapkCaptchaChallenge.fromErrorRoot(obj)
         if (errorCode == 403 || haystack.contains("captchaRequired")) {
+            if (challenge != null) {
+                markBlocked(basePath, CAPTCHA_COOLDOWN_SECONDS)
+                throw CoolapkException(
+                    message.ifBlank { "请求要求人机验证" },
+                    CoolapkException.KIND_CAPTCHA,
+                    403,
+                    CAPTCHA_COOLDOWN_SECONDS,
+                    challenge,
+                )
+            }
             // 403/captchaRequired 属于风控拒绝而非单纯登录态过期：归 KIND_RISK 并给端点冷却，
             // 别让上层误判成「必须重新导入登录信息」（那样只会让用户白折腾一遍）
             markBlocked(basePath, RISK_COOLDOWN_SECONDS)
@@ -846,6 +957,16 @@ internal class CoolapkHttpClient {
                 CoolapkException.KIND_RISK,
                 403,
                 RISK_COOLDOWN_SECONDS,
+            )
+        }
+        if (challenge != null) {
+            markBlocked(basePath, CAPTCHA_COOLDOWN_SECONDS)
+            throw CoolapkException(
+                message,
+                CoolapkException.KIND_CAPTCHA,
+                errorCode,
+                CAPTCHA_COOLDOWN_SECONDS,
+                challenge,
             )
         }
         if (message.contains("验证码")) {
@@ -884,6 +1005,11 @@ internal class CoolapkHttpClient {
         synchronized(blockedLock) {
             blockedUntil[basePath] = System.currentTimeMillis() + (cooldownSeconds * 1000f).toLong()
         }
+    }
+
+    /** 验证通过后清掉该端点的冷却：人已经过了一遍验证，再用冷却拦自己就没有道理了 */
+    private fun clearBlocked(basePath: String) {
+        synchronized(blockedLock) { blockedUntil.remove(basePath) }
     }
 
     // ------------------------------------------------------------ 小工具

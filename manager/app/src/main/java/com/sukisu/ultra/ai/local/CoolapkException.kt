@@ -15,6 +15,10 @@ internal class CoolapkException(
     val kind: String,
     val errorCode: Int = -1,
     val retryAfter: Float? = null,
+    /** 易盾挑战：非空表示这次失败能靠一次人机验证恢复，不要把它当成「去重新登录」 */
+    val challenge: CoolapkCaptchaChallenge? = null,
+    /** 显式指定的下一步动作，覆盖按 kind 推出来的通用建议 */
+    val nextAction: String? = null,
 ) : Exception(message) {
 
     /** 是否值得原样重试：只有网络抖动与临时性服务端错误为 true */

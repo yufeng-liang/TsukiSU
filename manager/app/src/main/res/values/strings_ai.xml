@@ -580,10 +580,27 @@
   <string name="ai_coolapk_auth_device_generated">Device code regenerated</string>
   <string name="ai_coolapk_auth_device_failed">Device code failed: %1$s</string>
   <string name="ai_coolapk_auth_blob_ready">Extracted</string>
-  <string name="ai_coolapk_auth_blob_missing">Not extracted</string>
+  <string name="ai_coolapk_auth_blob_bundled">Built-in (no root needed)</string>
+  <string name="ai_coolapk_auth_blob_missing">Not available</string>
   <string name="ai_coolapk_auth_blob_extract">Extract</string>
   <string name="ai_coolapk_auth_blob_ok">Signature data ready (%1$s bytes)</string>
   <string name="ai_coolapk_auth_blob_failed">Extract failed: %1$s</string>
+  <!-- Coolapk human check: shown only when Coolapk asks for it; the page text uses these too -->
+  <string name="ai_coolapk_captcha_title">Coolapk verification</string>
+  <string name="ai_coolapk_captcha_subtitle">Coolapk wants a quick human check first; the assistant continues the original request once it passes.</string>
+  <string name="ai_coolapk_captcha_close">Close</string>
+  <string name="ai_coolapk_captcha_hint">The check runs on this phone only: no Coolapk password, and nothing is sent to other services.</string>
+  <string name="ai_coolapk_captcha_loading">Loading the check…</string>
+  <string name="ai_coolapk_captcha_start">Start</string>
+  <string name="ai_coolapk_captcha_verifying">Complete the step in the popup window.</string>
+  <string name="ai_coolapk_captcha_done">Verified; continuing the request.</string>
+  <string name="ai_coolapk_captcha_done_button">Done</string>
+  <string name="ai_coolapk_captcha_failed">The check did not pass; try again.</string>
+  <string name="ai_coolapk_captcha_retry">Try again</string>
+  <string name="ai_coolapk_captcha_load_failed">Could not load the check; check the network and retry.</string>
+  <string name="ai_coolapk_captcha_not_ready">The check is still loading; wait a moment.</string>
+  <string name="ai_coolapk_captcha_invalid">That result was not accepted; please verify again.</string>
+  <string name="ai_coolapk_captcha_init_failed">The check failed to start; check the network and retry.</string>
   <!-- Coolapk sign-in failures: one plain sentence in the UI, raw kind stays in Technical details -->
   <string name="ai_coolapk_reason_not_installed">Coolapk is not installed on this phone</string>
   <string name="ai_coolapk_reason_root_denied">Root access is not granted, so Coolapk sign-in info cannot be read</string>
@@ -644,7 +661,7 @@
   <string name="ai_coolapk_auth_device_regenerate">Regenerate</string>
   <string name="ai_coolapk_auth_blob_title">Signing material</string>
   <string name="ai_coolapk_auth_blob_usage">Purpose: signs every request; the APIs reject a request that comes without it.</string>
-  <string name="ai_coolapk_auth_blob_source">How to get it: a block of data extracted from the Coolapk APK installed on this phone. Extracting it needs one root grant.</string>
+  <string name="ai_coolapk_auth_blob_source">Where it comes from: extracted from the Coolapk APK on this phone (needs one root grant); if that is not possible the copy bundled in the app is used instead.</string>
   <!-- AI 生成体验 / 用量与继续提问 -->
   <string name="ai_continue_asking">Chat suggestions</string>
   <string name="ai_continue_asking_summary">Show suggested follow-up questions after each answer.</string>

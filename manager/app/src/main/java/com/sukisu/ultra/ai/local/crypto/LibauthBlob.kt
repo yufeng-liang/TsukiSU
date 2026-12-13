@@ -3,13 +3,30 @@ package com.sukisu.ultra.ai.local.crypto
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
+import android.util.Base64
 import java.io.File
+import java.security.MessageDigest
+import java.util.Locale
 import java.util.zip.ZipFile
+
+/** 签名材料的来源：随包内置 / 从酷安 APK 提取后落盘 / 都没有 */
+internal enum class BlobSource { NONE, BUNDLED, EXTRACTED }
+
+/** 签名材料的当前状态：来源加字节数，设置页与 doctor 都按它说话 */
+internal data class BlobStatus(val source: BlobSource, val size: Int) {
+    val ready: Boolean get() = source != BlobSource.NONE
+}
 
 /**
  * 酷安 V3 签名用的 libauth blob。
  *
- * 三级取数：内存缓存 → filesDir 下的落盘缓存 → 现场从已安装的酷安 APK 里抽 libauth.so 再解析。
+ * 取数顺序：内存缓存 → filesDir 下的落盘缓存 → 现场从已安装的酷安 APK 里抽 libauth.so 再解析 →
+ * 随包分发的内置数据（assets/ai/coolapk_auth_blob.b64）。
+ *
+ * 前三步跟着用户装的那版酷安走，是最准确的来源；最后一步是兜底：没装酷安、没给 root、
+ * APK 里解析不出材料时，签名链路不该整条作废。内置数据对应酷安 16.2.0（与
+ * [CoolapkAuth.VERSION_CODE] 同一版本），载入时按 sha256 自校验，防止打包出错带进坏数据。
+ *
  * 解析规则与参考实现 libauth.py 一致：在 so 里找出长度不小于 1000 的 base64 连续串，逐个 base64 解码后
  * 逐字节异或 0x5A，取可打印字符（0x20 到 0x7E）比例最高、且比例不低于 0.9 的那个作为 blob。
  *
@@ -21,6 +38,12 @@ import java.util.zip.ZipFile
 internal object LibauthBlob {
     /** 落盘缓存文件名，放在应用私有目录 */
     private const val CACHE_NAME = "coolapk_auth_blob.bin"
+
+    /** 随包分发的内置签名数据（base64 文本），对应酷安 16.2.0 的 libauth */
+    private const val BUNDLED_ASSET = "ai/coolapk_auth_blob.b64"
+
+    /** 内置数据的 sha256：打包脚本或手工替换出错时，宁可明确报错也不要拿坏数据去签名 */
+    private const val BUNDLED_SHA256 = "da4ceb07c66fc54f85cb82b57adf0b900c635ae6f0636ca66778efe040e17de2"
 
     /** 缓存元信息后缀：记下写入时酷安 APK 的版本与时间，APK 一变就整份作废 */
     private const val META_SUFFIX = ".meta"
@@ -62,14 +85,82 @@ internal object LibauthBlob {
     @Volatile
     var explicitApkPath: String? = null
 
-    /** 取 blob：内存 → 落盘缓存 → 现场提取（并落盘） */
+    /**
+     * 取 blob：内存 → 落盘缓存 → APK 现场提取（并落盘）→ 内置数据兜底。
+     *
+     * 提取失败一律降级到内置数据，不再把「没装酷安 / 没 root」变成「酷安工具全不可用」；
+     * 两边都不可用时才抛错，并把提取那一步的原始原因带进提示里，方便 doctor 与设置页解释。
+     */
     fun load(context: Context): ByteArray {
         memory?.let { return it }
         val cached = readCache(context)
         if (cached != null) {
             memory = cached
+            memorySource = BlobSource.EXTRACTED
             return cached
         }
+        val extracted = try {
+            extractFresh(context)
+        } catch (e: CoolapkAuthException) {
+            lastExtractError = e.message
+            null
+        } catch (e: Exception) {
+            lastExtractError = e.message ?: e.javaClass.simpleName
+            null
+        }
+        if (extracted != null) {
+            writeCache(context, extracted)
+            memory = extracted
+            memorySource = BlobSource.EXTRACTED
+            lastExtractError = null
+            return extracted
+        }
+        val bundled = try {
+            loadBundled(context)
+        } catch (e: CoolapkAuthException) {
+            throw CoolapkAuthException(
+                e.message.orEmpty() + "；从酷安 APK 提取也不可用：" +
+                    (lastExtractError ?: "原因未知"),
+                e.kind,
+            )
+        }
+        lastExtractError = lastExtractError ?: "APK 提取不可用"
+        memory = bundled
+        memorySource = BlobSource.BUNDLED
+        return bundled
+    }
+
+    /** 当前签名数据从哪来；[BlobSource.NONE] 表示两边都拿不到。 */
+    fun status(context: Context): BlobStatus {
+        memory?.let { return BlobStatus(memorySource, it.size) }
+        // 走一次 readCache：缓存对不上当前酷安 APK 时它自己会作废，这里报的「已提取」才不会说谎
+        val cached = readCache(context)
+        if (cached != null) {
+            return BlobStatus(BlobSource.EXTRACTED, cached.size)
+        }
+        val bundled = try {
+            loadBundled(context)
+        } catch (e: Exception) {
+            return BlobStatus(BlobSource.NONE, 0)
+        }
+        return BlobStatus(BlobSource.BUNDLED, bundled.size)
+    }
+
+    /** 最近一次从酷安 APK 提取失败的原因；成功或还没试过时为 null（doctor 与设置页展示用） */
+    @Volatile
+    var lastExtractError: String? = null
+        private set
+
+    /** 最近一次载入的 blob 来源，供 [status] 在内存命中的时候回答 */
+    @Volatile
+    private var memorySource: BlobSource = BlobSource.NONE
+
+    /** 内置数据的解析缓存：同一个进程里反复调 status 时不必每次解码 */
+    @Volatile
+    private var bundledCache: ByteArray? = null
+
+    /** 从 APK 现场提取一遍（不落盘），长度不够视为坏结果 */
+    private fun extractFresh(context: Context): ByteArray {
         val apkPath = findApkPath(context)
         val extracted = extractFromApk(apkPath)
         if (extracted.size < MIN_BLOB_SIZE) {
@@ -79,21 +170,54 @@ internal object LibauthBlob {
                 "blob_short",
             )
         }
-        writeCache(context, extracted)
-        memory = extracted
         return extracted
     }
 
-    /** 是否已有可用的 blob（内存或落盘缓存；落盘缓存必须达到最小长度才算可用） */
-    fun isCached(context: Context): Boolean {
-        if (memory != null) return true
-        val file = cacheFile(context)
-        return file.isFile && file.length() >= MIN_BLOB_SIZE
+    /**
+     * 读随包分发的内置签名数据，并按 sha256 自校验。
+     *
+     * 这份数据是 930 字节、对应酷安 16.2.0 的 libauth；它不是「随便能用的常量」，
+     * 校验失败说明打包时写坏了，必须报错而不是硬用 —— 拿错数据算出来的 token 会被服务端一律拒绝。
+     */
+    private fun loadBundled(context: Context): ByteArray {
+        bundledCache?.let { return it }
+        val text = try {
+            context.assets.open(BUNDLED_ASSET).use { it.readBytes() }.toString(Charsets.UTF_8).trim()
+        } catch (e: Exception) {
+            throw CoolapkAuthException(
+                "内置签名数据缺失（assets/" + BUNDLED_ASSET + "）：请重新安装完整安装包",
+                "blob_missing",
+            )
+        }
+        val bytes = try {
+            Base64.decode(text, Base64.DEFAULT)
+        } catch (e: Exception) {
+            throw CoolapkAuthException("内置签名数据不是合法的 base64", "blob_short")
+        }
+        if (bytes.size < MIN_BLOB_SIZE) {
+            throw CoolapkAuthException(
+                "内置签名数据长度 " + bytes.size + " 小于最小长度 " + MIN_BLOB_SIZE,
+                "blob_short",
+            )
+        }
+        if (sha256Hex(bytes) != BUNDLED_SHA256) {
+            throw CoolapkAuthException("内置签名数据校验失败（sha256 不匹配）", "blob_cache")
+        }
+        bundledCache = bytes
+        return bytes
     }
 
-    /** 丢掉内存与落盘缓存（含元信息与临时文件），下次 load 重新从 APK 提取 */
+    private fun sha256Hex(bytes: ByteArray): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
+        val sb = StringBuilder(digest.size * 2)
+        for (b in digest) sb.append(String.format(Locale.US, "%02x", b))
+        return sb.toString()
+    }
+
+    /** 丢掉内存与落盘缓存（含元信息与临时文件），下次 load 重新从 APK 提取；内置数据仍可用 */
     fun invalidate(context: Context) {
         memory = null
+        memorySource = BlobSource.NONE
         deleteCache(context)
     }
 
