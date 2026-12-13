@@ -1,0 +1,40 @@
+name: Manager Guards
+
+# 管理器 APP 的静态护栏：字符串键可解析、Miuix 分支不引 material3、Material 分支不引 miuix。
+#
+# 为什么不放进 build-manager.yml：那一条是重活（LKM / ksud / BuiltZygisk / 签名），
+# 改一行文案也要等十几分钟；这里只读源码，几十秒出结论，能把「文案漏 key」「主题串味」
+# 这类问题在提交那一刻就挡下来。
+
+on:
+  push:
+    branches:
+      - 'main'
+      - 'dev'
+    paths:
+      - '.github/workflows/manager-guards.yml'
+      - '.github/scripts/ci/manager-guards.sh'
+      - 'manager/app/src/main/java/**'
+      - 'manager/app/src/main/res/**'
+  pull_request:
+    branches:
+      - 'main'
+      - 'dev'
+    paths:
+      - '.github/workflows/manager-guards.yml'
+      - '.github/scripts/ci/manager-guards.sh'
+      - 'manager/app/src/main/java/**'
+      - 'manager/app/src/main/res/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  guards:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Run manager static guards
+        run: bash .github/scripts/ci/manager-guards.sh

@@ -74,8 +74,13 @@ object SuSFSManager {
     suspend fun updateKstat(context: Context, path: String): Boolean = SuSFSPathManager.updateKstat(context, path)
     suspend fun updateKstatFullClone(context: Context, path: String): Boolean = SuSFSPathManager.updateKstatFullClone(context, path)
 
-    suspend fun createBackup(context: Context, backupFilePath: String): Boolean = SuSFSBackupManager.createBackup(context, backupFilePath)
-    suspend fun restoreFromBackup(context: Context, backupFilePath: String): Boolean = SuSFSBackupManager.restoreFromBackup(context, backupFilePath)
+    suspend fun createBackup(context: Context, backupFilePath: String, silent: Boolean = false): Boolean =
+        SuSFSBackupManager.createBackup(context, backupFilePath, silent)
+    suspend fun restoreFromBackup(
+        context: Context,
+        backupFilePath: String,
+        confirmDeviceMismatch: (suspend (backupDeviceInfo: String) -> Boolean)? = null,
+    ): Boolean = SuSFSBackupManager.restoreFromBackup(context, backupFilePath, confirmDeviceMismatch)
     suspend fun validateBackupFile(backupFilePath: String): BackupData? = SuSFSBackupManager.validateBackupFile(backupFilePath)
     fun getDefaultBackupFileName(): String = SuSFSBackupManager.getDefaultBackupFileName()
 

@@ -471,7 +471,14 @@ fun ThemeStoreScreen(
 
     LaunchedEffect(state.downloadFailed) {
         if (state.downloadFailed) {
-            Toast.makeText(context, R.string.theme_store_download_failed, Toast.LENGTH_SHORT).show()
+            // 失败要把原因带上，用户才知道是网络问题还是凭证问题；按钮仍在，再点一次即重试。
+            val reason = state.downloadError
+            val message = if (reason.isNullOrBlank()) {
+                context.getString(R.string.theme_store_download_failed)
+            } else {
+                context.getString(R.string.theme_store_download_failed_with_reason, reason)
+            }
+            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
             viewModel.clearDownloadError()
         }
     }

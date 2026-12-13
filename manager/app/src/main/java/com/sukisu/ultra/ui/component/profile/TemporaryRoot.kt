@@ -23,12 +23,38 @@ import kotlinx.coroutines.withContext
 
 object TemporaryRoot {
     private const val PREFS = "temporary_root"
+
+    // 偏好键：自定义授权时长（分钟）。
+    private const val PREF_MINUTES_KEY = "minutes"
+
+    // 自定义时长允许的分钟上下限：1 分钟 ~ 7 天（10080 分钟）。
+    internal const val MIN_CUSTOM_MINUTES = 1
+    internal const val MAX_CUSTOM_MINUTES = 10080
+
+    // 自定义时长输入最多 5 位数字。
+    internal const val MAX_CUSTOM_DIGITS = 5
+
+    // 时长下拉里的常用候选档位（分钟）。
+    internal val DEFAULT_DURATION_CHOICES = listOf(5, 10, 30, 60)
+
+    // 秒与分钟的换算系数。
+    internal const val SECONDS_PER_MINUTE = 60L
+
+    // 临时授权档位（秒）：10 秒测试档、10 分钟档；0 秒表示持续到重启。
+    internal const val TEST_GRANT_SECONDS = 10L
+    internal const val TEN_MINUTES_SECONDS = 600L
+    internal const val UNTIL_REBOOT_SECONDS = 0L
+
+    // 未自定义时的默认时长（分钟）。
+    internal const val DEFAULT_DURATION_MINUTES = 10
+
     private val profileJson = kotlinx.serialization.json.Json { encodeDefaults = true }
     fun defaultMinutes(context: android.content.Context) =
-        context.getSharedPreferences(PREFS, 0).getInt("minutes", 10).coerceIn(1, 10080)
+        context.getSharedPreferences(PREFS, 0).getInt(PREF_MINUTES_KEY, DEFAULT_DURATION_MINUTES)
+            .coerceIn(MIN_CUSTOM_MINUTES, MAX_CUSTOM_MINUTES)
 
     fun setDefaultMinutes(context: android.content.Context, minutes: Int) {
-        context.getSharedPreferences(PREFS, 0).edit().putInt("minutes", minutes).apply()
+        context.getSharedPreferences(PREFS, 0).edit().putInt(PREF_MINUTES_KEY, minutes).apply()
     }
 
     suspend fun status(uid: Int): String = withContext(Dispatchers.IO) {
@@ -58,7 +84,7 @@ object TemporaryRoot {
 fun TemporaryRootPreferences() {
     val context = LocalContext.current
     var minutes by remember { mutableIntStateOf(TemporaryRoot.defaultMinutes(context)) }
-    val durations = (listOf(5, 10, 30, 60) + minutes).distinct().sorted()
+    val durations = (TemporaryRoot.DEFAULT_DURATION_CHOICES + minutes).distinct().sorted()
     var showCustom by rememberSaveable { mutableStateOf(false) }
     val labels = durations.map { stringResource(R.string.temporary_root_minutes, it) } +
         stringResource(R.string.temporary_root_custom_duration)
@@ -75,10 +101,10 @@ fun TemporaryRootPreferences() {
             val text = minutes.toString()
             mutableStateOf(TextFieldValue(text, selection = TextRange(text.length)))
         }
-        val valid = input.text.toIntOrNull()?.let { it in 1..10080 } == true
+        val valid = input.text.toIntOrNull()?.let { it in TemporaryRoot.MIN_CUSTOM_MINUTES..TemporaryRoot.MAX_CUSTOM_MINUTES } == true
         val onInput: (TextFieldValue) -> Unit = { value ->
             // Keep selection-only and IME composition updates, not just text.
-            if (value.text.length <= 5 && value.text.all { it in '0'..'9' }) input = value
+            if (value.text.length <= TemporaryRoot.MAX_CUSTOM_DIGITS && value.text.all { it in '0'..'9' }) input = value
         }
         val onConfirm: () -> Unit = {
             if (valid) {
@@ -105,10 +131,10 @@ internal fun temporaryRootOptions(includePermanent: Boolean): List<RootGrantOpti
     val minutes = TemporaryRoot.defaultMinutes(LocalContext.current)
     return buildList {
         if (includePermanent) add(RootGrantOption(null, stringResource(R.string.temporary_root_permanent)))
-        add(RootGrantOption(10L, stringResource(R.string.temporary_root_allow_seconds_test, 10)))
-        add(RootGrantOption(600L, stringResource(R.string.temporary_root_allow_minutes, 10)))
-        if (minutes != 10) add(RootGrantOption(minutes * 60L, stringResource(R.string.temporary_root_allow_minutes, minutes)))
-        add(RootGrantOption(0L, stringResource(R.string.temporary_root_until_reboot)))
+        add(RootGrantOption(TemporaryRoot.TEST_GRANT_SECONDS, stringResource(R.string.temporary_root_allow_seconds_test, 10)))
+        add(RootGrantOption(TemporaryRoot.TEN_MINUTES_SECONDS, stringResource(R.string.temporary_root_allow_minutes, 10)))
+        if (minutes != TemporaryRoot.DEFAULT_DURATION_MINUTES) add(RootGrantOption(minutes * TemporaryRoot.SECONDS_PER_MINUTE, stringResource(R.string.temporary_root_allow_minutes, minutes)))
+        add(RootGrantOption(TemporaryRoot.UNTIL_REBOOT_SECONDS, stringResource(R.string.temporary_root_until_reboot)))
     }
 }
 

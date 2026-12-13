@@ -26,6 +26,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.LocalUiMode
 import com.sukisu.ultra.ui.UiMode
+import com.sukisu.ultra.ui.component.dialog.ConfirmResult
+import com.sukisu.ultra.ui.component.dialog.rememberConfirmDialog
 import com.sukisu.ultra.ui.component.rebootlistpopup.rememberRebootAction
 import com.sukisu.ultra.ui.component.rebootlistpopup.rememberRebootChoices
 import com.sukisu.ultra.ui.navigation3.LocalNavigator
@@ -50,6 +52,8 @@ fun BuiltinZygiskScreen() {
     val rebootAction = rememberRebootAction()
     // Set while the restart question for a just-selected provider is open.
     var exitTarget by remember { mutableStateOf<String?>(null) }
+    // 切换内置 Zygisk 提供方前的破坏性确认；取消则不改配置，开关回到原状态。
+    val switchConfirmDialog = rememberConfirmDialog()
 
     LaunchedEffect(Unit) {
         viewModel.load()
@@ -64,12 +68,22 @@ fun BuiltinZygiskScreen() {
             Toast.makeText(context, R.string.builtin_zygisk_option_failed, Toast.LENGTH_SHORT).show()
         }
     }
-    val onSwitch = { target: String, name: String ->
-        exitTarget = name
-        viewModel.switchInBackground(target) { ok ->
-            if (!ok) {
-                exitTarget = null
-                Toast.makeText(ksuApp, R.string.builtin_zygisk_switch_failed, Toast.LENGTH_SHORT).show()
+    // 显式标注返回 Unit：lambda 最后一句是 scope.launch，否则会被推断成 (String, String) -> Job
+    val onSwitch: (String, String) -> Unit = { target: String, name: String ->
+        scope.launch {
+            if (switchConfirmDialog.awaitConfirm(
+                    title = context.getString(R.string.zygisk_toggle_confirm_title),
+                    content = context.getString(R.string.zygisk_toggle_confirm_message),
+                    destructive = true,
+                ) == ConfirmResult.Confirmed
+            ) {
+                exitTarget = name
+                viewModel.switchInBackground(target) { ok ->
+                    if (!ok) {
+                        exitTarget = null
+                        Toast.makeText(ksuApp, R.string.builtin_zygisk_switch_failed, Toast.LENGTH_SHORT).show()
+                    }
+                }
             }
         }
     }

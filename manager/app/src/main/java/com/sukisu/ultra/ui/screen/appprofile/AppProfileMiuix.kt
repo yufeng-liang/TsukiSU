@@ -363,7 +363,9 @@ private fun AppProfileInner(
             )
         }
 
-        ProfileBox(dropdownMode, isRootGranted) { mode ->
+        // 「是否有模板」必须来自真实模板列表 templates 非空；授权状态只决定根/非根分支，
+        // 不能再用 isRootGranted 代替。非根应用依旧不展示模板选项，避免出现不可用的死选项。
+        ProfileBox(dropdownMode, isRootGranted && templates.isNotEmpty()) { mode ->
             if (isRootGranted) {
                 when (mode) {
                     Mode.Default, Mode.Custom -> {

@@ -276,6 +276,7 @@ fun AiChatScreen(
         onNewSession = tapped(model::newSession),
         onSwitchSession = model::switchSession,
         onDeleteSession = tapped(model::deleteSession),
+        onRenameSession = { id, title -> model.renameSession(id, title) },
         onRegenerate = tapped(model::regenerate),
         onShareMessage = { id -> shareMessageId = id },
         onDismissError = tapped(model::clearError),
@@ -301,6 +302,7 @@ fun AiChatScreen(
         onResumeQueue = tapped(model::resumeQueue),
         onEditQueued = model::editQueued,
         onDeleteQueued = tapped(model::removeQueued),
+        onEditResend = model::editAndResend,
         onSetCapability = model::setCapability,
         onSelectModel = model::selectModel,
         onSetThinkingMode = model::setThinkingMode,
@@ -421,6 +423,8 @@ data class AiChatActions(
     val onNewSession: () -> Unit = {},
     val onSwitchSession: (String) -> Unit = {},
     val onDeleteSession: (String) -> Unit = {},
+    /** 重命名会话；参数是会话 id 与新标题（调用侧已做非空/长度校验）。 */
+    val onRenameSession: (String, String) -> Unit = { _, _ -> },
     val onRegenerate: () -> Unit,
     /** 打开分享图预览；参数是助手消息 id。 */
     val onShareMessage: (String) -> Unit = {},

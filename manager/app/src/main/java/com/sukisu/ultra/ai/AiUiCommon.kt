@@ -7,47 +7,20 @@ import android.view.View
 import android.graphics.BitmapFactory
 import android.util.Base64
 import android.widget.Toast
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
+import java.io.IOException
+import java.io.InterruptedIOException
+import java.net.ConnectException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
+import javax.net.ssl.SSLException
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
@@ -56,7 +29,6 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
@@ -81,6 +53,22 @@ data class AiTestState(
     val success: Boolean = true,
 )
 
+/**
+ * 把请求层异常翻译成用户可读的分类文案；原始异常信息只进日志，不上屏。
+ * 分类：网络超时 / 网络不可达 / 密钥无效或未配置 / 限流 / 服务端错误 / 未知。
+ */
+internal fun mapAiErrorMessage(error: Throwable): String = when (error) {
+    is AiApiException -> when (error.statusCode) {
+        401, 403 -> aiContext.getString(R.string.ai_error_unauthorized)
+        429 -> aiContext.getString(R.string.ai_error_rate_limited)
+        else -> aiContext.getString(R.string.network_server_error)
+    }
+    is SocketTimeoutException, is InterruptedIOException -> aiContext.getString(R.string.network_timeout)
+    is UnknownHostException, is ConnectException, is SSLException -> aiContext.getString(R.string.network_offline)
+    is IOException -> aiContext.getString(R.string.network_server_error)
+    else -> aiContext.getString(R.string.horizon_unknown_error)
+}
+
 suspend fun runAiConnectionTest(config: AiConfig): AiTestState = withContext(Dispatchers.IO) {
     if (config.endpoint.isBlank()) {
         return@withContext AiTestState(message = aiContext.getString(R.string.ai_address_required), success = false)
@@ -90,12 +78,12 @@ suspend fun runAiConnectionTest(config: AiConfig): AiTestState = withContext(Dis
     }
     try {
         val reply = AiApiClient.test(config)
-        AiTestState(message = reply.ifBlank { "OK" }, success = true)
+        AiTestState(message = reply.ifBlank { aiContext.getString(R.string.ai_test_connection_ok) }, success = true)
     } catch (cancelled: kotlinx.coroutines.CancellationException) {
         throw cancelled
     } catch (error: Exception) {
         AiTestState(
-            message = error.message ?: error.javaClass.simpleName,
+            message = mapAiErrorMessage(error),
             success = false,
         )
     }
@@ -156,7 +144,12 @@ private val AI_URL_TRAILING = charArrayOf(
     '.', ',', ';', ':', ')', ']', '}', '。', '，', '、', '！', '？',
 )
 
-/** Make http(s) URLs tappable in assistant and tool text. */
+/**
+ * 把助手正文与工具文本里的 http(s) 链接变成可点链接。
+ *
+ * 匹配到的 URL 尾部标点（句读、括号等）不算链接地址，会从链接里剥离、保留在正文末尾；
+ * 剥不掉的残缺地址原样保留，不强行包成链接。
+ */
 internal fun linkifyAiText(text: String, linkColor: Color): AnnotatedString = buildAnnotatedString {
     val matches = AI_URL_REGEX.findAll(text).toList()
     if (matches.isEmpty()) {
@@ -182,123 +175,6 @@ internal fun linkifyAiText(text: String, linkColor: Color): AnnotatedString = bu
 }
 
 
-/**
- * Thumbnails of the screenshots waiting to be sent with the next message.
- *
- * Material and Miuix composers share this row: it only uses foundation widgets,
- * so it renders the same under both themes.
- */
-@Composable
-fun PendingImagesRow(
-    images: List<AiImage>,
-    onRemove: (Int) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    if (images.isEmpty()) return
-    var previewIndex by remember { mutableStateOf<Int?>(null) }
-    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
-        // 每张缩略图按输入区宽度五等分：5 张刚好排满一行，超过 5 张自动换行。
-        val gap = 8.dp
-        val itemSize = ((maxWidth - gap * 4) / 5).coerceAtLeast(44.dp)
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(gap),
-            verticalArrangement = Arrangement.spacedBy(gap),
-        ) {
-            images.forEachIndexed { index, image ->
-                val bitmap = remember(image.base64) { decodeAiThumbnail(image.base64) }
-                Box(
-                    modifier = Modifier
-                        .size(itemSize)
-                        .clickable { previewIndex = index },
-                ) {
-                    Surface(
-                        modifier = Modifier.fillMaxSize(),
-                        shape = RoundedCornerShape(10.dp),
-                        tonalElevation = 1.dp,
-                    ) {
-                        if (bitmap != null) {
-                            Image(
-                                bitmap = bitmap,
-                                contentDescription = stringResource(R.string.ai_image_preview),
-                                modifier = Modifier.fillMaxSize(),
-                                contentScale = ContentScale.Crop,
-                            )
-                        } else {
-                            Box(Modifier.fillMaxSize())
-                        }
-                    }
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .clip(CircleShape)
-                            .size(26.dp)
-                            .clickable(onClick = { onRemove(index) }),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ai_ic_remove),
-                            contentDescription = stringResource(R.string.ai_image_remove),
-                            tint = Color.Unspecified,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
-                }
-            }
-        }
-    }
-    AiPendingImagePreviewHost(images = images, initialIndex = previewIndex, onDismiss = { previewIndex = null })
-}
-
-/**
- * Chips of arbitrary files waiting to be sent with the next message.
- */
-@Composable
-fun PendingFilesRow(
-    files: List<AiFileAttachment>,
-    onRemove: (Int) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    if (files.isEmpty()) return
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        files.forEachIndexed { index, file ->
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                tonalElevation = 1.dp,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Description,
-                        contentDescription = file.name,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = file.name,
-                        style = MaterialTheme.typography.bodySmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    IconButton(
-                        onClick = { onRemove(index) },
-                        modifier = Modifier.size(24.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = stringResource(R.string.ai_file_remove),
-                            modifier = Modifier.size(14.dp),
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
 /** 缩略图解码：先读边界再按 128px 目标采样，避免 10MB 图片直接全尺寸进内存。 */
 internal fun decodeAiThumbnail(base64: String): ImageBitmap? = runCatching {
     val bytes = Base64.decode(base64, Base64.DEFAULT)
@@ -322,33 +198,6 @@ internal fun decodeAiFullImage(base64: String): ImageBitmap? = runCatching {
 
 /** miuix 0.9.5 起移除了这个 helper；这里保留项目原来的判断口径。 */
 internal fun isRuntimeShaderSupported(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-
-/** Thumbnails of images already sent in a user message. Read-only: no remove buttons. */
-@Composable
-fun SentImagesRow(
-    images: List<AiImage>,
-    modifier: Modifier = Modifier,
-) {
-    if (images.isEmpty()) return
-    Row(
-        modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        images.forEach { image ->
-            val bitmap = remember(image.base64) { decodeAiThumbnail(image.base64) }
-            if (bitmap != null) {
-                Image(
-                    bitmap = bitmap,
-                    contentDescription = stringResource(R.string.ai_image_preview),
-                    modifier = Modifier
-                        .size(64.dp)
-                        .clip(RoundedCornerShape(10.dp)),
-                    contentScale = ContentScale.Crop,
-                )
-            }
-        }
-    }
-}
 
 /**
  * AI 聊天页输入区的首帧高度估算值。

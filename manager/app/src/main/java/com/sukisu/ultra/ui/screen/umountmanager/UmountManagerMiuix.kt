@@ -7,10 +7,6 @@ import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -107,7 +103,7 @@ fun UmountManagerMiuix(
         floatingActionButton = {
             FloatingActionButton(backdrop = backdrop, onClick = actions.onAddClick) {
                 Icon(
-                    imageVector = Icons.Rounded.Add,
+                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Add),
                     contentDescription = null,
                     tint = Color.White
                 )
@@ -136,7 +132,7 @@ fun UmountManagerMiuix(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Info,
+                            painter = rememberSymbolPainter(MiuixIcons.Symbol.Info),
                             contentDescription = null,
                             tint = colorScheme.primary
                         )
@@ -224,7 +220,7 @@ private fun UmountPathCardMiuix(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
-                imageVector = Icons.Rounded.Folder,
+                painter = rememberSymbolPainter(MiuixIcons.Symbol.Folder),
                 contentDescription = null,
                 tint = colorScheme.primary,
                 modifier = Modifier.size(24.dp)

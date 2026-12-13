@@ -170,16 +170,23 @@ class SettingsRepositoryImpl : SettingsRepository {
         if (prefs.contains(key)) {
             if (!themeAccessPrefs.contains(key)) {
                 val original = prefs.getString(key, null)
-                check(themeAccessPrefs.edit().putString(key, original).commit())
+                // 非阻塞写入：apply() 先更内存、磁盘异步落盘；异常（少见）记日志可见，不再用同步 commit 卡线程。
+                runCatching { themeAccessPrefs.edit().putString(key, original).apply() }
+                    .onFailure { Log.w("Settings", "failed to migrate access setting $key", it) }
             }
-            check(prefs.edit().remove(key).commit())
+            runCatching { prefs.edit().remove(key).apply() }
+                .onFailure { Log.w("Settings", "failed to remove plaintext access setting $key", it) }
         }
         themeAccessPrefs.getString(key, null)
     }
 
     private fun saveThemeAccessSetting(key: String, value: String) = synchronized(themeAccessPrefs) {
-        check(themeAccessPrefs.edit().putString(key, value).commit())
-        if (prefs.contains(key)) check(prefs.edit().remove(key).commit())
+        runCatching { themeAccessPrefs.edit().putString(key, value).apply() }
+            .onFailure { Log.w("Settings", "failed to save access setting $key", it) }
+        if (prefs.contains(key)) {
+            runCatching { prefs.edit().remove(key).apply() }
+                .onFailure { Log.w("Settings", "failed to remove plaintext access setting $key", it) }
+        }
     }
 
     override var customBackgroundUri: String
@@ -504,10 +511,6 @@ class SettingsRepositoryImpl : SettingsRepository {
         get() = prefs.getBoolean(KEY_KEEP_MODULE_ZIP, true)
         set(value) = prefs.edit { putBoolean(KEY_KEEP_MODULE_ZIP, value) }
 
-    override var alternativeIcon : Boolean
-        get() = prefs.getBoolean("use_alt_icon", false)
-        set(value) = prefs.edit { putBoolean("use_alt_icon", value)}
-
     override var autoDeleteUpdateApk: Boolean
         get() = prefs.getBoolean(KEY_AUTO_DELETE_UPDATE_APK, false)
         set(value) = prefs.edit { putBoolean(KEY_AUTO_DELETE_UPDATE_APK, value) }
@@ -528,7 +531,9 @@ class SettingsRepositoryImpl : SettingsRepository {
 
     override var appIconDynamicColor: Boolean
         get() = prefs.getBoolean("app_icon_dynamic_color", false)
-        set(value) = prefs.edit(commit = true) { putBoolean("app_icon_dynamic_color", value) }
+        // 这个开关本身不切换组件、不会触发进程重启，走非阻塞 apply 即可；内存值同步更新，
+        // 紧接着的图标读取能拿到新值。
+        set(value) = prefs.edit { putBoolean("app_icon_dynamic_color", value) }
 
     override var themeMode: Int
         get() = prefs.getInt("color_mode", 0)

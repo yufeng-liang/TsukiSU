@@ -6,7 +6,9 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -38,6 +40,9 @@ class ScriptRunViewModel : ViewModel() {
 
     private var visit: String? = null
     private var prepareJob: Job? = null
+
+    /** 正在执行的脚本协程：便于取消与超时收尾。 */
+    private var runJob: Job? = null
 
     
     @Volatile
@@ -106,42 +111,76 @@ class ScriptRunViewModel : ViewModel() {
             return
         }
         _state.update { it.copy(phase = ScriptRunPhase.RUNNING, output = "") }
-        viewModelScope.launch {
+        runJob = viewModelScope.launch {
             var text = ""
-            val exitCode = withContext(Dispatchers.IO) {
-                val code = runOneshotScript(
-                    command = command,
-                    onStdout = { line ->
-                        val tempText = "$line\n"
-                        text = if (tempText.startsWith("\u001b[H\u001b[J")) { // clear command
-                            tempText.substring(6)
-                        } else {
-                            text + tempText
-                        }
-                        _state.update { it.copy(output = text) }
-                        synchronized(logContent) { logContent.append(line).append('\n') }
-                    },
-                    onStderr = { line ->
-                        synchronized(logContent) { logContent.append(line).append('\n') }
-                    },
-                )
-                ScriptRepository.recordRun(prepared, code)
-                // Nothing stays behind: the script may have created root-owned files in its directory.
+            var exitCode: Int? = null
+            var timedOut = false
+            var canceled = false
+            try {
+                // 封顶 90 秒：慢脚本/卡死的 shell 不能把页面一直锁在转圈态。
+                val code = withTimeoutOrNull(RUN_TIMEOUT_MS) {
+                    withContext(Dispatchers.IO) {
+                        runOneshotScript(
+                            command = command,
+                            onStdout = { line ->
+                                val tempText = "$line\n"
+                                text = if (tempText.startsWith("\u001b[H\u001b[J")) { // clear command
+                                    tempText.substring(6)
+                                } else {
+                                    text + tempText
+                                }
+                                _state.update { it.copy(output = text) }
+                                synchronized(logContent) { logContent.append(line).append('\n') }
+                            },
+                            onStderr = { line ->
+                                synchronized(logContent) { logContent.append(line).append('\n') }
+                            },
+                        )
+                    }
+                }
+                if (code == null) {
+                    // withTimeoutOrNull 到点返回 null：判定超时。
+                    timedOut = true
+                } else {
+                    exitCode = code
+                    ScriptRepository.recordRun(prepared, code)
+                }
+            } catch (e: CancellationException) {
+                // 取消（用户点停止）不算超时；协程取消语义要保留，异常继续向上抛。
+                if (e !is TimeoutCancellationException) canceled = true
+                throw e
+            } finally {
+                // 无论成功/超时/取消都清理：脚本可能在目录里留下 root 属主文件，令牌也要释放。
                 runCatching { removeAsRoot(dir) }
                     .onSuccess { removed -> if (!removed) Log.w(TAG, "cannot remove $dir") }
                     .onFailure { Log.w(TAG, "cannot remove $dir", it) }
                 ScriptRepository.release(token)
                 if (owner == token) owner = null
-                code
-            }
-            _state.update {
-                it.copy(
-                    phase = ScriptRunPhase.FINISHED,
-                    exitCode = exitCode,
-                    lastRun = ScriptRepository.history.last(prepared.manifest.id),
-                )
+                // 终态在 finally 落：取消/超时打断后也要退出 RUNNING，不能一直转圈锁死返回。
+                _state.update {
+                    it.copy(
+                        phase = ScriptRunPhase.FINISHED,
+                        exitCode = exitCode,
+                        timedOut = timedOut,
+                        canceled = canceled,
+                        lastRun = ScriptRepository.history.last(prepared.manifest.id),
+                    )
+                }
+                runJob = null
             }
         }
+    }
+
+    /**
+     * 取消正在执行的脚本。
+     *
+     * 只取消后续执行与收尾：阻塞中的 root shell 可能已经发出、无法回滚，但解压目录与令牌
+     * 仍由 [run] 的 finally 释放；已经产生的输出保留在日志里。
+     */
+    fun cancelRun() {
+        val job = runJob ?: return
+        if (!job.isActive) return
+        job.cancel()
     }
 
     /**
@@ -149,6 +188,7 @@ class ScriptRunViewModel : ViewModel() {
      * visit. A running script cleans up when it ends, even after the page is gone.
      */
     fun leave() {
+        runJob?.cancel()
         if (_state.value.phase == ScriptRunPhase.RUNNING) return
         releaseExtraction()
         visit = null
@@ -163,6 +203,7 @@ class ScriptRunViewModel : ViewModel() {
     }
 
     override fun onCleared() {
+        runJob?.cancel()
         if (_state.value.phase != ScriptRunPhase.RUNNING) releaseExtraction()
     }
 
@@ -190,5 +231,8 @@ class ScriptRunViewModel : ViewModel() {
 
     private companion object {
         const val TAG = "ScriptRunViewModel"
+
+        /** 脚本执行超时上限（毫秒）：到点即收尾，不再无限等待。 */
+        const val RUN_TIMEOUT_MS = 90_000L
     }
 }

@@ -16,6 +16,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -40,6 +41,7 @@ import com.sukisu.ultra.ui.util.isSepolicyValid
 @Composable
 fun RootProfileConfigMaterial(
     modifier: Modifier = Modifier,
+    fixedName: Boolean,
     enabled: Boolean = true,
     profile: Natives.Profile,
     onProfileChange: (Natives.Profile) -> Unit
@@ -48,6 +50,21 @@ fun RootProfileConfigMaterial(
         modifier = modifier.padding(bottom = 13.dp),
         verticalArrangement = Arrangement.spacedBy(13.dp)
     ) {
+        if (!fixedName) {
+            SegmentedColumn(
+                modifier = Modifier.padding(horizontal = 16.dp),
+                content = listOf {
+                    SegmentedTextField(
+                        value = profile.name,
+                        onValueChange = { onProfileChange(profile.copy(name = it)) },
+                        label = stringResource(R.string.profile_name),
+                        readOnly = !enabled,
+                        singleLine = true
+                    )
+                }
+            )
+        }
+
         UidGidPanel(
             enabled = enabled,
             uid = profile.uid,
@@ -124,25 +141,44 @@ private fun UidGidPanel(
     onUidChange: (Int) -> Unit,
     onGidChange: (Int) -> Unit
 ) {
+    // 草稿文本留在本地：非法输入不回写 profile，避免被静默改成 0；外部值变化时按 key 复位。
+    var uidText by rememberSaveable(uid) { mutableStateOf(uid.toString()) }
+    var gidText by rememberSaveable(gid) { mutableStateOf(gid.toString()) }
+    val uidError = uidText.isNotEmpty() && parseNonNegativeId(uidText) == null
+    val gidError = gidText.isNotEmpty() && parseNonNegativeId(gidText) == null
+    val idInvalidText = stringResource(R.string.profile_id_invalid)
+
     SegmentedColumn(
         modifier = Modifier.padding(horizontal = 16.dp),
         content = listOf(
             {
                 SegmentedTextField(
                     enabled = enabled,
-                    value = uid.toString(),
-                    onValueChange = { onUidChange(it.toIntOrNull() ?: 0) },
+                    value = uidText,
+                    onValueChange = { raw ->
+                        uidText = raw
+                        parseNonNegativeId(raw)?.let(onUidChange)
+                    },
                     label = "UID",
-                    singleLine = true
+                    singleLine = true,
+                    isError = uidError,
+                    supportingContent = if (uidError) { { Text(idInvalidText) } } else null,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                 )
             },
             {
                 SegmentedTextField(
                     enabled = enabled,
-                    value = gid.toString(),
-                    onValueChange = { onGidChange(it.toIntOrNull() ?: 0) },
+                    value = gidText,
+                    onValueChange = { raw ->
+                        gidText = raw
+                        parseNonNegativeId(raw)?.let(onGidChange)
+                    },
                     label = "GID",
-                    singleLine = true
+                    singleLine = true,
+                    isError = gidError,
+                    supportingContent = if (gidError) { { Text(idInvalidText) } } else null,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                 )
             }
         )

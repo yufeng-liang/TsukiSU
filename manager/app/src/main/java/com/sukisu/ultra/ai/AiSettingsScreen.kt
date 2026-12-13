@@ -38,6 +38,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -56,6 +57,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sukisu.ultra.R
+import com.sukisu.ultra.ui.component.miuix.WarningCard
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Icon
@@ -392,6 +394,7 @@ private fun AiSettingsMaterial(
                 )
             }
             // 字段级必填直接用星号标在标签上，不再加顶部说明行。
+            if (AiSettings.secureStoreUnavailable) AiSecureStoreWarningMaterial()
             AiConfigEditorMaterial(
                 draft = draft,
                 onDraftChange = onDraftChange,
@@ -559,6 +562,7 @@ private fun AiSettingsMiuix(
             }
             // 编辑器自己按分组输出卡片，这里不要再套一层，否则卡片叠卡片看不出分组。
             // 字段级必填直接用星号标在标签上，不再加顶部说明行。
+            if (AiSettings.secureStoreUnavailable) AiSecureStoreWarningMiuix()
             AiConfigEditorMiuix(
                 draft = draft,
                 onDraftChange = onDraftChange,
@@ -629,4 +633,33 @@ private fun AiModelListDialogMiuix(
             )
         },
     )
+}
+
+/**
+ * 「密钥没存上」的提示（Material）。
+ *
+ * Keystore 不可用时 [AiSettings.save] 会硬失败、不退回明文，页面却看起来保存成功；
+ * 这个横幅把真实结果说出来，提示用户换设备/修好安全存储后再填密钥。
+ * 读的是运行时标记而不是 Compose state：保存后 draft 会更新并触发重组，重组时再读一次即可。
+ */
+@Composable
+private fun AiSecureStoreWarningMaterial() {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.errorContainer,
+    ) {
+        Text(
+            text = stringResource(R.string.ai_secure_store_unavailable),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onErrorContainer,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+        )
+    }
+}
+
+/** 「密钥没存上」的提示（Miuix）：同一句文案，胶囊配色跟皮肤走。 */
+@Composable
+private fun AiSecureStoreWarningMiuix() {
+    WarningCard(message = stringResource(R.string.ai_secure_store_unavailable))
 }

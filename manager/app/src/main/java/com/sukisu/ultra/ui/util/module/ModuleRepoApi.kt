@@ -98,9 +98,11 @@ fun fetchReleaseDescriptionHtml(moduleId: String, latestTag: String): String? {
 suspend fun fetchModuleDetail(module: RepoModuleArg): ModuleDetail? {
     if (!hasAnyNetwork(ksuApp)) return null
     module.registryDetailUrl?.let { return fetchRegistryModuleDetail(module, it) }
-    // 下面的 if/else 实际恒走 MMRL 分支：isMmrl 只要 sourceId 非空且没有 registry 详情地址
-    // 就为 true，而走到这里的 module 必然带着非空 sourceId、registryDetailUrl 又已被上面
-    // 拦截，所以 else 分支（fetchModuleDetailById）不可达。保留分支只为兜底形状，别删。
+    // 下面的 if/else 在当前数据形状下恒走 MMRL 分支：isMmrl 只要 sourceId 非空且没有 registry
+    // 详情地址就为 true，而走到这里的 module 必然带着非空 sourceId、registryDetailUrl 又已被上面
+    // 拦截，所以 else 分支（fetchModuleDetailById）当前不可达。
+    // 这个分支是有意保留的协议兼容 / 防御性兜底，不要当死代码删掉：未来若接入非 MMRL 注册表
+    // （详情按模块 id 拉取），或上游索引字段形状变化使 isMmrl 判定翻转，else 分支仍能按 id 取详情。
     return if (module.isMmrl) {
         fetchMmrlModuleDetail(module)
     } else {

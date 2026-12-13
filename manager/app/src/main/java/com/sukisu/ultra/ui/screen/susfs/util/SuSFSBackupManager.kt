@@ -101,7 +101,11 @@ object SuSFSBackupManager {
         Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
     }
 
-    suspend fun createBackup(context: Context, backupFilePath: String): Boolean = withContext(Dispatchers.IO) {
+    suspend fun createBackup(
+        context: Context,
+        backupFilePath: String,
+        silent: Boolean = false,
+    ): Boolean = withContext(Dispatchers.IO) {
         try {
             val backupData = BackupData(
                 version = getSuSFSVersion(),
@@ -112,7 +116,9 @@ object SuSFSBackupManager {
             val f = File(backupFilePath)
             f.parentFile?.mkdirs()
             f.writeText(backupData.toJson())
-            showToast(context, context.getString(R.string.susfs_backup_success, f.name))
+            if (!silent) {
+                showToast(context, context.getString(R.string.susfs_backup_success, f.name))
+            }
             true
         } catch (e: CancellationException) {
             throw e
@@ -122,14 +128,21 @@ object SuSFSBackupManager {
         }
     }
 
-    suspend fun restoreFromBackup(context: Context, backupFilePath: String): Boolean = withContext(Dispatchers.IO) {
+    suspend fun restoreFromBackup(
+        context: Context,
+        backupFilePath: String,
+        confirmDeviceMismatch: (suspend (backupDeviceInfo: String) -> Boolean)? = null,
+    ): Boolean = withContext(Dispatchers.IO) {
         try {
             val f = File(backupFilePath)
             if (!f.exists()) {
                 showToast(context, context.getString(R.string.susfs_backup_file_not_found))
                 return@withContext false
             }
+            // 1. 解析校验：JSON 解析失败或缺关键字段直接拒绝还原，当前配置一行都不会被改动。
             val obj = org.json.JSONObject(f.readText())
+            val backupDeviceInfo = obj.getString("deviceInfo")
+            val backupTimestamp = obj.getLong("timestamp")
             val confObj = obj.getJSONObject("configurations")
             val configurations = mutableMapOf<String, Any>()
             confObj.keys().forEach { key ->
@@ -144,14 +157,33 @@ object SuSFSBackupManager {
                 }
             }
 
+            // 2. 留底：覆盖前先把当前配置导出成带时间戳的快照；快照失败则中止还原，
+            //    此时当前配置尚未被改动。
+            val snapshotDir = File(context.filesDir, "susfs_backups")
+            val snapshotFile = File(snapshotDir, getDefaultBackupFileName())
+            val snapshotSaved = createBackup(context, snapshotFile.absolutePath, silent = true)
+            if (!snapshotSaved) {
+                return@withContext false
+            }
+            showToast(context, context.getString(R.string.susfs_restore_snapshot_saved, snapshotFile.absolutePath))
+
+            // 3. 设备校验：备份机型与本机不一致时，覆盖之前弹危险确认；用户取消则中止，当前配置未动。
+            if (backupDeviceInfo != getDeviceInfo() && confirmDeviceMismatch != null) {
+                val confirmed = confirmDeviceMismatch(backupDeviceInfo)
+                if (!confirmed) {
+                    return@withContext false
+                }
+            }
+
+            // 4. 覆盖
             restoreConfigurations(configurations)
             if (SuSFSRepository.isAutoStartEnabled()) SuSFSCommands.updateMagiskModule()
 
             val df = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault())
             showToast(context, context.getString(
                 R.string.susfs_restore_success,
-                df.format(Date(obj.getLong("timestamp"))),
-                obj.getString("deviceInfo")
+                df.format(Date(backupTimestamp)),
+                backupDeviceInfo
             ))
             true
         } catch (e: CancellationException) {

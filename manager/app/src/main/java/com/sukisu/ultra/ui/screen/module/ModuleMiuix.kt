@@ -62,14 +62,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Code
-import androidx.compose.material.icons.rounded.DragHandle
-import androidx.compose.material.icons.rounded.Memory
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.ui.draw.rotate
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -142,7 +134,6 @@ import com.sukisu.ultra.ui.theme.isInDarkTheme
 import com.sukisu.ultra.ui.util.BlurredBar
 import com.sukisu.ultra.ui.util.horizontalOnly
 import com.sukisu.ultra.ui.util.verticalOnly
-import com.sukisu.ultra.ui.util.getFileName
 import com.sukisu.ultra.ui.util.reboot
 import com.sukisu.ultra.ui.util.rememberBlurBackdrop
 import sh.calvin.reorderable.ReorderableItem
@@ -181,6 +172,7 @@ import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 
 
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import top.yukonga.miuix.kmp.squircle.squircleClip
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogMotion
 import com.sukisu.ultra.ui.component.miuix.GlassTextFieldOrFallback
@@ -211,7 +203,6 @@ fun ModulePagerMiuix(
     val density = LocalDensity.current
     val enableBlur = LocalEnableBlur.current
 
-    val installPromptWithName = stringResource(R.string.module_install_prompt_with_name, "%s")
     val confirmDialog = rememberConfirmDialog(
         onConfirm = {
             when (val request = confirmDialogState?.request) {
@@ -319,8 +310,7 @@ fun ModulePagerMiuix(
     val listState = rememberLazyListState()
     val refreshTick = remember { mutableIntStateOf(0) }
     var fanOpen by remember { mutableStateOf(false) }
-    // 悬浮按钮的 ZIP 选择器：一个直接刷入，多个先弹确认（与原来的行为一致）
-    val fanConfirmTitle = stringResource(R.string.module)
+    // 悬浮按钮的 ZIP 选择器：一个直接刷入，多个先弹批量安装确认（与 Material 分支一致）
     var fanZipUris by remember { mutableStateOf<List<Uri>>(emptyList()) }
     val fanConfirmDialog = rememberConfirmDialog(
         onConfirm = {
@@ -347,10 +337,10 @@ fun ModulePagerMiuix(
             actions.onOpenFlash(listOf(uris.first()))
         } else if (uris.size > 1) {
             fanZipUris = uris
-            val moduleNames = uris.mapIndexed { index, uri -> "\n${index + 1}. ${uri.getFileName(context)}" }.joinToString("")
             fanConfirmDialog.showConfirm(
-                title = fanConfirmTitle,
-                content = installPromptWithName.format(moduleNames)
+                title = context.getString(R.string.module_batch_install_confirm_title, uris.size),
+                content = context.getString(R.string.module_batch_install_confirm_message),
+                destructive = true,
             )
         }
     }
@@ -464,7 +454,7 @@ fun ModulePagerMiuix(
                                 onClick = actions.onOpenKernelModules,
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.Memory,
+                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Processor),
                                     tint = colorScheme.onSurface,
                                     contentDescription = stringResource(R.string.kmod_title),
                                 )
@@ -759,9 +749,9 @@ fun ModulePagerMiuix(
                 iconTint = colorScheme.primary,
                 fabContainerColor = colorScheme.primary,
                 fabContentColor = colorScheme.onPrimary,
-                fabIcon = Icons.Rounded.Add,
-                installIcon = Icons.Rounded.Download,
-                uploadIcon = Icons.Rounded.Storefront,
+                fabIcon = rememberSymbolPainter(MiuixIcons.Symbol.Add),
+                installIcon = rememberSymbolPainter(MiuixIcons.Symbol.Download),
+                uploadIcon = rememberSymbolPainter(MiuixIcons.Symbol.UploadCloud),
                 glassFab = true,
                 // 这里必须传原始页面录制层：GlassFab 内部会统一按背景合成一次。
                 // 若传 appGlassBackdrop（已合成），GlassFab 会再合成一遍，导致玻璃发灰/性能浪费。
@@ -832,7 +822,7 @@ private fun ModuleShortcutDialog(
                     modifier = Modifier
                         .padding(vertical = 16.dp)
                         .size(100.dp)
-                        .clip(RoundedCornerShape(25.dp))
+                        .squircleClip(cornerRadius = 25.dp)
                 ) {
                     val preview = shortcutState.previewIcon
                     if (preview != null) {
@@ -1198,7 +1188,7 @@ fun ModuleItem(
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.DragHandle,
+                            painter = rememberSymbolPainter(MiuixIcons.Symbol.DrawerListHandle),
                             tint = colorScheme.onSurfaceVariantSummary,
                             contentDescription = stringResource(R.string.module_sort_manual_drag),
                             modifier = Modifier.size(24.dp),
@@ -1254,7 +1244,7 @@ fun ModuleItem(
                             ) {
                                 Icon(
                                     modifier = Modifier.size(24.dp),
-                                    imageVector = Icons.Rounded.PlayArrow,
+                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Play),
                                     tint = actionIconTint,
                                     contentDescription = stringResource(R.string.action)
                                 )
@@ -1286,7 +1276,7 @@ fun ModuleItem(
                             ) {
                                 Icon(
                                     modifier = Modifier.size(22.dp),
-                                    imageVector = Icons.Rounded.Code,
+                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Link),
                                     tint = actionIconTint,
                                     contentDescription = stringResource(R.string.open)
                                 )

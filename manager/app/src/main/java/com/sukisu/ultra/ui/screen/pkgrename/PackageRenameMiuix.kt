@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -44,6 +45,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.component.WarningLevel
+import com.sukisu.ultra.ui.component.dialog.ConfirmResult
+import com.sukisu.ultra.ui.component.dialog.rememberConfirmDialog
 import com.sukisu.ultra.ui.component.miuix.AppCard
 import com.sukisu.ultra.ui.component.miuix.AppScaffold
 import com.sukisu.ultra.ui.component.miuix.WarningCard
@@ -54,6 +57,7 @@ import com.sukisu.ultra.ai.api.UiSemanticColors
 import com.sukisu.ultra.ui.theme.backgroundAwareCardColors
 import com.sukisu.ultra.ui.util.BlurredBar
 import com.sukisu.ultra.ui.util.rememberBlurBackdrop
+import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import com.sukisu.ultra.ui.component.miuix.appCardGlassRim
@@ -295,6 +299,23 @@ private fun PackageActionBar(
     state: PackageRenameUiState,
     actions: PackageRenameActions,
 ) {
+    val scope = rememberCoroutineScope()
+    val confirmDialog = rememberConfirmDialog()
+    val startConfirmTitle = stringResource(R.string.pkg_rename_confirm_title)
+    val startConfirmMessage = stringResource(R.string.pkg_rename_confirm_message)
+
+    // 开始换名属于破坏性流程：确认前不触碰控制器，取消则什么都不做。
+    val startWithConfirm: () -> Unit = {
+        scope.launch {
+            val confirmed = confirmDialog.awaitConfirm(
+                title = startConfirmTitle,
+                content = startConfirmMessage,
+                destructive = true,
+            ) == ConfirmResult.Confirmed
+            if (confirmed) actions.onStart()
+        }
+    }
+
     if (state.busy) return
     GlassBarSurface(
         modifier = Modifier
@@ -350,7 +371,7 @@ private fun PackageActionBar(
 
                 else -> PrimaryButton(
                     text = stringResource(R.string.pkg_rename_start),
-                    onClick = actions.onStart,
+                    onClick = startWithConfirm,
                 )
             }
         }

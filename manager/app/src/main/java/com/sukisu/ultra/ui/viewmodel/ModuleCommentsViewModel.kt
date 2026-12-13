@@ -2,9 +2,11 @@ package com.sukisu.ultra.ui.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.sukisu.ultra.ui.screen.modulerepo.CommentDraftStore
 import com.sukisu.ultra.ui.screen.upload.ModuleUploadPrefs
 import com.sukisu.ultra.ui.util.ModuleComments.CommentItem
 import com.sukisu.ultra.ui.util.ModuleComments
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -30,6 +32,11 @@ class ModuleCommentsViewModel(
      * 构造时关掉；列表卡片自己的点赞态由列表 VM 经本地缓存回填，不依赖详情页这次查询。
      */
     private val requestLikes: Boolean = true,
+    /**
+     * 草稿键（模块 id + 版本，见 [CommentDraftStore.draftKey]）。空串表示不记草稿。
+     * 两主题共用同一份 prefs，离开页面 / 进程重建后回来草稿还在；提交成功后清掉该键。
+     */
+    private val draftKey: String = "",
 ) : ViewModel() {
 
     /** 一屏的状态：加载态、当前页、游标、我的身份，全部集中在这里让界面只管画。 */
@@ -47,8 +54,12 @@ class ModuleCommentsViewModel(
         /** 正在提交评论/删除/翻页，期间输入框与按钮禁用。 */
         val submitting: Boolean = false,
         val paging: Boolean = false,
+        /** 翻页失败原因：保留已加载评论，界面据此显示「加载失败，重试」；空串表示翻页正常。 */
+        val pagingError: String = "",
         /** 提交失败原因（发送框下面显示，不弹 toast：贴着输入框才看得到因果）。 */
         val submitError: String = "",
+        /** 输入框草稿（已落盘到 [CommentDraftStore]）；空串表示没有草稿。 */
+        val draft: String = "",
         val myUid: String = "",
         val myNickname: String = "",
         /** 已登录会话可用（能发言/点赞）。 */
@@ -81,8 +92,17 @@ class ModuleCommentsViewModel(
 
     init {
         _uiState.update { it.copy(likeCount = initialLikeCount) }
-        refresh()
+        // 先定身份、再读草稿：草稿键带身份维度（见 CommentDraftStore.scopedKey），顺序反了
+        // 会把「游客那一格」的草稿铺进来。readSession() 只读内存里的会话快照，不动磁盘，
+        // 放主线程安全；放在 refresh() 之前，首屏评论请求就能带上令牌（少一次游客往返）。
         readSession()
+        // 再把落盘的草稿铺进输入框：进程重建 / 离开页面再回来草稿还在；读盘是 IO。
+        viewModelScope.launch {
+            CommentDraftStore.load(draftKey, _uiState.value.myUid).let { saved ->
+                _uiState.update { it.copy(draft = saved) }
+            }
+        }
+        refresh()
         // 先把本地记忆里的权威态铺上：缓存命中时红心与计数立刻对，省一帧闪烁，且不发请求。
         applyCachedLikeState()
         // 读完会话再查点赞状态：带不带令牌决定服务端回 liked 还是 liked=false，
@@ -96,6 +116,11 @@ class ModuleCommentsViewModel(
                 // 上一个人的红心与计数（A3）。抹完再读会话，避免读到一半又被旧缓存盖回去。
                 ModuleComments.clearLikeStateCache()
                 readSession()
+                // 草稿同理按身份分桶：换了身份就把输入框换成「这个人」的草稿（通常是空的），
+                // 不让上一个人没发完的文字跟着新账号走。
+                CommentDraftStore.load(draftKey, _uiState.value.myUid).let { saved ->
+                    _uiState.update { state -> state.copy(draft = saved) }
+                }
                 // 换了身份，红心归属跟着变：重查一次，否则新身份会顶着上一个人的点赞状态。
                 if (requestLikes) refreshLikeState()
             }
@@ -147,6 +172,7 @@ class ModuleCommentsViewModel(
                             totalComments = page.total,
                             commentsUnsupported = false,
                             error = "",
+                            pagingError = "",
                         )
                     }
                 }
@@ -194,20 +220,39 @@ class ModuleCommentsViewModel(
                             paging = false,
                             comments = it.comments + page.comments,
                             nextCursor = page.nextCursor,
+                            pagingError = "",
                         )
                     }
                 }
                 is ModuleComments.CommentsResult.Failed -> _uiState.update {
                     // 翻页撞上 404：这个模块的评论端点不可用，别再把「加载更多」留给用户点。
                     if (result.httpStatus == 404) {
-                        it.copy(paging = false, nextCursor = "", commentsUnsupported = true)
+                        it.copy(paging = false, nextCursor = "", commentsUnsupported = true, pagingError = "")
                     } else {
-                        it.copy(paging = false)
+                        // 网络/解析失败：已加载的评论保留，游标不清空（重试从同一页接着拉），
+                        // 只把失败原因暴露给界面显示「加载失败，重试」。
+                        it.copy(paging = false, pagingError = result.message)
                     }
                 }
                 else -> _uiState.update { it.copy(paging = false) }
             }
         }
+    }
+
+    /** 输入框内容变化：更新界面态并落盘草稿（空串等于清键，见 [CommentDraftStore.save]）。 */
+    fun updateDraft(text: String) {
+        _uiState.update { it.copy(draft = text) }
+        val identity = _uiState.value.myUid
+        viewModelScope.launch(Dispatchers.IO) {
+            CommentDraftStore.save(draftKey, identity = identity, text = text)
+        }
+    }
+
+    /** 提交成功后清掉该模块的草稿。 */
+    fun clearDraft() {
+        val identity = _uiState.value.myUid
+        _uiState.update { it.copy(draft = "") }
+        viewModelScope.launch(Dispatchers.IO) { CommentDraftStore.clear(draftKey, identity) }
     }
 
     /**
@@ -245,6 +290,8 @@ class ModuleCommentsViewModel(
                         state.copy(submitting = false, comments = newComments, submitError = "")
                     }
                     onDone(true)
+                    // 顶级评论提交成功后清掉草稿；楼中楼回复不占主输入框草稿。
+                    if (parentId == null) clearDraft()
                     // 本地插入只保证即时反馈；重拉第一页让服务端排序与分页游标追上。
                     refresh()
                 }

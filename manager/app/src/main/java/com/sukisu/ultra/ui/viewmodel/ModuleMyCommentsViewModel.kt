@@ -27,6 +27,10 @@ class ModuleMyCommentsViewModel : ViewModel() {
         val comments: List<ModuleComments.MyCommentItem> = emptyList(),
         val nextCursor: String = "",
         val paging: Boolean = false,
+        /** 正在删除的评论 id（行内转圈用）；空串表示没有删除动作在跑。 */
+        val deletingId: String = "",
+        /** 删除失败原因（本地化后的展示串）；空串表示没有失败。 */
+        val deleteError: String = "",
     )
 
     private val _uiState = MutableStateFlow(UiState())
@@ -150,6 +154,49 @@ class ModuleMyCommentsViewModel : ViewModel() {
                 }
                 else -> _uiState.update { it.copy(paging = false) }
             }
+        }
+    }
+
+    /**
+     * 删除自己的一条评论。
+     *
+     * 服务端复用评论区同一个 `DELETE /comments?id=` 端点（见 [ModuleComments.deleteComment]），
+     * 这里只做状态接管：成功后从本地列表摘掉该行；失败把原因落到 [UiState.deleteError]，
+     * 由界面做本地化展示。404 表示评论功能没部署，按不支持处理；不伪造「删除成功」。
+     */
+    fun delete(commentId: String, onDone: (Boolean) -> Unit = {}) {
+        val s = _uiState.value
+        if (s.deletingId.isNotEmpty()) return
+        if (sessionToken.isEmpty()) {
+            _uiState.update { it.copy(needVerify = true) }
+            onDone(false)
+            return
+        }
+        _uiState.update { it.copy(deletingId = commentId, deleteError = "") }
+        viewModelScope.launch {
+            val result = ModuleComments.deleteComment(sessionToken, commentId)
+            when (result) {
+                is ModuleComments.CommentsResult.Ok -> _uiState.update { state ->
+                    state.copy(
+                        deletingId = "",
+                        comments = state.comments.filter { it.id != commentId },
+                    )
+                }
+                ModuleComments.CommentsResult.NeedVerify -> _uiState.update {
+                    it.copy(deletingId = "", needVerify = true)
+                }
+                is ModuleComments.CommentsResult.Failed -> _uiState.update {
+                    it.copy(
+                        deletingId = "",
+                        deleteError = if (result.httpStatus == 404) {
+                            ModuleComments.ERROR_COMMENTS_UNSUPPORTED
+                        } else {
+                            result.message
+                        },
+                    )
+                }
+            }
+            onDone(result is ModuleComments.CommentsResult.Ok)
         }
     }
 }

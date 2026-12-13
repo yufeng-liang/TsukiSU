@@ -84,6 +84,54 @@ enum class AppearanceEffectKey {
     BRIGHTNESS,
 }
 
+/** WCAG 2.1 readability threshold for a token: body text / on-accent / error 4.5:1; accent,
+ *  surface, card, outline and icons 3:1. */
+fun AppearanceColorToken.readabilityThreshold(): Double = when (this) {
+    AppearanceColorToken.TEXT_PRIMARY,
+    AppearanceColorToken.TEXT_SECONDARY,
+    AppearanceColorToken.TEXT_DISABLED,
+    AppearanceColorToken.ON_ACCENT,
+    AppearanceColorToken.ERROR,
+    -> 4.5
+
+    AppearanceColorToken.ACCENT,
+    AppearanceColorToken.SURFACE,
+    AppearanceColorToken.CARD,
+    AppearanceColorToken.OUTLINE,
+    -> 3.0
+}
+
+/** The paired token this color is normally read against. */
+fun AppearanceColorToken.partnerToken(): AppearanceColorToken? = when (this) {
+    AppearanceColorToken.TEXT_PRIMARY,
+    AppearanceColorToken.TEXT_SECONDARY,
+    AppearanceColorToken.TEXT_DISABLED,
+    AppearanceColorToken.OUTLINE,
+    -> AppearanceColorToken.SURFACE
+
+    AppearanceColorToken.ON_ACCENT,
+    AppearanceColorToken.ERROR,
+    -> AppearanceColorToken.ACCENT
+
+    AppearanceColorToken.ACCENT -> AppearanceColorToken.ON_ACCENT
+
+    AppearanceColorToken.SURFACE,
+    AppearanceColorToken.CARD,
+    -> AppearanceColorToken.TEXT_PRIMARY
+}
+
+/** Resolves the explicit-or-shared ARGB for [token], or null when unset/invalid. */
+fun AppearanceOverlayData.resolveArgb(mode: AppearanceColorMode, token: AppearanceColorToken): Int? =
+    effectiveColorToken(mode, token)?.second?.let(AppearanceOverlayStore::parseColorValue)
+
+/** A computed WCAG contrast ratio against the token's recommended minimum. */
+data class ContrastCheck(
+    val ratio: Double,
+    val threshold: Double,
+) {
+    val meets: Boolean get() = ratio >= threshold
+}
+
 fun ColorTokensData.value(token: AppearanceColorToken): String? = when (token) {
     AppearanceColorToken.ACCENT -> accent
     AppearanceColorToken.ON_ACCENT -> onAccent

@@ -352,7 +352,20 @@ data class AccountSession(
     val activeAuthor: AccountAuthor? = null,
     val followers: Long = 0L,
     val following: Long = 0L,
-)
+    /**
+     * 本地过期时刻（epoch 毫秒）。0 表示服务端没下发过期时间，判定时按「未过期」处理。
+     * 服务端给了 `expiresIn` 就按它记；没给则由仓库按保守默认（7 天）落一个本地到期点。
+     *
+     * 注意：这只是**本地**过期判断，不会延长也不会缩短服务端那张令牌的真实有效期；
+     * 服务端目前没有 refresh token 接口，本地到期后走「识别过期 → 优雅重新登录」，
+     * 不实现自动续期协议。
+     */
+    val expiresAt: Long = 0L,
+) {
+    /** 本地是否已过期。[expiresAt] 为 0（未知）时不过期，避免老数据被一刀切登出。 */
+    fun isExpired(now: Long = System.currentTimeMillis()): Boolean =
+        expiresAt > 0L && now >= expiresAt
+}
 
 @Serializable
 data class AccountRegisterRequest(

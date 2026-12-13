@@ -54,9 +54,6 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -134,8 +131,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -148,11 +143,7 @@ import com.sukisu.ultra.ui.util.ModuleComments
 import com.sukisu.ultra.ui.viewmodel.ModuleCommentsViewModel
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.automirrored.rounded.Chat
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.Send
-import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import top.yukonga.miuix.kmp.basic.TextField
@@ -269,7 +260,7 @@ fun ModuleRepoScreenMiuix(
                                 onClick = { showSourcesDialog.value = true }
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.Tune,
+                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Tune),
                                     tint = colorScheme.onSurface,
                                     contentDescription = stringResource(R.string.module_repo_manage_sources),
                                 )
@@ -379,15 +370,32 @@ fun ModuleRepoScreenMiuix(
                 defaultResult = {},
                 searchBarTopPadding = dynamicTopPadding,
             ) {
+                // 空态文案在组合顶部无条件取好，LazyColumn 的 scope 不是 @Composable，只能在这里取。
+                val failedHint = stringResource(R.string.module_repo_index_load_failed)
+                val retryLabel = stringResource(R.string.network_retry)
+                val noMatchHint = stringResource(R.string.module_repo_search_no_match, state.searchStatus.searchText)
+                val clearLabel = stringResource(R.string.module_repo_search_clear)
+                val indexEmptyHint = stringResource(R.string.module_repo_index_empty)
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxSize()
                         .overScrollVertical(),
                 ) {
-                    // Material 侧同样只有一句「没有匹配的仓库」，两边行为保持一致。
                     if (state.searchResults.isEmpty()) {
                         item(key = "search_empty") {
-                            RepoEmptyPrompt(hint = stringResource(R.string.module_repo_search_no_results))
+                            when {
+                                state.error != null && state.modules.isEmpty() -> RepoEmptyPrompt(
+                                    hint = failedHint,
+                                    actionLabel = retryLabel,
+                                    onAction = actions.onRefresh,
+                                )
+                                state.searchStatus.searchText.isNotEmpty() -> RepoEmptyPrompt(
+                                    hint = noMatchHint,
+                                    actionLabel = clearLabel,
+                                    onAction = actions.onClearSearch,
+                                )
+                                else -> RepoEmptyPrompt(hint = indexEmptyHint)
+                            }
                         }
                     }
                     item {
@@ -627,6 +635,12 @@ fun ModuleRepoScreenMiuix(
             val filteredModules = rememberSourceFilteredModules(state.modules, state.selectedSourceId)
             // 筛选把列表筛空，跟「一个源都没配」是两回事：前者换个筛选就有内容，后者要去加源。
             val filteredEmpty = state.selectedSourceId != null && filteredModules.isEmpty()
+            // 空态文案在组合顶部无条件取好，条件分支里只挑字符串，不把 stringResource 放进 if/when。
+            val failedHint = stringResource(R.string.module_repo_index_load_failed)
+            val retryLabel = stringResource(R.string.network_retry)
+            val indexEmptyHint = stringResource(R.string.module_repo_index_empty)
+            val filterSourceEmptyHint = stringResource(R.string.module_repo_filter_source_empty)
+            val filterAllLabel = stringResource(R.string.module_repo_filter_all)
             val refreshTexts = listOf(
                 stringResource(R.string.refresh_pulling),
                 stringResource(R.string.refresh_release),
@@ -686,10 +700,8 @@ fun ModuleRepoScreenMiuix(
                                 onAction = { showSourcesDialog.value = true },
                             )
                         } else {
-                            // 首屏/重新进页统一用 Miuix 预设的加载态。不要再看
-                            // refreshState：进页触发的刷新会让它离开 Idle，转圈被跳过，
-                            // 结果就是一片空白。
-                            InfiniteProgressIndicator()
+                            // 初次加载、还没有任何数据：卡片骨架占位，而不是只有一个居中转圈。
+                            RepoSkeletonListMiuix()
                         }
                     }
                 } else {
@@ -745,11 +757,11 @@ fun ModuleRepoScreenMiuix(
                                                     R.string.module_repo_fetch_failed,
                                                     group.message,
                                                 ),
-                                                icon = Icons.Rounded.ErrorOutline,
+                                                icon = rememberSymbolPainter(MiuixIcons.Symbol.Error2),
                                                 action = {
                                                     IconButton(onClick = { actions.onDismissSourceError(group.message) }) {
                                                         Icon(
-                                                            imageVector = Icons.Rounded.Close,
+                                                            painter = rememberSymbolPainter(MiuixIcons.Symbol.Close1),
                                                             contentDescription = stringResource(R.string.close),
                                                             tint = colorScheme.onSurfaceVariantSummary,
                                                         )
@@ -760,24 +772,33 @@ fun ModuleRepoScreenMiuix(
                                     }
                                 }
                             }
+                            if (state.indexCached && state.modules.isNotEmpty()) {
+                                item(key = "repo_cached_banner") {
+                                    RepoCachedBannerMiuix(state.indexCachedAt)
+                                }
+                            }
                             if (filteredModules.isEmpty()) {
                                 item(key = "repo_empty_prompt") {
-                                    RepoEmptyPrompt(
-                                        hint = if (filteredEmpty) {
-                                            stringResource(R.string.module_repo_filter_source_empty)
-                                        } else {
-                                            repoEmptyHint(repoEmptyReason(state.sources))
-                                        },
-                                        actionLabel = if (filteredEmpty) {
-                                            stringResource(R.string.module_repo_filter_all)
-                                        } else {
-                                            repoEmptyAction(repoEmptyReason(state.sources))
-                                        },
-                                        onAction = {
-                                            if (filteredEmpty) actions.onSelectSource(null)
-                                            else showSourcesDialog.value = true
-                                        },
-                                    )
+                                    when {
+                                        state.error != null && state.modules.isEmpty() -> RepoEmptyPrompt(
+                                            hint = failedHint,
+                                            actionLabel = retryLabel,
+                                            onAction = actions.onRefresh,
+                                        )
+                                        filteredEmpty -> RepoEmptyPrompt(
+                                            hint = filterSourceEmptyHint,
+                                            actionLabel = filterAllLabel,
+                                            onAction = { actions.onSelectSource(null) },
+                                        )
+                                        state.modules.isEmpty() -> RepoEmptyPrompt(
+                                            hint = indexEmptyHint,
+                                        )
+                                        else -> RepoEmptyPrompt(
+                                            hint = repoEmptyHint(repoEmptyReason(state.sources)),
+                                            actionLabel = repoEmptyAction(repoEmptyReason(state.sources)),
+                                            onAction = { showSourcesDialog.value = true },
+                                        )
+                                    }
                                 }
                             }
                             items(items = filteredModules, key = { "${it.sourceId}|${it.moduleId}" }, contentType = { "module" }) { module ->
@@ -1237,7 +1258,7 @@ private fun ReadmePage(
                         contentAlignment = Alignment.Center,
                     ) {
                         CommentsStateCardMiuix(
-                            icon = Icons.Rounded.ErrorOutline,
+                            icon = rememberSymbolPainter(MiuixIcons.Symbol.Error2),
                             message = stringResource(R.string.module_repo_readme_failed),
                             actionText = stringResource(R.string.network_retry),
                             onAction = onRetry,
@@ -1353,7 +1374,7 @@ fun ReleasesPage(
             if (failed) {
                 item(key = "releases_failed") {
                     CommentsStateCardMiuix(
-                        icon = Icons.Rounded.ErrorOutline,
+                        icon = rememberSymbolPainter(MiuixIcons.Symbol.Error2),
                         message = stringResource(R.string.mo_dt_releases_failed),
                         actionText = stringResource(R.string.network_retry),
                         onAction = onRetry,
@@ -2473,6 +2494,7 @@ fun ModuleRepoDetailScreenMiuix(
                 RepoDetailPageKindMiuix.COMMENTS -> CommentsPageMiuix(
                     moduleId = module.moduleId,
                     initialLikeCount = module.likes,
+                    draftVersion = module.latestRelease,
                     innerPadding = innerPadding,
                     scrollBehavior = scrollBehavior,
                     backdrop = backdrop,
@@ -2617,6 +2639,8 @@ private fun CommentsPageMiuix(
     moduleId: String,
     /** 索引带来的初始点赞数；进页面后以 VM 的状态为准。 */
     initialLikeCount: Int,
+    /** 草稿键的版本部分（模块最新 release 标签）；空串表示不记草稿。 */
+    draftVersion: String = "",
     innerPadding: PaddingValues,
     scrollBehavior: ScrollBehavior,
     backdrop: LayerBackdrop?,
@@ -2628,7 +2652,14 @@ private fun CommentsPageMiuix(
 ) {
     val viewModel: ModuleCommentsViewModel = viewModel(
         key = moduleId,
-        initializer = { ModuleCommentsViewModel(moduleId, initialLikeCount, requestLikes = false) },
+        initializer = {
+            ModuleCommentsViewModel(
+                moduleId,
+                initialLikeCount,
+                requestLikes = false,
+                draftKey = CommentDraftStore.draftKey(moduleId, draftVersion),
+            )
+        },
     )
     val state by viewModel.uiState.collectAsState()
     val layoutDirection = LocalLayoutDirection.current
@@ -2643,7 +2674,8 @@ private fun CommentsPageMiuix(
     // 总数变化（首拉/翻页/删除）就报给外层，tab 标题跟着变。
     LaunchedEffect(commentTotal) { onCommentCountChange(commentTotal) }
 
-    var draft by remember { mutableStateOf("") }
+    // 草稿以 VM / 落盘为准（CommentDraftStore）：离开页面、进程重建后回来还在；
+    // 提交成功由 VM 清掉该键，这里不再各自记一份。
     var replyTarget by remember { mutableStateOf<CommentItem?>(null) }
     var deleteTarget by remember { mutableStateOf<CommentItem?>(null) }
     val confirmTitle = stringResource(R.string.module_comments_delete_confirm_title)
@@ -2664,20 +2696,26 @@ private fun CommentsPageMiuix(
     Box(
         modifier = Modifier.fillMaxSize(),
     ) {
-        LazyColumn(
-            modifier = Modifier
-                .then(if (backdrop != null && isCurrentPage) Modifier.layerBackdrop(backdrop) else Modifier)
-                .fillMaxSize()
-                .nestedScroll(scrollBehavior.nestedScrollConnection),
-            contentPadding = PaddingValues(
-                top = innerPadding.calculateTopPadding() + 8.dp,
-                start = innerPadding.calculateStartPadding(layoutDirection) + 12.dp,
-                end = innerPadding.calculateEndPadding(layoutDirection) + 12.dp,
-                // 底部多留出发送条的高度：最后一条评论不能被输入框压住。
-                bottom = innerPadding.calculateBottomPadding() + 120.dp,
-            ),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+        // 下拉刷新：刷新时保留旧评论不闪空；失败沿用 loadFailed / pagingError 既有展示路径。
+        PullToRefresh(
+            isRefreshing = state.loading,
+            onRefresh = viewModel::refresh,
+            modifier = Modifier.fillMaxSize(),
         ) {
+            LazyColumn(
+                modifier = Modifier
+                    .then(if (backdrop != null && isCurrentPage) Modifier.layerBackdrop(backdrop) else Modifier)
+                    .fillMaxSize()
+                    .nestedScroll(scrollBehavior.nestedScrollConnection),
+                contentPadding = PaddingValues(
+                    top = innerPadding.calculateTopPadding() + 8.dp,
+                    start = innerPadding.calculateStartPadding(layoutDirection) + 12.dp,
+                    end = innerPadding.calculateEndPadding(layoutDirection) + 12.dp,
+                    // 底部多留出发送条的高度：最后一条评论不能被输入框压住。
+                    bottom = innerPadding.calculateBottomPadding() + 120.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
             when {
                 state.loading && state.comments.isEmpty() -> {
                     item(key = "loading") {
@@ -2693,7 +2731,7 @@ private fun CommentsPageMiuix(
                 state.loadFailed && state.comments.isEmpty() -> {
                     item(key = "load_failed") {
                         CommentsStateCardMiuix(
-                            icon = Icons.Rounded.ErrorOutline,
+                            icon = rememberSymbolPainter(MiuixIcons.Symbol.Error2),
                             message = stringResource(R.string.module_comments_load_failed),
                             actionText = stringResource(R.string.network_retry),
                             onAction = viewModel::refresh,
@@ -2705,7 +2743,7 @@ private fun CommentsPageMiuix(
                 state.commentsUnsupported -> {
                     item(key = "comments_unsupported") {
                         CommentsStateCardMiuix(
-                            icon = Icons.Rounded.Info,
+                            icon = rememberSymbolPainter(MiuixIcons.Symbol.Info),
                             message = stringResource(R.string.module_comments_unsupported),
                         )
                     }
@@ -2721,7 +2759,7 @@ private fun CommentsPageMiuix(
                                 contentAlignment = Alignment.Center,
                             ) {
                                 CommentsStateCardMiuix(
-                                    icon = Icons.AutoMirrored.Rounded.Chat,
+                                    icon = rememberSymbolPainter(MiuixIcons.Symbol.Messages),
                                     // 需要验证只影响发言，不把列表替换成验证卡；空列表时给对应说明。
                                     message = stringResource(
                                         if (state.needVerify) {
@@ -2789,18 +2827,34 @@ private fun CommentsPageMiuix(
                                 if (state.paging) {
                                     CircularProgressIndicator(progress = null, size = 22.dp, strokeWidth = 2.dp)
                                 } else {
-                                    // 与 Material 版一致用文本按钮，不用 miuix 的大胶囊，避免两皮肤视觉重量差太多。
-                                    Text(
-                                        text = stringResource(R.string.module_comments_load_more),
-                                        style = MiuixTheme.textStyles.body2,
-                                        color = colorScheme.onSurfaceVariantSummary,
-                                        modifier = Modifier.clickable { viewModel.loadMore() },
-                                    )
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        // 翻页失败不再静默：保留已加载评论，就地提示原因，按钮本身即重试入口。
+                                        if (state.pagingError.isNotEmpty()) {
+                                            Text(
+                                                text = stringResource(R.string.module_comments_load_failed),
+                                                style = MiuixTheme.textStyles.body2,
+                                                color = colorScheme.error,
+                                            )
+                                            Text(
+                                                text = state.pagingError,
+                                                style = MiuixTheme.textStyles.body2,
+                                                color = colorScheme.onSurfaceVariantSummary,
+                                            )
+                                        }
+                                        // 与 Material 版一致用文本按钮，不用 miuix 的大胶囊，避免两皮肤视觉重量差太多。
+                                        Text(
+                                            text = stringResource(R.string.module_comments_load_more),
+                                            style = MiuixTheme.textStyles.body2,
+                                            color = colorScheme.onSurfaceVariantSummary,
+                                            modifier = Modifier.clickable { viewModel.loadMore() },
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
                 }
+            }
             }
         }
 
@@ -2811,8 +2865,8 @@ private fun CommentsPageMiuix(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth(),
-                draft = draft,
-                onDraftChange = { draft = it },
+                draft = state.draft,
+                onDraftChange = viewModel::updateDraft,
                 replyTarget = replyTarget,
                 onCancelReply = { replyTarget = null },
                 charLimit = ModuleComments.MAX_COMMENT_LENGTH,
@@ -2822,7 +2876,7 @@ private fun CommentsPageMiuix(
                 onSend = {
                     val target = replyTarget
                     viewModel.submit(
-                        content = draft,
+                        content = state.draft,
                         // 回复顶级评论：parent_id = 顶级 id；回复楼中楼：parent_id = 所属顶级 id（B 站模式）。
                         parentId = target?.let { t ->
                             state.comments.firstOrNull { it.id == t.id }?.id
@@ -2831,7 +2885,6 @@ private fun CommentsPageMiuix(
                         replyToUid = target?.uid,
                     ) { ok ->
                         if (ok) {
-                            draft = ""
                             replyTarget = null
                         }
                     }
@@ -2990,7 +3043,10 @@ private fun CommentsComposerMiuix(
                     // 横幅已经单行省略，输入框保持固定提示即可。
                     label = stringResource(R.string.module_comments_hint),
                     useLabelAsPlaceholder = true,
-                    singleLine = true,
+                    // 多行输入：至少两行列高，最多五行，超出后滚动；长评论不再被压成一行。
+                    singleLine = false,
+                    minLines = 2,
+                    maxLines = 5,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                     // 键盘 Send 与右侧发送按钮同一条守卫：空草稿或提交中都不触发。
                     keyboardActions = KeyboardActions(
@@ -3010,7 +3066,7 @@ private fun CommentsComposerMiuix(
                         CircularProgressIndicator(progress = null, size = 18.dp, strokeWidth = 2.dp)
                     } else {
                         Icon(
-                            imageVector = Icons.Rounded.Send,
+                            painter = rememberSymbolPainter(MiuixIcons.Symbol.Send),
                             contentDescription = stringResource(R.string.module_comments_send),
                             tint = if (canSend) Color.White else colorScheme.onSurfaceVariantSummary,
                             modifier = Modifier.size(20.dp),
@@ -3030,11 +3086,25 @@ private fun CommentsComposerMiuix(
                 } else {
                     Spacer(Modifier.weight(1f))
                 }
-                Text(
-                    text = stringResource(R.string.module_comments_char_count, ModuleComments.codePointLength(draft), charLimit),
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = colorScheme.onSurfaceVariantSummary,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    val usedCount = ModuleComments.codePointLength(draft)
+                    Text(
+                        text = stringResource(R.string.module_comments_char_count, usedCount, charLimit),
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = colorScheme.onSurfaceVariantSummary,
+                    )
+                    Text(
+                        text = stringResource(
+                            R.string.module_comments_chars_left,
+                            (charLimit - usedCount).coerceAtLeast(0),
+                        ),
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = colorScheme.onSurfaceVariantSummary,
+                    )
+                }
             }
         }
     }
@@ -3043,7 +3113,7 @@ private fun CommentsComposerMiuix(
 /** 状态卡（Miuix）：大图标 + 文案 + 可选文字按钮，默认摆在一张 AppCard 里。 */
 @Composable
 private fun CommentsStateCardMiuix(
-    icon: ImageVector,
+    icon: Painter,
     message: String,
     actionText: String? = null,
     onAction: (() -> Unit)? = null,
@@ -3062,7 +3132,7 @@ private fun CommentsStateCardMiuix(
 
 @Composable
 private fun CommentsStateContentMiuix(
-    icon: ImageVector,
+    icon: Painter,
     message: String,
     actionText: String?,
     onAction: (() -> Unit)?,
@@ -3074,7 +3144,7 @@ private fun CommentsStateContentMiuix(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Icon(
-            imageVector = icon,
+            painter = icon,
             contentDescription = null,
             modifier = Modifier.size(40.dp),
             tint = colorScheme.onSurfaceVariantSummary,
@@ -3120,5 +3190,79 @@ private fun CommentActionTextMiuix(
             style = MiuixTheme.textStyles.footnote1,
             color = color,
         )
+    }
+}
+
+/**
+ * 商店首屏骨架占位（Miuix）：初次加载、还没有任何数据时摆若干条卡片形状的灰块。
+ * 静态占位，不引第三方动画库；已有数据后的刷新仍走顶部下拉指示器。
+ */
+@Composable
+private fun RepoSkeletonListMiuix() {
+    val placeholder = colorScheme.onSurfaceVariantSummary.copy(alpha = 0.12f)
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+    ) {
+        items(count = 6) {
+            AppCard(
+                modifier = Modifier.fillMaxWidth(),
+                insideMargin = PaddingValues(16.dp),
+                showIndication = false,
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .height(18.dp)
+                            .fillMaxWidth(0.55f)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(placeholder),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .height(12.dp)
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(placeholder),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .height(12.dp)
+                            .fillMaxWidth(0.72f)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(placeholder),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** 磁盘快照垫底时的顶部提示（Miuix）：标明这是离线缓存以及快照保存时间。 */
+@Composable
+private fun RepoCachedBannerMiuix(cachedAt: Long) {
+    val context = LocalContext.current
+    AppCard(
+        modifier = Modifier.fillMaxWidth(),
+        insideMargin = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+        showIndication = false,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                painter = rememberSymbolPainter(MiuixIcons.Symbol.Info),
+                contentDescription = null,
+                tint = colorScheme.onSurfaceVariantSummary,
+                modifier = Modifier.size(18.dp),
+            )
+            Text(
+                text = stringResource(R.string.module_repo_index_cached, formatEpochTime(context, cachedAt)),
+                style = MiuixTheme.textStyles.footnote1,
+                color = colorScheme.onSurfaceVariantSummary,
+            )
+        }
     }
 }

@@ -106,11 +106,35 @@ fun SlotSelectionDialogMaterial(
                                 .fillMaxWidth()
                                 .padding(bottom = 8.dp)
                         )
+                        // 当前活动槽位提示：取不到槽位时不展示，避免拼出空槽位名
+                        currentSlot?.let { slot ->
+                            Text(
+                                text = stringResource(
+                                    id = R.string.select_slot_active_hint,
+                                    "_$slot"
+                                ),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(bottom = 8.dp)
+                            )
+                        }
                     }
 
                     // 描述文本
                     Text(
                         text = stringResource(id = R.string.select_slot_description),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 8.dp)
+                    )
+
+                    // 刷非活动槽位的后果说明
+                    Text(
+                        text = stringResource(id = R.string.select_slot_inactive_warning),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
                         modifier = Modifier

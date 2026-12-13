@@ -4,6 +4,7 @@ package com.sukisu.ultra.ui.viewmodel
 
 import android.content.Context
 import android.os.SystemClock
+import android.util.Log
 import com.sukisu.ultra.ui.util.SELF_UPDATE_REPO
 import androidx.core.content.edit
 import android.net.Uri
@@ -1540,12 +1541,24 @@ homePillScale = if (options.homeCardDisplay) source.homePillScale else null,
     private suspend fun restoreTrialBackup(context: Context): Boolean {
         val backup = ThemeTrialManager.activeBackup(context) ?: return false
         val imported = ThemePackageStorage.import(context, Uri.fromFile(backup)).getOrNull()
-            ?: return false
-        return runCatching {
-            applyImportedTheme(context, imported, ThemePackageOptions())
-        }.onSuccess {
+        if (imported == null) {
+            // 备份包读不出来：清掉试用标记，避免下次启动一直被判为「试用仍在进行」反复回滚；
+            // 失败走既有 Toast 错误通道提示。
             ThemeTrialManager.clear(context)
+            Toast.makeText(ksuApp, R.string.backup_restore_failed, Toast.LENGTH_LONG).show()
+            return false
+        }
+        val applied = runCatching {
+            applyImportedTheme(context, imported, ThemePackageOptions())
         }.isSuccess
+        if (applied) {
+            ThemeTrialManager.clear(context)
+        } else {
+            // 恢复失败同样清标记（备份已损坏时留着也救不回来），并在既有错误通道上提示。
+            ThemeTrialManager.clear(context)
+            Toast.makeText(ksuApp, R.string.backup_restore_failed, Toast.LENGTH_LONG).show()
+        }
+        return applied
     }
 
     private suspend fun resetAppearanceForImport(
@@ -3275,85 +3288,169 @@ homePillScale = repo.homePillScale,
         _uiState.update { it.copy(showAiHomeCard = enabled) }
     }
 
+    /**
+     * 统一的 root/系统开关写入入口，避免每个开关各写一遍「写入 + 回滚 + 提示」。
+     *
+     * 流程：IO 线程执行仓库写入 → 成功则按需持久化 feature 并把新值写回 UI；
+     * 失败或抛异常时不翻动 UI 状态（保持写入前的旧值，不会出现「开关显示已开、内核其实没生效」），
+     * 并弹一条带开关名与原因的提示。
+     *
+     * @param labelRes 开关显示名，用于失败提示文案
+     * @param desired 用户拨动后的目标值
+     * @param saveFeature 成功后是否调用 ksud feature 持久化；个别开关由自身写入链路落盘，传 false
+     * @param apply 仓库写入动作，返回 true 表示内核/系统已接受
+     * @param onSuccess 写入成功后把新值同步到 UI 状态
+     */
+    private fun persistRootSwitch(
+        labelRes: Int,
+        desired: Boolean,
+        saveFeature: Boolean = true,
+        apply: (Boolean) -> Boolean,
+        onSuccess: (Boolean) -> Unit,
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val writeResult = runCatching { apply(desired) }
+            if (writeResult.getOrDefault(false)) {
+                if (saveFeature) repo.execKsudFeatureSave()
+                onSuccess(desired)
+            } else {
+                reportSwitchWriteFailure(labelRes, writeResult.exceptionOrNull(), null, null)
+            }
+        }
+    }
+
+    /**
+     * 开关写入失败的统一提示：文案含开关名；原因优先用异常信息，没有则用错误码文案，再兜底未知错误。
+     * 异常原始细节同时写日志便于排查。Toast 必须在主线程弹。
+     */
+    private fun reportSwitchWriteFailure(
+        labelRes: Int,
+        exception: Throwable?,
+        failureCode: Int?,
+        codeFormatRes: Int?,
+    ) {
+        val reason = exception?.message?.takeIf { it.isNotBlank() }
+            ?: failureCode?.let { code ->
+                if (codeFormatRes != null) ksuApp.getString(codeFormatRes, code) else null
+            }
+            ?: ksuApp.getString(R.string.horizon_unknown_error)
+        Log.w(
+            "SettingsViewModel",
+            "switch write failed: ${ksuApp.getString(labelRes)} code=$failureCode: ${exception?.message}",
+        )
+        viewModelScope.launch(Dispatchers.Main) {
+            Toast.makeText(
+                ksuApp,
+                ksuApp.getString(R.string.settings_switch_write_failed, ksuApp.getString(labelRes), reason),
+                Toast.LENGTH_LONG,
+            ).show()
+        }
+    }
+
     fun setSuCompatMode(mode: Int) {
         viewModelScope.launch(Dispatchers.IO) {
             when (mode) {
-                0 -> if (repo.setSuEnabled(true)) {
-                    repo.execKsudFeatureSave()
-                    repo.setSuCompatModePref(0)
-                    _uiState.update { it.copy(suCompatMode = 0, isSuEnabled = true) }
-                }
-
-                1 -> if (repo.setSuEnabled(true)) {
-                    repo.execKsudFeatureSave()
-                    if (repo.setSuEnabled(false)) {
-                        // "Disable until reboot" implies it should be enabled on next boot.
-                        // We set the preference to 0 (Enabled) to match the persistent state.
+                0 -> {
+                    val writeResult = runCatching { repo.setSuEnabled(true) }
+                    if (writeResult.getOrDefault(false)) {
+                        repo.execKsudFeatureSave()
                         repo.setSuCompatModePref(0)
-                        _uiState.update { it.copy(suCompatMode = 1, isSuEnabled = false) }
+                        _uiState.update { it.copy(suCompatMode = 0, isSuEnabled = true) }
+                    } else {
+                        reportSwitchWriteFailure(R.string.settings_sucompat, writeResult.exceptionOrNull(), null, null)
                     }
                 }
 
-                2 -> if (repo.setSuEnabled(false)) {
-                    repo.execKsudFeatureSave()
-                    repo.setSuCompatModePref(2)
-                    _uiState.update { it.copy(suCompatMode = 2, isSuEnabled = false) }
+                1 -> {
+                    val first = runCatching { repo.setSuEnabled(true) }
+                    if (first.getOrDefault(false)) {
+                        repo.execKsudFeatureSave()
+                        val second = runCatching { repo.setSuEnabled(false) }
+                        if (second.getOrDefault(false)) {
+                            // "Disable until reboot" implies it should be enabled on next boot.
+                            // We set the preference to 0 (Enabled) to match the persistent state.
+                            repo.setSuCompatModePref(0)
+                            _uiState.update { it.copy(suCompatMode = 1, isSuEnabled = false) }
+                        } else {
+                            reportSwitchWriteFailure(R.string.settings_sucompat, second.exceptionOrNull(), null, null)
+                        }
+                    } else {
+                        reportSwitchWriteFailure(R.string.settings_sucompat, first.exceptionOrNull(), null, null)
+                    }
+                }
+
+                2 -> {
+                    val writeResult = runCatching { repo.setSuEnabled(false) }
+                    if (writeResult.getOrDefault(false)) {
+                        repo.execKsudFeatureSave()
+                        repo.setSuCompatModePref(2)
+                        _uiState.update { it.copy(suCompatMode = 2, isSuEnabled = false) }
+                    } else {
+                        reportSwitchWriteFailure(R.string.settings_sucompat, writeResult.exceptionOrNull(), null, null)
+                    }
                 }
             }
         }
     }
 
-    fun setKernelUmountEnabled(enabled: Boolean) {
-        viewModelScope.launch(Dispatchers.IO) {
-            if (repo.setKernelUmountEnabled(enabled)) {
-                repo.execKsudFeatureSave()
-                _uiState.update { it.copy(isKernelUmountEnabled = enabled) }
-            }
-        }
-    }
+    fun setKernelUmountEnabled(enabled: Boolean) = persistRootSwitch(
+        labelRes = R.string.settings_kernel_umount,
+        desired = enabled,
+        apply = { repo.setKernelUmountEnabled(it) },
+        onSuccess = { value -> _uiState.update { it.copy(isKernelUmountEnabled = value) } },
+    )
 
     fun setSelinuxHideEnabled(enabled: Boolean) {
         viewModelScope.launch(Dispatchers.IO) {
-            val status = repo.setSelinuxHideEnabled(enabled)
-            repo.execKsudFeatureSave()
-            _uiState.update { it.copy(isSelinuxHideEnabled = enabled) }
-            when (status) {
-                0 -> {}
-                -OsConstants.EAGAIN -> {
+            val result = runCatching { repo.setSelinuxHideEnabled(enabled) }
+            val status = result.getOrDefault(Int.MIN_VALUE)
+            when {
+                status == 0 -> {
+                    repo.execKsudFeatureSave()
+                    _uiState.update { it.copy(isSelinuxHideEnabled = enabled) }
+                }
+                status == -OsConstants.EAGAIN -> {
+                    // 已写入但要重启才生效：UI 跟随目标值，提示重启
+                    repo.execKsudFeatureSave()
+                    _uiState.update { it.copy(isSelinuxHideEnabled = enabled) }
                     withContext(Dispatchers.Main) {
                         Toast.makeText(ksuApp, R.string.settings_selinux_hide_reboot_required,
                             Toast.LENGTH_LONG).show()
                     }
                 }
-                else -> {
-                    withContext(Dispatchers.Main) {
-                        Toast.makeText(ksuApp, ksuApp.getString(R.string.settings_selinux_hide_failed, status),
-                            Toast.LENGTH_LONG).show()
-                    }
-                }
+                else -> reportSwitchWriteFailure(
+                    R.string.settings_selinux_hide,
+                    result.exceptionOrNull(),
+                    status,
+                    R.string.settings_selinux_hide_failed,
+                )
             }
         }
     }
 
     fun setMountHideEnabled(enabled: Boolean) {
         viewModelScope.launch(Dispatchers.IO) {
-            val status = repo.setMountHideEnabled(enabled)
-            repo.execKsudFeatureSave()
-            _uiState.update { it.copy(isMountHideEnabled = enabled) }
-            when (status) {
-                0 -> {}
-                -OsConstants.EAGAIN -> {
+            val result = runCatching { repo.setMountHideEnabled(enabled) }
+            val status = result.getOrDefault(Int.MIN_VALUE)
+            when {
+                status == 0 -> {
+                    repo.execKsudFeatureSave()
+                    _uiState.update { it.copy(isMountHideEnabled = enabled) }
+                }
+                status == -OsConstants.EAGAIN -> {
+                    repo.execKsudFeatureSave()
+                    _uiState.update { it.copy(isMountHideEnabled = enabled) }
                     withContext(Dispatchers.Main) {
                         Toast.makeText(ksuApp, R.string.settings_mount_hide_reboot_required,
                             Toast.LENGTH_LONG).show()
                     }
                 }
-                else -> {
-                    withContext(Dispatchers.Main) {
-                        Toast.makeText(ksuApp, ksuApp.getString(R.string.settings_mount_hide_failed, status),
-                            Toast.LENGTH_LONG).show()
-                    }
-                }
+                else -> reportSwitchWriteFailure(
+                    R.string.settings_mount_hide,
+                    result.exceptionOrNull(),
+                    status,
+                    R.string.settings_mount_hide_failed,
+                )
             }
         }
     }
@@ -3375,9 +3472,15 @@ homePillScale = repo.homePillScale,
             it.copy(builtinZygisk = enabled, builtinZygiskProblem = "pending")
         }
         viewModelScope.launch(Dispatchers.IO) {
-            repo.builtinZygisk = enabled
-            val applied = repo.builtinZygisk
-            _uiState.update { it.copy(builtinZygisk = applied) }
+            val writeResult = runCatching { repo.builtinZygisk = enabled }
+            val applied = runCatching { repo.builtinZygisk }.getOrDefault(enabled)
+            if (writeResult.isSuccess && applied == enabled) {
+                _uiState.update { it.copy(builtinZygisk = applied) }
+            } else {
+                // 写入没被接受：UI 回滚到读回的实际值，结束 pending，并给出提示
+                _uiState.update { it.copy(builtinZygisk = applied, builtinZygiskProblem = null) }
+                reportSwitchWriteFailure(R.string.settings_builtin_zygisk, writeResult.exceptionOrNull(), null, null)
+            }
         }
     }
 
@@ -3390,53 +3493,41 @@ homePillScale = repo.homePillScale,
         _uiState.update { it.copy(useSoftReboot = enabled) }
     }
 
-    fun setSulogEnabled(enabled: Boolean) {
-        viewModelScope.launch(Dispatchers.IO) {
-            if (repo.setSulogEnabled(enabled)) {
-                repo.execKsudFeatureSave()
-                _uiState.update { it.copy(isSulogEnabled = enabled) }
-            }
-        }
-    }
+    fun setSulogEnabled(enabled: Boolean) = persistRootSwitch(
+        labelRes = R.string.settings_sulog,
+        desired = enabled,
+        apply = { repo.setSulogEnabled(it) },
+        onSuccess = { value -> _uiState.update { it.copy(isSulogEnabled = value) } },
+    )
 
-    fun setShellSuAdbOnlyEnabled(enabled: Boolean) {
-        viewModelScope.launch(Dispatchers.IO) {
-            if (repo.setShellSuAdbOnlyEnabled(enabled)) {
-                repo.execKsudFeatureSave()
-                _uiState.update { it.copy(isShellSuAdbOnlyEnabled = enabled) }
-            }
-        }
-    }
+    fun setShellSuAdbOnlyEnabled(enabled: Boolean) = persistRootSwitch(
+        labelRes = R.string.settings_shell_su_adb_only,
+        desired = enabled,
+        apply = { repo.setShellSuAdbOnlyEnabled(it) },
+        onSuccess = { value -> _uiState.update { it.copy(isShellSuAdbOnlyEnabled = value) } },
+    )
 
-    fun setAdbRootEnabled(enabled: Boolean) {
-        viewModelScope.launch(Dispatchers.IO) {
-            if (repo.setAdbRootEnabled(enabled)) {
-                repo.execKsudFeatureSave()
-                _uiState.update { it.copy(isAdbRootEnabled = enabled) }
-            }
-        }
-    }
+    fun setAdbRootEnabled(enabled: Boolean) = persistRootSwitch(
+        labelRes = R.string.settings_adb_root,
+        desired = enabled,
+        apply = { repo.setAdbRootEnabled(it) },
+        onSuccess = { value -> _uiState.update { it.copy(isAdbRootEnabled = value) } },
+    )
 
-    fun setDefaultUmountModules(enabled: Boolean) {
-        viewModelScope.launch(Dispatchers.IO) {
-            if (repo.setDefaultUmountModules(enabled)) {
-                _uiState.update { it.copy(isDefaultUmountModules = enabled) }
-            }
-        }
-    }
+    fun setDefaultUmountModules(enabled: Boolean) = persistRootSwitch(
+        labelRes = R.string.settings_umount_modules_default,
+        desired = enabled,
+        saveFeature = false,
+        apply = { repo.setDefaultUmountModules(it) },
+        onSuccess = { value -> _uiState.update { it.copy(isDefaultUmountModules = value) } },
+    )
 
-    fun setAvcSpoofEnabled(enabled: Boolean) {
-        viewModelScope.launch(Dispatchers.IO) {
-            if (repo.setAvcSpoofEnabled(enabled)) {
-                repo.execKsudFeatureSave()
-                _uiState.update { it.copy(isAvcSpoofEnabled = repo.isAvcSpoofEnabled()) }
-            } else {
-                withContext(Dispatchers.Main) {
-                    Toast.makeText(ksuApp, R.string.settings_avc_spoof_failed, Toast.LENGTH_LONG).show()
-                }
-            }
-        }
-    }
+    fun setAvcSpoofEnabled(enabled: Boolean) = persistRootSwitch(
+        labelRes = R.string.settings_avc_spoof,
+        desired = enabled,
+        apply = { repo.setAvcSpoofEnabled(it) },
+        onSuccess = { _ -> _uiState.update { it.copy(isAvcSpoofEnabled = repo.isAvcSpoofEnabled()) } },
+    )
 
     private fun publishPendingSeed(keyColor: Int) {
         ksuApp.getSharedPreferences(MainActivityViewModel.SETTINGS_PREFS, Context.MODE_PRIVATE)

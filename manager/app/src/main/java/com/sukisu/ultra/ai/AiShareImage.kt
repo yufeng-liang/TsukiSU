@@ -195,7 +195,9 @@ private class ShareContentBuilder(
         var cursor = addText(labelText, labelPaint, labelLeft, y, labelWidth + 2, 1f, 14)
         val bubblePadding = 26
         val bodyPaint = textPaint(34f, palette.userText)
-        val body = layoutOf(SpannableString(text), bodyPaint, SHARE_CONTENT_WIDTH - bubblePadding * 2, 1.45f)
+        val bodyWidth = SHARE_CONTENT_WIDTH - bubblePadding * 2
+        val wrappedBody = wrapLongLines(text, bodyPaint, bodyWidth)
+        val body = layoutOf(SpannableString(wrappedBody), bodyPaint, bodyWidth, 1.45f)
         val bubbleHeight = body.height + bubblePadding * 2
         ops += ShareRectOp(0, cursor, SHARE_CONTENT_WIDTH, cursor + bubbleHeight, palette.userBubble, 24f)
         ops += ShareTextOp(body, bubblePadding, cursor + bubblePadding)
@@ -253,7 +255,10 @@ private class ShareContentBuilder(
         val labelLayout = if (label.isBlank()) null else layoutOf(label, labelPaint, width - padding * 2, 1f)
         val labelHeight = labelLayout?.let { it.height + 10 } ?: 0
         val codePaint = textPaint(28f, palette.codeText, mono = true)
-        val codeLayout = layoutOf(SpannableString(code), codePaint, width - padding * 2, 1.35f)
+        val codeWidth = width - padding * 2
+        // 代码行常无空格断点，先按字符宽度硬折；行首缩进随续行保留。
+        val wrappedCode = wrapLongLines(code, codePaint, codeWidth)
+        val codeLayout = layoutOf(SpannableString(wrappedCode), codePaint, codeWidth, 1.35f)
         val top = y
         val height = padding * 2 + labelHeight + codeLayout.height
         ops += ShareRectOp(x, top, x + width, top + height, palette.codeBg, 18f, palette.border, 1f)
@@ -564,6 +569,35 @@ private fun textPaint(size: Float, color: Int, bold: Boolean = false, mono: Bool
             bold -> Typeface.create("sans-serif", Typeface.BOLD)
             else -> Typeface.create("sans-serif", Typeface.NORMAL)
         }
+    }
+}
+
+/**
+ * 按显示宽度把超长单行硬切成多行，避免单个无断点长串（代码、长 URL）画出画布边界。
+ *
+ * 行首的空格/缩进原样保留；被折到下一行的续行沿用同一缩进，不会把引导空白吃掉。
+ * 这里只做纯文本的字符级估算切分；带加粗/链接样式的段落仍交给 StaticLayout 按词折行。
+ */
+private fun wrapLongLines(text: String, paint: TextPaint, maxWidth: Int): String {
+    if (maxWidth <= 0 || text.isEmpty()) return text
+    return text.lineSequence().joinToString("\n") { line ->
+        if (paint.measureText(line) <= maxWidth) return@joinToString line
+        val indentLength = line.indexOfFirst { it != ' ' && it != '\t' }.let { if (it < 0) line.length else it }
+        val indent = line.substring(0, indentLength)
+        val rest = line.substring(indentLength)
+        val chunks = mutableListOf<String>()
+        val current = StringBuilder()
+        rest.forEach { ch ->
+            if (current.isNotEmpty() &&
+                paint.measureText(indent + current.toString() + ch) > maxWidth
+            ) {
+                chunks += indent + current.toString()
+                current.clear()
+            }
+            current.append(ch)
+        }
+        if (current.isNotEmpty()) chunks += indent + current.toString()
+        chunks.joinToString("\n").ifEmpty { indent }
     }
 }
 

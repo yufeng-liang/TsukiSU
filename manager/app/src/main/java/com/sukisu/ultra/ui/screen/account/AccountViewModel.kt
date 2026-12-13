@@ -1,6 +1,7 @@
 package com.sukisu.ultra.ui.screen.account
 
 import android.app.Application
+import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.sukisu.ultra.R
@@ -9,6 +10,8 @@ import com.sukisu.ultra.data.repository.AccountRepository
 import com.sukisu.ultra.data.repository.SettingsRepositoryImpl
 import com.sukisu.ultra.data.repository.ThemeStoreDefaults
 import com.sukisu.ultra.data.repository.ThemeStoreRepository
+import com.sukisu.ultra.data.security.AccountTokenStoreUnavailableException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,6 +20,13 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.serialization.SerializationException
+import java.io.IOException
+import java.io.InterruptedIOException
+import java.net.ConnectException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
+import javax.net.ssl.SSLException
 
 data class AccountSource(
     val id: String,
@@ -76,7 +86,37 @@ class AccountViewModel(application: Application) : AndroidViewModel(application)
     )
     val uiState: StateFlow<AccountUiState> = _uiState.asStateFlow()
 
+    /**
+     * 把仓库抛出的异常翻译成用户可读的分类文案；原始异常信息只进日志，不上屏。
+     * 分类：网络不可达 / 超时 / 服务端错误 / 数据格式错误，其余兜底为未知错误。
+     */
+    private fun mapAccountError(error: Throwable): String {
+        val context = getApplication<Application>()
+        val mapped = when (error) {
+            is AccountTokenStoreUnavailableException -> context.getString(error.resId)
+            is SocketTimeoutException -> context.getString(R.string.network_timeout)
+            is InterruptedIOException ->
+                // 除超时外的中断 IO：消息里带 timeout 才按超时处理，否则归到网络不可达
+                if (error.message?.contains("timeout", ignoreCase = true) == true) {
+                    context.getString(R.string.network_timeout)
+                } else {
+                    context.getString(R.string.network_offline)
+                }
+            is UnknownHostException,
+            is ConnectException,
+            is SSLException -> context.getString(R.string.network_offline)
+            is SerializationException -> context.getString(R.string.network_data_format_error)
+            is IOException -> context.getString(R.string.network_server_error)
+            else -> context.getString(R.string.horizon_unknown_error)
+        }
+        // 原始原因（含服务端下发的具体报错）写日志便于排查，界面只展示分类文案
+        Log.w("AccountViewModel", "account request failed: ${error.javaClass.simpleName}: ${error.message}")
+        return mapped
+    }
+
     init {
+        // 会话从磁盘 / Keystore 的加载放在 IO 上，构造时不在主线程读 prefs、解密密文。
+        viewModelScope.launch(Dispatchers.IO) { repository.reload() }
         viewModelScope.launch {
             repository.sessions.collect {
                 val aliased = aliasedSessions()
@@ -150,7 +190,7 @@ class AccountViewModel(application: Application) : AndroidViewModel(application)
                     _uiState.update {
                         it.copy(
                             forgotPasswordSending = false,
-                            forgotPasswordError = error.message,
+                            forgotPasswordError = mapAccountError(error),
                         )
                     }
                 }
@@ -175,7 +215,7 @@ class AccountViewModel(application: Application) : AndroidViewModel(application)
                     pollDeviceLogin(baseUrl, login)
                 }
                 .onFailure { error ->
-                    _uiState.update { it.copy(error = error.message) }
+                    _uiState.update { it.copy(error = mapAccountError(error)) }
                 }
         }
     }
@@ -253,21 +293,23 @@ class AccountViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun refresh() {
-        repository.reload()
-        val sessions = aliasedSessions()
-        val sources = configuredSources()
-        _uiState.update { state ->
-            val selected = state.selectedBaseUrl
-                .takeIf { baseUrl -> sources.any { it.baseUrl == baseUrl } }
-                ?: sources.preferred(sessions)
-            state.copy(
-                sources = sources,
-                sessions = sessions,
-                selectedBaseUrl = selected,
-                defaultUploadBaseUrl = resolveDefaultUploadBaseUrl(sources),
-            )
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.reload()
+            val sessions = aliasedSessions()
+            val sources = configuredSources()
+            _uiState.update { state ->
+                val selected = state.selectedBaseUrl
+                    .takeIf { baseUrl -> sources.any { it.baseUrl == baseUrl } }
+                    ?: sources.preferred(sessions)
+                state.copy(
+                    sources = sources,
+                    sessions = sessions,
+                    selectedBaseUrl = selected,
+                    defaultUploadBaseUrl = resolveDefaultUploadBaseUrl(sources),
+                )
+            }
+            refreshSelectedProfile()
         }
-        refreshSelectedProfile()
     }
 
     /**
@@ -307,7 +349,7 @@ class AccountViewModel(application: Application) : AndroidViewModel(application)
                     it.copy(
                         loading = false,
                         sessions = repository.sessions.value,
-                        error = result.exceptionOrNull()?.message,
+                        error = result.exceptionOrNull()?.let { error -> mapAccountError(error) },
                     )
                 }
             }
@@ -330,7 +372,7 @@ class AccountViewModel(application: Application) : AndroidViewModel(application)
                 it.copy(
                     submitting = false,
                     sessions = repository.sessions.value,
-                    error = result.exceptionOrNull()?.message,
+                    error = result.exceptionOrNull()?.let { error -> mapAccountError(error) },
                     registerMode = false,
                 )
             }
@@ -367,7 +409,7 @@ class AccountViewModel(application: Application) : AndroidViewModel(application)
                     }
                 }
                 .onFailure { error ->
-                    _uiState.update { it.copy(submitting = false, error = error.message) }
+                    _uiState.update { it.copy(submitting = false, error = mapAccountError(error)) }
                 }
         }
     }

@@ -2,6 +2,8 @@ package com.sukisu.ultra.ui.screen.home
 
 import androidx.compose.runtime.Immutable
 import com.sukisu.ultra.KernelVersion
+import com.sukisu.ultra.R
+import com.sukisu.ultra.ksuApp
 import com.sukisu.ultra.data.column.ColumnProgressEntry
 import com.sukisu.ultra.ui.util.HomeCardSticker
 import com.sukisu.ultra.ui.util.HomeCardImageStyle
@@ -166,11 +168,13 @@ data class HomeUiState(
      * no mode to show either.
      */
     val workingModeLabel: String
+        // 该 getter 不在组合期内，无法调用 stringResource；沿用仓库 ViewModel 层的做法，
+        // 通过全局 Application 上下文解析 R.string，避免硬编码英文。
         get() = when {
             ksuVersion == null -> ""
-            !kernelVersion.isGKI() -> "Built-in"
-            lkmMode == true -> "LKM"
-            lkmMode == false -> "Built-in"
+            !kernelVersion.isGKI() -> ksuApp.getString(R.string.home_working_mode_builtin)
+            lkmMode == true -> ksuApp.getString(R.string.home_working_mode_lkm)
+            lkmMode == false -> ksuApp.getString(R.string.home_working_mode_builtin)
             else -> ""
         }
 

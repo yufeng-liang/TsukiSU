@@ -109,7 +109,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 internal suspend fun refreshMcpTools(server: AiMcpServer): List<AiMcpToolInfo>? =
     AiMcpClient.listToolsResult(server).fold(
         onSuccess = { list ->
-            list.map { AiMcpToolInfo(name = it.name, description = it.description) }
+            list.map { AiMcpToolInfo(name = it.name, description = it.description, readOnlyHint = it.readOnlyHint) }
                 .also { AiMcpSettings.updateTools(server.id, it) }
         },
         // 网络失败时保留旧缓存，不能拿空表覆盖上一次成功的工具清单。
@@ -166,7 +166,9 @@ private suspend fun connectMcpServer(
     } else {
         AiMcpClient.listToolsResult(target).fold(
             onSuccess = { list ->
-                val infos = list.map { AiMcpToolInfo(name = it.name, description = it.description) }
+                val infos = list.map {
+                    AiMcpToolInfo(name = it.name, description = it.description, readOnlyHint = it.readOnlyHint)
+                }
                 // 成功返回空表说明服务器确实没有工具，可以清空；网络失败在 onFailure 处理。
                 AiMcpSettings.updateTools(loaded.id, infos)
                 McpConnectResult(url = target.url, tools = infos, errorText = null)
@@ -284,12 +286,6 @@ private suspend fun setMcpToolEnabled(serverId: String, toolName: String, enable
 
 /** 详情页三组卡片共用的圆角，和设置页一致。 */
 private val McpCardShape = RoundedCornerShape(20.dp)
-
-/** 就绪提示用的暖黄：只点在图标与标题上，不做整块底色。 */
-private val McpWarnColor = Color(0xFFF5A623)
-
-/** 就绪提示条的成功色：与设置页卡片里那颗状态点同色。 */
-private val McpOkColor = Color(0xFF34C759)
 
 /** 进入转场约 300ms，等它走完再把工具行显形，别让排版和动画抢同一帧。 */
 private const val MCP_TOOL_REVEAL_DELAY_MS = 420L
@@ -556,7 +552,8 @@ private fun McpReadyBannerMaterial(
     val checking = !state.loaded
     // 就绪且没有失败才算 ok：就绪但刷新失败仍要给出说明
     val ok = state.ready && failure == null
-    val tone = if (ok) McpOkColor else McpWarnColor
+    // 状态色走主题：成功用统一成功绿，未就绪/失败用错误色，不再写死十六进制。
+    val tone = if (ok) aiSuccessColor(MaterialTheme.colorScheme.surface) else MaterialTheme.colorScheme.error
     val shape = RoundedCornerShape(18.dp)
     val haptics = rememberAiHaptics()
     Column(
@@ -1123,9 +1120,9 @@ private fun McpServerDetailPageMaterial(
                                 text = "· " + stateText,
                                 style = MaterialTheme.typography.labelMedium,
                                 color = if (connState == McpConnState.READY) {
-                                    McpOkColor
+                                    aiSuccessColor(MaterialTheme.colorScheme.surface)
                                 } else {
-                                    McpWarnColor
+                                    MaterialTheme.colorScheme.error
                                 },
                                 maxLines = 1,
                             )

@@ -52,12 +52,20 @@ fun RootProfileConfig(
 
         UiMode.Material -> RootProfileConfigMaterial(
             modifier = modifier,
+            fixedName = fixedName,
             enabled = enabled,
             profile = profile,
             onProfileChange = onProfileChange
         )
     }
 }
+
+/**
+ * 解析根配置里的 UID/GID：只接受 0 到 [Int.MAX_VALUE] 之间的非负整数。
+ * 解析失败返回 null（调用方据此拦截提交，不再静默回退成 0）。
+ */
+internal fun parseNonNegativeId(raw: String): Int? =
+    raw.trim().toIntOrNull()?.takeIf { it >= 0 }
 
 @Composable
 fun TemplateConfig(

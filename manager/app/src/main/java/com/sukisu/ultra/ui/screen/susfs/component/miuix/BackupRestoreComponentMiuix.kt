@@ -9,6 +9,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.sukisu.ultra.R
+import com.sukisu.ultra.ui.component.dialog.ConfirmResult
+import com.sukisu.ultra.ui.component.dialog.rememberConfirmDialog
 import com.sukisu.ultra.ui.component.miuix.AppCard
 import com.sukisu.ultra.ui.screen.susfs.util.BackupData
 import com.sukisu.ultra.ui.screen.susfs.util.SuSFSManager
@@ -37,6 +39,7 @@ fun BackupRestoreComponentMiuix(
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
+    val confirmDialog = rememberConfirmDialog()
 
     var internalLoading by remember { mutableStateOf(false) }
     val actualLoading = isLoading || internalLoading
@@ -170,7 +173,20 @@ fun BackupRestoreComponentMiuix(
                     try {
                         internalLoading = true
                         onLoadingChange(true)
-                        val success = SuSFSManager.restoreFromBackup(context, filePath)
+                        val success = SuSFSManager.restoreFromBackup(
+                            context,
+                            filePath,
+                            confirmDeviceMismatch = { backupDeviceInfo ->
+                                confirmDialog.awaitConfirm(
+                                    title = context.getString(R.string.susfs_restore_device_mismatch_title),
+                                    content = context.getString(
+                                        R.string.susfs_restore_device_mismatch_message,
+                                        backupDeviceInfo
+                                    ),
+                                    destructive = true
+                                ) == ConfirmResult.Confirmed
+                            }
+                        )
                         if (success) {
                             onConfigReload()
                         }

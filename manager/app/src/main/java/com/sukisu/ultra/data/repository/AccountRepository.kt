@@ -3,6 +3,8 @@
 package com.sukisu.ultra.data.repository
 
 import android.content.Context
+import android.os.Looper
+import android.util.Log
 import androidx.core.content.edit
 import com.sukisu.ultra.R
 import com.sukisu.ultra.data.model.AccountCommentChangeResponse
@@ -36,6 +38,7 @@ import com.sukisu.ultra.data.model.ThemeComment
 import com.sukisu.ultra.data.model.ThemeCommentCreateRequest
 import com.sukisu.ultra.data.model.ThemeCommentCreatedResponse
 import com.sukisu.ultra.data.model.ThemeCommentsResponse
+import com.sukisu.ultra.data.security.AccountTokenStore
 import com.sukisu.ultra.ksuApp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -58,6 +61,7 @@ class AccountRepository(
     private val client: OkHttpClient = ksuApp.okhttpClient,
 ) {
     private companion object {
+        const val TAG = "AccountRepository"
         const val PREFS = "theme_account"
         const val KEY_SESSIONS = "sessions"
         const val KEY_SESSION_LEGACY = "session"
@@ -69,26 +73,39 @@ class AccountRepository(
         val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
         val json = Json { ignoreUnknownKeys = true; isLenient = true }
         val SESSIONS_SERIALIZER = MapSerializer(String.serializer(), AccountSession.serializer())
-        
+
         val SESSION_WRITE_LOCK = Any()
+
+        /**
+         * 服务端没下发 `expiresIn` 时的保守本地 TTL：7 天。到期后本地不再拿旧令牌发请求，
+         * 引导重新登录。服务端没有 refresh token 接口，这里只做「识别过期 + 优雅重登」，不续期。
+         */
+        const val DEFAULT_TTL_MILLIS = 7L * 24 * 60 * 60 * 1000
     }
 
     private val appContext = context.applicationContext
     private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-    private val _sessions = MutableStateFlow(loadSessions())
-    val sessions: StateFlow<Map<String, AccountSession>> = _sessions.asStateFlow()
 
     /**
-     * Reads all source sessions. The legacy single-session key is promoted once so existing
-     * users keep their login after upgrading.
+     * 内存里的会话表。构造时**不读盘**：SharedPreferences 读取与 Keystore 解密都挪到 IO 上做，
+     * 避免冷启动 / 低端机在主线程卡一下。磁盘加载见 [reload] 与 [ensureLoadedOffMain]。
+     */
+    private val _sessions = MutableStateFlow<Map<String, AccountSession>>(emptyMap())
+    val sessions: StateFlow<Map<String, AccountSession>> = _sessions.asStateFlow()
+
+    private val loadLock = Any()
+
+    /**
+     * 从磁盘读取全部会话。只允许在 IO 线程调用（[reload] / [ensureLoadedOffMain] 已把关）：
+     * 里面有 prefs 读与 Keystore 解密，不能落在主线程。
      */
     private fun loadSessions(): Map<String, AccountSession> {
-        prefs.getString(KEY_SESSIONS, null)?.let { raw ->
-            val decoded = runCatching { json.decodeFromString(SESSIONS_SERIALIZER, raw) }
-                .getOrNull()
-            if (decoded != null) return normalizeSessions(decoded)
+        val decoded = prefs.getString(KEY_SESSIONS, null)?.let { raw ->
+            runCatching { json.decodeFromString(SESSIONS_SERIALIZER, raw) }.getOrNull()
         }
+        if (decoded != null) return normalizeSessions(decoded)
 
+        // 旧版单会话键：一次性提升到新布局（令牌加密进信封，元数据不再内联令牌）。
         val legacyRaw = prefs.getString(KEY_SESSION_LEGACY, null) ?: return emptyMap()
         val legacy = runCatching {
             json.decodeFromString(AccountSession.serializer(), legacyRaw)
@@ -96,28 +113,60 @@ class AccountRepository(
         if (legacy.token.isBlank()) return emptyMap()
         val base = resolvedBase(legacy.baseUrl) ?: return emptyMap()
         val migrated = mapOf(base to legacy.copy(baseUrl = base))
-        prefs.edit {
-            putString(KEY_SESSIONS, json.encodeToString(SESSIONS_SERIALIZER, migrated))
-            remove(KEY_SESSION_LEGACY)
-        }
+        persistSessions(migrated)
         return migrated
     }
 
     private fun normalizeSessions(raw: Map<String, AccountSession>): Map<String, AccountSession> =
         buildMap {
             raw.forEach { (key, session) ->
-                if (session.token.isBlank()) return@forEach
                 val base = resolvedBase(session.baseUrl.ifBlank { key })
                     ?: resolvedBase(key)
                     ?: return@forEach
-                put(base, session.copy(baseUrl = base))
+                // 过期会话保留在内存表里供界面呈现「已过期」提示；发请求前 [sessionFor] 会再过滤，
+                // 不会拿过期令牌打接口。
+                // 新布局：令牌在加密信封里，元数据内联 token 为空。
+                val storedToken = AccountTokenStore.read(prefs, base)
+                val token = when {
+                    storedToken != null -> storedToken
+                    session.token.isNotBlank() -> {
+                        // 旧版明文内联：一次性迁移成信封。迁移成功才在落盘时抹掉明文；
+                        // Keystore 不可用时本次保留明文，等下次恢复再迁（见 AccountTokenStore）。
+                        migratePlaintextToken(base, session.token)
+                        session.token
+                    }
+                    else -> return@forEach
+                }
+                put(base, session.copy(baseUrl = base, token = token))
             }
         }
 
+    /** 老明文令牌迁移成加密信封；失败只记日志，保留明文下次再试。 */
+    private fun migratePlaintextToken(base: String, plain: String) {
+        runCatching { AccountTokenStore.seal(plain) }
+            .onSuccess { envelope ->
+                prefs.edit { putString(AccountTokenStore.keyFor(base), envelope) }
+            }
+            .onFailure { Log.w(TAG, "账号令牌明文迁移加密失败 base=$base", it) }
+    }
+
     private fun persistSessions(sessions: Map<String, AccountSession>) {
-        prefs.edit {
-            putString(KEY_SESSIONS, json.encodeToString(SESSIONS_SERIALIZER, sessions))
+        // 先把每张令牌加密成信封：任一步硬失败就整体抛，不落「元数据已抹令牌、信封没写成」的半成品。
+        val envelopes = sessions.mapValues { (_, session) ->
+            if (session.token.isBlank()) "" else AccountTokenStore.seal(session.token)
         }
+        val metadata = sessions.mapValues { (_, session) -> session.copy(token = "") }
+        val editor = prefs.edit()
+        val keptKeys = sessions.keys.map { AccountTokenStore.keyFor(it) }.toSet()
+        prefs.all.keys.filter { it.startsWith(AccountTokenStore.keyFor("")) }.forEach { stale ->
+            if (stale !in keptKeys) editor.remove(stale)
+        }
+        envelopes.forEach { (base, envelope) ->
+            if (envelope.isNotBlank()) editor.putString(AccountTokenStore.keyFor(base), envelope)
+        }
+        editor.putString(KEY_SESSIONS, json.encodeToString(SESSIONS_SERIALIZER, metadata))
+        editor.remove(KEY_SESSION_LEGACY)
+        editor.apply()
         _sessions.value = sessions
     }
 
@@ -135,6 +184,11 @@ class AccountRepository(
     private fun removeSession(baseUrl: String) {
         val base = resolvedBase(baseUrl) ?: return
         synchronized(SESSION_WRITE_LOCK) {
+            if (Looper.myLooper() == Looper.getMainLooper()) {
+                // 主线程只更新内存：磁盘清理交给下一次 IO 上的 reload / 网络调用，不在主线程碰 prefs。
+                _sessions.value = _sessions.value - base
+                return
+            }
             val current = loadSessions()
             val targets = if (ThemeStoreDefaults.isBuiltInBaseUrl(base)) {
                 // The built-in mirrors are automatically interchangeable; sign out
@@ -152,12 +206,32 @@ class AccountRepository(
         }
     }
 
+    /**
+     * 重读磁盘刷新内存会话表。
+     *
+     * VM 在协程 / IO 上调用；保留同步重载是给那些本就跑在 IO 线程上的旧调用点（AI 控制器、
+     * 设备凭据解析，各自注释都标明 block 只在 IO 上发生）。**主线程调用不碰磁盘**：主线程路径
+     * 一律走协程里的本方法，避免 prefs 读 + Keystore 解密卡 UI。
+     */
     fun reload() {
-        _sessions.value = loadSessions()
+        if (Looper.myLooper() == Looper.getMainLooper()) return
+        synchronized(loadLock) {
+            _sessions.value = loadSessions()
+        }
+    }
+
+    /** 非主线程上的临时实例首次取会话时按需读盘；主线程不触发磁盘 IO。 */
+    private fun ensureLoadedOffMain() {
+        if (_sessions.value.isNotEmpty()) return
+        if (Looper.myLooper() == Looper.getMainLooper()) return
+        synchronized(loadLock) {
+            if (_sessions.value.isEmpty()) _sessions.value = loadSessions()
+        }
     }
 
     fun sessionFor(baseUrl: String): AccountSession? {
         val normalized = resolvedBase(baseUrl) ?: return null
+        ensureLoadedOffMain()
         val current = _sessions.value[normalized]
             ?: if (ThemeStoreDefaults.isBuiltInBaseUrl(normalized)) {
                 // Auto-selection may point at another mirror than the one used to
@@ -173,7 +247,13 @@ class AccountRepository(
             } else {
                 null
             }
-        return current?.takeIf { it.token.isNotBlank() }
+        val session = current?.takeIf { it.token.isNotBlank() } ?: return null
+        // 本地已过期：不再拿旧令牌发请求，抹掉本地会话，回到登录页优雅重登。
+        if (session.isExpired()) {
+            removeSession(normalized)
+            return null
+        }
+        return session
     }
 
     private fun requireSession(baseUrl: String): AccountSession =
@@ -186,6 +266,14 @@ class AccountRepository(
         val value = baseUrl.trim().ifBlank { ThemeStoreDefaults.preferredBaseUrl() }
         return ThemeStoreRepository.normalizeBaseUrl(value)
     }
+
+    /**
+     * 由服务端 `expiresIn`（秒）算本地到期时刻；没下发或非正数时落保守默认 [DEFAULT_TTL_MILLIS]。
+     * 这只是本地判断，不与服务端令牌真实有效期挂钩。
+     */
+    private fun expiresAt(expiresInSeconds: Long): Long =
+        if (expiresInSeconds > 0) System.currentTimeMillis() + expiresInSeconds * 1000L
+        else System.currentTimeMillis() + DEFAULT_TTL_MILLIS
 
     private fun apiBase(baseUrl: String): String? =
         resolvedBase(baseUrl)?.let { it + "account/api/" }
@@ -221,6 +309,7 @@ class AccountRepository(
                         baseUrl = resolvedBase(baseUrl) ?: "",
                         token = token,
                         user = parsed.user,
+                        expiresAt = expiresAt(parsed.expiresIn),
                     )
                     saveSession(session)
                 }
@@ -372,6 +461,7 @@ class AccountRepository(
                                 baseUrl = resolvedBase(baseUrl) ?: "",
                                 token = token,
                                 user = user,
+                                expiresAt = expiresAt(parsed.expiresIn),
                             ),
                         )
                     }

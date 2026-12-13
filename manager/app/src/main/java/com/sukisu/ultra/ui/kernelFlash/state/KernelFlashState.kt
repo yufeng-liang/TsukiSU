@@ -3,11 +3,15 @@ package com.sukisu.ultra.ui.kernelFlash.state
 import android.annotation.SuppressLint
 import android.content.Context
 import android.net.Uri
+import android.os.PowerManager
 import com.sukisu.ultra.R
+import com.sukisu.ultra.ui.kernelFlash.KernelFlashSessionStore
 import com.sukisu.ultra.ui.kernelFlash.util.AssetsUtil
+import com.sukisu.ultra.ui.kernelFlash.util.BootBackup
+import com.sukisu.ultra.ui.kernelFlash.util.FlashPreflight
 import com.sukisu.ultra.ui.kernelFlash.util.KpmTools
 import com.sukisu.ultra.ui.util.getRootShell
-import com.sukisu.ultra.ui.util.install
+import com.sukisu.ultra.ui.util.execKsud
 import com.sukisu.ultra.ui.util.rootAvailable
 import com.sukisu.ultra.ui.navigation3.deleteExternalZipCache
 import com.topjohnwu.superuser.ShellUtils
@@ -29,27 +33,44 @@ import java.util.zip.ZipOutputStream
 data class FlashState(
     val isFlashing: Boolean = false,
     val isCompleted: Boolean = false,
+    val isCanceled: Boolean = false,
     val progress: Float = 0f,
     val currentStep: String = "",
     val logs: List<String> = emptyList(),
-    val error: String = ""
+    val error: String = "",
+    /** 最近一次有新输出（日志 / 步骤）的时间戳，0 表示还没开始；用于判断静默超时。 */
+    val lastOutputAt: Long = 0L,
 )
 
 class HorizonKernelState {
     private val _state = MutableStateFlow(FlashState())
     val state: StateFlow<FlashState> = _state.asStateFlow()
 
+    /** 当前在跑的刷写线程；取消入口通过它转发给线程内部的停止标记。 */
+    @Volatile
+    var activeWorker: HorizonKernelWorker? = null
+        private set
+
+    fun attach(worker: HorizonKernelWorker) {
+        activeWorker = worker
+    }
+
+    /** 对外暴露的取消入口：置停止标记、中断线程并销毁子进程。 */
+    fun cancel() {
+        activeWorker?.cancel()
+    }
+
     fun updateProgress(progress: Float) {
         _state.update { it.copy(progress = progress) }
     }
 
     fun updateStep(step: String) {
-        _state.update { it.copy(currentStep = step) }
+        _state.update { it.copy(currentStep = step, lastOutputAt = System.currentTimeMillis()) }
     }
 
     fun addLog(log: String) {
         _state.update {
-            it.copy(logs = it.logs + log)
+            it.copy(logs = it.logs + log, lastOutputAt = System.currentTimeMillis())
         }
     }
 
@@ -57,15 +78,31 @@ class HorizonKernelState {
         _state.update { it.copy(isFlashing = false, isCompleted = false, error = error) }
     }
 
+    fun setCanceled() {
+        // 取消既不算成功也不算失败：结果页据此展示「已取消」，避免误导用户以为内核已写入。
+        _state.update {
+            it.copy(isFlashing = false, isCompleted = false, isCanceled = true, error = "")
+        }
+    }
+
     fun tryStartFlashing(): Boolean {
         val current = _state.value
-        return !(current.isFlashing || current.isCompleted || current.error.isNotEmpty()) && _state.compareAndSet(current, FlashState(isFlashing = true))
+        return !(current.isFlashing || current.isCompleted || current.isCanceled || current.error.isNotEmpty()) &&
+            _state.compareAndSet(current, FlashState(isFlashing = true))
+    }
+
+    /** 用户在确认弹窗里取消：把占位的进行中状态退回未开始，下次进页可重新发起。 */
+    fun resetForCancel() {
+        _state.update { FlashState() }
     }
 
     fun completeFlashing() {
         _state.update { it.copy(isFlashing = false, isCompleted = true, progress = 1f) }
     }
 }
+
+/** 刷写被用户主动取消时抛出，和普通错误区分开，结束路径才会写成「已取消」。 */
+private class FlashCanceledException(message: String) : Exception(message)
 
 class HorizonKernelWorker(
     private val context: Context,
@@ -80,62 +117,138 @@ class HorizonKernelWorker(
     private val binaryPath = File(sessionDir, "META-INF/com/google/android/update-binary").absolutePath
     private val workDir = File(sessionDir, "work").absolutePath
     private var originalSlot: String? = null
+    private var backupFile: File? = null
+
+    /** 取消标记：cancel() 置位，线程在各安全点检查后退出。 */
+    @Volatile
+    private var cancelRequested = false
+
+    /** 当前正在执行的子进程，取消时一并销毁，避免 root 进程残留继续写分区。 */
+    @Volatile
+    private var activeProcess: Process? = null
+
+    /** 刷写期间持有，防止息屏后 CPU 休眠拖住安装脚本；释放逻辑见 finally。 */
+    private var wakeLock: PowerManager.WakeLock? = null
+
+    /** WakeLock 兜底超时：正常结束会提前释放，这里只防泄漏。 */
+    private companion object {
+        const val WAKE_LOCK_TIMEOUT_MS = 30L * 60 * 1000
+        const val WAKE_LOCK_TAG = "TsukiSU:KernelFlash"
+    }
+
+    fun cancel() {
+        cancelRequested = true
+        interrupt()
+        activeProcess?.let { runCatching { it.destroy() } }
+    }
+
+    private fun acquireWakeLock() {
+        runCatching {
+            val pm = context.getSystemService(PowerManager::class.java)
+            wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, WAKE_LOCK_TAG).apply {
+                setReferenceCounted(false)
+                acquire(WAKE_LOCK_TIMEOUT_MS)
+            }
+        }
+    }
+
+    private fun releaseWakeLock() {
+        // 释放前必须判 isHeld：重复释放会抛 IllegalStateException；置空避免再次释放。
+        wakeLock?.let { runCatching { if (it.isHeld) it.release() } }
+        wakeLock = null
+    }
+
+    /** 在可安全中断的位置检查取消；已取消就抛专用异常，走取消结束路径。 */
+    private fun checkCanceled() {
+        if (cancelRequested) throw FlashCanceledException("Flashing canceled")
+    }
+
+    /** 同时刷新内存状态与磁盘记录的步骤 / 进度：进程被杀后下次进页能读到上次停在哪一步。 */
+    private fun showStep(step: String, progress: Float) {
+        state.updateStep(step)
+        state.updateProgress(progress)
+        KernelFlashSessionStore.updateStepProgress(context, step, progress)
+    }
 
     override fun run() {
         var failure: Exception? = null
+        var ksudFailure: String? = null
+        var canceled = false
+
+        acquireWakeLock()
+        KernelFlashSessionStore.markRunning(context, "", 0f)
         try {
             state.updateStep(context.getString(R.string.horizon_preparing))
-            state.updateStep(context.getString(R.string.horizon_cleaning_files))
-            state.updateProgress(0.1f)
+            showStep(context.getString(R.string.horizon_cleaning_files), 0.1f)
             if (!rootAvailable()) {
                 throw IOException(context.getString(R.string.root_required))
             }
             require(slot == null || slot == "a" || slot == "b") { "Invalid target slot" }
+
+            showStep(context.getString(R.string.kernel_flash_checking_environment), 0.15f)
+            val batteryCheck = FlashPreflight.checkBattery(context)
+            if (!batteryCheck.ok) {
+                throw IOException(context.getString(batteryCheck.messageRes, *batteryCheck.messageArgs.toTypedArray()))
+            }
+            val storageCheck = FlashPreflight.checkStorage(context, context.filesDir)
+            if (!storageCheck.ok) {
+                throw IOException(context.getString(storageCheck.messageRes, *storageCheck.messageArgs.toTypedArray()))
+            }
+
             cleanup()
             if (!sessionDir.mkdirs()) throw IOException("Failed to create flash directory")
 
-            state.updateStep(context.getString(R.string.horizon_copying_files))
-            state.updateProgress(0.2f)
+            checkCanceled()
+            showStep(context.getString(R.string.horizon_copying_files), 0.2f)
             copy()
 
             if (!File(filePath).exists()) {
                 throw IOException(context.getString(R.string.horizon_copy_failed))
             }
 
-            state.updateStep(context.getString(R.string.horizon_extracting_tool))
-            state.updateProgress(0.4f)
+            val archiveCheck = FlashPreflight.checkArchive(context, File(filePath))
+            if (!archiveCheck.ok) {
+                throw IOException(context.getString(archiveCheck.messageRes, *archiveCheck.messageArgs.toTypedArray()))
+            }
+
+            checkCanceled()
+            showStep(context.getString(R.string.horizon_extracting_tool), 0.4f)
             getBinary()
+
+            // 备份成功后 BootBackup 会再打一行带真实分区名的日志
+            checkCanceled()
+            showStep(context.getString(R.string.kernel_flash_backing_up_boot_generic), 0.45f)
+            val bootBackup = BootBackup.backupBoot(context, slot) { state.addLog(it) }
+            backupFile = bootBackup
+            state.addLog(context.getString(R.string.kernel_flash_boot_backup_done, bootBackup.absolutePath))
 
             // KPM修补
             if (kpmPatchEnabled || kpmUndoPatch) {
-                state.updateStep(context.getString(R.string.kpm_preparing_tools))
-                state.updateProgress(0.5f)
+                checkCanceled()
+                showStep(context.getString(R.string.kpm_preparing_tools), 0.5f)
                 val tools = KpmTools.prepare(context, File(workDir))
 
-                state.updateStep(
+                showStep(
                     if (kpmUndoPatch) context.getString(R.string.kpm_undoing_patch)
-                    else context.getString(R.string.kpm_applying_patch)
+                    else context.getString(R.string.kpm_applying_patch),
+                    0.55f
                 )
-                state.updateProgress(0.55f)
                 performKpmPatch(tools)
             }
 
-            state.updateStep(context.getString(R.string.horizon_patching_script))
-            state.updateProgress(0.6f)
+            checkCanceled()
+            showStep(context.getString(R.string.horizon_patching_script), 0.6f)
             patch()
 
-            state.updateStep(context.getString(R.string.horizon_flashing))
-            state.updateProgress(0.7f)
+            showStep(context.getString(R.string.horizon_flashing), 0.7f)
 
             try {
                 if (isAbDevice() && slot != null) {
-                    state.updateStep(context.getString(R.string.horizon_getting_original_slot))
-                    state.updateProgress(0.72f)
+                    showStep(context.getString(R.string.horizon_getting_original_slot), 0.72f)
                     originalSlot = ShellUtils.fastCmd(getRootShell(), "getprop ro.boot.slot_suffix")
                         .trim().takeIf { it == "_a" || it == "_b" }
                         ?: throw IOException("Unable to read original slot")
-                    state.updateStep(context.getString(R.string.horizon_setting_target_slot))
-                    state.updateProgress(0.74f)
+                    showStep(context.getString(R.string.horizon_setting_target_slot), 0.74f)
                     requireCommand(true, "resetprop -n ro.boot.slot_suffix _$slot")
                 }
                 flash()
@@ -146,26 +259,65 @@ class HorizonKernelWorker(
                 }
             }
 
+            checkCanceled()
             try {
-                install()
+                // 直接调 execKsud 并检查返回值：install() 把执行结果吞成 Unit，
+                // 非零退出码在那边只会留一条日志，这里必须把失败显性化。
+                val libadbroot = File(context.applicationInfo.nativeLibraryDir, "libadbroot.so").absolutePath
+                val ksudInstallOk = execKsud(
+                    "install --libadbroot $libadbroot --data-path ${context.applicationInfo.deviceProtectedDataDir}",
+                    true,
+                )
+                if (!ksudInstallOk) {
+                    ksudFailure = context.getString(
+                        R.string.kernel_flash_ksud_update_failed,
+                        context.getString(R.string.horizon_unknown_error),
+                    )
+                    state.addLog(ksudFailure)
+                }
             } catch (e: Exception) {
-                state.updateStep("ksud update skipped: ${e.message}")
+                // ksud 更新失败不能静默跳过：把原因写进日志和结果页，内核虽已写入，
+                // 但管理器 / 模块环境可能不完整，必须让用户看见。
+                val reason = e.message ?: e.javaClass.simpleName
+                ksudFailure = context.getString(R.string.kernel_flash_ksud_update_failed, reason)
+                state.addLog(ksudFailure)
             }
         } catch (e: Exception) {
-            failure = e
+            if (cancelRequested) canceled = true else failure = e
         } finally {
+            releaseWakeLock()
             try {
                 cleanup()
             } catch (e: Exception) {
                 state.addLog("Failed to clean flash directory: ${e.message}")
             }
             deleteExternalZipCache(context, uri)
-            val error = failure
-            if (error != null) {
-                state.setError(error.message ?: context.getString(R.string.horizon_unknown_error))
-            } else {
-                state.updateStep(context.getString(R.string.horizon_flash_complete_status))
-                state.completeFlashing()
+
+            when {
+                canceled -> {
+                    state.setCanceled()
+                    KernelFlashSessionStore.markCanceled(context)
+                }
+                failure != null -> {
+                    val baseMessage = failure.message ?: context.getString(R.string.horizon_unknown_error)
+                    val backup = backupFile
+                    val errorMessage = if (backup != null) {
+                        "$baseMessage\n\n" + context.getString(R.string.kernel_flash_backup_hint, backup.absolutePath)
+                    } else {
+                        baseMessage
+                    }
+                    state.setError(errorMessage)
+                    KernelFlashSessionStore.markFailed(context)
+                }
+                ksudFailure != null -> {
+                    state.setError(ksudFailure)
+                    KernelFlashSessionStore.markFailed(context)
+                }
+                else -> {
+                    state.updateStep(context.getString(R.string.horizon_flash_complete_status))
+                    state.completeFlashing()
+                    KernelFlashSessionStore.markSuccess(context)
+                }
             }
         }
     }
@@ -342,6 +494,7 @@ class HorizonKernelWorker(
         val process = ProcessBuilder("su")
             .redirectErrorStream(true)
             .start()
+        activeProcess = process
 
         try {
             process.outputStream.bufferedWriter().use { writer ->
@@ -386,10 +539,12 @@ class HorizonKernelWorker(
                     }
                 }
             }
+            checkCanceled()
             if (process.waitFor() != 0) {
                 throw IOException(context.getString(R.string.flash_failed_message))
             }
         } finally {
+            activeProcess = null
             process.destroy()
         }
     }
@@ -405,12 +560,14 @@ class HorizonKernelWorker(
             val process = ProcessBuilder(if (su) "su" else "sh", "-c", cmd)
                 .redirectErrorStream(true)
                 .start()
+            activeProcess = process
             try {
                 process.inputStream.bufferedReader().use { reader ->
                     reader.forEachLine { state.addLog(it) }
                 }
                 process.waitFor()
             } finally {
+                activeProcess = null
                 process.destroy()
             }
         } catch (e: Exception) {

@@ -1,7 +1,9 @@
 package com.sukisu.ultra.ui.screen.susfs
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.screen.susfs.component.*
 import com.sukisu.ultra.ui.screen.susfs.content.*
@@ -247,6 +249,7 @@ internal fun SuSFSDialogs(uiState: SuSFSUiState, viewModel: SuSFSViewModel) {
 @Composable
 internal fun SuSFSTabContent(uiState: SuSFSUiState, viewModel: SuSFSViewModel) {
     val context = LocalContext.current
+    val susfsSupported by viewModel.isSupported.collectAsStateWithLifecycle()
     com.sukisu.ultra.ui.component.ConfigResults(uiState.operationResults)
     when (uiState.selectedTab) {
         SuSFSTab.BASIC_SETTINGS -> {
@@ -271,12 +274,15 @@ internal fun SuSFSTabContent(uiState: SuSFSUiState, viewModel: SuSFSViewModel) {
             )
         }
         SuSFSTab.FEATURE_TOGGLES -> {
+            // 开关页也放一份运行信息横幅：内核不支持时用户在这里才知道为什么开关是灰的。
+            RuntimeInfoContent(uiState.runtimeInfo)
             FeatureTogglesContent(
                 enableLog = uiState.enableLog,
                 onEnableLogChange = { viewModel.setEnableLog(context, it) },
                 autoStartEnabled = uiState.autoStartEnabled,
                 canEnableAutoStart = uiState.canEnableAutoStart,
                 isLoading = uiState.isLoading,
+                isSupported = susfsSupported,
                 onAutoStartToggle = { viewModel.configureAutoStart(context, it) },
                 enableHideBl = uiState.enableHideBl,
                 onEnableHideBlChange = { viewModel.setEnableHideBl(context, it) },

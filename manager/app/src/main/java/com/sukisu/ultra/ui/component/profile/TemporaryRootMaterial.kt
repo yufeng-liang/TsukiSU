@@ -16,7 +16,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.runtime.Composable
@@ -104,7 +103,7 @@ private fun TemporaryRootNoticeMaterial() {
 @Composable
 internal fun TemporaryRootGrantDialogMaterial(options: List<RootGrantOption>, onDismiss: () -> Unit, onChoose: (Long?) -> Unit) {
     // Default to a finite lease, never silently preselect permanent access.
-    var selectedIndex by remember(options) { mutableIntStateOf(options.indexOfLast { it.seconds != null && it.seconds != 0L }.coerceAtLeast(0)) }
+    var selectedIndex by remember(options) { mutableIntStateOf(options.indexOfLast { it.seconds != null && it.seconds != TemporaryRoot.UNTIL_REBOOT_SECONDS }.coerceAtLeast(0)) }
     ExpressiveDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Outlined.Timer, contentDescription = null) },

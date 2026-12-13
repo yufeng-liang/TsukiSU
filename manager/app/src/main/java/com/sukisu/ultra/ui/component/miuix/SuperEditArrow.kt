@@ -8,8 +8,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
@@ -19,9 +21,11 @@ import com.sukisu.ultra.ui.component.filter.FilterNumber
 import top.yukonga.miuix.kmp.basic.BasicComponentColors
 import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.preference.ArrowPreference
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
 fun SuperEditArrow(
@@ -33,6 +37,9 @@ fun SuperEditArrow(
     startAction: @Composable (() -> Unit)? = null,
     insideMargin: PaddingValues = BasicComponentDefaults.InsideMargin,
     enabled: Boolean = true,
+    // 把输入文本解析成提交值；返回 null 表示非法，弹窗保留并展示 invalidMessage，不回退成 0。
+    validator: (String) -> Int? = { raw -> raw.trim().toIntOrNull() },
+    invalidMessage: String = "",
     onValueChange: ((Int) -> Unit)? = null
 ) {
     val showDialog = remember { mutableStateOf(false) }
@@ -57,6 +64,8 @@ fun SuperEditArrow(
         show = showDialog.value,
         onDismissRequest = { showDialog.value = false },
         dialogTextFieldValue = defaultValue,
+        validator = validator,
+        invalidMessage = invalidMessage,
         onValueChange = {
             onValueChange?.invoke(it)
         }
@@ -70,15 +79,19 @@ private fun EditDialog(
     show: Boolean,
     onDismissRequest: () -> Unit,
     dialogTextFieldValue: Int,
+    validator: (String) -> Int?,
+    invalidMessage: String,
     onValueChange: (Int) -> Unit,
 ) {
     val filter = remember(dialogTextFieldValue) { FilterNumber(dialogTextFieldValue) }
+    var error by remember { mutableStateOf(false) }
 
-    OverlayDialog(surface = miuixGlassDialogSurface(), 
+    OverlayDialog(surface = miuixGlassDialogSurface(),
     motion = miuixGlassDialogMotion(),
         show = show,
         title = title,
         onDismissRequest = {
+            error = false
             onDismissRequest()
             filter.setInputValue(dialogTextFieldValue.toString())
         },
@@ -91,14 +104,26 @@ private fun EditDialog(
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Number,
                 ),
-                onValueChange = filter.onValueChange()
+                onValueChange = {
+                    filter.onValueChange()(it)
+                    error = false
+                }
             )
+            if (error && invalidMessage.isNotEmpty()) {
+                Text(
+                    text = invalidMessage,
+                    color = MiuixTheme.colorScheme.error,
+                    style = MiuixTheme.textStyles.footnote2,
+                    modifier = Modifier.padding(bottom = 12.dp)
+                )
+            }
             Row(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 TextButton(
                     text = stringResource(android.R.string.cancel),
                     onClick = {
+                        error = false
                         onDismissRequest()
                         filter.setInputValue(dialogTextFieldValue.toString())
                     },
@@ -108,15 +133,13 @@ private fun EditDialog(
                 TextButton(
                     text = stringResource(R.string.confirm),
                     onClick = {
-                        onDismissRequest()
-                        with(filter.getInputValue().text) {
-                            if (isEmpty()) {
-                                onValueChange(0)
-                                filter.setInputValue("0")
-                            } else {
-                                onValueChange(this@with.toInt())
-                            }
-
+                        val parsed = validator(filter.getInputValue().text)
+                        if (parsed == null) {
+                            // 非法输入：留在弹窗里提示，不提交、不静默落 0。
+                            error = true
+                        } else {
+                            onValueChange(parsed)
+                            onDismissRequest()
                         }
                     },
                     modifier = Modifier.weight(1f),

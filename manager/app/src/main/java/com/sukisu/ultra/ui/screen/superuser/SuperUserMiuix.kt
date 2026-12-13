@@ -109,6 +109,7 @@ import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.PullToRefresh
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TextButton
 import com.sukisu.ultra.ui.component.miuix.TopAppBar
 import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
 import top.yukonga.miuix.kmp.blur.layerBackdrop
@@ -171,7 +172,7 @@ private fun SuperUserHeader(
             Chip(filter == AppFilter.All, stringResource(R.string.superuser_filter_all)) {
                 onFilterChange(AppFilter.All)
             }
-            Chip(filter == AppFilter.Root, "ROOT") { onFilterChange(AppFilter.Root) }
+            Chip(filter == AppFilter.Root, stringResource(R.string.superuser_filter_root)) { onFilterChange(AppFilter.Root) }
             Chip(filter == AppFilter.Custom, stringResource(R.string.profile_custom)) {
                 onFilterChange(AppFilter.Custom)
             }
@@ -582,6 +583,31 @@ fun SuperUserPagerMiuix(
                                 showSystemApps = uiState.showSystemApps,
                                 onToggleShowSystemApps = actions.onToggleShowSystemApps,
                             )
+                        }
+                        // 加载失败要在列表上可见：展示错误原因 + 重试按钮，不能静默渲染成"没有应用"。
+                        uiState.error?.let { error ->
+                            item(key = "error", contentType = "error") {
+                                AppCard(insideMargin = PaddingValues(20.dp)) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Text(
+                                            text = stringResource(R.string.operation_failed),
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = colorScheme.onSurface,
+                                        )
+                                        Text(
+                                            text = error.localizedMessage.orEmpty().ifBlank {
+                                                stringResource(R.string.horizon_unknown_error)
+                                            },
+                                            color = colorScheme.onSurfaceVariantSummary,
+                                        )
+                                        TextButton(
+                                            text = stringResource(R.string.network_retry),
+                                            enabled = !uiState.isRefreshing,
+                                            onClick = actions.onRefresh,
+                                        )
+                                    }
+                                }
+                            }
                         }
                         items(visibleApps, key = { it.uid }, contentType = { "group" }) { group ->
                             val expanded = expandedUids.value.contains(group.uid)

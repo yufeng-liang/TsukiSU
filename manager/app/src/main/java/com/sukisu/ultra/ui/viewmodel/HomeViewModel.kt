@@ -78,11 +78,19 @@ import com.sukisu.ultra.ui.component.background.DynamicWallpaperTransform
 import com.sukisu.ultra.ui.util.getZygiskImplementationInfo
 import com.sukisu.ultra.ui.util.ImageStorage
 
+// 主页偏好键：字符串值属于已发布的存储契约，改动等于清空用户既有设置，禁止重命名或改值。
+private const val PREF_SHOW_AI_HOME_CARD = "show_ai_home_card"
+private const val PREF_SHOW_FINGERPRINT = "show_fingerprint"
+private const val PREF_HIDE_HOME_WARNINGS = "hide_home_warnings"
+
+/** 主页这些偏好和设置页共用同一份 prefs（文件名是历史契约，同样不能改）。 */
+private const val SETTINGS_PREFS_NAME = "settings"
+
 class HomeViewModel(
     private val settingsRepo: SettingsRepository = SettingsRepositoryImpl()
 ) : ViewModel() {
 
-    private val settingsPrefs = ksuApp.getSharedPreferences("settings", Context.MODE_PRIVATE)
+    private val settingsPrefs = ksuApp.getSharedPreferences(SETTINGS_PREFS_NAME, Context.MODE_PRIVATE)
     private val settingsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == null || key == KEY_CUSTOM_HOME_TITLE) {
             updateContent { it.copy(customHomeTitle = settingsRepo.customHomeTitle) }
@@ -164,7 +172,7 @@ class HomeViewModel(
                 it.copy(showHomeCardImageWithoutBackground = settingsRepo.showHomeCardImageWithoutBackground)
             }
         }
-        if (key == null || key == "show_ai_home_card") {
+        if (key == null || key == PREF_SHOW_AI_HOME_CARD) {
             updateContent { it.copy(showAiHomeCard = settingsRepo.showAiHomeCard) }
         }
     }
@@ -443,10 +451,8 @@ class HomeViewModel(
             hideEnvCard = hideEnvEntry,
             hideEnvCardDone = hideEnvEntry?.done == true,
             hideEnvRunningCount = ColumnProgressStore.runningCount(),
-            showFullStatus = ksuApp.getSharedPreferences("settings", Context.MODE_PRIVATE)
-                .getBoolean("show_fingerprint", true),
-            hideHomeWarnings = ksuApp.getSharedPreferences("settings", Context.MODE_PRIVATE)
-                .getBoolean("hide_home_warnings", false),
+            showFullStatus = settingsPrefs.getBoolean(PREF_SHOW_FINGERPRINT, true),
+            hideHomeWarnings = settingsPrefs.getBoolean(PREF_HIDE_HOME_WARNINGS, false),
             latestVersionInfo = LatestVersionInfo(),
             currentManagerVersionCode = managerVersion.versionCode,
             systemInfo = SystemInfo(

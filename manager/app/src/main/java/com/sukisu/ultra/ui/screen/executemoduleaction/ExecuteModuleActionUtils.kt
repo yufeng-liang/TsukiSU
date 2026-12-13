@@ -13,6 +13,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.sukisu.ultra.R
+import com.sukisu.ultra.ksuApp
 import com.sukisu.ultra.data.repository.ModuleRepositoryImpl
 import com.sukisu.ultra.ui.util.runModuleAction
 import java.io.File
@@ -120,8 +121,16 @@ fun saveLog(
                 }
             }
             result.fold(
-                onSuccess = { path -> showMessage("Log saved to $path") },
-                onFailure = { e -> showMessage("Failed to save log: ${e.message ?: e.javaClass.simpleName}") }
+                // 复用已有的日志落盘文案 key；协程内不能用 stringResource，走 ksuApp 取应用级资源。
+                onSuccess = { path -> showMessage(ksuApp.getString(R.string.mo_dl_log_saved_to, path)) },
+                onFailure = { e ->
+                    showMessage(
+                        ksuApp.getString(
+                            R.string.mo_dl_log_save_failed,
+                            e.message ?: e.javaClass.simpleName,
+                        )
+                    )
+                }
             )
         }
     }

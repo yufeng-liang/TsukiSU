@@ -43,6 +43,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -65,11 +66,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sukisu.ultra.R
+import com.sukisu.ultra.ui.component.dialog.ConfirmResult
+import com.sukisu.ultra.ui.component.dialog.rememberConfirmDialog
 import com.sukisu.ultra.ui.component.material.ExpressiveScaffold
 import com.sukisu.ultra.ui.component.material.TonalCard
 import com.sukisu.ultra.ui.component.material.TopBarBackButton
 import com.sukisu.ultra.ui.component.material.expressiveTopAppBarColors
 import com.sukisu.ultra.ui.theme.backgroundAwareColor
+import kotlinx.coroutines.launch
 
 /**
  * Material 分支：内容区只讲「换成什么包名、会有什么后果」，
@@ -152,6 +156,23 @@ private fun PackageActionBar(
     state: PackageRenameUiState,
     actions: PackageRenameActions,
 ) {
+    val scope = rememberCoroutineScope()
+    val confirmDialog = rememberConfirmDialog()
+    val startConfirmTitle = stringResource(R.string.pkg_rename_confirm_title)
+    val startConfirmMessage = stringResource(R.string.pkg_rename_confirm_message)
+
+    // 开始换名属于破坏性流程：确认前不触碰控制器，取消则什么都不做。
+    val startWithConfirm: () -> Unit = {
+        scope.launch {
+            val confirmed = confirmDialog.awaitConfirm(
+                title = startConfirmTitle,
+                content = startConfirmMessage,
+                destructive = true,
+            ) == ConfirmResult.Confirmed
+            if (confirmed) actions.onStart()
+        }
+    }
+
     if (state.busy) return
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainer,
@@ -207,7 +228,7 @@ private fun PackageActionBar(
                 }
 
                 else -> PrimaryAction(
-                    onClick = actions.onStart,
+                    onClick = startWithConfirm,
                     icon = Icons.Rounded.SystemUpdate,
                     label = stringResource(R.string.pkg_rename_start),
                 )

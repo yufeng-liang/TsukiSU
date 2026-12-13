@@ -88,6 +88,9 @@ fun CropViewport(
     aspectRatio: Float,
     controller: CropController,
     cornerRadius: Dp,
+    // 裁切框内、位图边缘露出的底色：由调用方取自己主题的 surface 令牌，
+    // 深浅主题都跟页面背景一致，不再写死黑色遮罩。
+    backdropColor: Color,
     modifier: Modifier = Modifier,
 ) {
     val viewportAspect = aspectRatio.takeIf { it.isFinite() && it > 0f } ?: 1f
@@ -113,7 +116,7 @@ fun CropViewport(
                 .align(Alignment.Center)
                 .size(width.coerceAtLeast(1.dp), height.coerceAtLeast(1.dp))
                 .clip(RoundedCornerShape(cornerRadius))
-                .background(Color.Black)
+                .background(backdropColor)
                 .onSizeChanged { controller.updateViewportSize(it.toSize()) }
                 .pointerInput(bitmap, oriented) {
                     detectTransformGestures { centroid, pan, zoomChange, _ ->

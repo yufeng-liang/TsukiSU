@@ -304,6 +304,12 @@ private fun sourceLabel(source: AccountSource?): String = when {
     else -> source.baseUrl.removePrefix("https://").removePrefix("http://").removeSuffix("/")
 }
 
+/** 邮箱形状：允许 local 段的 `+`、多级子域等常见合法写法；只拦空白、缺 @、缺域名点分的明显坏值。 */
+private val ACCOUNT_EMAIL_REGEX = Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")
+
+/** 注册密码长度下限，与账号服务端约定 / 既有标签 `account_password_min` 保持一致。 */
+private const val ACCOUNT_PASSWORD_MIN_LENGTH = 8
+
 @Composable
 private fun AuthCard(state: AccountUiState, viewModel: AccountViewModel) {
     var login by remember { mutableStateOf("") }
@@ -313,9 +319,31 @@ private fun AuthCard(state: AccountUiState, viewModel: AccountViewModel) {
     var displayName by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var registerPassword by remember { mutableStateOf("") }
+    var registerPasswordConfirm by remember { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
+    var showRegisterPassword by remember { mutableStateOf(false) }
     val baseUrl = state.baseUrl
     val haptic = LocalHapticFeedback.current
+
+    // 校验文案先无条件取好，再按状态挑：避免在条件分支里调 stringResource。
+    val emailInvalidError = stringResource(R.string.account_email_invalid)
+    val passwordShortError = stringResource(R.string.account_password_too_short)
+    val passwordMismatchError = stringResource(R.string.account_password_mismatch)
+    val trimmedEmail = email.trim()
+    val emailError = if (trimmedEmail.isNotEmpty() && !ACCOUNT_EMAIL_REGEX.matches(trimmedEmail)) {
+        emailInvalidError
+    } else null
+    val passwordTooShort = registerPassword.isNotEmpty() &&
+        registerPassword.length < ACCOUNT_PASSWORD_MIN_LENGTH
+    val passwordShortMsg = if (passwordTooShort) passwordShortError else null
+    val passwordMismatchMsg = if (registerPasswordConfirm.isNotEmpty() &&
+        registerPasswordConfirm != registerPassword
+    ) passwordMismatchError else null
+    val registerValid = username.isNotBlank() &&
+        trimmedEmail.isNotBlank() &&
+        emailError == null &&
+        registerPassword.length >= ACCOUNT_PASSWORD_MIN_LENGTH &&
+        registerPasswordConfirm == registerPassword
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -449,18 +477,61 @@ private fun AuthCard(state: AccountUiState, viewModel: AccountViewModel) {
                     onValueChange = { email = it },
                     label = { Text(stringResource(R.string.account_email)) },
                     singleLine = true,
+                    isError = emailError != null,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                     modifier = Modifier.fillMaxWidth(),
                 )
+                emailError?.let {
+                    Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
                 OutlinedTextField(
                     value = registerPassword,
                     onValueChange = { registerPassword = it },
                     label = { Text(stringResource(R.string.account_password_min)) },
                     singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
+                    isError = passwordShortMsg != null,
+                    visualTransformation = if (showRegisterPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                    trailingIcon = {
+                        IconButton(onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                            showRegisterPassword = !showRegisterPassword
+                        }) {
+                            Icon(
+                                if (showRegisterPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                contentDescription = stringResource(R.string.account_show_password),
+                            )
+                        }
+                    },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     modifier = Modifier.fillMaxWidth(),
                 )
+                passwordShortMsg?.let {
+                    Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
+                OutlinedTextField(
+                    value = registerPasswordConfirm,
+                    onValueChange = { registerPasswordConfirm = it },
+                    label = { Text(stringResource(R.string.account_confirm_password)) },
+                    singleLine = true,
+                    isError = passwordMismatchMsg != null,
+                    visualTransformation = if (showRegisterPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                    trailingIcon = {
+                        IconButton(onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                            showRegisterPassword = !showRegisterPassword
+                        }) {
+                            Icon(
+                                if (showRegisterPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                contentDescription = stringResource(R.string.account_show_password),
+                            )
+                        }
+                    },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                passwordMismatchMsg?.let {
+                    Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
                 Button(
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
@@ -468,11 +539,11 @@ private fun AuthCard(state: AccountUiState, viewModel: AccountViewModel) {
                             baseUrl = baseUrl,
                             username = username.trim(),
                             displayName = displayName.trim(),
-                            email = email.trim(),
+                            email = trimmedEmail,
                             password = registerPassword,
                         )
                     },
-                    enabled = !state.submitting && username.isNotBlank() && email.isNotBlank() && registerPassword.length >= 8,
+                    enabled = !state.submitting && registerValid,
                     shapes = ButtonDefaults.shapes(),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -529,6 +600,14 @@ private fun ProfileCard(
                     },
                     color = if (user.status == "active") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.labelLarge,
+                )
+            }
+            if (session.isExpired()) {
+                // 本地判定已过期：不再用这个令牌发请求，提示重新登录（见 AccountSession.isExpired）。
+                Text(
+                    stringResource(R.string.account_session_expired),
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall,
                 )
             }
             Text(

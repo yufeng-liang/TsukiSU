@@ -2,11 +2,14 @@ package com.sukisu.ultra.ui.screen.settings.tools
 
 import android.content.Context
 import android.net.Uri
+import android.widget.Toast
 import com.sukisu.ultra.R
 import com.topjohnwu.superuser.Shell
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+
+private const val ALLOWLIST_PATH = "/data/adb/ksu/.allowlist"
 
 fun isSelinuxPermissive(): Boolean {
     val result = Shell.cmd("getenforce").exec()
@@ -38,6 +41,7 @@ suspend fun backupAllowlistToUri(context: Context, targetUri: Uri): Boolean = wi
 
 suspend fun restoreAllowlistFromUri(context: Context, sourceUri: Uri): Boolean = withContext(Dispatchers.IO) {
     val tempFile = File(context.cacheDir, "allowlist_restore_tmp.bin")
+    val backupFile = File(context.cacheDir, "allowlist_before_restore.bin")
     try {
         val downloaded = runCatching {
             context.contentResolver.openInputStream(sourceUri)?.use { input ->
@@ -47,9 +51,34 @@ suspend fun restoreAllowlistFromUri(context: Context, sourceUri: Uri): Boolean =
                 true
             } ?: false
         }.getOrElse { false }
-        return@withContext downloaded && copyFileToAllowlist(tempFile)
+        if (!downloaded) return@withContext false
+
+        // 覆盖前先把当前名单留底；留底失败或留底为空就中止，绝不能把现有名单丢掉。
+        val backedUp = copyAllowlistToFile(backupFile) && backupFile.length() > 0L
+        if (!backedUp) {
+            Toast.makeText(
+                context,
+                context.getString(R.string.allowlist_restore_backup_failed_blocked),
+                Toast.LENGTH_SHORT
+            ).show()
+            return@withContext false
+        }
+
+        val overwritten = copyFileToAllowlist(tempFile)
+        // 覆盖后回读目标文件校验非空；写入没落地就用留底还原，并提示失败。
+        if (!overwritten || allowlistSize() <= 0L) {
+            restoreAllowlistBackup(backupFile)
+            Toast.makeText(
+                context,
+                context.getString(R.string.allowlist_restore_failed),
+                Toast.LENGTH_SHORT
+            ).show()
+            return@withContext false
+        }
+        true
     } finally {
         tempFile.delete()
+        backupFile.delete()
     }
 }
 
@@ -57,7 +86,7 @@ private suspend fun copyAllowlistToFile(targetFile: File): Boolean = withContext
     runCatching {
         targetFile.parentFile?.mkdirs()
         val result = Shell.cmd(
-            "cp /data/adb/ksu/.allowlist \"${targetFile.absolutePath}\"",
+            "cp $ALLOWLIST_PATH \"${targetFile.absolutePath}\"",
             "chmod 0644 \"${targetFile.absolutePath}\""
         ).exec()
         result.isSuccess
@@ -68,8 +97,29 @@ private suspend fun copyFileToAllowlist(sourceFile: File): Boolean = withContext
     if (!sourceFile.exists()) return@withContext false
     runCatching {
         val result = Shell.cmd(
-            "cp \"${sourceFile.absolutePath}\" /data/adb/ksu/.allowlist",
-            "chmod 0644 /data/adb/ksu/.allowlist"
+            "cp \"${sourceFile.absolutePath}\" $ALLOWLIST_PATH",
+            "chmod 0644 $ALLOWLIST_PATH"
+        ).exec()
+        result.isSuccess
+    }.getOrDefault(false)
+}
+
+/** 回读当前名单字节数；取不到或文件不存在时返回 -1。 */
+private suspend fun allowlistSize(): Long = withContext(Dispatchers.IO) {
+    runCatching {
+        val result = Shell.cmd("wc -c \"$ALLOWLIST_PATH\"").exec()
+        if (!result.isSuccess) return@runCatching -1L
+        result.out.firstOrNull()?.trim()?.split(Regex("\\s+"))?.firstOrNull()?.toLongOrNull() ?: -1L
+    }.getOrDefault(-1L)
+}
+
+/** 覆盖校验失败时，用 cache 里的留底把名单还原回去。 */
+private suspend fun restoreAllowlistBackup(backupFile: File): Boolean = withContext(Dispatchers.IO) {
+    if (!backupFile.exists()) return@withContext false
+    runCatching {
+        val result = Shell.cmd(
+            "cp \"${backupFile.absolutePath}\" $ALLOWLIST_PATH",
+            "chmod 0644 $ALLOWLIST_PATH"
         ).exec()
         result.isSuccess
     }.getOrDefault(false)

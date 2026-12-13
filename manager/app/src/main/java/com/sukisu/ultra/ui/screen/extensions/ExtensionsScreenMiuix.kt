@@ -23,9 +23,6 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -217,7 +214,7 @@ private fun ExtensionCardMiuix(
             modifier = Modifier.fillMaxWidth(),
             startAction = {
                 Icon(
-                    imageVector = Icons.Rounded.Memory,
+                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Ram),
                     contentDescription = null,
                     modifier = Modifier.padding(end = 6.dp),
                     tint = titleColor,
@@ -236,7 +233,7 @@ private fun ExtensionCardMiuix(
                 onOpenDetails != null -> {
                     {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            painter = rememberSymbolPainter(MiuixIcons.Symbol.ChevronForward),
                             contentDescription = stringResource(R.string.extension_open_details),
                             tint = colorScheme.onBackground,
                         )

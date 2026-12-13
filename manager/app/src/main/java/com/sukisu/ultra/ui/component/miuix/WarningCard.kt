@@ -10,7 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -29,7 +29,7 @@ fun WarningCard(
     message: String,
     modifier: Modifier = Modifier,
     title: String? = null,
-    icon: ImageVector? = null,
+    icon: Painter? = null,
     level: WarningLevel = WarningLevel.Error,
     onClick: (() -> Unit)? = null,
     action: (@Composable () -> Unit)? = null,
@@ -57,7 +57,7 @@ fun WarningCard(
             ) {
                 if (icon != null) {
                     Icon(
-                        imageVector = icon,
+                        painter = icon,
                         contentDescription = null,
                         tint = level.contentColor(),
                         modifier = Modifier

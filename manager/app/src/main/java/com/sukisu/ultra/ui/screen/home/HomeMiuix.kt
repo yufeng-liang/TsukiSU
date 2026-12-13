@@ -8,7 +8,6 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,14 +33,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.MenuBook
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.Error
-import androidx.compose.material.icons.rounded.VolunteerActivism
-import androidx.compose.material.icons.rounded.CheckCircleOutline
-import androidx.compose.material.icons.rounded.ErrorOutline
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.*
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
@@ -53,7 +47,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -111,7 +104,6 @@ import com.sukisu.ultra.ui.theme.LocalDynamicWallpaperActive
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
-import com.sukisu.ultra.ui.component.Storefront
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
@@ -125,6 +117,8 @@ import com.sukisu.ultra.ui.component.miuix.TopAppBar
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.preference.ArrowPreference
+import top.yukonga.miuix.kmp.squircle.squircleBorder
+import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.isDynamicColor
@@ -180,6 +174,9 @@ fun HomePagerMiuix(
                             state = state,
                             actions = actions,
                         )
+                        // 与 Material 分支保持一致的区块顺序：状态卡之后紧跟自更新进度卡；
+                        // 卡片内部在 updateProgress 为 null 时自动 return 隐藏，无进度时不占位置。
+                        UpdateProgressCard(state = state)
                         if (state.showVersionMismatchWarning) {
                             WarningCard(
                                 customText(CustomTextKey.HOME_WARN_VERSION_SPOOF),
@@ -361,19 +358,19 @@ private fun UpdateProgressCard(state: HomeUiState) {
                 }
                 when {
                     failed -> Icon(
-                        imageVector = Icons.Rounded.Error,
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Error1),
                         contentDescription = null,
                         tint = colorScheme.error,
                     )
 
                     settled -> Icon(
-                        imageVector = Icons.Rounded.CheckCircle,
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Ok),
                         contentDescription = null,
                         tint = if (isInDarkTheme()) UiSemanticColors.SuccessDark else UiSemanticColors.SuccessLight,
                     )
 
                     else -> Icon(
-                        imageVector = Icons.Rounded.Download,
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Download),
                         contentDescription = null,
                         tint = colorScheme.primary,
                     )
@@ -422,7 +419,7 @@ private fun TopBar(
             navigationIcon = {
                 IconButton(onClick = onOpenThemeStore) {
                     Icon(
-                        imageVector = Icons.Rounded.Storefront,
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Store),
                         contentDescription = customText(CustomTextKey.PAGE_THEME_STORE),
                         tint = colorScheme.onBackground
                     )
@@ -527,7 +524,6 @@ private fun ActiveStatusCard(
     ) { mutableStateOf(false) }
     val dynamicCardPath = state.dynamicHomeCardPath.takeIf { it.isNotEmpty() && !dynamicCardFailed }
     val hasCardImage = dynamicCardPath != null || cardImagePainter != null
-    val cardShape = RoundedCornerShape(CardDefaults.CornerRadius)
     val showingDynamicMedia = dynamicCardPath != null || LocalDynamicWallpaperActive.current
     val dynamicBorderColor = if (isDark) {
         Color.White.copy(alpha = 0.28f)
@@ -537,10 +533,14 @@ private fun ActiveStatusCard(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(cardShape)
+            .squircleClip(cornerRadius = CardDefaults.CornerRadius)
             .then(
                 if (showingDynamicMedia) {
-                    Modifier.border(1.dp, dynamicBorderColor, cardShape)
+                    Modifier.squircleBorder(
+                        width = 1.dp,
+                        color = dynamicBorderColor,
+                        cornerRadius = CardDefaults.CornerRadius,
+                    )
                 } else {
                     Modifier
                 }
@@ -593,7 +593,7 @@ private fun ActiveStatusCard(
                         .align(Alignment.BottomEnd)
                         .offset(27.dp, 31.dp)
                         .size(150.dp),
-                    imageVector = Icons.Rounded.CheckCircleOutline,
+                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Ok),
                     tint = accentColor,
                     contentDescription = null
                 )
@@ -700,7 +700,7 @@ private fun InactiveStatusCard(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.ErrorOutline,
+                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Error2),
                     contentDescription = null,
                     tint = colorScheme.error,
                     modifier = Modifier.size(18.dp),
@@ -810,7 +810,7 @@ private fun SupportLinks(
             summary = stringResource(R.string.home_support_developer_summary),
             startAction = {
                 Icon(
-                    imageVector = Icons.Rounded.VolunteerActivism,
+                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Gift),
                     contentDescription = stringResource(R.string.home_support_developer),
                     modifier = Modifier.padding(end = 6.dp),
                     tint = colorScheme.onBackground,
@@ -823,7 +823,7 @@ private fun SupportLinks(
             summary = stringResource(R.string.home_click_to_learn_kernelsu),
             startAction = {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.MenuBook,
+                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Book),
                     contentDescription = stringResource(R.string.home_learn_kernelsu),
                     modifier = Modifier.padding(end = 6.dp),
                     tint = colorScheme.onBackground,

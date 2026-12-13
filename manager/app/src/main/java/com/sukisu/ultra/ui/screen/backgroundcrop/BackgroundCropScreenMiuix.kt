@@ -127,6 +127,7 @@ fun BackgroundCropScreenMiuix(
                         aspectRatio = state.aspectRatio,
                         controller = controller,
                         cornerRadius = 20.dp,
+                        backdropColor = surface,
                         modifier = Modifier.fillMaxSize(),
                     )
 

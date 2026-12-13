@@ -80,7 +80,7 @@ internal fun SettingsSearchMaterial(
     val hasCustomBackground = LocalBackgroundImagePath.current.isNotEmpty()
     val keyword = query.trim()
     // 每次重组重算过滤结果：索引只有几十项，比缓存一张会随语言变化失效的表更省心
-    val matched = matchedSettingsEntries(entries, keyword)
+    val matched = SettingsSearchIndex.match(entries, keyword)
     // 命中项按一级页分组；组内保持索引里的原始顺序
     val groups = matched.groupBy { it.groupRes }
     // 分组名长短不一，直接排会让右侧设置项左起点参差；这里量出最长的那个，
@@ -263,27 +263,4 @@ private fun SettingsSearchRowMaterial(
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
-}
-
-/**
- * 按关键字过滤索引项：标题或分组名任一命中就保留。
- *
- * 这里用 for 循环而不是 filter/map，是因为 stringResource 只能在 @Composable 作用域里
- * 调用，普通集合 lambda 里拿不到资源字符串。索引规模只有几十项，逐帧重算的代价可接受。
- */
-@Composable
-private fun matchedSettingsEntries(
-    entries: List<SettingsSearchEntry>,
-    keyword: String,
-): List<SettingsSearchEntry> {
-    if (keyword.isEmpty()) return entries
-    val matched = ArrayList<SettingsSearchEntry>(entries.size)
-    for (entry in entries) {
-        val title = stringResource(entry.titleRes)
-        val group = stringResource(entry.groupRes)
-        if (title.contains(keyword, ignoreCase = true) || group.contains(keyword, ignoreCase = true)) {
-            matched.add(entry)
-        }
-    }
-    return matched
 }

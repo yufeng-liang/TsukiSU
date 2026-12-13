@@ -63,6 +63,7 @@ import me.rerere.bettertext.latex.LatexBlock
 import me.rerere.bettertext.latex.LatexInline
 import me.rerere.bettertext.markdown.LocalMarkdownTextStyle
 import me.rerere.bettertext.markdown.Markdown
+import me.rerere.bettertext.markdown.rememberMarkdownDocument
 import me.rerere.bettertext.markdown.MarkdownBlock
 import me.rerere.bettertext.markdown.MarkdownComponents
 import me.rerere.bettertext.markdown.MarkdownInline
@@ -102,10 +103,15 @@ fun AiMarkdownMiuix(
     val settled = !display.streaming
     SideEffect { currentOnStreamingSettled.value?.invoke(settled) }
 
+    // key 化缓存解析结果：key = 可见文本 + 软换行口径 + 流式标记。文本没追平时前缀稳定、只在尾部增长，
+    // 文档按新文本增量重算；文本追平后再重组（切主题、滚进滚出）不会重复解析同一篇 Markdown。
+    // 主题色/字号不进解析 key：AST 与配色无关，主题切换只重绘不重解析。
+    val document = rememberMarkdownDocument(display.text, true, display.streaming)
+
     // 选择容器放在外层，保证长按可以跨段落选择文本。
     BetterSelectionContainer(modifier = Modifier.fillMaxWidth()) {
         Markdown(
-            content = display.text,
+            document = document,
             // 流式时内容每几十毫秒增长一次，高度动画会被不断重启反而造成抖动；
             // 只在文本追平、进入稳定状态后保留 220ms 高度过渡（与聊天页其它高度动画同一口径）。
             modifier = Modifier.fillMaxWidth().then(
@@ -114,7 +120,6 @@ fun AiMarkdownMiuix(
             style = MiuixTheme.textStyles.body1.copy(color = colorScheme.onSurface),
             theme = theme,
             components = components,
-            streaming = display.streaming,
         )
     }
 }

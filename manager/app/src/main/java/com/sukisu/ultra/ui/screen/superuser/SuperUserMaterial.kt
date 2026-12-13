@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -51,6 +52,7 @@ import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.SelectableDropdownMenuItem
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
@@ -87,6 +89,7 @@ import com.sukisu.ultra.ui.component.material.SearchAppBar
 import com.sukisu.ultra.ui.component.material.SegmentedColumn
 import com.sukisu.ultra.ui.component.material.SegmentedItem
 import com.sukisu.ultra.ui.component.material.SegmentedListItem
+import com.sukisu.ultra.ui.component.material.TonalCard
 import com.sukisu.ultra.ui.component.statustag.StatusTag
 import com.sukisu.ultra.ui.theme.LocalBackgroundImagePath
 import com.sukisu.ultra.ui.util.ownerNameForUid
@@ -139,7 +142,7 @@ private fun SuperUserHeader(
             Chip(filter == AppFilter.All, stringResource(R.string.superuser_filter_all)) {
                 onFilterChange(AppFilter.All)
             }
-            Chip(filter == AppFilter.Root, "ROOT") { onFilterChange(AppFilter.Root) }
+            Chip(filter == AppFilter.Root, stringResource(R.string.superuser_filter_root)) { onFilterChange(AppFilter.Root) }
             Chip(filter == AppFilter.Custom, stringResource(R.string.profile_custom)) {
                 onFilterChange(AppFilter.Custom)
             }
@@ -450,6 +453,39 @@ fun SuperUserPagerMaterial(
                         showSystemApps = uiState.showSystemApps,
                         onToggleShowSystemApps = actions.onToggleShowSystemApps,
                     )
+                }
+                // 加载失败要在列表上可见：M3 卡片展示错误原因 + 重试按钮，不能静默渲染成"没有应用"。
+                uiState.error?.let { error ->
+                    item(key = "error", contentType = "error") {
+                        TonalCard(containerColor = MaterialTheme.colorScheme.errorContainer) {
+                            Column(
+                                Modifier.fillMaxWidth().padding(20.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.operation_failed),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onErrorContainer,
+                                )
+                                Text(
+                                    text = error.localizedMessage.orEmpty().ifBlank {
+                                        stringResource(R.string.horizon_unknown_error)
+                                    },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onErrorContainer,
+                                )
+                                TextButton(
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                        actions.onRefresh()
+                                    },
+                                    enabled = !uiState.isRefreshing,
+                                ) {
+                                    Text(stringResource(R.string.network_retry))
+                                }
+                            }
+                        }
+                    }
                 }
                 itemsIndexed(visibleApps, key = { _, item -> item.uid }) { index, group ->
                     val expanded = expandedSearchUids.value.contains(group.uid)

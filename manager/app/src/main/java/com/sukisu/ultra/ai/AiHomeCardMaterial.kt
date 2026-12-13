@@ -913,7 +913,7 @@ internal fun AiConfigEditorMaterial(
     }
 
     if (showProviderEditor) {
-        AiProviderEditDialog(
+        AiProviderEditDialogMaterial(
             provider = editingProvider,
             suggestedName = nextProviderName(
                 draft.providers,

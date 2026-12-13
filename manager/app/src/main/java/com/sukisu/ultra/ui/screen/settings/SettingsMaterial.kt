@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Publish
 import androidx.compose.material.icons.filled.Search
 import com.sukisu.ultra.ui.component.Storefront
+import com.sukisu.ultra.ai.api.UiSemanticColors
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Policy
 import androidx.compose.material.icons.filled.Security
@@ -55,6 +56,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
@@ -405,7 +407,7 @@ internal fun proxyLatencyLabel(health: ProxyHealth?): String = when {
 internal fun ProxyStatusDot(health: ProxyHealth?, enabled: Boolean = true) {
     val color = when {
         health == null -> MaterialTheme.colorScheme.outline
-        health.reachable -> ProxyReachableGreen
+        health.reachable -> proxySuccessColor()
         else -> MaterialTheme.colorScheme.error
     }
     Box(
@@ -416,5 +418,15 @@ internal fun ProxyStatusDot(health: ProxyHealth?, enabled: Boolean = true) {
     )
 }
 
-/** Material3 配色里没有「成功」语义色，测速结果又与主题无关，统一用 App 成功绿。 */
-private val ProxyReachableGreen = Color(0xFF36D167)
+/**
+ * Material 侧的成功绿：与 Miuix 侧 `miuixSuccessColor()` 对标同一语义色
+ *（[UiSemanticColors.SuccessLight] / [UiSemanticColors.SuccessDark]，标量 #36D167），
+ * 按当前底色明暗取档，不再写死裸色值。
+ */
+@Composable
+private fun proxySuccessColor(): Color =
+    if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) {
+        UiSemanticColors.SuccessDark
+    } else {
+        UiSemanticColors.SuccessLight
+    }

@@ -23,6 +23,9 @@
     <cloud-backup>
         <exclude domain="sharedpref" path="theme_device_access.xml"/>
         <exclude domain="sharedpref" path="module_upload_session.xml"/>
+        <!-- 账号会话（元数据 + Keystore 加密令牌信封）与投稿草稿（出处链接等隐私）不随备份/换机离开本机。 -->
+        <exclude domain="sharedpref" path="theme_account.xml"/>
+        <exclude domain="sharedpref" path="module_upload_draft.xml"/>
         <!-- 酷安 MCP 凭据（手动登录信息、内置端点令牌、APK 签名材料）不随备份外流。 -->
         <exclude domain="sharedpref" path="coolapk_mcp.xml"/>
         <exclude domain="sharedpref" path="ai_mcp_local.xml"/>
@@ -32,6 +35,9 @@
         <exclude domain="sharedpref" path="ai_secrets.xml"/>
         <exclude domain="sharedpref" path="ai_mcp.xml"/>
         <exclude domain="sharedpref" path="ai_search.xml"/>
+        <!-- AI 会话目录与索引 prefs 不随云备份离开本机（对应 AiSessionStore 的 DIR/PREFS）。 -->
+        <exclude domain="file" path="ai_sessions/"/>
+        <exclude domain="sharedpref" path="ai_sessions.xml"/>
         <exclude domain="file" path="coolapk_auth_blob.bin"/>
         <exclude domain="file" path="coolapk_auth_blob.bin.meta"/>
         <exclude domain="file" path="coolapk_auth_blob.bin.tmp"/>
@@ -68,6 +74,9 @@
     <device-transfer>
         <exclude domain="sharedpref" path="theme_device_access.xml"/>
         <exclude domain="sharedpref" path="module_upload_session.xml"/>
+        <!-- 账号会话（元数据 + Keystore 加密令牌信封）与投稿草稿（出处链接等隐私）不随备份/换机离开本机。 -->
+        <exclude domain="sharedpref" path="theme_account.xml"/>
+        <exclude domain="sharedpref" path="module_upload_draft.xml"/>
         <!-- 酷安 MCP 凭据（手动登录信息、内置端点令牌、APK 签名材料）不随备份外流。 -->
         <exclude domain="sharedpref" path="coolapk_mcp.xml"/>
         <exclude domain="sharedpref" path="ai_mcp_local.xml"/>
@@ -77,6 +86,9 @@
         <exclude domain="sharedpref" path="ai_secrets.xml"/>
         <exclude domain="sharedpref" path="ai_mcp.xml"/>
         <exclude domain="sharedpref" path="ai_search.xml"/>
+        <!-- AI 会话目录与索引 prefs 不随换机传输离开本机（对应 AiSessionStore 的 DIR/PREFS）。 -->
+        <exclude domain="file" path="ai_sessions/"/>
+        <exclude domain="sharedpref" path="ai_sessions.xml"/>
         <exclude domain="file" path="coolapk_auth_blob.bin"/>
         <exclude domain="file" path="coolapk_auth_blob.bin.meta"/>
         <exclude domain="file" path="coolapk_auth_blob.bin.tmp"/>

@@ -302,7 +302,13 @@ class SuperUserViewModel(
                 return@filter true
             }
             val userFilter = !currentState.showOnlyPrimaryUserApps || it.uid / 100000 == 0
-            val isSystemApp = it.packageInfo.applicationInfo!!.flags.and(ApplicationInfo.FLAG_SYSTEM) != 0
+            // applicationInfo 在个别残留/特殊包上可能为 null；取不到时跳过该条目并记录日志，避免 !! 空指针崩溃。
+            val applicationInfo = it.packageInfo.applicationInfo
+            if (applicationInfo == null) {
+                Log.w(TAG, "skip ${it.packageName}: applicationInfo is null")
+                return@filter false
+            }
+            val isSystemApp = applicationInfo.flags.and(ApplicationInfo.FLAG_SYSTEM) != 0
             val typeFilter = it.uid == 2000
                     || currentState.showSystemApps
                     || !isSystemApp

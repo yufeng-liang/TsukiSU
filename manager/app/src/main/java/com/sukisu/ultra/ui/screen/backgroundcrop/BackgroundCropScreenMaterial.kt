@@ -128,6 +128,7 @@ fun BackgroundCropScreenMaterial(
                         aspectRatio = state.aspectRatio,
                         controller = controller,
                         cornerRadius = 28.dp,
+                        backdropColor = surface,
                         modifier = Modifier.fillMaxSize(),
                     )
 

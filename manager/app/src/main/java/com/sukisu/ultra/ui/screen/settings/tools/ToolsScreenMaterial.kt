@@ -20,6 +20,7 @@ import com.sukisu.ultra.ui.component.material.LargeFlexibleTopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
@@ -28,6 +29,8 @@ import com.sukisu.ultra.ui.util.CustomTextKey
 import androidx.compose.ui.unit.dp
 import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.component.KsuIsValid
+import com.sukisu.ultra.ui.component.dialog.ConfirmResult
+import com.sukisu.ultra.ui.component.dialog.rememberConfirmDialog
 import com.sukisu.ultra.ui.component.material.ExpressiveScaffold
 import com.sukisu.ultra.ui.component.material.IconTile
 import com.sukisu.ultra.ui.component.material.SegmentedColumn
@@ -35,6 +38,7 @@ import com.sukisu.ultra.ui.component.material.SegmentedListItem
 import com.sukisu.ultra.ui.component.material.TopBarBackButton
 import com.sukisu.ultra.ui.component.material.expressiveTopAppBarColors
 import com.sukisu.ultra.ui.util.getSELinuxStatusRaw
+import kotlinx.coroutines.launch
 
 @Composable
 fun ToolsMaterial(
@@ -87,6 +91,11 @@ private fun SelinuxToggleSectionMaterial(
     selinuxLoading: Boolean,
     onSelinuxToggle: (Boolean) -> Unit
 ) {
+    val scope = rememberCoroutineScope()
+    val confirmDialog = rememberConfirmDialog()
+    val permissiveTitle = stringResource(R.string.selinux_permissive_confirm_title)
+    val permissiveMessage = stringResource(R.string.selinux_permissive_confirm_message)
+
     SegmentedColumn(
         modifier = Modifier.padding(top = 12.dp),
         content = listOf({
@@ -101,7 +110,21 @@ private fun SelinuxToggleSectionMaterial(
                     HapticSwitch(
                         checked = selinuxEnforcing,
                         enabled = !selinuxLoading,
-                        onCheckedChange = onSelinuxToggle
+                        onCheckedChange = { target ->
+                            // 只有 Enforcing → Permissive 需要二次确认；切回 Enforcing 直接执行。
+                            if (!target) {
+                                scope.launch {
+                                    val confirmed = confirmDialog.awaitConfirm(
+                                        title = permissiveTitle,
+                                        content = permissiveMessage,
+                                        destructive = true,
+                                    ) == ConfirmResult.Confirmed
+                                    if (confirmed) onSelinuxToggle(target)
+                                }
+                            } else {
+                                onSelinuxToggle(target)
+                            }
+                        }
                     )
                 }
             )
@@ -114,6 +137,11 @@ private fun AllowlistBackupSectionMaterial(
     onBackup: () -> Unit,
     onRestore: () -> Unit
 ) {
+    val scope = rememberCoroutineScope()
+    val confirmDialog = rememberConfirmDialog()
+    val restoreTitle = stringResource(R.string.allowlist_restore_title)
+    val restoreMessage = stringResource(R.string.allowlist_restore_confirm_message)
+
     SegmentedColumn(
         modifier = Modifier.padding(vertical = 12.dp),
         content = listOf(
@@ -129,12 +157,21 @@ private fun AllowlistBackupSectionMaterial(
             },
             {
                 SegmentedListItem(
-                    headlineContent = { Text(stringResource(R.string.allowlist_restore_title)) },
+                    headlineContent = { Text(restoreTitle) },
                     supportingContent = { Text(stringResource(R.string.allowlist_restore_summary_picker)) },
                     leadingContent = {
-                        IconTile(Icons.Rounded.Restore, stringResource(R.string.allowlist_restore_title))
+                        IconTile(Icons.Rounded.Restore, restoreTitle)
                     },
-                    onClick = onRestore
+                    onClick = {
+                        scope.launch {
+                            val confirmed = confirmDialog.awaitConfirm(
+                                title = restoreTitle,
+                                content = restoreMessage,
+                                destructive = true,
+                            ) == ConfirmResult.Confirmed
+                            if (confirmed) onRestore()
+                        }
+                    }
                 )
             }
         )

@@ -73,6 +73,8 @@ fun RootProfileConfigMiuix(
             enabled = enabled,
             title = "UID",
             defaultValue = profile.uid,
+            validator = { parseNonNegativeId(it) },
+            invalidMessage = stringResource(R.string.profile_id_invalid),
         ) {
             onProfileChange(
                 profile.copy(
@@ -87,6 +89,8 @@ fun RootProfileConfigMiuix(
             enabled = enabled,
             title = "GID",
             defaultValue = profile.gid,
+            validator = { parseNonNegativeId(it) },
+            invalidMessage = stringResource(R.string.profile_id_invalid),
         ) {
             onProfileChange(
                 profile.copy(

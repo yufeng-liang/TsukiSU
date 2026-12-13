@@ -1,6 +1,7 @@
 package com.sukisu.ultra.ai
 
 import android.content.Context
+import android.util.Log
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.util.concurrent.CopyOnWriteArraySet
@@ -18,6 +19,12 @@ import java.util.concurrent.CopyOnWriteArraySet
 data class AiMcpToolInfo(
     val name: String,
     val description: String = "",
+    /**
+     * 服务器在 tools/list 里声明的 `annotations.readOnlyHint`，null = 没声明。
+     * 与 [AiMcpTool.readOnlyHint] 同义，写进配置后离线也能保住读写分级。
+     * 旧配置没有这个字段，靠默认值兼容。
+     */
+    val readOnlyHint: Boolean? = null,
 )
 
 @Serializable
@@ -123,7 +130,9 @@ object AiMcpSettings {
             }
         }
         val next = unique.values.toList()
-        AiSecureStore.putString(p, KEY_SERVERS, json.encodeToString(next))
+        // Keystore 不可用时硬失败会抛异常；这里收敛成"跳过本次落盘"，不能把设置页点崩。
+        runCatching { AiSecureStore.putString(p, KEY_SERVERS, json.encodeToString(next)) }
+            .onFailure { Log.w("AiMcpSettings", "保存 MCP 服务器列表失败，未写入明文", it) }
         cache = next
         undecryptable = false
         listeners.forEach { runCatching { it() } }

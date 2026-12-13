@@ -4,6 +4,7 @@ package com.sukisu.ultra.ui.screen.themestore
 
 import android.annotation.SuppressLint
 import android.app.Application
+import android.util.Log
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
@@ -59,8 +60,15 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.SerializationException
 import java.io.File
+import java.io.IOException
+import java.io.InterruptedIOException
+import java.net.ConnectException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import java.util.Locale
+import javax.net.ssl.SSLException
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -221,6 +229,8 @@ data class ThemeStoreUiState(
     val downloaded: DownloadedTheme? = null,
     val verifiedThemeKey: String? = null,
     val downloadFailed: Boolean = false,
+    /** 最近一次下载失败的可读原因；null 表示没有失败。原始异常细节只进日志。 */
+    val downloadError: String? = null,
     val submitting: Boolean = false,
     val uploadError: String? = null,
     val uploadSubmitted: Boolean = false,
@@ -333,6 +343,9 @@ class ThemeStoreViewModel(application: Application) : AndroidViewModel(applicati
     private var preferencesSyncedAccounts: String? = null
     private val preferencesSyncLock = Mutex()
     private var mentionRequestSeq = 0L
+    /** 最近一次下载的主题与试用标记，供失败后重试复用同一目标。 */
+    private var lastDownloadTarget: ThemeStoreItem? = null
+    private var lastDownloadTrial: Boolean = false
     private val _uiState = MutableStateFlow(
         ThemeStoreUiState(
             gridLayout = settings.themeStoreGridLayout,
@@ -704,6 +717,7 @@ class ThemeStoreViewModel(application: Application) : AndroidViewModel(applicati
                 needsConfig = false,
                 downloadingKey = null,
                 downloadFailed = false,
+                downloadError = null,
                 downloadTrial = false,
                 verifiedThemeKey = null,
             )
@@ -1132,6 +1146,9 @@ class ThemeStoreViewModel(application: Application) : AndroidViewModel(applicati
     fun download(item: ThemeStoreItem, trial: Boolean = false) {
         val current = _uiState.value
         if (current.downloadingKey != null) return
+        // 记下本次目标，失败后 retryDownload() 复用同一个主题与试用标记，不另起一套流程
+        lastDownloadTarget = item
+        lastDownloadTrial = trial
         _uiState.update {
             it.copy(
                 downloadingKey = item.key,
@@ -1142,6 +1159,7 @@ class ThemeStoreViewModel(application: Application) : AndroidViewModel(applicati
                 downloadSpeedBytesPerSecond = 0L,
                 downloadEtaSeconds = null,
                 downloadFailed = false,
+                downloadError = null,
                 verifiedThemeKey = null,
             )
         }
@@ -1207,6 +1225,7 @@ class ThemeStoreViewModel(application: Application) : AndroidViewModel(applicati
                 recordDownload(item)
                 if (record != null) fetchDownloadPreview(item, record.key)
             } else {
+                val failure = downloadResult.exceptionOrNull()
                 _uiState.update {
                     it.copy(
                         downloadingKey = null,
@@ -1217,6 +1236,7 @@ class ThemeStoreViewModel(application: Application) : AndroidViewModel(applicati
                         downloadSpeedBytesPerSecond = 0L,
                         downloadEtaSeconds = null,
                         downloadFailed = true,
+                        downloadError = failure?.let { mapThemeDownloadError(it) },
                     )
                 }
             }
@@ -1228,7 +1248,39 @@ class ThemeStoreViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun clearDownloadError() {
-        _uiState.update { it.copy(downloadFailed = false) }
+        _uiState.update { it.copy(downloadFailed = false, downloadError = null) }
+    }
+
+    /** 重试上一次下载：复用 [download] 同一条流程，目标与试用标记来自本次记录，不复制第二份下载逻辑。 */
+    fun retryDownload() {
+        val target = lastDownloadTarget ?: return
+        download(target, lastDownloadTrial)
+    }
+
+    /**
+     * 把下载链路的异常翻译成可读原因：超时 / 网络不可达 / 凭证失效 / 数据格式错误 / 服务端错误。
+     * 原始异常信息只进日志，不上屏。
+     */
+    private fun mapThemeDownloadError(error: Throwable): String {
+        val context = getApplication<Application>()
+        val mapped = when (error) {
+            is SocketTimeoutException -> context.getString(R.string.network_timeout)
+            is InterruptedIOException ->
+                if (error.message?.contains("timeout", ignoreCase = true) == true) {
+                    context.getString(R.string.network_timeout)
+                } else {
+                    context.getString(R.string.network_offline)
+                }
+            is UnknownHostException,
+            is ConnectException,
+            is SSLException -> context.getString(R.string.network_offline)
+            is ThemeStoreUnauthorizedException -> context.getString(R.string.theme_store_unauthorized)
+            is SerializationException -> context.getString(R.string.network_data_format_error)
+            is IOException -> context.getString(R.string.network_server_error)
+            else -> context.getString(R.string.horizon_unknown_error)
+        }
+        Log.w("ThemeStoreViewModel", "theme download failed: ${error.javaClass.simpleName}: ${error.message}")
+        return mapped
     }
 
     /**

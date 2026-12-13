@@ -14,10 +14,12 @@ import kotlinx.coroutines.withTimeout
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.MediaType
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
@@ -26,11 +28,13 @@ import org.json.JSONObject
 import java.io.File
 import java.io.IOException
 import java.io.InterruptedIOException
+import java.io.RandomAccessFile
 import java.net.SocketTimeoutException
 import java.security.SecureRandom
 import java.util.Locale
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import okio.BufferedSink
 
 /** nonce 的字符集：6 位小写字母数字，与 Worker 的 `PROOF_NONCE_RE`（`/^[a-z0-9]{6}$/`）同一形状。 */
 private val NONCE_ALPHABET = ('a'..'z') + ('0'..'9')
@@ -683,6 +687,11 @@ object ModuleContribution {
         turnstileToken: String?,
         limits: BatchLimits?,
         sessionToken: String? = null,
+        /**
+         * 字节进度回调：累计已传字节 / 整批总字节。多路复用一次 multipart，回调在写盘线程上
+         * 触发；不传则不计数（旧调用路径）。
+         */
+        onProgress: ((bytesSent: Long, totalBytes: Long) -> Unit)? = null,
     ): BatchSubmitResult {
         val safeUid = uid.trim()
         val safeNickname = nickname.trim()
@@ -707,7 +716,13 @@ object ModuleContribution {
         // 拼 multipart 本身不读文件字节（`asRequestBody` 是惰性的，真正读盘发生在
         // call.execute()）；唯一的 stat 在 buildBatchBody 里的 localRejection，
         // 而整个发送过程本来就在下面那个 withContext(Dispatchers.IO) 内。
-        val body = buildBatchBody(modules, safeNickname, safeUid, safeNonce, safeSession)
+        val totalBytes = modules.sumOf { it.file.length() }
+        var sentBytes = 0L
+        // 每写完一枚 zip 累计进 sentBytes；回调把整批进度报给界面。
+        val body = buildBatchBody(modules, safeNickname, safeUid, safeNonce, safeSession) { read ->
+            sentBytes += read
+            onProgress?.invoke(sentBytes, totalBytes)
+        }
         val url = BASE_URL.trimEnd('/') + "/submit"
         val builder = Request.Builder().url(url).post(body)
         val token = turnstileToken?.trim().orEmpty()
@@ -783,6 +798,8 @@ object ModuleContribution {
         uid: String,
         nonce: String,
         sessionToken: String = "",
+        /** 每写完一枚的一块就上报字节数；默认不计数。 */
+        onBytes: (Long) -> Unit = {},
     ): MultipartBody = MultipartBody.Builder()
         .setType(MultipartBody.FORM)
         .addFormDataPart("manifest", ContributionBatch.buildManifestJson(modules))
@@ -808,7 +825,7 @@ object ModuleContribution {
                             "${module.meta.id}-${module.meta.versionCode}.zip"
                         }
                     },
-                    module.file.asRequestBody(ZIP_MEDIA_TYPE),
+                    CountingFileRequestBody(module.file, ZIP_MEDIA_TYPE, onBytes),
                 )
             }
         }
@@ -847,22 +864,44 @@ object ModuleContribution {
             )
         }
         val submitted = mutableListOf<SubmittedModule>()
+        val items = mutableListOf<BatchItemResult>()
         val arr = json.optJSONArray("modules")
         if (arr != null) {
             for (i in 0 until arr.length()) {
                 val row = arr.optJSONObject(i) ?: continue
+                val id = row.optString("id").trim()
+                val name = row.optString("name").trim().ifBlank { id }
+                val versionCode = row.optLong("versionCode")
                 submitted += SubmittedModule(
-                    id = row.optString("id"),
-                    versionCode = row.optLong("versionCode"),
+                    id = id,
+                    versionCode = versionCode,
                     sha256 = row.optString("sha256"),
                     assetName = row.optString("assetName"),
                 )
+                // 逐枚成败：服务端行里带 `ok` 就以它为准；没带时退到 `status` 文案判断。
+                // 失败原因走既有错误分类映射（[ContributionBatch.errorCopy]），不直出英文原文。
+                val status = row.optString("status").trim().lowercase(Locale.ROOT)
+                val itemFailed = when {
+                    row.has("ok") -> !row.optBoolean("ok")
+                    status == "failed" || status == "error" || status == "rejected" -> true
+                    else -> false
+                }
+                val reason = if (!itemFailed) {
+                    ContributionText.empty
+                } else {
+                    val itemCode = row.optString("code").trim().takeIf { it.isNotEmpty() }
+                    val serverReason = row.optString("reason").takeIf { it.isNotBlank() }
+                        ?: row.optString("error").takeIf { it.isNotBlank() }
+                    ContributionBatch.errorCopy(200, itemCode, serverReason, limits) ?: ContributionText.empty
+                }
+                items += BatchItemResult(id, name, versionCode, success = !itemFailed, reason)
             }
         }
         return BatchSubmitResult(
             ok = true,
             prUrl = json.optString("pr").takeIf { it.isNotBlank() },
             modules = submitted,
+            items = items,
             message = ContributionText.empty,
             session = readSessionGrant(json.optJSONObject("session")),
         )
@@ -1506,4 +1545,38 @@ object ModuleContribution {
         BASE_URL.isBlank() ||
             BASE_URL.contains("REPLACE-ME") ||
             BASE_URL.toHttpUrlOrNull()?.host.isNullOrBlank()
+}
+
+/**
+ * 包一层 [File] 的计数请求体：流式写盘，每块字节数上报给回调，供界面算真实上传进度。
+ *
+ * 与 OkHttp 自带的 `File.asRequestBody` 同一条流式路径：不把整包读进内存；区别只是
+ * 经过 sink 的每一块都累计一次字节数。取消（协程被取消）时线程中断，下一块读入即抛
+ * [IOException]，把 socket 收尾交给上层。
+ */
+private class CountingFileRequestBody(
+    private val file: File,
+    private val mediaType: MediaType?,
+    private val onBytes: (Long) -> Unit,
+) : RequestBody() {
+    override fun contentType(): MediaType? = mediaType
+
+    override fun contentLength(): Long = file.length()
+
+    override fun writeTo(sink: BufferedSink) {
+        val buffer = ByteArray(128 * 1024)
+        RandomAccessFile(file, "r").use { source ->
+            val total = file.length()
+            var sent = 0L
+            while (sent < total) {
+                if (Thread.currentThread().isInterrupted) throw IOException("Upload interrupted")
+                val read = source.read(buffer, 0, minOf(buffer.size.toLong(), total - sent).toInt())
+                if (read <= 0) throw IOException("Unexpected end of upload file")
+                sink.write(buffer, 0, read)
+                sent += read
+                onBytes(read.toLong())
+            }
+            sink.flush()
+        }
+    }
 }

@@ -1756,6 +1756,29 @@ fun ColorPaletteScreenMaterial(
                             )
                         }
                     }
+                    // 全局模糊：M3 顶栏 veil 的渐进模糊带与液态玻璃底栏都受它门控，与 Miuix 共用同一开关。
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        item(visible = true) {
+                            SegmentedSwitchItem(
+                                icon = Icons.Rounded.BlurOn,
+                                title = stringResource(id = R.string.settings_enable_blur),
+                                summary = stringResource(id = R.string.settings_enable_blur_summary),
+                                checked = uiState.enableBlur,
+                                onCheckedChange = actions.onSetEnableBlur,
+                            )
+                        }
+                    }
+                    // 悬浮底栏：M3 底栏固定为悬浮胶囊、没有停靠变体，该开关在 M3 下不生效，置灰并说明原因。
+                    item(visible = true) {
+                        SegmentedSwitchItem(
+                            icon = Icons.Rounded.CallToAction,
+                            title = stringResource(id = R.string.settings_floating_bottom_bar),
+                            summary = stringResource(id = R.string.settings_floating_bottom_bar_material_summary),
+                            checked = state.enableFloatingBottomBar,
+                            enabled = false,
+                            onCheckedChange = {},
+                        )
+                    }
                     // The liquid glass bar relies on RenderEffect blur, same gate as the Miuix toggle.
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                         item(visible = true) {

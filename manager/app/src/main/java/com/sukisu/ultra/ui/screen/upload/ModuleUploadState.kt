@@ -3,6 +3,7 @@ package com.sukisu.ultra.ui.screen.upload
 import androidx.compose.runtime.Immutable
 import com.sukisu.ultra.ui.component.CoolapkUidState
 import com.sukisu.ultra.ui.component.SearchStatus
+import com.sukisu.ultra.ui.util.BatchItemResult
 import com.sukisu.ultra.ui.util.BatchLimits
 import com.sukisu.ultra.ui.util.CheckStatus
 import com.sukisu.ultra.ui.util.ContributionText
@@ -275,16 +276,24 @@ sealed interface UploadOutcome {
      *
      * 它不参与「提交是否成功」的判据：进度是补充信息，服务端连不上时不该让一次
      * 已经成功了的提交看起来像失败。界面按「有没有这一条」决定画不画步骤条。
+     *
+     * [items] 是逐枚结果：每枚成功 / 失败与失败原因，按发出顺序排列。部分成功时
+     * 界面在汇总句之下逐条列出失败明细；全成功时为空明细。
      */
     @Immutable
     data class Success(
         val message: ContributionText,
         val prUrl: String?,
         val progress: List<ProgressItem> = emptyList(),
+        val items: List<BatchItemResult> = emptyList(),
     ) : UploadOutcome
 
     @Immutable
-    data class Failure(val message: ContributionText, val proofUsed: Boolean = false) : UploadOutcome
+    data class Failure(
+        val message: ContributionText,
+        val proofUsed: Boolean = false,
+        val items: List<BatchItemResult> = emptyList(),
+    ) : UploadOutcome
 }
 
 @Immutable
@@ -337,8 +346,10 @@ data class ModuleUploadFormState(
      */
     val preparingSubmit: Boolean = false,
     val submitting: Boolean = false,
-    /** 本次要上传的总字节数，提交中显示（契约没有字节回调，见 ViewModel 注释）。 */
+    /** 本次要上传的总字节数，提交中显示（计数请求体逐块回报，见 ViewModel 注释）。 */
     val totalBytes: Long = 0L,
+    /** 已上传字节数：真实计数，配合 [totalBytes] 算百分比与「已传 / 总量」。 */
+    val bytesSent: Long = 0L,
     val outcome: UploadOutcome? = null,
     /** 人机校验没完成 / 超时之类的一次性提示。 */
     val notice: String? = null,

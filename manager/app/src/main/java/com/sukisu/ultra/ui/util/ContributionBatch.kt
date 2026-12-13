@@ -82,6 +82,24 @@ data class SubmittedModule(
 )
 
 /**
+ * 批量提交里的逐枚结果。
+ *
+ * 一批 N 枚在一次 multipart 请求里发出；服务端应答按枚回显时，每枚单独落一条记录：
+ * [success] 为真即收录成功；为假时 [reason] 是已经分类映射好的本地化文案（资源键 + 参数），
+ * 界面直接渲染，不再直出服务端英文原文。
+ *
+ * [name] 是包内 `module.prop` 的名字；服务端没回显时兜底用 [id]，保证明细里每一行都有
+ * 一个能认得出来的标识。
+ */
+data class BatchItemResult(
+    val id: String,
+    val name: String,
+    val versionCode: Long,
+    val success: Boolean,
+    val reason: ContributionText = ContributionText.empty,
+)
+
+/**
  * 服务端在这一次提交里签发的那一张令牌（只有服务端知道的两个值）。
  *
  * 昵称、头像、UID 不在这里 —— 应答里没有它们，App 用的是自己刚刚核实过的那一份
@@ -177,6 +195,13 @@ data class BatchSubmitResult(
     val message: ContributionText = ContributionText.empty,
     val code: String? = null,
     /**
+     * 逐枚结果：成功/失败与失败原因，按发出顺序排列。
+     *
+     * 老调用方只看 [modules]（成功清单）；明细展示一律以这份为准。空列表表示服务端
+     * 应答里没有可解析的逐枚回显（脏应答 / 旧协议），界面退回整批一句话。
+     */
+    val items: List<BatchItemResult> = emptyList(),
+    /**
      * 服务端在这一次真的过了一遍签名核对之后签发的长期令牌。
      *
      * 三态，不要合并：
@@ -264,21 +289,29 @@ object ContributionBatch {
     /**
      * 本地四闸 + 形状检查。返回 null 表示放行，否则是一条可直接渲染的文案。
      *
-     * 上限只从服务端自报的 [BatchLimits] 取；`limits == null` 时**不放行**：
-     * 拿不到上限就等于不知道边界，不能拿一个猜出来的 8 / 8 MiB 把用户放过去，
-     * 也不能让用户白传一整批再被服务端拒。
+     * 大小口径只信服务端自报的 [BatchLimits]：拿不到上限（`limits == null` 或三档有
+     * 非正数）时**不做大小预判拒绝**——本地不再用猜出来的 8 / 8 MiB 把用户拦下，
+     * 大小是否超限交给服务端校验，服务端随后回超限错误时再由 [errorCopy] 翻成本地化文案。
+     * 本地只保留「明显异常」的兜底：文件不存在、0 字节、扩展名不是 zip，以及 module.prop
+     * 自身的形状 / 必填字段 / 链接形状 / 重复 id 这些不依赖大小口径的判据。
      */
     fun localRejection(modules: List<BatchZip>, limits: BatchLimits?): ContributionText? {
         if (modules.isEmpty()) return text(R.string.module_upload_empty_batch)
         val safeLimits = limits?.takeIf { it.usable }
-            ?: return text(R.string.module_upload_limit_unknown)
-        if (modules.size > safeLimits.maxModules) {
+        // 条数闸只在拿得到上限时判：未知口径下连「最多几枚」都不该本地兜底。
+        if (safeLimits != null && modules.size > safeLimits.maxModules) {
             return text(R.string.module_upload_limit_too_many, safeLimits.maxModules)
         }
         val seen = mutableSetOf<String>()
         for (module in modules) {
             if (!module.file.isFile) {
                 return text(R.string.module_upload_zip_missing_named, module.file.name)
+            }
+            if (module.file.length() <= 0L) {
+                return text(R.string.module_upload_zip_empty, module.file.name)
+            }
+            if (!looksLikeZip(module.file.name)) {
+                return text(R.string.module_upload_not_a_zip, module.file.name)
             }
             if (module.meta.id.isBlank()) return text(R.string.module_upload_id_unreadable)
             // 形状与必填字段先于网络闸：这些是包自己 module.prop 的问题，
@@ -320,16 +353,29 @@ object ContributionBatch {
             if (!seen.add(module.meta.id)) {
                 return text(R.string.module_upload_duplicate_id, module.meta.id)
             }
-            if (module.file.length() > safeLimits.maxBytes) {
+            // 单包大小闸：只有拿得到上限才判；未知口径下放行到服务端。
+            if (safeLimits != null && module.file.length() > safeLimits.maxBytes) {
                 return text(R.string.module_upload_zip_too_large, sizeHint(safeLimits.maxBytes))
             }
         }
-        val total = modules.sumOf { it.file.length() }
-        if (total > safeLimits.maxTotalBytes) {
-            return text(R.string.module_upload_batch_too_large, sizeHint(safeLimits.maxTotalBytes))
+        // 整批总量闸：同样只在拿得到上限时判。
+        if (safeLimits != null) {
+            val total = modules.sumOf { it.file.length() }
+            if (total > safeLimits.maxTotalBytes) {
+                return text(R.string.module_upload_batch_too_large, sizeHint(safeLimits.maxTotalBytes))
+            }
         }
         return null
     }
+
+    /**
+     * 轻量 zip 兜底：扩展名小写后以 `.zip` 结尾。
+     *
+     * 不做 PK 魔数校验：本地暂存 / 挑选出来的包可能被裁剪过尾部，魔数反误报；真正的
+     * 归档有效性由服务端在收到字节后判。这里只挡「明显不是压缩包」的扩展名。
+     */
+    private fun looksLikeZip(fileName: String): Boolean =
+        fileName.lowercase(Locale.ROOT).endsWith(".zip")
 
     /**
      * 服务端失败码 → 一句人话。判据只用 [status] 与 [code]；[serverError] 只在

@@ -31,7 +31,9 @@ data class SettingsUiState(
     val colorStyle: String = PaletteStyle.TonalSpot.name,
     val colorSpec: String = ColorSpec.SpecVersion.SPEC_2025.name,
     val enablePredictiveBack: Boolean = true,
-    val enableSwipeDismiss: Boolean = true,
+    // 初始值与仓库默认值（enable_swipe_dismiss=false）保持一致：sync 读仓库前的那一帧
+    // 不能先闪成反向状态；仓库读回后若有已存偏好再覆盖，不在这里猜一个开关方向。
+    val enableSwipeDismiss: Boolean = false,
     /** 页面转场风格，存 [com.sukisu.ultra.ui.util.NavTransitionStyle] 的 value。 */
     val navTransitionStyle: Int = 1,
     val pagerInterceptionMode: Int = 1,
@@ -39,7 +41,9 @@ data class SettingsUiState(
     val enableProgressiveBlur: Boolean = true,
     val enableFloatingBottomBar: Boolean = true,
     val enableFloatingBottomBarBlur: Boolean = false,
-    val topBarStyle: Int = 0,
+    // 初始值与仓库默认值（top_bar_style=2，FLOATING_GLASS）保持一致：sync 读仓库前的那一帧
+    // 不能先闪成别的档位；仓库读回后若有已存偏好再覆盖，不在这里猜一个档位。
+    val topBarStyle: Int = 2,
     val topBarPillFade: Boolean = true,
     val enableNavigationBadge: Boolean = true,
     val pageScale: Float = 1.0f,

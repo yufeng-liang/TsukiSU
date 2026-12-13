@@ -24,7 +24,6 @@ import com.sukisu.ultra.data.script.ScriptRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.util.zip.ZipInputStream
 
 private const val TAG = "ZipFileIntentHandler"
 private const val EXTERNAL_ZIP_CACHE_PREFIX = "external_zip_"
@@ -60,7 +59,12 @@ fun rememberZipFileIntentHandler(): suspend (Intent) -> Unit {
             val zipUris = extractZipUris(context, intent)
             if (zipUris.isNotEmpty()) {
                 val zipTypes = withContext(Dispatchers.IO) {
-                    zipUris.map { uri -> detectZipType(context, uri) }
+                    zipUris.map { uri ->
+                        // 历史上允许把模块包改成 .apk 打开，延续该特例；其余包结构统一走共享判据
+                        val isApk = (uri.getFileName(context) ?: uri.toString())
+                            .endsWith(".apk", ignoreCase = true)
+                        if (isApk) ZipType.MODULE else detectZipType(context, uri)
+                    }
                 }
                 if (ZipType.ANYKERNEL3 in zipTypes) {
                     if (zipUris.size != 1) {
@@ -258,20 +262,3 @@ private fun copyUriToCache(context: Context, uri: Uri): Uri? {
         null
     }
 }
-
-private fun detectZipType(context: Context, uri: Uri): ZipType {
-    val isApk = (uri.getFileName(context) ?: uri.toString()).endsWith(".apk", ignoreCase = true)
-
-    if (isApk) return ZipType.MODULE
-
-    return try {
-        context.contentResolver.openInputStream(uri)?.use { inputStream ->
-            ZipInputStream(inputStream).use(::detectFromZipStream)
-        } ?: defaultType(isApk)
-    } catch (exception: Exception) {
-        Log.w(TAG, "Unable to inspect ZIP file: $uri", exception)
-        defaultType(isApk)
-    }
-}
-
-private fun defaultType(isApk: Boolean) = if (isApk) ZipType.MODULE else ZipType.UNKNOWN

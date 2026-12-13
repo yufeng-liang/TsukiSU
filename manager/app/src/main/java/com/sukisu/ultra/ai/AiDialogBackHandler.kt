@@ -3,6 +3,7 @@ package com.sukisu.ultra.ai
 import android.os.Build
 import android.util.Log
 import android.view.View
+import com.sukisu.ultra.BuildConfig
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
 import androidx.activity.OnBackPressedCallback
@@ -47,7 +48,7 @@ internal fun OverlayNavigationBackHandler(
                 true,
             ) {
                 override fun onBackCompleted() {
-                    Log.d("AiNavBack", "overlay nav back fired")
+                    if (BuildConfig.DEBUG) Log.d("AiNavBack", "overlay nav back fired")
                     latestOnBack.value()
                 }
             }
@@ -57,10 +58,10 @@ internal fun OverlayNavigationBackHandler(
                 emptyList(),
             )
             dispatcher.addHandler(handler, NavigationEventDispatcher.PRIORITY_OVERLAY)
-            Log.d("AiNavBack", "overlay nav back registered")
+            if (BuildConfig.DEBUG) Log.d("AiNavBack", "overlay nav back registered")
             onDispose {
                 handler.remove()
-                Log.d("AiNavBack", "overlay nav back unregistered")
+                if (BuildConfig.DEBUG) Log.d("AiNavBack", "overlay nav back unregistered")
             }
         }
         content()
@@ -84,22 +85,24 @@ internal fun MaterialSheetBackHandler(
     val navOwner = LocalNavigationEventDispatcherOwner.current
     val activity = LocalActivity.current
     DisposableEffect(activity) {
-        Log.d(
-            "AiNavBack",
-            "material sheet back owner=${owner?.javaClass?.name} navOwner=${navOwner?.javaClass?.name} activity=${activity?.javaClass?.name}",
-        )
+        if (BuildConfig.DEBUG) {
+            Log.d(
+                "AiNavBack",
+                "material sheet back owner=${owner?.javaClass?.name} navOwner=${navOwner?.javaClass?.name} activity=${activity?.javaClass?.name}",
+            )
+        }
         // Material 弹层虽在 ComponentDialog 里，但返回事件实际由 Activity 分发；
         // 内容层的 BackHandler 会注册到 miuix NavDisplay 的分发器上，收不到这里的事件。
         // 直接在 Activity 的 OnBackPressedDispatcher 上注册，后注册者优先，压过页面级处理器。
         val dialogCallback = object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                Log.d("AiNavBack", "material sheet dialog back fired")
+                if (BuildConfig.DEBUG) Log.d("AiNavBack", "material sheet dialog back fired")
                 latestOnBack.value()
             }
         }
         val activityCallback = object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                Log.d("AiNavBack", "material sheet activity back fired")
+                if (BuildConfig.DEBUG) Log.d("AiNavBack", "material sheet activity back fired")
                 latestOnBack.value()
             }
         }
@@ -130,7 +133,7 @@ internal fun DialogBackDispatcher(
     if (dispatcher != null) {
         DisposableEffect(dispatcher) {
             val callback = OnBackInvokedCallback {
-                Log.d("AiNavBack", "dialog onBackInvoked fired")
+                if (BuildConfig.DEBUG) Log.d("AiNavBack", "dialog onBackInvoked fired")
                 latestOnBack.value()
             }
             var registered = false
@@ -139,14 +142,16 @@ internal fun DialogBackDispatcher(
                 // 同优先级下后注册者优先，才能让内容层按页逐级回退。
                 dispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_OVERLAY, callback)
                 registered = true
-                Log.d("AiNavBack", "dialog back registered root=${view.rootView.javaClass.name}")
+                if (BuildConfig.DEBUG) {
+                    Log.d("AiNavBack", "dialog back registered root=${view.rootView.javaClass.name}")
+                }
             }
             view.postDelayed(register, 120L)
             onDispose {
                 view.removeCallbacks(register)
                 if (registered) {
                     dispatcher.unregisterOnBackInvokedCallback(callback)
-                    Log.d("AiNavBack", "dialog back unregistered")
+                    if (BuildConfig.DEBUG) Log.d("AiNavBack", "dialog back unregistered")
                 }
             }
         }

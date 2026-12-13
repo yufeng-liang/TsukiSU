@@ -193,7 +193,6 @@ private const val PreviewKernelVersion = "6.1.75"
 // bottom navigation bar.
 private val PreviewBezelRadiusMax = 34.dp
 private const val PreviewBezelRadiusFraction = 0.14f
-private val PreviewBezelColor = Color(0xFF141417)
 
 private data class MiuixPreviewDestination(
     @StringRes val label: Int,
@@ -406,7 +405,14 @@ private fun ThemePreviewLayout(
                     .height(frameHeight)
                     .shadow(if (compact) 12.dp else 22.dp, bezelShape, clip = false)
                     .background(
-                        Brush.linearGradient(listOf(Color(0xFF242428), PreviewBezelColor)),
+                        // 设备外框是不随主题变的固定深色中性件：取主题 scrim（深浅档都是近黑），
+                        // 渐变另一端用同一令牌叠透明度，不再写死炭色十六进制值。
+                        Brush.linearGradient(
+                            listOf(
+                                MaterialTheme.colorScheme.scrim,
+                                MaterialTheme.colorScheme.scrim.copy(alpha = 0.94f),
+                            ),
+                        ),
                         bezelShape,
                     )
                     .border(1.dp, Color.White.copy(alpha = 0.12f), bezelShape)

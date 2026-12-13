@@ -168,10 +168,20 @@ class AppSettingsBackupSource(
          *
          * - `backup_webdav_password`：WebDAV 口令（[CredentialCipher] 加密存放）。归档会进共享
          *   存储或云端，把凭据一起带走等于换了个地方存明文。
+         * - `backup_webdav_url` / `backup_webdav_user`：WebDAV 服务器地址与用户名同样是
+         *   备份去向凭据：地址指向外部服务、用户名是账号标识，跟着归档分享/上传等于泄露本机
+         *   备份入口。恢复侧本来就拦这两个键（[RESTORE_BLOCKED_KEYS]），缺字段时保留本机现值，
+         *   不会把本机配置盖空。
          * - `theme_store_token`：主题商店登录令牌，属于账号态，不该跟着设置走。
          * - `intent_token`：内部跳转令牌，一次性的，备份下来毫无意义。
          */
-        private val SENSITIVE_KEYS = setOf("backup_webdav_password", "theme_store_token", "intent_token")
+        private val SENSITIVE_KEYS = setOf(
+            "backup_webdav_password",
+            "backup_webdav_url",
+            "backup_webdav_user",
+            "theme_store_token",
+            "intent_token",
+        )
 
         /** 键名里带这些词的，按凭据处理：宁可漏备份一个开关，也不把密钥写进归档。 */
         private val SENSITIVE_MARKERS =

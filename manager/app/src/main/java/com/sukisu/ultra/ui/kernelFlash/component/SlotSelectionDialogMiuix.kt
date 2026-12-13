@@ -121,6 +121,21 @@ fun SlotSelectionDialogMiuix(
                         color = colorScheme.onSurfaceVariantSummary,
                         textAlign = TextAlign.Center
                     )
+                    // 当前活动槽位提示：取不到槽位时不展示，避免拼出空槽位名
+                    currentSlot?.let { slot ->
+                        Text(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 24.dp, vertical = 8.dp),
+                            text = stringResource(
+                                id = R.string.select_slot_active_hint,
+                                "_$slot"
+                            ),
+                            fontSize = MiuixTheme.textStyles.body2.fontSize,
+                            color = colorScheme.onSurfaceVariantSummary,
+                            textAlign = TextAlign.Center
+                        )
+                    }
                 }
 
                 // 描述文本
@@ -129,6 +144,17 @@ fun SlotSelectionDialogMiuix(
                         .fillMaxWidth()
                         .padding(horizontal = 24.dp, vertical = 8.dp),
                     text = stringResource(id = R.string.select_slot_description),
+                    fontSize = MiuixTheme.textStyles.body2.fontSize,
+                    color = colorScheme.onSurfaceVariantSummary,
+                    textAlign = TextAlign.Center
+                )
+
+                // 刷非活动槽位的后果说明
+                Text(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp, vertical = 8.dp),
+                    text = stringResource(id = R.string.select_slot_inactive_warning),
                     fontSize = MiuixTheme.textStyles.body2.fontSize,
                     color = colorScheme.onSurfaceVariantSummary,
                     textAlign = TextAlign.Center

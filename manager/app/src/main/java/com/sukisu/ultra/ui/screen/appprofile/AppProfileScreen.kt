@@ -40,6 +40,9 @@ import com.sukisu.ultra.ui.viewmodel.getTemplateInfoById
 import kotlinx.coroutines.withContext
 import kotlin.time.Duration.Companion.milliseconds
 
+// 配置页轮询间隔：复查 ksud 是否撤销了临时授权；5s 一次，兼顾及时性与主线程开销。
+private const val PROFILE_POLL_INTERVAL_MS = 5_000L
+
 @Composable
 fun AppProfileScreen(uid: Int) {
     val uiMode = LocalUiMode.current
@@ -125,12 +128,16 @@ fun AppProfileScreen(uid: Int) {
 
     var temporaryEnabled by rememberSaveable(uid) { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
-    LaunchedEffect(uid) {
+    // 离开页面时 LaunchedEffect 协程自动取消，轮询随之停止，不会泄漏；
+    // 轮询间隔从 1s 放宽到 5s，原生读取 getAppProfile 放到 IO 线程，避免阻塞主线程。
+    LaunchedEffect(uid, packageName) {
         temporaryEnabled = TemporaryRoot.status(uid) in listOf("timed", "boot")
         while (true) {
-            delay(1000)
+            delay(PROFILE_POLL_INTERVAL_MS)
             if (!saving && profile.allowSu) {
-                val current = Natives.getAppProfile(packageName, uid)
+                val current = withContext(Dispatchers.IO) {
+                    Natives.getAppProfile(packageName, uid)
+                }
                 if (!current.allowSu) {
                     profile = current
                     temporaryEnabled = false

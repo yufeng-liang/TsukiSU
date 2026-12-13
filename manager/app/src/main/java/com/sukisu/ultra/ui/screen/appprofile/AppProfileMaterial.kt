@@ -84,6 +84,7 @@ import com.sukisu.ultra.ui.component.profile.AppProfileConfig
 import com.sukisu.ultra.ui.component.profile.RootProfileConfig
 import com.sukisu.ultra.ui.component.profile.TemplateConfig
 import com.sukisu.ultra.ui.component.statustag.StatusTag
+import com.sukisu.ultra.ui.util.listAppProfileTemplates
 import com.sukisu.ultra.ui.util.ownerNameForUid
 import com.sukisu.ultra.ui.viewmodel.SuperUserViewModel
 
@@ -180,6 +181,8 @@ private fun AppProfileInner(
     onProfileChange: (Natives.Profile) -> Unit,
 ) {
     val isRootGranted = !isSpecialApp && profile.allowSu
+    // 模板模式是否存在可选项要看真实模板列表，不能拿"已授权"顶替（否则会出现选了模板却无模板可选）。
+    val templates = remember { listAppProfileTemplates() }
     val userId = appUid / 100000
     val appId = appUid % 100000
 
@@ -288,7 +291,7 @@ private fun AppProfileInner(
                 modifier = Modifier.padding(bottom = 6.dp + 48.dp + 6.dp /* SnackBar height */)
             ) {
                 if (current) {
-                    ProfileBox(mode, true) {
+                    ProfileBox(mode, isRootGranted && templates.isNotEmpty()) {
                         // template mode shouldn't change profile here!
                         if (it == Mode.Default || it == Mode.Custom) {
                             onProfileChange(

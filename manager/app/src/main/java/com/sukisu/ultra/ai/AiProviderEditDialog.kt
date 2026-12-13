@@ -37,13 +37,13 @@ internal fun isHttpEndpoint(value: String): Boolean {
 }
 
 /**
- * 新增/编辑供应商的弹窗。
+ * Material 版新增/编辑供应商的弹窗（与 [AiProviderEditDialogMiuix] 同构）。
  *
  * 之前新增供应商是直接在当前页面塞一个“新供应商”，字段散落在卡片里，既没有“正在新增”的反馈，
  * 也容易让人以为是在改当前供应商。改成弹窗后：明确标题、明确保存/取消，字段一次填完。
  */
 @Composable
-internal fun AiProviderEditDialog(
+internal fun AiProviderEditDialogMaterial(
     provider: AiProvider?,
     suggestedName: String,
     onDismiss: () -> Unit,

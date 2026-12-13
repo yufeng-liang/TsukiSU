@@ -5,6 +5,11 @@ import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.os.Parcelable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Adb
 import androidx.compose.material.icons.rounded.DeleteForever
@@ -20,17 +25,28 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.parcelize.Parcelize
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
+import top.yukonga.miuix.kmp.basic.TextButton as MiuixTextButton
+import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.sukisu.ultra.R
 import com.sukisu.ultra.data.backup.BackupRepository
+import com.sukisu.ultra.ui.LocalUiMode
+import com.sukisu.ultra.ui.UiMode
+import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogMotion
+import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
 import com.sukisu.ultra.ui.util.BackupNotifier
 import com.sukisu.ultra.data.repository.isAutoDeleteModuleZipEnabled
 import com.sukisu.ultra.data.repository.isKeepModuleZipEnabled
@@ -144,8 +160,13 @@ fun flashModulesSequentially(
     deleteInstalledZips: Boolean = false,
 ): FlashResult {
     var needsReboot = false
+    var successCount = 0
+    // 失败项保留「文件名/模块名 + 失败原因」，避免单条失败被后面的汇总吞掉。
+    val failedItems = mutableListOf<Pair<String, String>>()
     try {
         for (uri in uris) {
+            // 用 uri 的最后一段当展示名；内容 URI 取不到文件名时退回 uri 串本身，保证有东西可列。
+            val label = uri.lastPathSegment?.takeIf { it.isNotBlank() } ?: uri.toString()
             flashModule(
                 uri,
                 onStdout,
@@ -154,13 +175,27 @@ fun flashModulesSequentially(
                 archiveSource = isKeepModuleZipEnabled(),
             ).apply {
                 needsReboot = needsReboot || showReboot
-                if (code != 0) {
-                    return FlashResult(code, err, needsReboot)
+                if (code == 0) {
+                    successCount++
+                } else {
+                    // 单条失败不再中断整批：继续把后面的模块装完，最后按「成功 N / 失败 M」汇总。
+                    failedItems.add(label to err)
                 }
             }
         }
     } finally {
         uris.forEach { deleteExternalZipCache(ksuApp, it) }
+    }
+    // 有失败项时把部分成功汇总写进输出：失败项逐条列出名称与原因，失败原因不吞掉。
+    if (failedItems.isNotEmpty()) {
+        val failedNames = failedItems.joinToString("\n") { (name, reason) ->
+            val detail = reason.takeIf { it.isNotBlank() } ?: ""
+            if (detail.isEmpty()) name else "$name: $detail"
+        }
+        val summary = ksuApp.getString(R.string.install_modules_partial_summary, successCount, failedItems.size) +
+            "\n" + ksuApp.getString(R.string.install_modules_failed_items, failedNames)
+        onStdout("\n$summary\n")
+        return FlashResult(1, summary, needsReboot)
     }
     // 全部安装成功（code == 0）：按设置触发一次自动备份。备份要跑 zip/tar 打包与网络上传，
     // 因此丢到应用级作用域里，既不阻塞刷入流程，也不会因为刷入页面的离开而被取消。
@@ -337,6 +372,10 @@ fun saveLog(
 
 private const val JAILBREAK_WARNING_COUNTDOWN = 10
 
+/**
+ * 越狱刷写风险警告弹窗入口：按当前主题分发到 M3 / Miuix 两套实现，
+ * 两套实现的倒计时时长、按钮文案与回调行为保持一致。
+ */
 @Composable
 fun JailbreakFlashWarningDialog(
     onConfirm: () -> Unit,
@@ -351,6 +390,19 @@ fun JailbreakFlashWarningDialog(
         }
     }
 
+    when (LocalUiMode.current) {
+        UiMode.Miuix -> JailbreakFlashWarningDialogMiuix(countdown, onConfirm, onDismiss)
+        UiMode.Material -> JailbreakFlashWarningDialogMaterial(countdown, onConfirm, onDismiss)
+    }
+}
+
+/** M3 主题实现：沿用 material3 弹窗与按钮组件，不引用任何 miuix 组件。 */
+@Composable
+private fun JailbreakFlashWarningDialogMaterial(
+    countdown: Int,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(android.R.string.dialog_alert_title)) },
@@ -379,4 +431,51 @@ fun JailbreakFlashWarningDialog(
             }
         }
     )
+}
+
+/** Miuix 主题实现：使用 miuix 官方 OverlayDialog 与文本按钮，不引用任何 M3 组件。 */
+@Composable
+private fun JailbreakFlashWarningDialogMiuix(
+    countdown: Int,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    OverlayDialog(
+        surface = miuixGlassDialogSurface(),
+        motion = miuixGlassDialogMotion(),
+        show = true,
+        title = stringResource(android.R.string.dialog_alert_title),
+        onDismissRequest = onDismiss,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            MiuixText(
+                text = stringResource(R.string.jailbreak_flash_warning),
+                style = MiuixTheme.textStyles.body2,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                MiuixTextButton(
+                    text = stringResource(android.R.string.cancel),
+                    onClick = onDismiss,
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.textButtonColors(),
+                )
+                MiuixTextButton(
+                    text = if (countdown > 0)
+                        stringResource(R.string.jailbreak_flash_warning_countdown, countdown)
+                    else
+                        stringResource(R.string.install_next),
+                    onClick = onConfirm,
+                    enabled = countdown == 0,
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                )
+            }
+        }
+    }
 }

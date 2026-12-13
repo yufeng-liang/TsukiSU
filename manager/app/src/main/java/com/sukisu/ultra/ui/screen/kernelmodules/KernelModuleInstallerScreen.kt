@@ -22,6 +22,7 @@ import com.sukisu.ultra.R
 import com.sukisu.ultra.parseKernelVersion
 import com.sukisu.ultra.ui.LocalUiMode
 import com.sukisu.ultra.ui.UiMode
+import com.sukisu.ultra.ui.component.dialog.ConfirmResult
 import com.sukisu.ultra.ui.component.dialog.rememberConfirmDialog
 import com.sukisu.ultra.ui.navigation3.LocalNavigator
 import com.sukisu.ultra.ui.util.KoArchiveCandidate
@@ -165,6 +166,8 @@ fun KernelModuleInstallerScreen() {
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     val repository = remember { KernelModuleInstallerRepository() }
+    // 同名 KPM 覆盖安装确认：awaitConfirm 挂起等表态，确认后才继续安装。
+    val duplicateConfirmDialog = rememberConfirmDialog()
     var state by rememberSaveable(stateSaver = KernelModuleInstallerStateSaver) {
         mutableStateOf(KernelModuleInstallerUiState())
     }
@@ -545,19 +548,36 @@ fun KernelModuleInstallerScreen() {
             params = editor.params.trim(),
             bootStage = editor.bootStage,
         )
-        state = state.copy(
-            editor = editor.copy(installing = true, error = null),
-            busy = true,
-        )
-        scope.launch {
-            val result = try {
-                repository.install(KmodInstallRequest(file, entry, editor.loadNow))
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                KmodOperationResult(false, e.message)
+        fun startInstall() {
+            state = state.copy(
+                editor = editor.copy(installing = true, error = null),
+                busy = true,
+            )
+            scope.launch {
+                val result = try {
+                    repository.install(KmodInstallRequest(file, entry, editor.loadNow))
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    KmodOperationResult(false, e.message)
+                }
+                finishEditor(result, resources.getString(R.string.kmod_toast_installed, name))
             }
-            finishEditor(result, resources.getString(R.string.kmod_toast_installed, name))
+        }
+        // 同名已存在：先确认是否覆盖替换；取消则中止，不改任何安装状态。
+        if (editor.duplicate) {
+            scope.launch {
+                if (duplicateConfirmDialog.awaitConfirm(
+                        title = resources.getString(R.string.kmod_duplicate_install_title),
+                        content = resources.getString(R.string.kmod_duplicate_install_message, name),
+                        destructive = true,
+                    ) == ConfirmResult.Confirmed
+                ) {
+                    startInstall()
+                }
+            }
+        } else {
+            startInstall()
         }
     }
 

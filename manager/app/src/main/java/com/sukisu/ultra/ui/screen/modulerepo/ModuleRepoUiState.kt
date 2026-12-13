@@ -24,6 +24,15 @@ data class ModuleRepoUiState(
     val offline: Boolean = false,
     val modules: List<RepoModule> = emptyList(),
     /**
+     * 当前展示的模块列表来自本地磁盘快照，而不是本次网络成功的结果（[RepoIndexCache]）。
+     *
+     * 快照只用于「先有内容可看」：它不代表本次网络拉取成功，下一次进页面 / 刷新仍会继续
+     * 尝试网络，成功后 [indexCached] 置 false、[indexCachedAt] 更新为本次时间。
+     */
+    val indexCached: Boolean = false,
+    /** 磁盘快照的保存时间（epoch 毫秒）；0 表示当前列表不是缓存。 */
+    val indexCachedAt: Long = 0L,
+    /**
      * 点赞数覆盖：key = moduleId，value = 服务端回的计数。
      *
      * 索引里的 likes 只是拉列表那一刻的快照；点赞成功后用这个覆盖立即刷新卡片底栏，

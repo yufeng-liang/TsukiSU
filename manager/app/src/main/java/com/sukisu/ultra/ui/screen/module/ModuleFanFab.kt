@@ -33,7 +33,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -85,9 +85,9 @@ fun ModuleFanFabHost(
     iconTint: Color,
     fabContainerColor: Color,
     fabContentColor: Color,
-    fabIcon: ImageVector,
-    installIcon: ImageVector,
-    uploadIcon: ImageVector,
+    fabIcon: Painter,
+    installIcon: Painter,
+    uploadIcon: Painter,
     glassFab: Boolean = false,
     glassBackdrop: Backdrop? = null,
 ) {
@@ -186,7 +186,7 @@ fun ModuleFanFabHost(
                     containerColor = fabContainerColor,
                 ) {
                     Icon(
-                        imageVector = fabIcon,
+                        painter = fabIcon,
                         contentDescription = installLabel,
                         tint = fabContentColor,
                         modifier = Modifier
@@ -213,7 +213,7 @@ fun ModuleFanFabHost(
                             ),
                     ) {
                         Icon(
-                            imageVector = fabIcon,
+                            painter = fabIcon,
                             contentDescription = installLabel,
                             modifier = Modifier
                                 .size(28.dp)
@@ -247,7 +247,7 @@ private fun FanAction(
     endPadding: Dp,
     bottomPadding: Dp,
     label: String,
-    icon: ImageVector,
+    icon: Painter,
     onClick: () -> Unit,
     containerColor: Color,
     contentColor: Color,
@@ -328,7 +328,7 @@ private fun FanAction(
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    imageVector = icon,
+                    painter = icon,
                     contentDescription = null,
                     tint = iconTint,
                     modifier = Modifier.size(20.dp),

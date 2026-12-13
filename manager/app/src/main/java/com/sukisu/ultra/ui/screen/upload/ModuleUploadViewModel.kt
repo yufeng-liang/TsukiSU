@@ -169,6 +169,17 @@ class ModuleUploadViewModel(
     private var submitGeneration = 0
 
     /**
+     * 正在等结果的那一批的批次号。
+     *
+     * 与 [submitGeneration] 分开：取消会把 [submitGeneration] 加一，如果订阅里直接拿「当前值」
+     * 去比对，永远相等、护栏形同虚设——取消之后才落定的结果会被当成有效结果画上去。
+     * 这里记的是「发起时那一批」的号，取消后自然对不上。
+     *
+     * 进程级任务在页面重建后仍然活着时，新实例的这两个号都是 0，照样能接上结果。
+     */
+    private var pendingGeneration = 0
+
+    /**
      * 留存目录的世代号：每次「清空留存包」+1。
      *
      * [loadModules] 的快照（ids/usage）是在 IO 线程上读的，读的过程中用户可能已经点了
@@ -192,6 +203,8 @@ class ModuleUploadViewModel(
         // 进程重建后先把草稿里还在的包与填好的出处链接接回来（凭据 / 承诺不进草稿，
         // 见 ModuleUploadDraft 的边界说明）；接不回来的文件已被丢弃，再同步一次草稿。
         restoreDraft()
+        // 进程级上传任务：在飞就把进度接回表单，并订阅后续落定结果。
+        attachUploadTask()
         // 令牌先读出来：用户一进表单就该看到「已验证」，不该等网络。
         refreshSession()
         startSessionTicker()
@@ -379,7 +392,8 @@ class ModuleUploadViewModel(
                 // 全中的话下面直接跳出，`checking` 连亮都不亮——那才是「没在查」。
                 val filled = if (force) 0 else applyCached(uid, System.currentTimeMillis())
                 // 上限即使这一趟一条都不查也得取：表单要靠它做提交前的本地预检，
-                // 拿不到就是 LIMITS_UNKNOWN（见 ModuleUploadRules.limitProblem）。
+                // 也决定每块问几行。取不到时 [ModuleUploadRules.limitProblem] 返回 NONE
+                // （不做大小预判，交给服务端），所以这里 null 不算错误态。
                 val limits = _listState.value.limits ?: fetchLimits()
                 val chunkSize = ModuleUploadRules.checkChunkSize(limits)
                 val gate = Semaphore(ModuleUploadRules.CHECK_CONCURRENCY)
@@ -2230,8 +2244,8 @@ class ModuleUploadViewModel(
     /** 心跳协程（见 [startSessionTicker]）。 */
     private var tickerJob: Job? = null
 
-    /** 正在跑的那一次提交（见 [submit] 与 [cancelSubmit]）。 */
-    private var submitJob: Job? = null
+    // 上传由 [ModuleUploadTaskManager] 在独立作用域跑：身份 / nonce 随任务状态一起留在
+    // 管理器里，结果落定时由它回填，本 ViewModel 不再另存一份会随进程丢的上下文。
 
     /**
      * 回到列表；表单内容保留，用户再挑一个包时接着上一批。
@@ -2258,14 +2272,10 @@ class ModuleUploadViewModel(
      * 人机校验拿不到 token 就**不提交**（[TurnstileTokenProvider.getToken] 返回 null），
      * 只留一句「人机校验没完成，本次没有提交」；绝不拿空串或假 token 去试。
      *
-     * 180 秒超时是整次上传的预算（在 [ModuleContribution.submitBatch] 里）：
-     * 批量 zip 可能有几十 MB，但再久用户只会盯着一个不会动的进度条。
-     * 契约里的 `submitBatch` 没有字节回调，所以这里只能显示总字节数
-     * 与不确定进度——不编一个百分比出来（见 UI 注释）。
-     *
-     * TODO(batch-progress): 等 `ModuleContribution.submitBatch` 提供
-     * `onProgress(sentBytes: Long)` 之后，把 [ModuleUploadFormState.totalBytes] 旁边的
-     * 不确定进度换成真实字节进度；在那之前不要用估算值假装进度。
+     * 真正的 multipart 上传由进程级 [ModuleUploadTaskManager] 承载：协程不绑本 ViewModel，
+     * 切后台 / 锁屏 / 页面重建后上传不随屏幕销毁；页面重建后新实例 attach 回在飞进度继续
+     * 显示。字节进度由计数请求体逐块回报（[ModuleUploadFormState.bytesSent] /
+     * [ModuleUploadFormState.totalBytes]），不是估算动画。
      */
     fun submit(turnstile: TurnstileTokenProvider) {
         val snapshot = _formState.value
@@ -2284,8 +2294,12 @@ class ModuleUploadViewModel(
             return
         }
         if (!snapshot.canSubmit(limits) || snapshot.submitting || snapshot.preparingSubmit) return
+        // 进程级任务已在飞：不另起一路。
+        if (ModuleUploadTaskManager.current().inFlight) return
+
         // 每次提交领一个号：结果回来时如果这一批已经不是当时那一批，就不许写进界面。
         val generation = ++submitGeneration
+        pendingGeneration = generation
         // 入口先同步置位，再 launch：连点两次时第二次进函数就能读到已经是 true 的
         // preparingSubmit，不会都在协程排队前放过去。不能只靠按钮禁用态——重组发生前
         // 按钮可能还亮着，两次点击读到的都是旧状态。
@@ -2296,76 +2310,64 @@ class ModuleUploadViewModel(
                 outcome = null,
                 notice = null,
                 totalBytes = snapshot.items.sumOf { item -> item.sizeBytes },
+                bytesSent = 0L,
             )
         }
-        submitJob = viewModelScope.launch {
-            var settled = false
-            try {
-                val token = try {
-                    turnstile.getToken()
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Throwable) {
-                    null
-                }
-                if (token.isNullOrBlank()) {
-                    _formState.update {
-                        it.copy(
-                            preparingSubmit = false,
-                            notice = res.getString(R.string.module_upload_turnstile_failed),
-                        )
-                    }
-                    settled = true
-                    return@launch
-                }
-
-                // token 到手、马上要发请求了：从这一刻起才是真的「正在上传」。
-                _formState.update { it.copy(preparingSubmit = false, submitting = true) }
-
-                val batch = snapshot.items.map { item ->
-                    BatchZip(
-                        file = File(item.path),
-                        meta = ModuleUploadStaging.metaOf(item),
-                        sha256 = item.sha256,
-                        source = item.source.trim(),
-                        repoUrl = item.repoUrl.trim(),
-                        authorCoolapkUrl = item.authorCoolapkUrl.trim(),
-                        authorGithubUrl = item.authorGithubUrl.trim(),
-                        // 索引里记着仓库就等于「服务端会沿用」：用户留空不算没有来源。
-                        boundRepo = item.indexRepoUrl.isNotBlank(),
-                        fileName = item.fileName,
+        viewModelScope.launch {
+            val token = try {
+                turnstile.getToken()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                null
+            }
+            // 取令牌期间用户点了「取消」：号已经换掉，这一批作废，不能取消完又自己传起来。
+            if (generation != submitGeneration) return@launch
+            if (token.isNullOrBlank()) {
+                _formState.update {
+                    it.copy(
+                        preparingSubmit = false,
+                        notice = res.getString(R.string.module_upload_turnstile_failed),
                     )
                 }
-                val result = ModuleContribution.submitBatch(
-                    modules = batch,
-                    uid = snapshot.uid,
-                    nickname = snapshot.nickname,
-                    nonce = snapshot.nonce,
-                    turnstileToken = token,
-                    limits = limits,
-                    // 只有「令牌绑的 UID 就是这次提交的 UID」才带上：换了号还带着旧令牌，
-                    // 服务端会按「签名里没有本次口令」拒，而用户完全看不出为什么。
-                    sessionToken = snapshot.session?.takeIf { snapshot.sessionMatchesUid }?.token,
-                )
-
-                applySubmitResult(result, snapshot.nonce, generation, snapshot.uid)
-                settled = true
-            } finally {
-                // 协程被取消（离开路由，或用户点了「取消本次上传」）时不会有结果回来：两个
-                // 标志停在 true 会让 backToList 永远被挡、按钮永远灰着。取消也要把界面还原成
-                // 一个可用状态（notice 不动：取消那句提示由 [cancelSubmit] 落下，这里别覆盖）。
-                if (!settled) {
-                    _formState.update { it.copy(preparingSubmit = false, submitting = false) }
-                }
+                return@launch
             }
+
+            val batch = snapshot.items.map { item ->
+                BatchZip(
+                    file = File(item.path),
+                    meta = ModuleUploadStaging.metaOf(item),
+                    sha256 = item.sha256,
+                    source = item.source.trim(),
+                    repoUrl = item.repoUrl.trim(),
+                    authorCoolapkUrl = item.authorCoolapkUrl.trim(),
+                    authorGithubUrl = item.authorGithubUrl.trim(),
+                    // 索引里记着仓库就等于「服务端会沿用」：用户留空不算没有来源。
+                    boundRepo = item.indexRepoUrl.isNotBlank(),
+                    fileName = item.fileName,
+                )
+            }
+            ModuleUploadTaskManager.start(
+                modules = batch,
+                uid = snapshot.uid,
+                nickname = snapshot.nickname,
+                nonce = snapshot.nonce,
+                turnstileToken = token,
+                limits = limits,
+                // 只有「令牌绑的 UID 就是这次提交的 UID」才带上：换了号还带着旧令牌，
+                // 服务端会按「签名里没有本次口令」拒，而用户完全看不出为什么。
+                sessionToken = snapshot.session?.takeIf { snapshot.sessionMatchesUid }?.token,
+            )
+            // 结果由 [attachUploadTask] 里的状态订阅落定；迟到的旧结果对不上号会被
+            // [applySubmitResult] 丢弃。
         }
     }
 
     /**
      * 取消这一次提交（表单上的「取消本次上传」）。
      *
-     * 状态在这里改，不在被取消的协程里改：`cancel()` 之后那个 finally 虽然还会跑，但
-     * 它只把两个标志放平、不写 `notice`——提示语得由一个没被取消的上下文来落。
+     * 取消落到进程级管理器那里：在飞的上传协程被掐断，状态放平；提示语由这里落下，
+     * 不交给被取消的协程写。
      *
      * 领新号（`++submitGeneration`）是取消与「迟到的结果」之间的护栏：已经在飞的那一批回来
      * 时号对不上，[applySubmitResult] 会整个丢弃，不会把一次已取消的提交画成成功或失败。
@@ -2375,8 +2377,9 @@ class ModuleUploadViewModel(
      */
     fun cancelSubmit() {
         val current = _formState.value
-        if (submitJob?.isActive != true && !current.preparingSubmit && !current.submitting) return
+        if (!ModuleUploadTaskManager.current().inFlight && !current.preparingSubmit && !current.submitting) return
         ++submitGeneration
+        ModuleUploadTaskManager.cancel()
         _formState.update {
             it.copy(
                 preparingSubmit = false,
@@ -2384,7 +2387,49 @@ class ModuleUploadViewModel(
                 notice = res.getString(R.string.module_upload_submit_cancelled),
             )
         }
-        submitJob?.cancel()
+    }
+
+    /**
+     * 接上进程级上传任务：页面重建后管理器里的在飞任务仍然活着，先把当前进度接回表单，
+     * 再订阅状态流，后续字节进度与落定结果都由这条订阅写进界面。
+     */
+    private fun attachUploadTask() {
+        val task = ModuleUploadTaskManager.current()
+        if (task.inFlight) {
+            _formState.update {
+                it.copy(
+                    preparingSubmit = false,
+                    submitting = true,
+                    bytesSent = task.bytesSent,
+                    totalBytes = task.totalBytes,
+                )
+            }
+        }
+        viewModelScope.launch {
+            ModuleUploadTaskManager.state.collect { taskState ->
+                when {
+                    taskState.inFlight -> _formState.update { s ->
+                        s.copy(
+                            preparingSubmit = false,
+                            submitting = true,
+                            bytesSent = taskState.bytesSent,
+                            totalBytes = taskState.totalBytes,
+                        )
+                    }
+
+                    taskState.result != null -> {
+                        applySubmitResult(
+                            taskState.result,
+                            submittedNonce = taskState.submittedNonce,
+                            // 用「发起时那一批」的号，而不是当前值：取消后两者必然对不上。
+                            generation = pendingGeneration,
+                            submittedUid = taskState.submittedUid,
+                        )
+                        ModuleUploadTaskManager.consumeResult()
+                    }
+                }
+            }
+        }
     }
 
     private fun applySubmitResult(
@@ -2416,6 +2461,7 @@ class ModuleUploadViewModel(
                             }
                         },
                         prUrl = result.prUrl,
+                        items = result.items,
                     ),
                 )
             }
@@ -2456,7 +2502,7 @@ class ModuleUploadViewModel(
         _formState.update { state ->
             state.copy(
                 submitting = false,
-                outcome = UploadOutcome.Failure(message, proofUsed),
+                outcome = UploadOutcome.Failure(message, proofUsed, items = result.items),
                 nonce = if (proofUsed) makeNonce() else submittedNonce,
                 // 换 nonce 后旧口令作废：勾选必须重新来。
                 confirmedSetKey = if (proofUsed) null else state.confirmedSetKey,

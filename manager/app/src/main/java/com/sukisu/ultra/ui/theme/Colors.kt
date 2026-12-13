@@ -10,7 +10,10 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme.isDynamicColor
 
 // Used instead of the system's dynamic color (Android 12+) on older releases.
 // 取 Miuix 预设主色蓝，不再使用项目自定的粉色种子，保证旧系统上也落在同一套色板。
-val FallbackSeedColor = Color(0xFF3482FF)
+/** 壁纸取色失败时的兜底种子色（ARGB）；theme 层与 ImageStorage 共用同一常量。 */
+const val FallbackSeedColorArgb: Int = 0xFF3482FF.toInt()
+
+val FallbackSeedColor = Color(FallbackSeedColorArgb)
 
 /** Miuix 页面统一的成功色：按当前 surface 明暗取深绿/亮绿，避免各页面自写绿色。 */
 @Composable

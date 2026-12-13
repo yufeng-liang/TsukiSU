@@ -14,6 +14,7 @@ import android.util.Base64
 import android.util.Log
 import com.materialkolor.quantize.QuantizerCelebi
 import com.materialkolor.score.Score
+import com.sukisu.ultra.ui.theme.FallbackSeedColorArgb
 import com.topjohnwu.superuser.CallbackList
 import com.topjohnwu.superuser.ShellUtils
 import kotlinx.coroutines.CancellationException
@@ -886,7 +887,7 @@ object ImageStorage {
 
     suspend fun extractSeedColor(
         file: File,
-        fallbackColorArgb: Int = 0xFFF27297.toInt()
+        fallbackColorArgb: Int = FallbackSeedColorArgb
     ): Int = withContext(Dispatchers.IO) {
         if (!file.exists()) return@withContext fallbackColorArgb
         var bitmapToRecycle: Bitmap? = null

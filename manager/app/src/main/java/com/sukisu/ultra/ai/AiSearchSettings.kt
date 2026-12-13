@@ -200,7 +200,9 @@ object AiSearchSettings {
                 p.edit().putString(KEY_CONFIG_RECOVERY_STASH, raw).apply()
             }
         }
-        AiSecureStore.putString(p, KEY_CONFIG, json.encodeToString(config))
+        // Keystore 不可用时硬失败会抛异常；收敛成"跳过本次落盘"，不让设置页崩。
+        runCatching { AiSecureStore.putString(p, KEY_CONFIG, json.encodeToString(config)) }
+            .onFailure { android.util.Log.w("AiSearchSettings", "保存搜索配置失败，未写入明文", it) }
         undecryptable = false
     }
 }

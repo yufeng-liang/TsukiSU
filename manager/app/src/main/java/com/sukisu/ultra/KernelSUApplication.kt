@@ -176,6 +176,13 @@ class KernelSUApplication : Application(), ViewModelStoreOwner, coil.ImageLoader
 
         okhttpClient =
             OkHttpClient.Builder().cache(Cache(File(cacheDir, "okhttp"), 10 * 1024 * 1024))
+                // 兜底超时：连接 15s、读/写各 30s，避免某个慢地址把请求无限挂起。
+                // 这里刻意不设 callTimeout（整次调用上限）：主题/模块大包下载链路本来就不设整次上限，
+                // 靠 readTimeout 做「两次收包之间停顿多久」的检测；若在全局加整次上限，
+                // 慢速镜像上的大文件会读到一半被掐断。需要整次封顶的短请求由各链路自行 newBuilder 设置。
+                .connectTimeout(15, TimeUnit.SECONDS)
+                .readTimeout(30, TimeUnit.SECONDS)
+                .writeTimeout(30, TimeUnit.SECONDS)
                 .addInterceptor { block ->
                     block.proceed(
                         block.request().newBuilder()

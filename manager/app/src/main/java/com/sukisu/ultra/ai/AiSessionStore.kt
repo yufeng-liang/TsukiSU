@@ -17,6 +17,9 @@ import java.security.MessageDigest
 import java.util.LinkedHashMap
 import kotlin.coroutines.cancellation.CancellationException
 
+/** 用户重命名会话时允许的标题长度上限：列表与顶栏都是单行省略，过长没有阅读价值。 */
+internal const val AI_SESSION_TITLE_MAX_LENGTH = 40
+
 /**
  * 一个聊天会话：标题 + 轮次快照。
  *
@@ -31,6 +34,13 @@ data class AiSession(
     val turns: List<AiTurn> = emptyList(),
     /** 本会话选择的 MCP 服务；null 表示默认全选全局启用的服务。 */
     val mcpServerIds: Set<String>? = null,
+    /**
+     * 标题是否由用户手动改过。
+     *
+     * 用户改名后，后台自动生成的标题不再回写覆盖；缺省 false 兼容旧数据（旧会话没有这个字段，
+     * 反序列化时按 false 处理，仍走自动标题）。
+     */
+    val customTitle: Boolean = false,
 )
 
 /** 会话列表用的轻量元数据：只够画列表和排序，不含轮次。 */
@@ -93,6 +103,19 @@ object AiSessionStore {
 
     /** 上限。到顶之后按 last updated 淘汰最旧的一条。 */
     private const val MAX_SESSIONS = 1000
+
+    /**
+     * 单个会话保留的消息条数上限。
+     *
+     * 选 500 条的理由：正常多轮对话一轮 = 一条 user + 一条 assistant，500 条约等于 250 轮，
+     * 早已超过主流模型的上下文窗口；继续堆旧消息只会让会话 JSON 无限变大、重进会话时解析更慢，
+     * 却喂不进模型（模型侧另有 maxHistoryTurns / maxHistoryChars 截断）。取 500 而不是更保守的
+     * 200，是给长文档、长排查对话留余量，避免正常使用被提前裁断。
+     *
+     * 裁剪只动落盘历史：首条 system 系统提示始终保留（它决定模型人格与工具许可），其余从最旧
+     * 开始丢、留最新的；被裁掉的只是更早的历史上下文，最近对话不受影响。
+     */
+    private const val MAX_TURNS_PER_SESSION = 500
 
     /** 只缓存最近碰过的几个会话：列表靠索引，轮次按需读。 */
     private const val CACHE_SESSIONS = 16
@@ -262,16 +285,19 @@ object AiSessionStore {
     // ------------------------------------------------------------------ 写
 
     fun save(session: AiSession) {
+        // 先在入口裁好轮次：后面的内存缓存、队列里的 Put 都用这份裁剪后的快照，
+        // 保证落盘文件与内存一致（见 [capTurns]）。
+        val capped = session.copy(turns = capTurns(session.turns))
         val evicted: List<String>
         val generation: Int
         synchronized(lock) {
             val current = liveLocked()
-            val next = (current.filterNot { it.id == session.id } + metaOf(session))
+            val next = (current.filterNot { it.id == capped.id } + metaOf(capped))
                 .sortedByDescending { it.updatedAt }
                 .take(MAX_SESSIONS)
             val kept = next.mapTo(mutableSetOf()) { it.id }
             liveIndex = next
-            cache[session.id] = session
+            cache[capped.id] = capped
             evicted = current.mapNotNull { if (it.id !in kept) it.id else null }
             // 被挤掉的会话同时从缓存里清掉：留着它，`load()` 还能把已经删掉的会话交出去。
             evicted.forEach { cache.remove(it) }
@@ -279,7 +305,7 @@ object AiSessionStore {
         }
         // 先删被上限挤掉的，再写新的：反过来的话新一轮 Put 会把它们又写回索引。
         evicted.forEach { queue.trySend(Op.Delete(it, generation)) }
-        queue.trySend(Op.Put(session, generation))
+        queue.trySend(Op.Put(capped, generation))
     }
 
     fun delete(id: String) {
@@ -366,7 +392,9 @@ object AiSessionStore {
             .distinctBy { it.id }
             .sortedByDescending { it.updatedAt }
             .take(MAX_SESSIONS)
-            .forEach { session ->
+            .forEach { legacy ->
+                // 老 blob 里的会话同样按单会话上限裁一遍，避免迁移后把全量历史又落回盘上。
+                val session = legacy.copy(turns = capTurns(legacy.turns))
                 val file = File(dir(), fileNameFor(session.id))
                 if (!file.isFile) {
                     val ok = runCatching {
@@ -395,7 +423,8 @@ object AiSessionStore {
             is Op.Put -> {
                 // 恢复开始前就排队的旧快照不写：它会把刚恢复出来的会话盖回恢复前的样子。
                 if (isStale(op.generation)) return
-                val session = op.session
+                // 入口虽已裁过，这里再兜底裁一次：队列里可能躺着改造前排队的旧全量快照。
+                val session = op.session.copy(turns = capTurns(op.session.turns))
                 writeSessionFile(File(dir(), fileNameFor(session.id)), json.encodeToString(session))
                 val next = synchronized(lock) {
                     val index = persistedLocked()
@@ -445,8 +474,10 @@ object AiSessionStore {
         synchronized(lock) { restoreGeneration++ }
 
         val current = synchronized(lock) { liveLocked().toList() }
+        // 归档恢复进来的会话同样先按单会话上限裁轮次，写盘与索引都用这份裁剪后的快照。
         val incoming = op.incoming
             .filter { it.id.isNotBlank() }
+            .map { it.copy(turns = capTurns(it.turns)) }
             .sortedByDescending { it.updatedAt }
             .distinctBy { it.id }
 
@@ -526,6 +557,22 @@ object AiSessionStore {
     private fun decodeLegacy(raw: String?): List<AiSession> {
         if (raw.isNullOrBlank()) return emptyList()
         return runCatching { json.decodeFromString<List<AiSession>>(raw) }.getOrDefault(emptyList())
+    }
+
+    /**
+     * 把单会话轮次裁到 [MAX_TURNS_PER_SESSION] 以内，裁剪结果随会话一起落盘（内存缓存与磁盘文件
+     * 用的是同一份裁剪后的列表，避免「内存裁了、盘上还是全量」的不一致）。
+     *
+     * 首条若为 system（系统提示）整条保留；其余从最旧开始丢、留最新。当前落盘的轮次里并不存
+     * system 消息（系统提示每次发送时按配置现算），这里保留 system 只是防御性写法，兼容老数据
+     * 或将来可能写入的系统条目。
+     */
+    private fun capTurns(turns: List<AiTurn>): List<AiTurn> {
+        if (turns.size <= MAX_TURNS_PER_SESSION) return turns
+        val first = turns.first()
+        val head = if (first.role == "system") listOf(first) else emptyList()
+        val rest = if (first.role == "system") turns.drop(1) else turns
+        return head + rest.takeLast(MAX_TURNS_PER_SESSION - head.size)
     }
 
     private fun metaOf(session: AiSession) = AiSessionMeta(

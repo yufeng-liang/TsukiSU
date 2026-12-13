@@ -31,6 +31,7 @@ import com.sukisu.ultra.ui.screen.upload.ModuleUploadPrefs
 import com.sukisu.ultra.ui.util.ModuleComments
 import com.sukisu.ultra.ui.screen.modulerepo.ModuleRepoUiState
 import com.sukisu.ultra.ui.screen.modulerepo.RepoCandidateUi
+import com.sukisu.ultra.ui.screen.modulerepo.RepoIndexCache
 import com.sukisu.ultra.ui.screen.modulerepo.RepoSort
 import com.sukisu.ultra.ui.util.PinyinUtil
 import com.sukisu.ultra.ui.util.hasAnyNetwork
@@ -98,6 +99,20 @@ class ModuleRepoViewModel(
                         likeOverrides = emptyMap(),
                         unsupportedLikeIds = emptySet(),
                     )
+                }
+            }
+        }
+
+        // 启动先用磁盘索引快照垫底：断网 / 冷启动不至于对着空列表或错误页。快照只作兜底，
+        // 网络回来后的刷新会覆盖它；读快照是 IO，放到协程里不阻塞主线程。
+        viewModelScope.launch {
+            RepoIndexCache.peek()?.let { snapshot ->
+                _uiState.update { state ->
+                    if (state.modules.isEmpty()) {
+                        state.copy(modules = snapshot.modules, indexCached = true, indexCachedAt = snapshot.savedAt)
+                    } else {
+                        state
+                    }
                 }
             }
         }
@@ -396,6 +411,10 @@ class ModuleRepoViewModel(
                     } else {
                         withContext(Dispatchers.Default) { sortModules(outcome.modules, order) }
                     }
+                    // 本次成功拉到模块才覆盖磁盘快照；keepOld 时沿用旧快照，不拿空列表盖掉好缓存。
+                    if (!keepOld && outcome.modules.isNotEmpty()) {
+                        viewModelScope.launch(Dispatchers.IO) { RepoIndexCache.save(sorted) }
+                    }
                     // 新的抓取结果落地时把「已关掉的通知」清空：用户关掉的是这一次的失败，不是表示
                     // 以后都不想看见，所以每次刷新都重新通知一遍。
                     _uiState.update {
@@ -403,7 +422,11 @@ class ModuleRepoViewModel(
                             modules = sorted,
                             sourceErrors = resolveSourceErrorKeys(outcome.sourceErrors, current.sources),
                             dismissedSourceErrors = emptySet(),
-                            offline = !hasAnyNetwork(ksuApp)
+                            offline = !hasAnyNetwork(ksuApp),
+                            // keepOld（各源都失败、沿用旧列表）时保留旧的缓存标记与时间；
+                            // 本次网络成功则快照标记撤下，时间记为本次。
+                            indexCached = if (keepOld) current.indexCached else false,
+                            indexCachedAt = if (keepOld) current.indexCachedAt else System.currentTimeMillis(),
                         )
                     }
                     // 新列表落地后补上详情页缓存过的点赞态，否则刚进过详情的卡片会退回索引计数。
@@ -426,12 +449,18 @@ class ModuleRepoViewModel(
                         ),
                         Toast.LENGTH_SHORT
                     ).show()
+                    // 本次失败且本地还没有任何列表：退回磁盘快照垫底，至少有内容可看；
+                    // 已有旧列表则原样保留，不闪空。
+                    val fallback = if (_uiState.value.modules.isEmpty()) RepoIndexCache.peek() else null
                     _uiState.update {
                         it.copy(
                             isRefreshing = false,
                             hasLoadedOnce = true,
                             error = e,
-                            offline = offlineNow
+                            offline = offlineNow,
+                            modules = fallback?.modules ?: it.modules,
+                            indexCached = fallback != null,
+                            indexCachedAt = fallback?.savedAt ?: 0L,
                         )
                     }
                     runPendingRefresh()
@@ -495,7 +524,36 @@ class ModuleRepoViewModel(
                     refresh()
                     autoBackupRepoConfig()
                 }.onFailure { e ->
-                    Toast.makeText(ksuApp, e.message ?: e.javaClass.simpleName, Toast.LENGTH_SHORT).show()
+                    // 原始异常只进日志，不把堆栈/原始 message 直接抛给用户；按异常类别映射成可读文案。
+                    Log.e(TAG, "add source failed: $rawUrl", e)
+                    Toast.makeText(ksuApp, addSourceFailureMessage(e), Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
+    /**
+     * 加源失败的异常分类映射：
+     * - 网络类（IO/超时/连接/主机不可达）→ 商店不可用文案；
+     * - 解析类（JSON 解析失败）→ 数据格式错误文案；
+     * - 校验类（URL 非法、重复、站点根缺失等）→ 保留仓库层已经本地化的 message；
+     * - 其余未知异常 → 通用未知错误。原始异常已在 [addSource] 处写日志。
+     */
+    private fun addSourceFailureMessage(e: Throwable): String {
+        val networkMsg = ksuApp.getString(R.string.module_repo_unavailable)
+        val formatMsg = ksuApp.getString(R.string.module_repo_source_format_error)
+        val unknownMsg = ksuApp.getString(R.string.horizon_unknown_error)
+        return when (e) {
+            is java.io.IOException -> networkMsg
+            is org.json.JSONException -> formatMsg
+            is IllegalArgumentException, is IllegalStateException ->
+                e.message ?: unknownMsg
+            else -> {
+                val simple = e.javaClass.simpleName
+                when {
+                    simple.contains("Timeout", ignoreCase = true) -> networkMsg
+                    simple.contains("JSON", ignoreCase = true) -> formatMsg
+                    else -> unknownMsg
                 }
             }
         }

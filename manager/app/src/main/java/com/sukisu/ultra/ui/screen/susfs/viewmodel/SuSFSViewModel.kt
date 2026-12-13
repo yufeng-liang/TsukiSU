@@ -12,6 +12,7 @@ import androidx.lifecycle.viewModelScope
 import com.sukisu.ultra.ui.screen.susfs.SuSFSTab
 import com.sukisu.ultra.ui.screen.susfs.SuSFSUiState
 import com.sukisu.ultra.ui.screen.susfs.SuSFSRuntimeInfo
+import com.sukisu.ultra.ui.util.getSuSFSStatus
 import com.sukisu.ultra.ui.util.getSuSFSVersion
 import com.sukisu.ultra.ui.util.getSuSFSVariant
 import com.sukisu.ultra.ui.util.getSuSFSImplementation
@@ -33,6 +34,10 @@ class SuSFSViewModel(
 
     private val _uiState = MutableStateFlow(SuSFSUiState())
     val uiState: StateFlow<SuSFSUiState> = _uiState.asStateFlow()
+
+    // 内核是否支持 SUSFS：由 ksud 的 susfs status 判定，供 UI 据此展示横幅并禁用相关开关。
+    private val _isSupported = MutableStateFlow(false)
+    val isSupported: StateFlow<Boolean> = _isSupported.asStateFlow()
 
     fun setSelectedTab(tab: SuSFSTab) {
         _uiState.update {
@@ -119,7 +124,12 @@ class SuSFSViewModel(
                 "builtin", "built-in" -> "Built-in"
                 else -> null
             }
+            // 与主页、仓库的判定口径一致：ksud 上报 susfs status 为 true 才算支持；查询异常按不支持处理。
+            val supported = runCatching {
+                getSuSFSStatus().equals("true", ignoreCase = true)
+            }.getOrDefault(false)
             _uiState.update { it.copy(runtimeInfo = SuSFSRuntimeInfo(version, variant, implementation)) }
+            _isSupported.value = supported
         }
     }
 
@@ -487,10 +497,14 @@ class SuSFSViewModel(
         refreshConfig()
     }
 
-    fun configureAutoStart(context: Context, enabled: Boolean) = performOperation {
-        if (enabled && !_uiState.value.canEnableAutoStart) return@performOperation
-        check(SuSFSManager.configureAutoStart(context, enabled))
-        _uiState.update { it.copy(autoStartEnabled = enabled) }
+    fun configureAutoStart(context: Context, enabled: Boolean) {
+        // 内核不支持 SUSFS 时，自启动开关不响应任何改动。
+        if (!_isSupported.value) return
+        performOperation {
+            if (enabled && !_uiState.value.canEnableAutoStart) return@performOperation
+            check(SuSFSManager.configureAutoStart(context, enabled))
+            _uiState.update { it.copy(autoStartEnabled = enabled) }
+        }
     }
 
     private fun setRuntimeToggle(
@@ -500,6 +514,8 @@ class SuSFSViewModel(
         enabled: Boolean,
         save: suspend (Boolean) -> Unit,
     ) = performOperation {
+        // 内核不支持 SUSFS 时，运行期开关不执行命令、不落配置。
+        if (!_isSupported.value) return@performOperation
         beginResults()
         val result = SuSFSCommands.executeSusfsCommandWithOutput("$command ${if (enabled) 1 else 0}")
         if (!result.isSuccess) {
@@ -534,6 +550,8 @@ class SuSFSViewModel(
         enabled: Boolean,
         save: suspend (Boolean) -> Unit,
     ) = performOperation {
+        // 内核不支持 SUSFS 时，开机期开关不执行命令、不落配置。
+        if (!_isSupported.value) return@performOperation
         beginResults()
         val autoStart = SuSFSManager.isAutoStartEnabled()
         report(context, context.getString(title)) {

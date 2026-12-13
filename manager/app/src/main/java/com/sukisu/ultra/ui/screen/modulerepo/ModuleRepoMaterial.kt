@@ -277,9 +277,6 @@ fun ModuleRepoScreenMaterial(
                         modules = state.searchResults,
                         listState = searchListState,
                         modifier = Modifier.fillMaxSize(),
-                        // 搜索无结果不是「还没配源」，这里没有什么可以添加；地址栏就在上方，再摆一个
-                        // 什么都不做的「添加仓库」只会是死控件。
-                        emptyHint = stringResource(R.string.module_repo_search_no_results),
                         likeOverrides = state.likeOverrides,
                         likedModuleIds = state.likedModuleIds,
                         unsupportedLikeIds = state.unsupportedLikeIds,
@@ -287,7 +284,12 @@ fun ModuleRepoScreenMaterial(
                         onModuleClick = {
                             closeSearch()
                             actions.onOpenRepoDetail(it)
-                        }
+                        },
+                        loadFailed = state.error != null && state.modules.isEmpty(),
+                        searchQuery = state.searchStatus.searchText,
+                        onClearSearch = actions.onClearSearch,
+                        indexEmpty = state.modules.isEmpty(),
+                        onRetry = actions.onRefresh,
                     )
                 }
             )
@@ -336,7 +338,8 @@ fun ModuleRepoScreenMaterial(
                         onAction = { showSourcesDialog = true },
                     )
                 } else {
-                    LoadingIndicator()
+                    // 初次加载、还没有任何数据：卡片骨架占位，而不是只有一个居中转圈。
+                    RepoSkeletonListMaterial()
                 }
             }
         }
@@ -407,6 +410,11 @@ fun ModuleRepoScreenMaterial(
                         if (filteredEmpty) actions.onSelectSource(null) else showSourcesDialog = true
                     },
                     onDismissSourceError = actions.onDismissSourceError,
+                    indexCached = state.indexCached,
+                    indexCachedAt = state.indexCachedAt,
+                    loadFailed = state.error != null && state.modules.isEmpty(),
+                    indexEmpty = state.modules.isEmpty() && state.error == null,
+                    onRetry = actions.onRefresh,
                     header = if (showHeader) {
                         {
                             RepoStoreHeader(
@@ -476,7 +484,25 @@ private fun RepoModuleList(
     unsupportedLikeIds: Set<String> = emptySet(),
     onToggleLike: (RepoModule) -> Unit = {},
     onModuleClick: (RepoModule) -> Unit,
+    /** 当前列表来自磁盘快照（[RepoIndexCache]）：列表顶部挂一条「离线缓存 · 更新于」提示。 */
+    indexCached: Boolean = false,
+    indexCachedAt: Long = 0L,
+    /** 本次加载失败且本地无数据：空态走重试卡片，而不是「列表为空」文案。 */
+    loadFailed: Boolean = false,
+    /** 搜索关键字（回显用）；非空且无命中时显示搜索无结果态。 */
+    searchQuery: String = "",
+    /** 搜索无结果态的「清除搜索」动作；主列表不传。 */
+    onClearSearch: (() -> Unit)? = null,
+    /** 索引本身为空（无关键字、无命中）：与搜索无结果区分开。 */
+    indexEmpty: Boolean = false,
+    onRetry: () -> Unit = {},
 ) {
+    // 空态文案在组合顶部无条件取好，条件分支里只挑字符串，不把 stringResource 放进 if/when。
+    val failedHint = stringResource(R.string.module_repo_index_load_failed)
+    val retryLabel = stringResource(R.string.network_retry)
+    val noMatchHint = stringResource(R.string.module_repo_search_no_match, searchQuery)
+    val clearLabel = stringResource(R.string.module_repo_search_clear)
+    val indexEmptyHint = stringResource(R.string.module_repo_index_empty)
     LazyColumn(
         modifier = modifier,
         state = listState,
@@ -510,9 +536,27 @@ private fun RepoModuleList(
                 }
             }
         }
+        if (indexCached && modules.isNotEmpty()) {
+            item(key = "repo_cached_banner") {
+                RepoCachedBannerMaterial(indexCachedAt)
+            }
+        }
         if (modules.isEmpty()) {
             item(key = "repo_empty_prompt") {
-                RepoEmptyPrompt(hint = emptyHint, actionLabel = emptyActionLabel, onAction = onEmptyAction)
+                when {
+                    loadFailed -> RepoEmptyPrompt(
+                        hint = failedHint,
+                        actionLabel = retryLabel,
+                        onAction = onRetry,
+                    )
+                    searchQuery.isNotEmpty() -> RepoEmptyPrompt(
+                        hint = noMatchHint,
+                        actionLabel = clearLabel,
+                        onAction = { onClearSearch?.invoke() },
+                    )
+                    indexEmpty -> RepoEmptyPrompt(hint = indexEmptyHint)
+                    else -> RepoEmptyPrompt(hint = emptyHint, actionLabel = emptyActionLabel, onAction = onEmptyAction)
+                }
             }
         }
         items(modules, key = { "${it.sourceId}|${it.moduleId}" }, contentType = { "module" }) { module ->
@@ -1120,6 +1164,7 @@ fun ModuleRepoDetailScreenMaterial(
                     RepoDetailPageKind.COMMENTS -> CommentsPage(
                         moduleId = module.moduleId,
                         initialLikeCount = module.likes,
+                        draftVersion = module.latestRelease,
                         innerPadding = paddedInnerPadding,
                         scrollBehavior = scrollBehavior,
                         onCommentCountChange = { commentCount = it },
@@ -2081,6 +2126,8 @@ internal fun CommentsPage(
     moduleId: String,
     /** 索引带来的初始点赞数；进页面后以 VM 的状态为准。 */
     initialLikeCount: Int,
+    /** 草稿键的版本部分（模块最新 release 标签）；空串表示不记草稿。 */
+    draftVersion: String = "",
     innerPadding: PaddingValues,
     scrollBehavior: TopAppBarScrollBehavior,
     /** 已加载评论数变化时上报给详情页（tab 标题「评论 (N)」用）。 */
@@ -2088,7 +2135,14 @@ internal fun CommentsPage(
 ) {
     val viewModel: ModuleCommentsViewModel = viewModel(
         key = moduleId,
-        initializer = { ModuleCommentsViewModel(moduleId, initialLikeCount, requestLikes = false) },
+        initializer = {
+            ModuleCommentsViewModel(
+                moduleId,
+                initialLikeCount,
+                requestLikes = false,
+                draftKey = CommentDraftStore.draftKey(moduleId, draftVersion),
+            )
+        },
     )
     val state by viewModel.uiState.collectAsState()
     val layoutDirection = LocalLayoutDirection.current
@@ -2103,7 +2157,8 @@ internal fun CommentsPage(
     // 总数变化（首拉/翻页/删除）就报给外层，tab 标题跟着变。
     LaunchedEffect(commentTotal) { onCommentCountChange(commentTotal) }
 
-    var draft by remember { mutableStateOf("") }
+    // 草稿以 VM / 落盘为准（CommentDraftStore）：离开页面、进程重建后回来还在；
+    // 提交成功由 VM 清掉该键，这里不再各自记一份。
     var replyTarget by remember { mutableStateOf<CommentItem?>(null) }
     var deleteTarget by remember { mutableStateOf<CommentItem?>(null) }
     val confirmTitle = stringResource(R.string.module_comments_delete_confirm_title)
@@ -2121,22 +2176,37 @@ internal fun CommentsPage(
         }
     }
 
+    val commentsPullState = rememberPullToRefreshState()
     Box(
         modifier = Modifier
             .fillMaxSize()
             .nestedScroll(scrollBehavior.nestedScrollConnection),
     ) {
-        LazyColumn(
+        // 下拉刷新：刷新时保留旧评论不闪空；失败沿用 loadFailed / pagingError 既有展示路径。
+        PullToRefreshBox(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                top = innerPadding.calculateTopPadding() + 8.dp,
-                start = innerPadding.calculateStartPadding(layoutDirection) + 12.dp,
-                end = innerPadding.calculateEndPadding(layoutDirection) + 12.dp,
-                // 底部多留出发送条的高度：最后一条评论不能被输入框压住。
-                bottom = innerPadding.calculateBottomPadding() + 120.dp,
-            ),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            isRefreshing = state.loading,
+            onRefresh = viewModel::refresh,
+            state = commentsPullState,
+            indicator = {
+                PullToRefreshDefaults.LoadingIndicator(
+                    modifier = Modifier.align(Alignment.TopCenter),
+                    isRefreshing = state.loading,
+                    state = commentsPullState,
+                )
+            },
         ) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    top = innerPadding.calculateTopPadding() + 8.dp,
+                    start = innerPadding.calculateStartPadding(layoutDirection) + 12.dp,
+                    end = innerPadding.calculateEndPadding(layoutDirection) + 12.dp,
+                    // 底部多留出发送条的高度：最后一条评论不能被输入框压住。
+                    bottom = innerPadding.calculateBottomPadding() + 120.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
             when {
                 state.loading && state.comments.isEmpty() -> {
                     item(key = "loading") {
@@ -2254,17 +2324,33 @@ internal fun CommentsPage(
                                 if (state.paging) {
                                     CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
                                 } else {
-                                    TextButton(onClick = viewModel::loadMore) {
-                                        Text(
-                                            stringResource(R.string.module_comments_load_more),
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        // 翻页失败不再静默：保留已加载评论，就地提示原因，按钮本身即重试入口。
+                                        if (state.pagingError.isNotEmpty()) {
+                                            Text(
+                                                stringResource(R.string.module_comments_load_failed),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.error,
+                                            )
+                                            Text(
+                                                state.pagingError,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                        TextButton(onClick = viewModel::loadMore) {
+                                            Text(
+                                                stringResource(R.string.module_comments_load_more),
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
                                     }
                                 }
                             }
                         }
                     }
                 }
+            }
             }
         }
         // 评论端点未部署/模块未收录时连输入条一起收起：留着它只会让用户白写一遍（A8）。
@@ -2275,8 +2361,8 @@ internal fun CommentsPage(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth(),
-                draft = draft,
-                onDraftChange = { draft = it },
+                draft = state.draft,
+                onDraftChange = viewModel::updateDraft,
                 replyTarget = replyTarget,
                 onCancelReply = { replyTarget = null },
                 charLimit = ModuleComments.MAX_COMMENT_LENGTH,
@@ -2286,7 +2372,7 @@ internal fun CommentsPage(
                 onSend = {
                     val target = replyTarget
                     viewModel.submit(
-                        content = draft,
+                        content = state.draft,
                         // 回复顶级评论：parent_id = 顶级 id；回复楼中楼：parent_id = 所属顶级 id（B 站模式）。
                         parentId = target?.let { t ->
                             state.comments.firstOrNull { it.id == t.id }?.id
@@ -2295,7 +2381,6 @@ internal fun CommentsPage(
                         replyToUid = target?.uid,
                     ) { ok ->
                         if (ok) {
-                            draft = ""
                             replyTarget = null
                         }
                     }
@@ -2465,7 +2550,10 @@ private fun CommentsComposerMaterial(
                         )
                     },
                     shape = RoundedCornerShape(24.dp),
-                    singleLine = true,
+                    // 多行输入：至少两行列高，最多五行，超出后滚动；长评论不再被压成一行。
+                    singleLine = false,
+                    minLines = 2,
+                    maxLines = 5,
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                         unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -2512,11 +2600,25 @@ private fun CommentsComposerMaterial(
                 } else {
                     Spacer(Modifier.weight(1f))
                 }
-                Text(
-                    text = stringResource(R.string.module_comments_char_count, ModuleComments.codePointLength(draft), charLimit),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    val usedCount = ModuleComments.codePointLength(draft)
+                    Text(
+                        text = stringResource(R.string.module_comments_char_count, usedCount, charLimit),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = stringResource(
+                            R.string.module_comments_chars_left,
+                            (charLimit - usedCount).coerceAtLeast(0),
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
     }
@@ -2602,5 +2704,81 @@ private fun CommentActionTextMaterial(
             style = MaterialTheme.typography.labelMedium,
             color = color,
         )
+    }
+}
+
+/**
+ * 商店首屏骨架占位（Material）：初次加载、还没有任何数据时摆若干条卡片形状的灰块。
+ * 静态占位，不引第三方动画库；已有数据后的刷新仍走顶部下拉指示器。
+ */
+@Composable
+private fun RepoSkeletonListMaterial() {
+    val placeholder = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.12f)
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(13.dp),
+        contentPadding = PaddingValues(16.dp),
+    ) {
+        items(count = 6) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .height(18.dp)
+                            .fillMaxWidth(0.55f)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(placeholder),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .height(12.dp)
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(placeholder),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .height(12.dp)
+                            .fillMaxWidth(0.72f)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(placeholder),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** 磁盘快照垫底时的顶部提示（Material）：标明这是离线缓存以及快照保存时间。 */
+@Composable
+private fun RepoCachedBannerMaterial(cachedAt: Long) {
+    val context = LocalContext.current
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Info,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp),
+            )
+            Text(
+                text = stringResource(R.string.module_repo_index_cached, formatEpochTime(context, cachedAt)),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }

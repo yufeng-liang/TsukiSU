@@ -40,17 +40,25 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text as M3Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -61,6 +69,8 @@ import com.sukisu.ultra.ui.LocalUiMode
 import com.sukisu.ultra.ui.UiMode
 import com.sukisu.ultra.ui.component.material.ExpressiveScaffold
 import com.sukisu.ultra.ui.component.material.TopBarBackButton
+import com.sukisu.ultra.ui.component.dialog.ConfirmResult
+import com.sukisu.ultra.ui.component.dialog.rememberConfirmDialog
 import com.sukisu.ultra.ui.component.miuix.AppCard
 import com.sukisu.ultra.ui.component.miuix.AppScaffold
 import com.sukisu.ultra.ui.navigation3.LocalNavigator
@@ -74,7 +84,10 @@ import top.yukonga.miuix.kmp.blur.layerBackdrop
 import com.sukisu.ultra.ui.viewmodel.ModuleMyCommentsViewModel
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
+import top.yukonga.miuix.kmp.basic.PullToRefresh
+import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState as rememberMiuixPullToRefreshState
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton as MiuixTextButton
 import com.sukisu.ultra.ui.component.miuix.TopAppBar
@@ -104,9 +117,25 @@ fun MyCommentsScreen(viewModel: ModuleMyCommentsViewModel = viewModel()) {
 private fun MyCommentsScreenMaterial(viewModel: ModuleMyCommentsViewModel) {
     val state by viewModel.uiState.collectAsState()
     val navigator = LocalNavigator.current
+    val context = LocalContext.current
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
 
     LaunchedEffect(Unit) { viewModel.recheckSession() }
+
+    // 删除走异步确认框：awaitConfirm 挂起等用户表态，确认后才真正调 VM；不伪造删除成功。
+    var deleteTarget by remember { mutableStateOf<ModuleComments.MyCommentItem?>(null) }
+    val confirmDialog = rememberConfirmDialog()
+    val myCommentsPullState = rememberPullToRefreshState()
+    LaunchedEffect(deleteTarget) {
+        if (deleteTarget == null) return@LaunchedEffect
+        val title = context.getString(R.string.module_my_comments_delete_confirm_title)
+        val body = context.getString(R.string.module_my_comments_delete_confirm_body)
+        when (confirmDialog.awaitConfirm(title, body, destructive = true)) {
+            ConfirmResult.Confirmed -> deleteTarget?.let { viewModel.delete(it.id) }
+            ConfirmResult.Canceled -> Unit
+        }
+        deleteTarget = null
+    }
 
     ExpressiveScaffold(
         topBar = {
@@ -123,7 +152,20 @@ private fun MyCommentsScreenMaterial(viewModel: ModuleMyCommentsViewModel) {
                 onGoVerify = { navigator.push(Route.ModuleUpload) },
                 innerPadding = innerPadding,
             )
-            else -> LazyColumn(
+            else -> PullToRefreshBox(
+                modifier = Modifier.fillMaxSize(),
+                isRefreshing = state.loading,
+                onRefresh = viewModel::refresh,
+                state = myCommentsPullState,
+                indicator = {
+                    PullToRefreshDefaults.LoadingIndicator(
+                        modifier = Modifier.align(Alignment.TopCenter),
+                        isRefreshing = state.loading,
+                        state = myCommentsPullState,
+                    )
+                },
+            ) {
+            LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
                     top = innerPadding.calculateTopPadding() + 8.dp,
@@ -133,6 +175,16 @@ private fun MyCommentsScreenMaterial(viewModel: ModuleMyCommentsViewModel) {
                 ),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                if (state.deleteError.isNotEmpty()) {
+                    item(key = "delete_error") {
+                        M3Text(
+                            text = stringResource(ModuleComments.submitFailureMessageRes(state.deleteError)),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.padding(horizontal = 4.dp),
+                        )
+                    }
+                }
                 when {
                     // 首次加载：整页只有一行「加载中」，别让空态抢跑。
                     state.loading && state.comments.isEmpty() -> {
@@ -174,7 +226,11 @@ private fun MyCommentsScreenMaterial(viewModel: ModuleMyCommentsViewModel) {
                                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                             ) {
                                 Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
-                                    MyCommentRowMaterial(comment = comment)
+                                    MyCommentRowMaterial(
+                                        comment = comment,
+                                        deleting = state.deletingId == comment.id,
+                                        onDelete = { deleteTarget = comment },
+                                    )
                                 }
                             }
                         }
@@ -194,6 +250,7 @@ private fun MyCommentsScreenMaterial(viewModel: ModuleMyCommentsViewModel) {
                 }
             }
         }
+    }
     }
 }
 
@@ -298,25 +355,52 @@ private fun MyCommentsEmptyCardMiuix(onBrowse: () -> Unit) {
     }
 }
 
-/** 一条「我的评论」（Material）：内容 + 时间，已删除的换成灰色占位。 */
+/** 一条「我的评论」（Material）：内容 + 时间 + 删除入口，已删除的换成灰色占位。 */
 @Composable
-private fun MyCommentRowMaterial(comment: ModuleComments.MyCommentItem) {
+private fun MyCommentRowMaterial(
+    comment: ModuleComments.MyCommentItem,
+    deleting: Boolean,
+    onDelete: () -> Unit,
+) {
+    val deleteLabel = stringResource(R.string.module_my_comments_delete)
     val deleted = comment.deleted || comment.content.isEmpty()
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        M3Text(
-            text = if (deleted) stringResource(R.string.module_my_comments_deleted) else comment.content,
-            style = MaterialTheme.typography.bodyMedium,
-            color = if (deleted) MaterialTheme.colorScheme.onSurfaceVariant
-            else MaterialTheme.colorScheme.onSurface,
-        )
-        M3Text(
-            text = formatRepoTime(comment.createdAt),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                M3Text(
+                    text = if (deleted) stringResource(R.string.module_my_comments_deleted) else comment.content,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (deleted) MaterialTheme.colorScheme.onSurfaceVariant
+                    else MaterialTheme.colorScheme.onSurface,
+                )
+                M3Text(
+                    text = formatRepoTime(comment.createdAt),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (!deleted) {
+                if (deleting) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp,
+                    )
+                } else {
+                    TextButton(onClick = onDelete) {
+                        M3Text(
+                            text = deleteLabel,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -350,6 +434,7 @@ private fun MyCommentsVerifyPaneMaterial(onGoVerify: () -> Unit, innerPadding: P
 private fun MyCommentsScreenMiuix(viewModel: ModuleMyCommentsViewModel) {
     val state by viewModel.uiState.collectAsState()
     val navigator = LocalNavigator.current
+    val context = LocalContext.current
     val enableBlur = LocalEnableBlur.current
     val scrollBehavior = MiuixScrollBehavior()
     // 模糊可用时顶栏底色透明，让毛玻璃本身当底色；否则退回表面色（与上传记录页同一套）。
@@ -357,6 +442,21 @@ private fun MyCommentsScreenMiuix(viewModel: ModuleMyCommentsViewModel) {
     val barColor = if (backdrop != null) Color.Transparent else colorScheme.surface
 
     LaunchedEffect(Unit) { viewModel.recheckSession() }
+
+    // 删除走异步确认框：awaitConfirm 挂起等用户表态，确认后才真正调 VM；不伪造删除成功。
+    var deleteTarget by remember { mutableStateOf<ModuleComments.MyCommentItem?>(null) }
+    val confirmDialog = rememberConfirmDialog()
+    val myCommentsPullState = rememberMiuixPullToRefreshState()
+    LaunchedEffect(deleteTarget) {
+        if (deleteTarget == null) return@LaunchedEffect
+        val title = context.getString(R.string.module_my_comments_delete_confirm_title)
+        val body = context.getString(R.string.module_my_comments_delete_confirm_body)
+        when (confirmDialog.awaitConfirm(title, body, destructive = true)) {
+            ConfirmResult.Confirmed -> deleteTarget?.let { viewModel.delete(it.id) }
+            ConfirmResult.Canceled -> Unit
+        }
+        deleteTarget = null
+    }
 
     AppScaffold(
         topBar = {
@@ -388,7 +488,13 @@ private fun MyCommentsScreenMiuix(viewModel: ModuleMyCommentsViewModel) {
                     onGoVerify = { navigator.push(Route.ModuleUpload) },
                     innerPadding = innerPadding,
                 )
-                else -> LazyColumn(
+                else -> PullToRefresh(
+                    isRefreshing = state.loading,
+                    onRefresh = viewModel::refresh,
+                    pullToRefreshState = myCommentsPullState,
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                LazyColumn(
                     modifier = Modifier
                         .fillMaxSize()
                         .scrollEndHaptic()
@@ -403,6 +509,15 @@ private fun MyCommentsScreenMiuix(viewModel: ModuleMyCommentsViewModel) {
                     ),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    if (state.deleteError.isNotEmpty()) {
+                        item(key = "delete_error") {
+                            Text(
+                                text = stringResource(ModuleComments.submitFailureMessageRes(state.deleteError)),
+                                fontSize = 13.sp,
+                                color = colorScheme.error,
+                            )
+                        }
+                    }
                     when {
                         state.loading && state.comments.isEmpty() -> {
                             item(key = "loading") {
@@ -437,7 +552,11 @@ private fun MyCommentsScreenMiuix(viewModel: ModuleMyCommentsViewModel) {
                         else -> {
                             itemsIndexed(items = state.comments, key = { _, c -> c.id }) { _, comment ->
                                 AppCard(modifier = Modifier.fillMaxWidth()) {
-                                    MyCommentRowMiuix(comment = comment)
+                                    MyCommentRowMiuix(
+                                        comment = comment,
+                                        deleting = state.deletingId == comment.id,
+                                        onDelete = { deleteTarget = comment },
+                                    )
                                 }
                             }
                             if (state.nextCursor.isNotEmpty()) {
@@ -455,34 +574,52 @@ private fun MyCommentsScreenMiuix(viewModel: ModuleMyCommentsViewModel) {
                         }
                     }
                 }
+                }
             }
         }
     }
 }
 
-/** 一条「我的评论」（Miuix）：内容 + 时间，已删除的换成灰色占位。 */
+/** 一条「我的评论」（Miuix）：内容 + 时间 + 删除入口，已删除的换成灰色占位。 */
 @Composable
-private fun MyCommentRowMiuix(comment: ModuleComments.MyCommentItem) {
+private fun MyCommentRowMiuix(
+    comment: ModuleComments.MyCommentItem,
+    deleting: Boolean,
+    onDelete: () -> Unit,
+) {
+    val deleteLabel = stringResource(R.string.module_my_comments_delete)
     val deleted = comment.deleted || comment.content.isEmpty()
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Text(
-            text = if (deleted) stringResource(R.string.module_my_comments_deleted) else comment.content,
-            fontSize = 14.sp,
-            color = if (deleted) colorScheme.onSurfaceVariantSummary else colorScheme.onSurface,
-        )
-        Text(
-            text = formatRepoTime(comment.createdAt),
-            fontSize = 12.sp,
-            color = colorScheme.onSurfaceVariantSummary,
-        )
-        Text(
-            text = comment.moduleId,
-            fontSize = 12.sp,
-            color = colorScheme.onSurfaceVariantSummary,
-        )
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = if (deleted) stringResource(R.string.module_my_comments_deleted) else comment.content,
+                fontSize = 14.sp,
+                color = if (deleted) colorScheme.onSurfaceVariantSummary else colorScheme.onSurface,
+            )
+            Text(
+                text = formatRepoTime(comment.createdAt),
+                fontSize = 12.sp,
+                color = colorScheme.onSurfaceVariantSummary,
+            )
+            Text(
+                text = comment.moduleId,
+                fontSize = 12.sp,
+                color = colorScheme.onSurfaceVariantSummary,
+            )
+        }
+        if (!deleted) {
+            if (deleting) {
+                InfiniteProgressIndicator(size = 18.dp)
+            } else {
+                MiuixTextButton(
+                    text = deleteLabel,
+                    onClick = onDelete,
+                )
+            }
+        }
     }
 }
 

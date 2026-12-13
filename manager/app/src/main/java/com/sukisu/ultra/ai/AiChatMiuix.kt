@@ -72,6 +72,7 @@ import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.progressiveTextureBlur
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassBottomSheet
+import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.glass.GlassFloatingActionButton
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
@@ -277,6 +278,18 @@ fun AiChatMiuix(
     var showSessions by remember { mutableStateOf(false) }
     // 点删除图标先弹确认，确认后才真正删掉会话。
     var sessionToDelete by remember { mutableStateOf<AiSession?>(null) }
+    // 抽屉内的标题搜索词（仅本地子串过滤，不建索引、不做全文搜索）。
+    var sessionQuery by remember { mutableStateOf("") }
+    // 点重命名图标弹出输入框；null 表示弹窗关闭。
+    var sessionToRename by remember { mutableStateOf<AiSession?>(null) }
+    // 清空当前会话消息：先弹破坏性确认，确认后才走 onClearHistory。
+    val clearHistoryDialog = rememberAiConfirmDialog(
+        AiUiMode.Miuix,
+        onConfirm = {
+            actions.onClearHistory()
+            showSessions = false
+        },
+    )
     // 「发送后滚动」两种模式共用一套滚动状态机（AiChatScrollAnchor.kt），Material 与 miuix 都只接这一份。
     // 切模式时重建实例：置顶留下的状态不会漏进「跟随回复」。
     val scrollAnchor = remember(state.config.chatScrollMode) {
@@ -491,6 +504,7 @@ fun AiChatMiuix(
                                     onGrantRoot = actions.onGrantRoot,
                                     onRunCode = actions.onRunCode,
                                     onEditResend = actions.onEditResend,
+                                    onDeleteMessage = actions.onDeleteMessage,
                                 )
                             }
                         }
@@ -1005,56 +1019,117 @@ fun AiChatMiuix(
                         }
                     }
                 }
-                LazyColumn(
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp),
-                ) {
-                    items(state.sessions, key = { it.id }) { session ->
-                        val active = session.id == state.activeSessionId
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(if (active) colorScheme.secondaryContainer else Color.Transparent)
-                                .clickable {
-                                    haptics.select()
-                                    actions.onSwitchSession(session.id)
-                                    showSessions = false
-                                }
-                                .padding(horizontal = 12.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = session.title.ifBlank { stringResource(R.string.ai_new_chat) },
-                                style = MiuixTheme.textStyles.body1,
-                                color = if (active) colorScheme.primary else colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
-                            )
-                            // 删除图标单独占一块，点它不会顺带切进这个会话。
-                            IconButton(onClick = {
-                                haptics.tap()
-                                sessionToDelete = session
-                            }) {
-                                Icon(
-                                    imageVector = Icons.Rounded.DeleteOutline,
-                                    contentDescription = stringResource(R.string.ai_session_delete_title),
-                                    tint = colorScheme.error,
-                                    modifier = Modifier.size(20.dp),
+                // 标题本地子串过滤：不建索引、不匹配正文，只在当前会话列表里筛标题。
+                val query = sessionQuery.trim()
+                val filteredSessions = state.sessions.filter {
+                    query.isEmpty() || it.title.contains(query, ignoreCase = true)
+                }
+                AiGlassTextFieldOrFallback(
+                    value = sessionQuery,
+                    onValueChange = { sessionQuery = it },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                    label = stringResource(R.string.ai_session_search_placeholder),
+                    useLabelAsPlaceholder = true,
+                )
+                if (filteredSessions.isEmpty()) {
+                    Box(
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.ai_session_search_empty),
+                            style = MiuixTheme.textStyles.body2,
+                            color = colorScheme.onSurfaceVariantSummary,
+                        )
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
+                    ) {
+                        items(filteredSessions, key = { it.id }) { session ->
+                            val active = session.id == state.activeSessionId
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(if (active) colorScheme.secondaryContainer else Color.Transparent)
+                                    .clickable {
+                                        haptics.select()
+                                        actions.onSwitchSession(session.id)
+                                        showSessions = false
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = session.title.ifBlank { stringResource(R.string.ai_new_chat) },
+                                    style = MiuixTheme.textStyles.body1,
+                                    color = if (active) colorScheme.primary else colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
                                 )
+                                // 重命名图标：点它只打开输入框，不会顺带切进这个会话。
+                                IconButton(onClick = {
+                                    haptics.tap()
+                                    sessionToRename = session
+                                }) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Edit,
+                                        contentDescription = stringResource(R.string.ai_session_rename_title),
+                                        tint = colorScheme.onSurfaceVariantSummary,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                                // 删除图标单独占一块，点它不会顺带切进这个会话。
+                                IconButton(onClick = {
+                                    haptics.tap()
+                                    sessionToDelete = session
+                                }) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.DeleteOutline,
+                                        contentDescription = stringResource(R.string.ai_session_delete_title),
+                                        tint = colorScheme.error,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
                             }
                         }
                     }
                 }
-                TextButton(
-                    text = stringResource(R.string.ai_new_chat),
-                    onClick = {
-                        actions.onNewSession()
-                        showSessions = false
-                    },
+                Row(
                     modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
-                )
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    if (state.messages.isNotEmpty()) {
+                        // onClick 不是 @Composable 作用域，文案必须先在这里取出
+                        val clearTitle = stringResource(R.string.ai_clear_history_title)
+                        val clearMessage = stringResource(R.string.ai_clear_history_message)
+                        val clearConfirm = stringResource(R.string.ai_clear_history_confirm)
+                        TextButton(
+                            text = stringResource(R.string.ai_clear_history_action),
+                            onClick = {
+                                clearHistoryDialog.showConfirm(
+                                    title = clearTitle,
+                                    content = clearMessage,
+                                    confirm = clearConfirm,
+                                )
+                            },
+                            modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.textButtonColors(textColor = colorScheme.error),
+                        )
+                    }
+                    TextButton(
+                        text = stringResource(R.string.ai_new_chat),
+                        onClick = {
+                            actions.onNewSession()
+                            showSessions = false
+                        },
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                    )
+                }
             },
         )
     }
@@ -1097,6 +1172,68 @@ fun AiChatMiuix(
                         colors = ButtonDefaults.textButtonColors(
                             textColor = colorScheme.error,
                         ),
+                    )
+                }
+            },
+        )
+    }
+
+    sessionToRename?.let { target ->
+        var renameDraft by remember(target.id) { mutableStateOf(target.title) }
+        val renameTrimmed = renameDraft.trim()
+        val renameBlank = renameTrimmed.isEmpty()
+        val renameTooLong = renameTrimmed.length > AI_SESSION_TITLE_MAX_LENGTH
+        OverlayDialog(
+            surface = aiGlassDialogSurface(),
+            motion = aiGlassDialogMotion(),
+            show = true,
+            title = stringResource(R.string.ai_session_rename_title),
+            onDismissRequest = { sessionToRename = null },
+            content = {
+                AiGlassTextFieldOrFallback(
+                    value = renameDraft,
+                    onValueChange = { renameDraft = it },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    label = stringResource(R.string.ai_session_rename_hint),
+                    useLabelAsPlaceholder = true,
+                )
+                val renameError = when {
+                    renameBlank -> stringResource(R.string.ai_session_name_empty)
+                    renameTooLong -> stringResource(R.string.ai_session_name_too_long)
+                    else -> null
+                }
+                if (renameError != null) {
+                    Text(
+                        text = renameError,
+                        style = MiuixTheme.textStyles.footnote2,
+                        color = colorScheme.error,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    AiGlassDialogButtonOrFallback(
+                        text = stringResource(R.string.ai_cancel),
+                        onClick = {
+                            haptics.tap()
+                            sessionToRename = null
+                        },
+                        modifier = Modifier.weight(1f),
+                        role = GlassDialogButtonRole.Normal,
+                    )
+                    AiGlassDialogButtonOrFallback(
+                        text = stringResource(R.string.ai_session_rename_confirm),
+                        enabled = !renameBlank && !renameTooLong,
+                        onClick = {
+                            haptics.tap()
+                            actions.onRenameSession(target.id, renameTrimmed)
+                            sessionToRename = null
+                        },
+                        modifier = Modifier.weight(1f),
+                        role = GlassDialogButtonRole.Primary,
                     )
                 }
             },
@@ -1300,12 +1437,17 @@ private fun AiMessageBubbleMiuix(
     onRegenerate: () -> Unit = {},
     onShareMessage: (String) -> Unit = {},
     onEditResend: (String, String) -> Unit = { _, _ -> },
+    onDeleteMessage: (String) -> Unit = {},
 
 ) {
     val copy = rememberAiCopyText()
     val haptics = rememberAiHaptics()
     var pendingRiskCapability by remember { mutableStateOf<AiCapability?>(null) }
     var pendingRootGrant by remember { mutableStateOf(false) }
+    val deleteDialog = rememberAiConfirmDialog(
+        AiUiMode.Miuix,
+        onConfirm = { onDeleteMessage(message.id) },
+    )
     when (message.role) {
         AiMessageRole.USER -> {
             var editing by remember(message.id) { mutableStateOf(false) }
@@ -1370,6 +1512,27 @@ private fun AiMessageBubbleMiuix(
                             contentDescription = stringResource(R.string.ai_copy),
                             modifier = Modifier.size(18.dp),
                             tint = colorScheme.onSurfaceVariantSummary,
+                        )
+                    }
+                    val deleteMessageTitle = stringResource(R.string.ai_delete_message_title)
+                    val deleteMessageContent = stringResource(R.string.ai_delete_message_message)
+                    val deleteMessageConfirm = stringResource(R.string.ai_delete_message_confirm)
+                    IconButton(
+                        onClick = {
+                            haptics.tap()
+                            deleteDialog.showConfirm(
+                                title = deleteMessageTitle,
+                                content = deleteMessageContent,
+                                confirm = deleteMessageConfirm,
+                            )
+                        },
+                        modifier = Modifier.size(34.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.DeleteOutline,
+                            contentDescription = stringResource(R.string.ai_delete_message_confirm),
+                            modifier = Modifier.size(18.dp),
+                            tint = colorScheme.error,
                         )
                     }
                 }
@@ -2362,9 +2525,10 @@ private fun AiComposerMiuix(
     val haptics = rememberAiHaptics()
     val keyboardController = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
-    // 生成中：输入框为空且没有待发图片时，发送键才变成「停止」；有内容时仍是「发送」（入队）。
+    // 生成中：停止键始终保留，不会被发送键顶替；输入框有内容时，停止（红）与发送（入队）并列。
     val hasInput = value.isNotBlank() || pendingImages.isNotEmpty() || pendingFiles.isNotEmpty()
-    val showStop = isSending && !hasInput
+    val showStop = isSending
+    val showSend = !isSending || hasInput
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -2502,7 +2666,7 @@ private fun AiComposerMiuix(
                                 color = colorScheme.onSurface,
                             ),
                             cursorBrush = SolidColor(colorScheme.primary),
-                            maxLines = 6,
+                            maxLines = 5,
                             decorationBox = { innerTextField ->
                                 Box(
                                     modifier = Modifier
@@ -2561,27 +2725,32 @@ private fun AiComposerMiuix(
                         }
                     }
                 }
-                IconButton(
-                    onClick = {
-                        if (showStop) {
-                            onStop()
-                        } else {
+                if (showStop) {
+                    IconButton(onClick = onStop) {
+                        Icon(
+                            imageVector = Icons.Rounded.Stop,
+                            contentDescription = stringResource(R.string.ai_stop),
+                            tint = colorScheme.error,
+                        )
+                    }
+                }
+                if (showSend) {
+                    IconButton(
+                        onClick = {
                             // 发送前先收起键盘并清掉焦点：否则输入框会保持高亮边框和光标，
                             // 看起来像仍处于编辑状态。焦点复位后边框恢复默认样式。
                             keyboardController?.hide()
                             focusManager.clearFocus()
                             onSend()
-                        }
-                    },
-                    enabled = showStop || hasInput,
-                ) {
-                    Icon(
-                        imageVector = if (showStop) Icons.Rounded.Stop else Icons.AutoMirrored.Rounded.Send,
-                        contentDescription = stringResource(
-                            if (showStop) R.string.ai_stop else R.string.ai_send
-                        ),
-                        tint = if (showStop) colorScheme.error else colorScheme.primary,
-                    )
+                        },
+                        enabled = hasInput,
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.Send,
+                            contentDescription = stringResource(R.string.ai_send),
+                            tint = colorScheme.primary,
+                        )
+                    }
                 }
             }
         }

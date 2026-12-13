@@ -490,6 +490,14 @@ object AiSettings {
      */
     private const val SECURE_PREFS_NAME = "ai_secrets"
 
+    /**
+     * 最近一次保存是否因为 Keystore 不可用而没能写入密钥。
+     * 界面可据此提示"当前设备不支持安全存储，密钥未保存"，避免用户以为已经存上了。
+     */
+    @Volatile
+    var secureStoreUnavailable: Boolean = false
+        private set
+
     private const val KEY_ENDPOINT = "endpoint"
     private const val KEY_API_KEY = "api_key"
     private const val KEY_MODEL = "model"
@@ -701,15 +709,20 @@ object AiSettings {
             return value
         }
         val old = legacy.getString(key, null) ?: return null
-        AiSecureStore.putString(secret, key, old)
-        legacy.edit().remove(key).apply()
+        // Keystore 不可用时迁移会失败：此时绝不能删掉旧明文，否则用户的 Key 直接丢失。
+        val migrated = runCatching { AiSecureStore.putString(secret, key, old) }.isSuccess
+        if (migrated) legacy.edit().remove(key).apply()
         return old
     }
 
     fun save(config: AiConfig) {
         // 敏感字段先写加密的 ai_secrets，再更新 ai_assistant：中途失败时旧明文还在，不会两头都没有。
-        AiSecureStore.putString(secretPrefs(), KEY_API_KEY, config.apiKey.trim())
-        AiSecureStore.putString(secretPrefs(), KEY_PROVIDERS, json.encodeToString(config.providers))
+        // Keystore 不可用时硬失败会抛异常；这里收敛成"标记 + 日志"，既不让保存按钮崩，也不写明文。
+        val apiKeySaved = runCatching {
+            AiSecureStore.putString(secretPrefs(), KEY_API_KEY, config.apiKey.trim())
+            AiSecureStore.putString(secretPrefs(), KEY_PROVIDERS, json.encodeToString(config.providers))
+        }.isSuccess
+        secureStoreUnavailable = !apiKeySaved
         prefs().edit {
             putString(KEY_ENDPOINT, config.endpoint.trim())
             putString(KEY_MODEL, config.model.trim())
@@ -911,10 +924,12 @@ object AiSettings {
     fun chatEndpointOf(resolved: ResolvedProvider): String {
         val raw = resolved.endpoint.trim()
         if (raw.isEmpty()) return ""
+        // 缺省一律补 https：裸地址默认走明文 http 会把 API Key 与对话内容暴露在链路中间。
+        // 真要连明文端点，用户必须自己把 http:// 写全（本机/局域网调试）。
         val withScheme = if (raw.startsWith("http://", true) || raw.startsWith("https://", true)) {
             raw
         } else {
-            "http://$raw"
+            "https://$raw"
         }
         val base = withScheme.trimEnd('/')
         val path = runCatching { URI(base).path.orEmpty() }.getOrDefault("")
@@ -953,7 +968,8 @@ object AiSettings {
             if (raw.startsWith("http://", true) || raw.startsWith("https://", true)) {
                 raw
             } else {
-                "http://$raw"
+                // 与 chatEndpointOf 口径一致：缺省补 https。
+                "https://$raw"
             }
         return runCatching { URI(withScheme).host.orEmpty() }.getOrDefault("")
     }

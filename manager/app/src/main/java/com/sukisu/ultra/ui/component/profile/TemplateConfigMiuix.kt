@@ -2,8 +2,6 @@ package com.sukisu.ultra.ui.component.profile
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Create
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -14,8 +12,11 @@ import com.sukisu.ultra.ui.util.listAppProfileTemplates
 import com.sukisu.ultra.ui.util.setSepolicy
 import com.sukisu.ultra.ui.viewmodel.getTemplateInfoById
 import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.*
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import com.sukisu.ultra.ui.component.miuix.GlassDropdownPreferenceOrFallback as OverlayDropdownPreference
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
@@ -39,8 +40,8 @@ fun TemplateConfigMiuix(
             title = stringResource(R.string.app_profile_template_create),
             startAction = {
                 Icon(
-                    Icons.Rounded.Create,
-                    null,
+                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Create),
+                    contentDescription = null,
                     modifier = Modifier.padding(end = 16.dp),
                     tint = MiuixTheme.colorScheme.onBackground
                 )

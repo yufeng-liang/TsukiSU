@@ -38,6 +38,9 @@ import com.sukisu.ultra.ui.util.AppearanceOverlayData
 import com.sukisu.ultra.ui.util.AppearanceOverlayStore
 import com.sukisu.ultra.ui.util.colorTokenValue
 import com.sukisu.ultra.ui.util.effectiveColorToken
+import com.sukisu.ultra.ui.util.partnerToken
+import com.sukisu.ultra.ui.util.readabilityThreshold
+import com.sukisu.ultra.ui.util.resolveArgb
 import com.sukisu.ultra.ui.util.toOverlayColorString
 import com.sukisu.ultra.ui.util.withColorToken
 import com.sukisu.ultra.ui.viewmodel.SettingsViewModel
@@ -99,6 +102,7 @@ fun AppearanceOverlayScreen(onBack: () -> Unit) {
         val initialArgb = effective?.second
             ?.let(AppearanceOverlayStore::parseColorValue)
             ?: defaultArgb
+        val partnerArgb = target.token.partnerToken()?.let { data.resolveArgb(target.mode, it) }
         AppearanceColorPickerDialog(
             show = true,
             title = "${stringResource(target.token.titleRes())} · ${
@@ -106,6 +110,8 @@ fun AppearanceOverlayScreen(onBack: () -> Unit) {
             }",
             initialColor = Color(initialArgb),
             clearable = data.colorTokenValue(target.mode, target.token) != null,
+            partnerArgb = partnerArgb,
+            contrastThreshold = target.token.readabilityThreshold(),
             onDismissRequest = { pickerTarget = null },
             onConfirm = { color ->
                 actions.onUpdate(

@@ -53,13 +53,15 @@ fun ToolsScreen() {
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
             val success = restoreAllowlistFromUri(context, uri)
-            Toast.makeText(
-                context,
-                context.getString(
-                    if (success) R.string.allowlist_restore_success else R.string.allowlist_restore_failed
-                ),
-                Toast.LENGTH_SHORT
-            ).show()
+            // 失败原因已由 restoreAllowlistFromUri 内部给出（留底失败 / 覆盖后回读失败），
+            // 这里只报成功，避免同一次失败叠两条 Toast。
+            if (success) {
+                Toast.makeText(
+                    context,
+                    context.getString(R.string.allowlist_restore_success),
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
         }
     }
 

@@ -116,6 +116,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.FixedScale
@@ -144,6 +145,7 @@ import com.sukisu.ultra.data.repository.isSoftRebootPreferred
 import com.sukisu.ultra.ui.component.ObserveAsEvents
 import com.sukisu.ultra.ui.component.ProgressFillCapsule
 import com.sukisu.ultra.ui.component.ScrollToTopOnChange
+import com.sukisu.ultra.ui.component.dialog.ConfirmResult
 import com.sukisu.ultra.ui.component.dialog.rememberConfirmDialog
 import com.sukisu.ultra.ui.component.dialog.rememberLoadingDialog
 import com.sukisu.ultra.ui.component.material.ExpressiveScaffold
@@ -186,7 +188,10 @@ fun ModulePagerMaterial(
     val refreshTick = remember { mutableIntStateOf(0) }
     val threshold = with(LocalDensity.current) { 100.dp.toPx() }
     var fanOpen by remember { mutableStateOf(false) }
-    // 悬浮按钮的 ZIP 选择器：单选/多选都交给 onOpenFlash，里面会判断是不是一次性脚本。
+    // 多选批量安装确认：与 Miuix 分支一致，确认后才入队安装；取消不启动。
+    val batchScope = rememberCoroutineScope()
+    val batchConfirmDialog = rememberConfirmDialog()
+    // 悬浮按钮的 ZIP 选择器：单选直接交给 onOpenFlash，多选先弹批量安装确认。
     val selectZipLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
     ) { activityResult ->
@@ -203,7 +208,20 @@ fun ModulePagerMaterial(
         } else {
             data.data?.let { uris.add(it) }
         }
-        actions.onOpenFlash(uris)
+        if (uris.size == 1) {
+            actions.onOpenFlash(uris)
+        } else if (uris.size > 1) {
+            batchScope.launch {
+                if (batchConfirmDialog.awaitConfirm(
+                        title = resource.getString(R.string.module_batch_install_confirm_title, uris.size),
+                        content = resource.getString(R.string.module_batch_install_confirm_message),
+                        destructive = true,
+                    ) == ConfirmResult.Confirmed
+                ) {
+                    actions.onOpenFlash(uris)
+                }
+            }
+        }
     }
     val pickZipForInstall: () -> Unit = {
         // 写权限：装完之后管理器要能删掉被选中的 ZIP
@@ -651,9 +669,9 @@ fun ModulePagerMaterial(
                 iconTint = MaterialTheme.colorScheme.primary,
                 fabContainerColor = MaterialTheme.colorScheme.primary,
                 fabContentColor = MaterialTheme.colorScheme.onPrimary,
-                fabIcon = Icons.Filled.Add,
-                installIcon = Icons.Outlined.Download,
-                uploadIcon = Icons.Outlined.Storefront,
+                fabIcon = rememberVectorPainter(Icons.Filled.Add),
+                installIcon = rememberVectorPainter(Icons.Outlined.Download),
+                uploadIcon = rememberVectorPainter(Icons.Outlined.Storefront),
             )
         }
     }

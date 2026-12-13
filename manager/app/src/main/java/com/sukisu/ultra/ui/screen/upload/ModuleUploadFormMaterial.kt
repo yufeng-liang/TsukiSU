@@ -51,6 +51,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -87,6 +88,7 @@ import com.sukisu.ultra.ui.component.material.ExpressiveScaffold
 import com.sukisu.ultra.ui.component.material.TonalCard
 import com.sukisu.ultra.ui.component.material.TopBarBackButton
 import com.sukisu.ultra.ui.component.material.expressiveTopAppBarColors
+import com.sukisu.ultra.ui.util.BatchItemResult
 import com.sukisu.ultra.ui.util.BatchLimits
 import com.sukisu.ultra.ui.util.ProgressItem
 import kotlinx.coroutines.launch
@@ -437,12 +439,12 @@ private fun OutcomeMaterial(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         if (state.preparingSubmit || state.submitting) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-                Column {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
                     Text(
                         text = stringResource(
                             if (state.preparingSubmit) {
@@ -453,14 +455,32 @@ private fun OutcomeMaterial(
                         ),
                         style = MaterialTheme.typography.bodyMedium,
                     )
-                    // 字节数是「正在上传」那一句的补充：准备阶段请求都还没发，只报个数就够，
-                    // 两行都显示只会让人以为已经传起来了。
-                    if (state.submitting) {
+                }
+                if (state.submitting) {
+                    // 真实字节进度：计数请求体逐块上报。总长度已知才画百分比与「已传 / 总量」；
+                    // 总长度未知时退化成不确定进度 + 已传字节数，不编一个百分比出来。
+                    if (state.totalBytes > 0L) {
+                        val ratio = (state.bytesSent.toFloat() / state.totalBytes).coerceIn(0f, 1f)
+                        LinearProgressIndicator(
+                            progress = { ratio },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                         Text(
                             text = stringResource(
-                                R.string.module_upload_submitting_bytes,
-                                state.items.size,
+                                R.string.module_upload_upload_progress,
+                                ModuleUploadRules.formatBytes(state.bytesSent),
                                 ModuleUploadRules.formatBytes(state.totalBytes),
+                                (ratio * 100).toInt(),
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        Text(
+                            text = stringResource(
+                                R.string.module_upload_uploaded_unknown,
+                                ModuleUploadRules.formatBytes(state.bytesSent),
                             ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -481,23 +501,29 @@ private fun OutcomeMaterial(
         when (val outcome = state.outcome) {
             // 结果是一屏里唯一的「结论」，值得一块底色：只靠一行彩色小字说，
             // 滚动时很容易被当成又一条说明文字。
-            is UploadOutcome.Failure -> OutcomeCardMaterial(
-                container = MaterialTheme.colorScheme.errorContainer,
-                content = MaterialTheme.colorScheme.error,
-                icon = Icons.Rounded.Warning,
-                title = outcome.message.rendered(),
-            )
+            is UploadOutcome.Failure -> {
+                OutcomeCardMaterial(
+                    container = MaterialTheme.colorScheme.errorContainer,
+                    content = MaterialTheme.colorScheme.error,
+                    icon = Icons.Rounded.Warning,
+                    title = outcome.message.rendered(),
+                )
+                BatchResultItemsMaterial(outcome.items)
+            }
 
-            is UploadOutcome.Success -> OutcomeCardMaterial(
-                container = MaterialTheme.colorScheme.primaryContainer,
-                content = MaterialTheme.colorScheme.onPrimaryContainer,
-                icon = Icons.Rounded.CheckCircle,
-                title = outcome.message.rendered(),
-                prUrl = outcome.prUrl,
-                // 提交成功之后顺手问到的那几条进度；拿不到就是空列表，卡片照常显示。
-                progress = outcome.progress,
-                onOpenStore = onOpenStore,
-            )
+            is UploadOutcome.Success -> {
+                OutcomeCardMaterial(
+                    container = MaterialTheme.colorScheme.primaryContainer,
+                    content = MaterialTheme.colorScheme.onPrimaryContainer,
+                    icon = Icons.Rounded.CheckCircle,
+                    title = outcome.message.rendered(),
+                    prUrl = outcome.prUrl,
+                    // 提交成功之后顺手问到的那几条进度；拿不到就是空列表，卡片照常显示。
+                    progress = outcome.progress,
+                    onOpenStore = onOpenStore,
+                )
+                BatchResultItemsMaterial(outcome.items)
+            }
 
             null -> Unit
         }
@@ -589,6 +615,59 @@ private fun OutcomeCardMaterial(
                                 )
                             }
                         }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 批量提交的逐枚结果明细：汇总「成功 N · 失败 M」，下面逐条列出失败项与本地化原因。
+ *
+ * 明细只列失败项；成功项已经由卡片标题 / 进度条交代。items 为空（旧协议 / 整批失败
+ * 没有逐枚回显）时整段不画。
+ */
+@Composable
+private fun BatchResultItemsMaterial(items: List<BatchItemResult>) {
+    if (items.isEmpty()) return
+    val successCount = items.count { it.success }
+    val failedItems = items.filter { !it.success }
+    Column(
+        modifier = Modifier.padding(top = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = stringResource(
+                R.string.module_upload_partial_summary,
+                successCount,
+                failedItems.size,
+            ),
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        failedItems.forEach { entry ->
+            Row(
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Icon(
+                    modifier = Modifier.size(18.dp),
+                    imageVector = Icons.Rounded.Warning,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error,
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = entry.name.ifBlank { entry.id },
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    if (!entry.reason.isBlank()) {
+                        Text(
+                            text = entry.reason.rendered(),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
             }

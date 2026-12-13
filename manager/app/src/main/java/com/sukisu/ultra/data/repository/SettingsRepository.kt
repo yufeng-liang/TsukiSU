@@ -94,7 +94,6 @@ interface SettingsRepository {
     // 本 fork 不检查 CI 构建（见 Downloader.checkNewVersion：只看 release）。
     var checkModuleUpdate: Boolean
     var autoDeleteModuleZip: Boolean
-    var alternativeIcon : Boolean
     /** When enabled, a manager self-update installs without keeping the APK in Downloads. */
     var autoDeleteUpdateApk: Boolean
 

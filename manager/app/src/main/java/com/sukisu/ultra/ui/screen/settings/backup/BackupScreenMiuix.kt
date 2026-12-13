@@ -11,9 +11,6 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.Icons
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedback
@@ -485,7 +482,7 @@ internal fun ExpandChevron(expanded: Boolean) {
         label = "chevron",
     )
     Icon(
-        imageVector = Icons.Rounded.ExpandMore,
+        painter = rememberSymbolPainter(MiuixIcons.Symbol.ExpandMore1),
         contentDescription = null,
         modifier = Modifier.graphicsLayer { rotationZ = rotation },
     )
@@ -1110,7 +1107,7 @@ private fun LazyListScope.restoreTabItems(
                 }
                 if (!state.selecting) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.ChevronForward),
                         contentDescription = null,
                     )
                 }

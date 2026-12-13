@@ -489,7 +489,13 @@ internal object ModelCatalog {
         }
     }
 
-    /** endpoint 允许省略 scheme：本地 Ollama 常见 `192.168.x.x:11434` 写法。 */
+    /**
+     * endpoint 允许省略 scheme：本地 Ollama 常见 `192.168.x.x:11434` 写法。
+     *
+     * 缺省 scheme 一律补 `https://`，不再悄悄落到明文 http；只有用户**显式**写了 `http://` 才保留
+     * 明文（本地回环/局域网调试场景），界面据此给出「不加密」提示。是否允许明文 http 的校验在
+     * 网络层，这里只负责补全 scheme。
+     */
     private fun normalizeEndpoint(endpoint: String): String {
         val trimmed = endpoint.trim().trimEnd('/')
         if (trimmed.startsWith("http://", ignoreCase = true) ||
@@ -497,7 +503,7 @@ internal object ModelCatalog {
         ) {
             return trimmed
         }
-        return if (isGoogleEndpoint(trimmed)) "https://$trimmed" else "http://$trimmed"
+        return "https://$trimmed"
     }
 
     private fun String.removeSuffixIgnoreCase(suffix: String): String =

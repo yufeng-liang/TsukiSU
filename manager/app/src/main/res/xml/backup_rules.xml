@@ -36,6 +36,15 @@
 -->
     <exclude domain="sharedpref" path="module_upload_session.xml"/>
     <!--
+    SukiSU：账号中心的登录会话同样不备份。
+    · theme_account.xml 存各镜像源的会话元数据与 Keystore 加密后的令牌信封；
+      令牌是登录凭据，换机/云备份应重新登录，不能跟着备份走。
+    · module_upload_draft.xml 存投稿表单草稿（模块出处链接、作者主页地址、账号标识等），
+      可能含隐私信息，提交成功即清空，也不进云备份。
+    -->
+    <exclude domain="sharedpref" path="theme_account.xml"/>
+    <exclude domain="sharedpref" path="module_upload_draft.xml"/>
+    <!--
     SukiSU：酷安 MCP 的三份凭据同样不备份。
     · coolapk_mcp.xml 存手动填写的 uid/token/设备码；
     · ai_mcp_local.xml 存内置 MCP 端点的 Bearer 令牌；
@@ -54,6 +63,15 @@
     <exclude domain="sharedpref" path="ai_secrets.xml"/>
     <exclude domain="sharedpref" path="ai_mcp.xml"/>
     <exclude domain="sharedpref" path="ai_search.xml"/>
+    <!--
+    SukiSU：AI 会话记录同样不进云备份/换机传输。
+    · ai_sessions/ 是 filesDir 下的会话目录，每个会话一个 <id>.json（含同目录 .tmp 临时文件），
+      里面是完整聊天历史，可能含敏感内容；
+    · ai_sessions.xml 是会话索引 prefs（会话 id / 标题 / 更新时间 / 当前会话 id）。
+    与 AiSessionStore 对应：DIR = "ai_sessions"、PREFS = "ai_sessions"。
+    -->
+    <exclude domain="file" path="ai_sessions/"/>
+    <exclude domain="sharedpref" path="ai_sessions.xml"/>
     <exclude domain="file" path="coolapk_auth_blob.bin"/>
     <exclude domain="file" path="coolapk_auth_blob.bin.meta"/>
     <exclude domain="file" path="coolapk_auth_blob.bin.tmp"/>

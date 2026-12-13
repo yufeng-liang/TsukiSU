@@ -22,4 +22,6 @@ data class ExecuteModuleActionScreenActions(
     val onBack: () -> Unit,
     val onSaveLog: () -> Unit,
     val onClose: () -> Unit = {},
+    /** 运行中可点的「取消」入口；null 表示不展示取消按钮（已结束或无需取消）。 */
+    val onCancel: (() -> Unit)? = null,
 )

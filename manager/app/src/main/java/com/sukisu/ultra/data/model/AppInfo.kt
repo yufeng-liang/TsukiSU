@@ -22,7 +22,9 @@ data class AppInfo(
     val displayIdentifier: String
         get() = if (special) profileKey else packageName
     val uid: Int
-        get() = packageInfo.applicationInfo!!.uid
+        // 上层（superuser 列表）构造 AppInfo 前已经过滤掉 applicationInfo 为 null 的包，
+        // 这里再兜一层 -1：宁可让条目进不了任何 UID 分组，也不在 getter 里抛异常把整页打崩。
+        get() = packageInfo.applicationInfo?.uid ?: -1
 
     val isWebViewZygote: Boolean
         get() = special && uid == WEBVIEW_ZYGOTE_UID

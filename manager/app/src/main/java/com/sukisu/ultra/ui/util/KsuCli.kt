@@ -32,16 +32,20 @@ import com.sukisu.ultra.data.registry.DownloadVerificationException
 import com.sukisu.ultra.data.registry.RegistryDownloadStore
 import com.sukisu.ultra.data.registry.copyForInstall
 import com.sukisu.ultra.ksuApp
+import com.sukisu.ultra.ui.navigation3.ZipType
+import com.sukisu.ultra.ui.navigation3.detectFromZipStream
 import com.sukisu.ultra.ui.screen.susfs.util.SuSFSConfig
 import okhttp3.OkHttpClient
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.FileInputStream
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.TimeUnit
 import java.util.zip.ZipFile
+import java.util.zip.ZipInputStream
 
 /**
  * @author weishu
@@ -219,11 +223,20 @@ suspend fun loadFeatureStates(ids: List<String>): Map<String, FeatureState> = wi
     ids.mapNotNull { id -> states[id]?.let { id to it.copy(configValue = configs[id]) } }.toMap()
 }
 
-fun install() {
+/**
+ * 在当前 root shell 里跑一次 `ksud install`，把 daemon 装进 kernel 侧。
+ *
+ * 返回是否成功：与 [execKsud] 口径一致（进程退出码为 0 才算成功）。原先这里只打日志、
+ * 把结果吞掉，调用方拿不到失败信号；现在把布尔值交出去，调用方必须显示失败原因，
+ * 不能把「没装上 daemon」当成装好了。目前没有调用点（安装流程走 KernelFlashState 里的
+ * 同一句命令），保留它是为了以后复用同一口径。
+ */
+fun install(): Boolean {
     val start = SystemClock.elapsedRealtime()
     val libadbroot = File(ksuApp.applicationInfo.nativeLibraryDir, "libadbroot.so").absolutePath
     val result = execKsud("install --libadbroot $libadbroot --data-path ${ksuApp.applicationInfo.deviceProtectedDataDir}", true)
     Log.w(TAG, "install result: $result, cost: ${SystemClock.elapsedRealtime() - start}ms")
+    return result
 }
 
 /**
@@ -348,6 +361,14 @@ fun flashModule(
             onStderr(message)
             return FlashResult(1, message, false)
         }
+        // 结构预检：在交给 ksud 解压安装之前拦下缺少 module.prop / install.sh 等标识的无效包，
+        // 避免等解压到一半才报错。AnyKernel3 内核包不走这条安装路径。
+        if (!isKernelSuModuleZip(file)) {
+            val invalidMessage = ksuApp.getString(R.string.module_zip_invalid_title) + "\n" +
+                ksuApp.getString(R.string.module_zip_invalid_message)
+            onStderr("! $invalidMessage")
+            return FlashResult(1, invalidMessage, false)
+        }
         val cmd = "module install ${file.absolutePath}"
         val result = flashWithIO("${getKsuDaemonPath()} $cmd", onStdout, onStderr)
         Log.i("KernelSU", "install module $uri result: $result")
@@ -404,6 +425,18 @@ private fun moduleNeedsReboot(zip: File): Boolean {
     // Any failure to check counts as needing a reboot
     return !ShellUtils.fastCmdResult(getRootShell(), "[ -d $dir ] && [ ! -e $dir/update ]")
 }
+
+/**
+ * 安装前预检：判断已落盘的 ZIP 是否为一个模块包。
+ * 复用 [detectFromZipStream] 判定结构，仅在结果为 [ZipType.MODULE] 时返回 true；
+ * AnyKernel3 内核包走独立刷写流程，不经过这里，结构损坏或缺少 module.prop / install.sh
+ * 等模块标识的包一律按无效处理。
+ */
+internal fun isKernelSuModuleZip(file: File): Boolean = runCatching {
+    FileInputStream(file).use { input ->
+        ZipInputStream(input).use { detectFromZipStream(it) == ZipType.MODULE }
+    }
+}.getOrDefault(false)
 
 fun runModuleAction(
     moduleId: String, onStdout: (String) -> Unit, onStderr: (String) -> Unit

@@ -1,5 +1,8 @@
 package com.sukisu.ultra.ui.navigation3
 
+import android.content.Context
+import android.net.Uri
+import java.io.InputStream
 import java.util.zip.ZipInputStream
 
 enum class ZipType {
@@ -35,4 +38,22 @@ internal fun detectFromZipStream(zipStream: ZipInputStream): ZipType {
         hasModuleEntry -> ZipType.MODULE
         else -> ZipType.UNKNOWN
     }
+}
+
+/**
+ * 可从任意 [InputStream] 复用的薄封装：内部包成 [ZipInputStream] 后走 [detectFromZipStream]。
+ * 读取失败或流不可用时按无法识别（[ZipType.UNKNOWN]）处理，避免异常抛到调用方。
+ */
+internal fun detectZipType(input: InputStream): ZipType = runCatching {
+    ZipInputStream(input).use { detectFromZipStream(it) }
+}.getOrDefault(ZipType.UNKNOWN)
+
+/**
+ * 从内容 [Uri] 复用的薄封装：打开 ContentResolver 输入流后委托给 [detectZipType]。
+ * 流打不开时返回 [ZipType.UNKNOWN]。
+ */
+internal fun detectZipType(context: Context, uri: Uri): ZipType {
+    val stream = runCatching { context.contentResolver.openInputStream(uri) }.getOrNull()
+        ?: return ZipType.UNKNOWN
+    return stream.use { detectZipType(it) }
 }

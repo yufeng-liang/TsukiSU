@@ -51,6 +51,8 @@ import com.sukisu.ultra.ui.LocalUiMode
 import com.sukisu.ultra.ui.UiMode
 import com.sukisu.ultra.ui.component.material.ExpressiveDialog
 import com.sukisu.ultra.ui.util.AppearanceOverlayStore
+import com.sukisu.ultra.ui.util.ContrastCheck
+import com.sukisu.ultra.ui.util.contrastRatio
 import com.sukisu.ultra.ui.util.toOverlayColorString
 import kotlin.math.roundToInt
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
@@ -80,6 +82,10 @@ fun AppearanceColorPickerDialog(
     onDismissRequest: () -> Unit,
     onConfirm: (Color) -> Unit,
     onClear: () -> Unit,
+    /** ARGB of the paired token this color is read against; null when the partner follows the theme. */
+    partnerArgb: Int? = null,
+    /** WCAG minimum for this token (4.5 body text, 3.0 icons/accents). */
+    contrastThreshold: Double = 4.5,
 ) {
     if (!show) return
 
@@ -106,6 +112,11 @@ fun AppearanceColorPickerDialog(
         floatArrayOf(hue, saturation, value),
     )
     val currentColor = Color(currentArgb)
+    val contrastCheck = if (partnerArgb != null) {
+        ContrastCheck(ratio = contrastRatio(currentArgb, partnerArgb), threshold = contrastThreshold)
+    } else {
+        null
+    }
 
     LaunchedEffect(currentArgb, hexFocused, hexEditing) {
         if (!hexFocused && !hexEditing) {
@@ -142,6 +153,7 @@ fun AppearanceColorPickerDialog(
             value = value,
             alpha = alpha,
             currentColor = currentColor,
+            contrastCheck = contrastCheck,
             hexText = hexText,
             hexError = hexError,
             onHexChange = {
@@ -248,6 +260,7 @@ private fun ColorPickerBody(
     value: Float,
     alpha: Float,
     currentColor: Color,
+    contrastCheck: ContrastCheck?,
     hexText: String,
     hexError: Boolean,
     onHexChange: (String) -> Unit,
@@ -314,6 +327,17 @@ private fun ColorPickerBody(
                     color = onSurface.copy(alpha = 0.7f),
                     miuix = miuix,
                 )
+                if (contrastCheck != null && !contrastCheck.meets) {
+                    PickerLabel(
+                        text = stringResource(
+                            R.string.appearance_contrast_warning,
+                            contrastCheck.ratio,
+                            contrastCheck.threshold,
+                        ),
+                        color = errorColor,
+                        miuix = miuix,
+                    )
+                }
             }
         }
 

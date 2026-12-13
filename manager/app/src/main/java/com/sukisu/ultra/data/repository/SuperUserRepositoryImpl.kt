@@ -114,12 +114,15 @@ class SuperUserRepositoryImpl : SuperUserRepository {
                 }
 
                 val packages = slice.list
-                val newApps = packages.filter {
-                    val ai = it.applicationInfo ?: return@filter false
-                    ai.uid != WEBVIEW_ZYGOTE_UID &&
-                            (ai.flags and ApplicationInfo.FLAG_HAS_CODE) != 0
-                }.map {
-                    val appInfo = it.applicationInfo!!
+                // 一次遍历同时做过滤与映射：applicationInfo 为空的包在 picker 的返回里可能
+                // 存在（被卸载/数据没同步完），这里直接跳过，而不是取 `!!` 让整页崩掉。
+                val newApps = packages.mapNotNull {
+                    val appInfo = it.applicationInfo ?: return@mapNotNull null
+                    if (appInfo.uid == WEBVIEW_ZYGOTE_UID ||
+                        (appInfo.flags and ApplicationInfo.FLAG_HAS_CODE) == 0
+                    ) {
+                        return@mapNotNull null
+                    }
                     val profile = Natives.getAppProfile(it.packageName, appInfo.uid)
                     AppInfo(
                         label = appInfo.loadLabel(pm).toString(),

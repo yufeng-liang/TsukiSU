@@ -8,11 +8,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import com.sukisu.ultra.R
 import com.sukisu.ultra.data.model.AppInfo
 import com.sukisu.ultra.ksuApp
 import com.sukisu.ultra.data.repository.SuperUserRepositoryImpl
 import com.sukisu.ultra.ui.LocalUiMode
 import com.sukisu.ultra.ui.UiMode
+import com.sukisu.ultra.ui.component.dialog.ConfirmResult
+import com.sukisu.ultra.ui.component.dialog.rememberConfirmDialog
 import com.sukisu.ultra.ui.navigation3.LocalNavigator
 import com.sukisu.ultra.ui.util.DynamicManagerState
 import com.sukisu.ultra.ui.util.addDynamicManager
@@ -37,7 +42,9 @@ internal data class DynamicManagersActions(
 @Composable
 fun DynamicManagersScreen() {
     val navigator = LocalNavigator.current
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val confirmDialog = rememberConfirmDialog()
     var state by remember { mutableStateOf<DynamicManagerState?>(null) }
     var installedApps by remember { mutableStateOf<List<InstalledApp>>(emptyList()) }
     var apps by remember { mutableStateOf<List<InstalledApp>>(emptyList()) }
@@ -106,6 +113,9 @@ fun DynamicManagersScreen() {
         }
     }
 
+    val addConfirmTitle = stringResource(R.string.dynamic_manager_add_confirm_title)
+    val removeConfirmTitle = stringResource(R.string.dynamic_manager_remove_confirm_title)
+
     val currentManager = remember {
         runCatching {
             val packageInfo = ksuApp.packageManager.getPackageInfo(ksuApp.packageName, 0)
@@ -118,8 +128,37 @@ fun DynamicManagersScreen() {
         onRefresh = { scope.launch { refresh() } },
         onSetEnabled = { enabled -> scope.launch { runCatching { setDynamicManagersEnabled(enabled); refresh() }.onFailure { error = it.message } } },
         onLoadApps = { scope.launch { loadApps() } },
-        onRemove = { packageName -> scope.launch { runCatching { removeDynamicManager(packageName); refresh() }.onFailure { error = it.message } } },
-        onAdd = ::addApp,
+        onRemove = { packageName ->
+            scope.launch {
+                val confirmed = confirmDialog.awaitConfirm(
+                    title = removeConfirmTitle,
+                    content = context.getString(R.string.dynamic_manager_remove_confirm_message, packageName),
+                    destructive = true,
+                ) == ConfirmResult.Confirmed
+                if (confirmed) {
+                    runCatching { removeDynamicManager(packageName); refresh() }.onFailure { error = it.message }
+                }
+            }
+        },
+        onAdd = { app ->
+            scope.launch {
+                // 签名摘要取不到就显示 unknown，不让确认框卡死在解析失败上。
+                val signature = runCatching {
+                    getDynamicManagerSignature(app.packageInfo.applicationInfo?.sourceDir ?: error("APK path unavailable"))
+                }.getOrNull()
+                val signatureLabel = signature?.let { "${it.certSize} bytes · ${it.hash}" } ?: "unknown"
+                val confirmed = confirmDialog.awaitConfirm(
+                    title = addConfirmTitle,
+                    content = context.getString(
+                        R.string.dynamic_manager_add_confirm_message,
+                        app.packageName,
+                        signatureLabel,
+                    ),
+                    destructive = true,
+                ) == ConfirmResult.Confirmed
+                if (confirmed) addApp(app)
+            }
+        },
     )
 
     when (LocalUiMode.current) {

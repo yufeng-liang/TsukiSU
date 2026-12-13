@@ -31,6 +31,7 @@ import com.sukisu.ultra.data.script.ScriptParam
 import com.sukisu.ultra.data.script.ScriptRunRecord
 import com.sukisu.ultra.ui.LocalUiMode
 import com.sukisu.ultra.ui.UiMode
+import com.sukisu.ultra.ui.component.dialog.ConfirmResult
 import com.sukisu.ultra.ui.component.dialog.rememberConfirmDialog
 import com.sukisu.ultra.ui.navigation3.LocalNavigator
 import com.sukisu.ultra.ui.navigation3.Route
@@ -63,7 +64,7 @@ fun ScriptRunScreen(arg: ScriptRunArg, onBackEnabledChange: (Boolean) -> Unit) {
 
     val visit = rememberSaveable { UUID.randomUUID().toString() }
     LaunchedEffect(arg, visit) { viewModel.load(arg, visit) }
-    // The script cannot be stopped: no back (gesture included) and no swipe-dismiss while it runs.
+    // 运行期间手势返回被锁住：不能误退导致页面重建；要退出走顶栏的「取消」入口，取消后协程收尾到终态即可返回。
     val running = state.phase == ScriptRunPhase.RUNNING
     SideEffect { onBackEnabledChange(!running) }
     NavigationBackHandler(
@@ -98,8 +99,19 @@ fun ScriptRunScreen(arg: ScriptRunArg, onBackEnabledChange: (Boolean) -> Unit) {
         }
         val finished = state.phase == ScriptRunPhase.FINISHED
         val exitCode = state.exitCode
-        val notice = if (finished && exitCode != null) {
-            when (ScriptOutcome.of(exitCode)) {
+        val notice = when {
+            // 超时/取消先于退出码判定：这两类不是脚本自身返回的失败码。
+            finished && state.timedOut -> ActionResultNotice(
+                ActionResultKind.FAILURE,
+                stringResource(R.string.script_result_timeout)
+            )
+
+            finished && state.canceled -> ActionResultNotice(
+                ActionResultKind.FAILURE,
+                stringResource(R.string.script_result_canceled)
+            )
+
+            finished && exitCode != null -> when (ScriptOutcome.of(exitCode)) {
                 ScriptOutcome.SUCCESS -> ActionResultNotice(ActionResultKind.SUCCESS, stringResource(R.string.script_result_success))
                 ScriptOutcome.NOT_APPLICABLE -> ActionResultNotice(
                     ActionResultKind.NOT_APPLICABLE,
@@ -111,8 +123,8 @@ fun ScriptRunScreen(arg: ScriptRunArg, onBackEnabledChange: (Boolean) -> Unit) {
                     stringResource(R.string.script_result_failed, exitCode)
                 )
             }
-        } else {
-            null
+
+            else -> null
         }
         val outputState = ExecuteModuleActionUiState(
             text = state.output,
@@ -121,10 +133,12 @@ fun ScriptRunScreen(arg: ScriptRunArg, onBackEnabledChange: (Boolean) -> Unit) {
             resultNotice = notice,
         )
         val outputActions = ExecuteModuleActionScreenActions(
-            // The script cannot be stopped; stay on the output until it ends.
+            // 运行中可取消；结束后取消入口不再展示。取消后协程收尾会把终态落到 FINISHED，
+            // 此时返回/关闭都可退出页面。
             onBack = dropUnlessResumed { if (finished) navigator.pop() },
             onSaveLog = saveLog(viewModel.logContent, scope, "KernelSU_script_log") { showMessage(it) },
             onClose = { navigator.pop() },
+            onCancel = if (!finished) viewModel::cancelRun else null,
         )
         when (uiMode) {
             UiMode.Miuix -> ExecuteModuleActionScreenMiuix(outputState, outputActions)
@@ -133,16 +147,24 @@ fun ScriptRunScreen(arg: ScriptRunArg, onBackEnabledChange: (Boolean) -> Unit) {
         return
     }
 
-    val confirmDialog = rememberConfirmDialog(onConfirm = { viewModel.run() })
-    val confirmTitle = stringResource(R.string.script_run_title)
-    val confirmContent = stringResource(R.string.script_run_confirm, state.prepared?.manifest?.name.orEmpty())
-    val confirmButton = stringResource(R.string.script_run)
+    val confirmDialog = rememberConfirmDialog()
     val actions = ScriptRunActions(
         onBack = dropUnlessResumed { navigator.pop() },
         onValueChange = viewModel::setValue,
         onRun = {
             if (state.canRun) {
-                confirmDialog.showConfirm(title = confirmTitle, content = confirmContent, confirm = confirmButton)
+                scope.launch {
+                    val scriptName = state.prepared?.manifest?.name
+                        ?.takeIf { it.isNotBlank() } ?: "action.sh"
+                    if (confirmDialog.awaitConfirm(
+                            title = context.getString(R.string.module_action_confirm_title, scriptName),
+                            content = context.getString(R.string.module_action_confirm_message),
+                            destructive = true,
+                        ) == ConfirmResult.Confirmed
+                    ) {
+                        viewModel.run()
+                    }
+                }
             }
         },
         onInstallAsModule = {

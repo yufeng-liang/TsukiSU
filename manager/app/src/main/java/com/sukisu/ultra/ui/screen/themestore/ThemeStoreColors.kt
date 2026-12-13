@@ -14,11 +14,10 @@ internal fun themeStoreCardColor(): Color {
     if (LocalBackgroundImagePath.current.isEmpty()) {
         return MaterialTheme.colorScheme.surfaceContainerLow
     }
-    return if (isInDarkTheme()) {
-        Color(0xFF0E1118).copy(alpha = 0.56f)
-    } else {
-        Color.White.copy(alpha = 0.64f)
-    }
+    // 背景图之上的卡片：取主题色板上的容器令牌，再按明暗叠透明度，不再写死深色十六进制值。
+    return MaterialTheme.colorScheme.surfaceContainerLow.copy(
+        alpha = if (isInDarkTheme()) 0.56f else 0.64f,
+    )
 }
 
 @Composable
@@ -26,11 +25,9 @@ internal fun themeStoreSearchColor(): Color {
     if (LocalBackgroundImagePath.current.isEmpty()) {
         return MaterialTheme.colorScheme.surfaceContainerHigh
     }
-    return if (isInDarkTheme()) {
-        Color(0xFF11151E).copy(alpha = 0.56f)
-    } else {
-        Color.White.copy(alpha = 0.60f)
-    }
+    return MaterialTheme.colorScheme.surfaceContainerHigh.copy(
+        alpha = if (isInDarkTheme()) 0.56f else 0.60f,
+    )
 }
 
 @Composable
@@ -38,11 +35,9 @@ internal fun themeStoreCardBorderColor(): Color {
     if (LocalBackgroundImagePath.current.isEmpty()) {
         return MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.12f)
     }
-    return if (isInDarkTheme()) {
-        Color.White.copy(alpha = 0.14f)
-    } else {
-        Color.White.copy(alpha = 0.70f)
-    }
+    return MaterialTheme.colorScheme.outlineVariant.copy(
+        alpha = if (isInDarkTheme()) 0.14f else 0.70f,
+    )
 }
 
 

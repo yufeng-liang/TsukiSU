@@ -104,6 +104,15 @@ fun ExecuteModuleActionScreenMaterial(
                     TopBarBackButton(onClick = actions.onBack)
                 },
                 actions = {
+                    // 运行中才展示取消按钮：已结束时不再给停止入口。
+                    actions.onCancel?.let { onCancel ->
+                        IconButton(onClick = onCancel) {
+                            TopBarActionIcon(
+                                imageVector = Icons.Filled.Close,
+                                contentDescription = stringResource(R.string.cancel)
+                            )
+                        }
+                    }
                     IconButton(onClick = actions.onSaveLog) {
                         TopBarActionIcon(
                             imageVector = Icons.Filled.Save,

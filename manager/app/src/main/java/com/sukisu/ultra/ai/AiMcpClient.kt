@@ -2,6 +2,8 @@ package com.sukisu.ultra.ai
 
 import android.content.pm.ApplicationInfo
 import android.util.Log
+import androidx.annotation.StringRes
+import com.sukisu.ultra.R
 import java.io.IOException
 import java.security.MessageDigest
 import java.util.Collections
@@ -35,6 +37,10 @@ import okhttp3.Response
  *
  * [inputSchemaJson] 保留服务器返回的原始 JSON Schema 字符串，直接交给模型即可；
  * [serverId] / [serverName] 用来在多服务器场景下定位工具的来源。
+ *
+ * [readOnlyHint] 来自 MCP 规范里 tools/list 返回的 `annotations.readOnlyHint`：
+ * `true` 表示服务器声明这个工具不会产生副作用，`false` 表示明确会写，`null` 表示服务器没声明。
+ * 上层据此做「写入是否要确认」的分级；没声明时不能当成只读，仍按写入处理。
  */
 data class AiMcpTool(
     val serverId: String,
@@ -42,6 +48,7 @@ data class AiMcpTool(
     val name: String,
     val description: String,
     val inputSchemaJson: String,
+    val readOnlyHint: Boolean? = null,
 )
 
 /**
@@ -123,6 +130,15 @@ object AiMcpClient {
 
     /** 单次调用累计读取的 SSE 字节上限，挡住无限事件流。 */
     private const val MAX_SSE_TOTAL_BYTES = 8 * 1024 * 1024
+
+    /**
+     * 非 SSE 的整包 JSON 响应体字节上限（2 MB）。
+     *
+     * 这条分支本来就要把整包读进内存再解析，所以按字节上限整包缓冲；读到上限还没结束就立刻断开，
+     * 不让异常/恶意 server 靠一个超大响应把内存打爆。SSE 流式分支走 [readEventStream]，逐事件
+     * 累计字节，不受这个整包上限约束。
+     */
+    private const val MAX_JSON_BODY_BYTES = 2 * 1024 * 1024
 
     /** tools/list 分页上限，防止服务器返回异常 cursor 造成死循环。 */
     private const val MAX_TOOL_PAGES = 20
@@ -231,6 +247,10 @@ object AiMcpClient {
                             ?: tool.string("title")
                             ?: "",
                         inputSchemaJson = (tool["inputSchema"] as? JsonObject)?.toString() ?: "{}",
+                        // 服务器声明了只读能力就带上；没声明保持 null（上层按写入处理）。
+                        readOnlyHint = (tool["annotations"] as? JsonObject)
+                            ?.get("readOnlyHint")
+                            ?.let { (it as? JsonPrimitive)?.booleanOrNull },
                     )
                 }
                 cursor = result.string("nextCursor")
@@ -260,7 +280,9 @@ object AiMcpClient {
         toolName: String,
         argumentsJson: String,
     ): AiMcpToolResult = withContext(Dispatchers.IO) {
-        require(toolName.isNotBlank()) { "工具名不能为空" }
+        if (toolName.isBlank()) {
+            throw McpException(McpError.INVALID_TOOL, R.string.ai_mcp_err_invalid_tool)
+        }
         val arguments = parseArguments(argumentsJson)
         // tools/call 可能有副作用：会话过期时只清理缓存并抛错，不自动重发，避免重复执行。
         withSession(server, retryOnSessionExpired = false) { session ->
@@ -292,7 +314,10 @@ object AiMcpClient {
             // text 仍然只拼文本块，保持旧调用方与测试依赖的拼接口径。
             val text = blocks.filterIsInstance<AiMcpBlock.Text>().joinToString("\n") { it.text }
             if ((result["isError"] as? JsonPrimitive)?.booleanOrNull == true) {
-                throw IllegalStateException(text.ifBlank { "MCP 工具调用失败" })
+                // 工具自己返回的错误文案作为结果内容抛出；文案为空时用本地化兜底。
+                throw IllegalStateException(
+                    text.ifBlank { aiContext.getString(R.string.ai_mcp_err_tool_failed) },
+                )
             }
             AiMcpToolResult(text = text, images = images, blocks = blocks)
         }
@@ -471,7 +496,9 @@ object AiMcpClient {
                     val detail = runCatching { response.body.string() }
                         .getOrDefault("")
                         .take(MAX_ERROR_BODY)
-                    throw McpHttpException(response.code, detail.ifBlank { response.message })
+                    // 原始响应体只进日志；界面只看到状态码 + 本地化文案。
+                    Log.w(TAG, "MCP HTTP ${response.code}: $detail")
+                    throw McpHttpException(response.code)
                 }
                 val contentType = response.header("Content-Type").orEmpty().lowercase()
                 val stream = contentType.contains("text/event-stream")
@@ -481,13 +508,20 @@ object AiMcpClient {
                     stream && expectedId == null -> JsonObject(emptyMap())
                     stream -> readEventStream(response, expectedId)
                     else -> {
-                        val text = response.body.string()
+                        val text = readBoundedJsonBody(response)
+                            ?: throw McpException(
+                                McpError.BODY_TOO_LARGE,
+                                R.string.ai_mcp_err_body_too_large,
+                            )
                         if (text.isBlank()) {
                             // notifications/initialized 等通知的 202 响应没有正文。
                             JsonObject(emptyMap())
                         } else {
                             json.parseToJsonElement(text) as? JsonObject
-                                ?: throw IllegalStateException("MCP 服务器返回了非 JSON 响应")
+                                ?: throw McpException(
+                                    McpError.NON_JSON,
+                                    R.string.ai_mcp_err_non_json,
+                                )
                         }
                     }
                 }
@@ -496,6 +530,25 @@ object AiMcpClient {
         } finally {
             handle?.dispose()
         }
+    }
+
+    /**
+     * 读取非 SSE 的整包 JSON 响应体，卡在 [MAX_JSON_BODY_BYTES] 以内。
+     *
+     * @return 读到的正文；正文超过上限返回 null（调用方据此抛「响应体过大」）。
+     */
+    private fun readBoundedJsonBody(response: Response): String? {
+        val source = response.body.source()
+        val sink = ByteArray(MAX_JSON_BODY_BYTES)
+        var read = 0
+        while (read < MAX_JSON_BODY_BYTES) {
+            val n = source.read(sink, read, MAX_JSON_BODY_BYTES - read)
+            if (n == -1) break
+            read += n
+        }
+        // 没读完就已经撞到上限 = 响应体超限；读完了（流已耗尽）才算正常。
+        if (read >= MAX_JSON_BODY_BYTES && !source.exhausted()) return null
+        return String(sink.copyOf(read), Charsets.UTF_8)
     }
 
     /**
@@ -521,8 +574,10 @@ object AiMcpClient {
             // readUtf8Line 不含换行符，多算一个字节当换行。
             totalBytes += line.length + 1
             if (totalBytes > MAX_SSE_TOTAL_BYTES) {
-                throw IllegalStateException(
-                    "MCP 事件流超过 " + (MAX_SSE_TOTAL_BYTES / (1024 * 1024)) + "MB 上限，已断开",
+                Log.w(TAG, "MCP 事件流累计字节超限（${MAX_SSE_TOTAL_BYTES / (1024 * 1024)}MB），已断开")
+                throw McpException(
+                    McpError.STREAM_TOO_LARGE,
+                    R.string.ai_mcp_err_stream_too_large,
                 )
             }
             when {
@@ -547,8 +602,10 @@ object AiMcpClient {
                     if (data.isNotEmpty()) data.append('\n')
                     data.append(line.removePrefix("data:").trimStart())
                     if (data.length > MAX_SSE_EVENT_BYTES) {
-                        throw IllegalStateException(
-                            "MCP 单个 SSE 事件超过 " + (MAX_SSE_EVENT_BYTES / 1024) + "KB 上限，已断开",
+                        Log.w(TAG, "MCP 单个 SSE 事件超限（${MAX_SSE_EVENT_BYTES / 1024}KB），已断开")
+                        throw McpException(
+                            McpError.EVENT_TOO_LARGE,
+                            R.string.ai_mcp_err_event_too_large,
                         )
                     }
                 }
@@ -571,7 +628,10 @@ object AiMcpClient {
                 return message
             }
         }
-        return lastResponse ?: throw IllegalStateException("MCP 事件流里没有 JSON-RPC 响应")
+        return lastResponse ?: throw McpException(
+            McpError.NO_RESPONSE,
+            R.string.ai_mcp_err_no_response,
+        )
     }
 
     private fun parseEventData(raw: String): JsonObject? {
@@ -585,10 +645,12 @@ object AiMcpClient {
     private fun parseArguments(argumentsJson: String): JsonObject {
         val text = argumentsJson.trim().ifEmpty { "{}" }
         val element = runCatching { json.parseToJsonElement(text) }.getOrElse { error ->
-            throw IllegalArgumentException("工具参数必须是合法 JSON：${error.message}")
+            // 原始解析异常只进日志，界面只看到本地化的「参数不是合法 JSON」。
+            Log.w(TAG, "MCP 工具参数 JSON 解析失败", error)
+            throw McpException(McpError.BAD_ARGUMENTS, R.string.ai_mcp_err_bad_arguments)
         }
         return element as? JsonObject
-            ?: throw IllegalArgumentException("工具参数必须是 JSON 对象")
+            ?: throw McpException(McpError.BAD_ARGUMENTS, R.string.ai_mcp_err_bad_arguments)
     }
 
     /**
@@ -600,13 +662,14 @@ object AiMcpClient {
      */
     internal fun validUrl(raw: String): HttpUrl {
         val url = raw.trim().toHttpUrlOrNull()
-            ?: throw IllegalArgumentException("MCP 服务器地址无效：$raw")
+            ?: throw McpException(McpError.INVALID_URL, R.string.ai_mcp_url_invalid)
         val host = url.host.lowercase().trim('[', ']')
         val loopback = host == "localhost" || host == "127.0.0.1" || host == "::1"
         val privateLanHttp = isPrivateIpv4(host) && isDebuggableBuild()
-        require(url.scheme == "https" || (url.scheme == "http" && (loopback || privateLanHttp))) {
-            "MCP 服务器地址必须是 https://（只有 127.0.0.1 / localhost 等回环地址允许 http://，" +
-                "局域网 http 地址只在可调试包里可用）"
+        val allowed = url.scheme == "https" ||
+            (url.scheme == "http" && (loopback || privateLanHttp))
+        if (!allowed) {
+            throw McpException(McpError.INVALID_URL, R.string.ai_mcp_url_invalid)
         }
         return url
     }
@@ -639,13 +702,12 @@ object AiMcpClient {
         if (error != null) {
             val code = (error["code"] as? JsonPrimitive)?.intOrNull
             val message = error.string("message").orEmpty()
-            throw IllegalStateException(
-                "MCP 错误${code?.let { " ($it)" }.orEmpty()}: " +
-                    message.ifBlank { error.toString() },
-            )
+            // 服务器原始错误码与消息只进日志，界面只看到本地化的「服务器返回错误」。
+            Log.w(TAG, "MCP RPC 错误 code=$code: $message")
+            throw McpException(McpError.RPC_ERROR, R.string.ai_mcp_err_rpc_error)
         }
         return this["result"] as? JsonObject
-            ?: throw IllegalStateException("MCP 响应缺少 result 字段")
+            ?: throw McpException(McpError.MISSING_RESULT, R.string.ai_mcp_err_missing_result)
     }
 
     private fun JsonObject.string(key: String): String? =
@@ -681,8 +743,45 @@ object AiMcpClient {
     }
 
     /** HTTP 层错误；404 通常表示 Mcp-Session-Id 已失效。 */
-    private class McpHttpException(statusCode: Int, detail: String) :
-        IOException("MCP HTTP $statusCode: ${detail.take(300)}") {
+    private class McpHttpException(
+        val statusCode: Int,
+        cause: Throwable? = null,
+    ) : IOException(
+        McpException.format(McpError.HTTP_ERROR, R.string.ai_mcp_err_http_error, statusCode),
+        cause,
+    ) {
         val sessionExpired: Boolean = statusCode == 404
+    }
+
+    /** 对外错误码：稳定字符串，和本地化文案一起展示，便于反馈与排查。 */
+    internal object McpError {
+        const val INVALID_URL = "MCP_INVALID_URL"
+        const val NON_JSON = "MCP_NON_JSON"
+        const val MISSING_RESULT = "MCP_MISSING_RESULT"
+        const val RPC_ERROR = "MCP_RPC_ERROR"
+        const val NO_RESPONSE = "MCP_NO_RESPONSE"
+        const val EVENT_TOO_LARGE = "MCP_EVENT_TOO_LARGE"
+        const val STREAM_TOO_LARGE = "MCP_STREAM_TOO_LARGE"
+        const val BODY_TOO_LARGE = "MCP_BODY_TOO_LARGE"
+        const val BAD_ARGUMENTS = "MCP_BAD_ARGUMENTS"
+        const val INVALID_TOOL = "MCP_INVALID_TOOL"
+        const val HTTP_ERROR = "MCP_HTTP_ERROR"
+        const val TOOL_FAILED = "MCP_TOOL_FAILED"
+    }
+
+    /**
+     * 统一对外错误：消息 =「错误码 + 本地化文案」。原始异常信息（解析失败原因、服务端原始报文）
+     * 只写进日志，不带到界面。
+     */
+    internal class McpException(
+        val code: String,
+        @StringRes val resId: Int,
+        vararg val args: Any,
+        cause: Throwable? = null,
+    ) : Exception(format(code, resId, *args), cause) {
+        companion object {
+            fun format(code: String, @StringRes resId: Int, vararg args: Any): String =
+                "[$code] " + aiContext.getString(resId, *args)
+        }
     }
 }

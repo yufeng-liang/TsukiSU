@@ -72,6 +72,7 @@ import com.sukisu.ultra.ui.theme.LocalEnableBlur
 import com.sukisu.ultra.ui.theme.miuixSuccessColor
 import com.sukisu.ultra.ui.theme.isInDarkTheme
 import com.sukisu.ultra.ai.api.UiSemanticColors
+import com.sukisu.ultra.ui.util.BatchItemResult
 import com.sukisu.ultra.ui.util.BatchLimits
 import com.sukisu.ultra.ui.util.BlurredBar
 import com.sukisu.ultra.ui.component.TopBarVeil
@@ -87,6 +88,7 @@ import top.yukonga.miuix.kmp.basic.Checkbox
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Surface
@@ -442,12 +444,12 @@ private fun OutcomeMiuix(
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         if (state.preparingSubmit || state.submitting) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                CircularProgressIndicator(progress = null, size = 20.dp, strokeWidth = 2.dp)
-                Column {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    CircularProgressIndicator(progress = null, size = 20.dp, strokeWidth = 2.dp)
                     Text(
                         text = stringResource(
                             if (state.preparingSubmit) {
@@ -458,13 +460,35 @@ private fun OutcomeMiuix(
                         ),
                         style = MiuixTheme.textStyles.body2,
                     )
-                    // 字节数是「正在上传」那一句的补充：准备阶段请求都还没发，只报个数就够。
-                    if (state.submitting) {
+                }
+                if (state.submitting) {
+                    // 真实字节进度：计数请求体逐块上报。总长度已知才画百分比与「已传 / 总量」；
+                    // 总长度未知时退化成不确定进度 + 已传字节数，不编一个百分比出来。
+                    if (state.totalBytes > 0L) {
+                        val ratio = (state.bytesSent.toFloat() / state.totalBytes).coerceIn(0f, 1f)
+                        LinearProgressIndicator(
+                            modifier = Modifier.fillMaxWidth(),
+                            progress = ratio,
+                        )
                         Text(
                             text = stringResource(
-                                R.string.module_upload_submitting_bytes,
-                                state.items.size,
+                                R.string.module_upload_upload_progress,
+                                ModuleUploadRules.formatBytes(state.bytesSent),
                                 ModuleUploadRules.formatBytes(state.totalBytes),
+                                (ratio * 100).toInt(),
+                            ),
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = colorScheme.onSurfaceVariantSummary,
+                        )
+                    } else {
+                        LinearProgressIndicator(
+                            modifier = Modifier.fillMaxWidth(),
+                            progress = null,
+                        )
+                        Text(
+                            text = stringResource(
+                                R.string.module_upload_uploaded_unknown,
+                                ModuleUploadRules.formatBytes(state.bytesSent),
                             ),
                             style = MiuixTheme.textStyles.footnote1,
                             color = colorScheme.onSurfaceVariantSummary,
@@ -487,48 +511,52 @@ private fun OutcomeMiuix(
         when (val outcome = state.outcome) {
             // 失败：整条铺 errorContainer 底，✗ 图标与原因左对齐。原来只是一行红字，
             // 掉在表单最底部跟校验提示长得一模一样，分不出「哪里填错了」和「传完了」。
-            is UploadOutcome.Failure -> Card(
-                modifier = Modifier.fillMaxWidth().appCardGlassRim(),
-                colors = CardDefaults.defaultColors(color = colorScheme.errorContainer),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.Top,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+            is UploadOutcome.Failure -> {
+                Card(
+                    modifier = Modifier.fillMaxWidth().appCardGlassRim(),
+                    colors = CardDefaults.defaultColors(color = colorScheme.errorContainer),
                 ) {
-                    Icon(
+                    Row(
                         modifier = Modifier
-                            .padding(top = 2.dp)
-                            .size(18.dp),
-                        // 失败态与上面那条「UID 已核实」的 Ok 是同一位置的一对：成功一个勾、失败一个叉。
-                        // Close2 是带圈叉号，跟 Ok 的细线条不成对，统一用 Close1。
-                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Close1),
-                        contentDescription = null,
-                        tint = colorScheme.error,
-                    )
-                    Text(
-                        modifier = Modifier.weight(1f),
-                        text = outcome.message.rendered(),
-                        style = MiuixTheme.textStyles.body2,
-                        fontWeight = FontWeight.Medium,
-                        color = colorScheme.error,
-                    )
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            modifier = Modifier
+                                .padding(top = 2.dp)
+                                .size(18.dp),
+                            // 失败态与上面那条「UID 已核实」的 Ok 是同一位置的一对：成功一个勾、失败一个叉。
+                            // Close2 是带圈叉号，跟 Ok 的细线条不成对，统一用 Close1。
+                            painter = rememberSymbolPainter(MiuixIcons.Symbol.Close1),
+                            contentDescription = null,
+                            tint = colorScheme.error,
+                        )
+                        Text(
+                            modifier = Modifier.weight(1f),
+                            text = outcome.message.rendered(),
+                            style = MiuixTheme.textStyles.body2,
+                            fontWeight = FontWeight.Medium,
+                            color = colorScheme.error,
+                        )
+                    }
                 }
+                BatchResultItemsMiuix(outcome.items)
             }
 
             // 成功：统一成功绿容器 + 勾，PR 链接自成一行（不再是跟在标题屁股后面的小字）。
-            is UploadOutcome.Success -> Card(
-                modifier = Modifier.fillMaxWidth().appCardGlassRim(),
-                colors = CardDefaults.defaultColors(
-                    color = if (isInDarkTheme()) {
-                        UiSemanticColors.SuccessContainerDark
-                    } else {
-                        UiSemanticColors.SuccessContainerLight
-                    },
-                ),
-            ) {
+            is UploadOutcome.Success -> {
+                Card(
+                    modifier = Modifier.fillMaxWidth().appCardGlassRim(),
+                    colors = CardDefaults.defaultColors(
+                        color = if (isInDarkTheme()) {
+                            UiSemanticColors.SuccessContainerDark
+                        } else {
+                            UiSemanticColors.SuccessContainerLight
+                        },
+                    ),
+                ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -604,9 +632,65 @@ private fun OutcomeMiuix(
                         }
                     }
                 }
+                }
+                BatchResultItemsMiuix(outcome.items)
             }
 
             null -> Unit
+        }
+    }
+}
+
+/**
+ * 批量提交的逐枚结果明细：汇总「成功 N · 失败 M」，下面逐条列出失败项与本地化原因。
+ * 与 Material 版同一套信息，只换 Miuix 控件。
+ */
+@Composable
+private fun BatchResultItemsMiuix(items: List<BatchItemResult>) {
+    if (items.isEmpty()) return
+    val successCount = items.count { it.success }
+    val failedItems = items.filter { !it.success }
+    Column(
+        modifier = Modifier.padding(top = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = stringResource(
+                R.string.module_upload_partial_summary,
+                successCount,
+                failedItems.size,
+            ),
+            style = MiuixTheme.textStyles.body2,
+            fontWeight = FontWeight.Medium,
+            color = colorScheme.onSurface,
+        )
+        failedItems.forEach { entry ->
+            Row(
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    modifier = Modifier
+                        .padding(top = 2.dp)
+                        .size(18.dp),
+                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Error1),
+                    contentDescription = null,
+                    tint = colorScheme.error,
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = entry.name.ifBlank { entry.id },
+                        style = MiuixTheme.textStyles.body2,
+                    )
+                    if (!entry.reason.isBlank()) {
+                        Text(
+                            text = entry.reason.rendered(),
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = colorScheme.onSurfaceVariantSummary,
+                        )
+                    }
+                }
+            }
         }
     }
 }

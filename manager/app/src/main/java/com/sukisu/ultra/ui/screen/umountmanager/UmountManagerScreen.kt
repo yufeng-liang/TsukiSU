@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -37,7 +38,8 @@ fun UmountManagerScreen() {
 
     var pathList by remember { mutableStateOf<List<UmountPathEntry>>(emptyList()) }
     var isLoading by remember { mutableStateOf(false) }
-    var showAddDialog by remember { mutableStateOf(false) }
+    // 弹窗可见性属于用户选择：旋转/进程重建后应保持原状；路径列表与加载态是一次性派生数据，不保存。
+    var showAddDialog by rememberSaveable { mutableStateOf(false) }
 
     val confirmActionText = stringResource(R.string.confirm_action)
     val umountPathRemovedText = stringResource(R.string.umount_path_removed)

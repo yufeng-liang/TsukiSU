@@ -10,6 +10,7 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.util.Base64
+import android.util.Log
 import android.widget.Toast
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -33,8 +34,13 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
+import java.net.ConnectException
+import java.net.SocketTimeoutException
 import java.net.URLConnection
+import java.net.UnknownHostException
 import java.util.UUID
+import javax.net.ssl.SSLException
 import kotlin.time.Duration.Companion.milliseconds
 
 /** Longest edge kept when a picked screenshot is re-encoded for upload. */
@@ -48,6 +54,9 @@ private const val MAX_PENDING_FILES = 5
 
 /** 10 MB raw file cap; base64 is checked again when building the API payload. */
 private const val MAX_FILE_BYTES = 10 * 1024 * 1024
+
+/** 生成中待发送队列的上限；超出后拒绝新入队并给出提示，不静默丢弃已起草的消息。 */
+private const val MAX_QUEUED_MESSAGES = 8
 
 /**
  * Downscales a picked image and re-encodes it as JPEG/80 before base64.
@@ -555,6 +564,29 @@ class AiChatViewModel : ViewModel() {
     private fun cleanedIdsOf(turns: List<AiTurn>): Set<String> = turns
         .mapNotNull { turn -> if (turn.flash?.cleaned == true) turn.flashId else null }
         .toSet()
+
+    /**
+     * 重命名会话：标题写进会话元数据并随会话文件落盘，重启后保留。
+     *
+     * 改名同时把 [AiSession.customTitle] 置真，之后后台自动生成的标题不会再覆盖用户起的名字。
+     * 校验在弹窗侧先做一遍；这里再兜底一次，避免绕过 UI 传入空名或超长名。
+     *
+     * @return 校验失败时返回错误文案资源 id；成功返回 null。
+     */
+    fun renameSession(id: String, rawTitle: String): Int? {
+        val title = rawTitle.trim()
+        if (title.isEmpty()) return R.string.ai_session_name_empty
+        if (title.length > AI_SESSION_TITLE_MAX_LENGTH) return R.string.ai_session_name_too_long
+        val existing = AiSessionStore.load(id) ?: return null
+        AiSessionStore.save(existing.copy(title = title, customTitle = true))
+        _uiState.update { state ->
+            state.copy(
+                sessions = AiSessionStore.visible(state.activeSessionId),
+                sessionTitle = if (id == state.activeSessionId) title else state.sessionTitle,
+            )
+        }
+        return null
+    }
 
     /** 切换会话：先落盘当前，再载入目标会话的轮次。 */
     fun switchSession(id: String) {
@@ -1348,6 +1380,14 @@ class AiChatViewModel : ViewModel() {
                 return
             }
         }
+        // 队列上限：满了就拒绝新入队，输入框与附件保留在原处，等槽位空出后可再发；
+        // 不静默丢弃最旧条目，避免用户已经写好的消息被悄悄删掉。
+        if (state.queuedMessages.size >= MAX_QUEUED_MESSAGES) {
+            _uiState.update {
+                it.copy(error = aiContext.getString(R.string.ai_queue_full))
+            }
+            return
+        }
         val queued = AiQueuedMessage(id = newId(), text = text, images = images, files = files)
         _uiState.update {
             it.copy(
@@ -1514,7 +1554,9 @@ class AiChatViewModel : ViewModel() {
                 throw cancelled
             } catch (error: Exception) {
                 if (generation == historyGeneration) {
-                    appendErrorMessage(error.message ?: error.javaClass.simpleName)
+                    // 原始异常只进日志，气泡上只展示按类别翻译后的可读文案。
+                    Log.w("AiChat", "send failed: ${error.javaClass.simpleName}: ${error.message}")
+                    appendErrorMessage(mapAiErrorMessage(error))
                 }
             } finally {
                 AiChatActivity.end()
@@ -1847,7 +1889,10 @@ class AiChatViewModel : ViewModel() {
                         resultText = "${required.message ?: "Permission required for ${required.capability.modelLabel}."} $missing " +
                             "The user has also been shown an inline switch; do not retry until they confirm."
                     } catch (error: Exception) {
-                        resultText = "Error: ${error.message ?: error.javaClass.simpleName}"
+                        // 工具执行失败：给模型一句分类后的可读原因（网络超时/离线/鉴权/未知），
+                        // 原始异常可能带内部路径与英文堆栈，只进日志、不进对话内容。
+                        Log.w("AiChat", "tool call failed: ${error.javaClass.simpleName}", error)
+                        resultText = "Error: " + mapAiErrorMessage(error)
                     }
                 }
                 val result = resultText.orEmpty()
@@ -2457,7 +2502,12 @@ class AiChatViewModel : ViewModel() {
                 existing.copy(
                     turns = turns,
                     updatedAt = System.currentTimeMillis(),
-                    title = _uiState.value.sessionTitle.ifBlank { existing.title },
+                    // 用户手动改过名（customTitle）时保留原标题，不被内存里的旧标题回写覆盖。
+                    title = if (existing.customTitle) {
+                        existing.title
+                    } else {
+                        _uiState.value.sessionTitle.ifBlank { existing.title }
+                    },
                 )
             )
             _uiState.update { it.copy(sessions = AiSessionStore.visible(activeId)) }
@@ -2472,6 +2522,9 @@ class AiChatViewModel : ViewModel() {
      * 防止旧结果晚到覆盖新标题。
      */
     private fun maybeRefreshSessionTitle(config: AiConfig) {
+        // 用户手动改过名的会话不再让自动标题回写，避免新一轮回复把自起的名字冲掉。
+        val lockedId = _uiState.value.activeSessionId
+        if (lockedId.isNotEmpty() && AiSessionStore.load(lockedId)?.customTitle == true) return
         val generation = historyGeneration
         val turns = _uiState.value.messages
             .filter { it.role == AiMessageRole.USER || it.role == AiMessageRole.ASSISTANT }

@@ -34,6 +34,8 @@ import com.sukisu.ultra.ui.component.dialog.rememberLoadingDialog
 import com.sukisu.ultra.ui.kernelFlash.rememberAnyKernel3State
 import com.sukisu.ultra.ui.navigation3.LocalNavigator
 import com.sukisu.ultra.ui.navigation3.Route
+import com.sukisu.ultra.ui.navigation3.ZipType
+import com.sukisu.ultra.ui.navigation3.detectZipType
 import com.sukisu.ultra.ui.screen.flash.FlashIt
 import com.sukisu.ultra.ui.screen.susfs.util.SuSFSManager
 import com.sukisu.ultra.ui.util.LkmSelection
@@ -414,10 +416,24 @@ fun InstallScreen(
             else -> null
         }
         option?.let { opt ->
-            installMethod = opt
-            // 对于 HorizonKernel，需要触发 AnyKernel3 流程（槽位选择和 KPM 修补）
             if (opt is InstallMethod.HorizonKernel) {
-                anyKernel3State.onHorizonKernelSelected(opt)
+                // 内部入口与外部 intent 走同一套包结构判据：AK3 内核包 / 模块包 / 无法识别
+                scope.launch {
+                    val zipType = withContext(Dispatchers.IO) { detectZipType(context, uri) }
+                    if (zipType != ZipType.ANYKERNEL3) {
+                        // 误选模块包或无法识别：按无效包提示，不进入内核刷写流程
+                        showMessage(
+                            resources.getString(R.string.module_zip_invalid_title) + "\n" +
+                                resources.getString(R.string.module_zip_invalid_message)
+                        )
+                        return@launch
+                    }
+                    installMethod = opt
+                    // 对于 HorizonKernel，需要触发 AnyKernel3 流程（槽位选择和 KPM 修补）
+                    anyKernel3State.onHorizonKernelSelected(opt)
+                }
+            } else {
+                installMethod = opt
             }
         }
     }

@@ -80,6 +80,7 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Terminal
@@ -147,6 +148,20 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.DpOffset
+// 说明：本文件是 Material3 主题分支，但顶栏/弹层的毛玻璃模糊直接复用了 miuix-kmp 的 blur 图元
+// （rememberLayerBackdrop / layerBackdrop / progressiveTextureBlur / drawBackdrop 等）。
+//
+// 为什么复用：项目里 M3 与 Miuix 两套外壳共用同一套顶栏与弹层视觉，模糊效果需要两边一致；
+// miuix-kmp 已经提供了「离屏录一层背景 → 渐变采样 → 纹理模糊」的完整实现，自己在 M3 侧重写
+// 一遍既重复又容易和 Miuix 侧出现像素级色差。这里只借用模糊图元，不引入 Miuix 的布局控件。
+//
+// 代价：M3 分支因此对 miuix-kmp 的 blur 包产生了编译期依赖；图元行为（模糊半径、渐变 stops、
+// 背景采样时机）跟随 miuix-kmp 版本升级，升级时要回归顶栏与弹层的透明度观感。模糊总开关关闭时
+// 这些图元不挂接（见下方 blurEnabled 判断），不会白白付出离屏录制的开销。
+//
+// 若要改成纯 M3 实现：需要自写一个离屏渲染节点（把背景层画进 Picture/RenderNode），再用
+// RenderEffect.createBlurEffect 做高斯模糊，叠加到前景下；同时自己维护渐变遮罩与背景采样失效
+// 时机，工作量与一套小型玻璃容器相当，当前没有必要为此拆两套。
 import top.yukonga.miuix.kmp.blur.ProgressiveBlur
 import top.yukonga.miuix.kmp.blur.blur
 import top.yukonga.miuix.kmp.blur.drawBackdrop
@@ -202,6 +217,18 @@ fun AiChatMaterial(
     var showSessions by remember { mutableStateOf(false) }
     // 点删除图标先弹确认，确认后才真正删掉会话。
     var sessionToDelete by remember { mutableStateOf<AiSession?>(null) }
+    // 抽屉内的标题搜索词（仅本地子串过滤，不建索引、不做全文搜索）。
+    var sessionQuery by remember { mutableStateOf("") }
+    // 点重命名图标弹出输入框；null 表示弹窗关闭。
+    var sessionToRename by remember { mutableStateOf<AiSession?>(null) }
+    // 清空当前会话消息：先弹破坏性确认，确认后才走 onClearHistory。
+    val clearHistoryDialog = rememberAiConfirmDialog(
+        AiUiMode.Material,
+        onConfirm = {
+            actions.onClearHistory()
+            showSessions = false
+        },
+    )
     // AI 页是独立路由，必须自己接 NavigationEvent；旧 activity BackHandler
     // 在当前壳层不会收到事件，页面级返回会整个失效。
     // 但根页面不能一直拦截：没有问答卡、没有 + 面板时关掉它，让宿主的
@@ -407,6 +434,7 @@ fun AiChatMaterial(
                                                 onGrantRoot = actions.onGrantRoot,
                                                 onRunCode = actions.onRunCode,
                                                 onEditResend = actions.onEditResend,
+                                                onDeleteMessage = actions.onDeleteMessage,
                                             )
                                         }
                                     }
@@ -809,46 +837,113 @@ fun AiChatMaterial(
                             }
                         }
                     }
-                    TextButton(
-                        onClick = {
-                            actions.onNewSession()
-                            showSessions = false
-                        },
+                    Row(
                         modifier = Modifier.align(Alignment.CenterEnd),
-                    ) { Text(stringResource(R.string.ai_new_chat)) }
-                }
-                LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
-                    items(state.sessions, key = { it.id }) { session ->
-                        NavigationDrawerItem(
-                            label = {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        text = session.title.ifBlank { stringResource(R.string.ai_new_chat) },
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (state.messages.isNotEmpty()) {
+                            // onClick 不是 @Composable 作用域，文案必须先在这里取出
+                            val clearTitle = stringResource(R.string.ai_clear_history_title)
+                            val clearMessage = stringResource(R.string.ai_clear_history_message)
+                            val clearConfirm = stringResource(R.string.ai_clear_history_confirm)
+                            TextButton(
+                                onClick = {
+                                    clearHistoryDialog.showConfirm(
+                                        title = clearTitle,
+                                        content = clearMessage,
+                                        confirm = clearConfirm,
                                     )
-                                    // 删除图标单独占一块，点它不会顺带切进这个会话。
-                                    IconButton(onClick = {
-                                        haptics.tap()
-                                        sessionToDelete = session
-                                    }) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.DeleteOutline,
-                                            contentDescription = stringResource(R.string.ai_session_delete_title),
-                                            tint = MaterialTheme.colorScheme.error,
-                                            modifier = Modifier.size(20.dp),
-                                        )
-                                    }
-                                }
-                            },
-                            selected = session.id == state.activeSessionId,
+                                },
+                                colors = ButtonDefaults.textButtonColors(
+                                    contentColor = MaterialTheme.colorScheme.error,
+                                ),
+                            ) { Text(stringResource(R.string.ai_clear_history_action)) }
+                        }
+                        TextButton(
                             onClick = {
-                                haptics.select()
-                                actions.onSwitchSession(session.id)
+                                actions.onNewSession()
                                 showSessions = false
                             },
+                        ) { Text(stringResource(R.string.ai_new_chat)) }
+                    }
+                }
+                // 标题本地子串过滤：不建索引、不匹配正文，只在当前会话列表里筛标题。
+                val query = sessionQuery.trim()
+                val filteredSessions = state.sessions.filter {
+                    query.isEmpty() || it.title.contains(query, ignoreCase = true)
+                }
+                OutlinedTextField(
+                    value = sessionQuery,
+                    onValueChange = { sessionQuery = it },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Rounded.Search,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp),
                         )
+                    },
+                    placeholder = { Text(stringResource(R.string.ai_session_search_placeholder)) },
+                    shape = MaterialTheme.shapes.large,
+                )
+                if (filteredSessions.isEmpty()) {
+                    Box(
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.ai_session_search_empty),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                } else {
+                    LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
+                        items(filteredSessions, key = { it.id }) { session ->
+                            NavigationDrawerItem(
+                                label = {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            text = session.title.ifBlank { stringResource(R.string.ai_new_chat) },
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        // 重命名图标：点它只打开输入框，不会顺带切进这个会话。
+                                        IconButton(onClick = {
+                                            haptics.tap()
+                                            sessionToRename = session
+                                        }) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Edit,
+                                                contentDescription = stringResource(R.string.ai_session_rename_title),
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(20.dp),
+                                            )
+                                        }
+                                        // 删除图标单独占一块，点它不会顺带切进这个会话。
+                                        IconButton(onClick = {
+                                            haptics.tap()
+                                            sessionToDelete = session
+                                        }) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.DeleteOutline,
+                                                contentDescription = stringResource(R.string.ai_session_delete_title),
+                                                tint = MaterialTheme.colorScheme.error,
+                                                modifier = Modifier.size(20.dp),
+                                            )
+                                        }
+                                    }
+                                },
+                                selected = session.id == state.activeSessionId,
+                                onClick = {
+                                    haptics.select()
+                                    actions.onSwitchSession(session.id)
+                                    showSessions = false
+                                },
+                            )
+                        }
                     }
                 }
             }
@@ -886,6 +981,51 @@ fun AiChatMaterial(
                 }) {
                     Text(stringResource(R.string.ai_cancel))
                 }
+            },
+        )
+    }
+
+    sessionToRename?.let { target ->
+        var renameDraft by remember(target.id) { mutableStateOf(target.title) }
+        val renameTrimmed = renameDraft.trim()
+        val renameBlank = renameTrimmed.isEmpty()
+        val renameTooLong = renameTrimmed.length > AI_SESSION_TITLE_MAX_LENGTH
+        AlertDialog(
+            onDismissRequest = { sessionToRename = null },
+            title = { Text(stringResource(R.string.ai_session_rename_title)) },
+            text = {
+                OutlinedTextField(
+                    value = renameDraft,
+                    onValueChange = { renameDraft = it },
+                    singleLine = true,
+                    shape = MaterialTheme.shapes.large,
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text(stringResource(R.string.ai_session_rename_hint)) },
+                    isError = renameBlank || renameTooLong,
+                    supportingText = {
+                        when {
+                            renameBlank -> Text(stringResource(R.string.ai_session_name_empty))
+                            renameTooLong -> Text(stringResource(R.string.ai_session_name_too_long))
+                            else -> Unit
+                        }
+                    },
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !renameBlank && !renameTooLong,
+                    onClick = {
+                        haptics.tap()
+                        actions.onRenameSession(target.id, renameTrimmed)
+                        sessionToRename = null
+                    },
+                ) { Text(stringResource(R.string.ai_session_rename_confirm)) }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    haptics.tap()
+                    sessionToRename = null
+                }) { Text(stringResource(R.string.ai_cancel)) }
             },
         )
     }
@@ -1013,11 +1153,16 @@ private fun AiMessageBubbleMaterial(
     onRegenerate: () -> Unit = {},
     onShareMessage: (String) -> Unit = {},
     onEditResend: (String, String) -> Unit = { _, _ -> },
+    onDeleteMessage: (String) -> Unit = {},
 ) {
     val copy = rememberAiCopyText()
     val haptics = rememberAiHaptics()
     var pendingRiskCapability by remember { mutableStateOf<AiCapability?>(null) }
     var pendingRootGrant by remember { mutableStateOf(false) }
+    val deleteDialog = rememberAiConfirmDialog(
+        AiUiMode.Material,
+        onConfirm = { onDeleteMessage(message.id) },
+    )
     when (message.role) {
         AiMessageRole.USER -> {
             var editing by remember(message.id) { mutableStateOf(false) }
@@ -1072,6 +1217,27 @@ private fun AiMessageBubbleMaterial(
                             contentDescription = stringResource(R.string.ai_copy),
                             modifier = Modifier.size(18.dp),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    val deleteMessageTitle = stringResource(R.string.ai_delete_message_title)
+                    val deleteMessageContent = stringResource(R.string.ai_delete_message_message)
+                    val deleteMessageConfirm = stringResource(R.string.ai_delete_message_confirm)
+                    IconButton(
+                        onClick = {
+                            haptics.tap()
+                            deleteDialog.showConfirm(
+                                title = deleteMessageTitle,
+                                content = deleteMessageContent,
+                                confirm = deleteMessageConfirm,
+                            )
+                        },
+                        modifier = Modifier.size(34.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.DeleteOutline,
+                            contentDescription = stringResource(R.string.ai_delete_message_confirm),
+                            modifier = Modifier.size(18.dp),
+                            tint = MaterialTheme.colorScheme.error,
                         )
                     }
                 }
@@ -2069,9 +2235,10 @@ private fun AiComposerMaterial(
     var inputLineCount by remember { mutableStateOf(1) }
     val keyboardController = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
-    // 生成中：输入框为空且没有待发图片时，发送键才变成「停止」；有内容时仍是「发送」（入队）。
+    // 生成中：停止键始终保留，不会被发送键顶替；输入框有内容时，停止（红）与发送（入队）并列。
     val hasInput = value.isNotBlank() || pendingImages.isNotEmpty() || pendingFiles.isNotEmpty()
-    val showStop = isSending && !hasInput
+    val showStop = isSending
+    val showSend = !isSending || hasInput
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -2256,34 +2423,38 @@ private fun AiComposerMaterial(
                             }
                         }
                     }
-                    FilledIconButton(
-                        onClick = {
-                            if (showStop) {
-                                onStop()
-                            } else {
+                    if (showStop) {
+                        FilledIconButton(
+                            onClick = onStop,
+                            modifier = Modifier.padding(6.dp).size(48.dp),
+                            colors = IconButtonDefaults.filledIconButtonColors(
+                                containerColor = MaterialTheme.colorScheme.error,
+                                contentColor = MaterialTheme.colorScheme.onError,
+                            ),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Stop,
+                                contentDescription = stringResource(R.string.ai_stop),
+                            )
+                        }
+                    }
+                    if (showSend) {
+                        FilledIconButton(
+                            onClick = {
                                 // 发送前先收起键盘，避免输入法遮住刚置顶的用户消息
                                 keyboardController?.hide()
                                 focusManager.clearFocus()
                                 onSend()
-                            }
-                        },
-                        enabled = showStop || hasInput,
-                        modifier = Modifier.padding(6.dp).size(48.dp),
-                        colors = if (showStop) {
-                            IconButtonDefaults.filledIconButtonColors(
-                                containerColor = MaterialTheme.colorScheme.error,
-                                contentColor = MaterialTheme.colorScheme.onError,
+                            },
+                            enabled = hasInput,
+                            modifier = Modifier.padding(6.dp).size(48.dp),
+                            colors = IconButtonDefaults.filledIconButtonColors(),
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.Send,
+                                contentDescription = stringResource(R.string.ai_send),
                             )
-                        } else {
-                            IconButtonDefaults.filledIconButtonColors()
-                        },
-                    ) {
-                        Icon(
-                            imageVector = if (showStop) Icons.Rounded.Stop else Icons.AutoMirrored.Rounded.Send,
-                            contentDescription = stringResource(
-                                if (showStop) R.string.ai_stop else R.string.ai_send
-                            ),
-                        )
+                        }
                     }
                 }
         }

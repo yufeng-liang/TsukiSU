@@ -391,9 +391,22 @@ fun ModuleColumnScreen(
 ) {
     // Route 只带 id：整份 RepoColumn（含话题、证据、长文案）序列化进 Binder 有体积上限，
     // 超过就会在导航时抛 TransactionTooLargeException；详情页按 id 从仓库列表里取回。
-    val column = rememberColumnById(columnId, onMissing = { onBack() })
+    val repoViewModel = viewModel<ModuleRepoViewModel>()
+    // 打开失败（超时/网络/解析失败）不直接退出页面：先落到错误页，给用户重试或返回的出口。
+    var loadFailed by remember(columnId) { mutableStateOf(false) }
+    val column = rememberColumnById(columnId, onMissing = { loadFailed = true })
     if (column == null) {
-        ModuleColumnLoading(onBack = onBack)
+        if (loadFailed) {
+            ModuleColumnError(
+                onBack = onBack,
+                onRetry = {
+                    loadFailed = false
+                    repoViewModel.refreshColumns(force = true)
+                },
+            )
+        } else {
+            ModuleColumnLoading(onBack = onBack)
+        }
         return
     }
     // 两套 UI 各自实现：Material 用 LargeFlexibleTopAppBar + TonalCard，Miuix 用
@@ -451,6 +464,114 @@ internal fun ModuleColumnLoading(onBack: () -> Unit) {
     when (LocalUiMode.current) {
         UiMode.Miuix -> ModuleColumnLoadingMiuix(onBack = onBack)
         UiMode.Material -> ModuleColumnLoadingMaterial(onBack = onBack)
+    }
+}
+
+/** 专栏打开失败的错误页：不退出页面，给出重试与返回两个出口（双主题各自一套）。 */
+@Composable
+internal fun ModuleColumnError(onBack: () -> Unit, onRetry: () -> Unit) {
+    when (LocalUiMode.current) {
+        UiMode.Miuix -> ModuleColumnErrorMiuix(onBack = onBack, onRetry = onRetry)
+        UiMode.Material -> ModuleColumnErrorMaterial(onBack = onBack, onRetry = onRetry)
+    }
+}
+
+@Composable
+private fun ModuleColumnErrorMaterial(onBack: () -> Unit, onRetry: () -> Unit) {
+    ExpressiveScaffold(
+        topBar = {
+            LargeFlexibleTopAppBar(
+                title = {},
+                navigationIcon = { TopBarBackButton(onClick = onBack) },
+                colors = expressiveTopAppBarColors(),
+                scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState()),
+            )
+        },
+        contentWindowInsets = WindowInsets.systemBars.only(WindowInsetsSides.Horizontal),
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier.fillMaxSize().padding(innerPadding),
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    stringResource(R.string.module_column_load_failed),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = onBack) {
+                        Text(stringResource(android.R.string.cancel))
+                    }
+                    Button(onClick = onRetry) {
+                        Text(stringResource(R.string.module_column_retry))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ModuleColumnErrorMiuix(onBack: () -> Unit, onRetry: () -> Unit) {
+    val scrollBehavior = MiuixScrollBehavior()
+    val hasCustomBackground = LocalBackgroundImagePath.current.isNotEmpty()
+    val backdrop = rememberBlurBackdrop(LocalEnableBlur.current)
+    val barColor = if (backdrop != null || hasCustomBackground) Color.Transparent else colorScheme.surface
+    val layoutDirection = LocalLayoutDirection.current
+    AppScaffold(
+        topBar = {
+            BlurredBar(backdrop) {
+                TopAppBar(
+                    title = "",
+                    color = barColor,
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            MiuixIcon(
+                                modifier = Modifier.graphicsLayer {
+                                    if (layoutDirection == LayoutDirection.Rtl) scaleX = -1f
+                                },
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = null,
+                                tint = colorScheme.onBackground,
+                            )
+                        }
+                    },
+                    actions = { },
+                    scrollBehavior = scrollBehavior,
+                )
+            }
+        },
+        popupHost = { },
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier.fillMaxSize().padding(innerPadding),
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                MiuixText(text = stringResource(R.string.module_column_load_failed))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    MiuixTextButton(
+                        text = stringResource(android.R.string.cancel),
+                        onClick = onBack,
+                        minWidth = 0.dp,
+                        minHeight = 0.dp,
+                        insideMargin = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                    )
+                    MiuixButton(
+                        onClick = onRetry,
+                        colors = MiuixButtonDefaults.buttonColorsPrimary(),
+                    ) {
+                        MiuixText(text = stringResource(R.string.module_column_retry))
+                    }
+                }
+            }
+        }
     }
 }
 

@@ -501,14 +501,16 @@ class ModuleViewModel(
 
     fun requestUninstallConfirmation(module: Module) {
         val res = ksuApp.resources
+        val uninstallNotice = res.getString(R.string.module_uninstall_scope_notice)
+        val uninstallContent = (if (module.metamodule) res.getString(R.string.metamodule_uninstall_confirm) else res.getString(R.string.module_uninstall_confirm)).format(
+            module.name
+        ) + "\n\n" + uninstallNotice
         _uiState.update {
             it.copy(
                 confirmDialogState = ModuleConfirmDialogState(
                     request = ModuleConfirmRequest.Uninstall(module),
                     title = res.getString(R.string.module),
-                    content = (if (module.metamodule) res.getString(R.string.metamodule_uninstall_confirm) else res.getString(R.string.module_uninstall_confirm)).format(
-                        module.name
-                    ),
+                    content = uninstallContent,
                     confirm = res.getString(R.string.uninstall),
                     dismiss = res.getString(android.R.string.cancel),
                 )

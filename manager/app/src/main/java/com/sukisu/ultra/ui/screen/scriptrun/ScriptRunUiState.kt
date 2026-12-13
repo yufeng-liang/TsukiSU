@@ -42,6 +42,10 @@ data class ScriptRunUiState(
     val lastRun: ScriptRunRecord? = null,
     val output: String = "",
     val exitCode: Int? = null,
+    /** 执行到超时上限被收尾。 */
+    val timedOut: Boolean = false,
+    /** 被用户主动取消。 */
+    val canceled: Boolean = false,
 ) {
     val canRun: Boolean get() = phase == ScriptRunPhase.READY && errors.isEmpty()
 }
