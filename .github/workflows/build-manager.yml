@@ -718,8 +718,10 @@ jobs:
       # Build APK
       # --------------------------------------------------------
 
+      # AI 助手已并入 :app（settings.gradle.kts 现在只 include :app 与 :baselineprofile），
+      # 原来的 :ai 模块已不存在，留着会让 "Selection failed: project 'ai' not found" 直接挂掉。
       - name: Run unit tests
-        run: ./gradlew :ai:testDebugUnitTest :app:testDebugUnitTest
+        run: ./gradlew :app:testDebugUnitTest
 
       - name: Upload unit test results
         if: always()
