@@ -72,7 +72,7 @@ class DownloadStoreTest {
     }
 
     @Test
-    fun networkErrorAndCancellationDeletePartialFile() {
+    fun networkErrorAndCancellationKeepOnlyResumeState() {
         val root = root()
         val failing = object : InputStream() {
             var n = 0
@@ -90,7 +90,14 @@ class DownloadStoreTest {
                 if (++calls > 2) throw IllegalStateException("cancelled")
             })
         }
-        assertEquals(emptyList<String>(), listing(root))
+        // 网络中断 / 用户取消都只留一个可续传的 .part：既不产生半成品 zip，也不散落临时文件。
+        val part = RegistryDownloadStore.partFileFor(root, expected)
+        assertTrue(part.isFile)
+        assertTrue(part.length() > 0L)
+        val entries = listing(root)
+        assertEquals(listOf(part.relativeTo(root).path.replace(File.separatorChar, '/')), entries)
+        assertEquals(listOf(part.relativeTo(root).path.replace(File.separatorChar, '/')), entries)
+        assertFalse(entries.any { it.endsWith("m.zip") })
     }
 
     @Test

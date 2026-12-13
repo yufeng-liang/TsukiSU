@@ -265,13 +265,12 @@ object ModuleUploadRules {
     /**
      * 本地限制预检（与服务端同一组阈值，来自 [BatchLimits]）。
      *
-     * 返回 [LimitProblem.NONE] 表示放行。拿不到上限（`limits == null` 或三档有非正数）
-     * 时**不做大小预判**：本地不再用猜出来的阈值拦下，大小是否超限交给服务端校验，
-     * 服务端回超限错误时再由错误映射翻成本地化文案。只有上限明确读到时，才判条数 /
-     * 单包 / 整批总量这三档。
+     * 返回 [LimitProblem.NONE] 表示放行。拿不到上限（`limits == null` 或三档有非正数）时
+     * 一律按 [LimitProblem.LIMITS_UNKNOWN] 拦住：0 不是「不限」，上限没读到就等于三道闸
+     * 全被拆掉，放行只会把包送到服务端再被拒。上限读到后才判条数 / 单包 / 整批总量。
      */
     fun limitProblem(count: Int, sizes: List<Long>, limits: BatchLimits?): LimitProblem {
-        val safe = limits?.takeIf { it.usable } ?: return LimitProblem.NONE
+        val safe = limits?.takeIf { it.usable } ?: return LimitProblem.LIMITS_UNKNOWN
         if (count > safe.maxModules) return LimitProblem.TOO_MANY
         if (sizes.any { it > safe.maxBytes }) return LimitProblem.SINGLE_TOO_BIG
         if (sizes.sum() > safe.maxTotalBytes) return LimitProblem.TOTAL_TOO_BIG

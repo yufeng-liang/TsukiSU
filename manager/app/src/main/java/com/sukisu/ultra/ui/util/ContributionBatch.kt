@@ -297,9 +297,10 @@ object ContributionBatch {
      */
     fun localRejection(modules: List<BatchZip>, limits: BatchLimits?): ContributionText? {
         if (modules.isEmpty()) return text(R.string.module_upload_empty_batch)
+        // 0 不是「不限」：三个上限里任何一个没读到，大小闸就等于被拆掉，必须先拦住。
         val safeLimits = limits?.takeIf { it.usable }
-        // 条数闸只在拿得到上限时判：未知口径下连「最多几枚」都不该本地兜底。
-        if (safeLimits != null && modules.size > safeLimits.maxModules) {
+            ?: return text(R.string.module_upload_limit_unknown)
+        if (modules.size > safeLimits.maxModules) {
             return text(R.string.module_upload_limit_too_many, safeLimits.maxModules)
         }
         val seen = mutableSetOf<String>()

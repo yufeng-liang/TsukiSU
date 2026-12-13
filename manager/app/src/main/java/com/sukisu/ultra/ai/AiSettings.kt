@@ -924,12 +924,13 @@ object AiSettings {
     fun chatEndpointOf(resolved: ResolvedProvider): String {
         val raw = resolved.endpoint.trim()
         if (raw.isEmpty()) return ""
-        // 缺省一律补 https：裸地址默认走明文 http 会把 API Key 与对话内容暴露在链路中间。
-        // 真要连明文端点，用户必须自己把 http:// 写全（本机/局域网调试）。
+        // 裸地址补协议：本机/局域网补 http，其余补 https。
+        // 本地推理服务（Ollama / LM Studio / 自建 llama.cpp）极少上 TLS，强行 https 直接连不上；
+        // 公网端点补 https 才不会把 API Key 与对话内容暴露在链路中间。
         val withScheme = if (raw.startsWith("http://", true) || raw.startsWith("https://", true)) {
             raw
         } else {
-            "https://$raw"
+            defaultSchemeFor(raw) + "://" + raw
         }
         val base = withScheme.trimEnd('/')
         val path = runCatching { URI(base).path.orEmpty() }.getOrDefault("")
@@ -968,10 +969,50 @@ object AiSettings {
             if (raw.startsWith("http://", true) || raw.startsWith("https://", true)) {
                 raw
             } else {
-                // 与 chatEndpointOf 口径一致：缺省补 https。
-                "https://$raw"
+                // 与 chatEndpointOf 口径一致：本机/局域网补 http，其余补 https。
+                defaultSchemeFor(raw) + "://" + raw
             }
         return runCatching { URI(withScheme).host.orEmpty() }.getOrDefault("")
+    }
+
+    /**
+     * 裸地址（不带协议）的缺省协议。
+     *
+     * 本机与局域网默认补 `http`（本地推理服务基本没有 TLS），
+     * 公网默认补 `https`（不把 key 和对话内容明文送出去）。
+     */
+    private fun defaultSchemeFor(raw: String): String =
+        if (isLocalEndpointHost(raw)) "http" else "https"
+
+    /** 判断裸地址的主机是否属于「本机/局域网」：回环、RFC1918、链路本地、无点主机名、常见内网后缀。 */
+    private fun isLocalEndpointHost(raw: String): Boolean {
+        val authority = raw.substringBefore('/').substringBefore('?').substringBefore('#')
+        val host = when {
+            authority.startsWith("[") -> authority.substringAfter('[').substringBefore(']')
+            else -> authority.substringBefore(':')
+        }.trim().lowercase().removePrefix("::ffff:")
+        if (host.isEmpty()) return false
+        if (host == "localhost" || host == "::1" || host.startsWith("127.")) return true
+        if (host == "host.docker.internal" || host == "gateway.docker.internal") return true
+        val internalSuffixes = listOf(".local", ".lan", ".home", ".internal", ".intranet")
+        if (internalSuffixes.any { host.endsWith(it) }) return true
+        if (host.contains(':')) {
+            // IPv6：链路本地 fe80::/10、唯一本地前缀 fc00::/7。
+            return host.startsWith("fe8") || host.startsWith("fe9") ||
+                host.startsWith("fea") || host.startsWith("feb") ||
+                host.startsWith("fc") || host.startsWith("fd")
+        }
+        // 没有点的短主机名（`ollama`、`nas`、`host`）按内网处理。
+        if (!host.contains('.')) return true
+        val parts = host.split('.')
+        if (parts.size != 4) return false
+        val octets = parts.map { it.toIntOrNull() ?: return false }
+        val first = octets[0]
+        val second = octets[1]
+        return first == 10 ||
+            (first == 172 && second in 16..31) ||
+            (first == 192 && second == 168) ||
+            (first == 169 && second == 254)
     }
 
     /** 从 endpoint 主机名或名称推断 models.dev provider key；无法确定时留空，交给按 id 兜底。 */

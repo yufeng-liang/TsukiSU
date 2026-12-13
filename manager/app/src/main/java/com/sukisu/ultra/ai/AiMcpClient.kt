@@ -780,8 +780,21 @@ object AiMcpClient {
         cause: Throwable? = null,
     ) : Exception(format(code, resId, *args), cause) {
         companion object {
-            fun format(code: String, @StringRes resId: Int, vararg args: Any): String =
-                "[$code] " + aiContext.getString(resId, *args)
+            /**
+             * 消息 =「错误码 + 本地化文案」。
+             *
+             * 本地化取不到时（例如纯 JVM 单元测试里没有 host / 资源不可用）退回「错误码 + 参数」，
+             * 不能让格式化本身抛异常：异常构造期抛出会把真正的错误类型换掉，
+             * 上层按类型做的处理（如 404 会话失效重握手）就永远进不去。
+             */
+            fun format(code: String, @StringRes resId: Int, vararg args: Any): String {
+                val localized = runCatching { aiContext.getString(resId, *args) }.getOrNull()
+                return if (localized.isNullOrBlank() && args.isNotEmpty()) {
+                    "[$code] " + args.joinToString(" ")
+                } else {
+                    "[$code] " + (localized ?: code)
+                }
+            }
         }
     }
 }
