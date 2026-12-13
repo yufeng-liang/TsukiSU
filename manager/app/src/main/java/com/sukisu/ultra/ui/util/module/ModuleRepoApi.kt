@@ -6,6 +6,7 @@ import com.sukisu.ultra.data.model.GitHubRepoAddress
 import com.sukisu.ultra.ksuApp
 import com.sukisu.ultra.ui.screen.modulerepo.RepoModuleArg
 import com.sukisu.ultra.ui.util.isNetworkAvailable
+import com.sukisu.ultra.ui.util.isoToEpochMillis
 import com.sukisu.ultra.ui.util.hasAnyNetwork
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -40,7 +41,9 @@ data class ReleaseInfo(
      * 注册表条目由服务端预先渲染成 HTML，没有这个概念，恒为 null。
      */
     val changelogUrl: String? = null,
-    val assets: List<ReleaseAssetInfo>
+    val assets: List<ReleaseAssetInfo>,
+    /** 注册表给的 versionCode；数值比较用，0 表示索引没带这个键。 */
+    val versionCode: Long = 0L,
 )
 
 data class ReleaseAssetInfo(
@@ -243,7 +246,7 @@ internal fun parseRegistryDetail(body: String, baseUrl: String, moduleId: String
 
     val stable = obj.optJSONObject("stable")
     val releasesArray = obj.optJSONArray("releases") ?: JSONArray()
-    val releases = (0 until releasesArray.length()).mapNotNull { rIdx ->
+    val unsorted = (0 until releasesArray.length()).mapNotNull { rIdx ->
         val r = releasesArray.optJSONObject(rIdx) ?: return@mapNotNull null
         val zip = r.optJSONObject("zip")
         val zipUrl = stripTicks(zip?.optString("url", "") ?: "").trim()
@@ -268,8 +271,15 @@ internal fun parseRegistryDetail(body: String, baseUrl: String, moduleId: String
             // The registry renders the changelog to HTML for us, like the module page it sits on.
             descriptionHTML = absolutizeSitePaths(r.optString("changelogHtml", ""), baseUrl),
             assets = assets,
+            versionCode = r.optLong("versionCode", 0L),
         )
     }
+    // 版本序与 MMRL 的 RepoModuleParser 同一口径：versionCode 数值降序，并列时按发布时间降序。
+    // 不按版本名字符串排（字典序会把 "2.10" 排到 "2.9" 前面）。
+    val releases = unsorted.sortedWith(
+        compareByDescending<ReleaseInfo> { it.versionCode }
+            .thenByDescending { isoToEpochMillis(it.publishedAt) }
+    )
 
     val newest = releases.firstOrNull()
     val source = obj.optJSONObject("source")

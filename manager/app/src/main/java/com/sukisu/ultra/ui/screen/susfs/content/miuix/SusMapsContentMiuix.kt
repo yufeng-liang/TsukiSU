@@ -2,7 +2,7 @@ package com.sukisu.ultra.ui.screen.susfs.content.miuix
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.rounded.Security
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -44,14 +44,14 @@ fun SusMapsContentMiuix(
             SectionHeaderMiuix(
                 title = stringResource(R.string.sus_maps_section),
                 subtitle = null,
-                icon = Icons.Default.Security,
+                icon = Icons.Rounded.Security,
                 count = susMaps.size
             )
 
             susMaps.sorted().forEach { map ->
                 PathItemCardMiuix(
                     path = map,
-                    icon = Icons.Default.Security,
+                    icon = Icons.Rounded.Security,
                     onDelete = { onRemoveSusMap(map) },
                     onEdit = if (onEditSusMap != null) {
                         { onEditSusMap(map) }

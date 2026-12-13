@@ -19,8 +19,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Error
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Error
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -221,14 +221,14 @@ private fun FlashProgressIndicatorMiuix(
                 when {
                     flashState.error.isNotEmpty() -> {
                         Icon(
-                            imageVector = Icons.Default.Error,
+                            imageVector = Icons.Rounded.Error,
                             contentDescription = null,
                             tint = colorScheme.error
                         )
                     }
                     flashState.isCompleted -> {
                         Icon(
-                            imageVector = Icons.Default.CheckCircle,
+                            imageVector = Icons.Rounded.CheckCircle,
                             contentDescription = null,
                             tint = miuixSuccessColor()
                         )

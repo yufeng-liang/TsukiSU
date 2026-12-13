@@ -81,8 +81,16 @@ object ColumnProgressStore {
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
+    /**
+     * 汇总记录的读-改-写互斥锁。
+     *
+     * 向导前台与 AI 助手两条流都会写同一专题的汇总条；不加锁时后写覆盖先写，可能丢一条记录。
+     * JVM 进程级 `synchronized` 即可：本 App 单进程，不需要跨进程同步（对比回滚账本用的 Mutex）。
+     */
+    private val recordLock = Any()
+
     /** 覆盖写入一条记录（同一 columnId + topicId 只留最新一条）。 */
-    fun record(context: Context, entry: ColumnProgressEntry) {
+    fun record(context: Context, entry: ColumnProgressEntry) = synchronized(recordLock) {
         val next = readAll(context).filterNot {
             it.columnId == entry.columnId && it.topicId == entry.topicId
         } + entry
@@ -90,7 +98,7 @@ object ColumnProgressStore {
     }
 
     /** 清掉一条（回滚后向导会调，避免主页继续显示已经回滚掉的进度）。 */
-    fun clear(context: Context, columnId: String, topicId: String) {
+    fun clear(context: Context, columnId: String, topicId: String) = synchronized(recordLock) {
         val next = readAll(context).filterNot { it.columnId == columnId && it.topicId == topicId }
         writeAll(context, next)
     }

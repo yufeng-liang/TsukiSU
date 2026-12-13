@@ -8,8 +8,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Folder
-import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -136,7 +136,7 @@ fun UmountManagerMiuix(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
-                            imageVector = Icons.Outlined.Info,
+                            imageVector = Icons.Rounded.Info,
                             contentDescription = null,
                             tint = colorScheme.primary
                         )
@@ -224,7 +224,7 @@ private fun UmountPathCardMiuix(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
-                imageVector = Icons.Outlined.Folder,
+                imageVector = Icons.Rounded.Folder,
                 contentDescription = null,
                 tint = colorScheme.primary,
                 modifier = Modifier.size(24.dp)

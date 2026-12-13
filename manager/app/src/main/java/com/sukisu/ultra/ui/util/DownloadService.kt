@@ -12,6 +12,8 @@ import android.content.pm.ServiceInfo
 import android.net.Uri
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
+import android.provider.MediaStore
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import kotlinx.coroutines.CancellationException
@@ -50,6 +52,15 @@ internal fun resolveDownloadMimeType(fileName: String, providedMimeType: String?
         ?: URLConnection.guessContentTypeFromName(fileName)
         ?: "application/octet-stream"
 
+private const val HTTP_PARTIAL_CONTENT = 206
+private const val HTTP_RANGE_NOT_SATISFIABLE = 416
+
+/**
+ * 内部信号：服务端拒绝了我们的 Range（416），本地这份 `.part` 已经不可信。
+ * 只在 [DownloadService] 内部用来「丢掉前缀、从 0 再来一次」，不会冒泡给调用方。
+ */
+private class HttpRetryWithoutResume : IOException()
+
 class DownloadService : Service() {
 
     companion object {
@@ -85,6 +96,12 @@ class DownloadService : Service() {
         private const val COMPLETION_NOTIFICATION_ID_BASE = 100000
         private const val REGISTRY_DOWNLOAD_MAX_AGE_MS = 24L * 60 * 60 * 1000
 
+        /** 拿不到 Content-Length 时的落盘空间下限：至少留 128 MB 可用再写。 */
+        private const val MIN_FALLBACK_FREE_BYTES = 128L * 1024 * 1024
+
+        /** WakeLock 最长持有时间兜底：超时后系统自动释放，防止泄漏。 */
+        private const val WAKE_LOCK_TIMEOUT_MS = 10L * 60 * 60 * 1000
+
         /**
          * 取消一条下载。
          *
@@ -103,7 +120,12 @@ class DownloadService : Service() {
 
     private fun sanitizeFileName(raw: String): String {
         val base = raw.substringAfterLast('/').substringAfterLast('\\')
-        return base.replace(Regex("[\\x00-\\x1F]"), "_").trim().ifBlank { "download.bin" }
+            // 控制字符与 Windows 非法文件名字符 `: * ? " < > |` 替换成下划线；剥掉首尾点与空格。
+            .replace(Regex("[\\x00-\\x1F:*?\"<>|]"), "_")
+            .trim()
+            .trim('.')
+            .trim()
+        return base.ifBlank { "download.bin" }
     }
 
     private val activeJobs = ConcurrentHashMap<Int, Job>()
@@ -111,12 +133,20 @@ class DownloadService : Service() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private lateinit var notificationManager: NotificationManager
 
+    /** 下载期间持有的 PARTIAL_WAKE_LOCK：息屏后台下载不让 CPU 休眠拖住 socket 读。 */
+    private var wakeLock: PowerManager.WakeLock? = null
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
         notificationManager = getSystemService(NotificationManager::class.java)
         createNotificationChannel()
+        // 服务启动时清一遍上一轮被杀残留：registry 私有目录里超过 24h 的 .part / 空目录，
+        // 以及 MediaStore 里 IS_PENDING=1 的半截行（best-effort，失败只记日志）。
+        runCatching { RegistryDownloadStore.cleanup(registryStoreRoot(), REGISTRY_DOWNLOAD_MAX_AGE_MS) }
+            .onFailure { Log.w("DownloadService", "registry cleanup failed", it) }
+        sweepStalePendingMediaStore()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -132,6 +162,14 @@ class DownloadService : Service() {
                     ?.let { runCatching { DownloadCompletionAction.valueOf(it) }.getOrNull() }
                     ?: DownloadCompletionAction.INSTALL_MODULE
                 if (downloadId == -1) return START_NOT_STICKY
+
+                // 同一 downloadId 重复投递：旧任务的收尾钩子会按 id 摘除条目，直接跳过，
+                // 不让二次投递覆盖新任务的 activeJobs/activeCalls。
+                if (activeJobs.containsKey(downloadId)) {
+                    Log.w("DownloadService", "duplicate ACTION_DOWNLOAD for $downloadId, skip")
+                    return START_NOT_STICKY
+                }
+                acquireWakeLock()
 
                 val notification = buildProgressNotification(downloadId, fileName, 0)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
@@ -277,11 +315,17 @@ class DownloadService : Service() {
                             )
                         }
 
+                        // 落盘前预检剩余空间：已知体积按 1.2 倍余量要求；未知 Content-Length 给一个下限。
+                        val requiredBytes = when {
+                            total > 0 -> (total * 12 / 10).coerceAtLeast(total)
+                            else -> MIN_FALLBACK_FREE_BYTES
+                        }
                         ensureActive()
                         val destination = DownloadDestination.create(
                             this@DownloadService,
                             fileName,
                             mimeType,
+                            requiredBytes = requiredBytes,
                         )
                         pendingUri = destination.uri
                         displayName = destination.displayName
@@ -306,6 +350,15 @@ class DownloadService : Service() {
                                     )
                                 }
                                 progress.report(soFar)
+                            }
+                            // 拿到 Content-Length 时，写完必须与实际字节数对上：截断流按失败处理，
+                            // 半截文件由 finally 里的 pendingUri 兜底删除。校验路径由
+                            // DownloadVerifier.finish() 强卡，不走这里。
+                            if (total > 0 && soFar != total) {
+                                throw DownloadVerificationException(
+                                    DownloadVerificationException.Reason.SIZE_MISMATCH,
+                                    "Size mismatch: expected $total bytes, got $soFar",
+                                )
                             }
                             fos.flush()
                             transferred = soFar
@@ -339,7 +392,7 @@ class DownloadService : Service() {
                 if (!silentFailure) {
                     notificationManager.notify(
                         COMPLETION_NOTIFICATION_ID_BASE + id,
-                        buildFailureNotification(displayName, verificationFailure)
+                        buildFailureNotification(displayName, verificationFailure, e.message)
                     )
                 }
             } finally {
@@ -405,22 +458,60 @@ class DownloadService : Service() {
         }
         val root = registryStoreRoot()
         runCatching { RegistryDownloadStore.cleanup(root, REGISTRY_DOWNLOAD_MAX_AGE_MS) }
-        val call = registryClient(proxyBase).newCall(Request.Builder().url(url).build())
-        activeCalls[id] = call
-        ensureActive()
-        val file = call.execute().use { resp ->
-            if (!resp.isSuccessful) throw IOException("HTTP ${resp.code}")
-            val progress = ProgressReporter(id, fileName, expected.size)
-            RegistryDownloadStore.download(
-                input = resp.body.byteStream(),
-                root = root,
-                expected = expected,
-                fileName = fileName,
-                onProgress = progress::report,
-                checkActive = { ensureActive() },
-            )
+        val progress = ProgressReporter(id, fileName, expected.size)
+
+        // 断点续传：上一轮（可能是别的进程、别的页面）留下的半成品还能用就带 Range 接着下。
+        // 只有长度落在 (0, expected.size) 之间的才算候选；等于目标长度说明已经下完但没来得及改名，
+        // 大于目标长度说明之前那次是错的，两种情况都清掉重下。
+        val part = RegistryDownloadStore.partFileFor(root, expected)
+        var resume = runCatching { part.takeIf { it.isFile && it.length() in 1 until expected.size } }.getOrNull()
+        if (resume == null) runCatching { part.delete() }
+
+        var attempt = 0
+        while (true) {
+            attempt++
+            val offset = resume?.length() ?: 0L
+            val request = Request.Builder().url(url).apply {
+                if (offset > 0) header("Range", "bytes=$offset-")
+            }.build()
+            val call = registryClient(proxyBase).newCall(request)
+            activeCalls[id] = call
+            ensureActive()
+            try {
+                val file = call.execute().use { resp ->
+                    if (resp.code == HTTP_RANGE_NOT_SATISFIABLE) {
+                        // 服务端认为这个 Range 越界：本地这份前缀不可用，丢掉后从 0 再来一次
+                        runCatching { part.delete() }
+                        throw HttpRetryWithoutResume()
+                    }
+                    if (!resp.isSuccessful) throw IOException("HTTP ${resp.code}")
+                    val accepted = resp.code == HTTP_PARTIAL_CONTENT
+                    if (offset > 0 && !accepted) {
+                        // 200 表示服务端/代理没吃 Range，只能整份重下（此时 part 会被从头覆盖）
+                        Log.w("DownloadService", "range ignored by $url, restarting from zero")
+                    }
+                    RegistryDownloadStore.download(
+                        input = resp.body.byteStream(),
+                        root = root,
+                        expected = expected,
+                        fileName = fileName,
+                        onProgress = progress::report,
+                        checkActive = { ensureActive() },
+                        resumeFrom = if (offset > 0 && accepted) resume else null,
+                    )
+                }
+                return Uri.fromFile(file)
+            } catch (e: HttpRetryWithoutResume) {
+                if (attempt >= 2) throw IOException("HTTP $HTTP_RANGE_NOT_SATISFIABLE")
+                resume = null
+            } catch (e: IOException) {
+                // 传输中断：保留 .part，下一次重试（或用户重试）能接着下，不白费已下的字节
+                if (e !is DownloadVerificationException) {
+                    Log.w("DownloadService", "download interrupted at ${resume?.length() ?: 0} bytes", e)
+                }
+                throw e
+            }
         }
-        return Uri.fromFile(file)
     }
 
     private fun deleteDownload(uri: Uri) {
@@ -434,6 +525,51 @@ class DownloadService : Service() {
         }.onFailure {
             Log.w("DownloadService", "Failed to delete download: $uri", it)
         }
+    }
+
+    private fun acquireWakeLock() {
+        wakeLock?.let { if (it.isHeld) return }
+        runCatching {
+            val pm = getSystemService(PowerManager::class.java)
+            wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "TsukiSU:Download").apply {
+                setReferenceCounted(false)
+                acquire(WAKE_LOCK_TIMEOUT_MS)
+            }
+        }.onFailure { Log.w("DownloadService", "wakeLock acquire failed", it) }
+    }
+
+    private fun releaseWakeLock() {
+        wakeLock?.let { runCatching { if (it.isHeld) it.release() } }
+        wakeLock = null
+    }
+
+    /**
+     * 清掉上一轮进程/服务被杀残留在 MediaStore 里的 IS_PENDING=1 半截行：scoped storage 下
+     * 查询天然只返回本包自己的 Downloads 行，这里再只删修改时间早于 24h 的记录。
+     * best-effort，任何查询/删除失败都只记日志，不影响下载。
+     */
+    private fun sweepStalePendingMediaStore() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
+        runCatching {
+            val uri = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+            val cutoff = System.currentTimeMillis() - REGISTRY_DOWNLOAD_MAX_AGE_MS
+            contentResolver.query(
+                uri,
+                arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.IS_PENDING, MediaStore.MediaColumns.DATE_MODIFIED),
+                null, null, null,
+            )?.use { cursor ->
+                val idIdx = cursor.getColumnIndex(MediaStore.MediaColumns._ID)
+                val pendingIdx = cursor.getColumnIndex(MediaStore.MediaColumns.IS_PENDING)
+                val dateIdx = cursor.getColumnIndex(MediaStore.MediaColumns.DATE_MODIFIED)
+                while (cursor.moveToNext()) {
+                    if (cursor.getInt(pendingIdx) != 1) continue
+                    val dateMod = cursor.getLong(dateIdx) * 1000
+                    if (dateMod >= cutoff) continue
+                    val rowId = cursor.getLong(idIdx)
+                    contentResolver.delete(uri, "${MediaStore.MediaColumns._ID}=?", arrayOf(rowId.toString()))
+                }
+            }
+        }.onFailure { Log.w("DownloadService", "pending MediaStore sweep failed", it) }
     }
 
     private fun buildProgressNotification(
@@ -511,11 +647,16 @@ class DownloadService : Service() {
     private fun buildFailureNotification(
         fileName: String,
         verificationFailure: DownloadVerificationException.Reason? = null,
+        error: String? = null,
     ) = NotificationCompat.Builder(this, CHANNEL_ID)
         .setContentTitle(getString(R.string.download_failed_title))
         .setContentText(
             when (verificationFailure) {
-                null -> getString(R.string.download_failed_content, fileName)
+                null -> if (error?.startsWith("Not enough free space") == true) {
+                    getString(R.string.mo_dl_no_space)
+                } else {
+                    getString(R.string.download_failed_content, fileName)
+                }
                 DownloadVerificationException.Reason.URL_NOT_ALLOWED -> getString(R.string.module_repo_download_url_blocked)
                 DownloadVerificationException.Reason.SIZE_MISMATCH,
                 DownloadVerificationException.Reason.SHA256_MISMATCH ->
@@ -551,6 +692,7 @@ class DownloadService : Service() {
 
     private fun stopForegroundIfIdle() {
         if (activeJobs.isEmpty()) {
+            releaseWakeLock()
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
         }
@@ -567,6 +709,7 @@ class DownloadService : Service() {
         }
         serviceScope.cancel()
         activeCalls.values.forEach { it.cancel() }
+        releaseWakeLock()
         super.onDestroy()
     }
 }

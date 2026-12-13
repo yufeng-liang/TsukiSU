@@ -11,8 +11,8 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.Icons
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.graphicsLayer
@@ -167,7 +167,9 @@ fun BackupMiuix(
                                         haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                         actions.onClearSelection()
                                     }) {
-                                        Icon(painter = rememberSymbolPainter(MiuixIcons.Symbol.Clear), contentDescription = null)
+                                        // 取消多选是「关掉这个模式」，用叉号；橡皮擦（Clear）是"把内容擦掉"，
+                                        // 放这里会被读成删除已选内容，跟旁边的删除按钮撞语义。
+                                        Icon(painter = rememberSymbolPainter(MiuixIcons.Symbol.Close1), contentDescription = null)
                                     }
                                 } else {
                                     IconButton(onClick = {
@@ -483,7 +485,7 @@ internal fun ExpandChevron(expanded: Boolean) {
         label = "chevron",
     )
     Icon(
-        imageVector = Icons.Filled.ExpandMore,
+        imageVector = Icons.Rounded.ExpandMore,
         contentDescription = null,
         modifier = Modifier.graphicsLayer { rotationZ = rotation },
     )
@@ -1108,7 +1110,7 @@ private fun LazyListScope.restoreTabItems(
                 }
                 if (!state.selecting) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                         contentDescription = null,
                     )
                 }

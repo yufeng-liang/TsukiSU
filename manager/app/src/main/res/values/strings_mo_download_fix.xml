@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 模块商店下载链路修复（P2/P3）补充文案；前缀 mo_dl_ -->
+    <string name="mo_dl_download_timeout">Download timed out, please retry</string>
+    <string name="mo_dl_no_space">Not enough free storage space to download this file</string>
+    <string name="mo_dl_flash_error_code">Error code: %1$d.\n %2$s Please save and check the log.\n</string>
+    <string name="mo_dl_log_saved_to">Log saved to %1$s</string>
+    <string name="mo_dl_log_save_failed">Failed to save log: %1$s</string>
+</resources>

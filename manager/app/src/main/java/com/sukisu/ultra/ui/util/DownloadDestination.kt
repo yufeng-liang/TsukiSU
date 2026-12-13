@@ -7,6 +7,7 @@ import android.content.Context
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.os.StatFs
 import android.provider.MediaStore
 import androidx.annotation.RequiresApi
 import androidx.core.content.FileProvider
@@ -30,8 +31,14 @@ internal class DownloadDestination private constructor(
     }
 
     companion object {
-        fun create(context: Context, displayName: String, mimeType: String?): DownloadDestination {
+        /**
+         * [requiredBytes] 是本次落盘至少需要的字节数（已知 Content-Length 时由服务层按
+         * 1.2 倍余量算出；未知时传一个下限）。落盘前先用 StatFs 预检，空间不足直接失败，
+         * 不把 IOException 留到写盘中途。
+         */
+        fun create(context: Context, displayName: String, mimeType: String?, requiredBytes: Long = 0L): DownloadDestination {
             val safeName = sanitizeDisplayName(displayName)
+            ensureFreeSpace(context, requiredBytes)
             return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 createMediaStoreDestination(context, safeName, mimeType)
             } else {
@@ -45,8 +52,10 @@ internal class DownloadDestination private constructor(
             displayName: String,
             mimeType: String?,
         ): DownloadDestination {
+            // MediaStore 落盘前先查同名：已有用户文件时自动加 (1)/(2) 后缀，避免静默覆盖。
+            val uniqueName = uniqueMediaStoreName(context, displayName)
             val values = ContentValues().apply {
-                put(MediaStore.Downloads.DISPLAY_NAME, displayName)
+                put(MediaStore.Downloads.DISPLAY_NAME, uniqueName)
                 put(MediaStore.Downloads.MIME_TYPE, mimeType ?: "application/octet-stream")
                 put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
                 put(MediaStore.Downloads.IS_PENDING, 1)
@@ -106,10 +115,63 @@ internal class DownloadDestination private constructor(
             return file
         }
 
-        private fun sanitizeDisplayName(raw: String): String =
-            raw.substringAfterLast('/').substringAfterLast('\\').trim()
-                .replace(Regex("[\\x00-\\x1F]"), "_")
-                .ifBlank { "download.bin" }
+        @RequiresApi(Build.VERSION_CODES.Q)
+        private fun uniqueMediaStoreName(context: Context, desired: String): String {
+            val existing = runCatching {
+                val uri = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+                context.contentResolver.query(
+                    uri,
+                    arrayOf(MediaStore.Downloads.DISPLAY_NAME),
+                    null, null, null,
+                )?.use { cursor ->
+                    val idx = cursor.getColumnIndex(MediaStore.Downloads.DISPLAY_NAME)
+                    buildSet {
+                        while (cursor.moveToNext()) {
+                            cursor.getString(idx)?.let(::add)
+                        }
+                    }
+                }
+            }.getOrNull() ?: emptySet()
+            if (desired !in existing) return desired
+            val dot = desired.lastIndexOf('.')
+            val stem = if (dot > 0) desired.substring(0, dot) else desired
+            val extension = if (dot > 0) desired.substring(dot) else ""
+            var index = 1
+            var candidate = desired
+            while (candidate in existing) {
+                candidate = "$stem (${index++})$extension"
+            }
+            return candidate
+        }
+
+        /**
+         * 落盘前检查可用空间：外部公共下载目录（Q+）与私有缓存目录（Pre-Q）都看一遍，
+         * 任一文件系统剩余空间不足 [requiredBytes] 就抛 IOException。
+         */
+        private fun ensureFreeSpace(context: Context, requiredBytes: Long) {
+            if (requiredBytes <= 0L) return
+            val roots = listOfNotNull(
+                context.cacheDir,
+                runCatching { Environment.getExternalStorageDirectory() }.getOrNull(),
+            )
+            for (root in roots) {
+                val stat = StatFs(root.absolutePath)
+                val free = stat.blockSizeLong * stat.availableBlocksLong
+                if (free < requiredBytes) {
+                    throw IOException("Not enough free space for ${requiredBytes} bytes on ${root.absolutePath}")
+                }
+            }
+        }
+
+        private fun sanitizeDisplayName(raw: String): String {
+            val base = raw.substringAfterLast('/').substringAfterLast('\\')
+                // 控制字符与 Windows 非法文件名字符 `: * ? " < > |` 替换成下划线。
+                .replace(Regex("[\\x00-\\x1F:*?\"<>|]"), "_")
+                .trim()
+                .trim('.')
+                .trim()
+            return base.ifBlank { "download.bin" }
+        }
     }
 }
 

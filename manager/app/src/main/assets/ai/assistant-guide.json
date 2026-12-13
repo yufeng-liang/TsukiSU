@@ -820,8 +820,8 @@
         ]
       },
       "body": {
-        "en": "The two module switches. allowModuleAccess opens lookups: installed modules, module capabilities, and repository search. allowModuleInstall opens installation, both from a local zip and from a GitHub repository. Installing touches system partitions and a wrong module can prevent booting, so keep this off by default and turn it on only when you know what you are installing. A reboot is usually required afterwards; the assistant never reboots for you and never picks a version for you. After module_search, check the package name and author before installing.",
-        "zh": "模块两个开关。allowModuleAccess 放行查询：看已装模块、看模块系统支持什么、在仓库里搜索。allowModuleInstall 放行安装，包括从本地 zip 和从 GitHub 仓库两条路径。安装会改系统分区，装错模块可能导致无法开机，所以这个开关建议默认关闭，只在明确要装某个模块时打开。安装完成后通常要重启才生效，助手不会自动重启，也不会替你决定装哪个版本。用 module_search 找到目标后，先核对包名和作者，再让助手安装，能避开同名假冒包。"
+        "en": "The two module switches. allowModuleAccess opens lookups: installed modules, module capabilities, and repository search. allowModuleInstall opens installation, both from a local zip and from a GitHub repository. Installing touches system partitions and a wrong module can prevent booting, so keep this off by default and turn it on only when you know what you are installing. A reboot is usually required afterwards; the assistant never reboots for you and never picks a version for you. After module_search, check the package name and author before installing. The module contribution and upload entry lives on the settings page; the assistant only points the way to that entry and never submits a package on the user's behalf.",
+        "zh": "模块两个开关。allowModuleAccess 放行查询：看已装模块、看模块系统支持什么、在仓库里搜索。allowModuleInstall 放行安装，包括从本地 zip 和从 GitHub 仓库两条路径。安装会改系统分区，装错模块可能导致无法开机，所以这个开关建议默认关闭，只在明确要装某个模块时打开。安装完成后通常要重启才生效，助手不会自动重启，也不会替你决定装哪个版本。用 module_search 找到目标后，先核对包名和作者，再让助手安装，能避开同名假冒包。模块投稿与上传入口在设置页，助手只指路到该入口，不会代用户提交包。"
       },
       "related": [
         "capabilities-modules",

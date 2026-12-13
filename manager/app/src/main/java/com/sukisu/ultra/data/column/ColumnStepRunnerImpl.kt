@@ -46,9 +46,13 @@ private const val HMA_DIR_GLOB = "/data/misc/*hide_my_applist* /data/misc/*/*hid
 /**
  * 专栏命令的安全边界。
  *
- * 命令来自索引仓（远程下发），界面上给用户看过原文才执行；这里再拦一道「明显不可逆」的模式，
- * 防止索引写错/被改之后，一次「跟着做」把设备送走。宽严的取舍：宁可拒绝一条其实无害的命令，
+ * 命令来自索引仓（远程下发），界面上给用户看过原文才执行；这里再拦一道「明显不可逆 / 可混淆」的
+ * 模式，防止索引写错/被改之后，一次「跟着做」把设备送走。宽严的取舍：宁可拒绝一条其实无害的命令，
  * 也不放过 rm -rf / 这种一次就结束的。
+ *
+ * 边界说明：这是**黑名单纵深**，不是命令白名单。现有专栏文案可能合法使用 `$()` 命令替换、变量
+ * 展开，因此这里不一刀切拦截；反引号形态、管道到解释器、`sh -c` 包裹、`eval`、`base64 -d`
+ * 配合管道/重定向这类**明显可混淆**的形态才拦。命令语义风险最终由用户确认环节承担。
  */
 private val DANGEROUS_COMMAND_PATTERNS: List<Regex> = listOf(
     // 删除根目录：rm -rf /、rm -r /、rm -rf /*、su -c 'rm -rf /' 之类。
@@ -62,6 +66,16 @@ private val DANGEROUS_COMMAND_PATTERNS: List<Regex> = listOf(
     Regex("""(?:>|of=)\s*/dev/block"""),
     // 强制重启：绕过正常关机流程，可能丢数据。
     Regex("""\breboot\b[^\n;&|]*\s(?:-f|--force)\b"""),
+    // 管道直接接解释器：xxx | sh / bash / zsh（含 /bin/sh 这类绝对路径）。
+    Regex("""\|\s*(?:/[\w./-]*/)?(?:sh|bash|zsh)\b"""),
+    // 内嵌解释器包裹：sh -c / bash -c / zsh -c 包住一段混淆命令。
+    Regex("""\b(?:sh|bash|zsh)\s+-c\b"""),
+    // eval 执行拼接出来的字符串。
+    Regex("""\beval\b"""),
+    // 反引号命令替换（只拦反引号形态；$() 现有专栏文案可能合法使用，不在此列）。
+    Regex("""`"""),
+    // base64 -d 解码后直接接管道或重定向：解码产物落到 shell 或文件。
+    Regex("""base64\s+-d\b[^\n]*(?:\||>)"""),
 )
 
 /**
@@ -886,8 +900,8 @@ class ColumnStepRunnerImpl(
         if (DANGEROUS_COMMAND_PATTERNS.any { it.containsMatchIn(command) }) {
             log.line("已拒绝：$command")
             return failed(
-                "命令被安全策略拒绝：专栏命令不允许删除根目录、直接读写块设备、格式化或强制重启。" +
-                    "如果你确认要执行，请自行在终端里运行。",
+                "命令被安全策略拒绝：专栏命令不允许删除根目录、直接读写块设备、格式化、强制重启，" +
+                    "或管道到解释器 / eval / 反引号这类混淆形态。如果你确认要执行，请自行在终端里运行。",
                 log
             )
         }

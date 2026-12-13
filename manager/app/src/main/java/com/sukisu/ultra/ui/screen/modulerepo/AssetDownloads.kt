@@ -49,10 +49,22 @@ class AssetDownloads internal constructor(
     private val states = mutableStateMapOf<String, AssetDownload>()
 
     /** 下载失败时的用户提示：用进程级 context 弹 Toast，不需要页面参与。 */
-    private val onFailed: (DownloadManager.DownloadState) -> Unit = {
+    private val onFailed: (DownloadManager.DownloadState) -> Unit = { state ->
+        // 复用更新流程那套归因文案：地址被拒 / 大小不符 / SHA-256 不符 / 一般失败，
+        // state.fileName 就是入队时记下的文件名，不必再从闭包外补传。空间不足单独给明确文案。
+        val message = if (state.error?.startsWith("Not enough free space") == true) {
+            ksuApp.getString(R.string.mo_dl_no_space)
+        } else {
+            downloadFailureMessage(ksuApp, state, state.fileName)
+        }
+        Toast.makeText(ksuApp, message, Toast.LENGTH_SHORT).show()
+    }
+
+    /** 整条候选链在等待窗口内全部超时（无终态回调）时的提示：与 onFailed 分开，便于区分原因。 */
+    private val onTimeout: () -> Unit = {
         Toast.makeText(
             ksuApp,
-            ksuApp.getString(R.string.module_repo_download_failed),
+            ksuApp.getString(R.string.mo_dl_download_timeout),
             Toast.LENGTH_SHORT,
         ).show()
     }
@@ -103,18 +115,27 @@ class AssetDownloads internal constructor(
         // 约束不了别的主机，所以宁可明示「不校验」，也不能让代理伪装成校验通过。
         val expected = ExpectedFile.parse(asset.size, asset.sha256)
             ?.takeIf { RegistryUrls.isAllowedReleaseDownloadUrl(url) }
+        // 索引给了体积就把它作为流式上限（留 20% 余量），超长流/截断流在落盘阶段就被拦住，
+        // 不会一直写到磁盘满；索引没给体积（size <= 0）时不设上限，服务层另有 Content-Length 预检。
+        val maxBytes = (asset.size * 6 / 5).takeIf { asset.size > 0 }
         scope.launch(Dispatchers.IO) {
             download(
                 url = url,
                 fileName = asset.name,
                 altUrl = asset.downloadUrlFallback,
                 expected = expected,
+                maxBytes = maxBytes,
                 onDownloaded = { uri ->
                     mutate(url) { it.copy(isDownloading = false, progress = 100, uri = uri) }
                     onCompleted(uri)
                 },
-                onProgress = { percent -> mutate(url) { it.copy(progress = percent) } },
+                onProgress = { percent ->
+                    // 候选切换时进度只进不退：前一个代理下到 60%，换下一候选从 0 上报也不能把
+                    // 胶囊数字拉回去。
+                    mutate(url) { it.copy(progress = maxOf(it.progress, percent)) }
+                },
                 onFailed = onFailed,
+                onTimeout = onTimeout,
             )
             // A failed download returns without calling anything back, so the "downloading" flag has
             // to be cleared here or the button would sit on a progress ring forever. On success this

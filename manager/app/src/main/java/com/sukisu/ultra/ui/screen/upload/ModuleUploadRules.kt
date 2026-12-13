@@ -7,6 +7,7 @@ import com.sukisu.ultra.ui.util.BatchLimits
 import com.sukisu.ultra.ui.util.CheckStatus
 import com.sukisu.ultra.ui.util.ContributionBatch
 import com.sukisu.ultra.ui.util.MineModule
+import com.sukisu.ultra.ui.util.ModuleContribution
 import com.sukisu.ultra.ui.util.ProofItem
 import com.sukisu.ultra.ui.util.UpdateEligibility
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -456,6 +457,16 @@ object ModuleUploadRules {
         /** 出处与仓库都没填，索引里也没绑过仓库——连一条来源都没有。 */
         ORIGIN,
         OWNERSHIP,
+        /** 模块 id 不符合命名规则（首字母开头，只含字母/数字/点/下划线/连字符）。 */
+        ID_INVALID,
+        /** module.prop 缺少 version。 */
+        VERSION_MISSING,
+        /** module.prop 缺少 author。 */
+        AUTHOR_MISSING,
+        /** module.prop 缺少 description。 */
+        DESCRIPTION_MISSING,
+        /** versionCode 不是正数。 */
+        VERSION_CODE_INVALID,
     }
 
     /**
@@ -531,6 +542,13 @@ object ModuleUploadRules {
         if (!consent) blockers += SubmitBlocker.CONSENT
         if (!signatureValid && !sessionActive) blockers += SubmitBlocker.PROOF
         if (!proofReady(items)) blockers += SubmitBlocker.PROOF
+        // module.prop 自身的形状与必填字段：这些只能靠换一份作者原包消掉，
+        // 与本地四闸（来源/链接形状）分开报，提交前就能看到是哪一枚缺了哪一项。
+        if (items.any { !ModuleContribution.isValidId(it.id) }) blockers += SubmitBlocker.ID_INVALID
+        if (items.any { it.version.isBlank() }) blockers += SubmitBlocker.VERSION_MISSING
+        if (items.any { it.author.isBlank() }) blockers += SubmitBlocker.AUTHOR_MISSING
+        if (items.any { it.description.isBlank() }) blockers += SubmitBlocker.DESCRIPTION_MISSING
+        if (items.any { it.versionCode <= 0L }) blockers += SubmitBlocker.VERSION_CODE_INVALID
         // 手选包的收录状态查完再放行：正在查时别让用户抢在结果前面提交；
         // 已经收录的那一版不再重复投（要换内容走下架/更新那条路，不在本屏）。
         if (items.any { it.checking }) blockers += SubmitBlocker.CHECKING
@@ -584,6 +602,11 @@ object ModuleUploadRules {
             SubmitBlocker.ORIGIN,
             SubmitBlocker.LIMITS,
             SubmitBlocker.EMPTY,
+            SubmitBlocker.ID_INVALID,
+            SubmitBlocker.VERSION_MISSING,
+            SubmitBlocker.AUTHOR_MISSING,
+            SubmitBlocker.DESCRIPTION_MISSING,
+            SubmitBlocker.VERSION_CODE_INVALID,
             -> true
 
             SubmitBlocker.ALREADY_SUBMITTED,

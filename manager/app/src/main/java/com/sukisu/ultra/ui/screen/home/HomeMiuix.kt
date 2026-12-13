@@ -35,11 +35,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.MenuBook
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Error
-import androidx.compose.material.icons.filled.VolunteerActivism
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Error
+import androidx.compose.material.icons.rounded.VolunteerActivism
 import androidx.compose.material.icons.rounded.CheckCircleOutline
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.runtime.Composable
@@ -361,19 +361,19 @@ private fun UpdateProgressCard(state: HomeUiState) {
                 }
                 when {
                     failed -> Icon(
-                        imageVector = Icons.Default.Error,
+                        imageVector = Icons.Rounded.Error,
                         contentDescription = null,
                         tint = colorScheme.error,
                     )
 
                     settled -> Icon(
-                        imageVector = Icons.Default.CheckCircle,
+                        imageVector = Icons.Rounded.CheckCircle,
                         contentDescription = null,
                         tint = if (isInDarkTheme()) UiSemanticColors.SuccessDark else UiSemanticColors.SuccessLight,
                     )
 
                     else -> Icon(
-                        imageVector = Icons.Default.Download,
+                        imageVector = Icons.Rounded.Download,
                         contentDescription = null,
                         tint = colorScheme.primary,
                     )
@@ -810,7 +810,7 @@ private fun SupportLinks(
             summary = stringResource(R.string.home_support_developer_summary),
             startAction = {
                 Icon(
-                    imageVector = Icons.Filled.VolunteerActivism,
+                    imageVector = Icons.Rounded.VolunteerActivism,
                     contentDescription = stringResource(R.string.home_support_developer),
                     modifier = Modifier.padding(end = 6.dp),
                     tint = colorScheme.onBackground,
@@ -823,7 +823,7 @@ private fun SupportLinks(
             summary = stringResource(R.string.home_click_to_learn_kernelsu),
             startAction = {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.MenuBook,
+                    imageVector = Icons.AutoMirrored.Rounded.MenuBook,
                     contentDescription = stringResource(R.string.home_learn_kernelsu),
                     modifier = Modifier.padding(end = 6.dp),
                     tint = colorScheme.onBackground,

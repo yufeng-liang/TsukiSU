@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 详情页修复：发布记录加载失败，以及资产缺少可用的完整性校验值。 -->
+    <string name="mo_dt_releases_failed">加载发布记录失败，请检查网络后重试。</string>
+    <string name="mo_dt_integrity_unchecked">未提供校验值，安装前无法校验完整性。</string>
+</resources>

@@ -217,7 +217,12 @@ class ContributionBatchTest {
         val limits = BatchLimits(maxModules = 8, maxBytes = 10, maxTotalBytes = 1000)
         val tooBig = ContributionBatch.localRejection(listOf(big), limits) as ContributionText.Res
         assertEquals(R.string.module_upload_zip_too_large, tooBig.id)
-        assertEquals(listOf("（10 B）"), tooBig.args)
+        // 尺寸括注是嵌套的一条文案（外层括号 + 内层带单位），不是拼好的字符串：
+        // 这两层都进资源，才能跟着语言/单位走，所以断言比的是嵌套结构而不是「（10 B）」。
+        assertEquals(
+            listOf(text(R.string.mo_up_size_hint, text(R.string.mo_up_size_b, 10L))),
+            tooBig.args,
+        )
     }
 
     @Test
@@ -227,7 +232,10 @@ class ContributionBatchTest {
         val limits = BatchLimits(maxModules = 8, maxBytes = 100, maxTotalBytes = 15)
         val overTotal = ContributionBatch.localRejection(listOf(a, b), limits) as ContributionText.Res
         assertEquals(R.string.module_upload_batch_too_large, overTotal.id)
-        assertEquals(listOf("（15 B）"), overTotal.args)
+        assertEquals(
+            listOf(text(R.string.mo_up_size_hint, text(R.string.mo_up_size_b, 15L))),
+            overTotal.args,
+        )
     }
 
     @Test
@@ -261,8 +269,9 @@ class ContributionBatchTest {
             ContributionBatch.errorCopy(403, "proof_used", null),
         )
         // 上限未知时只给「超过上限」，绝不在本地编一个数字出来。
+        // 未知被表示成「空串文案」而不是 null：外层资源照样有一个 %1$s，只是渲染出来是空的。
         assertEquals(
-            text(R.string.module_upload_zip_too_large, ""),
+            text(R.string.module_upload_zip_too_large, rawText("")),
             ContributionBatch.errorCopy(413, "zip_too_large", null),
         )
         assertEquals(text(R.string.module_upload_rate_limited), ContributionBatch.errorCopy(429, null, null))
@@ -309,11 +318,17 @@ class ContributionBatchTest {
             maxTotalBytes = 64L * 1024 * 1024,
         )
         assertEquals(
-            text(R.string.module_upload_zip_too_large, "（8 MiB）"),
+            text(
+                R.string.module_upload_zip_too_large,
+                text(R.string.mo_up_size_hint, text(R.string.mo_up_size_mib, 8L)),
+            ),
             ContributionBatch.errorCopy(413, "zip_too_large", null, limits),
         )
         assertEquals(
-            text(R.string.module_upload_batch_too_large, "（64 MiB）"),
+            text(
+                R.string.module_upload_batch_too_large,
+                text(R.string.mo_up_size_hint, text(R.string.mo_up_size_mib, 64L)),
+            ),
             ContributionBatch.errorCopy(413, "batch_too_large", null, limits),
         )
         assertEquals(
@@ -322,7 +337,7 @@ class ContributionBatchTest {
         )
         // 拿不到上限时不编数字：提示位留空，句子里只说「超过上限」。
         assertEquals(
-            text(R.string.module_upload_zip_too_large, ""),
+            text(R.string.module_upload_zip_too_large, rawText("")),
             ContributionBatch.errorCopy(413, "zip_too_large", null, null),
         )
     }

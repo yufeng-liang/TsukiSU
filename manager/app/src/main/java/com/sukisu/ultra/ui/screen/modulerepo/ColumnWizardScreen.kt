@@ -159,6 +159,7 @@ import com.sukisu.ultra.data.column.ColumnWizardUiState
 import com.sukisu.ultra.data.model.RepoColumnStep
 import com.sukisu.ultra.data.model.externalAppPackage
 import com.sukisu.ultra.data.model.RepoColumnTopic
+import com.sukisu.ultra.ui.component.dialog.DestructiveTextButton
 import com.sukisu.ultra.ui.component.material.ExpressiveConfirmDialog
 import com.sukisu.ultra.ui.component.material.ExpressiveScaffold
 import com.sukisu.ultra.ui.component.material.TonalCard
@@ -186,6 +187,15 @@ import top.yukonga.miuix.kmp.basic.Surface as MiuixSurface
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import top.yukonga.miuix.kmp.basic.TextButton as MiuixTextButton
 import com.sukisu.ultra.ui.component.miuix.GlassBarSurface
+import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogMotion
+import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
+import com.sukisu.ultra.ui.component.miuix.rememberPageGlassBackdrop
+import top.yukonga.miuix.kmp.glass.glassPanel
+import top.yukonga.miuix.kmp.material.GlassDefaults
+import top.yukonga.miuix.kmp.material.GlassEdgeStrokes
+import top.yukonga.miuix.kmp.material.GlassMaterials
+import top.yukonga.miuix.kmp.material.GlassShape
+import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import com.sukisu.ultra.ui.component.miuix.TopAppBar
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 
@@ -358,46 +368,31 @@ fun ColumnWizardScreen(
             }
         }
     }
-    // 预检框两套皮肤共用 Material 版：Miuix 没有可靠的对话框 API，硬造一个只会和行为约定打架。
-    // Material 模式下 AiAssistantMaterialTheme 直通（不多套一层主题），Miuix 模式下它才生成
-    // 同源 MD3 调色板，免得弹框落回框架默认配色——所以统一套一层，不改变 Material 分支的行为。
+    // 预检框两套皮肤共用同一份文案，但组件分开：Miuix 走 OverlayDialog + 玻璃表面，
+    // Material 走 AlertDialog。主题包装放进各自分支里，避免 Miuix 内容被多套一层 MD3 主题。
     state.preflight?.let { plan ->
-        AiAssistantMaterialTheme {
-            ColumnPreflightDialog(
-                plan = plan,
-                onConfirm = onConfirmPreflight,
-                onDismiss = onDismissPreflight,
-            )
-        }
+        ColumnPreflightDialog(
+            plan = plan,
+            onConfirm = onConfirmPreflight,
+            onDismiss = onDismissPreflight,
+        )
     }
     // 一键执行跑到带 confirm 的高危步骤时，只弹一次确认；确认后继续跑剩下的步骤。
     state.stepConfirm?.let { request ->
-        AiAssistantMaterialTheme {
-            AlertDialog(
-                onDismissRequest = onCancelStepConfirm,
-                title = { Text(text = request.title) },
-                text = { Text(text = request.message) },
-                confirmButton = {
-                    TextButton(onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
-                        onConfirmStep()
-                    }) {
-                        Text(text = stringResource(R.string.column_step_confirm_run))
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
-                        onCancelStepConfirm()
-                    }) {
-                        Text(text = stringResource(R.string.column_step_confirm_cancel))
-                    }
-                },
-            )
-        }
+        WizardConfirmDialog(
+            title = request.title,
+            message = request.message,
+            confirmText = stringResource(R.string.column_step_confirm_run),
+            dismissText = stringResource(R.string.column_step_confirm_cancel),
+            onConfirm = {
+                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                onConfirmStep()
+            },
+            onDismiss = onCancelStepConfirm,
+        )
     }
     // 跑完整个专题的庆祝：这是全流程唯一值得打断一次的地方，所以做成全屏而不是内联卡片。
-    // 和预检框一样套 AiAssistantMaterialTheme：Miuix 模式下才需要它生成同源调色板。
+    // 和重启倒计时一样套 AiAssistantMaterialTheme：它在 Miuix 模式下生成同源调色板。
     if (state.celebrate || previewCelebrate) {
         AiAssistantMaterialTheme {
             ColumnCelebrationOverlay(
@@ -444,28 +439,124 @@ fun ColumnWizardScreen(
     }
     // 测试菜单：长按顶栏标题才会出现，正式流程永远碰不到。
     if (showTestMenu) {
+        WizardConfirmDialog(
+            title = stringResource(R.string.column_wizard_test_title),
+            message = stringResource(R.string.column_wizard_test_body),
+            confirmText = stringResource(R.string.column_wizard_test_celebrate),
+            dismissText = stringResource(R.string.column_wizard_test_countdown),
+            onConfirm = {
+                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                showTestMenu = false
+                previewCelebrate = true
+            },
+            onDismiss = {
+                showTestMenu = false
+                previewCountdown = 10
+            },
+        )
+    }
+}
+
+/**
+ * 向导里的通用二次确认框（步骤确认、测试菜单共用）。
+ *
+ * Miuix 皮肤走 OverlayDialog + 玻璃表面：玻璃档自动变成玻璃弹窗，标准档退回 library 的
+ * 实底，与全 App 其余 80 处弹窗同一套口径；Material 皮肤保持原来的 AlertDialog。
+ */
+@Composable
+private fun WizardConfirmDialog(
+    title: String,
+    message: String,
+    confirmText: String,
+    dismissText: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+    // 回滚这类不可撤销的操作要把确认键标红，否则「回滚」和「继续」长得一样安全。
+    destructive: Boolean = false,
+) {
+    if (LocalUiMode.current == UiMode.Miuix) {
+        OverlayDialog(
+            show = true,
+            title = title,
+            surface = miuixGlassDialogSurface(),
+            motion = miuixGlassDialogMotion(),
+            onDismissRequest = onDismiss,
+        ) {
+            MiuixText(message, style = MiuixTheme.textStyles.body2)
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                MiuixTextButton(
+                    dismissText,
+                    onClick = onDismiss,
+                    modifier = Modifier.weight(1f),
+                )
+                if (destructive) {
+                    DestructiveTextButton(
+                        text = confirmText,
+                        onClick = onConfirm,
+                        modifier = Modifier.weight(1f),
+                    )
+                } else {
+                    MiuixTextButton(
+                        confirmText,
+                        onClick = onConfirm,
+                        modifier = Modifier.weight(1f),
+                        colors = MiuixButtonDefaults.textButtonColorsPrimary(),
+                    )
+                }
+            }
+        }
+    } else {
         AiAssistantMaterialTheme {
             AlertDialog(
-                onDismissRequest = { showTestMenu = false },
-                title = { Text(stringResource(R.string.column_wizard_test_title)) },
-                text = { Text(stringResource(R.string.column_wizard_test_body)) },
+                onDismissRequest = onDismiss,
+                title = { Text(text = title) },
+                text = { Text(text = message) },
                 confirmButton = {
-                    TextButton(onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
-                        showTestMenu = false
-                        previewCelebrate = true
-                    }) { Text(stringResource(R.string.column_wizard_test_celebrate)) }
+                    if (destructive) {
+                        TextButton(
+                            onClick = onConfirm,
+                            colors = ButtonDefaults.textButtonColors(
+                                contentColor = MaterialTheme.colorScheme.error,
+                            ),
+                        ) { Text(text = confirmText) }
+                    } else {
+                        TextButton(onClick = onConfirm) { Text(text = confirmText) }
+                    }
                 },
-                dismissButton = {
-                    TextButton(onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
-                        showTestMenu = false
-                        previewCountdown = 10
-                    }) { Text(stringResource(R.string.column_wizard_test_countdown)) }
-                },
+                dismissButton = { TextButton(onClick = onDismiss) { Text(text = dismissText) } },
             )
         }
     }
+}
+
+/**
+ * 全屏自绘浮层（庆祝、重启倒计时）里的卡片底板。
+ *
+ * 玻璃档走官方 `glassPanel`，采样当前页面的录制层，卡片会像其他玻璃弹窗一样透出下层的
+ * 模糊内容；不满足玻璃条件（标准档、关模糊、设备不支持、没有采样源）时，`fallback`
+ * 直接铺原来的实底颜色，观感与改动前一致。
+ *
+ * 这里不用 `miuixGlassDialogSurface()`：那个返回的是 OverlayDialog 的 surface 槽位，
+ * 而这两个浮层是自带黑色全屏遮罩的自绘 `Dialog`，只需要一个「玻璃卡片」修饰符。
+ */
+@Composable
+private fun Modifier.glassOverlayCard(corner: Dp, shape: RoundedCornerShape, fallbackColor: Color): Modifier {
+    val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
+    val backdrop = rememberPageGlassBackdrop()
+    return this
+        .clip(shape)
+        .glassPanel(
+            backdrop = backdrop,
+            shape = GlassShape(corner),
+            style = GlassDefaults.style(isDark),
+            material = GlassMaterials.puredThinGlass(isDark),
+            stroke = GlassEdgeStrokes.forTheme(isDark),
+            shading = false,
+            fallback = Modifier.background(fallbackColor),
+        )
 }
 
 /**
@@ -485,12 +576,15 @@ private fun RebootCountdownOverlay(
         onDismissRequest = {},
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
-        Card(
+        Box(
             modifier = Modifier
                 .fillMaxWidth(0.86f)
-                .wrapContentHeight(),
-            shape = RoundedCornerShape(24.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+                .wrapContentHeight()
+                .glassOverlayCard(
+                    corner = 24.dp,
+                    shape = RoundedCornerShape(24.dp),
+                    fallbackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                ),
         ) {
             Column(
                 modifier = Modifier
@@ -680,17 +774,19 @@ private fun ColumnCelebrationOverlay(
                 },
                 contentAlignment = Alignment.Center,
             ) {
-                Surface(
+                Box(
                     modifier = Modifier
                         .padding(horizontal = 32.dp)
                         .graphicsLayer {
                             scaleX = cardScale
                             scaleY = cardScale
                         }
-                        .clickable(enabled = false) {},
-                    shape = RoundedCornerShape(28.dp),
-                    color = colors.surface,
-                    tonalElevation = 8.dp,
+                        .clickable(enabled = false) {}
+                        .glassOverlayCard(
+                            corner = 28.dp,
+                            shape = RoundedCornerShape(28.dp),
+                            fallbackColor = colors.surface,
+                        ),
                 ) {
                     Column(
                         modifier = Modifier.padding(horizontal = 24.dp, vertical = 30.dp),
@@ -776,8 +872,8 @@ private fun ColumnCelebrationOverlay(
  * Miuix 皮肤下的执行向导。
  *
  * 与 Material 版共用同一套状态、同一批回调，只换外壳。两个对话框（高风险步骤确认、一键执行预检）
- * 仍是 Material 组件：Miuix 没有可靠的对话框 API，硬造一个只会和行为约定打架。调用处用
- * [AiAssistantMaterialTheme] 单独包一层同源 MD3 调色板，免得弹框落回框架默认配色。
+ * 由 [WizardConfirmDialog] / [ColumnPreflightDialog] 按皮肤内部分发：Miuix 侧走 OverlayDialog +
+ * 玻璃表面，玻璃档下自动变玻璃，标准档退回实底；Material 侧仍是 AlertDialog。
  */
 @Composable
 private fun ColumnWizardScreenMiuix(
@@ -872,20 +968,20 @@ private fun ColumnWizardScreenMiuix(
     }
 
     confirmStep?.let { step ->
-        // 弹框本身是 Material 组件，单独套一层同源调色板（Material 模式下这一层直通）。
-        AiAssistantMaterialTheme {
-            ExpressiveConfirmDialog(
-                title = stringResource(R.string.column_wizard_confirm_title),
-                confirmText = stringResource(R.string.column_wizard_start),
-                message = step.confirm,
-                dismissText = stringResource(R.string.column_wizard_cancel),
-                onConfirm = {
-                    confirmStep = null
-                    onRunStep(step)
-                },
-                onDismiss = { confirmStep = null },
-            )
-        }
+        // 单步执行的二次确认：和「一键执行」里的高危确认共用同一个组件。
+        // 这里以前直接套 Material 的 ExpressiveConfirmDialog，miuix 用户点单步「执行」
+        // 看到的是一个实底 Material 弹框，和周围玻璃观感割裂。
+        WizardConfirmDialog(
+            title = stringResource(R.string.column_wizard_confirm_title),
+            message = step.confirm,
+            confirmText = stringResource(R.string.column_wizard_start),
+            dismissText = stringResource(R.string.column_wizard_cancel),
+            onConfirm = {
+                confirmStep = null
+                onRunStep(step)
+            },
+            onDismiss = { confirmStep = null },
+        )
     }
 
     AppScaffold(
@@ -1653,6 +1749,45 @@ private fun WizardStepCardMiuix(
                         fontSize = 13.sp,
                     )
                 }
+                // 单步执行：底部「一键执行」适合一次跑完，排查单个步骤、或只想补某一步时
+                // 需要单独入口。高危步骤仍走 requestRun 里的二次确认，这里不绕过确认。
+                if (!busy && externalPackage.isEmpty() &&
+                    (uiState.status == ColumnStepStatus.PENDING ||
+                        uiState.status == ColumnStepStatus.FAILED)
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        MiuixTextButton(
+                            text = stringResource(
+                                if (uiState.status == ColumnStepStatus.FAILED) {
+                                    R.string.column_wizard_retry
+                                } else {
+                                    R.string.column_wizard_run
+                                }
+                            ),
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                onRun()
+                            },
+                            minWidth = 0.dp,
+                            minHeight = 0.dp,
+                            insideMargin = PaddingValues(horizontal = 0.dp, vertical = 2.dp),
+                            colors = MiuixButtonDefaults.textButtonColorsPrimary(),
+                        )
+                        MiuixTextButton(
+                            text = stringResource(R.string.column_wizard_skip),
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                onSkip()
+                            },
+                            minWidth = 0.dp,
+                            minHeight = 0.dp,
+                            insideMargin = PaddingValues(horizontal = 0.dp, vertical = 2.dp),
+                        )
+                    }
+                }
                 // 只保留「我已处理」：手动步骤（askUser/verify）需要用户确认后才能继续。
                 if (!busy && externalPackage.isEmpty() && (
                         uiState.status == ColumnStepStatus.NEEDS_USER ||
@@ -1982,20 +2117,19 @@ private fun WizardChecksCardMiuix(
         }
     }
     if (confirmRollback) {
-        // 回滚是不可撤销的破坏性动作，和 Material 版一样先过一遍确认框。
-        AiAssistantMaterialTheme {
-            ExpressiveConfirmDialog(
-                title = stringResource(R.string.column_wizard_rollback_confirm_title),
-                confirmText = stringResource(R.string.column_wizard_rollback_confirm_confirm),
-                message = stringResource(R.string.column_wizard_rollback_confirm_body),
-                dismissText = stringResource(R.string.column_wizard_cancel),
-                onConfirm = {
-                    confirmRollback = false
-                    onRollback()
-                },
-                onDismiss = { confirmRollback = false },
-            )
-        }
+        // 回滚是不可撤销的破坏性动作：确认键标红，且走和其余弹窗同一套玻璃表面。
+        WizardConfirmDialog(
+            title = stringResource(R.string.column_wizard_rollback_confirm_title),
+            message = stringResource(R.string.column_wizard_rollback_confirm_body),
+            confirmText = stringResource(R.string.column_wizard_rollback_confirm_confirm),
+            dismissText = stringResource(R.string.column_wizard_cancel),
+            onConfirm = {
+                confirmRollback = false
+                onRollback()
+            },
+            onDismiss = { confirmRollback = false },
+            destructive = true,
+        )
     }
 }
 
@@ -2754,6 +2888,44 @@ private fun WizardStepCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = statusColor(uiState.status),
                 )
+            }
+            // 单步执行：与 Miuix 版同一套门控（待执行 / 失败、非忙碌、非外部 App 步骤），
+            // 高危步骤的二次确认由 requestRun 负责，两张皮肤走同一条路径。
+            if (!busy && externalPackage.isEmpty() &&
+                (uiState.status == ColumnStepStatus.PENDING || uiState.status == ColumnStepStatus.FAILED)
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                            onRun()
+                        },
+                        contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp),
+                    ) {
+                        Text(
+                            text = stringResource(
+                                if (uiState.status == ColumnStepStatus.FAILED) {
+                                    R.string.column_wizard_retry
+                                } else {
+                                    R.string.column_wizard_run
+                                }
+                            ),
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                    }
+                    TextButton(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                            onSkip()
+                        },
+                        contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.column_wizard_skip),
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                    }
+                }
             }
             // 只保留「我已处理」：手动步骤（askUser/verify）需要用户确认后才能继续。
             if (!busy && externalPackage.isEmpty() && (
@@ -3581,84 +3753,164 @@ private fun ColumnPreflightDialog(
     onDismiss: () -> Unit,
 ) {
     val haptic = LocalHapticFeedback.current
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(text = stringResource(R.string.column_preflight_title)) },
-        text = {
+    val miuix = LocalUiMode.current == UiMode.Miuix
+    val confirmClick = {
+        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+        onConfirm()
+    }
+    val dismissClick = {
+        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+        onDismiss()
+    }
+
+    if (miuix) {
+        // 玻璃档下这里必须是玻璃弹窗：预检框会用红色列出「将被覆盖」的项，
+        // 实底 MD3 弹窗叠在 Miuix 玻璃页面上会显得像另一个 App。
+        OverlayDialog(
+            show = true,
+            title = stringResource(R.string.column_preflight_title),
+            surface = miuixGlassDialogSurface(),
+            motion = miuixGlassDialogMotion(),
+            onDismissRequest = onDismiss,
+        ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .heightIn(max = 420.dp)
                     .verticalScroll(rememberScrollState()),
             ) {
-                if (plan.overwrites.isNotEmpty()) {
-                    Text(
-                        text = stringResource(R.string.column_preflight_overwrite, plan.overwrites.size),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                    plan.overwrites.forEach {
-                        Text(
-                            text = "· ${it.title}：${it.reason}",
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
-                    Spacer(Modifier.height(8.dp))
-                }
-                if (plan.skips.isNotEmpty()) {
-                    Text(
-                        text = stringResource(R.string.column_preflight_skip, plan.skips.size),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    plan.skips.forEach {
-                        Text(
-                            text = "· ${it.title}：${it.reason}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Spacer(Modifier.height(8.dp))
-                }
-                if (plan.news.isNotEmpty()) {
-                    Text(
-                        text = stringResource(R.string.column_preflight_new, plan.news.size),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                    Spacer(Modifier.height(4.dp))
-                }
-                if (plan.manuals.isNotEmpty()) {
-                    Text(
-                        text = stringResource(R.string.column_preflight_manual, plan.manuals.size),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.tertiary,
-                    )
-                    Spacer(Modifier.height(4.dp))
-                }
-                Text(
-                    text = stringResource(R.string.column_preflight_backup_note),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                PreflightPlanBody(plan = plan, miuix = true)
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                MiuixTextButton(
+                    stringResource(R.string.column_preflight_cancel),
+                    onClick = dismissClick,
+                    modifier = Modifier.weight(1f),
+                )
+                MiuixTextButton(
+                    stringResource(R.string.column_preflight_continue),
+                    onClick = confirmClick,
+                    modifier = Modifier.weight(1f),
+                    colors = MiuixButtonDefaults.textButtonColorsPrimary(),
                 )
             }
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
-                onConfirm()
-            }) {
-                Text(text = stringResource(R.string.column_preflight_continue))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = {
-                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
-                onDismiss()
-            }) {
-                Text(text = stringResource(R.string.column_preflight_cancel))
-            }
-        },
-    )
+        }
+    } else {
+        AiAssistantMaterialTheme {
+            AlertDialog(
+                onDismissRequest = onDismiss,
+                title = { Text(text = stringResource(R.string.column_preflight_title)) },
+                text = {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        PreflightPlanBody(plan = plan, miuix = false)
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = confirmClick) {
+                        Text(text = stringResource(R.string.column_preflight_continue))
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = dismissClick) {
+                        Text(text = stringResource(R.string.column_preflight_cancel))
+                    }
+                },
+            )
+        }
+    }
+}
+
+/** 预检框正文：两套皮肤共用同一份排版，只换组件与色板。 */
+@Composable
+private fun PreflightPlanBody(plan: ColumnPreflight, miuix: Boolean) {
+    if (plan.overwrites.isNotEmpty()) {
+        PreflightHeading(
+            text = stringResource(R.string.column_preflight_overwrite, plan.overwrites.size),
+            miuix = miuix,
+            tone = PreflightTone.Danger,
+        )
+        plan.overwrites.forEach { PreflightLine("· ${it.title}：${it.reason}", miuix) }
+        Spacer(Modifier.height(8.dp))
+    }
+    if (plan.skips.isNotEmpty()) {
+        PreflightHeading(
+            text = stringResource(R.string.column_preflight_skip, plan.skips.size),
+            miuix = miuix,
+            tone = PreflightTone.Muted,
+        )
+        plan.skips.forEach { PreflightLine("· ${it.title}：${it.reason}", miuix, muted = true) }
+        Spacer(Modifier.height(8.dp))
+    }
+    if (plan.news.isNotEmpty()) {
+        PreflightHeading(
+            text = stringResource(R.string.column_preflight_new, plan.news.size),
+            miuix = miuix,
+            tone = PreflightTone.Primary,
+        )
+        Spacer(Modifier.height(4.dp))
+    }
+    if (plan.manuals.isNotEmpty()) {
+        PreflightHeading(
+            text = stringResource(R.string.column_preflight_manual, plan.manuals.size),
+            miuix = miuix,
+            tone = PreflightTone.Tertiary,
+        )
+        Spacer(Modifier.height(4.dp))
+    }
+    PreflightLine(stringResource(R.string.column_preflight_backup_note), miuix, muted = true)
+}
+
+private enum class PreflightTone { Danger, Muted, Primary, Tertiary }
+
+@Composable
+private fun PreflightHeading(text: String, miuix: Boolean, tone: PreflightTone) {
+    if (miuix) {
+        MiuixText(
+            text = text,
+            style = MiuixTheme.textStyles.title4,
+            color = when (tone) {
+                PreflightTone.Danger -> MiuixTheme.colorScheme.error
+                PreflightTone.Muted -> MiuixTheme.colorScheme.onSurfaceVariantSummary
+                PreflightTone.Primary -> MiuixTheme.colorScheme.primary
+                PreflightTone.Tertiary -> MiuixTheme.colorScheme.onSurfaceVariantSummary
+            },
+        )
+    } else {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.titleSmall,
+            color = when (tone) {
+                PreflightTone.Danger -> MaterialTheme.colorScheme.error
+                PreflightTone.Muted -> MaterialTheme.colorScheme.onSurfaceVariant
+                PreflightTone.Primary -> MaterialTheme.colorScheme.primary
+                PreflightTone.Tertiary -> MaterialTheme.colorScheme.tertiary
+            },
+        )
+    }
+}
+
+@Composable
+private fun PreflightLine(text: String, miuix: Boolean, muted: Boolean = false) {
+    if (miuix) {
+        MiuixText(
+            text = text,
+            style = MiuixTheme.textStyles.footnote1,
+            color = if (muted) MiuixTheme.colorScheme.onSurfaceVariantSummary else MiuixTheme.colorScheme.onSurface,
+        )
+    } else {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodySmall,
+            color = if (muted) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+        )
+    }
 }
 
 /**

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 模块商店下载链路修复（P2/P3）补充文案；前缀 mo_dl_ -->
+    <string name="mo_dl_download_timeout">下载超时，请重试</string>
+    <string name="mo_dl_no_space">存储空间不足，无法下载该文件</string>
+    <string name="mo_dl_flash_error_code">错误代码：%1$d。\n %2$s 请保存并查看日志。\n</string>
+    <string name="mo_dl_log_saved_to">日志已保存到 %1$s</string>
+    <string name="mo_dl_log_save_failed">保存日志失败：%1$s</string>
+</resources>

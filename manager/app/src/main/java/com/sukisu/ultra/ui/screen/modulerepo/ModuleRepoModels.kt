@@ -90,6 +90,12 @@ data class RepoModuleArg(
     val registryDetailUrl: String? = null,
     /** 索引里的模块简介；空表示索引没给。README 不可用时，信息页用它兜底。 */
     val summary: String = "",
+    /** 索引里公开的星标数；0 表示索引没带这个键，详情页据此决定显不显示。 */
+    val stargazerCount: Int = 0,
+    /** 索引认定这是一个元模块。旧索引没给这个键时默认 false。 */
+    val metamodule: Boolean = false,
+    /** 索引认定模块带 Zygisk 注入。旧索引没给这个键时默认 false。 */
+    val zygisk: Boolean = false,
 ) : Parcelable {
     /**
      * The index listed this module's releases itself, so its readme is markdown that still has to
@@ -100,6 +106,13 @@ data class RepoModuleArg(
 
     val isRegistry: Boolean get() = registryDetailUrl != null
 }
+
+/**
+ * 只有 `.zip` 包才是可安装资产：源码包、文档、图标、checksums 等只作为文件行展示，
+ * 不挂下载/安装入口。后缀按文件名末尾判，大小写不敏感。
+ */
+internal val ReleaseAssetArg.isInstallableZip: Boolean
+    get() = name.trim().lowercase().endsWith(".zip")
 
 /**
  * The releases the detail page shows for [module].

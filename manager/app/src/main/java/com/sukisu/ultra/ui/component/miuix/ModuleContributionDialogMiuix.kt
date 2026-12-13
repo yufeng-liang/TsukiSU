@@ -272,8 +272,10 @@ private fun UidStatusRow(form: ContributionForm, onRetry: () -> Unit) {
             )
         }
 
+        // 「查无此人」是校验没通过，用叉号；miuix 的 Clear 是橡皮擦形状，那是"擦掉输入"，
+        // 和这里"这条校验失败了"不是一回事（旁边 Ok 是同一个位置的成功态）。
         CoolapkUidState.NotFound -> StatusLine(
-            icon = rememberSymbolPainter(MiuixIcons.Symbol.Clear),
+            icon = rememberSymbolPainter(MiuixIcons.Symbol.Close1),
             text = stringResource(R.string.module_contribution_uid_not_found),
             color = colorScheme.error,
         )

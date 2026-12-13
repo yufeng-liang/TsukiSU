@@ -162,11 +162,14 @@ class ModuleContributionDialogState internal constructor(
     fun submit() {
         val zip = file ?: return
         val snapshot = form
-        if (!snapshot.canSubmit) return
+        if (!snapshot.canSubmit || snapshot.isSubmitting) return
+        // 入口先同步落 Submitting，再 launch：第二次点击读到的 form 已经是 Submitting，
+        // 与 canSubmit 一起挡下连点两次。不能只靠按钮禁用态——重组发生前按钮可能还亮着，
+        // 两次点击读的都是旧状态。
+        form = snapshot.copy(
+            submitState = ContributionSubmitState.Submitting(ContributionText.Raw(submittingText())),
+        )
         scope.launch {
-            form = snapshot.copy(
-                submitState = ContributionSubmitState.Submitting(ContributionText.Raw(submittingText())),
-            )
             val result = runCatching {
                 // 署名用核实出来的昵称，不用输入框里的原文：那是酷安反查的结果，
                 // 也是服务端唯一能证明"昵称属于这个 UID"的来源。

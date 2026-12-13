@@ -505,11 +505,21 @@ data class BackupTargetResult(
  * （[com.sukisu.ultra.ui.util.BackupText.outcomeCell]），失败原因排在表下面——
  * 那是整行宽度的东西，挤进右列会把列宽撑歪。
  */
+/**
+ * 结果表里的一行的成色。
+ *
+ * 只在弹窗里用来上色/配点，不参与任何判定：真正的对错仍由 data 层的
+ * [com.sukisu.ultra.data.backup.BackupRunResult] 决定，这里只是把那份结果里
+ * "写了 / 跳过 / 失败"三种情况带到 UI 上。
+ */
+enum class BackupRowTone { WRITTEN, UNCHANGED, FAILED }
+
 @Immutable
 data class BackupResultRow(
     val origin: BackupOrigin,
     val kind: BackupKind,
     val outcome: String,
+    val tone: BackupRowTone = BackupRowTone.WRITTEN,
 )
 
 /**

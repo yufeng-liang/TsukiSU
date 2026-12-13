@@ -25,6 +25,11 @@ class ModuleCommentsViewModel(
      * （索引里的是构建索引时的快照，且完全不知道本人点过没）。
      */
     initialLikeCount: Int = 0,
+    /**
+     * 是否按需请求 `GET /likes`。详情评论页不渲染点赞入口，这个请求纯属多余的一次往返，
+     * 构造时关掉；列表卡片自己的点赞态由列表 VM 经本地缓存回填，不依赖详情页这次查询。
+     */
+    private val requestLikes: Boolean = true,
 ) : ViewModel() {
 
     /** 一屏的状态：加载态、当前页、游标、我的身份，全部集中在这里让界面只管画。 */
@@ -81,8 +86,8 @@ class ModuleCommentsViewModel(
         // 先把本地记忆里的权威态铺上：缓存命中时红心与计数立刻对，省一帧闪烁，且不发请求。
         applyCachedLikeState()
         // 读完会话再查点赞状态：带不带令牌决定服务端回 liked 还是 liked=false，
-        // 顺序反了会先按游客查一次、白白多一次往返。
-        refreshLikeState()
+        // 顺序反了会先按游客查一次、白白多一次往返。详情页不渲染点赞入口时跳过这个请求。
+        if (requestLikes) refreshLikeState()
         // 会话在别处变了（登出、换令牌）：立刻跟着变，不等用户离开再进来。
         // drop(1) 跳过当前值 —— 首次读会话上面那一行已经做了。
         viewModelScope.launch {
@@ -92,7 +97,7 @@ class ModuleCommentsViewModel(
                 ModuleComments.clearLikeStateCache()
                 readSession()
                 // 换了身份，红心归属跟着变：重查一次，否则新身份会顶着上一个人的点赞状态。
-                refreshLikeState()
+                if (requestLikes) refreshLikeState()
             }
         }
     }
@@ -388,7 +393,7 @@ class ModuleCommentsViewModel(
             _uiState.update { it.copy(needVerify = false) }
             refresh()
             // 令牌变了，liked 归属也变了：评论列表重拉的同时把红心状态也对齐。
-            refreshLikeState()
+            if (requestLikes) refreshLikeState()
         }
     }
 }

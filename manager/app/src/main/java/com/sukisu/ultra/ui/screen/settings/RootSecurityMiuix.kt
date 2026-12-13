@@ -30,7 +30,6 @@ import androidx.compose.material.icons.rounded.Policy
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -282,7 +281,9 @@ internal fun RootSecurityMiuix(
                         summary = featureStatusSummary(uiState.shellSuAdbOnlyStatus, R.string.settings_shell_su_adb_only_summary),
                         startAction = {
                             MiuixSettingsRowIcon(
-                                imageVector = Icons.Rounded.VerifiedUser,
+                                // 「shell su 仅限 ADB」是安全开关：用 miuix 的安全状态字形，
+                                // 比 Material 的「持证小人」更贴这个设置本身。
+                                painter = rememberSymbolPainter(MiuixIcons.Symbol.SecurityStatus),
                                 contentDescription = title,
                                 tint = statusIconTint(enabled),
                             )

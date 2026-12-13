@@ -10,7 +10,6 @@ import com.sukisu.ultra.ui.util.getSuSFSStatus
 import com.sukisu.ultra.ui.util.spoofKernelUname
 import com.topjohnwu.superuser.Shell
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 
 object SuSFSRepository {
@@ -28,11 +27,14 @@ object SuSFSRepository {
         return v.ifBlank { SuSFSConfig.DEFAULT_BUILD_TIME }
     }
 
-    fun getKernelSpoofRelease(): String =
-        runBlocking(Dispatchers.IO) { getUnameValue() }.takeUnless { SuSFSConfig.isDefaultSpoofValue(it) }.orEmpty()
+    // 配置读取本身已经切到 IO（SuSFSConfig.get 内部 withContext(Dispatchers.IO)），
+    // 这里再套一层 runBlocking 只会在调用方的 IO 线程里再阻塞一次。改成 suspend 直接挂起，
+    // 调用方 InstallScreen 本来就在协程里。
+    suspend fun getKernelSpoofRelease(): String =
+        getUnameValue().takeUnless { SuSFSConfig.isDefaultSpoofValue(it) }.orEmpty()
 
-    fun getKernelSpoofVersion(): String =
-        runBlocking(Dispatchers.IO) { getBuildTimeValue() }.takeUnless { SuSFSConfig.isDefaultSpoofValue(it) }.orEmpty()
+    suspend fun getKernelSpoofVersion(): String =
+        getBuildTimeValue().takeUnless { SuSFSConfig.isDefaultSpoofValue(it) }.orEmpty()
 
     suspend fun setAutoStartEnabled(enabled: Boolean) =
         check(SuSFSConfig.set(SuSFSConfig.KEY_AUTO_START_ENABLED, if (enabled) "true" else "false")) { SAVE_FAILURE }

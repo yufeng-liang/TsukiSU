@@ -2,7 +2,7 @@ package com.sukisu.ultra.ui.screen.susfs.content.miuix
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.rounded.Security
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -36,7 +36,7 @@ fun PriorityUidFilterContentMiuix(
         SectionHeaderMiuix(
             title = stringResource(R.string.susfs_priority_uid_filter_apps),
             subtitle = null,
-            icon = Icons.Default.Security,
+            icon = Icons.Rounded.Security,
             count = packages.size,
         )
         if (packages.isEmpty()) {

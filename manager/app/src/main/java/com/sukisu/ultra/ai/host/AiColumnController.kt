@@ -148,6 +148,12 @@ object AiColumnController : AiColumnService {
                 if (step.confirm.isNotBlank()) append("｜执行前要确认")
                 appendLine()
                 if (step.note.isNotBlank()) appendLine("   " + clamp(step.note, NOTE_CHARS))
+                // upstream 两侧都没登记 sha256 时只验 zip 魔数：这条残余风险在步骤清单里也要可见。
+                if (step.source.kind.equals("upstream", ignoreCase = true) &&
+                    step.source.sha256.isBlank()
+                ) {
+                    appendLine("   风险：未登记 sha256，下载后仅校验 zip 魔数")
+                }
             }
             if (hiddenCount > 0) {
                 appendLine()
@@ -197,11 +203,33 @@ object AiColumnController : AiColumnService {
 
     override fun selectTier(columnId: String, topicId: String, tier: String): String {
         service.selectTier(columnId, topicId, tier)
-        return "档位已记为「" + tier + "」（" + columnId + "/" + topicId + "）。"
+        return "档位已记为「$tier」（$columnId/$topicId）；仅记录偏好，不动设备。"
     }
 
     override fun selectedTier(columnId: String, topicId: String): String? =
         service.selectedTier(columnId, topicId)
+
+    /**
+     * 校验 select_tier 的档位值：专题（档位）必须在索引里存在，档位值非空且属于该专题可选档位。
+     * 返回给模型的错误文本；null 表示通过。只记偏好，不碰设备。
+     */
+    suspend fun validateTier(columnId: String, topicId: String, tier: String): String? {
+        if (tier.isEmpty()) return "档位值为空：没有记下你的选择。"
+        val pair = service.resolveTopic(columnId, topicId).getOrElse { error ->
+            return error.message ?: "找不到这个专栏/专题，档位没有记上。"
+        }
+        val column = pair.first
+        val topic = pair.second
+        val allowed = buildSet {
+            add(topic.tier)
+            add(topic.id)
+            column.guide.forEach { add(it.tier) }
+        }.filter { it.isNotEmpty() }
+        if (tier !in allowed) {
+            return "档位「$tier」不在专题「${topic.id}」的可选档位里；可选：${allowed.joinToString("、")}。"
+        }
+        return null
+    }
 
     /** 结果落成一句话 + 必要的日志尾巴；失败时把原因原样带出去，不粉饰。 */
     private fun render(outcome: ColumnAutomationOutcome): AiColumnOutcome {

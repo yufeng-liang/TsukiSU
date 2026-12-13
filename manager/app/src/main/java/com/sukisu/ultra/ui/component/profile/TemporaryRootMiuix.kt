@@ -12,7 +12,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.runtime.Composable
@@ -99,7 +99,7 @@ internal fun TemporaryRootControlsMiuix(
 @Composable
 private fun TemporaryRootIconMiuix() {
     Icon(
-        imageVector = Icons.Outlined.Timer,
+        imageVector = Icons.Rounded.Timer,
         contentDescription = null,
         modifier = Modifier.padding(end = 6.dp),
         tint = MiuixTheme.colorScheme.onSurface,

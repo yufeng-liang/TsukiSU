@@ -997,8 +997,12 @@ object ModuleContribution {
 
         val url = BASE_URL.trimEnd('/') + "/submit"
         return withContext(Dispatchers.IO) {
-            val call = runCatching { client().newCall(Request.Builder().url(url).post(body).build()) }
-                .getOrNull() ?: return@withContext failure(text(R.string.module_upload_request_failed))
+            val call = runCatching {
+                // 与批量路径同一条闸：multipart 非幂等，连接层失败不许框架自动重发。
+                nonRetryClient(SUBMIT_TIMEOUT_MS).newCall(
+                    Request.Builder().url(url).post(body).build()
+                )
+            }.getOrNull() ?: return@withContext failure(text(R.string.module_upload_request_failed))
             try {
                 withTimeout(SUBMIT_TIMEOUT_MS) { execute(call, SUBMIT_TIMEOUT_MS) }.use { response -> readSubmitResult(response) }
             } catch (e: CancellationException) {
@@ -1013,6 +1017,22 @@ object ModuleContribution {
     /** 客户端可以被换掉（单测里就是），生产路径用应用里那一份。 */
     private fun client(): OkHttpClient =
         runCatching { ksuApp.okhttpClient }.getOrElse { OkHttpClient() }
+
+    /**
+     * 给「非幂等」的写请求造专用客户端：关掉连接失败自动重试。
+     *
+     * 共享客户端沿用 OkHttp 默认的 `retryOnConnectionFailure(true)`：连接层失败时框架会把
+     * 请求体重发一遍。`/submit` 的 multipart 不是 one-shot，重发可能在服务端生成重复条目
+     * （与批量路径同一道闸，见 [submitBatch]）；`/session/issue` 同样是落库动作，重试会多签
+     * 一张会话。读类请求（`/session/check`）保持默认；`/session/revoke` 服务端承诺幂等，
+     * 连接抖动时重试反而能把吊销办掉，也不动这道开关。
+     */
+    private fun nonRetryClient(timeoutMs: Long): OkHttpClient =
+        client().newBuilder()
+            .readTimeout(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS)
+            .writeTimeout(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS)
+            .retryOnConnectionFailure(false)
+            .build()
 
     /**
      * 问服务端「这张长期令牌还在不在」，并拿回它绑的那份身份。
@@ -1127,7 +1147,10 @@ object ModuleContribution {
         val url = BASE_URL.trimEnd('/') + "/session/issue"
         return withContext(Dispatchers.IO) {
             val call = runCatching {
-                client().newCall(Request.Builder().url(url).post(payload).build())
+                // 签发是落库动作：连接层失败不自动重发，避免同一承诺串被签出多张会话。
+                nonRetryClient(SUBMIT_TIMEOUT_MS).newCall(
+                    Request.Builder().url(url).post(payload).build()
+                )
             }.getOrNull() ?: return@withContext IssueOutcome(
                 message = text(R.string.module_upload_verify_network_failed),
             )

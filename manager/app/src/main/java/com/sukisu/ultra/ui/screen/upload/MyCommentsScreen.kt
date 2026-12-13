@@ -253,9 +253,9 @@ private fun MyCommentsEmptyCardMaterial(onBrowse: () -> Unit) {
     }
 }
 
-/** 空态卡（Miuix）：AppCard + 图标 + 主副文案，与评论区空态同一风格。 */
+/** 空态卡（Miuix）：AppCard + 图标 + 主副文案 + 去逛逛按钮，与 Material 侧同一条出路。 */
 @Composable
-private fun MyCommentsEmptyCardMiuix() {
+private fun MyCommentsEmptyCardMiuix(onBrowse: () -> Unit) {
     AppCard(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 28.dp),
@@ -288,6 +288,11 @@ private fun MyCommentsEmptyCardMiuix() {
                 text = stringResource(R.string.module_my_comments_empty),
                 fontSize = 14.sp,
                 color = colorScheme.onSurfaceVariantSummary,
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            MiuixTextButton(
+                text = stringResource(R.string.module_my_comments_browse),
+                onClick = onBrowse,
             )
         }
     }
@@ -426,7 +431,7 @@ private fun MyCommentsScreenMiuix(viewModel: ModuleMyCommentsViewModel) {
                         }
                         state.comments.isEmpty() -> {
                             item(key = "empty") {
-                                MyCommentsEmptyCardMiuix()
+                                MyCommentsEmptyCardMiuix(onBrowse = { navigator.pop() })
                             }
                         }
                         else -> {

@@ -54,7 +54,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ExitToApp
+import androidx.compose.material.icons.automirrored.rounded.ExitToApp
 import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.theme.LocalEnableBlur
 import com.sukisu.ultra.ui.theme.isInDarkTheme
@@ -170,7 +170,9 @@ fun ModuleUploadHistoryMiuix(
                             // 用图标而非文字：悬浮顶栏样式会把 actions 塞进 48dp 圆胶囊。
                             IconButton(onClick = onSignOut) {
                                 Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.ExitToApp,
+                                    // 例外：miuix 符号集没有「登出/退出」字形（Unlock / Power 语义
+                                    // 都不是退出账号），暂留 Material ExitToApp，后续拿到对等符号再换。
+                                    imageVector = Icons.AutoMirrored.Rounded.ExitToApp,
                                     contentDescription = stringResource(R.string.module_upload_session_signout),
                                     tint = colorScheme.error,
                                 )

@@ -128,7 +128,7 @@ class ColumnWizardViewModel(
         viewModelScope.launch {
             runCatching { rollbackStore.adoptLegacyLedgerIfNeeded() }
                 .onSuccess { notice -> notice?.let { appendLog(it) } }
-                .onFailure { appendLog("旧版回滚账本迁移失败：${it.message ?: "未知错误"}") }
+                .onFailure { appendLog(ksuApp.getString(R.string.mo_col_legacy_migrate_failed, it.message ?: "未知错误")) }
         }
         this.keyboxContent = null
         val restored = restoreProgress(topic.id)
@@ -157,7 +157,7 @@ class ColumnWizardViewModel(
         }
         if (!restored.isNullOrEmpty()) {
             val settledCount = _uiState.value.stepStates.count { it.status.isSettled }
-            appendLog("已恢复上次的进度（$settledCount 步已处理），接着往下做就行")
+            appendLog(ksuApp.getString(R.string.mo_col_progress_restored, settledCount))
         }
         keyboxJob = prefetchKeybox(topic)
         // 恢复出来的进度可能已经全部落定（上次做完就退出了），这时要立刻进入完成态，
@@ -206,10 +206,10 @@ class ColumnWizardViewModel(
                 updateStep(pending.lastStepId) {
                     it.copy(status = ColumnStepStatus.SUCCESS, message = "设备已重启（自动续跑）")
                 }
-                appendLog("上次重启前执行的「${item.step.title}」已随重启完成")
+                appendLog(ksuApp.getString(R.string.mo_col_resume_step_done, item.step.title))
             }
         }
-        appendLog("检测到上次一键执行被重启打断，接着往下跑")
+        appendLog(ksuApp.getString(R.string.mo_col_resume_interrupted))
         viewModelScope.launch {
             // 等密钥预取完成再续跑：否则需要 keybox 的步骤可能因为「还没拉到密钥」直接失败。
             keyboxJob?.join()
@@ -255,7 +255,7 @@ class ColumnWizardViewModel(
             } catch (error: kotlinx.coroutines.CancellationException) {
                 throw error
             } catch (error: Exception) {
-                appendLog("设备体检没跑成：${error.message ?: "未知错误"}（不影响后续步骤）")
+                appendLog(ksuApp.getString(R.string.mo_col_health_failed, error.message ?: "未知错误"))
             } finally {
                 healthRunning = false
                 // 无论成功还是失败都要结束扫描态，否则骨架会一直转。
@@ -336,22 +336,22 @@ class ColumnWizardViewModel(
                 // 这样「更新密钥」不会悄悄用镜像源覆盖用户自己的文件。
                 val content = keyboxContent?.takeIf { it.isNotBlank() }
                 val fetched = content ?: keyboxFetcher.fetchAuto().getOrElse { error ->
-                    appendLog("更新密钥材料失败：${error.message ?: "未知错误"}")
+                    appendLog(ksuApp.getString(R.string.mo_col_keybox_update_failed, error.message ?: "未知错误"))
                     return@launch
                 }
                 val written = withContext(Dispatchers.IO) { writeKeyboxToDevice(fetched) }
                 if (written.isEmpty()) {
                     appendLog(
-                        "已获取密钥材料（${fetched.length} 字节），但设备上没有 teesim / tricky_store 模块，未写入",
+                        ksuApp.getString(R.string.mo_col_keybox_not_written, fetched.length),
                     )
                 } else {
-                    appendLog("密钥材料已更新（${fetched.length} 字节）：${written.joinToString("、")}")
+                    appendLog(ksuApp.getString(R.string.mo_col_keybox_updated, fetched.length, written.joinToString("、")))
                 }
                 refreshKeyboxAge()
             } catch (error: kotlinx.coroutines.CancellationException) {
                 throw error
             } catch (error: Exception) {
-                appendLog("更新密钥材料失败：${error.message ?: "未知错误"}")
+                appendLog(ksuApp.getString(R.string.mo_col_keybox_update_failed, error.message ?: "未知错误"))
             } finally {
                 _uiState.update { it.copy(keyboxUpdating = false) }
                 keyboxUpdateRunning = false
@@ -411,7 +411,7 @@ class ColumnWizardViewModel(
             } catch (error: kotlinx.coroutines.CancellationException) {
                 throw error
             } catch (error: Exception) {
-                appendLog("预检失败（${error.message ?: "未知错误"}），已停止本次一键执行；请单步执行或稍后重试")
+                appendLog(ksuApp.getString(R.string.mo_col_preflight_failed, error.message ?: "未知错误"))
                 return@launch
             }
             if (plan.needsConfirmation) {
@@ -431,7 +431,7 @@ class ColumnWizardViewModel(
     /** 用户在预检框上点了「取消」。 */
     fun dismissPreflight() {
         _uiState.update { it.copy(preflight = null) }
-        appendLog("已取消，没有执行任何步骤")
+        appendLog(ksuApp.getString(R.string.mo_col_run_cancelled))
     }
 
     /**
@@ -569,7 +569,7 @@ class ColumnWizardViewModel(
                         updateStep(stepId) {
                             it.copy(
                                 status = ColumnStepStatus.PENDING,
-                                message = "上次记录为已完成，但设备上找不到${what}「${verdict.moduleId}」，请重做这一步",
+                                message = ksuApp.getString(R.string.mo_col_missing_module_app, what, verdict.moduleId),
                             )
                         }
                         appendLog("恢复进度：${what}「${verdict.moduleId}」已不存在，该步骤退回待执行")
@@ -865,7 +865,7 @@ class ColumnWizardViewModel(
                 val result = executeStep(step, force)
                 _uiState.update { it.copy(error = if (result.isFailure) result.message else "") }
                 if (result.isFailure) {
-                    appendLog("步骤「${step.title}」失败，向导已停在这里；修正后可以重试这一步，或回滚本次改动")
+                    appendLog(ksuApp.getString(R.string.mo_col_step_failed_stopped, step.title))
                 } else {
                     maybeFinish()
                 }
@@ -955,7 +955,7 @@ class ColumnWizardViewModel(
                     throw error
                 } catch (error: Exception) {
                     ColumnRollbackReport(
-                        listOf("回滚失败：${error.message ?: "未知错误"}"),
+                        listOf(ksuApp.getString(R.string.mo_col_rollback_failed, error.message ?: "未知错误")),
                         complete = false,
                     )
                 }

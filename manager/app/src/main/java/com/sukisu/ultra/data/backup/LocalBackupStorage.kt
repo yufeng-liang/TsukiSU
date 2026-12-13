@@ -1,6 +1,7 @@
 package com.sukisu.ultra.data.backup
 
 import java.io.InputStream
+import kotlinx.coroutines.delay
 
 /**
  * 本地后端，落点是 root 可写的共享目录（默认 /sdcard/Download/SukiSU-Backup）。
@@ -85,9 +86,18 @@ class LocalBackupStorage(
      */
     override suspend fun readText(relativePath: String): Result<String> = runCatchingCancellable {
         val path = target(relativePath)
+        // 第一次读失败先别急着判死：自动备份紧跟在模块刷入之后跑，那几秒里 ksud 与存储
+        // 可能正在重启，root 通道会短暂不可用。用户看到的「上次自动备份：失败 · 本地
+        // index.json：无法读取」就是这种一次性的失败——文件明明在，cp 却返回了非零。
+        // 隔半秒再试一次，仍然失败才按「读不到」上报，让引擎照旧拒绝回写。
+        var attempt = get(relativePath)
+        if (attempt.isFailure) {
+            delay(READ_RETRY_DELAY_MS)
+            attempt = get(relativePath)
+        }
         // 读取有上限（见 [BackupLimits]）：索引会被"读全量 → 改 → 整体回写"，被换成一个大文件时
         // 必须当场报"读不出来"让引擎拒绝回写，而不是先把几十 MB 读进内存再 OOM——OOM 连拒绝都做不到。
-        get(relativePath)
+        attempt
             .mapCatching { stream -> stream.use { it.readBoundedText(BackupLimits.MAX_TEXT_BYTES, path) } }
             .getOrElse { error ->
                 if (rootFiles.exists(path)) throw error
@@ -108,6 +118,9 @@ class LocalBackupStorage(
     companion object {
         /** 后端 id。UI 靠它把失败区分成"本地"和"云端"，所以别在多处写字面量。 */
         const val ID = "local"
+
+        /** 读索引失败后的重试间隔：够 ksud / 存储从容恢复，又不至于让用户等出"卡住"感。 */
+        private const val READ_RETRY_DELAY_MS = 500L
 
         /** 写入过程中用的后缀，见 [put]：改名成功后就不会有这个名字的文件留下。 */
         private const val TEMP_SUFFIX = ".tmp"

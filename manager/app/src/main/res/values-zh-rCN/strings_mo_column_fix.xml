@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 「隐藏环境」专栏链路本轮补的静态文案；key 前缀 mo_col_。动态执行消息/日志仍待返回码化重构。 -->
+
+    <!-- AI 记账类步骤（mark_done）的确认卡标题：只记账、不动设备。 -->
+    <string name="mo_col_ai_approval_mark_done">记为完成</string>
+
+    <!-- 恢复上次进度：%1$d 为已处理步数。 -->
+    <string name="mo_col_progress_restored">已恢复上次的进度（%1$d 步已处理），接着往下做就行</string>
+
+    <!-- 旧版回滚账本迁移失败：%1$s 为底层错误原因。 -->
+    <string name="mo_col_legacy_migrate_failed">旧版回滚账本迁移失败：%1$s</string>
+
+    <!-- 设备体检没跑成：%1$s 为错误原因；不影响后续步骤。 -->
+    <string name="mo_col_health_failed">设备体检没跑成：%1$s（不影响后续步骤）</string>
+
+    <!-- 更新密钥材料失败：%1$s 为错误原因。 -->
+    <string name="mo_col_keybox_update_failed">更新密钥材料失败：%1$s</string>
+
+    <!-- 密钥已拉到但设备上没有对应模块、未写入：%1$d 为字节数。 -->
+    <string name="mo_col_keybox_not_written">已获取密钥材料（%1$d 字节），但设备上没有 teesim / tricky_store 模块，未写入</string>
+
+    <!-- 密钥材料已写入：%1$d 为字节数，%2$s 为写入的模块名清单。 -->
+    <string name="mo_col_keybox_updated">密钥材料已更新（%1$d 字节）：%2$s</string>
+
+    <!-- 预检失败停止本次一键执行：%1$s 为错误原因。 -->
+    <string name="mo_col_preflight_failed">预检失败（%1$s），已停止本次一键执行；请单步执行或稍后重试</string>
+
+    <!-- 用户取消执行：没有跑任何步骤。 -->
+    <string name="mo_col_run_cancelled">已取消，没有执行任何步骤</string>
+
+    <!-- 某步失败、向导停住：%1$s 为步骤标题。 -->
+    <string name="mo_col_step_failed_stopped">步骤「%1$s」失败，向导已停在这里；修正后可以重试这一步，或回滚本次改动</string>
+
+    <!-- 上次记录为已完成但设备上找不到：%1$s 为模块/应用，%2$s 为 id。 -->
+    <string name="mo_col_missing_module_app">上次记录为已完成，但设备上找不到%1$s「%2$s」，请重做这一步</string>
+
+    <!-- 回滚失败：%1$s 为错误原因。 -->
+    <string name="mo_col_rollback_failed">回滚失败：%1$s</string>
+
+    <!-- 上次重启前执行的步骤已随重启完成：%1$s 为步骤标题。 -->
+    <string name="mo_col_resume_step_done">上次重启前执行的「%1$s」已随重启完成</string>
+
+    <!-- 检测到上次一键执行被重启打断，接着往下跑。 -->
+    <string name="mo_col_resume_interrupted">检测到上次一键执行被重启打断，接着往下跑</string>
+
+    <!-- 找不到专栏：%1$s 为专栏 id，%2$s/%3$s 为加载/失败标志。 -->
+    <string name="mo_col_column_not_found">找不到专栏 %1$s（columnsLoaded=%2$s，columnsFailed=%3$s），返回上一页</string>
+</resources>

@@ -1043,6 +1043,18 @@ object ThemePackageStorage {
                 validateImage(tempCardBackground, "Card background image is invalid")
             }
 
+            // 数据段明确写「不要背景」（hasBackground = false）但压缩包里仍带了背景图：
+            // 这张图不会被 ImportedTheme 采用，也不在 temporaryFiles() 里，必须当场删掉，
+            // 否则会一直留在 cacheDir，直到系统清缓存。第三方包可能出现这种前后矛盾的组合。
+            if (!hasBackground) {
+                tempBackground?.delete()
+                tempBackground = null
+            }
+            if (!hasCardBackground) {
+                tempCardBackground?.delete()
+                tempCardBackground = null
+            }
+
             tempStickers.forEach { (_, sticker) ->
                 validateImage(sticker, "Card sticker image is invalid")
             }

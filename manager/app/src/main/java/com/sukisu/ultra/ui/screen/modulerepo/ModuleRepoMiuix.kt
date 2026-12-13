@@ -38,6 +38,7 @@ import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
@@ -93,6 +94,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import com.sukisu.ultra.R
 import com.sukisu.ultra.data.model.RepoColumn
+import com.sukisu.ultra.data.registry.ExpectedFile
+import com.sukisu.ultra.data.registry.RegistryUrls
 import com.sukisu.ultra.data.repository.RepoSource
 import com.sukisu.ultra.ui.component.ProgressFillCapsule
 import com.sukisu.ultra.ui.component.ScrollToTopOnChange
@@ -133,9 +136,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -148,7 +148,7 @@ import com.sukisu.ultra.ui.util.ModuleComments
 import com.sukisu.ultra.ui.viewmodel.ModuleCommentsViewModel
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.automirrored.outlined.Chat
+import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material.icons.rounded.Tune
@@ -1205,9 +1205,12 @@ private fun RepoEmptyPrompt(hint: String?, actionLabel: String? = null, onAction
 private fun ReadmePage(
     readmeHtml: String?,
     readmeLoaded: Boolean,
+    failed: Boolean,
+    baseUrl: String?,
     isMarkdown: Boolean,
     innerPadding: PaddingValues, scrollBehavior: ScrollBehavior, backdrop: LayerBackdrop?,
     isCurrentPage: Boolean,
+    onRetry: () -> Unit,
 ) {
     val layoutDirection = LocalLayoutDirection.current
     val isReady = rememberContentReady()
@@ -1227,50 +1230,66 @@ private fun ReadmePage(
             overscrollEffect = null,
         ) {
             item {
-                // 空串 README 也算有内容可画（只是画占位文案），别落进「还在加载」分支。
-                if (readmeLoaded && !readmeHtml.isNullOrEmpty()) {
-                    var loaded by remember(readmeHtml) { mutableStateOf(false) }
-                    val alpha by animateFloatAsState(
-                        targetValue = if (loaded) 1f else 0f,
-                        animationSpec = tween(durationMillis = 300),
-                        label = "MiuixReadmeAlpha",
-                    )
-                    val placeholderAlpha by animateFloatAsState(
-                        targetValue = if (loaded) 0f else 1f,
-                        animationSpec = tween(durationMillis = 150),
-                        label = "MiuixReadmePlaceholderAlpha",
-                    )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            // README 也是正文：跟详情页其他 tab 的 16dp 内容边距一致，
-                            // 否则标题和正文会贴着屏幕边缘。
-                            .padding(horizontal = 16.dp),
+                when {
+                    // 失败与「没有 README」分开画：失败给错误卡 + 重试，不能兜底成空态文案。
+                    failed -> Box(
+                        modifier = Modifier.fillParentMaxSize(),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        if (isReady) {
-                            Box(modifier = Modifier.graphicsLayer { this.alpha = alpha }) {
-                                Column {
-                                    GithubMarkdown(
-                                        content = readmeHtml,
-                                        isMarkdown = isMarkdown,
-                                        onLoadingChange = { loaded = !it },
-                                    )
+                        CommentsStateCardMiuix(
+                            icon = Icons.Rounded.ErrorOutline,
+                            message = stringResource(R.string.module_repo_readme_failed),
+                            actionText = stringResource(R.string.network_retry),
+                            onAction = onRetry,
+                        )
+                    }
+
+                    // 空串 README 也算有内容可画（只是画占位文案），别落进「还在加载」分支。
+                    readmeLoaded && !readmeHtml.isNullOrEmpty() -> {
+                        var loaded by remember(readmeHtml) { mutableStateOf(false) }
+                        val alpha by animateFloatAsState(
+                            targetValue = if (loaded) 1f else 0f,
+                            animationSpec = tween(durationMillis = 300),
+                            label = "MiuixReadmeAlpha",
+                        )
+                        val placeholderAlpha by animateFloatAsState(
+                            targetValue = if (loaded) 0f else 1f,
+                            animationSpec = tween(durationMillis = 150),
+                            label = "MiuixReadmePlaceholderAlpha",
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                // README 也是正文：跟详情页其他 tab 的 16dp 内容边距一致，
+                                // 否则标题和正文会贴着屏幕边缘。
+                                .padding(horizontal = 16.dp),
+                        ) {
+                            if (isReady) {
+                                Box(modifier = Modifier.graphicsLayer { this.alpha = alpha }) {
+                                    Column {
+                                        GithubMarkdown(
+                                            content = readmeHtml,
+                                            isMarkdown = isMarkdown,
+                                            restrictedBaseUrl = baseUrl,
+                                            onLoadingChange = { loaded = !it },
+                                        )
+                                    }
+                                }
+                            }
+                            if (placeholderAlpha > 0f) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillParentMaxSize()
+                                        .graphicsLayer { this.alpha = placeholderAlpha },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    InfiniteProgressIndicator()
                                 }
                             }
                         }
-                        if (placeholderAlpha > 0f) {
-                            Box(
-                                modifier = Modifier
-                                    .fillParentMaxSize()
-                                    .graphicsLayer { this.alpha = placeholderAlpha },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                InfiniteProgressIndicator()
-                            }
-                        }
                     }
-                } else {
-                    Box(
+
+                    else -> Box(
                         modifier = Modifier.fillParentMaxSize(),
                         contentAlignment = Alignment.Center
                     ) {
@@ -1297,6 +1316,8 @@ private fun ReadmePage(
 fun ReleasesPage(
     detailReleases: List<ReleaseArg>,
     showNoArchiveHint: Boolean,
+    failed: Boolean,
+    baseUrl: String?,
     innerPadding: PaddingValues,
     scrollBehavior: ScrollBehavior,
     backdrop: LayerBackdrop?,
@@ -1310,6 +1331,7 @@ fun ReleasesPage(
     context: Context,
     setPendingDownload: ((() -> Unit)) -> Unit,
     downloads: AssetDownloads,
+    onRetry: () -> Unit,
 ) {
     val layoutDirection = LocalLayoutDirection.current
     Box(modifier = Modifier.fillMaxSize().then(if (backdrop != null && isCurrentPage) Modifier.layerBackdrop(backdrop) else Modifier)) {
@@ -1327,6 +1349,18 @@ fun ReleasesPage(
             ),
             overscrollEffect = null,
         ) {
+            // 抓取失败：错误卡 + 重试，不说「没有可安装压缩包」这种空态话。
+            if (failed) {
+                item(key = "releases_failed") {
+                    CommentsStateCardMiuix(
+                        icon = Icons.Rounded.ErrorOutline,
+                        message = stringResource(R.string.mo_dt_releases_failed),
+                        actionText = stringResource(R.string.network_retry),
+                        onAction = onRetry,
+                    )
+                }
+                return@LazyColumn
+            }
             // 索引里根本没有可安装产物时，页面上原来只有一个空列表：没有安装入口，也没有一句解释。
             if (showNoArchiveHint) {
                 item(key = "no_installable_archive") {
@@ -1337,268 +1371,310 @@ fun ReleasesPage(
                 item {
                     Spacer(Modifier.height(6.dp))
                 }
-                itemsIndexed(items = detailReleases, key = { index, _ -> "release_$index" }, contentType = { _, _ -> "release" }) { _, rel ->
-                    val title = remember(rel.name, rel.tagName) { rel.name.ifBlank { rel.tagName } }
-                    AppCard(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp)
-                            .padding(bottom = 12.dp)
-                    ) {
-                        Column {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Column(
-                                    modifier = Modifier
-                                        .padding(start = 16.dp, end = 16.dp, top = 16.dp)
-                                        .weight(1f)
-                                ) {
-                                    Text(
-                                        text = title, style = MiuixTheme.textStyles.main, fontWeight = FontWeight.Medium, color = colorScheme.onSurface
-                                    )
-                                    Text(
-                                        text = rel.tagName,
-                                        style = MiuixTheme.textStyles.footnote1,
-                                        fontWeight = FontWeight.Medium,
-                                        color = colorScheme.onSurfaceVariantSummary,
-                                        modifier = Modifier.padding(top = 2.dp)
-                                    )
-                                }
-                                Text(
-                                    text = rel.publishedAt,
-                                    style = MiuixTheme.textStyles.footnote1,
-                                    color = colorScheme.onSurfaceVariantSummary,
-                                    modifier = Modifier
-                                        .padding(start = 16.dp, end = 16.dp, top = 16.dp)
-                                        .align(Alignment.Top)
-                                )
+                detailReleases.forEachIndexed { relIndex, rel ->
+                    // 版本头 + 更新说明独立成一个 item；资产行各自再开 item（退让版：
+                    // 每个资产用同一套卡片底色拼出连续的一组，跨 item 边界不画分隔线）。
+                    item(key = "release_head_$relIndex") {
+                        ReleaseHeadCardMiuix(
+                            rel = rel,
+                            baseUrl = baseUrl,
+                        )
+                    }
+                    rel.assets.forEachIndexed { assetIndex, asset ->
+                        item(key = "release_asset_${relIndex}_$assetIndex") {
+                            ReleaseAssetCardMiuix(
+                                asset = asset,
+                                confirmTitle = confirmTitle,
+                                confirmDialog = confirmDialog,
+                                scope = scope,
+                                context = context,
+                                onInstallModule = onInstallModule,
+                                setPendingDownload = setPendingDownload,
+                                downloads = downloads,
+                                actionIconTint = actionIconTint,
+                                secondaryContainer = secondaryContainer,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** 版本头卡片（Miuix）：标题、tag、发布时间与可选的更新日志正文。 */
+@Composable
+private fun ReleaseHeadCardMiuix(
+    rel: ReleaseArg,
+    baseUrl: String?,
+) {
+    val title = remember(rel.name, rel.tagName) { rel.name.ifBlank { rel.tagName } }
+    AppCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp)
+            .padding(bottom = 12.dp)
+    ) {
+        Column {
+            Row(
+                verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .padding(start = 16.dp, end = 16.dp, top = 16.dp)
+                        .weight(1f)
+                ) {
+                    Text(
+                        text = title, style = MiuixTheme.textStyles.main, fontWeight = FontWeight.Medium, color = colorScheme.onSurface
+                    )
+                    Text(
+                        text = rel.tagName,
+                        style = MiuixTheme.textStyles.footnote1,
+                        fontWeight = FontWeight.Medium,
+                        color = colorScheme.onSurfaceVariantSummary,
+                        modifier = Modifier.padding(top = 2.dp)
+                    )
+                }
+                Text(
+                    text = rel.publishedAt,
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = colorScheme.onSurfaceVariantSummary,
+                    modifier = Modifier
+                        .padding(start = 16.dp, end = 16.dp, top = 16.dp)
+                        .align(Alignment.Top)
+                )
+            }
+            if (rel.descriptionHTML.isNotEmpty()) {
+                HorizontalDivider(
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp),
+                    thickness = 0.5.dp,
+                    color = colorScheme.outline.copy(alpha = 0.5f)
+                )
+                val descReady = rememberContentReady()
+                var descLoaded by remember(rel.descriptionHTML) { mutableStateOf(false) }
+                val descAlpha by animateFloatAsState(
+                    targetValue = if (descLoaded) 1f else 0f,
+                    animationSpec = tween(durationMillis = 300),
+                    label = "MiuixReleaseDescAlpha",
+                )
+                val descPlaceholderAlpha by animateFloatAsState(
+                    targetValue = if (descLoaded) 0f else 1f,
+                    animationSpec = tween(durationMillis = 150),
+                    label = "MiuixDescPlaceholderAlpha",
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        // 更新日志是卡片内正文：和标题、附件行一样留 16dp，
+                        // 不能贴着卡片左右边缘。
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                        .animateContentSize(animationSpec = tween(durationMillis = 300)),
+                ) {
+                    if (descReady) {
+                        Box(modifier = Modifier.graphicsLayer { this.alpha = descAlpha }) {
+                            GithubMarkdown(
+                                content = rel.descriptionHTML,
+                                isMarkdown = rel.changelogUrl != null,
+                                restrictedBaseUrl = baseUrl,
+                                onLoadingChange = { descLoaded = !it },
+                            )
+                        }
+                    }
+                    if (descPlaceholderAlpha > 0f) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(72.dp)
+                                .graphicsLayer { this.alpha = descPlaceholderAlpha },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            InfiniteProgressIndicator()
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** 单个资产文件行卡片（Miuix）：只有 .zip 挂下载/安装；非安装包只摆成文件行。 */
+@Composable
+private fun ReleaseAssetCardMiuix(
+    asset: ReleaseAssetArg,
+    confirmTitle: String,
+    confirmDialog: ConfirmDialogHandle,
+    scope: CoroutineScope,
+    context: Context,
+    onInstallModule: (Uri) -> Unit,
+    setPendingDownload: ((() -> Unit)) -> Unit,
+    downloads: AssetDownloads,
+    actionIconTint: Color,
+    secondaryContainer: Color,
+) {
+    val fileName = asset.name
+    val sizeText = remember(asset.size) { formatFileSize(asset.size) }
+    // KSU 数组源没有文件体积（size<=0），下载量也常缺：
+    // 缺哪段就藏哪段，别给用户看「0 B · 0 downloads」。
+    // stringResource 是 @Composable 调用，必须在 remember 外取好再进纯计算。
+    val downloadsText = if (asset.downloadCount > 0) {
+        stringResource(R.string.module_repo_asset_downloads, asset.downloadCount)
+    } else {
+        ""
+    }
+    val sizeAndDownloads = remember(sizeText, downloadsText) {
+        listOf(sizeText.takeIf { it.isNotEmpty() && asset.size > 0 },
+            downloadsText.takeIf { it.isNotEmpty() })
+            .filterNotNull()
+            .joinToString(" · ")
+    }
+    // 只有 .zip 是可安装包；源码包、文档、图标、checksums 等只摆成文件行，不挂下载/安装入口。
+    val installable = asset.isInstallableZip
+    // 完整性校验只在「索引给了可信 size+sha256，且地址在 GitHub release 白名单」时才做；
+    // 两个条件任一不满足，安装前就无法校验，需要在文件行上明说。
+    val integrityChecked = ExpectedFile.parse(asset.size, asset.sha256) != null &&
+        RegistryUrls.isAllowedReleaseDownloadUrl(asset.downloadUrl)
+    val download = downloads.of(asset.downloadUrl)
+    val isDownloading = download.isDownloading
+    val progress = download.progress
+    val downloadedUri = download.uri
+    val onClickDownload = {
+        val startText = context.getString(R.string.module_start_downloading, fileName)
+        setPendingDownload { downloads.start(asset) }
+        confirmDialog.showConfirm(title = confirmTitle, content = startText)
+    }
+    AppCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp)
+            .padding(bottom = 12.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 16.dp)
+                    .weight(1f)
+            ) {
+                Text(
+                    text = fileName, style = MiuixTheme.textStyles.body2, color = colorScheme.onSurface
+                )
+                if (sizeAndDownloads.isNotEmpty()) {
+                    Text(
+                        text = sizeAndDownloads,
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = colorScheme.onSurfaceVariantSummary,
+                        modifier = Modifier.padding(top = 2.dp)
+                    )
+                }
+                if (installable && !integrityChecked) {
+                    Text(
+                        text = stringResource(R.string.mo_dt_integrity_unchecked),
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = colorScheme.onSurfaceVariantSummary,
+                        modifier = Modifier.padding(top = 2.dp)
+                    )
+                }
+            }
+            if (!installable) return@Row
+            if (downloadedUri != null) {
+                IconButton(
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 16.dp),
+                    backgroundColor = secondaryContainer,
+                    minHeight = 35.dp,
+                    minWidth = 35.dp,
+                    onClick = {
+                        scope.launch {
+                            if (isDownloadAvailable(downloadedUri)) {
+                                onInstallModule(downloadedUri)
+                            } else {
+                                // 文件可能已被系统清理：提示后回到下载态，
+                                // 别让一个永远点不动的「安装」留在页面上。
+                                Toast.makeText(
+                                    context,
+                                    R.string.module_repo_download_missing,
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                                downloads.forget(asset.downloadUrl)
                             }
-                            AnimatedVisibility(
-                                visible = rel.assets.isNotEmpty(),
-                                enter = fadeIn() + expandVertically(),
-                                exit = fadeOut() + shrinkVertically()
+                        }
+                    },
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            modifier = Modifier.size(20.dp),
+                            painter = rememberSymbolPainter(MiuixIcons.Symbol.FileDownloads),
+                            tint = actionIconTint,
+                            contentDescription = stringResource(R.string.install)
+                        )
+                        Text(
+                            modifier = Modifier.padding(start = 4.dp, end = 2.dp),
+                            text = stringResource(R.string.install),
+                            color = actionIconTint,
+                            fontWeight = FontWeight.Medium,
+                            style = MiuixTheme.textStyles.body1,
+                        )
+                    }
+                }
+            } else {
+                Box(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 16.dp)) {
+                    IconButton(
+                        modifier = Modifier.alpha(if (isDownloading) 0f else 1f),
+                        backgroundColor = secondaryContainer,
+                        minHeight = 35.dp,
+                        minWidth = 35.dp,
+                        enabled = !isDownloading,
+                        onClick = onClickDownload,
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                modifier = Modifier.size(20.dp),
+                                painter = rememberSymbolPainter(MiuixIcons.Symbol.FileDownloads),
+                                tint = actionIconTint,
+                                contentDescription = stringResource(R.string.download)
+                            )
+                            Text(
+                                modifier = Modifier.padding(start = 4.dp, end = 2.dp),
+                                text = stringResource(R.string.download),
+                                color = actionIconTint,
+                                fontWeight = FontWeight.Medium,
+                                style = MiuixTheme.textStyles.body1,
+                            )
+                        }
+                    }
+                    if (isDownloading) {
+                        // 进度胶囊按内容自适应大小，只显示下载图标和进度百分比；填充色更明显。
+                        ProgressFillCapsule(
+                            progress = progress / 100f,
+                            trackColor = secondaryContainer,
+                            fillColor = actionIconTint,
+                            contentColor = actionIconTint,
+                        ) { pillContentColor ->
+                            Row(
+                                modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Column {
-                                    AnimatedVisibility(
-                                        visible = rel.descriptionHTML.isNotEmpty(),
-                                        enter = fadeIn() + expandVertically(),
-                                        exit = fadeOut() + shrinkVertically()
-                                    ) {
-                                        Column {
-                                            HorizontalDivider(
-                                                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp),
-                                                thickness = 0.5.dp,
-                                                color = colorScheme.outline.copy(alpha = 0.5f)
-                                            )
-                                            val descReady = rememberContentReady()
-                                            var descLoaded by remember(rel.descriptionHTML) { mutableStateOf(false) }
-                                            val descAlpha by animateFloatAsState(
-                                                targetValue = if (descLoaded) 1f else 0f,
-                                                animationSpec = tween(durationMillis = 300),
-                                                label = "MiuixReleaseDescAlpha",
-                                            )
-                                            val descPlaceholderAlpha by animateFloatAsState(
-                                                targetValue = if (descLoaded) 0f else 1f,
-                                                animationSpec = tween(durationMillis = 150),
-                                                label = "MiuixDescPlaceholderAlpha",
-                                            )
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    // 更新日志是卡片内正文：和标题、附件行一样留 16dp，
-                                                    // 不能贴着卡片左右边缘。
-                                                    .padding(horizontal = 16.dp)
-                                                    .animateContentSize(animationSpec = tween(durationMillis = 300)),
-                                            ) {
-                                                if (descReady) {
-                                                    Box(modifier = Modifier.graphicsLayer { this.alpha = descAlpha }) {
-                                                        GithubMarkdown(
-                                                            content = rel.descriptionHTML,
-                                                            isMarkdown = rel.changelogUrl != null,
-                                                            onLoadingChange = { descLoaded = !it },
-                                                        )
-                                                    }
-                                                }
-                                                if (descPlaceholderAlpha > 0f) {
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .fillMaxWidth()
-                                                            .height(72.dp)
-                                                            .graphicsLayer { this.alpha = descPlaceholderAlpha },
-                                                        contentAlignment = Alignment.Center,
-                                                    ) {
-                                                        InfiniteProgressIndicator()
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                    HorizontalDivider(
-                                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
-                                        thickness = 0.5.dp,
-                                        color = colorScheme.outline.copy(alpha = 0.5f)
-                                    )
-                                    rel.assets.forEachIndexed { index, asset ->
-                                        val fileName = asset.name
-                                        val sizeText = remember(asset.size) {
-                                            formatFileSize(asset.size)
-                                        }
-                                        // KSU 数组源没有文件体积（size<=0），下载量也常缺：
-                                        // 缺哪段就藏哪段，别给用户看「0 B · 0 downloads」。
-                                        // stringResource 是 @Composable 调用，必须在 remember 外取好再进纯计算。
-                                        val downloadsText = if (asset.downloadCount > 0) {
-                                            stringResource(R.string.module_repo_asset_downloads, asset.downloadCount)
-                                        } else {
-                                            ""
-                                        }
-                                        val sizeAndDownloads = remember(sizeText, downloadsText) {
-                                            listOf(sizeText.takeIf { it.isNotEmpty() && asset.size > 0 },
-                                                downloadsText.takeIf { it.isNotEmpty() })
-                                                .filterNotNull()
-                                                .joinToString(" · ")
-                                        }
-                                        val download = downloads.of(asset.downloadUrl)
-                                        val isDownloading = download.isDownloading
-                                        val progress = download.progress
-                                        val downloadedUri = download.uri
-                                        val onClickDownload = {
-                                            val startText = context.getString(R.string.module_start_downloading, fileName)
-                                            setPendingDownload { downloads.start(asset) }
-                                            confirmDialog.showConfirm(title = confirmTitle, content = startText)
-                                        }
-                                        val bottomPadding = if (index == rel.assets.lastIndex) 16.dp else 8.dp
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            Column(
-                                                modifier = Modifier
-                                                    .padding(start = 16.dp, end = 16.dp, bottom = bottomPadding)
-                                                    .weight(1f)
-                                            ) {
-                                                Text(
-                                                    text = fileName, style = MiuixTheme.textStyles.body2, color = colorScheme.onSurface
-                                                )
-                                                Text(
-                                                    text = sizeAndDownloads,
-                                                    style = MiuixTheme.textStyles.footnote1,
-                                                    color = colorScheme.onSurfaceVariantSummary,
-                                                    modifier = Modifier.padding(top = 2.dp)
-                                                )
-                                            }
-                                            if (downloadedUri != null) {
-                                                IconButton(
-                                                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = bottomPadding),
-                                                    backgroundColor = secondaryContainer,
-                                                    minHeight = 35.dp,
-                                                    minWidth = 35.dp,
-                                                    onClick = {
-                                                        scope.launch {
-                                                            if (isDownloadAvailable(downloadedUri)) {
-                                                                onInstallModule(downloadedUri)
-                                                            } else {
-                                                                // 文件可能已被系统清理：提示后回到下载态，
-                                                                // 别让一个永远点不动的「安装」留在页面上。
-                                                                Toast.makeText(
-                                                                    context,
-                                                                    R.string.module_repo_download_missing,
-                                                                    Toast.LENGTH_SHORT,
-                                                                ).show()
-                                                                downloads.forget(asset.downloadUrl)
-                                                            }
-                                                        }
-                                                    },
-                                                ) {
-                                                    Row(
-                                                        modifier = Modifier.padding(horizontal = 10.dp),
-                                                        verticalAlignment = Alignment.CenterVertically,
-                                                    ) {
-                                                        Icon(
-                                                            modifier = Modifier.size(20.dp),
-                                                            painter = rememberSymbolPainter(MiuixIcons.Symbol.FileDownloads),
-                                                            tint = actionIconTint,
-                                                            contentDescription = stringResource(R.string.install)
-                                                        )
-                                                        Text(
-                                                            modifier = Modifier.padding(start = 4.dp, end = 2.dp),
-                                                            text = stringResource(R.string.install),
-                                                            color = actionIconTint,
-                                                            fontWeight = FontWeight.Medium,
-                                                            style = MiuixTheme.textStyles.body1,
-                                                        )
-                                                    }
-                                                }
-                                            } else {
-                                                Box(modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = bottomPadding)) {
-                                                    IconButton(
-                                                        modifier = Modifier.alpha(if (isDownloading) 0f else 1f),
-                                                        backgroundColor = secondaryContainer,
-                                                        minHeight = 35.dp,
-                                                        minWidth = 35.dp,
-                                                        enabled = !isDownloading,
-                                                        onClick = onClickDownload,
-                                                    ) {
-                                                        Row(
-                                                            modifier = Modifier.padding(horizontal = 10.dp),
-                                                            verticalAlignment = Alignment.CenterVertically,
-                                                        ) {
-                                                            Icon(
-                                                                modifier = Modifier.size(20.dp),
-                                                                painter = rememberSymbolPainter(MiuixIcons.Symbol.FileDownloads),
-                                                                tint = actionIconTint,
-                                                                contentDescription = stringResource(R.string.download)
-                                                            )
-                                                            Text(
-                                                                modifier = Modifier.padding(start = 4.dp, end = 2.dp),
-                                                                text = stringResource(R.string.download),
-                                                                color = actionIconTint,
-                                                                fontWeight = FontWeight.Medium,
-                                                                style = MiuixTheme.textStyles.body1,
-                                                            )
-                                                        }
-                                                    }
-                                                    if (isDownloading) {
-                                                        // 进度胶囊按内容自适应大小，只显示下载图标和进度百分比；填充色更明显。
-                                                        ProgressFillCapsule(
-                                                            progress = progress / 100f,
-                                                            trackColor = secondaryContainer,
-                                                            fillColor = actionIconTint,
-                                                            contentColor = actionIconTint,
-                                                        ) { pillContentColor ->
-                                                            Row(
-                                                                modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
-                                                                verticalAlignment = Alignment.CenterVertically,
-                                                            ) {
-                                                                Icon(
-                                                                    modifier = Modifier.size(16.dp),
-                                                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.FileDownloads),
-                                                                    tint = pillContentColor,
-                                                                    contentDescription = null,
-                                                                )
-                                                                Text(
-                                                                    modifier = Modifier.padding(start = 6.dp),
-                                                                    text = stringResource(R.string.module_update_progress_percent, progress),
-                                                                    color = pillContentColor,
-                                                                    fontWeight = FontWeight.Medium,
-                                                                    style = MiuixTheme.textStyles.body2,
-                                                                )
-                                                            }
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        }
-                                        if (index != rel.assets.lastIndex) {
-                                            HorizontalDivider(
-                                                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
-                                                thickness = 0.5.dp,
-                                                color = colorScheme.outline.copy(alpha = 0.5f)
-                                            )
-                                        }
-                                    }
-                                }
+                                Icon(
+                                    modifier = Modifier.size(16.dp),
+                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.FileDownloads),
+                                    tint = pillContentColor,
+                                    contentDescription = null,
+                                )
+                                Text(
+                                    modifier = Modifier.padding(start = 6.dp),
+                                    text = stringResource(R.string.module_update_progress_percent, progress),
+                                    color = pillContentColor,
+                                    fontWeight = FontWeight.Medium,
+                                    style = MiuixTheme.textStyles.body2,
+                                )
                             }
                         }
                     }
@@ -1611,6 +1687,8 @@ fun ReleasesPage(
 @Composable
 fun InfoPage(
     module: RepoModuleArg,
+    summary: String,
+    showSummary: Boolean,
     innerPadding: PaddingValues,
     scrollBehavior: ScrollBehavior,
     backdrop: LayerBackdrop?,
@@ -1621,6 +1699,8 @@ fun InfoPage(
     sourceUrl: String,
 ) {
     val layoutDirection = LocalLayoutDirection.current
+    val metaBg = colorScheme.tertiaryContainer.copy(alpha = 0.6f)
+    val metaTint = colorScheme.onTertiaryContainer.copy(alpha = 0.8f)
     Box(modifier = Modifier.fillMaxSize().then(if (backdrop != null && isCurrentPage) Modifier.layerBackdrop(backdrop) else Modifier)) {
         LazyColumn(
             modifier = Modifier
@@ -1636,6 +1716,85 @@ fun InfoPage(
             ),
             overscrollEffect = null,
         ) {
+            // 简介兜底：README 没抓到时把索引里的 summary 摆出来，与酷安信息页同一套规则。
+            if (showSummary) {
+                item {
+                    SmallTitle(
+                        text = stringResource(R.string.module_repo_summary),
+                        modifier = Modifier.padding(top = 6.dp)
+                    )
+                    AppCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp),
+                        insideMargin = PaddingValues(16.dp)
+                    ) {
+                        Text(
+                            text = summary.ifBlank {
+                                stringResource(R.string.module_repo_no_description)
+                            },
+                            style = MiuixTheme.textStyles.body2,
+                            color = colorScheme.onSurface
+                        )
+                    }
+                }
+            }
+            // 元模块 / Zygisk 徽标与星标：列表卡片上的同一组信息，详情信息页也补齐。
+            if (module.metamodule || module.zygisk || module.stargazerCount > 0) {
+                item {
+                    AppCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp),
+                        insideMargin = PaddingValues(16.dp)
+                    ) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            if (module.metamodule) {
+                                Text(
+                                    text = "META",
+                                    style = MiuixTheme.textStyles.footnote1,
+                                    color = metaTint,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(metaBg)
+                                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1
+                                )
+                            }
+                            if (module.zygisk) {
+                                Text(
+                                    text = "ZYGISK",
+                                    style = MiuixTheme.textStyles.footnote1,
+                                    color = metaTint,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(metaBg)
+                                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1
+                                )
+                            }
+                            if (module.stargazerCount > 0) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        painter = rememberSymbolPainter(MiuixIcons.Symbol.TopDownloads),
+                                        contentDescription = stringResource(R.string.module_repo_stars_cd),
+                                        tint = colorScheme.onSurfaceVariantSummary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = module.stargazerCount.toString(),
+                                        style = MiuixTheme.textStyles.footnote1,
+                                        color = colorScheme.onSurfaceVariantSummary,
+                                        modifier = Modifier.padding(start = 4.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             if (module.sourceName.isNotEmpty()) {
                 item {
                     SmallTitle(
@@ -2234,16 +2393,21 @@ fun ModuleRepoDetailScreenMiuix(
                 RepoDetailPageKindMiuix.README -> ReadmePage(
                     readmeHtml = state.readmeHtml,
                     readmeLoaded = state.readmeLoaded,
+                    failed = state.failed,
+                    baseUrl = state.readmeBaseUrl,
                     isMarkdown = module.isMmrl,
                     innerPadding = innerPadding,
                     scrollBehavior = scrollBehavior,
                     backdrop = backdrop,
                     isCurrentPage = pagerState.currentPage == page,
+                    onRetry = actions.onRetry,
                 )
 
                 RepoDetailPageKindMiuix.RELEASES -> ReleasesPage(
                     detailReleases = state.detailReleases,
                     showNoArchiveHint = state.showNoArchiveHint(),
+                    failed = state.failed,
+                    baseUrl = state.readmeBaseUrl,
                     innerPadding = innerPadding,
                     scrollBehavior = scrollBehavior,
                     backdrop = backdrop,
@@ -2256,7 +2420,9 @@ fun ModuleRepoDetailScreenMiuix(
                     onInstallModule = actions.onInstallModule,
                     context = context,
                     setPendingDownload = { pendingDownload = it },
-                    downloads = downloads)
+                    downloads = downloads,
+                    onRetry = actions.onRetry,
+                )
 
                 RepoDetailPageKindMiuix.INFO -> if (isCoolapkModule) {
                     CoolapkInfoPageMiuix(
@@ -2291,6 +2457,8 @@ fun ModuleRepoDetailScreenMiuix(
                     }
                     InfoPage(
                         module = module,
+                        summary = module.summary,
+                        showSummary = showSummary,
                         innerPadding = innerPadding,
                         scrollBehavior = scrollBehavior,
                         backdrop = backdrop,
@@ -2460,7 +2628,7 @@ private fun CommentsPageMiuix(
 ) {
     val viewModel: ModuleCommentsViewModel = viewModel(
         key = moduleId,
-        initializer = { ModuleCommentsViewModel(moduleId, initialLikeCount) },
+        initializer = { ModuleCommentsViewModel(moduleId, initialLikeCount, requestLikes = false) },
     )
     val state by viewModel.uiState.collectAsState()
     val layoutDirection = LocalLayoutDirection.current
@@ -2553,7 +2721,7 @@ private fun CommentsPageMiuix(
                                 contentAlignment = Alignment.Center,
                             ) {
                                 CommentsStateCardMiuix(
-                                    icon = Icons.AutoMirrored.Outlined.Chat,
+                                    icon = Icons.AutoMirrored.Rounded.Chat,
                                     // 需要验证只影响发言，不把列表替换成验证卡；空列表时给对应说明。
                                     message = stringResource(
                                         if (state.needVerify) {
@@ -2816,7 +2984,7 @@ private fun CommentsComposerMiuix(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextField(
                     value = draft,
-                    onValueChange = { value -> if (value.length <= charLimit) onDraftChange(value) },
+                    onValueChange = { value -> if (ModuleComments.codePointLength(value) <= charLimit) onDraftChange(value) },
                     modifier = Modifier.weight(1f),
                     // 回复目标只放在上方横幅：miuix 的 label 是纯文本，长昵称会换行，
                     // 横幅已经单行省略，输入框保持固定提示即可。

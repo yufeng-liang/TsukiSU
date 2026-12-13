@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Detail page fixes: releases fetch failed, and an asset with no usable integrity check. -->
+    <!-- AAPT2 不接受 &apos;：实体会先被解成 '，随后仍被判为「未转义的撇号」，必须写成 \'。 -->
+    <string name="mo_dt_releases_failed">Couldn\'t load the releases. Check your connection and try again.</string>
+    <string name="mo_dt_integrity_unchecked">No checksum provided; integrity cannot be verified before installation.</string>
+</resources>

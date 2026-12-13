@@ -43,7 +43,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircleOutline
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.filled.SdStorage
+import androidx.compose.material.icons.rounded.SdStorage
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -571,7 +571,7 @@ internal fun InstallScreenMiuix(
                                     },
                                     startAction = {
                                         Icon(
-                                            Icons.Filled.SdStorage,
+                                            Icons.Rounded.SdStorage,
                                             tint = colorScheme.primary,
                                             modifier = Modifier.padding(end = 16.dp),
                                             contentDescription = null

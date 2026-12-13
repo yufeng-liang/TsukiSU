@@ -91,10 +91,17 @@ object ModuleContributionRules {
             is ContributionText.Raw -> PROOF_USED_MARKERS.any(message.value::contains)
         }
 
-    /** Worker used-nonce 分支的机器可读码（index.ts 里 `code: 'proof_used'` 的字面量）。 */
+    // ── 兼容旧 Worker：机器码优先，文案兜底只为没有 code 的旧版本保留 ──────────────
+    //
+    // 主判据永远是 [PROOF_USED_CODE]：机器码不会因措辞、翻译或网关改写而漂移。下面两条
+    // 中文标记串**只**用来兼容线上还在跑、或被中间网关吃掉 body 的旧版 Worker——那种
+    // 应答里没有 code，只剩一句旧版中文 error。新版 Worker / 网关都会带上 `proof_used`，
+    // 这里不要再加新的措辞分支。
+
+    /** Worker used-nonce 分支的机器可读码（index.ts 里 `code: 'proof_used'` 的字面量）；主判据。 */
     private const val PROOF_USED_CODE = "proof_used"
 
-    /** 旧后端（没有 code）的文案兜底；与 Worker 那句 403 error 的开头对齐。 */
+    /** 仅为兼容旧 Worker 保留的中文文案兜底；新应答认 [PROOF_USED_CODE]，不要扩这份清单。 */
     private val PROOF_USED_MARKERS = listOf("口令已经用过", "口令已用过")
 }
 

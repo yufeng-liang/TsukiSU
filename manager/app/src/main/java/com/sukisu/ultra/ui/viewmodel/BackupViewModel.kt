@@ -32,6 +32,7 @@ import com.sukisu.ultra.ui.screen.settings.backup.BackupLabels
 import com.sukisu.ultra.ui.screen.settings.backup.BackupListFormatter
 import com.sukisu.ultra.ui.screen.settings.backup.BackupResult
 import com.sukisu.ultra.ui.screen.settings.backup.BackupResultRow
+import com.sukisu.ultra.ui.screen.settings.backup.BackupRowTone
 import com.sukisu.ultra.ui.screen.settings.backup.BackupRow
 import com.sukisu.ultra.ui.screen.settings.backup.BackupTab
 import com.sukisu.ultra.ui.screen.settings.backup.BackupRowLabels
@@ -1353,6 +1354,13 @@ class BackupViewModel(application: Application) : AndroidViewModel(application) 
                     origin = target.origin,
                     kind = target.kind,
                     outcome = BackupText.render(app, BackupText.outcomeCell(target.kind, target.result)),
+                    // 成色只从结果本身推：有 failure 就是红的；一个都没写（全是"已是最新"）是灰的；
+                    // 其余才是"写成了"。界面拿它上色，判定仍在 data 层。
+                    tone = when {
+                        target.result.failures.isNotEmpty() -> BackupRowTone.FAILED
+                        target.result.written.isEmpty() -> BackupRowTone.UNCHANGED
+                        else -> BackupRowTone.WRITTEN
+                    },
                 )
             },
             failures = BackupText.allFailureLines(app, results.map { it.result }),

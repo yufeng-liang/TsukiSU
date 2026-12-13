@@ -68,6 +68,15 @@ class KernelSUApplication : Application(), ViewModelStoreOwner, coil.ImageLoader
             .callTimeout(15, TimeUnit.SECONDS)
             .build()
     }
+    /**
+     * 应用级协程作用域：进程活着它就活着，不绑定任何页面或服务。
+     *
+     * 给「刷入完成后跑一次自动备份」这类必须比页面活得久的任务用。之前那处用的是临时
+     * `CoroutineScope(Dispatchers.IO)`——没有父 Job，没人能取消、也没人观察失败；
+     * 换成统一入口后，至少作用域只有一个，失败栈也能落到同一个名字上。
+     */
+    val appScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     private val appViewModelStore by lazy { ViewModelStore() }
 
     override fun attachBaseContext(base: Context) {

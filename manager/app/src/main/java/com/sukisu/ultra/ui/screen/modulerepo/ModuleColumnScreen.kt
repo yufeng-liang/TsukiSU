@@ -427,6 +427,9 @@ internal fun rememberColumnById(columnId: String, onMissing: (String) -> Unit): 
     LaunchedEffect(columnId) { repoViewModel.refreshColumns() }
     val column = state.columns.firstOrNull { it.id == columnId }
     var missing by remember(columnId) { mutableStateOf(false) }
+    val missingLog = stringResource(
+        R.string.mo_col_column_not_found, columnId, state.columnsLoaded, state.columnsFailed,
+    )
     LaunchedEffect(columnId, column, state.columnsLoaded, state.columnsFailed) {
         if (column != null || missing) return@LaunchedEffect
         var waited = 0L
@@ -436,10 +439,7 @@ internal fun rememberColumnById(columnId: String, onMissing: (String) -> Unit): 
         }
         if (missing) return@LaunchedEffect
         missing = true
-        Log.w(
-            MODULE_COLUMN_TAG,
-            "找不到专栏 $columnId（columnsLoaded=${state.columnsLoaded}，columnsFailed=${state.columnsFailed}），返回上一页",
-        )
+        Log.w(MODULE_COLUMN_TAG, missingLog)
         onMissing(columnId)
     }
     return column

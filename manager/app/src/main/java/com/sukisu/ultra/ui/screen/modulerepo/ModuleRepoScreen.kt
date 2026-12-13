@@ -23,6 +23,7 @@ import com.sukisu.ultra.ui.navigation3.Route
 import com.sukisu.ultra.ui.screen.flash.FlashIt
 import com.sukisu.ultra.ui.util.DownloadManager
 import com.sukisu.ultra.ui.util.formatRepoTime
+import com.sukisu.ultra.ui.util.module.ModuleDetail
 import com.sukisu.ultra.ui.util.module.fetchModuleDetail
 import com.sukisu.ultra.ui.viewmodel.ModuleRepoViewModel
 import com.sukisu.ultra.ui.viewmodel.ModuleViewModel
@@ -81,6 +82,9 @@ fun ModuleRepoScreen(selectedSourceId: String? = null) {
                 uploader = module.uploader,
                 coolapkUid = module.coolapkUid,
                 likes = module.likes,
+                stargazerCount = module.stargazerCount,
+                metamodule = module.metamodule,
+                zygisk = module.zygisk,
                 submittedAt = module.submittedAt,
                 authorCoolapkUrl = module.authorCoolapkUrl,
                 authorGithubUrl = module.authorGithubUrl,
@@ -117,6 +121,10 @@ fun ModuleRepoDetailScreen(module: RepoModuleArg) {
     var readmeHtml by remember(module.moduleId) { mutableStateOf<String?>(null) }
     var readmeLoaded by remember(module.moduleId) { mutableStateOf(false) }
     var detailReleases by remember(module.moduleId) { mutableStateOf<List<ReleaseArg>>(emptyList()) }
+    // 详情请求是否失败：失败与「内容为空」分开画（错误卡 + 重试 vs 空态提示）。
+    var detailFailed by remember(module.moduleId) { mutableStateOf(false) }
+    // 重试计数：点击失败卡上的重试按钮就自增一次，作为 LaunchedEffect 的 key 重新拉取。
+    var reloadTick by remember(module.moduleId) { mutableStateOf(0) }
     // Indexes without a page of their own still get a usable link: it is derived from the module's
     // own download address, so it cannot point at a host that has since disappeared.
     var webUrl by remember(module.moduleId) {
@@ -126,11 +134,13 @@ fun ModuleRepoDetailScreen(module: RepoModuleArg) {
         mutableStateOf(module.webUrl ?: module.latestDownloadUrl()?.let(::repositoryUrl).orEmpty())
     }
 
-    LaunchedEffect(module.moduleId) {
+    LaunchedEffect(module.moduleId, reloadTick) {
         if (module.moduleId.isNotEmpty()) {
             withContext(Dispatchers.IO) {
+                var fetched: ModuleDetail? = null
                 runCatching {
                     val detail = fetchModuleDetail(module)
+                    fetched = detail
                     if (detail != null) {
                         readmeHtml = detail.readmeHtml
                         if (detail.url.isNotEmpty() && detail.url != "null") {
@@ -162,8 +172,11 @@ fun ModuleRepoDetailScreen(module: RepoModuleArg) {
                         detailReleases = emptyList()
                     }
                 }.onSuccess {
+                    // detail == null 也算失败：网络不可达或注册表文档抓不下来/解析不了。
+                    detailFailed = fetched == null
                     readmeLoaded = true
                 }.onFailure {
+                    detailFailed = true
                     readmeLoaded = true
                     detailReleases = emptyList()
                 }
@@ -180,12 +193,15 @@ fun ModuleRepoDetailScreen(module: RepoModuleArg) {
         detailReleases = detailReleases,
         webUrl = webUrl,
         sourceUrl = sourceUrl,
+        failed = detailFailed,
+        readmeBaseUrl = module.readmeBaseUrl(),
     )
     val actions = ModuleRepoDetailActions(
         onBack = { navigator.pop() },
         onOpenWebUrl = { if (webUrl.isNotEmpty()) uriHandler.openUri(webUrl) },
         onOpenUrl = uriHandler::openUri,
         onInstallModule = { uri -> navigator.push(Route.Flash(FlashIt.FlashModules(listOf(uri)))) },
+        onRetry = { reloadTick++ },
     )
 
     when (LocalUiMode.current) {
@@ -197,6 +213,36 @@ fun ModuleRepoDetailScreen(module: RepoModuleArg) {
 /** The newest asset's address, or null when the module's index offered none. */
 private fun RepoModuleArg.latestDownloadUrl(): String? =
     releases.firstOrNull()?.assets?.firstOrNull()?.downloadUrl
+
+/**
+ * Markdown 相对图片/链接解析用的基地址。
+ *
+ * 注册表模块用站点根（路径本来就相对站点写）；MMRL 模块优先用源码仓库地址，拿不到时
+ * 再从 raw.githubusercontent.com 的 README 地址里反推出 `owner/repo` 仓库根。
+ * 基地址必须带结尾 `/`：否则 URI.resolve 会把仓库名那段路径当成当前文件名丢掉。
+ */
+private fun RepoModuleArg.readmeBaseUrl(): String? {
+    if (isRegistry) {
+        return registryBaseUrl?.takeIf { it.isNotBlank() }?.ensureTrailingSlash()
+    }
+    repoEvidence.repoUrl.takeIf { it.isNotBlank() }?.let {
+        return it.ensureTrailingSlash()
+    }
+    return repoRootFromRawUrl(readmeUrl)?.ensureTrailingSlash()
+}
+
+private fun String.ensureTrailingSlash(): String =
+    if (endsWith("/")) this else "$this/"
+
+/** 从 `https://raw.githubusercontent.com/<owner>/<repo>/<branch>/<path>` 反推仓库根。 */
+private fun repoRootFromRawUrl(url: String?): String? {
+    val candidate = url ?: return null
+    val prefix = "https://raw.githubusercontent.com/"
+    if (!candidate.startsWith(prefix)) return null
+    val parts = candidate.removePrefix(prefix).split("/")
+    if (parts.size < 2 || parts[0].isEmpty() || parts[1].isEmpty()) return null
+    return "https://github.com/${parts[0]}/${parts[1]}"
+}
 
 /**
  * Why a download ended as failed, in one sentence. Registry downloads can additionally be

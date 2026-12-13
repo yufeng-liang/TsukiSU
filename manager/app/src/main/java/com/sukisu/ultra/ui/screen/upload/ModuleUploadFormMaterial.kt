@@ -529,7 +529,7 @@ private fun OutcomeCardMaterial(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.Top,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -960,8 +960,17 @@ internal fun UidStatusRowMaterial(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
-        // 空态那行「在哪找 UID / UID 不合法」已挪进上面输入框的 supportingText，这里不再复读。
-        CoolapkUidState.Empty -> Unit
+        // 空态：没填给「在哪找 UID」，填了但形状不对给「Must be 4–12 digits」。
+        // 与 Miuix 侧 [UidStatusRowMiuix] 同一条分支，两套皮肤看到的提示一致。
+        CoolapkUidState.Empty -> Text(
+            text = if (state.uid.isNotBlank()) {
+                stringResource(R.string.module_upload_uid_invalid)
+            } else {
+                stringResource(R.string.module_upload_uid_hint)
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 

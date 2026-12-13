@@ -68,8 +68,8 @@ import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material.icons.outlined.Storefront
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.ui.draw.rotate
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -760,8 +760,8 @@ fun ModulePagerMiuix(
                 fabContainerColor = colorScheme.primary,
                 fabContentColor = colorScheme.onPrimary,
                 fabIcon = Icons.Rounded.Add,
-                installIcon = Icons.Outlined.Download,
-                uploadIcon = Icons.Outlined.Storefront,
+                installIcon = Icons.Rounded.Download,
+                uploadIcon = Icons.Rounded.Storefront,
                 glassFab = true,
                 // 这里必须传原始页面录制层：GlassFab 内部会统一按背景合成一次。
                 // 若传 appGlassBackdrop（已合成），GlassFab 会再合成一遍，导致玻璃发灰/性能浪费。

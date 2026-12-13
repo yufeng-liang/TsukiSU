@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 模块投稿/上传链路本轮修复新增的文案（中文）。key 与 values/ 同名，只此一处。 -->
+<resources>
+    <!-- 预检阻断：包里的模块 id 不符合命名规则。 -->
+    <string name="mo_up_blocker_id_invalid">部分模块 id 不符合命名规则</string>
+    <!-- 预检阻断：module.prop 缺少 version。 -->
+    <string name="mo_up_blocker_version_missing">部分包的 module.prop 缺少版本号</string>
+    <!-- 预检阻断：module.prop 缺少 author。 -->
+    <string name="mo_up_blocker_author_missing">部分包的 module.prop 缺少作者</string>
+    <!-- 预检阻断：module.prop 缺少 description。 -->
+    <string name="mo_up_blocker_description_missing">部分包的 module.prop 缺少描述</string>
+    <!-- 预检阻断：versionCode 不是正数。 -->
+    <string name="mo_up_blocker_version_code_invalid">部分包的 versionCode 不合法</string>
+
+    <!-- 提交前本地拒收：模块 id 形状不合规，%1$s 是出问题的 id。 -->
+    <string name="mo_up_reject_id_invalid">模块 id「%1$s」必须以字母开头，且只能含字母、数字、点、下划线或连字符</string>
+    <!-- 提交前本地拒收：module.prop 没有 version，%1$s 是模块 id。 -->
+    <string name="mo_up_reject_version_missing">「%1$s」的 module.prop 没有版本号</string>
+    <!-- 提交前本地拒收：module.prop 没有 author，%1$s 是模块 id。 -->
+    <string name="mo_up_reject_author_missing">「%1$s」的 module.prop 没有作者</string>
+    <!-- 提交前本地拒收：module.prop 没有 description，%1$s 是模块 id。 -->
+    <string name="mo_up_reject_description_missing">「%1$s」的 module.prop 没有描述</string>
+    <!-- 提交前本地拒收：versionCode 不是正数，%1$s 是模块 id。 -->
+    <string name="mo_up_reject_version_code_invalid">「%1$s」的 module.prop 没有合法的 versionCode</string>
+
+    <!-- 容量单位：字节。 -->
+    <string name="mo_up_size_b">%1$d B</string>
+    <!-- 容量单位：KiB。 -->
+    <string name="mo_up_size_kib">%1$d KiB</string>
+    <!-- 容量单位：MiB。 -->
+    <string name="mo_up_size_mib">%1$d MiB</string>
+    <!-- 容量提示的外层括号，%1$s 是上面算好的带单位大小。 -->
+    <string name="mo_up_size_hint">（%1$s）</string>
+</resources>

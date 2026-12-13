@@ -200,14 +200,17 @@ object ContributionBatch {
      * 放过去只会把形状问题推到「口令对不上」那一格。
      */
     fun canonicalProofSet(items: List<ProofItem>): String {
-        require(items.isNotEmpty()) { "口令集合不能为空" }
+        require(items.isNotEmpty()) { "proof set must not be empty" }
         for (item in items) {
-            require(item.id.isNotEmpty()) { "口令集合里有空模块 id" }
+            require(item.id.isNotEmpty()) { "proof item id must not be empty" }
             require(SHA256_RE.matches(item.zipSha)) {
-                "这一枚的整包 sha256 不是 64 位小写十六进制：${item.id}"
+                "zip sha256 is not 64 lowercase hex chars: ${item.id}"
             }
         }
-        require(items.map { it.id }.toSet().size == items.size) { "同一套里同一个模块 id 出现两次" }
+        val duplicate = items.map { it.id }.groupBy { it }.firstNotNullOfOrNull { (id, copies) ->
+            id.takeIf { copies.size > 1 }
+        }
+        require(duplicate == null) { "duplicate module id in proof set: $duplicate" }
         val sorted = items.sortedWith(compareBy<ProofItem> { it.id }.thenBy { it.zipSha })
         return sorted.joinToString(",") { "${it.id}:${it.zipSha}" }
     }
@@ -278,6 +281,23 @@ object ContributionBatch {
                 return text(R.string.module_upload_zip_missing_named, module.file.name)
             }
             if (module.meta.id.isBlank()) return text(R.string.module_upload_id_unreadable)
+            // 形状与必填字段先于网络闸：这些是包自己 module.prop 的问题，
+            // 用户能做的是换一份作者原包，而不是等服务端 400 再回头猜哪一项坏了。
+            if (!ModuleContribution.isValidId(module.meta.id)) {
+                return text(R.string.mo_up_reject_id_invalid, module.meta.id)
+            }
+            if (module.meta.version.isBlank()) {
+                return text(R.string.mo_up_reject_version_missing, module.meta.id)
+            }
+            if (module.meta.author.isBlank()) {
+                return text(R.string.mo_up_reject_author_missing, module.meta.id)
+            }
+            if (module.meta.description.isBlank()) {
+                return text(R.string.mo_up_reject_description_missing, module.meta.id)
+            }
+            if (module.meta.versionCode <= 0L) {
+                return text(R.string.mo_up_reject_version_code_invalid, module.meta.id)
+            }
             if (!SHA256_RE.matches(module.sha256.trim().lowercase(Locale.ROOT))) {
                 return text(R.string.module_upload_sha_pending)
             }
@@ -392,12 +412,20 @@ object ContributionBatch {
         }
     }
 
-    private fun sizeHint(bytes: Long?): String =
-        if (bytes != null && bytes > 0) "（${humanBytes(bytes)}）" else ""
+    /**
+     * 容量提示：外层括号 + 带单位的大小。
+     *
+     * 单位（B / KiB / MiB）与括号都走资源串，数字用参数占位 —— 全角括号与单位写死在
+     * 代码里，换语言或换度量口径时要动 JVM 单测之外的 util 代码。返回一条嵌套的
+     * [ContributionText]，由界面按当前语言一起渲染（见 [ContributionText.Res] 的嵌套解析）。
+     */
+    private fun sizeHint(bytes: Long?): ContributionText =
+        if (bytes != null && bytes > 0) text(R.string.mo_up_size_hint, humanBytes(bytes))
+        else ContributionText.empty
 
-    private fun humanBytes(bytes: Long): String = when {
-        bytes >= 1024L * 1024L -> "${bytes / (1024L * 1024L)} MiB"
-        bytes >= 1024L -> "${bytes / 1024L} KiB"
-        else -> "$bytes B"
+    private fun humanBytes(bytes: Long): ContributionText = when {
+        bytes >= 1024L * 1024L -> text(R.string.mo_up_size_mib, bytes / (1024L * 1024L))
+        bytes >= 1024L -> text(R.string.mo_up_size_kib, bytes / 1024L)
+        else -> text(R.string.mo_up_size_b, bytes)
     }
 }

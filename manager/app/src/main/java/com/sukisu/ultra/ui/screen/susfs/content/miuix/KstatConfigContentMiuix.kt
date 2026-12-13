@@ -2,7 +2,7 @@ package com.sukisu.ultra.ui.screen.susfs.content.miuix
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -45,7 +45,7 @@ fun KstatConfigContentMiuix(
             SectionHeaderMiuix(
                 title = stringResource(R.string.static_kstat_config),
                 subtitle = null,
-                icon = Icons.Default.Settings,
+                icon = Icons.Rounded.Settings,
                 count = kstatConfigs.size
             )
             kstatConfigs.sorted().forEach { config ->
@@ -64,7 +64,7 @@ fun KstatConfigContentMiuix(
             SectionHeaderMiuix(
                 title = stringResource(R.string.kstat_path_management),
                 subtitle = null,
-                icon = Icons.Default.Folder,
+                icon = Icons.Rounded.Folder,
                 count = addKstatPaths.size
             )
             addKstatPaths.sorted().forEach { path ->

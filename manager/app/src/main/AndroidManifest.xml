@@ -16,6 +16,8 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"  android:minSdkVersion="33" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" android:minSdkVersion="28"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" android:minSdkVersion="34"/>
+    <!-- 下载期间持有 PARTIAL_WAKE_LOCK，防止息屏后 CPU 休眠拖住后台下载 -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <!-- AndroidX needs this permission below API 33; newer versions use the
          platform's RECEIVER_NOT_EXPORTED flag. Replace the library request so

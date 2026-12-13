@@ -2,6 +2,7 @@ package com.sukisu.ultra.ai
 
 import com.sukisu.ultra.ai.api.AiColumnOutcome
 import com.sukisu.ultra.ai.api.AiNavigationTarget
+import com.sukisu.ultra.ai.host.AiColumnController
 import com.sukisu.ultra.ai.local.LocalMcpServer
 
 import android.net.Uri
@@ -1065,8 +1066,17 @@ object AiTools {
                 val columnId = args.requiredString("column_id")
                 val topicId = args.requiredString("topic_id")
                 when (val action = args.string("action")?.trim()?.lowercase() ?: "run_step") {
-                    "select_tier" -> column.selectTier(columnId, topicId, args.requiredString("tier"))
+                    "select_tier" -> {
+                        val tier = args.requiredString("tier").trim()
+                        // 先确认专题（档位）在索引里存在、档位值非空且属于该专题，再写偏好；
+                        // 校验不过就不落盘，避免模型把一段垃圾值记进偏好显示在列表里。
+                        AiColumnController.validateTier(columnId, topicId, tier)?.let { return it }
+                        column.selectTier(columnId, topicId, tier)
+                    }
                     "run_step" -> {
+                        // run_step 内部 stepFacts/stepBrief/runStep 都会回索引仓拉文档（出网），
+                        // 门禁口径与只读 list/steps 一致：先查 Web 能力，再查模块数据/安装，最后 root。
+                        requirePermission(config.allowWebAccess, AiCapability.WEB)
                         requirePermission(config.allowModuleAccess, AiCapability.MODULE_DATA)
                         requirePermission(config.allowModuleInstall, AiCapability.MODULES)
                         requireRoot(config, rootGranted)
@@ -1135,6 +1145,8 @@ object AiTools {
                         columnOutcome(column.runStep(columnId, topicId, stepId, force, optIn))
                     }
                     "reboot" -> {
+                        // reboot 前也要回索引仓确认步骤归属，与 run_step 同一套 Web 口径。
+                        requirePermission(config.allowWebAccess, AiCapability.WEB)
                         requireRoot(config, rootGranted)
                         val stepId = args.requiredString("step_id")
                         val detail = column.stepBrief(columnId, topicId, stepId) +
@@ -1154,6 +1166,7 @@ object AiTools {
                     }
                     "rollback" -> {
                         // 回滚会卸模块、还原文件：口径和 run_step 一样，不能只查 root。
+                        requirePermission(config.allowWebAccess, AiCapability.WEB)
                         requirePermission(config.allowModuleAccess, AiCapability.MODULE_DATA)
                         requirePermission(config.allowModuleInstall, AiCapability.MODULES)
                         requireRoot(config, rootGranted)
@@ -1175,7 +1188,22 @@ object AiTools {
                     }
                     "mark_done" -> {
                         // 用户说「装好了 / 我自己做完了」时补记完成，不执行任何命令。
-                        columnOutcome(column.markDone(columnId, topicId, args.requiredString("step_id")))
+                        // 仍要过一次轻确认：账本会影响后续顺序保护与进度角标，不能由模型单方面改写；
+                        // allowRemember=false：记账类授权不借「本轮始终允许」静默生效。
+                        val stepId = args.requiredString("step_id")
+                        val brief = column.stepBrief(columnId, topicId, stepId)
+                        if (!confirm(
+                                config, approve, call.name,
+                                aiContext.getString(R.string.mo_col_ai_approval_mark_done),
+                                brief + "\n" + columnId + "/" + topicId + " · " + stepId +
+                                    "\n只记账、不动设备：不会安装/卸载模块，也不会改写文件。",
+                                force = true,
+                                allowRemember = false,
+                            )
+                        ) {
+                            return denied()
+                        }
+                        columnOutcome(column.markDone(columnId, topicId, stepId))
                     }
                     else -> "Unknown action " + action +
                         ". Use run_step, reboot, resume, rollback or select_tier."

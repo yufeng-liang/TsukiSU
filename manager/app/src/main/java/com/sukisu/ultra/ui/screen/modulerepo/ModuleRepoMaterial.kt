@@ -114,6 +114,8 @@ import kotlinx.coroutines.launch
 import com.sukisu.ultra.R
 import com.sukisu.ultra.data.model.RepoColumn
 import com.sukisu.ultra.data.model.RepoModule
+import com.sukisu.ultra.data.registry.ExpectedFile
+import com.sukisu.ultra.data.registry.RegistryUrls
 import com.sukisu.ultra.data.repository.RepoSource
 import com.sukisu.ultra.ui.component.ProgressFillCapsule
 import com.sukisu.ultra.ui.component.ScrollToTopOnChange
@@ -1053,14 +1055,19 @@ fun ModuleRepoDetailScreenMaterial(
                     RepoDetailPageKind.README -> ReadmePage(
                         readmeHtml = state.readmeHtml,
                         readmeLoaded = state.readmeLoaded,
+                        failed = state.failed,
+                        baseUrl = state.readmeBaseUrl,
                         isMarkdown = module.isMmrl,
                         innerPadding = paddedInnerPadding,
-                        scrollBehavior = scrollBehavior
+                        scrollBehavior = scrollBehavior,
+                        onRetry = actions.onRetry,
                     )
 
                     RepoDetailPageKind.RELEASES -> ReleasesPage(
                         detailReleases = state.detailReleases,
                         showNoArchiveHint = state.showNoArchiveHint(),
+                        failed = state.failed,
+                        baseUrl = state.readmeBaseUrl,
                         innerPadding = paddedInnerPadding,
                         scrollBehavior = scrollBehavior,
                         confirmTitle = confirmTitle,
@@ -1070,6 +1077,7 @@ fun ModuleRepoDetailScreenMaterial(
                         context = context,
                         setPendingDownload = { pendingDownload = it },
                         downloads = downloads,
+                        onRetry = actions.onRetry,
                     )
 
                     RepoDetailPageKind.INFO -> if (isCoolapkModule) {
@@ -1098,6 +1106,8 @@ fun ModuleRepoDetailScreenMaterial(
                     } else {
                         InfoPage(
                             module = module,
+                            summary = module.summary,
+                            showSummary = showSummary,
                             innerPadding = paddedInnerPadding,
                             scrollBehavior = scrollBehavior,
                             uriHandler = object : UriHandler {
@@ -1461,9 +1471,12 @@ private fun EvidenceRow(
 private fun ReadmePage(
     readmeHtml: String?,
     readmeLoaded: Boolean,
+    failed: Boolean,
+    baseUrl: String?,
     isMarkdown: Boolean,
     innerPadding: PaddingValues,
-    scrollBehavior: TopAppBarScrollBehavior
+    scrollBehavior: TopAppBarScrollBehavior,
+    onRetry: () -> Unit,
 ) {
     val layoutDirection = LocalLayoutDirection.current
     val isReady = rememberContentReady()
@@ -1480,41 +1493,57 @@ private fun ReadmePage(
         ),
     ) {
         item {
-            // 空串 README 也算有内容可画（只是画占位文案），别落进「还在加载」分支。
-            if (readmeLoaded && !readmeHtml.isNullOrEmpty()) {
-                var loaded by remember(readmeHtml) { mutableStateOf(false) }
-                val alpha by animateFloatAsState(
-                    targetValue = if (loaded) 1f else 0f,
-                    animationSpec = tween(durationMillis = 300),
-                    label = "ReadmeAlpha",
-                )
-                Box {
-                    if (isReady) {
-                        Box(modifier = Modifier.graphicsLayer { this.alpha = alpha }) {
-                            GithubMarkdown(
-                                content = readmeHtml,
-                                isMarkdown = isMarkdown,
-                                onLoadingChange = { loaded = !it },
-                                containerColor = MaterialTheme.colorScheme.surface,
-                                modifier = Modifier.padding(horizontal = 16.dp),
-                            )
+            when {
+                // 失败与「没有 README」分开画：失败给错误卡 + 重试，不能兜底成空态文案。
+                failed -> Box(
+                    modifier = Modifier.fillParentMaxSize(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CommentsStateCardMaterial(
+                        icon = Icons.Rounded.ErrorOutline,
+                        message = stringResource(R.string.module_repo_readme_failed),
+                        actionText = stringResource(R.string.network_retry),
+                        onAction = onRetry,
+                    )
+                }
+
+                // 空串 README 也算有内容可画（只是画占位文案），别落进「还在加载」分支。
+                readmeLoaded && !readmeHtml.isNullOrEmpty() -> {
+                    var loaded by remember(readmeHtml) { mutableStateOf(false) }
+                    val alpha by animateFloatAsState(
+                        targetValue = if (loaded) 1f else 0f,
+                        animationSpec = tween(durationMillis = 300),
+                        label = "ReadmeAlpha",
+                    )
+                    Box {
+                        if (isReady) {
+                            Box(modifier = Modifier.graphicsLayer { this.alpha = alpha }) {
+                                GithubMarkdown(
+                                    content = readmeHtml,
+                                    isMarkdown = isMarkdown,
+                                    restrictedBaseUrl = baseUrl,
+                                    onLoadingChange = { loaded = !it },
+                                    containerColor = MaterialTheme.colorScheme.surface,
+                                    modifier = Modifier.padding(horizontal = 16.dp),
+                                )
+                            }
                         }
-                    }
-                    AnimatedVisibility(
-                        visible = !loaded,
-                        enter = EnterTransition.None,
-                        exit = fadeOut(animationSpec = tween(durationMillis = 150)),
-                    ) {
-                        Box(
-                            modifier = Modifier.fillParentMaxSize(),
-                            contentAlignment = Alignment.Center,
+                        AnimatedVisibility(
+                            visible = !loaded,
+                            enter = EnterTransition.None,
+                            exit = fadeOut(animationSpec = tween(durationMillis = 150)),
                         ) {
-                            LoadingIndicator()
+                            Box(
+                                modifier = Modifier.fillParentMaxSize(),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                LoadingIndicator()
+                            }
                         }
                     }
                 }
-            } else {
-                Box(
+
+                else -> Box(
                     modifier = Modifier.fillParentMaxSize(),
                     contentAlignment = Alignment.Center
                 ) {
@@ -1539,6 +1568,8 @@ private fun ReadmePage(
 fun ReleasesPage(
     detailReleases: List<ReleaseArg>,
     showNoArchiveHint: Boolean,
+    failed: Boolean,
+    baseUrl: String?,
     innerPadding: PaddingValues,
     scrollBehavior: TopAppBarScrollBehavior,
     confirmTitle: String,
@@ -1548,6 +1579,7 @@ fun ReleasesPage(
     context: Context,
     setPendingDownload: ((() -> Unit)) -> Unit,
     downloads: AssetDownloads,
+    onRetry: () -> Unit,
 ) {
     val layoutDirection = LocalLayoutDirection.current
     LazyColumn(
@@ -1562,6 +1594,18 @@ fun ReleasesPage(
         ),
         verticalArrangement = Arrangement.spacedBy(13.dp),
     ) {
+        // 抓取失败：错误卡 + 重试，不说「没有可安装压缩包」这种空态话。
+        if (failed) {
+            item(key = "releases_failed") {
+                CommentsStateCardMaterial(
+                    icon = Icons.Rounded.ErrorOutline,
+                    message = stringResource(R.string.mo_dt_releases_failed),
+                    actionText = stringResource(R.string.network_retry),
+                    onAction = onRetry,
+                )
+            }
+            return@LazyColumn
+        }
         // 索引里根本没有可安装产物时，页面上原来只有一个空列表：没有安装入口，也没有一句解释。
         if (showNoArchiveHint) {
             item(key = "no_installable_archive") {
@@ -1569,89 +1613,92 @@ fun ReleasesPage(
             }
         }
         if (detailReleases.isNotEmpty()) {
-            itemsIndexed(
-                items = detailReleases,
-                key = { index, _ -> "release_$index" },
-                contentType = { _, _ -> "release" }
-            ) { _, rel ->
-                val title = remember(rel.name, rel.tagName) { rel.name.ifBlank { rel.tagName } }
-                SegmentedColumn(
-                    modifier = Modifier.fillMaxWidth(),
-                    content = buildList<@Composable () -> Unit> {
-                        add {
-                            SegmentedListItem(
-                                headlineContent = { Text(text = title) },
-                                supportingContent = rel.tagName
-                                    .takeIf { it.isNotBlank() && it != title }
-                                    ?.let { tag -> { Text(text = tag) } },
-                                trailingContent = rel.publishedAt
-                                    .takeIf { it.isNotBlank() }
-                                    ?.let { date ->
-                                        { Text(text = date, style = MaterialTheme.typography.bodyMedium) }
-                                    },
-                            )
-                        }
-                        if (rel.descriptionHTML.isNotEmpty()) {
+            detailReleases.forEachIndexed { relIndex, rel ->
+                // 版本头 + 更新说明独立成一个 item；资产行各自再开 item（退让版：
+                // 每个资产用同一套卡片底色拼出连续的一组，跨 item 边界不画分段分隔线）。
+                item(key = "release_head_$relIndex") {
+                    val title = remember(rel.name, rel.tagName) { rel.name.ifBlank { rel.tagName } }
+                    SegmentedColumn(
+                        modifier = Modifier.fillMaxWidth(),
+                        content = buildList<@Composable () -> Unit> {
                             add {
-                                SegmentedItemContainer {
-                                    val descReady = rememberContentReady()
-                                    var descLoaded by remember(rel.descriptionHTML) { mutableStateOf(false) }
-                                    val descAlpha by animateFloatAsState(
-                                        targetValue = if (descLoaded) 1f else 0f,
-                                        animationSpec = tween(durationMillis = 300),
-                                        label = "ReleaseDescAlpha",
-                                    )
-                                    val descPlaceholderAlpha by animateFloatAsState(
-                                        targetValue = if (descLoaded) 0f else 1f,
-                                        animationSpec = tween(durationMillis = 150),
-                                        label = "ReleaseDescPlaceholderAlpha",
-                                    )
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 16.dp, vertical = 12.dp)
-                                            .animateContentSize(animationSpec = tween(durationMillis = 300)),
-                                    ) {
-                                        if (descReady) {
-                                            Box(modifier = Modifier.graphicsLayer { this.alpha = descAlpha }) {
-                                                GithubMarkdown(
-                                                    content = rel.descriptionHTML,
-                                                    isMarkdown = rel.changelogUrl != null,
-                                                    onLoadingChange = { descLoaded = !it },
-                                                )
+                                SegmentedListItem(
+                                    headlineContent = { Text(text = title) },
+                                    supportingContent = rel.tagName
+                                        .takeIf { it.isNotBlank() && it != title }
+                                        ?.let { tag -> { Text(text = tag) } },
+                                    trailingContent = rel.publishedAt
+                                        .takeIf { it.isNotBlank() }
+                                        ?.let { date ->
+                                            { Text(text = date, style = MaterialTheme.typography.bodyMedium) }
+                                        },
+                                )
+                            }
+                            if (rel.descriptionHTML.isNotEmpty()) {
+                                add {
+                                    SegmentedItemContainer {
+                                        val descReady = rememberContentReady()
+                                        var descLoaded by remember(rel.descriptionHTML) { mutableStateOf(false) }
+                                        val descAlpha by animateFloatAsState(
+                                            targetValue = if (descLoaded) 1f else 0f,
+                                            animationSpec = tween(durationMillis = 300),
+                                            label = "ReleaseDescAlpha",
+                                        )
+                                        val descPlaceholderAlpha by animateFloatAsState(
+                                            targetValue = if (descLoaded) 0f else 1f,
+                                            animationSpec = tween(durationMillis = 150),
+                                            label = "ReleaseDescPlaceholderAlpha",
+                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 16.dp, vertical = 12.dp)
+                                                .animateContentSize(animationSpec = tween(durationMillis = 300)),
+                                        ) {
+                                            if (descReady) {
+                                                Box(modifier = Modifier.graphicsLayer { this.alpha = descAlpha }) {
+                                                    GithubMarkdown(
+                                                        content = rel.descriptionHTML,
+                                                        isMarkdown = rel.changelogUrl != null,
+                                                        restrictedBaseUrl = baseUrl,
+                                                        onLoadingChange = { descLoaded = !it },
+                                                    )
+                                                }
                                             }
-                                        }
-                                        if (descPlaceholderAlpha > 0f) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .height(72.dp)
-                                                    .graphicsLayer { this.alpha = descPlaceholderAlpha },
-                                                contentAlignment = Alignment.Center,
-                                            ) {
-                                                LoadingIndicator()
+                                            if (descPlaceholderAlpha > 0f) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .height(72.dp)
+                                                        .graphicsLayer { this.alpha = descPlaceholderAlpha },
+                                                    contentAlignment = Alignment.Center,
+                                                ) {
+                                                    LoadingIndicator()
+                                                }
                                             }
                                         }
                                     }
                                 }
                             }
                         }
-                        rel.assets.forEach { asset ->
-                            add {
-                                ReleaseAssetSegmentedItem(
-                                    asset = asset,
-                                    confirmTitle = confirmTitle,
-                                    confirmDialog = confirmDialog,
-                                    scope = scope,
-                                    context = context,
-                                    onInstallModule = onInstallModule,
-                                    setPendingDownload = setPendingDownload,
-                                    downloads = downloads,
-                                )
-                            }
+                    )
+                }
+                rel.assets.forEachIndexed { assetIndex, asset ->
+                    item(key = "release_asset_${relIndex}_$assetIndex") {
+                        SegmentedItemContainer {
+                            ReleaseAssetSegmentedItem(
+                                asset = asset,
+                                confirmTitle = confirmTitle,
+                                confirmDialog = confirmDialog,
+                                scope = scope,
+                                context = context,
+                                onInstallModule = onInstallModule,
+                                setPendingDownload = setPendingDownload,
+                                downloads = downloads,
+                            )
                         }
                     }
-                )
+                }
             }
         }
     }
@@ -1685,6 +1732,12 @@ private fun ReleaseAssetSegmentedItem(
             .filterNotNull()
             .joinToString(" · ")
     }
+    // 只有 .zip 是可安装包；源码包、文档、图标、checksums 等只摆成文件行，不挂下载/安装入口。
+    val installable = asset.isInstallableZip
+    // 完整性校验只在「索引给了可信 size+sha256，且地址在 GitHub release 白名单」时才做；
+    // 两个条件任一不满足，安装前就无法校验，需要在文件行上明说。
+    val integrityChecked = ExpectedFile.parse(asset.size, asset.sha256) != null &&
+        RegistryUrls.isAllowedReleaseDownloadUrl(asset.downloadUrl)
     val download = downloads.of(asset.downloadUrl)
     val onClickDownload = {
         val startText = context.getString(R.string.module_start_downloading, fileName)
@@ -1694,8 +1747,22 @@ private fun ReleaseAssetSegmentedItem(
 
     SegmentedListItem(
         headlineContent = { Text(text = fileName) },
-        supportingContent = { Text(text = sizeAndDownloads) },
+        supportingContent = {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                if (sizeAndDownloads.isNotEmpty()) {
+                    Text(text = sizeAndDownloads)
+                }
+                if (installable && !integrityChecked) {
+                    Text(
+                        text = stringResource(R.string.mo_dt_integrity_unchecked),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        },
         trailingContent = {
+            if (!installable) return@SegmentedListItem
             val uri = download.uri
             if (uri != null) {
                 FilledTonalButton(
@@ -1783,6 +1850,8 @@ private fun ReleaseAssetSegmentedItem(
 @Composable
 fun InfoPage(
     module: RepoModuleArg,
+    summary: String,
+    showSummary: Boolean,
     innerPadding: PaddingValues,
     scrollBehavior: TopAppBarScrollBehavior,
     uriHandler: UriHandler,
@@ -1800,6 +1869,88 @@ fun InfoPage(
             bottom = innerPadding.calculateBottomPadding(),
         ),
     ) {
+        // 简介兜底：README 没抓到时把索引里的 summary 摆出来，与酷安信息页同一套规则。
+        if (showSummary) {
+            item {
+                SegmentedColumn(
+                    title = stringResource(R.string.module_repo_summary),
+                    modifier = Modifier
+                        .padding(horizontal = 16.dp)
+                        .padding(bottom = 8.dp),
+                    content = listOf(
+                        {
+                            SegmentedListItem(
+                                headlineContent = {
+                                    Text(
+                                        text = summary.ifBlank {
+                                            stringResource(R.string.module_repo_no_description)
+                                        },
+                                    )
+                                },
+                            )
+                        }
+                    ),
+                )
+            }
+        }
+        // 元模块 / Zygisk 徽标与星标：列表卡片上的同一组信息，详情信息页也补齐。
+        if (module.metamodule || module.zygisk || module.stargazerCount > 0) {
+            item {
+                SegmentedColumn(
+                    modifier = Modifier
+                        .padding(horizontal = 16.dp)
+                        .padding(bottom = 8.dp),
+                    content = buildList<@Composable () -> Unit> {
+                        if (module.metamodule) {
+                            add {
+                                SegmentedListItem(
+                                    headlineContent = {
+                                        StatusTag(
+                                            "META",
+                                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                                            backgroundColor = MaterialTheme.colorScheme.primary,
+                                        )
+                                    },
+                                )
+                            }
+                        }
+                        if (module.zygisk) {
+                            add {
+                                SegmentedListItem(
+                                    headlineContent = {
+                                        StatusTag(
+                                            "ZYGISK",
+                                            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                                            backgroundColor = MaterialTheme.colorScheme.tertiaryContainer,
+                                        )
+                                    },
+                                )
+                            }
+                        }
+                        if (module.stargazerCount > 0) {
+                            add {
+                                SegmentedListItem(
+                                    headlineContent = {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Star,
+                                                contentDescription = stringResource(R.string.module_repo_stars_cd),
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                            Text(
+                                                text = module.stargazerCount.toString(),
+                                                modifier = Modifier.padding(start = 8.dp),
+                                            )
+                                        }
+                                    },
+                                )
+                            }
+                        }
+                    },
+                )
+            }
+        }
         if (module.sourceName.isNotEmpty()) {
             item {
                 SegmentedColumn(
@@ -1937,7 +2088,7 @@ internal fun CommentsPage(
 ) {
     val viewModel: ModuleCommentsViewModel = viewModel(
         key = moduleId,
-        initializer = { ModuleCommentsViewModel(moduleId, initialLikeCount) },
+        initializer = { ModuleCommentsViewModel(moduleId, initialLikeCount, requestLikes = false) },
     )
     val state by viewModel.uiState.collectAsState()
     val layoutDirection = LocalLayoutDirection.current
@@ -2300,7 +2451,7 @@ private fun CommentsComposerMaterial(
                 // 胶囊输入框：填充容器 + 主题色描边（聚焦时变主色），不再出现默认裸描边。
                 OutlinedTextField(
                     value = draft,
-                    onValueChange = { value -> if (value.length <= charLimit) onDraftChange(value) },
+                    onValueChange = { value -> if (ModuleComments.codePointLength(value) <= charLimit) onDraftChange(value) },
                     modifier = Modifier.weight(1f),
                     placeholder = {
                         Text(

@@ -368,6 +368,16 @@ class ColumnAutomationService(
     fun selectedTier(columnId: String, topicId: String): String? =
         prefs().getString(tierKey(columnId, topicId), null)
 
+    /** 向导持久化的「已勾选可选步骤」集合；与 ColumnWizardViewModel 的 optedKey 口径一致。 */
+    private fun optedInSet(columnId: String, topicId: String): Set<String> {
+        val raw = runCatching {
+            prefs().getStringSet(optedKey(columnId, topicId), null)
+        }.getOrNull() ?: return emptySet()
+        return raw.orEmpty()
+    }
+
+    private fun optedKey(columnId: String, topicId: String) = "wizard_opted_${columnId}_$topicId"
+
     /**
      * 给确认卡用的一行说明：把这一步**真正会做什么**写给人看，而不是只报 id。
      *
@@ -484,6 +494,12 @@ class ColumnAutomationService(
                 append(describeSource(step.source))
             }
         }
+        // upstream 来源在索引与 asset 两侧都没登记 sha256 时，下载只验 zip 魔数：
+        // 这把残余锁必须在确认文案里说清楚，不能只留在代码 TODO 里。
+        if (step.source.kind.equals("upstream", ignoreCase = true) && step.source.sha256.isBlank()) {
+            appendLine()
+            append("风险：该步骤未登记 sha256，下载后仅校验 zip 魔数；字节完整性只靠 TLS 与 GitHub 传输，索引侧补齐摘要前没有第二把锁。")
+        }
         if (step.note.isNotBlank()) {
             appendLine()
             append("说明：")
@@ -594,9 +610,13 @@ class ColumnAutomationService(
             settled += step.id
         }
         if (settle) saveSettled(column.id, topic.id, settled)
-        // 进度口径与向导一致：hidden 步骤是执行器内部降级用的备选，不该出现在分母里，
-        // 否则向导与主页卡片对同一个专题会算出两个不同的进度。
-        val visibleSteps = topic.steps.filter { !it.hidden }
+        // 进度口径与向导一致：hidden 步骤是执行器内部降级用的备选，不该出现在分母里；
+        // 未勾选的可选（optIn）步骤同样不计入分母，否则用户明确不装，主页会永远差一格。
+        // 勾选状态读向导持久化的 optedIn 集合，避免 AI 内核写回的汇总条把分母撑宽。
+        val optedIn = optedInSet(column.id, topic.id)
+        val countable = topic.steps.filter {
+            !it.hidden && (!it.optIn || it.id in optedIn || it.id in settled)
+        }
         val remaining = topic.steps.filter { it.id !in settled }
         val next = remaining.firstOrNull { !it.optional } ?: remaining.firstOrNull()
         runCatching {
@@ -607,8 +627,8 @@ class ColumnAutomationService(
                     topicId = topic.id,
                     topicTitle = topic.title,
                     lastActiveAt = System.currentTimeMillis(),
-                    settledSteps = visibleSteps.count { it.id in settled },
-                    totalSteps = visibleSteps.size,
+                    settledSteps = countable.count { it.id in settled },
+                    totalSteps = countable.size,
                     done = next == null,
                     nextStepTitle = next?.title ?: "",
                     nextStepId = next?.id ?: "",
@@ -657,8 +677,8 @@ class ColumnAutomationService(
         /** 路径里出现这个词就提示「这是密钥文件」。 */
         const val KEYBOX_PATH_HINT = "keybox"
 
-        /** 必须逐步确认的 kind：命令直接进 root shell，配置写入会改系统行为。 */
-        val COMMAND_KINDS = setOf("runcommand", "writeconfig", "writehmaconfig")
+        /** 必须逐步确认的 kind：命令直接进 root shell；配置/文件写入会落盘敏感路径，与命令类同口径。 */
+        val COMMAND_KINDS = setOf("runcommand", "writeconfig", "writehmaconfig", "writefile")
 
         /** 用户自己动手、助手不执行命令的 kind。 */
         val USER_ACTION_KINDS = setOf("installapp", "askuser")

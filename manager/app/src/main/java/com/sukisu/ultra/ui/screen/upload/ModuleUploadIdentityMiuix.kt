@@ -33,9 +33,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.VerifiedUser
-import androidx.compose.material.icons.outlined.HelpOutline
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -196,7 +193,7 @@ fun ModuleUploadIdentityMiuix(
                             Icon(
                                 // 问号而不是「已验证的人」：这一格回答的是「为什么要填这些」，
                                 // 用人形图标会读成「这里要填身份」，而它下面那张卡才是填的地方。
-                                imageVector = Icons.Outlined.HelpOutline,
+                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Help),
                                 contentDescription = null,
                                 tint = colorScheme.onSecondaryContainer,
                                 modifier = Modifier.size(18.dp),
@@ -236,7 +233,9 @@ fun ModuleUploadIdentityMiuix(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             SectionLabelMiuix(
-                                icon = Icons.Filled.VerifiedUser,
+                                // 身份分组用 miuix 的「身份卡」字形：比 Material 的「持证小人」更贴
+                                // 「这是你的身份信息」，也避免 Miuix 皮肤里混进一套外来的图标轮廓。
+                                symbol = MiuixIcons.Symbol.IdCard,
                                 text = stringResource(
                                     if (commentMode) R.string.module_verify_uid_section
                                     else R.string.module_upload_section_identity,
@@ -318,7 +317,7 @@ fun ModuleUploadIdentityMiuix(
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
-                                    imageVector = Icons.Outlined.HelpOutline,
+                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Help),
                                     contentDescription = null,
                                     tint = colorScheme.onSecondaryContainer,
                                     modifier = Modifier.size(18.dp),
@@ -348,7 +347,9 @@ fun ModuleUploadIdentityMiuix(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         SectionLabelMiuix(
-                            icon = Icons.Filled.VerifiedUser,
+                            // 「验证串」本质是一把只在本机生成的密钥，抄进签名里当承诺用；
+                            // miuix 的 Key 字形正好对上这层语义。
+                            symbol = MiuixIcons.Symbol.Key,
                             text = stringResource(R.string.module_upload_identity_commit_title),
                             required = true,
                             // 这一步不是「往框里填字」，是要用户去酷安改签名，所以说「必做」。

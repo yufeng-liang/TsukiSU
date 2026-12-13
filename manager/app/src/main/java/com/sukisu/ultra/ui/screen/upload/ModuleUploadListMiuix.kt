@@ -40,10 +40,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Email
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -304,7 +300,7 @@ fun ModuleUploadListMiuix(
                                     BasicComponent(
                                         startAction = {
                                             Icon(
-                                                imageVector = Icons.Outlined.Info,
+                                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Info),
                                                 contentDescription = null,
                                                 tint = colorScheme.onSurface,
                                                 modifier = Modifier.padding(end = 12.dp),
@@ -334,7 +330,7 @@ fun ModuleUploadListMiuix(
                                     BasicComponent(
                                         startAction = {
                                             Icon(
-                                                imageVector = Icons.Outlined.Email,
+                                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Email),
                                                 contentDescription = null,
                                                 tint = colorScheme.onSurface,
                                                 modifier = Modifier.padding(end = 12.dp),
@@ -358,7 +354,7 @@ fun ModuleUploadListMiuix(
                                     BasicComponent(
                                         startAction = {
                                             Icon(
-                                                imageVector = Icons.Rounded.FolderZip,
+                                                painter = rememberSymbolPainter(MiuixIcons.Symbol.File),
                                                 contentDescription = null,
                                                 tint = colorScheme.onSurface,
                                                 modifier = Modifier.padding(end = 12.dp),

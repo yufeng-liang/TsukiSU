@@ -156,6 +156,18 @@ data class ModuleRepoDetailUiState(
     val detailReleases: List<ReleaseArg>,
     val webUrl: String,
     val sourceUrl: String,
+    /**
+     * 详情请求本身失败了（网络不可达、文档抓不下来或解析失败）。
+     *
+     * 失败与「内容为空」必须分开：失败时 README/RELEASES 页画错误卡 + 重试按钮，
+     * 不能把失败兜底成「暂无 README / 没有可安装压缩包」这种空态文案。
+     */
+    val failed: Boolean = false,
+    /**
+     * Markdown 相对图片/链接的基地址：注册表用站点根，MMRL 用源码仓库根。
+     * null 表示没有可推导的基地址，相对链接原样保留。
+     */
+    val readmeBaseUrl: String? = null,
 )
 
 /**
@@ -166,9 +178,11 @@ data class ModuleRepoDetailUiState(
  * （[detailReleases]）——只看前者，每个注册表模块一进来都会先挂一句错话。
  *
  * 还要等详情抓完（[readmeLoaded]）才敢说：抓取期间两个来源都可能是空的，那只是"还不知道"。
+ * 抓取失败（[failed]）时不说这句话：失败有自己的错误卡，空态文案不能顶替它。
  */
 internal fun ModuleRepoDetailUiState.showNoArchiveHint(): Boolean =
-    readmeLoaded &&
+    !failed &&
+        readmeLoaded &&
         module.releases.none { it.assets.isNotEmpty() } &&
         detailReleases.none { it.assets.isNotEmpty() }
 
@@ -178,6 +192,8 @@ data class ModuleRepoDetailActions(
     val onOpenWebUrl: () -> Unit,
     val onOpenUrl: (String) -> Unit,
     val onInstallModule: (android.net.Uri) -> Unit,
+    /** README/RELEASES 失败卡上的重试：重新触发一次详情拉取。 */
+    val onRetry: () -> Unit = {},
 )
 
 /**

@@ -4,6 +4,7 @@ package com.sukisu.ultra.ui.screen.upload
 
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.*
+import top.yukonga.miuix.kmp.symbol.VariableSymbol
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 
 import android.content.ClipData
@@ -39,11 +40,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.VerifiedUser
-import androidx.compose.material.icons.outlined.Description
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.Link
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -323,7 +319,7 @@ private fun BatchSummaryMiuix(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+                .padding(horizontal = 12.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -506,7 +502,9 @@ private fun OutcomeMiuix(
                         modifier = Modifier
                             .padding(top = 2.dp)
                             .size(18.dp),
-                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Close2),
+                        // 失败态与上面那条「UID 已核实」的 Ok 是同一位置的一对：成功一个勾、失败一个叉。
+                        // Close2 是带圈叉号，跟 Ok 的细线条不成对，统一用 Close1。
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Close1),
                         contentDescription = null,
                         tint = colorScheme.error,
                     )
@@ -636,7 +634,7 @@ private fun UploadZipCardMiuix(
             .appCardGlassRim(),
     ) {
         Column(
-            modifier = Modifier.padding(14.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             // 包名一行作主（titleSmall），版本与大小降成它下面那行弱信息：
@@ -681,7 +679,7 @@ private fun UploadZipCardMiuix(
 
             // 只读信息：索引里的字段必须与 zip 里的 module.prop 一致，不给编辑。
             SectionLabelMiuix(
-                icon = Icons.Outlined.Description,
+                symbol = MiuixIcons.Symbol.Document,
                 text = stringResource(R.string.module_upload_section_info),
             )
             Column(
@@ -732,7 +730,7 @@ private fun UploadZipCardMiuix(
             }
 
             SectionLabelMiuix(
-                icon = Icons.Outlined.Link,
+                symbol = MiuixIcons.Symbol.Link,
                 // 与 Material 侧一致：出处与源码仓库二选一，分组标题不再单独标必填。
                 text = stringResource(R.string.module_upload_section_source),
             )
@@ -987,7 +985,10 @@ internal fun UidStatusRowMiuix(
 
 @Composable
 internal fun SectionLabelMiuix(
-    icon: ImageVector,
+    /** miuix 原生符号；与 [icon] 二选一，优先符号。 */
+    symbol: VariableSymbol? = null,
+    /** Material 图标兜底：只留给 miuix 符号集里没有对等字形的例外，调用点要注明原因。 */
+    icon: ImageVector? = null,
     text: String,
     /**
      * 必填分组：标题后面紧跟一枚红色星号，再右挂一个「必填」。
@@ -1005,12 +1006,20 @@ internal fun SectionLabelMiuix(
     Row(
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
-            modifier = Modifier.size(14.dp),
-            imageVector = icon,
-            contentDescription = null,
-            tint = colorScheme.onSurfaceVariantSummary,
-        )
+        when {
+            symbol != null -> Icon(
+                modifier = Modifier.size(14.dp),
+                painter = rememberSymbolPainter(symbol),
+                contentDescription = null,
+                tint = colorScheme.onSurfaceVariantSummary,
+            )
+            icon != null -> Icon(
+                modifier = Modifier.size(14.dp),
+                imageVector = icon,
+                contentDescription = null,
+                tint = colorScheme.onSurfaceVariantSummary,
+            )
+        }
         // 同 Material 侧：星号贴着标题，外侧 6dp 只用来和图标分开。
         Row(
             modifier = Modifier.padding(start = 6.dp),

@@ -189,6 +189,9 @@ class ModuleUploadViewModel(
         // 验证串先备好：没有就现生成一串。它是这台设备的身份凭据，与令牌一起活——
         // 退出验证（[signOut]）**不**换它，否则用户每次都要回去改一遍酷安签名。
         _formState.update { it.copy(identitySecret = ModuleUploadPrefs.ensureIdentitySecret()) }
+        // 进程重建后先把草稿里还在的包与填好的出处链接接回来（凭据 / 承诺不进草稿，
+        // 见 ModuleUploadDraft 的边界说明）；接不回来的文件已被丢弃，再同步一次草稿。
+        restoreDraft()
         // 令牌先读出来：用户一进表单就该看到「已验证」，不该等网络。
         refreshSession()
         startSessionTicker()
@@ -200,6 +203,28 @@ class ModuleUploadViewModel(
         // 上次登出时吊销失败的令牌：进页面顺手再试一次（幂等，没待办就直接返回）。
         retryPendingRevokes()
         loadModules(thenCheck = true)
+    }
+
+    /** 进页面时把草稿接回表单；只接暂存文件仍在的那几枚，结论与承诺不恢复。 */
+    private fun restoreDraft() {
+        val saved = ModuleUploadDraft.restore()
+        if (saved.isEmpty()) return
+        _formState.update { state ->
+            val kept = saved.filter { draft -> state.items.none { it.path == draft.path } }
+            if (kept.isEmpty()) return@update state
+            state.copy(
+                items = state.items + kept,
+                totalBytes = (state.items + kept).sumOf { it.sizeBytes },
+                selectedPath = state.selectedPath ?: kept.firstOrNull()?.path,
+            )
+        }
+        // 读回时已经丢过不存在的文件：把落盘草稿收敛成当前这一份。
+        ModuleUploadDraft.save(_formState.value.items)
+    }
+
+    /** 表单条目 / 出处链接变化后回写草稿；凭据、承诺不经过这里。 */
+    private fun persistDraft() {
+        ModuleUploadDraft.save(_formState.value.items)
     }
 
     /**
@@ -1014,6 +1039,7 @@ class ModuleUploadViewModel(
             }
         }
         _step.value = UploadStep.FORM
+        persistDraft()
         // 先查收录、再预填：预填只动空字段，两件事互不依赖，顺序只影响用户眼睛看到的先后。
         prefillFromIndex()
         checkManual(unique.values.toList())
@@ -1133,6 +1159,7 @@ class ModuleUploadViewModel(
                 outcome = state.outcome.keepUnlessSuccess(),
             )
         }
+        persistDraft()
     }
 
     /** 图标墙上点了另一枚：只换「正在编辑的是谁」，不动任何字段。 */
@@ -1152,6 +1179,7 @@ class ModuleUploadViewModel(
                 outcome = state.outcome.keepUnlessSuccess(),
             )
         }
+        persistDraft()
     }
 
     /** 「应用到全部」：把这一张卡上的出处写给所有条目。 */
@@ -1163,6 +1191,7 @@ class ModuleUploadViewModel(
                 outcome = state.outcome.keepUnlessSuccess(),
             )
         }
+        persistDraft()
     }
 
     /**
@@ -1179,6 +1208,7 @@ class ModuleUploadViewModel(
                 outcome = state.outcome.keepUnlessSuccess(),
             )
         }
+        persistDraft()
     }
 
     /** 「应用到全部」：把这一张卡上的源码仓库写给所有条目。 */
@@ -1190,6 +1220,7 @@ class ModuleUploadViewModel(
                 outcome = state.outcome.keepUnlessSuccess(),
             )
         }
+        persistDraft()
     }
 
     /**
@@ -1209,6 +1240,7 @@ class ModuleUploadViewModel(
                 outcome = state.outcome.keepUnlessSuccess(),
             )
         }
+        persistDraft()
     }
 
     /** 改一枚的作者 GitHub 主页；理由同 [updateAuthorCoolapkUrl]。 */
@@ -1222,6 +1254,7 @@ class ModuleUploadViewModel(
                 outcome = state.outcome.keepUnlessSuccess(),
             )
         }
+        persistDraft()
     }
 
     /**
@@ -2253,19 +2286,19 @@ class ModuleUploadViewModel(
         if (!snapshot.canSubmit(limits) || snapshot.submitting || snapshot.preparingSubmit) return
         // 每次提交领一个号：结果回来时如果这一批已经不是当时那一批，就不许写进界面。
         val generation = ++submitGeneration
+        // 入口先同步置位，再 launch：连点两次时第二次进函数就能读到已经是 true 的
+        // preparingSubmit，不会都在协程排队前放过去。不能只靠按钮禁用态——重组发生前
+        // 按钮可能还亮着，两次点击读到的都是旧状态。
+        _formState.update {
+            it.copy(
+                preparingSubmit = true,
+                submitting = false,
+                outcome = null,
+                notice = null,
+                totalBytes = snapshot.items.sumOf { item -> item.sizeBytes },
+            )
+        }
         submitJob = viewModelScope.launch {
-            // 取 token 不等于「在上传」：那个请求还没发出去，而 [TurnstileTokenProvider] 的
-            // 超时是两分钟级的。这时候就写「正在上传 x 个包」，用户会对着一个根本没发生的
-            // 事等满两分钟。所以先亮 preparingSubmit（「正在校验设备」），token 到手才切成 submitting。
-            _formState.update {
-                it.copy(
-                    preparingSubmit = true,
-                    submitting = false,
-                    outcome = null,
-                    notice = null,
-                    totalBytes = snapshot.items.sumOf { item -> item.sizeBytes },
-                )
-            }
             var settled = false
             try {
                 val token = try {
@@ -2389,6 +2422,8 @@ class ModuleUploadViewModel(
             // 进度是补充信息：拿不到不影响「已提交」这个结论，所以放在成功落定之后
             // 另起一趟，失败了也不会改 outcome。
             loadSubmittedProgress(result.modules)
+            // 这一批已经投出去：草稿清掉，下一批不会把上一批的出处又带一遍。
+            ModuleUploadDraft.clear()
             return
         }
 
@@ -2446,6 +2481,9 @@ class ModuleUploadViewModel(
         // ModuleUploadStaging.purgeStale 回收（陈旧阈值 6 小时）。
         if (!_formState.value.submitting) {
             _formState.value.items.forEach { item -> File(item.path).delete() }
+            // 文件既然删了，草稿里的路径也跟着清；上传在飞时反过来保留草稿，
+            // 进程被杀后还能接着这一批重试。
+            ModuleUploadDraft.clear()
         }
         super.onCleared()
     }

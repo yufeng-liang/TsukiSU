@@ -21,6 +21,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -162,8 +163,10 @@ fun flashModulesSequentially(
         uris.forEach { deleteExternalZipCache(ksuApp, it) }
     }
     // 全部安装成功（code == 0）：按设置触发一次自动备份。备份要跑 zip/tar 打包与网络上传，
-    // 因此丢到独立的 IO 协程里，既不阻塞刷入流程，也不会因为刷入页面的离开而被取消。
-    CoroutineScope(Dispatchers.IO).launch {
+    // 因此丢到应用级作用域里，既不阻塞刷入流程，也不会因为刷入页面的离开而被取消。
+    // 用 ksuApp.appScope 而不是临时 CoroutineScope：同样是「活得比页面久」，
+    // 但失败统一归到一个可追踪的作用域，不再每次新建一个没人持有的 Job。
+    ksuApp.appScope.launch {
         val record = BackupRepository().autoBackupAfterInstall() ?: return@launch
         // 失败要主动说一声：跑完时用户早已离开这个页面，而"以为有备份其实没有"正是这套功能
         // 最糟的失败模式。成功不打扰。结果本身已经落盘，备份页那条「上次自动备份」才是底账。
@@ -243,6 +246,7 @@ fun FlashEffect(
     hasStarted: Boolean = false,
     onFlashStarted: () -> Unit = {},
 ) {
+    val context = LocalContext.current
     LaunchedEffect(enabled) {
         if (!enabled || hasStarted || text.isNotEmpty()) {
             return@LaunchedEffect
@@ -270,7 +274,9 @@ fun FlashEffect(
                 }
             }).apply {
                 if (code != 0) {
-                    currentText += "Error code: $code.\n $err Please save and check the log.\n"
+                    currentText += context.getString(
+                        R.string.mo_dl_flash_error_code, code, err
+                    )
                     mainHandler.post {
                         onTextUpdate(currentText)
                     }
@@ -313,8 +319,17 @@ fun saveLog(
                 }
             }
             result.fold(
-                onSuccess = { path -> showMessage("Log saved to $path") },
-                onFailure = { e -> showMessage("Failed to save log: ${e.message ?: e.javaClass.simpleName}") }
+                onSuccess = { path ->
+                    showMessage(ksuApp.getString(R.string.mo_dl_log_saved_to, path))
+                },
+                onFailure = { e ->
+                    showMessage(
+                        ksuApp.getString(
+                            R.string.mo_dl_log_save_failed,
+                            e.message ?: e.javaClass.simpleName,
+                        )
+                    )
+                }
             )
         }
     }

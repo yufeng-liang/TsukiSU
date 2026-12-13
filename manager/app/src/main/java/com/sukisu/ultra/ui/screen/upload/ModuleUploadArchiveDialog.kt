@@ -34,6 +34,9 @@ import top.yukonga.miuix.kmp.basic.TextButton as MiuixTextButton
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogMotion
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.*
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
@@ -88,7 +91,7 @@ fun ModuleUploadArchiveDialog(
                             summary = stringResource(R.string.module_upload_keep_zip_summary),
                             startAction = {
                                 Icon(
-                                    imageVector = Icons.Rounded.FolderZip,
+                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.File),
                                     contentDescription = null,
                                     modifier = Modifier.padding(end = 6.dp),
                                     tint = colorScheme.onBackground,
@@ -104,7 +107,7 @@ fun ModuleUploadArchiveDialog(
                             summary = summary,
                             startAction = {
                                 Icon(
-                                    imageVector = Icons.Rounded.Delete,
+                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Delete),
                                     contentDescription = null,
                                     modifier = Modifier.padding(end = 6.dp),
                                     tint = colorScheme.onBackground,
@@ -121,7 +124,7 @@ fun ModuleUploadArchiveDialog(
                                 summary = orphanSummary,
                                 startAction = {
                                     Icon(
-                                        imageVector = Icons.Rounded.CleaningServices,
+                                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Maintenance),
                                         contentDescription = null,
                                         modifier = Modifier.padding(end = 6.dp),
                                         tint = colorScheme.onBackground,

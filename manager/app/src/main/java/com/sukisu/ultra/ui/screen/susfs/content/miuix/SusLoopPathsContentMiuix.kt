@@ -2,7 +2,7 @@ package com.sukisu.ultra.ui.screen.susfs.content.miuix
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Loop
+import androidx.compose.material.icons.rounded.Loop
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -43,14 +43,14 @@ fun SusLoopPathsContentMiuix(
             SectionHeaderMiuix(
                 title = stringResource(R.string.loop_paths_section),
                 subtitle = null,
-                icon = Icons.Default.Loop,
+                icon = Icons.Rounded.Loop,
                 count = susLoopPaths.size
             )
 
             susLoopPaths.sorted().forEach { path ->
                 PathItemCardMiuix(
                     path = path,
-                    icon = Icons.Default.Loop,
+                    icon = Icons.Rounded.Loop,
                     onDelete = { onRemoveLoopPath(path) },
                     onEdit = if (onEditLoopPath != null) {
                         { onEditLoopPath(path) }

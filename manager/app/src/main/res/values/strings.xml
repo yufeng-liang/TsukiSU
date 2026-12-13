@@ -1547,6 +1547,13 @@
     <string name="backup_stage_done">Done</string>
     <string name="backup_stage_waiting">Waiting</string>
     <string name="backup_result_title">Backup result</string>
+    <string name="backup_result_title_partial">Backup finished with issues</string>
+    <string name="backup_result_title_cancelled">Backup cancelled</string>
+    <!-- Result header counters: joined with " · ", each part only appears when its count is above zero. -->
+    <string name="backup_result_count_written">%1$d written</string>
+    <string name="backup_result_count_unchanged">%1$d up to date</string>
+    <string name="backup_result_count_failed">%1$d failed</string>
+    <string name="backup_result_nothing">Nothing was selected for backup</string>
     <!-- Result table: one row per target, the right column being that target's outcome. -->
     <string name="backup_result_unchanged">Up to date (%1$d)</string>
     <string name="backup_result_partial">%1$d backed up, %2$d up to date</string>

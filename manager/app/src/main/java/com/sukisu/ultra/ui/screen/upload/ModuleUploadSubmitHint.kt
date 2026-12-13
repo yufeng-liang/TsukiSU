@@ -64,6 +64,21 @@ fun submitHint(
     ModuleUploadRules.SubmitBlocker.SOURCE in blockers ->
         stringResource(R.string.module_upload_source_invalid)
 
+    ModuleUploadRules.SubmitBlocker.ID_INVALID in blockers ->
+        stringResource(R.string.mo_up_blocker_id_invalid)
+
+    ModuleUploadRules.SubmitBlocker.VERSION_MISSING in blockers ->
+        stringResource(R.string.mo_up_blocker_version_missing)
+
+    ModuleUploadRules.SubmitBlocker.AUTHOR_MISSING in blockers ->
+        stringResource(R.string.mo_up_blocker_author_missing)
+
+    ModuleUploadRules.SubmitBlocker.DESCRIPTION_MISSING in blockers ->
+        stringResource(R.string.mo_up_blocker_description_missing)
+
+    ModuleUploadRules.SubmitBlocker.VERSION_CODE_INVALID in blockers ->
+        stringResource(R.string.mo_up_blocker_version_code_invalid)
+
     else -> stringResource(
         R.string.module_upload_blockers,
         ModuleUploadRules.actionableBlockerCount(blockers),

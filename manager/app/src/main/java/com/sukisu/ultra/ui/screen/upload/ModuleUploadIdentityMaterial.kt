@@ -230,6 +230,21 @@ fun ModuleUploadIdentityMaterial(
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 modifier = Modifier.weight(1f),
+                                // 空态说明挂在输入框下面：没填给「在哪找 UID」，填了形状
+                                // 不对给「Must be 4–12 digits」，与 Miuix 侧同一条文案。
+                                supportingText = {
+                                    if (state.uidState is CoolapkUidState.Empty) {
+                                        Text(
+                                            stringResource(
+                                                if (state.uid.isNotBlank()) {
+                                                    R.string.module_upload_uid_invalid
+                                                } else {
+                                                    R.string.module_upload_uid_hint
+                                                },
+                                            ),
+                                        )
+                                    }
+                                },
                             )
                             if (verified != null) {
                                 UidFoundBadgeMaterial(
@@ -238,15 +253,6 @@ fun ModuleUploadIdentityMaterial(
                                     nickname = verified.nickname,
                                 )
                             }
-                        }
-                        // 输入框下面只留空态的填写说明；核实状态已经在标题右侧那一格了。
-                        if (verified == null && state.uidState is CoolapkUidState.Empty) {
-                            UidStatusRowMaterial(
-                                state = state,
-                                onRetry = onRetryUid,
-                                // 身份页没有「退出验证」——这一屏本来就是因为没有令牌才来的。
-                                onSignOut = null,
-                            )
                         }
                         // 评论区验证不涉投稿等级，这句「等级要求」只在上传链路里说。
                         if (!commentMode) {

@@ -1,7 +1,5 @@
 package com.sukisu.ultra.ui.screen.module
 
-import android.content.Context
-import android.net.Uri
 import com.sukisu.ultra.data.backup.StagingArea
 import com.sukisu.ultra.data.model.Module
 import com.sukisu.ultra.ksuApp
@@ -17,7 +15,6 @@ import com.sukisu.ultra.ui.util.UploadSession
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.io.InputStream
 
 /**
  * 投稿入口的三件杂事：把已安装模块打包成 zip、查收录状态、以及真正的提交。
@@ -166,22 +163,4 @@ object ModuleContributionEntry {
      */
     suspend fun lookupUid(uid: String): CoolapkUidLookup =
         ModuleContribution.lookupCoolapkUser(uid)
-
-    /**
-     * 把一个 uri 拷成投稿用的 zip。
-     *
-     * 用于"刚从本地装上的那一份"这条路径：那时 ksud 已经把它解到模块目录里，
-     * 但投稿要的是原始 zip，所以趁 uri 还有效先留一份。
-     */
-    suspend fun copyToZip(context: Context, uri: Uri): File? = withContext(Dispatchers.IO) {
-        runCatching {
-            val staging = staging()
-            staging.cleanupStale()
-            val file = staging.newFile("contribute-", ".zip")
-            val input: InputStream = context.contentResolver.openInputStream(uri)
-                ?: return@withContext null
-            input.use { it.copyTo(file.outputStream()) }
-            file
-        }.getOrNull()
-    }
 }

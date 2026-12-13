@@ -10,7 +10,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -214,7 +214,7 @@ fun AppPathGroupCardMiuix(
                             enabled = !isLoading
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Edit,
+                                imageVector = Icons.Rounded.Edit,
                                 contentDescription = stringResource(R.string.edit),
                                 tint = colorScheme.primary
                             )
@@ -655,7 +655,7 @@ fun PathItemCardMiuix(
                         modifier = Modifier.size(48.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Edit,
+                            imageVector = Icons.Rounded.Edit,
                             contentDescription = stringResource(R.string.edit),
                             tint = colorScheme.primary,
                             modifier = Modifier.size(18.dp)
@@ -703,7 +703,7 @@ fun KstatConfigItemCardMiuix(
                 modifier = Modifier.weight(1f)
             ) {
                 Icon(
-                    imageVector = Icons.Default.Settings,
+                    imageVector = Icons.Rounded.Settings,
                     contentDescription = null,
                     tint = colorScheme.primary,
                     modifier = Modifier.size(20.dp)
@@ -748,7 +748,7 @@ fun KstatConfigItemCardMiuix(
                         modifier = Modifier.size(48.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Edit,
+                            imageVector = Icons.Rounded.Edit,
                             contentDescription = stringResource(R.string.edit),
                             tint = colorScheme.primary,
                             modifier = Modifier.size(18.dp)
@@ -798,7 +798,7 @@ fun AddKstatPathItemCardMiuix(
                 modifier = Modifier.weight(1f)
             ) {
                 Icon(
-                    imageVector = Icons.Default.Folder,
+                    imageVector = Icons.Rounded.Folder,
                     contentDescription = null,
                     tint = colorScheme.primary,
                     modifier = Modifier.size(20.dp)
@@ -822,7 +822,7 @@ fun AddKstatPathItemCardMiuix(
                         modifier = Modifier.size(48.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Edit,
+                            imageVector = Icons.Rounded.Edit,
                             contentDescription = stringResource(R.string.edit),
                             tint = colorScheme.primary,
                             modifier = Modifier.size(18.dp)
@@ -835,7 +835,7 @@ fun AddKstatPathItemCardMiuix(
                     modifier = Modifier.size(48.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Update,
+                        imageVector = Icons.Rounded.Update,
                         contentDescription = stringResource(R.string.update),
                         tint = colorScheme.primary,
                         modifier = Modifier.size(18.dp)
@@ -847,7 +847,7 @@ fun AddKstatPathItemCardMiuix(
                     modifier = Modifier.size(48.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Default.PlayArrow,
+                        imageVector = Icons.Rounded.PlayArrow,
                         contentDescription = stringResource(R.string.susfs_update_full_clone),
                         tint = colorScheme.secondary,
                         modifier = Modifier.size(18.dp)

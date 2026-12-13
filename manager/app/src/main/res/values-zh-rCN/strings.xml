@@ -1538,6 +1538,13 @@
     <string name="backup_stage_done">已完成</string>
     <string name="backup_stage_waiting">等待中</string>
     <string name="backup_result_title">备份结果</string>
+    <string name="backup_result_title_partial">备份完成，但有失败项</string>
+    <string name="backup_result_title_cancelled">备份已取消</string>
+    <!-- 结果弹窗顶部计数：用「 · 」拼起来，某一段为 0 时整段不出现。 -->
+    <string name="backup_result_count_written">已写入 %1$d 项</string>
+    <string name="backup_result_count_unchanged">无需重复 %1$d 项</string>
+    <string name="backup_result_count_failed">%1$d 项失败</string>
+    <string name="backup_result_nothing">没有选中要备份的内容</string>
     <!-- 结果表：一行一个目标，右列是这一格的结果。 -->
     <string name="backup_result_unchanged">已是最新（%1$d 项）</string>
     <string name="backup_result_partial">已备份 %1$d 项，%2$d 项已是最新</string>

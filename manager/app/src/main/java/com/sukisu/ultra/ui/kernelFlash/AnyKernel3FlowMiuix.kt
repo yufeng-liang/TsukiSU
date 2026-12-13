@@ -9,7 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.rounded.Security
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -100,7 +100,7 @@ fun KpmPatchSelectionDialogMiuix(
                         onClick = { selectedOption = option },
                         startAction = {
                             Icon(
-                                imageVector = Icons.Filled.Security,
+                                imageVector = Icons.Rounded.Security,
                                 contentDescription = null,
                                 tint = if (selectedOption == option) {
                                     colorScheme.primary

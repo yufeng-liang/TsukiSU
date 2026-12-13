@@ -1,6 +1,7 @@
 package com.sukisu.ultra.data.registry
 
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
@@ -185,14 +186,32 @@ object RegistryDownloadStore {
         fileName: String,
         onProgress: (bytes: Long) -> Unit = {},
         checkActive: () -> Unit = {},
+        /**
+         * 不为 null 表示断点续传：这份文件里已有的字节会先喂给校验器，然后从它末尾继续追加。
+         * 调用方要么传 [partFileFor] 返回的路径，要么自己在外部保证它和 [partFileFor] 一致。
+         */
+        resumeFrom: File? = null,
     ): File {
         val verifier = DownloadVerifier(expected)
         val dir = File(root, dirNameFor(expected))
         if (!dir.isDirectory && !dir.mkdirs()) throw IOException("Cannot create $dir")
         val target = File(dir, sanitizeFileName(fileName))
-        val part = File.createTempFile("dl-", ".part", dir)
+        val part = resumeFrom ?: File(dir, PART_FILE_NAME)
         try {
-            FileOutputStream(part).use { out ->
+            if (resumeFrom != null) {
+                // 先把已落盘的字节补进摘要，否则续传后的哈希永远对不上
+                FileInputStream(resumeFrom).use { existing ->
+                    val buf = ByteArray(8 * 1024)
+                    while (true) {
+                        checkActive()
+                        val read = existing.read(buf)
+                        if (read == -1) break
+                        verifier.update(buf, 0, read)
+                    }
+                }
+                onProgress(verifier.bytesSeen)
+            }
+            FileOutputStream(part, resumeFrom != null).use { out ->
                 val buf = ByteArray(8 * 1024)
                 while (true) {
                     checkActive()
@@ -210,11 +229,24 @@ object RegistryDownloadStore {
             if (!part.renameTo(target)) throw IOException("Cannot move download to $target")
             return target
         } catch (e: Throwable) {
-            part.delete()
+            // 哈希/长度对不上：这份前缀已经不可信，续传只会一直错下去，必须丢掉
+            // 网络中断/进程被杀：保留 .part，下次同一 expected 还能接着下（cleanup 负责清 24h 前的残留）
+            if (e is DownloadVerificationException) part.delete()
             if (dir.list()?.isEmpty() == true) dir.delete()
             throw e
         }
     }
+
+    /**
+     * 断点续传要用的固定 .part 路径。
+     *
+     * 目录名本身已经带 sha256，所以「一个目录里一个 resume.part」就够区分不同资产；
+     * 固定名字才能让下一次尝试（哪怕进程重启过）找回同一份半成品。
+     */
+    fun partFileFor(root: File, expected: ExpectedFile): File =
+        File(File(root, dirNameFor(expected)), PART_FILE_NAME)
+
+    private const val PART_FILE_NAME = "resume.part"
 
     
     fun delete(root: File, file: File): Boolean {

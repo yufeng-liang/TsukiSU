@@ -8,8 +8,8 @@ import kotlinx.coroutines.withContext
 object SuSFSManager {
     suspend fun getCurrentModuleConfig(): ModuleConfig = SuSFSRepository.getCurrentModuleConfig()
 
-    fun getKernelSpoofRelease(): String = SuSFSRepository.getKernelSpoofRelease()
-    fun getKernelSpoofVersion(): String = SuSFSRepository.getKernelSpoofVersion()
+    suspend fun getKernelSpoofRelease(): String = SuSFSRepository.getKernelSpoofRelease()
+    suspend fun getKernelSpoofVersion(): String = SuSFSRepository.getKernelSpoofVersion()
 
     suspend fun isAutoStartEnabled(): Boolean = SuSFSRepository.isAutoStartEnabled()
     suspend fun setAutoStartEnabled(enabled: Boolean) = SuSFSRepository.setAutoStartEnabled(enabled)

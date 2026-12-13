@@ -369,7 +369,9 @@ object AiSessionStore {
             .forEach { session ->
                 val file = File(dir(), fileNameFor(session.id))
                 if (!file.isFile) {
-                    val ok = runCatching { file.writeText(json.encodeToString(session)) }.isSuccess
+                    val ok = runCatching {
+                        writeSessionFile(file, json.encodeToString(session))
+                    }.isSuccess
                     if (!ok) {
                         // 写不进去（磁盘满 / 目录不可写）：这一条**不能**只留在内存里，
                         // 也不能把 blob 删掉——它下次启动还要重试。计数留着决定删不删 blob。
@@ -394,7 +396,7 @@ object AiSessionStore {
                 // 恢复开始前就排队的旧快照不写：它会把刚恢复出来的会话盖回恢复前的样子。
                 if (isStale(op.generation)) return
                 val session = op.session
-                File(dir(), fileNameFor(session.id)).writeText(json.encodeToString(session))
+                writeSessionFile(File(dir(), fileNameFor(session.id)), json.encodeToString(session))
                 val next = synchronized(lock) {
                     val index = persistedLocked()
                     index.removeAll { it.id == session.id }
@@ -467,7 +469,7 @@ object AiSessionStore {
         val failedIds = mutableSetOf<String>()
         kept.forEach { session ->
             val written = runCatching {
-                File(dir(), fileNameFor(session.id)).writeText(json.encodeToString(session))
+                writeSessionFile(File(dir(), fileNameFor(session.id)), json.encodeToString(session))
             }.isSuccess
             if (!written) failedIds += session.id
         }
@@ -540,6 +542,26 @@ object AiSessionStore {
     private fun sha256Hex(text: String): String =
         MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it) }
+
+    /**
+     * 会话文件整写：先写同目录的 `.tmp`，再 rename 覆盖。
+     *
+     * 直接 `writeText` 时，如果进程在写一半被系统杀掉（低内存、用户强停），磁盘上会留下
+     * 半截 JSON。下次启动解析这条会话失败，它就从列表里消失——对话记录是用户数据，
+     * 不能接受这种窗口。rename 在同一文件系统内是原子的，读者要么看到旧文件、要么看到新文件。
+     *
+     * rename 失败（少见：目标被占用、文件系统不支持）时退回直接写，至少内容仍是完整的。
+     */
+    private fun writeSessionFile(file: File, text: String) {
+        val tmp = File(file.parentFile, file.name + ".tmp")
+        try {
+            tmp.writeText(text)
+            if (tmp.renameTo(file)) return
+            file.writeText(text)
+        } finally {
+            if (tmp.exists()) tmp.delete()
+        }
+    }
 
     private val SAFE_ID = Regex("[A-Za-z0-9._-]{1,64}")
 }

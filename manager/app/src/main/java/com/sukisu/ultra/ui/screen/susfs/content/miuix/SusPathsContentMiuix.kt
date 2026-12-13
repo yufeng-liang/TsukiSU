@@ -2,7 +2,7 @@ package com.sukisu.ultra.ui.screen.susfs.content.miuix
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -124,7 +124,7 @@ fun SusPathsContentMiuix(
             SectionHeaderMiuix(
                 title = stringResource(R.string.app_paths_section),
                 subtitle = null,
-                icon = Icons.Default.Apps,
+                icon = Icons.Rounded.Apps,
                 count = appPathGroups.size
             )
 
@@ -150,14 +150,14 @@ fun SusPathsContentMiuix(
             SectionHeaderMiuix(
                 title = stringResource(R.string.other_paths_section),
                 subtitle = null,
-                icon = Icons.Default.Folder,
+                icon = Icons.Rounded.Folder,
                 count = otherPaths.size
             )
 
             otherPaths.forEach { path ->
                 PathItemCardMiuix(
                     path = path,
-                    icon = Icons.Default.Folder,
+                    icon = Icons.Rounded.Folder,
                     onDelete = { onRemovePath(path) },
                     onEdit = if (onEditPath != null) {
                         { onEditPath(path) }

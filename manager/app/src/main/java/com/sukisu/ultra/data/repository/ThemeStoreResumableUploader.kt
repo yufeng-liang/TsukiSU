@@ -468,7 +468,7 @@ internal class ThemeStoreResumableUploader(
         return executeThemeUpload(primary, accountRequest("init").post(body).build()) { response ->
             if (response.code == 401) throw ThemeStoreUnauthorizedException()
             val raw = response.uploadJsonOrNull()
-                ?: throw IOException("主题商店返回了网页而不是 JSON（HTTP ${response.code}），请稍后重试")
+                ?: throw IOException("Theme store returned a web page instead of JSON (HTTP ${response.code})")
             val value = runCatching {
                 json.decodeFromString(ThemeStoreUploadSession.serializer(), raw)
             }.getOrNull()
@@ -486,7 +486,7 @@ internal class ThemeStoreResumableUploader(
         executeThemeUpload(primary, accountRequest("$id/complete").post("{}".toRequestBody(JSON_MEDIA)).build()) { response ->
             if (response.code == 401) throw ThemeStoreUnauthorizedException()
             val raw = response.uploadJsonOrNull()
-                ?: throw IOException("主题商店返回了网页而不是 JSON（HTTP ${response.code}），请稍后重试")
+                ?: throw IOException("Theme store returned a web page instead of JSON (HTTP ${response.code})")
             val value = runCatching {
                 json.decodeFromString(ThemeStoreUploadComplete.serializer(), raw)
             }.getOrNull()
@@ -546,7 +546,7 @@ internal class ThemeStoreResumableUploader(
                     )
                 }
                 val raw = response.uploadJsonOrNull()
-                    ?: throw IOException("上传入口返回了非 JSON 响应（HTTP ${response.code}）")
+                    ?: throw IOException("Upload endpoint returned a non-JSON response (HTTP ${response.code})")
                 val ack = json.decodeFromString(ThemeStoreUploadAck.serializer(), raw)
                 if (!ack.ok || (route.ticket != null && (ack.index != index || !HASH.matches(ack.sha256)))) {
                     throw IOException("Invalid chunk acknowledgement")

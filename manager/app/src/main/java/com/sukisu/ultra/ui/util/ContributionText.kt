@@ -34,10 +34,15 @@ sealed interface ContributionText {
     /** 资源键 + 格式化参数（参数顺序与 `strings.xml` 里的 `%1$s` / `%1$d` 一致）。 */
     data class Res(@StringRes val id: Int, val args: List<Any> = emptyList()) : ContributionText {
         override fun render(context: Context): String = runCatching {
-            if (args.isEmpty()) {
+            // 参数里可以再嵌套一条 [ContributionText]（例如外层括号套一段带单位的大小）：
+            // 先把嵌套的那条按同一份 Context 渲染成字符串，再交给外层资源格式化。
+            val resolved = args.map { arg ->
+                if (arg is ContributionText) arg.render(context) else arg
+            }.toTypedArray()
+            if (resolved.isEmpty()) {
                 context.getString(id)
             } else {
-                context.getString(id, *args.toTypedArray())
+                context.getString(id, *resolved)
             }
         }.getOrDefault("")
 

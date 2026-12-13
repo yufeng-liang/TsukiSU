@@ -2,7 +2,7 @@ package com.sukisu.ultra.ui.screen.susfs.content.miuix
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -34,7 +34,7 @@ fun SusPathUidFilterContentMiuix(
         SectionHeaderMiuix(
             title = stringResource(R.string.susfs_sus_path_uid_filter_apps),
             subtitle = null,
-            icon = Icons.Default.VisibilityOff,
+            icon = Icons.Rounded.VisibilityOff,
             count = packages.size,
         )
         if (packages.isEmpty()) {

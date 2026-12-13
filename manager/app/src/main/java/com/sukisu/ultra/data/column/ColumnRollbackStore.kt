@@ -275,7 +275,55 @@ internal object ColumnRootIo {
         if (normalized == COLUMN_LEDGER_DIR || normalized.startsWith("$COLUMN_LEDGER_DIR/")) {
             throw IOException("索引不允许直接写 $COLUMN_LEDGER_DIR：$path")
         }
+        rejectSensitiveRoot(normalized)
+        // 父目录可能是符号链接：向上找到最近存在的父级解析真实落点，复核它也不在敏感根里。
+        // 新建文件时沿父链接落盘的表面路径与真实落点可能不一致，这里把链接这一层解开。
+        resolveExistingParent(normalized)?.let(::rejectSensitiveRoot)
         return normalized
+    }
+
+    /**
+     * 不允许写入的系统敏感根。
+     *
+     * 普通配置路径（`/data/adb/` 下、`/data/local/tmp`）不在拦截范围；这里只挡系统分区、
+     * 应用数据目录、内核镜像与启动链路这类「写错就破坏系统」的落点。
+     */
+    private val SENSITIVE_ROOTS = listOf(
+        "/system", "/vendor", "/product", "/apex", "/data/app", "/data/system",
+        "/data/data", "/data/dalvik-cache", "/sbin", "/metadata",
+    )
+
+    /** 命中敏感根（或 `/init*` 内核镜像链路）时抛「落点不在允许范围」。 */
+    private fun rejectSensitiveRoot(path: String) {
+        val folded = path.trim().replace(Regex("/+"), "/")
+        val matched = SENSITIVE_ROOTS.firstOrNull { root ->
+            folded == root || folded.startsWith("$root/")
+        }
+        // /init* 覆盖 /init、/init.environ.rd 这类内核镜像相关路径。
+        val initLike = folded == "/init" || folded.startsWith("/init.") || folded.startsWith("/init/")
+        if (matched != null || initLike) {
+            throw IOException(
+                "落点不在允许范围：$path（系统敏感根 $matched，配置请写到 /data/adb 等用户分区）",
+            )
+        }
+    }
+
+    /** 沿父目录向上找到最近存在的一级，用 realpath 解析它的真实落点；解析不到返回 null。 */
+    private fun resolveExistingParent(path: String): String? {
+        var current = path.substringBeforeLast('/', "")
+        while (current.isNotEmpty()) {
+            realPath(current)?.let { return it }
+            if (isDirectory(current)) return current
+            current = current.substringBeforeLast('/', "")
+        }
+        return null
+    }
+
+    /** 解析路径的真实落点（沿符号链接解析）；realpath 不可用或解析失败时返回 null。 */
+    private fun realPath(path: String): String? {
+        val outcome = exec("realpath ${shellQuote(path)} 2>/dev/null")
+        if (!outcome.isSuccess) return null
+        return outcome.out.firstOrNull { it.trim().isNotEmpty() }?.trim()?.ifBlank { null }
     }
 }
 

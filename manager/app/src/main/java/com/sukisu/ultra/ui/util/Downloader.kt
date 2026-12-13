@@ -57,6 +57,8 @@ suspend fun download(
     onProgress: (Int) -> Unit = {},
     expected: ExpectedFile? = null,
     onFailed: (DownloadManager.DownloadState) -> Unit = {},
+    /** 整条候选链在等待窗口内全部超时（无终态回调）时回调；与 onFailed 分开以便区分提示。 */
+    onTimeout: () -> Unit = {},
     onEnqueued: (Int) -> Unit = {},
     /**
      * 单文件体积上限，原样透传给 [DownloadManager]。
@@ -136,7 +138,12 @@ suspend fun download(
     }
 
     val failed = lastState
-    if (failed != null) withContext(Dispatchers.Main) { onFailed(failed) }
+    if (failed != null) {
+        withContext(Dispatchers.Main) { onFailed(failed) }
+    } else {
+        // 全部候选在等待窗口内超时、服务也没给终态：不能静默复位，页面要能提示「超时请重试」。
+        withContext(Dispatchers.Main) { onTimeout() }
+    }
 }
 
 /**
