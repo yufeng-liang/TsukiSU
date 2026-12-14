@@ -96,7 +96,6 @@ class DownloadStoreTest {
         assertTrue(part.length() > 0L)
         val entries = listing(root)
         assertEquals(listOf(part.relativeTo(root).path.replace(File.separatorChar, '/')), entries)
-        assertEquals(listOf(part.relativeTo(root).path.replace(File.separatorChar, '/')), entries)
         assertFalse(entries.any { it.endsWith("m.zip") })
     }
 

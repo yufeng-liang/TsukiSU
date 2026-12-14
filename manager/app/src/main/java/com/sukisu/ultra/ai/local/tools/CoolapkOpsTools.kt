@@ -58,9 +58,11 @@ internal class CoolapkCaptchaTool(private val client: CoolapkHttpClient) : Local
     private suspend fun status(): LocalMcpToolResult = withContext(Dispatchers.IO) {
         val context = CoolapkRuntime.requireContext()
         val credentials = CoolapkCredentialsStore.resolve(context)
+        // 身份键必须跟请求端同一套算法：设备码取不到时请求端根本发不出请求，
+        // 这里若拿空串去拼，只会去查一个永远不存在的文件，报出「无凭证」的假结论
         val device = runCatching { CoolapkRuntime.deviceCodeOrThrow(context) }.getOrNull().orEmpty()
-        val key = CoolapkCaptchaStore.identityKey(credentials, device)
-        val credential = CoolapkCaptchaStore.load(context, key)
+        val key = if (device.isEmpty()) null else CoolapkCaptchaStore.identityKey(credentials, device)
+        val credential = key?.let { CoolapkCaptchaStore.load(context, it) }
         val challenge = client.lastCaptchaChallenge
         val sb = StringBuilder()
         sb.append("酷安人机验证状态\n")
@@ -74,10 +76,10 @@ internal class CoolapkCaptchaTool(private val client: CoolapkHttpClient) : Local
         ).append('\n')
         sb.append("验证凭证：")
         sb.append(
-            if (credential == null) {
-                "无（命中验证码时会自动弹窗，或调用 action=start）"
-            } else {
-                "已保存（回传方式 " + if (credential.field.isEmpty()) "validate Cookie" else "查询参数 " + credential.field + "）"
+            when {
+                key == null -> "无法判断（设备码不可用，请求端同样发不出请求，先修设备码）"
+                credential == null -> "无（命中验证码时会自动弹窗，或调用 action=start）"
+                else -> "已保存（回传方式 " + if (credential.field.isEmpty()) "validate Cookie" else "查询参数 " + credential.field + "）"
             },
         ).append('\n')
         sb.append("验证窗口：")
@@ -98,6 +100,13 @@ internal class CoolapkCaptchaTool(private val client: CoolapkHttpClient) : Local
         val context = CoolapkRuntime.requireContext()
         val credentials = CoolapkCredentialsStore.resolve(context)
         val device = runCatching { CoolapkRuntime.deviceCodeOrThrow(context) }.getOrNull().orEmpty()
+        if (device.isEmpty()) {
+            // 空串会算出一个请求端永远读不到的身份键：凭证会被写进一个死文件，
+            // 用户以为验过了，下一次请求还是从头挑战一遍
+            return@withContext LocalMcpToolResult.fail(
+                "设备码不可用，验证凭证无处可存：先到「设置 - AI 助手 - 酷安」点「一键就绪」或手动填写设备码。",
+            )
+        }
         val key = CoolapkCaptchaStore.identityKey(credentials, device)
         // 旧凭证先删：服务端这次仍要挑战，说明上一份已经被拒了
         CoolapkCaptchaStore.clear(context, key)
@@ -225,7 +234,12 @@ internal class CoolapkDoctorTool(private val client: CoolapkHttpClient) : LocalM
         }
 
         // 5) 验证码：最近的挑战还在不在、凭证有没有、界面能不能弹
-        val key = if (credentials != null) CoolapkCaptchaStore.identityKey(credentials, device) else ""
+        // 设备码取不到时请求端发不出请求，也就没有可读的凭证——照实说，别用空串键误报「无凭证」
+        val key = if (credentials != null && device.isNotEmpty()) {
+            CoolapkCaptchaStore.identityKey(credentials, device)
+        } else {
+            ""
+        }
         val credential = if (key.isNotEmpty()) {
             runCatching { CoolapkCaptchaStore.load(context, key) }.getOrNull()
         } else {
@@ -234,10 +248,10 @@ internal class CoolapkDoctorTool(private val client: CoolapkHttpClient) : LocalM
         val challenge = client.lastCaptchaChallenge
         lines.add(
             "5. 验证码：挑战 " + (challenge?.let { "captchaId 前缀 " + it.idPrefix } ?: "无") +
-                "；凭证 " + (credential?.let { "已保存" } ?: "无") +
+                "；凭证 " + (credential?.let { "已保存" } ?: if (key.isEmpty()) "无法判断（设备码不可用）" else "无") +
                 "；验证窗口 " + (if (CoolapkCaptchaHub.canPrompt()) "可用" else "不可用"),
         )
-        if (challenge != null && credential == null) {
+        if (challenge != null && credential == null && key.isNotEmpty()) {
             problems.add("有挑战但没凭证：让用户在聊天里点「完成验证」（或调用 coolapk_captcha 的 start）")
         }
 

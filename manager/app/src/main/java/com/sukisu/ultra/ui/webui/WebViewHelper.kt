@@ -9,6 +9,7 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
 import android.os.Build
+import android.util.Log
 import android.webkit.JsPromptResult
 import android.webkit.JsResult
 import android.webkit.ValueCallback
@@ -36,6 +37,7 @@ private const val WEB_DOMAIN = "mui.kernelsu.org"
 private const val KSU_SCHEME = "ksu"
 private const val ICON_HOST = "icon"
 private const val INTERNAL_BLOB_DOWNLOAD_HOST = "blob-download.kernelsu.internal"
+private const val TAG = "WebViewHelper"
 
 private fun loadDownloadJs(context: Context): String {
     return context.assets.open("webview/download.js").bufferedReader(Charsets.UTF_8).use { it.readText() }
@@ -54,6 +56,11 @@ internal fun webUIApps(): List<AppInfo> = runBlocking {
  * 没有 dex 的包走列表查询会一律 404（对应上游「Include apps with hasCode=false
  * in WebUI package queries」的意图）。直接问 PackageManager，一次查询、
  * 覆盖面就是全部已安装包。
+ *
+ * 注意：Android 11+ 的包可见性过滤对 `getApplicationInfo` 同样生效，targetSdk 30+
+ * 时不声明 `QUERY_ALL_PACKAGES` 就只能查到 `<queries>` 里列出的那几个包。本管理器
+ * 不走商店审核，清单里直接声明了该权限（见 AndroidManifest），所以这里能查到任意
+ * 已安装包；将来若删掉那条权限，这个接口会安静地退回 404。
  */
 private fun resolveWebUIIconTarget(activity: Activity, packageName: String) =
     runCatching { activity.packageManager.getApplicationInfo(packageName, 0) }.getOrNull()
@@ -156,6 +163,9 @@ internal suspend fun prepareWebView(
                                     ByteArrayInputStream(stream.toByteArray())
                                 )
                             } else {
+                                // 查不到只是一句 404，页面拿不到任何线索：留一条日志，
+                                // 真机上「图标不显示」时能一眼分清是包不可见还是包名写错
+                                Log.w(TAG, "ksu://icon: 取不到 $packageName 的 ApplicationInfo（可能已卸载或被包可见性挡住）")
                                 val errorMsg = "No such package"
                                 val errorStream = ByteArrayInputStream(errorMsg.toByteArray(Charsets.UTF_8))
                                 return WebResourceResponse(

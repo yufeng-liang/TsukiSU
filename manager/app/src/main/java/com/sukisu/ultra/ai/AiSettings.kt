@@ -980,21 +980,33 @@ object AiSettings {
      *
      * 本机与局域网默认补 `http`（本地推理服务基本没有 TLS），
      * 公网默认补 `https`（不把 key 和对话内容明文送出去）。
+     *
+     * internal 是为了让单测直接钉住这张表：这是一条和安全相关的分支，靠人眼复查不够。
      */
-    private fun defaultSchemeFor(raw: String): String =
+    internal fun defaultSchemeFor(raw: String): String =
         if (isLocalEndpointHost(raw)) "http" else "https"
 
-    /** 判断裸地址的主机是否属于「本机/局域网」：回环、RFC1918、链路本地、无点主机名、常见内网后缀。 */
-    private fun isLocalEndpointHost(raw: String): Boolean {
+    /**
+     * 判断裸地址的主机是否属于「本机/局域网」。
+     *
+     * 覆盖：回环、RFC1918 私有段、CGNAT（100.64/10，运营商级 NAT 也常被拿来做内网）、
+     * 链路本地 169.254/16、IPv6 链路本地与 ULA、无点的短主机名、常见内网后缀
+     * （`.home.arpa` 是 mDNS 的正式后缀，`.local` 只是它的事实标准）。
+     * 判不出来一律按公网处理，宁可让用户手写 `http://`，也不默认把 key 明文发出去。
+     */
+    internal fun isLocalEndpointHost(raw: String): Boolean {
         val authority = raw.substringBefore('/').substringBefore('?').substringBefore('#')
         val host = when {
             authority.startsWith("[") -> authority.substringAfter('[').substringBefore(']')
+            // 无括号的 IPv6（`fe80::1`、`2001:db8::1:11434`）不能用第一个冒号切端口：
+            // 冒号多于一个时整串都当地址，否则会被截成 `fe80` 这种“无点的短主机名”
+            authority.count { it == ':' } >= 2 -> authority
             else -> authority.substringBefore(':')
         }.trim().lowercase().removePrefix("::ffff:")
         if (host.isEmpty()) return false
         if (host == "localhost" || host == "::1" || host.startsWith("127.")) return true
         if (host == "host.docker.internal" || host == "gateway.docker.internal") return true
-        val internalSuffixes = listOf(".local", ".lan", ".home", ".internal", ".intranet")
+        val internalSuffixes = listOf(".local", ".lan", ".home", ".home.arpa", ".internal", ".intranet")
         if (internalSuffixes.any { host.endsWith(it) }) return true
         if (host.contains(':')) {
             // IPv6：链路本地 fe80::/10、唯一本地前缀 fc00::/7。
@@ -1012,7 +1024,9 @@ object AiSettings {
         return first == 10 ||
             (first == 172 && second in 16..31) ||
             (first == 192 && second == 168) ||
-            (first == 169 && second == 254)
+            (first == 169 && second == 254) ||
+            // RFC 6598 运营商级 NAT 网段：家庭/机房网络里也常见，同样按内网处理
+            (first == 100 && second in 64..127)
     }
 
     /** 从 endpoint 主机名或名称推断 models.dev provider key；无法确定时留空，交给按 id 兜底。 */

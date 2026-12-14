@@ -40,6 +40,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sukisu.ultra.R
 import com.sukisu.ultra.ai.local.CoolapkCaptchaHub
@@ -68,9 +71,27 @@ private const val CAPTCHA_PAGE_ASSET = "ai/coolapk_captcha.html"
 @Composable
 internal fun CoolapkCaptchaGate(miuix: Boolean) {
     val prompt by CoolapkCaptchaHub.prompt.collectAsStateWithLifecycle()
-    DisposableEffect(Unit) {
-        CoolapkCaptchaHub.attach()
-        onDispose { CoolapkCaptchaHub.detach() }
+    // 只有真正在前台（RESUMED）时才算「有界面能弹验证窗」。只挂 DisposableEffect(Unit)
+    // 的话，App 退到后台、页面已经 STOPPED 但组合还在时 attachCount 依然是 1，网络层
+    // 会以为有人在看，于是白等到超时；而后台根本弹不出窗口。
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val lifecycle = lifecycleOwner.lifecycle
+        var attached = false
+        fun sync(state: Lifecycle.State) {
+            val visible = state.isAtLeast(Lifecycle.State.RESUMED)
+            if (visible == attached) return
+            attached = visible
+            if (visible) CoolapkCaptchaHub.attach() else CoolapkCaptchaHub.detach()
+        }
+        val observer = LifecycleEventObserver { _, _ -> sync(lifecycle.currentState) }
+        lifecycle.addObserver(observer)
+        // 组合可能发生在页面已经 RESUMED 之后：补一次当前状态，别漏掉首次登记
+        sync(lifecycle.currentState)
+        onDispose {
+            lifecycle.removeObserver(observer)
+            sync(Lifecycle.State.CREATED)
+        }
     }
     val current = prompt ?: return
     if (miuix) {
@@ -257,7 +278,9 @@ private fun CaptchaWebContent(
     )
     DisposableEffect(prompt.id) {
         onDispose {
-            // 先摘掉桥再销毁：页面可能还在跑回调，留着桥等于让已关闭的窗口继续写状态
+            // 先停掉在途加载、再摘桥、最后销毁：页面可能还在跑 JS 回调，
+            // 一边加载一边 destroy 会让回调打到已经拆掉的桥上
+            webView?.stopLoading()
             webView?.removeJavascriptInterface("CoolapkCaptcha")
             webView?.destroy()
             webView = null

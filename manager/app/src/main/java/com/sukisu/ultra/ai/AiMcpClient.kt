@@ -789,10 +789,12 @@ object AiMcpClient {
              */
             fun format(code: String, @StringRes resId: Int, vararg args: Any): String {
                 val localized = runCatching { aiContext.getString(resId, *args) }.getOrNull()
-                return if (localized.isNullOrBlank() && args.isNotEmpty()) {
-                    "[$code] " + args.joinToString(" ")
-                } else {
-                    "[$code] " + (localized ?: code)
+                return when {
+                    !localized.isNullOrBlank() -> "[$code] $localized"
+                    // 没有本地化文案时退回参数本身：参数通常就是给人看的那一段信息
+                    args.isNotEmpty() -> "[$code] " + args.joinToString(" ")
+                    // 连参数都没有就别再把错误码当文案重复一遍（那会拼成 [MCP_X] MCP_X）
+                    else -> "[$code]"
                 }
             }
         }

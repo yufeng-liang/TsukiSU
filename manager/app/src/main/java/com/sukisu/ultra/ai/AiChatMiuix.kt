@@ -281,6 +281,16 @@ fun AiChatMiuix(
     var sessionToDelete by remember { mutableStateOf<AiSession?>(null) }
     // 抽屉内的标题搜索词（仅本地子串过滤，不建索引、不做全文搜索）。
     var sessionQuery by remember { mutableStateOf("") }
+    /**
+     * 关掉会话抽屉，并把过滤词一起清掉。
+     *
+     * 四条关闭路径（系统返回、点外部、切会话、新会话）必须走同一个出口：只清 showSessions
+     * 的话，下一次打开时搜索框是收起的、列表却还被上次的词筛着，用户会以为会话丢了。
+     */
+    val closeSessions = {
+        showSessions = false
+        sessionQuery = ""
+    }
     // 点重命名图标弹出输入框；null 表示弹窗关闭。
     var sessionToRename by remember { mutableStateOf<AiSession?>(null) }
     // 清空当前会话消息：先弹破坏性确认，确认后才走 onClearHistory。
@@ -288,7 +298,7 @@ fun AiChatMiuix(
         AiUiMode.Miuix,
         onConfirm = {
             actions.onClearHistory()
-            showSessions = false
+            closeSessions()
         },
     )
     // 「发送后滚动」两种模式共用一套滚动状态机（AiChatScrollAnchor.kt），Material 与 miuix 都只接这一份。
@@ -996,7 +1006,7 @@ fun AiChatMiuix(
         motion = aiGlassDialogMotion(),
             modifier = Modifier.heightIn(min = minSheetHeight),
             show = true,
-            onDismissRequest = { showSessions = false },
+            onDismissRequest = closeSessions,
             content = {
                 // 搜索默认收起：标题行左上角一枚图标按钮，点开才展开成玻璃搜索框，
                 // 平时不让一整行输入框白占高度。
@@ -1019,13 +1029,19 @@ fun AiChatMiuix(
                             label = stringResource(R.string.ai_session_search_placeholder),
                             useLabelAsPlaceholder = true,
                             leadingIcon = {
-                                // miuix 的 leadingIcon 槽位不带内边距（图标直接贴在框线左端），
-                                // 按官方 textfield 文档的写法自己补 12dp，文字才不会紧贴边框
+                                // miuix 的 leadingIcon 槽位本身不带内边距（图标直接贴在框线左端），
+                                // 按官方 SearchBar 的常量自己补：起点 16dp、图标与文字之间 8dp
+                                // （SearchBar.kt 的 LeadingIconStartPadding / LeadingIconEndPadding）。
+                                // 尺寸显式钉住 20dp：与官方 SearchBar 默认前置图标（defaultSize = 20.dp）
+                                // 以及本页折叠态的 20dp 搜索图标同口径；rememberSymbolPainter 默认按
+                                // 24dp 画，不写会把图标撑大一圈。
                                 Icon(
                                     painter = rememberSymbolPainter(MiuixIcons.Symbol.Search),
                                     contentDescription = null,
                                     tint = colorScheme.onSurfaceVariantSummary,
-                                    modifier = Modifier.padding(horizontal = 12.dp),
+                                    modifier = Modifier
+                                        .padding(start = 16.dp, end = 8.dp)
+                                        .size(20.dp),
                                 )
                             },
                         )
@@ -1120,7 +1136,7 @@ fun AiChatMiuix(
                                     .clickable {
                                         haptics.select()
                                         actions.onSwitchSession(session.id)
-                                        showSessions = false
+                                        closeSessions()
                                     }
                                     .padding(horizontal = 12.dp, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -1187,7 +1203,7 @@ fun AiChatMiuix(
                         text = stringResource(R.string.ai_new_chat),
                         onClick = {
                             actions.onNewSession()
-                            showSessions = false
+                            closeSessions()
                         },
                         modifier = Modifier.weight(1f),
                         colors = ButtonDefaults.textButtonColorsPrimary(),
@@ -1229,7 +1245,7 @@ fun AiChatMiuix(
                         onClick = {
                             actions.onDeleteSession(target.id)
                             sessionToDelete = null
-                            showSessions = false
+                            closeSessions()
                         },
                         modifier = Modifier.weight(1f),
                         colors = ButtonDefaults.textButtonColors(

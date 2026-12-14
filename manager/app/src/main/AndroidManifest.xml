@@ -19,6 +19,13 @@
     <!-- 下载期间持有 PARTIAL_WAKE_LOCK，防止息屏后 CPU 休眠拖住后台下载 -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
+    <!-- 模块 WebUI 的 ksu://icon/<包名> 要对任意已安装包取图标（包括没有 dex 的
+         纯资源 APK）。Android 11+ 的包可见性过滤同样作用于 getApplicationInfo：
+         不声明这条权限，targetSdk 37 下只有 <queries> 里列出的几个包可见，其余一律
+         404 —— 而模块 WebUI 要的恰恰是那些包。管理器不走商店分发，没有 Play 的
+         全量包查询政策限制。 -->
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
+
     <!-- AndroidX needs this permission below API 33; newer versions use the
          platform's RECEIVER_NOT_EXPORTED flag. Replace the library request so
          its unrestricted declaration does not remove this SDK limit. -->

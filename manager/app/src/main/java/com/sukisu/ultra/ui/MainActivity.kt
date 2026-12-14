@@ -1085,7 +1085,9 @@ fun MainScreen(
     // 非完整特性的内核只有首页可用，其余页面的数据源都是空的。上游
     // 1245e23f1 的做法是把分页器也收成一页，避免手势/程序化翻页滑到空白页；
     // 这里 isFullFeatured 必须先于 pagerState 求值。
-    val isFullFeatured = Natives.isFullFeatured()
+    // 它是一次 JNI 调用、且整个进程生命周期内不变，用 remember 钉住，
+    // 免得每次重组（切页、切换深浅色）都往 native 里走一趟。
+    val isFullFeatured = remember { Natives.isFullFeatured() }
     val pagerState = rememberPagerState(
         initialPage = if (isFullFeatured) initialPage else 0,
         pageCount = { if (isFullFeatured) MainPagerConfig.PAGE_COUNT else 1 },

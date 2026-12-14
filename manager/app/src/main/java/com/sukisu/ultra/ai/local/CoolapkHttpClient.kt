@@ -244,6 +244,9 @@ internal class CoolapkHttpClient {
         tokenUnavailableUntil = 0L
         tokenUnavailableGeneration = 0L
         lastTokenError = null
+        // 挑战属于上一个身份：换了账号/重新导入登录态后还留着它，
+        // doctor 与 coolapk_captcha status 会报出一个跟当前账号无关的 captchaId
+        clearCaptchaChallenge()
     }
 
     /** 清掉 GET 响应缓存 */
@@ -282,8 +285,18 @@ internal class CoolapkHttpClient {
             val cached = getCache.get(cacheKey)
             if (cached != null) return cached
         }
-        blockedRemaining(basePath)?.let { remaining ->
-            // 凭证可能在别处刚更新（coolapk_captcha 里验过、或换了身份）：冷却随之作废。
+        // 风控冷却与验证码冷却分开判：验证码凭证只能解除验证码冷却，
+        // 拿它去解风控冷却等于把「服务端正在限流」这件事忘掉，只会换来更长的封禁。
+        blockedRemaining(basePath, CooldownKind.RISK)?.let { remaining ->
+            throw CoolapkException(
+                "端点 " + basePath + " 处于风控冷却期（约 " + remaining.toInt() +
+                    "s 后解除），本次请求未发出",
+                CoolapkException.KIND_RISK,
+                retryAfter = remaining,
+            )
+        }
+        blockedRemaining(basePath, CooldownKind.CAPTCHA)?.let { remaining ->
+            // 凭证可能在别处刚更新（coolapk_captcha 里验过、或换了身份）：验证码冷却随之作废。
             // 不比对的话，用户验完还得白等一整个冷却期，看起来就是「验了没用」。
             if (!captchaVerifiedRecently(credentials)) {
                 throw CoolapkException(
@@ -294,7 +307,7 @@ internal class CoolapkHttpClient {
                     challenge = lastCaptchaChallenge,
                 )
             }
-            clearBlocked(basePath)
+            clearBlocked(basePath, CooldownKind.CAPTCHA)
         }
         var lastError: CoolapkException? = null
         var lastStatus = -1
@@ -324,7 +337,7 @@ internal class CoolapkHttpClient {
                 if (challenge != null && !captchaAttempted) {
                     captchaAttempted = true
                     if (verifyCaptcha(credentials, challenge)) {
-                        clearBlocked(basePath)
+                        clearBlocked(basePath, CooldownKind.CAPTCHA)
                         // 已经过掉了这个挑战：清掉「最近挑战」，免得 doctor 与 coolapk_captcha 一直报「有挑战」
                         clearCaptchaChallenge()
                         // 不带上这次挑战的 retryAfter：验完就重试，退避不能去读「冷却 300 秒」那个数
@@ -594,7 +607,24 @@ internal class CoolapkHttpClient {
             .split(";")
             .map { it.trim() }
             .filter { it.isNotEmpty() && it.substringBefore("=").trim() != "validate" }
-        return (kept + ("validate=" + encode(captcha.token))).joinToString("; ")
+        return (kept + ("validate=" + cookieValue(captcha.token))).joinToString("; ")
+    }
+
+    /**
+     * 把凭证净化成合法的 cookie 值。
+     *
+     * 这里**不能**走 [encode]（URLEncoder）：凭证是 `NEC:<captchaId 前 8 位>:<validate>`，
+     * 冒号会被编成 `%3A`；而服务端是拿 cookie 值跟它自己签发的那串做字符串比对的，
+     * cookie 值不属于「服务端会 URL 解码」的位置（RFC 6265 只做原样传输），编过去
+     * 就等于「验过了还是被拒」。冒号（0x3A）本身就在 cookie-octet 允许范围内，
+     * 根本不需要转义。
+     *
+     * 真正会破坏 Cookie 语法的是下面这几类：`;`（分段）、`,`、双引号、反斜杠、
+     * 空格与控制符 —— 只把它们剔掉。查询参数那条路仍由 OkHttp 的
+     * `addQueryParameter` 负责编码，服务端会正常解码，不用在这里处理。
+     */
+    private fun cookieValue(raw: String): String = raw.filter { c ->
+        c.code in 0x21..0x7E && c != ';' && c != ',' && c != '"' && c != '\\'
     }
 
     /**
@@ -873,7 +903,7 @@ internal class CoolapkHttpClient {
             // 把它当成「登录失效」会让验证页与恢复路径整条落空，用户只能等冷却
             val challenge = challengeOfBody(body)
             if (challenge != null) {
-                markBlocked(basePath, CAPTCHA_COOLDOWN_SECONDS)
+                markBlocked(basePath, CAPTCHA_COOLDOWN_SECONDS, CooldownKind.CAPTCHA)
                 return CoolapkException(
                     "请求要求人机验证（HTTP " + code + "）；完成验证后可重试",
                     CoolapkException.KIND_CAPTCHA,
@@ -891,7 +921,7 @@ internal class CoolapkHttpClient {
             if (hit != null) {
                 // 只有强特征才上端点冷却：它明确指向限流或验证码拦截
                 val cooldown = retryAfter ?: RISK_COOLDOWN_SECONDS
-                markBlocked(basePath, cooldown)
+                markBlocked(basePath, cooldown, CooldownKind.RISK)
                 return CoolapkException(
                     "请求被风控拦截（命中关键字 " + hit + "）",
                     CoolapkException.KIND_RISK,
@@ -990,7 +1020,7 @@ internal class CoolapkHttpClient {
         }
         if (errorCode == 403 || haystack.contains("captchaRequired")) {
             if (challenge != null) {
-                markBlocked(basePath, CAPTCHA_COOLDOWN_SECONDS)
+                markBlocked(basePath, CAPTCHA_COOLDOWN_SECONDS, CooldownKind.CAPTCHA)
                 throw CoolapkException(
                     message.ifBlank { "请求要求人机验证" },
                     CoolapkException.KIND_CAPTCHA,
@@ -1001,7 +1031,7 @@ internal class CoolapkHttpClient {
             }
             // 403/captchaRequired 属于风控拒绝而非单纯登录态过期：归 KIND_RISK 并给端点冷却，
             // 别让上层误判成「必须重新导入登录信息」（那样只会让用户白折腾一遍）
-            markBlocked(basePath, RISK_COOLDOWN_SECONDS)
+            markBlocked(basePath, RISK_COOLDOWN_SECONDS, CooldownKind.RISK)
             throw CoolapkException(
                 "请求被风控拦截（403/captchaRequired）；若持续出现，可用 coolapk_login_status 确认登录态是否仍有效",
                 CoolapkException.KIND_RISK,
@@ -1010,7 +1040,7 @@ internal class CoolapkHttpClient {
             )
         }
         if (challenge != null) {
-            markBlocked(basePath, CAPTCHA_COOLDOWN_SECONDS)
+            markBlocked(basePath, CAPTCHA_COOLDOWN_SECONDS, CooldownKind.CAPTCHA)
             throw CoolapkException(
                 message,
                 CoolapkException.KIND_CAPTCHA,
@@ -1020,7 +1050,7 @@ internal class CoolapkHttpClient {
             )
         }
         if (message.contains("验证码")) {
-            markBlocked(basePath)
+            markBlocked(basePath, CAPTCHA_COOLDOWN_SECONDS, CooldownKind.CAPTCHA)
             throw CoolapkException(message, CoolapkException.KIND_CAPTCHA, errorCode, CAPTCHA_COOLDOWN_SECONDS)
         }
         if (errorCode == -415) {
@@ -1038,28 +1068,48 @@ internal class CoolapkHttpClient {
 
     // ------------------------------------------------------------ 端点冷却
 
-    private fun blockedRemaining(basePath: String): Float? {
+    /**
+     * 冷却的来源。
+     *
+     * 风控冷却（服务端限流）与验证码冷却（等人过易盾）性质不同：前者只能等，后者在
+     * 用户刚验完时应当立刻作废。共用一条记录时，一份新鲜凭证会把风控冷却一起清掉，
+     * 于是「服务端正在限流」被忘得一干二净，紧接着又是一轮更狠的撞墙。
+     */
+    private enum class CooldownKind(val key: String) {
+        RISK("risk"),
+        CAPTCHA("captcha"),
+    }
+
+    private fun cooldownKey(basePath: String, kind: CooldownKind): String = kind.key + "@" + basePath
+
+    private fun blockedRemaining(basePath: String, kind: CooldownKind): Float? {
+        val key = cooldownKey(basePath, kind)
         synchronized(blockedLock) {
-            val until = blockedUntil[basePath] ?: return null
+            val until = blockedUntil[key] ?: return null
             val remaining = until - System.currentTimeMillis()
             if (remaining <= 0L) {
-                blockedUntil.remove(basePath)
+                blockedUntil.remove(key)
                 return null
             }
             return remaining.toFloat() / 1000f
         }
     }
 
-    /** 给端点打冷却；不传时长就按验证码冷却的默认值处理 */
-    private fun markBlocked(basePath: String, cooldownSeconds: Float = CAPTCHA_COOLDOWN_SECONDS) {
+    /** 给端点打冷却；不传类型就按验证码冷却的默认值处理 */
+    private fun markBlocked(
+        basePath: String,
+        cooldownSeconds: Float = CAPTCHA_COOLDOWN_SECONDS,
+        kind: CooldownKind = CooldownKind.CAPTCHA,
+    ) {
         synchronized(blockedLock) {
-            blockedUntil[basePath] = System.currentTimeMillis() + (cooldownSeconds * 1000f).toLong()
+            blockedUntil[cooldownKey(basePath, kind)] =
+                System.currentTimeMillis() + (cooldownSeconds * 1000f).toLong()
         }
     }
 
-    /** 验证通过后清掉该端点的冷却：人已经过了一遍验证，再用冷却拦自己就没有道理了 */
-    private fun clearBlocked(basePath: String) {
-        synchronized(blockedLock) { blockedUntil.remove(basePath) }
+    /** 验证通过后清掉该端点的验证码冷却：人已经过了一遍验证，再用冷却拦自己就没有道理了 */
+    private fun clearBlocked(basePath: String, kind: CooldownKind = CooldownKind.CAPTCHA) {
+        synchronized(blockedLock) { blockedUntil.remove(cooldownKey(basePath, kind)) }
     }
 
     // ------------------------------------------------------------ 小工具

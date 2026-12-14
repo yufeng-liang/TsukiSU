@@ -25,8 +25,15 @@ internal object CoolapkCaptchaHub {
     /** 一次待验证的请求；id 用来区分「重开了一次」，界面按它丢弃过期的回调 */
     data class Prompt(val id: Long, val challenge: CoolapkCaptchaChallenge)
 
-    /** 等待上限与上传用的人机校验一致：再久用户只会盯着一个不会动的页面 */
-    private const val PROMPT_TIMEOUT_MILLIS = 120_000L
+    /**
+     * 等待上限。
+     *
+     * 必须明显短于 MCP 工具的超时（LocalMcpProtocol.TOOL_TIMEOUT_SECONDS = 60 秒）：
+     * 比工具超时长的话，用户在 60~120 秒之间验完，凭证虽然落了盘，但发起这次请求的
+     * 那个工具调用早已被取消，用户看到的是「超时」而不是「验完了」；更糟的是这期间
+     * 工具线程池（只有 4 个 worker）会被白白占住一个。留 15 秒余量收在 45 秒。
+     */
+    private const val PROMPT_TIMEOUT_MILLIS = 45_000L
 
     private data class Pending(
         val challenge: CoolapkCaptchaChallenge,

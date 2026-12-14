@@ -220,6 +220,16 @@ fun AiChatMaterial(
     var sessionToDelete by remember { mutableStateOf<AiSession?>(null) }
     // 抽屉内的标题搜索词（仅本地子串过滤，不建索引、不做全文搜索）。
     var sessionQuery by remember { mutableStateOf("") }
+    /**
+     * 关掉会话抽屉，并把过滤词一起清掉。
+     *
+     * 四条关闭路径（系统返回、点外部、切会话、新会话）必须走同一个出口：只清 showSessions
+     * 的话，下一次打开时搜索框是收起的、列表却还被上次的词筛着，用户会以为会话丢了。
+     */
+    val closeSessions = {
+        showSessions = false
+        sessionQuery = ""
+    }
     // 点重命名图标弹出输入框；null 表示弹窗关闭。
     var sessionToRename by remember { mutableStateOf<AiSession?>(null) }
     // 清空当前会话消息：先弹破坏性确认，确认后才走 onClearHistory。
@@ -227,7 +237,7 @@ fun AiChatMaterial(
         AiUiMode.Material,
         onConfirm = {
             actions.onClearHistory()
-            showSessions = false
+            closeSessions()
         },
     )
     // AI 页是独立路由，必须自己接 NavigationEvent；旧 activity BackHandler
@@ -802,12 +812,12 @@ fun AiChatMaterial(
 
     if (showSessions) {
         ModalBottomSheet(
-            onDismissRequest = { showSessions = false },
+            onDismissRequest = closeSessions,
             containerColor = MaterialTheme.colorScheme.surfaceContainer,
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             dragHandle = { AiCompactSheetDragHandle() },
         ) {
-            DialogBackDispatcher(onBack = { showSessions = false }) {
+            DialogBackDispatcher(onBack = closeSessions) {
             // 会话少的时候 sheet 也别缩成薄薄一条：内容列最低给到半屏
             val minSheetHeight = LocalConfiguration.current.screenHeightDp.dp / 2
             // 底部留出系统手势条与一点空隙，否则最后一行会贴着屏幕底。
@@ -922,7 +932,7 @@ fun AiChatMaterial(
                             TextButton(
                                 onClick = {
                                     actions.onNewSession()
-                                    showSessions = false
+                                    closeSessions()
                                 },
                             ) { Text(stringResource(R.string.ai_new_chat)) }
                         }
@@ -986,7 +996,7 @@ fun AiChatMaterial(
                                 onClick = {
                                     haptics.select()
                                     actions.onSwitchSession(session.id)
-                                    showSessions = false
+                                    closeSessions()
                                 },
                             )
                         }
@@ -1015,7 +1025,7 @@ fun AiChatMaterial(
                     onClick = {
                         actions.onDeleteSession(target.id)
                         sessionToDelete = null
-                        showSessions = false
+                        closeSessions()
                     },
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
                 ) { Text(stringResource(R.string.ai_delete_message_confirm)) }
