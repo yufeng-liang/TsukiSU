@@ -96,6 +96,8 @@ fun ModuleUploadIdentityMaterial(
     onRenewCommit: () -> Unit,
     onClearLevelBlock: () -> Unit,
     onVerify: () -> Unit,
+    /** 反查没拿到昵称时，用户手填的上传者署名（与网页端同一个兜底）。 */
+    onNicknameChange: (String) -> Unit = {},
     /** 评论区验证模式：文案换到评论区语境，隐藏验证串卡与承诺卡，判据只看 UID。 */
     commentMode: Boolean = false,
 ) {
@@ -260,6 +262,22 @@ fun ModuleUploadIdentityMaterial(
                                 text = stringResource(R.string.module_upload_identity_level),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        // 昵称兜底：反查没拿到（查无此人 / 接口抖动 / 没接入）时放开手填。
+                        // 与网页端同一条出路 —— 能被任何人复核的锚点始终是 UID，
+                        // 昵称只是索引里给人看的那行字，不该反过来把真人挡在门外。
+                        if (!commentMode && state.uidReady && verified == null) {
+                            OutlinedTextField(
+                                value = state.manualNickname,
+                                onValueChange = onNicknameChange,
+                                enabled = !state.verifying,
+                                label = { Text(stringResource(R.string.mo_up_nickname_label)) },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                                supportingText = {
+                                    Text(stringResource(R.string.mo_up_nickname_hint))
+                                },
                             )
                         }
                     }
@@ -458,11 +476,12 @@ private fun IdentityBarMaterial(
 ) {
     // 评论模式只看「UID 形状对 + 酷安查得到」：这两项是同一个填号动作的先后检查，
     // 不能当成两步甩给用户。验证串与承诺是投稿链路的门槛，那里也不数。
+    //
+    // 投稿模式**不再**把「本地反查成功」数进来：反查只是省一次往返，它抖了不等于这个人
+    // 不存在；网页端同一道门只有「形状 + 承诺」，App 跟着对齐，真查不到由服务端回话。
     val missing = listOf(
         state.uid.trim().length in 4..12,
-        // 形状对不算数：还得酷安那边确实有这个号。查无此人时服务端必然也查不到，
-        // 放行只是拿一次接口额度换一句已知的结论。
-        state.uidVerified,
+        if (commentMode) state.uidVerified else true,
         if (commentMode) true else state.identityCommit != null,
         if (commentMode) true else state.consent,
     ).count { !it }

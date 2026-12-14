@@ -73,15 +73,16 @@ object SettingsSearchIndex {
 
     val entries: List<SettingsSearchEntry> = listOf(
         // ── 外观与语言 ──────────────────────────────────────────────────────────
+        // 主题商店入口已隐藏；「备份与恢复」从诊断与维护提级到这一组
         SettingsSearchEntry(
-            id = "theme_store",
-            titleRes = R.string.theme_store_title,
+            id = "backup",
+            titleRes = R.string.backup_title,
             groupRes = R.string.settings_section_appearance,
             page = SettingsPage.APPEARANCE,
-            anchor = SettingsSection.THEME_STORE,
-            summaryRes = R.string.theme_store_summary,
-            aliases = listOf("主题商店", "主题仓库", "theme store", "store"),
-            titleEn = "Theme store",
+            anchor = SettingsSection.BACKUP,
+            summaryRes = R.string.backup_entry_summary,
+            aliases = listOf("备份", "恢复", "backup", "restore", "snapshot"),
+            titleEn = "Backup & restore",
         ),
         SettingsSearchEntry(
             id = "ui_mode",
@@ -352,16 +353,6 @@ object SettingsSearchIndex {
             summaryRes = R.string.settings_proxy_summary,
             aliases = listOf("代理", "加速", "vpn", "proxy", "github 加速", "mirror"),
             titleEn = "GitHub download acceleration",
-        ),
-        SettingsSearchEntry(
-            id = "backup",
-            titleRes = R.string.backup_title,
-            groupRes = R.string.settings_group_maintenance,
-            page = SettingsPage.MAINTENANCE,
-            anchor = SettingsSection.BACKUP,
-            summaryRes = R.string.backup_entry_summary,
-            aliases = listOf("备份", "恢复", "backup", "restore", "snapshot"),
-            titleEn = "Backup & restore",
         ),
         SettingsSearchEntry(
             id = "send_log",

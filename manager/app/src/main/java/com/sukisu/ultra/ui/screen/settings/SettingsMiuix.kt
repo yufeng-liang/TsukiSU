@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.DisplaySettings
 import androidx.compose.material.icons.rounded.Extension
@@ -47,9 +48,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.sukisu.ultra.R
+import com.sukisu.ultra.Natives
 import com.sukisu.ultra.data.repository.ModuleContributionPrefs
 import com.sukisu.ultra.ui.UiMode
-import com.sukisu.ultra.ui.component.Storefront
 import com.sukisu.ultra.ui.component.miuix.AppCard
 import com.sukisu.ultra.ui.component.miuix.GlassCard
 import com.sukisu.ultra.ui.component.miuix.AppScaffold
@@ -123,7 +124,7 @@ fun SettingPagerMiuix(
         // LazyColumn 只组合可见项：先按卡片下标滚过去，等目标卡片进入组合后再精确 bringIntoView
         val itemIndex = when (requesterAnchor) {
             SettingsSection.APPEARANCE, SettingsSection.UI_MODE, SettingsSection.LANGUAGE,
-            SettingsSection.THEME, SettingsSection.THEME_STORE -> 0
+            SettingsSection.THEME, SettingsSection.THEME_STORE, SettingsSection.BACKUP -> 0
             SettingsSection.MODULE_UPLOAD -> 1
             SettingsSection.MODULE_SETTINGS_ENTRY, SettingsSection.ROOT_SECURITY_ENTRY,
             SettingsSection.MAINTENANCE_ENTRY -> 2
@@ -326,24 +327,28 @@ private fun AppearancePreferences(
             .settingsAnchorHighlight(SettingsSection.THEME, highlightedAnchor, colorScheme.onSurface)
             .sinkPressFeedback()
     )
-    val themeStoreTitle = customText(CustomTextKey.PAGE_THEME_STORE)
-    ArrowPreference(
-        title = themeStoreTitle,
-        summary = stringResource(id = R.string.theme_store_summary),
-        startAction = {
-            Icon(
-                Icons.Rounded.Storefront,
-                modifier = Modifier.padding(end = 6.dp),
-                contentDescription = themeStoreTitle,
-                tint = colorScheme.onBackground
-            )
-        },
-        onClick = actions.onOpenThemeStore,
-        modifier = Modifier
-            .bringIntoViewRequester(requester(SettingsSection.THEME_STORE))
-            .settingsAnchorHighlight(SettingsSection.THEME_STORE, highlightedAnchor, colorScheme.onSurface)
-            .sinkPressFeedback()
-    )
+    // 主题商店入口已隐藏；原来的位置让给「备份与恢复」，从诊断与维护页提级上来。
+    // 备份依赖管理器身份，非管理器身份下整行不渲染（与维护页原来的显示条件一致）。
+    if (Natives.isManager) {
+        val backupTitle = stringResource(R.string.backup_title)
+        ArrowPreference(
+            title = backupTitle,
+            summary = stringResource(id = R.string.backup_entry_summary),
+            startAction = {
+                Icon(
+                    Icons.Rounded.Backup,
+                    modifier = Modifier.padding(end = 6.dp),
+                    contentDescription = backupTitle,
+                    tint = colorScheme.onBackground
+                )
+            },
+            onClick = actions.onOpenBackup,
+            modifier = Modifier
+                .bringIntoViewRequester(requester(SettingsSection.BACKUP))
+                .settingsAnchorHighlight(SettingsSection.BACKUP, highlightedAnchor, colorScheme.onSurface)
+                .sinkPressFeedback()
+        )
+    }
 }
 
 /** 三个分组入口：一级页只做索引，具体开关都沉到二级页。 */

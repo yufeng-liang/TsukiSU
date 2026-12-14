@@ -18,7 +18,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.filled.DeveloperMode
@@ -69,9 +68,9 @@ private val CardPadding = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 
 /**
  * 「诊断与维护」二级页（Material 3 皮肤）。
  *
- * 从设置一级页拆出来的 6 行：GitHub 下载加速（单独一行的小节）、备份与恢复、发送日志、
- * WebView 调试、卸载（仅 LKM 模式）、关于。发送日志沿用原来的 [SendLogBottomSheet]，
- * 卸载沿用 [UninstallDialog]，行为不变。
+ * 从设置一级页拆出来的行：GitHub 下载加速（单独一行的小节）、发送日志、
+ * WebView 调试、卸载（仅 LKM 模式）、关于。备份与恢复已提级回设置一级页。
+ * 发送日志沿用原来的 [SendLogBottomSheet]，卸载沿用 [UninstallDialog]，行为不变。
  */
 @Composable
 internal fun MaintenanceMaterial(
@@ -152,33 +151,7 @@ internal fun MaintenanceMaterial(
                 },
             )
 
-            KsuIsValid {
-                // 备份与恢复
-                SegmentedColumn(
-                    modifier = CardPadding,
-                    content = listOf {
-                        AnchorHighlight(
-                            anchor = SettingsSection.BACKUP,
-                            highlightAnchor = highlightAnchor,
-                            onHighlightConsumed = onHighlightConsumed,
-                        ) { highlighted ->
-                            val backupTitle = stringResource(R.string.backup_title)
-                            SegmentedListItem(
-                                onClick = actions.onOpenBackup,
-                                colors = rowColors(highlighted),
-                                headlineContent = { Text(backupTitle) },
-                                supportingContent = {
-                                    Text(stringResource(R.string.backup_entry_summary))
-                                },
-                                leadingContent = { IconTile(Icons.Filled.Backup, backupTitle) },
-                                trailingContent = {
-                                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
-                                },
-                            )
-                        }
-                    },
-                )
-            }
+            // 备份与恢复已提级到设置一级页（原主题商店那一行），这里不再重复列出
 
             // 发送日志
             SegmentedColumn(

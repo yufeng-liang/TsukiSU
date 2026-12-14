@@ -447,8 +447,6 @@ private fun MiuixCollapsibleDetails(
     content: @Composable () -> Unit,
 ) {
     var expanded by rememberSaveable(initiallyOpen) { mutableStateOf(initiallyOpen) }
-    val rotation by animateFloatAsState(if (expanded) 90f else 0f)
-    val arrowColor = colorScheme.onSurfaceVariantSummary
 
     Column {
         Row(
@@ -460,26 +458,14 @@ private fun MiuixCollapsibleDetails(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Spacer(
-                modifier = Modifier
-                    .size(18.dp)
-                    .rotate(rotation)
-                    .drawBehind {
-                        val path = Path().apply {
-                            moveTo(size.width * 0.4f, size.height * 0.25f)
-                            lineTo(size.width * 0.65f, size.height * 0.5f)
-                            lineTo(size.width * 0.4f, size.height * 0.75f)
-                        }
-                        drawPath(
-                            path = path,
-                            color = arrowColor,
-                            style = Stroke(
-                                width = 1.5.dp.toPx(),
-                                cap = StrokeCap.Round,
-                                join = StrokeJoin.Round,
-                            ),
-                        )
-                    },
+            // 折叠块也统一用列表开合图标：展开 CollapseList、收起 ExpandList。
+            Icon(
+                painter = rememberSymbolPainter(
+                    if (expanded) MiuixIcons.Symbol.CollapseList else MiuixIcons.Symbol.ExpandList,
+                ),
+                contentDescription = null,
+                tint = colorScheme.onSurfaceVariantSummary,
+                modifier = Modifier.size(18.dp),
             )
             summary()
         }

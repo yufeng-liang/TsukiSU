@@ -53,6 +53,10 @@ import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.component.miuix.AppCard
 import com.sukisu.ultra.ui.component.miuix.AppScaffold
 import com.sukisu.ultra.ui.component.miuix.SmallTopAppBar
+import com.sukisu.ultra.ui.theme.LocalBackgroundImagePath
+import com.sukisu.ultra.ui.theme.LocalEnableBlur
+import com.sukisu.ultra.ui.util.BlurredBar
+import com.sukisu.ultra.ui.util.rememberBlurBackdrop
 import com.sukisu.ultra.ui.util.saveDonateCardToGallery
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -67,6 +71,7 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.*
 import top.yukonga.miuix.kmp.squircle.squircleClip
@@ -79,35 +84,47 @@ import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 @Composable
 internal fun DonateMiuix(onBack: () -> Unit) {
     val scrollBehavior = MiuixScrollBehavior()
+    // 顶栏跟其它 Miuix 页面同一套「渐进模糊」：有可采样的页面层就把底色让出来，
+    // 由 BlurredBar 按滚动进度自己刷霜；模糊总开关关掉时它内部会退回实底。
+    val backdrop = rememberBlurBackdrop(LocalEnableBlur.current)
+    val hasCustomBackground = LocalBackgroundImagePath.current.isNotEmpty()
+    val barColor = if (backdrop != null || hasCustomBackground) Color.Transparent else colorScheme.surface
     // 牌堆状态放在页面级：LazyColumn 回收 item 后也要记住当前是哪一张。
     val deck = rememberDonateDeckState()
     AppScaffold(
         topBar = {
-            SmallTopAppBar(
-                title = stringResource(R.string.donate_title),
-                color = colorScheme.surface,
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
-                            contentDescription = stringResource(R.string.donate_back),
-                            tint = colorScheme.onSurface,
-                        )
-                    }
-                },
-                scrollBehavior = scrollBehavior,
-            )
+            BlurredBar(backdrop) {
+                SmallTopAppBar(
+                    title = stringResource(R.string.donate_title),
+                    color = barColor,
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
+                                contentDescription = stringResource(R.string.donate_back),
+                                tint = colorScheme.onSurface,
+                            )
+                        }
+                    },
+                    scrollBehavior = scrollBehavior,
+                )
+            }
         },
     ) { innerPadding ->
         LazyColumn(
             modifier = Modifier
+                .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
                 .fillMaxSize()
-                .padding(top = innerPadding.calculateTopPadding())
                 .nestedScroll(scrollBehavior.nestedScrollConnection)
                 .overScrollVertical()
                 .scrollEndHaptic()
                 .navigationBarsPadding(),
-            contentPadding = PaddingValues(top = 8.dp),
+            // 顶栏高度交给 contentPadding 而不是 padding：列表要能从半透明顶栏底下穿过去，
+            // 模糊才有内容可采；用 padding 的话内容在顶栏下缘就被截断了。
+            contentPadding = PaddingValues(
+                top = innerPadding.calculateTopPadding() + 8.dp,
+                bottom = innerPadding.calculateBottomPadding(),
+            ),
         ) {
             item { DonateIntroMiuix() }
             item { DonateThanksMiuix() }

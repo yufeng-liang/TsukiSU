@@ -470,21 +470,19 @@ private fun CloudCardMiuix(state: BackupUiState, actions: BackupActions) {
 }
 
 /**
- * 展开/收起用的箭头：朝下，展开后翻过来。
+ * 展开/收起的图标：收起时 ExpandList（列表 + 下箭头），展开时 CollapseList（列表 + 上箭头）。
  *
- * 用 Material 的图标而不是 Miuix 的 `ExpandMore`——后者在这套图标里画的是一对直角括号加一个点，
- * 看不出"展开"的意思。详情页那几段也用同一个箭头，所以是 internal 而不是 private。
+ * 两个图标本身已经把状态说清楚了，不再用「同一个箭头转 180°」——旋转动画在列表里会让人以为
+ * 那一行自己动了；直接换图标，静止的时候也能一眼看出哪几段是开着的。详情页那几段共用这套，
+ * 所以是 internal 而不是 private。
  */
 @Composable
 internal fun ExpandChevron(expanded: Boolean) {
-    val rotation by animateFloatAsState(
-        targetValue = if (expanded) 180f else 0f,
-        label = "chevron",
-    )
     Icon(
-        painter = rememberSymbolPainter(MiuixIcons.Symbol.ExpandMore1),
+        painter = rememberSymbolPainter(
+            if (expanded) MiuixIcons.Symbol.CollapseList else MiuixIcons.Symbol.ExpandList,
+        ),
         contentDescription = null,
-        modifier = Modifier.graphicsLayer { rotationZ = rotation },
     )
 }
 

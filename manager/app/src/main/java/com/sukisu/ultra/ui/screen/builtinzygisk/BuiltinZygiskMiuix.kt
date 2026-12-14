@@ -4,21 +4,18 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.*
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -214,10 +211,6 @@ fun BuiltinZygiskMiuix(
                                 val isNext = module.type == "next"
                                 val isExpanded = isNext &&
                                     uiState.expandedInjectedId == module.id
-                                val chevronRotation by animateFloatAsState(
-                                    targetValue = if (isExpanded) 180f else 0f,
-                                    label = "moduleChevron"
-                                )
                                 HorizontalDivider()
                                 BasicComponent(
                                     title = module.name,
@@ -253,11 +246,13 @@ fun BuiltinZygiskMiuix(
                                             Spacer(Modifier.width(4.dp))
                                         }
                                         if (isNext) {
-                                            androidx.compose.material3.Icon(
-                                                imageVector = Icons.Rounded.ExpandMore,
+                                            Icon(
+                                                painter = rememberSymbolPainter(
+                                                    if (isExpanded) MiuixIcons.Symbol.CollapseList
+                                                    else MiuixIcons.Symbol.ExpandList,
+                                                ),
                                                 contentDescription = null,
                                                 tint = colorScheme.onSurfaceVariantSummary,
-                                                modifier = Modifier.rotate(chevronRotation)
                                             )
                                         }
                                     }
@@ -477,19 +472,17 @@ private fun PidTagMiuix(pid: Int) {
 /// A collapsible group of served modules inside the status card.
 @Composable
 private fun GroupRowMiuix(title: String, expanded: Boolean, onClick: () -> Unit) {
-    val rotation by animateFloatAsState(
-        targetValue = if (expanded) 180f else 0f,
-        label = "groupChevron"
-    )
     BasicComponent(
         title = title,
         onClick = onClick,
         endActions = {
+            // 展开时用 CollapseList、收起时用 ExpandList：静止状态就能看出这一组是开着的。
             Icon(
-                imageVector = Icons.Rounded.ExpandMore,
+                painter = rememberSymbolPainter(
+                    if (expanded) MiuixIcons.Symbol.CollapseList else MiuixIcons.Symbol.ExpandList,
+                ),
                 contentDescription = null,
                 tint = colorScheme.onSurfaceVariantSummary,
-                modifier = Modifier.rotate(rotation)
             )
         }
     )

@@ -649,7 +649,11 @@ fun ModuleRepoScreenMiuix(
             )
             PullToRefresh(
                 modifier = Modifier.padding(innerPadding.horizontalOnly()),
-                isRefreshing = state.isRefreshing,
+                // 骨架屏期间不要把下拉菊花的「刷新中」状态点亮：PullToRefresh 的菊花是排在
+                // 内容上方的普通子项（不是浮层），它一出现就把骨架整体往下顶几十 dp，
+                // 加载完成菊花一收又弹回去——看起来就是「搜索框和骨架之间空了一段」。
+                // 首屏加载本身已经有骨架在表达「正在加载」，这里不再叠一层指示器。
+                isRefreshing = state.isRefreshing && !showInitialLoading,
                 pullToRefreshState = pullToRefreshState,
                 onRefresh = {
                     actions.onRefresh()
@@ -2365,7 +2369,7 @@ fun ModuleRepoDetailScreenMiuix(
                             onClick = actions.onOpenWebUrl
                         ) {
                             Icon(
-                                painter = rememberSymbolPainter(MiuixIcons.Symbol.HorizontalSplit), contentDescription = null, tint = colorScheme.onBackground
+                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Forward), contentDescription = null, tint = colorScheme.onBackground
                             )
                         }
                     }

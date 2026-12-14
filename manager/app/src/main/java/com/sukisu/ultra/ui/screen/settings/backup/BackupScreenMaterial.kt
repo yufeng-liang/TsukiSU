@@ -3,7 +3,6 @@ package com.sukisu.ultra.ui.screen.settings.backup
 import com.sukisu.ultra.ui.component.material.TopBarActionIcon
 import com.sukisu.ultra.ui.component.material.TopBarBackButton
 import android.content.Context
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,6 +29,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -55,7 +55,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -232,10 +231,6 @@ private fun RememberedDot() {
 private fun CloudCardMaterial(state: BackupUiState, actions: BackupActions) {
     SegmentedColumn {
         item {
-            val rotation by animateFloatAsState(
-                targetValue = if (state.cloudExpanded) 180f else 0f,
-                label = "cloudArrow",
-            )
             SegmentedListItem(
                 // 这一栏是整页最上面的一块，但字号要跟别的列表行一致：自己放大两号之后，
                 // 它跟下面每一行的标题都不在一个尺度上，看着像另一个控件（用户一眼就看出来了）。
@@ -260,9 +255,8 @@ private fun CloudCardMaterial(state: BackupUiState, actions: BackupActions) {
                 },
                 trailingContent = {
                     Icon(
-                        imageVector = Icons.Filled.ExpandMore,
+                        imageVector = if (state.cloudExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
                         contentDescription = stringResource(R.string.expand),
-                        modifier = Modifier.graphicsLayer { rotationZ = rotation },
                     )
                 },
                 onClick = actions.onToggleCloud,
@@ -459,10 +453,6 @@ private fun GroupTitle(text: String) {
 @Composable
 private fun ModuleRowMaterial(state: BackupUiState, actions: BackupActions) {
     val haptic = LocalHapticFeedback.current
-    val rotation by animateFloatAsState(
-        targetValue = if (state.modulesExpanded) 180f else 0f,
-        label = "modulesArrow",
-    )
     // 列表读不到、或一个模块都没装时没有可全选的对象，这一格就只剩"要不要备模块"本身的意思；
     // 有列表时它表示的就是"是不是一个不落"。
     val selectedCount = state.modules.count { it.id in state.selectedModuleIds }
@@ -501,9 +491,8 @@ private fun ModuleRowMaterial(state: BackupUiState, actions: BackupActions) {
         trailingContent = {
             if (expandable) {
                 Icon(
-                    imageVector = Icons.Filled.ExpandMore,
+                    imageVector = if (state.modulesExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
                     contentDescription = stringResource(R.string.expand),
-                    modifier = Modifier.graphicsLayer { rotationZ = rotation },
                 )
             }
         },
@@ -631,18 +620,13 @@ private fun SegmentedColumnScope.modulePickerRowsMaterial(
 private fun RetentionCardMaterial(state: BackupUiState, actions: BackupActions) {
     SegmentedColumn {
         item {
-            val rotation by animateFloatAsState(
-                targetValue = if (state.retentionExpanded) 180f else 0f,
-                label = "retentionArrow",
-            )
             SegmentedListItem(
                 headlineContent = { Text(stringResource(R.string.backup_retention_title)) },
                 supportingContent = { Text(retentionSummary(state)) },
                 trailingContent = {
                     Icon(
-                        imageVector = Icons.Filled.ExpandMore,
+                        imageVector = if (state.retentionExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
                         contentDescription = stringResource(R.string.expand),
-                        modifier = Modifier.graphicsLayer { rotationZ = rotation },
                     )
                 },
                 onClick = actions.onToggleRetention,

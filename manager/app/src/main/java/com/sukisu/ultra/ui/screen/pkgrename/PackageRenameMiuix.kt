@@ -4,7 +4,6 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.*
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,13 +25,15 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowDownward
+// Miuix 也有一份 Icon(painter=…)，直接两个都叫 Icon 会重载冲突，这里给 Material 的起别名。
+import androidx.compose.material3.Icon as MaterialIcon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -317,14 +318,17 @@ private fun PackageActionBar(
     }
 
     if (state.busy) return
-    GlassBarSurface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
-            .padding(horizontal = 12.dp, vertical = 12.dp),
-    ) {
+    // 玻璃底板铺满整条底栏（横向不留白）：底板是直角矩形，若跟着按钮一起左右缩进 12dp，
+    // 它的四条直边就会从圆角按钮的四个角里露出来，看起来像按钮外面套了个方框。
+    // 内边距改由里面的 Column 负责，底板的直边因此落在屏幕左右边缘，看不见。
+    GlassBarSurface(modifier = Modifier.fillMaxWidth()) {
         // 堆叠按钮之间留 12 dp：与 miuix 卡片间距同一节奏，6 dp 会挤成一坨
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(
+            modifier = Modifier
+                .navigationBarsPadding()
+                .padding(horizontal = 12.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
             when {
                 state.unregisteredPackage != null -> {
                     // 主操作固定在最底部：那是拇指最容易够到的位置。
@@ -421,21 +425,18 @@ private fun CurrentPackageCard(currentPackage: String) {
 }
 
 /**
- * 两卡之间只留一个箭头。miuix 图标集里的 ExpandMore 只是个小折角，放大后会散成两个角标，
- * 这里手绘一支带杆的 24dp 向下箭头（形状不是图标，不占 miuix 图标位）。
+ * 两卡之间只留一个箭头。用 Material 的 ArrowDownward（带杆的下箭头）而不是 miuix 图标集里的
+ * 折角：折角放大后只剩两道细线，跟上下两张卡片不是一个重量级；带杆箭头语义也更直接。
  */
 @Composable
 private fun RenameArrow() {
-    val tint = colorScheme.onSurfaceVariantSummary
     Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        Canvas(modifier = Modifier.size(24.dp)) {
-            val w = size.width
-            val h = size.height
-            val stroke = 2.dp.toPx()
-            drawLine(tint, Offset(w * 0.5f, h * 0.14f), Offset(w * 0.5f, h * 0.86f), stroke, StrokeCap.Round)
-            drawLine(tint, Offset(w * 0.24f, h * 0.6f), Offset(w * 0.5f, h * 0.86f), stroke, StrokeCap.Round)
-            drawLine(tint, Offset(w * 0.76f, h * 0.6f), Offset(w * 0.5f, h * 0.86f), stroke, StrokeCap.Round)
-        }
+        MaterialIcon(
+            imageVector = Icons.Rounded.ArrowDownward,
+            contentDescription = null,
+            tint = colorScheme.onSurfaceVariantSummary,
+            modifier = Modifier.size(24.dp),
+        )
     }
 }
 

@@ -317,17 +317,18 @@ object ContributionBatch {
             if (module.meta.id.isBlank()) return text(R.string.module_upload_id_unreadable)
             // 形状与必填字段先于网络闸：这些是包自己 module.prop 的问题，
             // 用户能做的是换一份作者原包，而不是等服务端 400 再回头猜哪一项坏了。
+            //
+            // 必填清单与网页端、服务端对齐：只有 id / name / version / versionCode 与
+            // 「来源或源码仓库」是硬的；author 与 description 可选（服务端缺了会回落包内值），
+            // 这里再拦一次就成了「网页能传、App 传不了」的那种两端不一致。
             if (!ModuleContribution.isValidId(module.meta.id)) {
                 return text(R.string.mo_up_reject_id_invalid, module.meta.id)
             }
+            if (module.meta.name.isBlank()) {
+                return text(R.string.mo_up_reject_name_missing, module.meta.id)
+            }
             if (module.meta.version.isBlank()) {
                 return text(R.string.mo_up_reject_version_missing, module.meta.id)
-            }
-            if (module.meta.author.isBlank()) {
-                return text(R.string.mo_up_reject_author_missing, module.meta.id)
-            }
-            if (module.meta.description.isBlank()) {
-                return text(R.string.mo_up_reject_description_missing, module.meta.id)
             }
             if (module.meta.versionCode <= 0L) {
                 return text(R.string.mo_up_reject_version_code_invalid, module.meta.id)

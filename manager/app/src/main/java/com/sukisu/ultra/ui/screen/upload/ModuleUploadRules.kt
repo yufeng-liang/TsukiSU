@@ -442,7 +442,10 @@ object ModuleUploadRules {
         SUBMITTING,
         EMPTY,
         LIMITS,
+        /** UID 形状不对（不是 4–12 位数字）。存不存在由服务端判，本地不预判。 */
         UID,
+        /** 没有可用的上传者署名：反查没拿到，用户也没手填。 */
+        NICKNAME,
         CONSENT,
         PROOF,
         CHECKING,
@@ -459,12 +462,10 @@ object ModuleUploadRules {
         OWNERSHIP,
         /** 模块 id 不符合命名规则（首字母开头，只含字母/数字/点/下划线/连字符）。 */
         ID_INVALID,
-        /** module.prop 缺少 version。 */
+        /** 模块名称是空的（可在表单里改，不必回包里改）。 */
+        NAME_MISSING,
+        /** 版本名（展示用）是空的。 */
         VERSION_MISSING,
-        /** module.prop 缺少 author。 */
-        AUTHOR_MISSING,
-        /** module.prop 缺少 description。 */
-        DESCRIPTION_MISSING,
         /** versionCode 不是正数。 */
         VERSION_CODE_INVALID,
     }
@@ -497,7 +498,8 @@ object ModuleUploadRules {
      */
     fun canSubmit(
         items: List<UploadZip>,
-        uidVerified: Boolean,
+        uidReady: Boolean,
+        nicknameReady: Boolean,
         consent: Boolean,
         signatureValid: Boolean,
         submitting: Boolean,
@@ -507,7 +509,8 @@ object ModuleUploadRules {
         submitted: Boolean = false,
     ): Boolean = submitBlockers(
         items = items,
-        uidVerified = uidVerified,
+        uidReady = uidReady,
+        nicknameReady = nicknameReady,
         consent = consent,
         signatureValid = signatureValid,
         submitting = submitting,
@@ -522,10 +525,14 @@ object ModuleUploadRules {
      * [canSubmit] 与界面上的「还差 N 项」都从这里取：以前界面另抄了一份只有 5 项的小账，
      * 而按钮实际要过 9 道门，于是会出现「还差 0 项才能上传」而按钮是灰的——
      * 两份判据迟早会分叉，所以只留一份，界面只负责把这些原因翻成人话。
+     *
+     * [uidReady] 只判形状、[nicknameReady] 只判「有没有一个能写进索引的署名」：
+     * 存不存在、是不是本人，都由服务端那一次核对说了算（与网页端同一道门）。
      */
     fun submitBlockers(
         items: List<UploadZip>,
-        uidVerified: Boolean,
+        uidReady: Boolean,
+        nicknameReady: Boolean,
         consent: Boolean,
         signatureValid: Boolean,
         submitting: Boolean,
@@ -538,16 +545,17 @@ object ModuleUploadRules {
         if (submitting) blockers += SubmitBlocker.SUBMITTING
         if (items.isEmpty()) blockers += SubmitBlocker.EMPTY
         if (limitProblem != LimitProblem.NONE) blockers += SubmitBlocker.LIMITS
-        if (!uidVerified) blockers += SubmitBlocker.UID
+        if (!uidReady) blockers += SubmitBlocker.UID
+        if (!nicknameReady) blockers += SubmitBlocker.NICKNAME
         if (!consent) blockers += SubmitBlocker.CONSENT
         if (!signatureValid && !sessionActive) blockers += SubmitBlocker.PROOF
         if (!proofReady(items)) blockers += SubmitBlocker.PROOF
-        // module.prop 自身的形状与必填字段：这些只能靠换一份作者原包消掉，
-        // 与本地四闸（来源/链接形状）分开报，提交前就能看到是哪一枚缺了哪一项。
+        // 索引键（id / versionCode）来自包内 module.prop，本地只判形状；名称、版本名、作者、
+        // 描述是**可覆盖的文案**，其中只有前两项必填 —— 与网页端的必填项完全一致，
+        // 作者与描述留空合法（服务端也不要求）。
         if (items.any { !ModuleContribution.isValidId(it.id) }) blockers += SubmitBlocker.ID_INVALID
+        if (items.any { it.name.isBlank() }) blockers += SubmitBlocker.NAME_MISSING
         if (items.any { it.version.isBlank() }) blockers += SubmitBlocker.VERSION_MISSING
-        if (items.any { it.author.isBlank() }) blockers += SubmitBlocker.AUTHOR_MISSING
-        if (items.any { it.description.isBlank() }) blockers += SubmitBlocker.DESCRIPTION_MISSING
         if (items.any { it.versionCode <= 0L }) blockers += SubmitBlocker.VERSION_CODE_INVALID
         // 手选包的收录状态查完再放行：正在查时别让用户抢在结果前面提交；
         // 已经收录的那一版不再重复投（要换内容走下架/更新那条路，不在本屏）。
@@ -593,6 +601,7 @@ object ModuleUploadRules {
     private val SubmitBlocker.actionable: Boolean
         get() = when (this) {
             SubmitBlocker.UID,
+            SubmitBlocker.NICKNAME,
             SubmitBlocker.CONSENT,
             SubmitBlocker.PROOF,
             SubmitBlocker.SOURCE,
@@ -603,9 +612,8 @@ object ModuleUploadRules {
             SubmitBlocker.LIMITS,
             SubmitBlocker.EMPTY,
             SubmitBlocker.ID_INVALID,
+            SubmitBlocker.NAME_MISSING,
             SubmitBlocker.VERSION_MISSING,
-            SubmitBlocker.AUTHOR_MISSING,
-            SubmitBlocker.DESCRIPTION_MISSING,
             SubmitBlocker.VERSION_CODE_INVALID,
             -> true
 

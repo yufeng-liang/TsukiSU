@@ -2,7 +2,6 @@ package com.sukisu.ultra.ui.screen.settings.backup
 
 import com.sukisu.ultra.ui.component.material.TopBarActionIcon
 import com.sukisu.ultra.ui.component.material.TopBarBackButton
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -15,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
@@ -178,10 +178,6 @@ fun BackupDetailMaterial(
                             // 这一段勾了几条 / 共几条由状态层算：两个主题各算一遍，迟早有一边把
                             // 分母写成整组的行数。
                             val picks = state.picksOf(origin)
-                            val rotation by animateFloatAsState(
-                                targetValue = if (expanded) 180f else 0f,
-                                label = "detailArrow",
-                            )
                             SegmentedListItem(
                                 // busy（恢复/检查跑着）时整行锁住：等待确认的窗口里改勾选，
                                 // 弹窗说的和实际执行的就对不上了。
@@ -232,9 +228,8 @@ fun BackupDetailMaterial(
                                 trailingContent = {
                                     if (picks.total > 0) {
                                         Icon(
-                                            imageVector = Icons.Filled.ExpandMore,
+                                            imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
                                             contentDescription = stringResource(R.string.expand),
-                                            modifier = Modifier.graphicsLayer { rotationZ = rotation },
                                         )
                                     }
                                 },

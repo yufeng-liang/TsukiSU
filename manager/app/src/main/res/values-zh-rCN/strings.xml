@@ -1722,7 +1722,7 @@
     <string name="module_upload_filter_unknown">未知</string>
     <string name="module_upload_search_hint">搜索模块</string>
     <string name="module_upload_search_clear">清除搜索</string>
-    <string name="module_repo_search_hint">搜索模块源</string>
+    <string name="module_repo_search_hint">搜索商店里的模块</string>
     <string name="sulog_search_hint">搜索日志</string>
 
     <string name="module_upload_progress_checked">已查 %1$d / 共 %2$d</string>
@@ -1824,7 +1824,7 @@
     <string name="module_upload_detail_package">安装包</string>
     <string name="module_upload_section_info">模块信息</string>
     <string name="module_upload_section_source">来源</string>
-    <string name="module_upload_section_identity">上传者酷安UID</string>
+    <string name="module_upload_section_identity">上传者酷安 UID</string>
     <string name="module_upload_source">酷安帖子链接</string>
     <string name="module_upload_source_hint">贴这个模块的酷安帖子链接。「来源」也可以填源码仓库，两者至少填一项，也可以都填。没有帖子的话可以顺手发一个存档，也顺便宣传一下。</string>
     <string name="module_upload_source_empty">必填</string>
@@ -2237,7 +2237,7 @@
     <string name="module_verify_uid_ready">UID 已核实，可以继续评论。</string>
     <string name="module_verify_why_body">绑定酷安账号即可在模块商店点赞与评论，无需粘贴签名或作出承诺。评论验证只授予评论级会话，上传仍需完成完整验证。</string>
     <string name="module_verify_level_hint">已验证 Lv%1$d：等级达到 Lv2 并作出承诺后即可上传</string>
-    <string name="module_upload_identity_pledge_title">承诺</string>
+    <string name="module_upload_identity_pledge_title">三项承诺</string>
     <string name="module_upload_identity_pledge_lead">此后使用该账号上传的每个模块都适用这三项承诺；承诺与账号一并存档。</string>
     <string name="module_upload_identity_pledge_1">我上传的模块不包含恶意代码：不窃取账号、不擅自回传数据、不破坏系统与数据。</string>
     <string name="module_upload_identity_pledge_2">我是作者，或该模块本身为公开分享，或已获得作者授权；所填来源真实可查。</string>
@@ -2703,8 +2703,8 @@
     <string name="pkg_rename_stage_done">完成</string>
     <string name="pkg_rename_done_title">已换名为 %1$s</string>
     <string name="pkg_rename_done_body">新应用已装好并完成登记。确认新应用能用内核功能之后，再卸载旧包 %1$s：旧包还装着的时候，内核可能继续把它当作管理器。</string>
-    <string name="pkg_rename_data_warning">换名等于全新安装：新包不会继承旧包的数据和设置，旧包的数据要等卸载旧APK时才会清除。</string>
-    <string name="pkg_rename_warning">换名后新旧两个应用会共存。旧包还装着时内核仍可能按包名把它认成管理器，所以要先确认新应用能用内核功能，再卸载旧APK。新应用里功能置灰的话，先去「动态管理器」核对是否已登记，再重试登记。</string>
+    <string name="pkg_rename_data_warning">换名相当于全新安装：新包不会继承旧包的数据和设置，旧包的数据要等到卸载旧包时才会清除。</string>
+    <string name="pkg_rename_warning">换名后新旧两个应用会共存。旧包还没卸载时，内核可能仍把它当作管理器：请先确认新包能正常使用内核功能，再卸载旧包。新包功能置灰的话，先到「动态管理器」核对登记，再点「重试登记」。</string>
     <string name="pkg_rename_need_install_permission">请先允许本应用「安装未知应用」，然后重试。</string>
     <string name="pkg_rename_uninstall_old">卸载旧APK</string>
     <string name="pkg_rename_uninstall_failed">打不开系统卸载界面（%1$s），请在系统设置里手动卸载旧应用。</string>
@@ -2725,7 +2725,7 @@
     <string name="settings_section_spoof">伪装 / 反检测</string>
     <string name="settings_group_module_summary">App Profile 模板、扩展功能与模块行为</string>
     <string name="settings_group_root_security_summary">临时 Root、SU 兼容、换包名、伪装与 Zygisk</string>
-    <string name="settings_group_maintenance_summary">GitHub 加速、备份与恢复、日志、WebView 调试与卸载</string>
+    <string name="settings_group_maintenance_summary">GitHub 加速、日志、WebView 调试与卸载</string>
     <string name="builtin_zygisk_opt_yukiplt">使用 YukiPLT 进行 PLT Hook</string>
     <string name="builtin_zygisk_opt_yukiplt_summary">开启时使用 YukiPLT（默认），关闭时使用 LSPLT。</string>
     <string name="builtin_zygisk_opt_detach_init">开机后脱离 init</string>

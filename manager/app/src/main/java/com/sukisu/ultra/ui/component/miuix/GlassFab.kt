@@ -8,6 +8,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
@@ -64,6 +65,8 @@ fun FloatingActionButton(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    // 涟漪画在节点的矩形边界里，不裁就变成方块压在圆形按钮上（四个角最明显）。
+                    .clip(CircleShape)
                     .combinedClickable(onClick = onClick, onLongClick = onLongClick),
                 contentAlignment = Alignment.Center,
             ) {
@@ -85,6 +88,8 @@ fun FloatingActionButton(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    // 涟漪画在节点的矩形边界里，不裁就变成方块压在圆形按钮上（四个角最明显）。
+                    .clip(CircleShape)
                     .combinedClickable(onClick = onClick, onLongClick = onLongClick),
                 contentAlignment = Alignment.Center,
             ) {

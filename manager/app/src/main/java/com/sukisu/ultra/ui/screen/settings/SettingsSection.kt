@@ -93,6 +93,9 @@ object SettingsSection {
         // 三个入口行与「关于」行都渲染在一级页，锚点必须落回一级页才滚得到那一行
         GENERAL, UI_MODE, LANGUAGE, THEME, THEME_STORE, APPEARANCE,
         MODULE_SETTINGS_ENTRY, ROOT_SECURITY_ENTRY, MAINTENANCE_ENTRY, MODULE_UPLOAD, ABOUT,
+        // 备份与恢复已从「诊断与维护」提级到一级页（原主题商店那一行），锚点也要跟着搬家，
+        // 否则搜索/AI 跳转会打开维护页却找不到这一行。
+        BACKUP,
         -> SettingsPage.APPEARANCE
         MODULE_SHARE, PROFILE_TEMPLATES, EXTENSIONS, TOOLS,
         DEFAULT_UMOUNT_MODULES, AUTO_DELETE_MODULE_ZIP,
@@ -114,6 +117,7 @@ object SettingsSection {
     fun cardFor(anchor: String): String = when (val id = anchor.trim().lowercase().replace('-', '_')) {
         // 一级页的四行、三个入口行与「关于」各自注册了行级 requester，跳转要命中那一行而不是整张卡
         UI_MODE, LANGUAGE, THEME, THEME_STORE, APPEARANCE, MODULE_UPLOAD,
+        BACKUP,
         MODULE_SETTINGS_ENTRY, ROOT_SECURITY_ENTRY, MAINTENANCE_ENTRY, ABOUT,
         -> id
         PROFILE_TEMPLATES -> PROFILE_TEMPLATES
@@ -128,7 +132,7 @@ object SettingsSection {
         DEFAULT_UMOUNT_MODULES, AUTO_DELETE_MODULE_ZIP, AUTO_DELETE_UPDATE_APK,
         WEB_DEBUGGING, AUTO_JAILBREAK, MODULE_SHARE,
         -> MODULE_SETTINGS_ENTRY
-        GITHUB_PROXY, BACKUP, SEND_LOG -> GITHUB_PROXY
+        GITHUB_PROXY, SEND_LOG -> GITHUB_PROXY
         UNINSTALL -> UNINSTALL
         else -> APPEARANCE
     }

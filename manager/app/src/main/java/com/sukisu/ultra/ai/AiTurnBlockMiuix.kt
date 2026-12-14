@@ -394,7 +394,9 @@ private fun AiThinkingChainMiuix(
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        imageVector = if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                        painter = rememberSymbolPainter(
+                            if (expanded) MiuixIcons.Symbol.CollapseList else MiuixIcons.Symbol.ExpandList,
+                        ),
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                         tint = colorScheme.primary,
@@ -503,7 +505,9 @@ private fun AiThinkingStepMiuix(
                 ) {
                     if (turn.reasoningText.isNotBlank()) {
                         Icon(
-                            imageVector = if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                            painter = rememberSymbolPainter(
+                                if (expanded) MiuixIcons.Symbol.CollapseList else MiuixIcons.Symbol.ExpandList,
+                            ),
                             contentDescription = stringResource(if (expanded) R.string.ai_chain_collapse else R.string.ai_tool_expand),
                             modifier = Modifier.size(16.dp),
                             tint = colorScheme.onSurfaceVariantSummary,

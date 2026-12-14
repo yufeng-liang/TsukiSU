@@ -3,13 +3,13 @@ package com.sukisu.ultra.ui.screen.builtinzygisk
 import com.sukisu.ultra.ui.component.material.LargeFlexibleTopAppBar
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Refresh
@@ -19,7 +19,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -196,10 +195,6 @@ internal fun BuiltinZygiskMaterial(
                                         val isExpanded = isNext &&
                                             uiState.expandedInjectedId == module.id
                                         add {
-                                            val chevronRotation by animateFloatAsState(
-                                                targetValue = if (isExpanded) 180f else 0f,
-                                                label = "moduleChevron"
-                                            )
                                             SegmentedListItem(
                                                 onClick = if (isNext) {
                                                     { onToggleInjected(module.id) }
@@ -258,10 +253,9 @@ internal fun BuiltinZygiskMaterial(
                                                         }
                                                         if (isNext) {
                                                             Icon(
-                                                                imageVector = Icons.Filled.ExpandMore,
+                                                                imageVector = if (isExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
                                                                 contentDescription = null,
                                                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                                modifier = Modifier.rotate(chevronRotation)
                                                             )
                                                         }
                                                     }
@@ -537,19 +531,14 @@ private fun StatusRow(
 /// A collapsible group of served modules inside the status card.
 @Composable
 private fun GroupRow(title: String, expanded: Boolean, onClick: () -> Unit) {
-    val rotation by animateFloatAsState(
-        targetValue = if (expanded) 180f else 0f,
-        label = "groupChevron"
-    )
     SegmentedListItem(
         onClick = onClick,
         headlineContent = { Text(title, fontWeight = FontWeight.SemiBold) },
         trailingContent = {
             Icon(
-                imageVector = Icons.Filled.ExpandMore,
+                imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.rotate(rotation)
             )
         }
     )

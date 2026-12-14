@@ -272,7 +272,7 @@ private fun SourceSectionMiuix(prepared: PreparedScript) {
             onClick = { expanded = !expanded },
             endActions = {
                 Icon(
-                    rememberSymbolPainter(if (expanded) MiuixIcons.Symbol.ExpandLess else MiuixIcons.Symbol.ArrowDown),
+                    rememberSymbolPainter(if (expanded) MiuixIcons.Symbol.CollapseList else MiuixIcons.Symbol.ExpandList),
                     modifier = Modifier.size(16.dp),
                     tint = colorScheme.onSurfaceVariantActions,
                     contentDescription = null,

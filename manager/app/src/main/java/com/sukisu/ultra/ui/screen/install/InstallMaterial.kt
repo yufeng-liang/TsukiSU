@@ -1,6 +1,5 @@
 package com.sukisu.ultra.ui.screen.install
 
-import  androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -24,6 +23,7 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SdStorage
+import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -46,7 +46,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -285,9 +284,8 @@ internal fun InstallScreenMaterial(
                             },
                             trailingContent = {
                                 Icon(
-                                    Icons.Filled.ExpandMore,
-                                    stringResource(R.string.expand),
-                                    Modifier.graphicsLayer { rotationZ = if (uiState.kpmBootExpanded) 180f else 0f },
+                                    imageVector = if (uiState.kpmBootExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                                    contentDescription = stringResource(R.string.expand),
                                 )
                             },
                             onClick = actions.onToggleKpmBoot,
@@ -313,17 +311,12 @@ internal fun InstallScreenMaterial(
                 modifier = Modifier.padding(horizontal = 16.dp),
             ) {
                 item {
-                    val rotationState by animateFloatAsState(
-                        targetValue = if (uiState.advancedOptionsShown) 180f else 0f,
-                        label = "RotationAnimation"
-                    )
                     SegmentedListItem(
                         headlineContent = { Text(stringResource(R.string.advanced_options)) },
                         trailingContent = {
                             Icon(
-                                imageVector = Icons.Filled.ExpandMore,
+                                imageVector = if (uiState.advancedOptionsShown) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
                                 contentDescription = stringResource(R.string.expand),
-                                modifier = Modifier.graphicsLayer { rotationZ = rotationState }
                             )
                         },
                         onClick = actions.onAdvancedOptionsClicked

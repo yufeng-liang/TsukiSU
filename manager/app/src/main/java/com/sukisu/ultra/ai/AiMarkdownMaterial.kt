@@ -21,6 +21,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.ColorScheme
@@ -456,7 +458,6 @@ private fun MaterialCollapsibleDetails(
     content: @Composable () -> Unit,
 ) {
     var expanded by rememberSaveable(initiallyOpen) { mutableStateOf(initiallyOpen) }
-    val rotation by animateFloatAsState(if (expanded) 90f else 0f)
     val colors = MaterialTheme.colorScheme
 
     Column {
@@ -469,26 +470,11 @@ private fun MaterialCollapsibleDetails(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Spacer(
-                modifier = Modifier
-                    .size(18.dp)
-                    .rotate(rotation)
-                    .drawBehind {
-                        val path = Path().apply {
-                            moveTo(size.width * 0.4f, size.height * 0.25f)
-                            lineTo(size.width * 0.65f, size.height * 0.5f)
-                            lineTo(size.width * 0.4f, size.height * 0.75f)
-                        }
-                        drawPath(
-                            path = path,
-                            color = colors.onSurfaceVariant,
-                            style = Stroke(
-                                width = 1.5.dp.toPx(),
-                                cap = StrokeCap.Round,
-                                join = StrokeJoin.Round,
-                            ),
-                        )
-                    },
+            Icon(
+                imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                contentDescription = null,
+                tint = colors.onSurfaceVariant,
+                modifier = Modifier.size(18.dp),
             )
             summary()
         }

@@ -409,7 +409,7 @@ internal fun InstallScreenMiuix(
                                         },
                                         endActions = {
                                             Icon(
-                                                rememberSymbolPainter(if (uiState.kpmBootExpanded) MiuixIcons.Symbol.ExpandLess else MiuixIcons.Symbol.ArrowDown),
+                                                rememberSymbolPainter(if (uiState.kpmBootExpanded) MiuixIcons.Symbol.CollapseList else MiuixIcons.Symbol.ExpandList),
                                                 contentDescription = stringResource(R.string.expand),
                                                 modifier = Modifier.size(16.dp),
                                             )
@@ -454,7 +454,7 @@ internal fun InstallScreenMiuix(
                             },
                             endActions = {
                                 Icon(
-                                    rememberSymbolPainter(if (uiState.advancedOptionsShown) MiuixIcons.Symbol.ExpandLess else MiuixIcons.Symbol.ArrowDown),
+                                    rememberSymbolPainter(if (uiState.advancedOptionsShown) MiuixIcons.Symbol.CollapseList else MiuixIcons.Symbol.ExpandList),
                                     modifier = Modifier.size(16.dp),
                                     tint = colorScheme.onSurfaceVariantActions,
                                     contentDescription = stringResource(R.string.expand),

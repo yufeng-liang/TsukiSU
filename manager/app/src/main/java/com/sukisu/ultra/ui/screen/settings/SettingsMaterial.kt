@@ -25,13 +25,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.BugReport
+import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.DisplaySettings
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Publish
 import androidx.compose.material.icons.filled.Search
-import com.sukisu.ultra.ui.component.Storefront
 import com.sukisu.ultra.ai.api.UiSemanticColors
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Policy
@@ -62,6 +62,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.sukisu.ultra.R
+import com.sukisu.ultra.Natives
 import com.sukisu.ultra.data.proxy.ProxyHealth
 import com.sukisu.ultra.ui.UiMode
 import com.sukisu.ultra.ui.component.material.ExpressiveScaffold
@@ -178,13 +179,12 @@ private fun AppearanceColumn(
         languageTags.map { if (it.isEmpty()) languageSystemLabel else LocaleHelper.displayName(it) }
     }
     val themeTitle = customText(CustomTextKey.PAGE_APPEARANCE)
-    val themeStoreTitle = customText(CustomTextKey.PAGE_THEME_STORE)
 
     SegmentedColumn(
         modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 13.dp),
-        content = listOf(
+        content = buildList {
             // 下拉项没有 modifier 参数，用 SettingsAnchor 包一层挂行级锚点
-            {
+            add {
                 SettingsAnchor(SettingsSection.UI_MODE, registry, highlightedAnchor) {
                     SegmentedDropdownItem(
                         icon = Icons.Filled.DisplaySettings,
@@ -195,8 +195,8 @@ private fun AppearanceColumn(
                         onItemSelected = actions.onSetUiModeIndex
                     )
                 }
-            },
-            {
+            }
+            add {
                 SettingsAnchor(SettingsSection.LANGUAGE, registry, highlightedAnchor) {
                     SegmentedDropdownItem(
                         icon = Icons.Rounded.Language,
@@ -207,8 +207,8 @@ private fun AppearanceColumn(
                         onItemSelected = { index -> actions.onSetLanguage(languageTags[index]) }
                     )
                 }
-            },
-            {
+            }
+            add {
                 SegmentedListItem(
                     modifier = Modifier
                         .bringIntoViewRequester(requester(SettingsSection.THEME))
@@ -219,20 +219,25 @@ private fun AppearanceColumn(
                     leadingContent = { IconTile(Icons.Filled.Palette, themeTitle) },
                     trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null) }
                 )
-            },
-            {
-                SegmentedListItem(
-                    modifier = Modifier
-                        .bringIntoViewRequester(requester(SettingsSection.THEME_STORE))
-                        .settingsAnchorHighlight(SettingsSection.THEME_STORE, highlightedAnchor, MaterialTheme.colorScheme.onSurface),
-                    onClick = actions.onOpenThemeStore,
-                    headlineContent = { Text(themeStoreTitle) },
-                    supportingContent = { Text(stringResource(id = R.string.theme_store_summary)) },
-                    leadingContent = { IconTile(Icons.Filled.Storefront, themeStoreTitle) },
-                    trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null) }
-                )
             }
-        )
+            // 主题商店入口已隐藏；原位置换成「备份与恢复」，从诊断与维护页提级上来。
+            // 备份依赖管理器身份，非管理器身份下这一行不渲染（与维护页原来的条件一致）。
+            if (Natives.isManager) {
+                add {
+                    val backupTitle = stringResource(R.string.backup_title)
+                    SegmentedListItem(
+                        modifier = Modifier
+                            .bringIntoViewRequester(requester(SettingsSection.BACKUP))
+                            .settingsAnchorHighlight(SettingsSection.BACKUP, highlightedAnchor, MaterialTheme.colorScheme.onSurface),
+                        onClick = actions.onOpenBackup,
+                        headlineContent = { Text(backupTitle) },
+                        supportingContent = { Text(stringResource(id = R.string.backup_entry_summary)) },
+                        leadingContent = { IconTile(Icons.Filled.Backup, backupTitle) },
+                        trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null) }
+                    )
+                }
+            }
+        }
     )
 }
 

@@ -20,7 +20,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.DeveloperMode
 import androidx.compose.material.icons.rounded.Info
@@ -67,8 +66,9 @@ import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 /**
  * 维护（Miuix 皮肤）。
  *
- * 行内容与 Material 版一一对应（6 行）：代理设置、发日志、卸载、关于不依赖 root，
- * 备份与 Web 调试只在管理器身份下出现（等价于 Material 版的 KsuIsValid）。
+ * 行内容与 Material 版一一对应：代理设置、发日志、卸载不依赖 root，
+ * Web 调试只在管理器身份下出现（等价于 Material 版的 KsuIsValid）。
+ * 备份与恢复已提级到设置一级页，不在本页。
  * 每行单独成 item（AGENTS 第 9 条），卡片观感靠分角背景把相邻行拼回去。
  */
 @Composable
@@ -108,19 +108,7 @@ internal fun MaintenanceMiuix(
                 )
             },
         )
-        if (ksuReady) {
-            miuixSettingsGroup(
-                SettingsSection.BACKUP to {
-                    val title = stringResource(R.string.backup_title)
-                    ArrowPreference(
-                        title = title,
-                        summary = stringResource(R.string.backup_entry_summary),
-                        startAction = { MiuixSettingsRowIcon(Icons.Rounded.Backup, title) },
-                        onClick = actions.onOpenBackup,
-                    )
-                },
-            )
-        }
+        // 备份与恢复已提级到设置一级页（原主题商店那一行），这里不再重复列出
         miuixSettingsGroup(
             SettingsSection.SEND_LOG to {
                 val title = customText(CustomTextKey.SETTING_SEND_LOG)

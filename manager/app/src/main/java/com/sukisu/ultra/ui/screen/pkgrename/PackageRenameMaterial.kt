@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Info
@@ -362,21 +363,18 @@ private fun DrawScope.drawDashedOutline(color: Color) {
 }
 
 /**
- * 两卡之间只留一个裸箭头，不画时间线，靠层级差表达「替换」。
- * 图标库里的 KeyboardArrowDown 只是一道细折角，这里手绘一支带杆的箭头，笔画更清楚。
+ * 两卡之间只留一个箭头，不画时间线，靠层级差表达「替换」。
+ * 用 Material 的 ArrowDownward（带杆的下箭头），比细折角的 KeyboardArrowDown 更压得住两张卡片。
  */
 @Composable
 private fun RenameArrow() {
-    val tint = MaterialTheme.colorScheme.onSurfaceVariant
     Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        Canvas(modifier = Modifier.size(24.dp)) {
-            val w = size.width
-            val h = size.height
-            val stroke = 2.dp.toPx()
-            drawLine(tint, Offset(w * 0.5f, h * 0.14f), Offset(w * 0.5f, h * 0.86f), stroke, StrokeCap.Round)
-            drawLine(tint, Offset(w * 0.24f, h * 0.6f), Offset(w * 0.5f, h * 0.86f), stroke, StrokeCap.Round)
-            drawLine(tint, Offset(w * 0.76f, h * 0.6f), Offset(w * 0.5f, h * 0.86f), stroke, StrokeCap.Round)
-        }
+        Icon(
+            imageVector = Icons.Rounded.ArrowDownward,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(24.dp),
+        )
     }
 }
 

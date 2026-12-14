@@ -871,12 +871,14 @@ fun ColorPaletteScreenMiuix(
                                             )
                                         },
                                         endActions = {
+                                            // 展开/收起用两枚不同图标，不再靠旋转同一个箭头：
+                                            // 列表里静止状态也要能看出这一段是开着的。
                                             Icon(
-                                                imageVector = Icons.Rounded.KeyboardArrowDown,
+                                                painter = rememberSymbolPainter(
+                                                    if (appearanceExpanded) MiuixIcons.Symbol.CollapseList
+                                                    else MiuixIcons.Symbol.ExpandList,
+                                                ),
                                                 contentDescription = null,
-                                                modifier = Modifier.graphicsLayer {
-                                                    rotationZ = if (appearanceExpanded) 180f else 0f
-                                                },
                                                 tint = colorScheme.onBackground
                                             )
                                         },
@@ -1343,11 +1345,11 @@ fun ColorPaletteScreenMiuix(
                                     },
                                     endActions = {
                                         Icon(
-                                            Icons.Rounded.KeyboardArrowDown,
+                                            painter = rememberSymbolPainter(
+                                                if (stickerEditorExpanded) MiuixIcons.Symbol.CollapseList
+                                                else MiuixIcons.Symbol.ExpandList,
+                                            ),
                                             contentDescription = null,
-                                            modifier = Modifier.graphicsLayer {
-                                                rotationZ = if (stickerEditorExpanded) 180f else 0f
-                                            },
                                             tint = colorScheme.onBackground,
                                         )
                                     },

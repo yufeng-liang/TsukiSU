@@ -1739,7 +1739,7 @@
     <string name="module_upload_filter_unknown">Unknown</string>
     <string name="module_upload_search_hint">Search modules</string>
     <string name="module_upload_search_clear">Clear search</string>
-    <string name="module_repo_search_hint">Search module stores</string>
+    <string name="module_repo_search_hint">Search modules in the store</string>
     <string name="sulog_search_hint">Search logs</string>
 
     <string name="module_upload_progress_checked">Checked %1$d of %2$d</string>
@@ -2250,7 +2250,7 @@
     <string name="module_verify_uid_ready">UID verified — you can continue.</string>
     <string name="module_verify_why_body">Link your Coolapk account once and you can like and comment in the module store — no signature paste, no pledge. Comment verification only grants a comment-level session; uploading still requires the full verification.</string>
     <string name="module_verify_level_hint">Verified at Lv%1$d — reach Lv2 and accept the pledge to unlock uploads too</string>
-    <string name="module_upload_identity_pledge_title">Commitment</string>
+    <string name="module_upload_identity_pledge_title">Three commitments</string>
     <string name="module_upload_identity_pledge_lead">These three commitments apply to every module you upload with this account from now on; they are stored with the account.</string>
     <string name="module_upload_identity_pledge_1">The modules you upload contain no malicious code: no account theft, no unsolicited data transmission, no damage to the system or data.</string>
     <string name="module_upload_identity_pledge_2">I am the author, or the module itself is publicly shared, or I have the author\'s authorization; the stated source is real and verifiable.</string>
@@ -2712,8 +2712,8 @@
     <string name="pkg_rename_stage_done">Done</string>
     <string name="pkg_rename_done_title">Renamed to %1$s</string>
     <string name="pkg_rename_done_body">The new app is installed and registered. Once you have confirmed that its kernel features work, uninstall the old %1$s: while the old package is still installed the kernel may keep treating it as the manager.</string>
-    <string name="pkg_rename_data_warning">A rename is a fresh install: the new package inherits no data or settings from the old one, and the old data is only removed when you uninstall the old APK.</string>
-    <string name="pkg_rename_warning">Both apps coexist after the rename. While the old package is installed the kernel may still crown it by package name, so uninstall the old APK only after the new app can use kernel features. If features in the new app are greyed out, check the dynamic manager list first, then retry registration.</string>
+    <string name="pkg_rename_data_warning">A rename is a clean install: the new package inherits no data or settings from the old one, and the old data stays until you uninstall the old APK.</string>
+    <string name="pkg_rename_warning">Both apps coexist after the rename. Until the old package is gone, the kernel may still treat it as the manager: make sure the new app can use kernel features before uninstalling the old APK. If the new app\'s features are greyed out, check the dynamic manager list first, then tap Retry registration.</string>
     <string name="pkg_rename_need_install_permission">Allow installing unknown apps for this app, then try again.</string>
     <string name="pkg_rename_uninstall_old">Uninstall the old APK</string>
     <string name="pkg_rename_uninstall_failed">Could not open the system uninstaller (%1$s). Uninstall the old app from system settings.</string>
@@ -2734,7 +2734,7 @@
     <string name="settings_section_spoof">Spoofing &amp; detection evasion</string>
     <string name="settings_group_module_summary">App Profile templates, extensions and module behaviour</string>
     <string name="settings_group_root_security_summary">Temporary root, SU compatibility, spoofing and Zygisk</string>
-    <string name="settings_group_maintenance_summary">GitHub acceleration, backup, logs and uninstall</string>
+    <string name="settings_group_maintenance_summary">GitHub acceleration, logs, WebView debugging and uninstall</string>
     <string name="builtin_zygisk_opt_yukiplt">Use YukiPLT for PLT hooks</string>
     <string name="builtin_zygisk_opt_yukiplt_summary">On uses YukiPLT (default), off uses LSPLT.</string>
     <string name="builtin_zygisk_opt_detach_init">Detach from init after boot</string>

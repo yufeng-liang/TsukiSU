@@ -23,6 +23,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -253,7 +254,6 @@ private fun ParamsForm(state: ScriptRunUiState, prepared: PreparedScript, action
 @Composable
 private fun SourceSection(prepared: PreparedScript) {
     var expanded by rememberSaveable { mutableStateOf(false) }
-    val rotation by animateFloatAsState(targetValue = if (expanded) 180f else 0f, label = "SourceExpand")
     SegmentedColumn(
         modifier = Modifier.padding(horizontal = 16.dp),
         content = buildList {
@@ -267,9 +267,8 @@ private fun SourceSection(prepared: PreparedScript) {
                     },
                     trailingContent = {
                         Icon(
-                            imageVector = Icons.Filled.ExpandMore,
+                            imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
                             contentDescription = stringResource(R.string.expand),
-                            modifier = Modifier.graphicsLayer { rotationZ = rotation }
                         )
                     },
                     onClick = { expanded = !expanded },

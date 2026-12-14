@@ -169,7 +169,12 @@ private fun BuiltinZygiskRecommendDialog(
                             modifier = Modifier.weight(1f),
                         )
                     }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    // 取消放最左、继续放最右：MIUIX 对话框的按钮惯例就是这个排法，
+                    // 两个都挤在右端会让人以为「取消」也是继续类操作。
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
                         MiuixTextButton(text = cancelLabel, onClick = onDismiss)
                         MiuixTextButton(
                             text = continueLabel,

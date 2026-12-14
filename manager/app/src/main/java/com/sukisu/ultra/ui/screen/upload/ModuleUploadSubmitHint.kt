@@ -67,17 +67,18 @@ fun submitHint(
     ModuleUploadRules.SubmitBlocker.ID_INVALID in blockers ->
         stringResource(R.string.mo_up_blocker_id_invalid)
 
+    ModuleUploadRules.SubmitBlocker.NAME_MISSING in blockers ->
+        stringResource(R.string.mo_up_blocker_name_missing)
+
     ModuleUploadRules.SubmitBlocker.VERSION_MISSING in blockers ->
         stringResource(R.string.mo_up_blocker_version_missing)
 
-    ModuleUploadRules.SubmitBlocker.AUTHOR_MISSING in blockers ->
-        stringResource(R.string.mo_up_blocker_author_missing)
-
-    ModuleUploadRules.SubmitBlocker.DESCRIPTION_MISSING in blockers ->
-        stringResource(R.string.mo_up_blocker_description_missing)
-
     ModuleUploadRules.SubmitBlocker.VERSION_CODE_INVALID in blockers ->
         stringResource(R.string.mo_up_blocker_version_code_invalid)
+
+    // 署名这一条要排在最后：它只在身份那几项都齐了之后才会单独成为「差的那一项」。
+    ModuleUploadRules.SubmitBlocker.NICKNAME in blockers ->
+        stringResource(R.string.mo_up_blocker_nickname_missing)
 
     else -> stringResource(
         R.string.module_upload_blockers,

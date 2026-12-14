@@ -104,6 +104,11 @@ fun ModuleUploadFormMaterial(
     limits: BatchLimits?,
     onBack: () -> Unit,
     onRemove: (String) -> Unit,
+    /** 可覆盖的模块文案（名称 / 版本名 / 作者 / 描述）：改完只影响本次投稿。 */
+    onNameChange: (String, String) -> Unit,
+    onVersionChange: (String, String) -> Unit,
+    onAuthorChange: (String, String) -> Unit,
+    onDescriptionChange: (String, String) -> Unit,
     onSourceChange: (String, String) -> Unit,
     onApplySourceToAll: (String) -> Unit,
     onRepoChange: (String, String) -> Unit,
@@ -234,6 +239,10 @@ fun ModuleUploadFormMaterial(
                         item = current,
                         enabled = !state.submitting,
                         onRemove = { onRemove(current.path) },
+                        onNameChange = { onNameChange(current.path, it) },
+                        onVersionChange = { onVersionChange(current.path, it) },
+                        onAuthorChange = { onAuthorChange(current.path, it) },
+                        onDescriptionChange = { onDescriptionChange(current.path, it) },
                         onSourceChange = { onSourceChange(current.path, it) },
                         onApplyToAll = { onApplySourceToAll(current.source) },
                         onRepoChange = { onRepoChange(current.path, it) },
@@ -680,6 +689,10 @@ private fun UploadZipCardMaterial(
     item: UploadZip,
     enabled: Boolean,
     onRemove: () -> Unit,
+    onNameChange: (String) -> Unit,
+    onVersionChange: (String) -> Unit,
+    onAuthorChange: (String) -> Unit,
+    onDescriptionChange: (String) -> Unit,
     onSourceChange: (String) -> Unit,
     onRepoChange: (String) -> Unit,
     onApplyToAll: () -> Unit,
@@ -724,9 +737,13 @@ private fun UploadZipCardMaterial(
                 }
             }
 
+            // 真正必须与包内逐字一致的只有 id 与 versionCode（服务端会比对），再加一个包指纹；
+            // 这三项永远只读。名称 / 版本名 / 作者 / 描述是**展示文案**，下面单独给输入框：
+            // 与网页端同一套字段边界 —— 以前这四项在这里也锁死，包里写错一个名字就只能
+            // 换电脑改，同一个包在两端得到不同结论。
             SectionLabelMaterial(
                 icon = Icons.Outlined.Description,
-                text = stringResource(R.string.module_upload_section_info),
+                text = stringResource(R.string.mo_up_section_readonly),
             )
             Column(
                 modifier = Modifier
@@ -736,27 +753,13 @@ private fun UploadZipCardMaterial(
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                // 标签列固定 76dp：七个字段的取值从同一条竖线起，不再参差。
+                // 标签列固定 76dp：几个字段的取值从同一条竖线起，不再参差。
                 InfoLineMaterial(stringResource(R.string.module_contribution_id), item.id)
                 InfoLineMaterial(
-                    stringResource(R.string.module_contribution_version),
-                    stringResource(
-                        R.string.module_upload_version_code,
-                        item.version,
-                        item.versionCode,
-                    ),
+                    stringResource(R.string.mo_up_field_version_code),
+                    item.versionCode.toString(),
                     compact = true,
                 )
-                InfoLineMaterial(stringResource(R.string.module_contribution_name), item.name)
-                if (item.author.isNotBlank()) {
-                    InfoLineMaterial(stringResource(R.string.module_contribution_author), item.author)
-                }
-                if (item.description.isNotBlank()) {
-                    InfoLineMaterial(
-                        stringResource(R.string.module_contribution_description),
-                        item.description,
-                    )
-                }
                 InfoLineMaterial(
                     stringResource(R.string.module_upload_size),
                     ModuleUploadRules.formatBytes(item.sizeBytes),
@@ -793,6 +796,49 @@ private fun UploadZipCardMaterial(
                     )
                 }
             }
+
+            // 可覆盖的文案：从包内读出来做初值，改完只影响本次投稿，ZIP 一个字节都不动。
+            SectionLabelMaterial(
+                icon = Icons.Outlined.Edit,
+                text = stringResource(R.string.mo_up_section_meta),
+            )
+            OutlinedTextField(
+                value = item.name,
+                onValueChange = onNameChange,
+                enabled = enabled,
+                label = { Text(stringResource(R.string.mo_up_field_name)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = item.version,
+                onValueChange = onVersionChange,
+                enabled = enabled,
+                label = { Text(stringResource(R.string.mo_up_field_version)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = item.author,
+                onValueChange = onAuthorChange,
+                enabled = enabled,
+                label = { Text(stringResource(R.string.mo_up_field_author)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = item.description,
+                onValueChange = onDescriptionChange,
+                enabled = enabled,
+                label = { Text(stringResource(R.string.mo_up_field_description)) },
+                minLines = 2,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Text(
+                text = stringResource(R.string.mo_up_meta_hint),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
 
             SectionLabelMaterial(
                 icon = Icons.Outlined.Link,

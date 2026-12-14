@@ -3,25 +3,46 @@
 <resources>
     <!-- 预检阻断：包里的模块 id 不符合命名规则。 -->
     <string name="mo_up_blocker_id_invalid">部分模块 id 不符合命名规则</string>
-    <!-- 预检阻断：module.prop 缺少 version。 -->
-    <string name="mo_up_blocker_version_missing">部分包的 module.prop 缺少版本号</string>
-    <!-- 预检阻断：module.prop 缺少 author。 -->
-    <string name="mo_up_blocker_author_missing">部分包的 module.prop 缺少作者</string>
-    <!-- 预检阻断：module.prop 缺少 description。 -->
-    <string name="mo_up_blocker_description_missing">部分包的 module.prop 缺少描述</string>
+    <!-- 预检阻断：版本名（展示用）为空。 -->
+    <string name="mo_up_blocker_version_missing">部分模块缺少版本名</string>
+    <!-- 预检阻断：模块名称为空。 -->
+    <string name="mo_up_blocker_name_missing">部分模块缺少名称</string>
+    <!-- 预检阻断：既没反查到昵称，也没手填上传者署名。 -->
+    <string name="mo_up_blocker_nickname_missing">还没有上传者署名：请验证 UID，或在身份页填写昵称</string>
     <!-- 预检阻断：versionCode 不是正数。 -->
-    <string name="mo_up_blocker_version_code_invalid">部分包的 versionCode 不合法</string>
+    <string name="mo_up_blocker_version_code_invalid">部分模块的 versionCode 不合法</string>
+
+    <!-- 表单字段：模块名称（可覆盖包内 module.prop）。 -->
+    <string name="mo_up_field_name">模块名称</string>
+    <!-- 表单字段：版本名（展示用，可覆盖）。 -->
+    <string name="mo_up_field_version">版本名</string>
+    <!-- 表单字段：版本代号（索引键，只读）。 -->
+    <string name="mo_up_field_version_code">版本代号</string>
+    <!-- 表单字段：模块作者（可覆盖，选填）。 -->
+    <string name="mo_up_field_author">模块作者</string>
+    <!-- 表单字段：描述（可覆盖，选填）。 -->
+    <string name="mo_up_field_description">描述</string>
+    <!-- 分组标题：可覆盖的模块信息。 -->
+    <string name="mo_up_section_meta">模块信息（可覆盖包内值）</string>
+    <!-- 说明：这几项取自包内、可以改，只影响本次投稿。 -->
+    <string name="mo_up_meta_hint">这几项从包内 module.prop 读出，可以改；改动只影响本次投稿，不会改动 ZIP 文件。</string>
+    <!-- 分组标题：只读的包内标识。 -->
+    <string name="mo_up_section_readonly">包内信息（只读）</string>
+    <!-- 身份页字段：上传者昵称（反查失败时手填）。 -->
+    <string name="mo_up_nickname_label">上传者酷安昵称</string>
+    <!-- 昵称兜底的说明。 -->
+    <string name="mo_up_nickname_hint">这次没从酷安取到昵称。可以自己填；该昵称将按「上传者自行申报」处理。</string>
+    <!-- 昵称已由酷安反查得到的标记。 -->
+    <string name="mo_up_nickname_auto">已从酷安获取</string>
 
     <!-- 提交前本地拒收：模块 id 形状不合规，%1$s 是出问题的 id。 -->
     <string name="mo_up_reject_id_invalid">模块 id「%1$s」必须以字母开头，且只能含字母、数字、点、下划线或连字符</string>
-    <!-- 提交前本地拒收：module.prop 没有 version，%1$s 是模块 id。 -->
-    <string name="mo_up_reject_version_missing">「%1$s」的 module.prop 没有版本号</string>
-    <!-- 提交前本地拒收：module.prop 没有 author，%1$s 是模块 id。 -->
-    <string name="mo_up_reject_author_missing">「%1$s」的 module.prop 没有作者</string>
-    <!-- 提交前本地拒收：module.prop 没有 description，%1$s 是模块 id。 -->
-    <string name="mo_up_reject_description_missing">「%1$s」的 module.prop 没有描述</string>
+    <!-- 提交前本地拒收：版本名为空，%1$s 是模块 id。 -->
+    <string name="mo_up_reject_version_missing">「%1$s」没有版本名</string>
+    <!-- 提交前本地拒收：模块名称为空，%1$s 是模块 id。 -->
+    <string name="mo_up_reject_name_missing">「%1$s」没有模块名称</string>
     <!-- 提交前本地拒收：versionCode 不是正数，%1$s 是模块 id。 -->
-    <string name="mo_up_reject_version_code_invalid">「%1$s」的 module.prop 没有合法的 versionCode</string>
+    <string name="mo_up_reject_version_code_invalid">「%1$s」没有合法的 versionCode</string>
 
     <!-- 容量单位：字节。 -->
     <string name="mo_up_size_b">%1$d B</string>

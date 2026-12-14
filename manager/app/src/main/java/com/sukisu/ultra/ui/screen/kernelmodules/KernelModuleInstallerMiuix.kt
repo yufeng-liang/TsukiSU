@@ -608,7 +608,7 @@ private fun ManagedCardMiuix(
                 )
                 Spacer(Modifier.width(6.dp))
                 Icon(
-                    painter = rememberSymbolPainter(if (expanded) MiuixIcons.Symbol.ExpandLess else MiuixIcons.Symbol.ArrowDown),
+                    painter = rememberSymbolPainter(if (expanded) MiuixIcons.Symbol.CollapseList else MiuixIcons.Symbol.ExpandList),
                     contentDescription = null,
                     modifier = Modifier.size(16.dp),
                     tint = colorScheme.onSurfaceVariantActions,
@@ -979,7 +979,7 @@ private fun UnmanagedHeaderMiuix(
             summary = stringResource(R.string.kmod_unmanaged_count, count),
             endActions = {
                 Icon(
-                    painter = rememberSymbolPainter(if (expanded) MiuixIcons.Symbol.ExpandLess else MiuixIcons.Symbol.ArrowDown),
+                    painter = rememberSymbolPainter(if (expanded) MiuixIcons.Symbol.CollapseList else MiuixIcons.Symbol.ExpandList),
                     contentDescription = null,
                     modifier = Modifier.size(16.dp),
                     tint = colorScheme.onSurfaceVariantActions,
@@ -1009,7 +1009,7 @@ private fun UnmanagedCardMiuix(
             summary = stringResource(R.string.kmod_unmanaged_refcount, item.module.refCount),
             endActions = {
                 Icon(
-                    painter = rememberSymbolPainter(if (expanded) MiuixIcons.Symbol.ExpandLess else MiuixIcons.Symbol.ArrowDown),
+                    painter = rememberSymbolPainter(if (expanded) MiuixIcons.Symbol.CollapseList else MiuixIcons.Symbol.ExpandList),
                     contentDescription = null,
                     modifier = Modifier.size(16.dp),
                     tint = colorScheme.onSurfaceVariantActions,

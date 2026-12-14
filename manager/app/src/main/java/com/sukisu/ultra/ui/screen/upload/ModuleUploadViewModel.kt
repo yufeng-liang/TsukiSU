@@ -1271,6 +1271,75 @@ class ModuleUploadViewModel(
         persistDraft()
     }
 
+    // ── 可覆盖的模块文案（名称 / 版本名 / 作者 / 描述）────────────────────────
+    //
+    // 这四项在包里也有一份（module.prop），网页端一直是「读出来、可以改」。App 以前
+    // 只读，导致包里写错一个名字就只能在电脑上改——同一个包两端结论不同。这里补上
+    // 同一层能力：只影响本次投稿，ZIP 文件一个字节都不动。
+    //
+    // 索引键（id / versionCode）**不在**这一组里：服务端要求它们与包内完全一致
+    // （`prop.id !== id` 直接 400），放开只会让用户抄完签名才吃到一次拒绝。
+
+    /** 改一枚的模块名称（索引里展示的那一行字）。 */
+    fun updateItemName(path: String, value: String) {
+        val trimmed = value.take(META_TEXT_MAX_CHARS)
+        _formState.update { state ->
+            state.copy(
+                items = state.items.map { if (it.path == path) it.copy(name = trimmed) else it },
+                outcome = state.outcome.keepUnlessSuccess(),
+            )
+        }
+        persistDraft()
+    }
+
+    /** 改一枚的版本名（展示用；索引键仍是包内 versionCode）。 */
+    fun updateItemVersion(path: String, value: String) {
+        val trimmed = value.take(META_TEXT_MAX_CHARS)
+        _formState.update { state ->
+            state.copy(
+                items = state.items.map { if (it.path == path) it.copy(version = trimmed) else it },
+                outcome = state.outcome.keepUnlessSuccess(),
+            )
+        }
+        persistDraft()
+    }
+
+    /** 改一枚的模块作者（原作者，不是上传者）。 */
+    fun updateItemAuthor(path: String, value: String) {
+        val trimmed = value.take(META_TEXT_MAX_CHARS)
+        _formState.update { state ->
+            state.copy(
+                items = state.items.map { if (it.path == path) it.copy(author = trimmed) else it },
+                outcome = state.outcome.keepUnlessSuccess(),
+            )
+        }
+        persistDraft()
+    }
+
+    /** 改一枚的描述。 */
+    fun updateItemDescription(path: String, value: String) {
+        val trimmed = value.take(DESCRIPTION_MAX_CHARS)
+        _formState.update { state ->
+            state.copy(
+                items = state.items.map { if (it.path == path) it.copy(description = trimmed) else it },
+                outcome = state.outcome.keepUnlessSuccess(),
+            )
+        }
+        persistDraft()
+    }
+
+    /**
+     * 反查没有拿到昵称时，用户自己填的上传者署名。
+     *
+     * 与网页端同一个兜底：酷安反查抖动、接口被限流都不该把真人挡在投稿之外。
+     * 反查成功之后这一格不参与判定（[ModuleUploadFormState.nickname] 以酷安那份为准），
+     * 但**不主动清空**：用户可能正是在等反查重试，清掉等于让他重敲一遍。
+     */
+    fun updateNickname(raw: String) {
+        val trimmed = raw.take(NICKNAME_MAX_CHARS)
+        _formState.update { it.copy(manualNickname = trimmed) }
+    }
+
     /**
      * 用酷安社区索引给刚选进来的包预填来源字段。
      *
@@ -2557,6 +2626,20 @@ class ModuleUploadViewModel(
          * 200 足够放下任何合法值；再长必然是粘错了东西。
          */
         const val AUTHOR_URL_MAX_CHARS = 200
+
+        /**
+         * 可覆盖文案（名称 / 版本名 / 作者）的长度上限。
+         *
+         * 与 module.prop 的实际用法对齐：名称与版本名都是「一行字」，超过这个长度必然是
+         * 粘错了东西；截断而不是拒收，是因为用户删字比重新挑包便宜。
+         */
+        const val META_TEXT_MAX_CHARS = 120
+
+        /** 描述的长度上限：与索引里的展示行保持同一量级，再长也没人读。 */
+        const val DESCRIPTION_MAX_CHARS = 500
+
+        /** 上传者昵称的长度上限：酷安昵称远短于此，超过只可能是粘错。 */
+        const val NICKNAME_MAX_CHARS = 64
 
         /** 与旧投稿对话框一致：输入停止 500ms 后再核实 UID。 */
         const val UID_DEBOUNCE_MS = 500L

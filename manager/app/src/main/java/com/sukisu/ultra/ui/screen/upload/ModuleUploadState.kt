@@ -301,6 +301,14 @@ data class ModuleUploadFormState(
     val items: List<UploadZip> = emptyList(),
     val uid: String = "",
     val uidState: CoolapkUidState = CoolapkUidState.Empty,
+    /**
+     * 反查拿不到昵称时，用户自己填的署名（与网页端同一个兜底）。
+     *
+     * 只在 [uidState] 不是 [CoolapkUidState.Verified] 时有意义：反查成功就以酷安那边为准，
+     * 这一格留着也不参与判定。存在的理由：酷安反查抖动 / 接口临时不可用时，真人
+     * 不该被挡在投稿之外 —— 能被任何人复核的锚点始终是 UID，不是这个随手能起的名字。
+     */
+    val manualNickname: String = "",
     val consent: Boolean = false,
     /**
      * 用户点「我已写进签名」时那一刻的集合指纹。
@@ -402,16 +410,16 @@ data class ModuleUploadFormState(
     /**
      * 身份页能不能点「验证身份」。
      *
-     * 与 [canSubmit] 分开：那一套是「上传」的门，这里是「换令牌」的门，集齐四件事才放行
-     * ——UID 形状像样、**这个 UID 已经反查确认存在**、统一承诺勾了、本机有一串验证串。
-     * 等级、签名里有没有承诺串这些只有服务端说了算，不在本地预判。
+     * 与 [canSubmit] 分开：那一套是「上传」的门，这里是「换令牌」的门，集齐三件事才放行
+     * ——UID 形状像样、统一承诺勾了、本机有一串验证串。
      *
-     * 之所以把「反查确认」也放进这道门：服务端签令牌前要先查酷安空间，查不到就直接回
-     * `owner_unknown`。本地已经知道查不到了还放行，等于拿一次接口额度换一句已知的结论。
+     * **不再要求「本地反查已经确认这个 UID 存在」**：反查只是省一次服务端往返，
+     * 它挂了不等于这个人不存在。网页端同一道门只有「形状 + 承诺」，App 跟着对齐；
+     * 真查不到时服务端会在 /session/issue 里回 owner_unknown，那句话比本地猜一句更准。
      */
     val canVerify: Boolean
         get() = identitySecret.isNotEmpty() && consent && !verifying && !sessionChecking &&
-            uidVerified && uid.trim().length in 4..12
+            uidReady
 
     /**
      * 抄进酷安签名的那一行：验证串的哈希承诺（24 位）。
@@ -438,14 +446,26 @@ data class ModuleUploadFormState(
     val uidVerified: Boolean
         get() = uidState is CoolapkUidState.Verified
 
+    /** UID 形状对（4–12 位数字）：本地只认这一条，存不存在由服务端判。 */
+    val uidReady: Boolean
+        get() = uid.trim().length in 4..12
+
+    /**
+     * 本次投稿要写进索引的上传者署名。
+     *
+     * 反查成功就用酷安那边的昵称（用户改不了，改了也不作数）；反查没成 / 还在查，
+     * 就用用户手填的那一格 —— 与网页端同一条优先级。
+     */
     val nickname: String
-        get() = (uidState as? CoolapkUidState.Verified)?.nickname.orEmpty()
+        get() = (uidState as? CoolapkUidState.Verified)?.nickname?.takeIf { it.isNotBlank() }
+            ?: manualNickname.trim()
 
     /** 提交按钮的最终判据（限制由调用方另行传入，见 [canSubmit]）。 */
     fun canSubmit(limits: BatchLimits?): Boolean =
         ModuleUploadRules.canSubmit(
             items = items,
-            uidVerified = uidVerified,
+            uidReady = uidReady,
+            nicknameReady = nickname.isNotEmpty(),
             consent = consent,
             signatureValid = signatureValid,
             // 取令牌的准备阶段与上传本身都算「已经在提交了」：两态都要让按钮变灰。
@@ -459,7 +479,8 @@ data class ModuleUploadFormState(
     fun blockers(limits: BatchLimits?): List<ModuleUploadRules.SubmitBlocker> =
         ModuleUploadRules.submitBlockers(
             items = items,
-            uidVerified = uidVerified,
+            uidReady = uidReady,
+            nicknameReady = nickname.isNotEmpty(),
             consent = consent,
             signatureValid = signatureValid,
             submitting = submitting || preparingSubmit,

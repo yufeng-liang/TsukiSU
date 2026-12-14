@@ -366,6 +366,9 @@ private fun ProxySettingsContentMiuix(
             text = stringResource(R.string.settings_proxy_intro),
             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             fontSize = 13.sp,
+            // 和胶囊下面那句 footnote 同一套左右边距：页面 12dp + 这里 4dp = 16dp，
+            // 两段说明文字的左边缘才对得齐。
+            modifier = Modifier.padding(horizontal = 4.dp),
         )
         ProxyModeCapsule(
             selected = proxyMode,

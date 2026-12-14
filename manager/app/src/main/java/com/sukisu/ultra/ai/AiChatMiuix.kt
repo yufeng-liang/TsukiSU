@@ -1839,12 +1839,7 @@ private fun AiMessageBubbleMiuix(
                                     tint = colorScheme.onSecondaryContainer,
                                 )
                             }
-                            // 箭头用一个图标旋转 180° 表示展开/收起，切换时有旋转动画
-                            val arrowRotation by animateFloatAsState(
-                                targetValue = if (toolExpanded) 0f else 180f,
-                                animationSpec = tween(durationMillis = 200),
-                                label = "toolArrowRotation",
-                            )
+                            // 展开显示 CollapseList、收起显示 ExpandList，静止时也能一眼看出开合状态
                             IconButton(
                                 onClick = {
                                     haptics.tap()
@@ -1853,13 +1848,14 @@ private fun AiMessageBubbleMiuix(
                                 modifier = Modifier.size(34.dp),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.KeyboardArrowUp,
+                                    painter = rememberSymbolPainter(
+                                        if (toolExpanded) MiuixIcons.Symbol.CollapseList
+                                        else MiuixIcons.Symbol.ExpandList,
+                                    ),
                                     contentDescription = stringResource(
                                         if (toolExpanded) R.string.ai_tool_collapse else R.string.ai_tool_expand
                                     ),
-                                    modifier = Modifier
-                                        .size(18.dp)
-                                        .rotate(arrowRotation),
+                                    modifier = Modifier.size(18.dp),
                                     tint = colorScheme.onSecondaryContainer,
                                 )
                             }
@@ -2228,7 +2224,9 @@ private fun AiThinkingCardMiuix(
                 CircularProgressIndicator(modifier = Modifier.size(12.dp), size = 12.dp, strokeWidth = 2.dp)
             }
             Icon(
-                imageVector = if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                painter = rememberSymbolPainter(
+                    if (expanded) MiuixIcons.Symbol.CollapseList else MiuixIcons.Symbol.ExpandList,
+                ),
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
                 tint = colorScheme.onSurfaceVariantSummary,

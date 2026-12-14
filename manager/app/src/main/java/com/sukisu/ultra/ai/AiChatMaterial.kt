@@ -78,6 +78,8 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
@@ -1499,12 +1501,7 @@ private fun AiMessageBubbleMaterial(
                                     tint = MaterialTheme.colorScheme.onSecondaryContainer,
                                 )
                             }
-                            // 箭头用一个图标旋转 180° 表示展开/收起，切换时有旋转动画
-                            val arrowRotation by animateFloatAsState(
-                                targetValue = if (toolExpanded) 0f else 180f,
-                                animationSpec = tween(durationMillis = 200),
-                                label = "toolArrowRotation",
-                            )
+                            // 展开显示 ExpandLess、收起显示 ExpandMore，静止时也能看出开合
                             IconButton(
                                 onClick = {
                                     haptics.tap()
@@ -1513,13 +1510,11 @@ private fun AiMessageBubbleMaterial(
                                 modifier = Modifier.size(34.dp),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.KeyboardArrowUp,
+                                    imageVector = if (toolExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
                                     contentDescription = stringResource(
                                         if (toolExpanded) R.string.ai_tool_collapse else R.string.ai_tool_expand
                                     ),
-                                    modifier = Modifier
-                                        .size(18.dp)
-                                        .rotate(arrowRotation),
+                                    modifier = Modifier.size(18.dp),
                                     tint = MaterialTheme.colorScheme.onSecondaryContainer,
                                 )
                             }
@@ -1743,7 +1738,7 @@ private fun AiThinkingCardMaterial(
                     CircularProgressIndicator(modifier = Modifier.size(12.dp), strokeWidth = 2.dp)
                 }
                 Icon(
-                    imageVector = if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                    imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,

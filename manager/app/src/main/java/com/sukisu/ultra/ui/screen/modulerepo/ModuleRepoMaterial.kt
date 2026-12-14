@@ -49,7 +49,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Sort
-import androidx.compose.material.icons.automirrored.outlined.ChromeReaderMode
+import androidx.compose.material.icons.automirrored.rounded.ArrowRight
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.InstallMobile
@@ -1022,8 +1022,10 @@ fun ModuleRepoDetailScreenMaterial(
                     // 出处链接在「信息」页里，按帖子给。
                     if (!isCoolapkModule && state.webUrl.isNotEmpty()) {
                         IconButton(onClick = actions.onOpenWebUrl) {
+                            // 与 Miuix 的 Forward 对齐：Material 里语义最近的是自动镜像的箭头
+                            // （RTL 下会自己翻转），比原来那个「阅读模式」图标更像「去网页看」。
                             TopBarActionIcon(
-                                imageVector = Icons.AutoMirrored.Outlined.ChromeReaderMode,
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowRight,
                                 contentDescription = null,
                             )
                         }

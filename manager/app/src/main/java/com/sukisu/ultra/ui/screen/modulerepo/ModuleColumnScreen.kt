@@ -2,7 +2,6 @@ package com.sukisu.ultra.ui.screen.modulerepo
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animate
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -41,6 +40,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.Article
 import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material.icons.outlined.VisibilityOff
@@ -65,7 +65,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -110,6 +109,10 @@ import top.yukonga.miuix.kmp.basic.Button as MiuixButton
 import top.yukonga.miuix.kmp.basic.ButtonDefaults as MiuixButtonDefaults
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator as MiuixCircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.CollapseList
+import top.yukonga.miuix.kmp.icon.symbol.ExpandList
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.SmallTitle
@@ -874,11 +877,6 @@ private fun DetailsToggle(
     stepCount: Int,
     onToggle: () -> Unit,
 ) {
-    val arrowRotation by animateFloatAsState(
-        targetValue = if (expanded) 180f else 0f,
-        animationSpec = tween(durationMillis = 180),
-        label = "moduleColumnDetailsArrow",
-    )
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -909,12 +907,10 @@ private fun DetailsToggle(
             )
         }
         Icon(
-            imageVector = Icons.Outlined.ExpandMore,
+            imageVector = if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier
-                .size(20.dp)
-                .rotate(arrowRotation),
+            modifier = Modifier.size(20.dp),
         )
     }
 }
@@ -1660,11 +1656,6 @@ private fun DetailsToggleMiuix(
     stepCount: Int,
     onToggle: () -> Unit,
 ) {
-    val arrowRotation by animateFloatAsState(
-        targetValue = if (expanded) 180f else 0f,
-        animationSpec = tween(durationMillis = 180),
-        label = "moduleColumnDetailsArrowMiuix",
-    )
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1695,12 +1686,12 @@ private fun DetailsToggleMiuix(
             )
         }
         MiuixIcon(
-            imageVector = Icons.Outlined.ExpandMore,
+            painter = rememberSymbolPainter(
+                if (expanded) MiuixIcons.Symbol.CollapseList else MiuixIcons.Symbol.ExpandList,
+            ),
             contentDescription = null,
             tint = colorScheme.onSurfaceVariantSummary,
-            modifier = Modifier
-                .size(20.dp)
-                .rotate(arrowRotation),
+            modifier = Modifier.size(20.dp),
         )
     }
 }

@@ -74,9 +74,11 @@ fun ModuleUploadScreen() {
 
     // 表单与记录页的系统返回 = 回列表（与左上角箭头同一件事），不是退出整个路由：
     // 直接 pop 会把这一批已选好的包和算好的 sha 一起丢掉。
-    // 身份页是例外：那时候手上还没有令牌，回列表只是个空壳，按返回就该退出这条路由。
-    BackHandler(enabled = step != UploadStep.LIST) {
-        if (step == UploadStep.IDENTITY) navigator.pop() else viewModel.backToList()
+    // 身份页与列表页不拦返回：它们是这条路由本身，交给导航处理才能走系统的**预测性返回**
+    // 动画（侧滑时页面跟手缩放、露出上一页）。一旦挂上 BackHandler，系统就拿不到这次手势的
+    // 进度，动画会直接失效——之前身份页侧滑「没反应」就是这么来的。
+    BackHandler(enabled = step == UploadStep.FORM || step == UploadStep.HISTORY) {
+        viewModel.backToList()
     }
 
     // 一次性提示：复制失败、超过上限这类一句话能说完的。用 Toast 是因为列表与表单的
@@ -227,6 +229,7 @@ fun ModuleUploadScreen() {
                 onConsentChange = viewModel::setConsent,
                 onRenewCommit = viewModel::renewIdentityCommit,
                 onVerify = viewModel::verifyIdentity,
+                onNicknameChange = viewModel::updateNickname,
                 onClearLevelBlock = viewModel::clearLevelBlock,
             )
 
@@ -238,6 +241,7 @@ fun ModuleUploadScreen() {
                 onConsentChange = viewModel::setConsent,
                 onRenewCommit = viewModel::renewIdentityCommit,
                 onVerify = viewModel::verifyIdentity,
+                onNicknameChange = viewModel::updateNickname,
                 onClearLevelBlock = viewModel::clearLevelBlock,
             )
         }
@@ -326,6 +330,10 @@ fun ModuleUploadScreen() {
                 limits = listState.limits,
                 onBack = viewModel::backToList,
                 onRemove = viewModel::removeItem,
+                onNameChange = viewModel::updateItemName,
+                onVersionChange = viewModel::updateItemVersion,
+                onAuthorChange = viewModel::updateItemAuthor,
+                onDescriptionChange = viewModel::updateItemDescription,
                 onSourceChange = viewModel::updateSource,
                 onApplySourceToAll = viewModel::applySourceToAll,
                 onRepoChange = viewModel::updateRepoUrl,
@@ -347,21 +355,11 @@ fun ModuleUploadScreen() {
                 limits = listState.limits,
                 onBack = viewModel::backToList,
                 onRemove = viewModel::removeItem,
+                onNameChange = viewModel::updateItemName,
+                onVersionChange = viewModel::updateItemVersion,
+                onAuthorChange = viewModel::updateItemAuthor,
+                onDescriptionChange = viewModel::updateItemDescription,
                 onSourceChange = viewModel::updateSource,
-                onApplySourceToAll = viewModel::applySourceToAll,
-                onRepoChange = viewModel::updateRepoUrl,
-                onApplyRepoToAll = viewModel::applyRepoToAll,
-                onAuthorCoolapkChange = viewModel::updateAuthorCoolapkUrl,
-                onAuthorGithubChange = viewModel::updateAuthorGithubUrl,
-                onUidChange = viewModel::updateUid,
-                onRetryUid = viewModel::retryUidLookup,
-                onSelectItem = viewModel::selectItem,
-                onPickMore = pickMany,
-                onSignOut = signOut,
-                onSubmit = { viewModel.submit(turnstile) },
-                onCancelSubmit = { viewModel.cancelSubmit() },
-                onOpenStore = { navigator.push(Route.ModuleRepo(COOLAPK_COMMUNITY_SOURCE_ID)) },
-            )
         }
     }
 

@@ -3916,8 +3916,8 @@ private fun PreflightLine(text: String, miuix: Boolean, muted: Boolean = false) 
 /**
  * 展开/收起箭头。
  *
- * 用 Material 自带的折线箭头 ExpandMore，展开时整体转 180°；
- * 默认 16dp，比旧的实心三角大一圈，在标题行右侧更清楚。
+ * 用 Material 的展开/收起图标：收起是 ExpandMore，展开是 ExpandLess，不再整体旋转 180°；
+ * 静止状态也能直接看出开合，列表里扫一眼就知道哪几段是开着的。
  */
 @Composable
 private fun TriangleArrow(
@@ -3926,17 +3926,10 @@ private fun TriangleArrow(
     modifier: Modifier = Modifier,
     size: Dp = 16.dp,
 ) {
-    val rotation by animateFloatAsState(
-        targetValue = if (expanded) 180f else 0f,
-        animationSpec = tween(durationMillis = 180),
-        label = "expandArrow",
-    )
     Icon(
-        imageVector = Icons.Outlined.ExpandMore,
+        imageVector = if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
         contentDescription = null,
         tint = tint,
-        modifier = modifier
-            .size(size)
-            .graphicsLayer { rotationZ = rotation },
+        modifier = modifier.size(size),
     )
 }
