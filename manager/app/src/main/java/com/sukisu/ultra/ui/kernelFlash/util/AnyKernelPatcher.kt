@@ -30,7 +30,8 @@ object AnyKernelPatcher {
      * 这一行执行后 `tools/` 整个目录会被 chmod 755，拷贝过去的 wrapper 也才有执行位。
      *
      * 不用 `sed -i`：不同 ROM 的 toybox sed 对 `-i` 与 `i\` 的处理不一致，之前那版注入
-     * 在部分设备上会静默失败。这里纯 Kotlin 拼字符串，逐行保留原文件的行尾（含 `\r`）。
+     * 在部分设备上会静默失败。这里纯 Kotlin 拼字符串：按行重组，顺手把行尾统一成 LF
+     * （原文件若是 CRLF，`sh` 会把 `\r` 当成参数的一部分，统一掉反而更稳）。
      */
     fun injectMkbootfsCopy(updateBinaryScript: String, mkbootfsPath: String): String {
         val injection = "cp -f ${quote(mkbootfsPath)} \"\$AKHOME/tools/mkbootfs\";"

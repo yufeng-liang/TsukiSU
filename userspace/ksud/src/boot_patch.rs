@@ -68,13 +68,18 @@ mod android {
     }
 
     fn parse_kmi(version: &str) -> Result<String> {
-        let re = Regex::new(r"(.* )?(\d+\.\d+)(\S+)?(android\d+)(.*)")?;
+        let re = Regex::new(r"(.* )?(\d+\.\d+)(\S+)?(android\d+)(?:-(\d+))?(.*)")?;
         let cap = re
             .captures(version)
             .ok_or_else(|| anyhow::anyhow!("Failed to get KMI from boot/modules"))?;
         let android_version = cap.get(4).map_or("", |m| m.as_str());
         let kernel_version = cap.get(2).map_or("", |m| m.as_str());
-        Ok(format!("{android_version}-{kernel_version}"))
+        let generation = cap.get(5).and_then(|m| m.as_str().parse().ok());
+        Ok(super::format_kmi(
+            android_version,
+            kernel_version,
+            generation,
+        ))
     }
 
     fn parse_kmi_from_uname() -> Result<String> {
@@ -460,8 +465,31 @@ fn map_file(file: &Path) -> Result<Mmap> {
     Ok(mmap)
 }
 
+/// 同一 Android 版本里 ABI 断过代、需要分代出包的 KMI（名字形如 `<kmi>-kg<代际>`）。
+const KMI_GENERATIONS: &[(&str, &[u32])] = &[("android17-6.18", &[5, 6])];
+
+/// 把 `android15-6.6` 这种 KMI 名补上代际后缀：只对 [KMI_GENERATIONS] 里列出的 KMI 生效，
+/// 取不超过当前代际的最大一档；内核没报代际时按最新一档算。
+pub fn format_kmi(android_version: &str, kernel_version: &str, generation: Option<u32>) -> String {
+    let kmi = format!("{android_version}-{kernel_version}");
+    let Some((_, generations)) = KMI_GENERATIONS.iter().find(|(name, _)| *name == kmi) else {
+        return kmi;
+    };
+    let chosen = generation
+        .and_then(|current| generations.iter().rev().find(|g| **g <= current))
+        .or_else(|| match generation {
+            Some(_) => generations.first(),
+            None => generations.last(),
+        });
+    match chosen {
+        Some(g) => format!("{kmi}-kg{g}"),
+        None => kmi,
+    }
+}
+
 pub fn parse_kmi(buffer: &[u8]) -> Result<String> {
-    let re = Regex::new(r"(\d+\.\d+)(?:\S+)?(android\d+)").context("Failed to compile regex")?;
+    let re = Regex::new(r"(\d+\.\d+)(?:\S+)?(android\d+)(?:-(\d+))?")
+        .context("Failed to compile regex")?;
     buffer
         .windows(4)
         .enumerate()
@@ -481,10 +509,11 @@ pub fn parse_kmi(buffer: &[u8]) -> Result<String> {
                 && let Some(caps) = re.captures(s)
                 && let (Some(kernel_version), Some(android_version)) = (caps.get(1), caps.get(2))
             {
-                Some(format!(
-                    "{}-{}",
+                let generation = caps.get(3).and_then(|m| m.as_str().parse().ok());
+                Some(format_kmi(
                     android_version.as_str(),
-                    kernel_version.as_str()
+                    kernel_version.as_str(),
+                    generation,
                 ))
             } else {
                 None
@@ -1486,4 +1515,36 @@ pub fn boot_kernel(command: BootKernelCommand) -> Result<()> {
         .map_err(|e| anyhow!("Cannot save output: {}", e.error))?;
     println!("- Output: {}", output.display());
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::format_kmi;
+
+    #[test]
+    fn kmi_without_generation_split_is_unchanged() {
+        assert_eq!(format_kmi("android15", "6.6", Some(1)), "android15-6.6");
+        assert_eq!(format_kmi("android16", "6.12", None), "android16-6.12");
+    }
+
+    #[test]
+    fn kmi_generation_picks_newest_not_exceeding() {
+        assert_eq!(
+            format_kmi("android17", "6.18", Some(5)),
+            "android17-6.18-kg5"
+        );
+        assert_eq!(
+            format_kmi("android17", "6.18", Some(6)),
+            "android17-6.18-kg6"
+        );
+        assert_eq!(
+            format_kmi("android17", "6.18", Some(7)),
+            "android17-6.18-kg6"
+        );
+        assert_eq!(
+            format_kmi("android17", "6.18", Some(1)),
+            "android17-6.18-kg5"
+        );
+        assert_eq!(format_kmi("android17", "6.18", None), "android17-6.18-kg6");
+    }
 }
