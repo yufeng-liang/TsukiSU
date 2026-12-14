@@ -1082,19 +1082,25 @@ fun MainScreen(
     val enableFloatingBottomBar = LocalEnableFloatingBottomBar.current
     val enableFloatingBottomBarBlur = LocalEnableFloatingBottomBarBlur.current
     val useNavigationRail = useNavigationRail(enableFloatingBottomBar)
-    val pagerState = rememberPagerState(initialPage = initialPage, pageCount = { MainPagerConfig.PAGE_COUNT })
+    // 非完整特性的内核只有首页可用，其余页面的数据源都是空的。上游
+    // 1245e23f1 的做法是把分页器也收成一页，避免手势/程序化翻页滑到空白页；
+    // 这里 isFullFeatured 必须先于 pagerState 求值。
+    val isFullFeatured = Natives.isFullFeatured()
+    val pagerState = rememberPagerState(
+        initialPage = if (isFullFeatured) initialPage else 0,
+        pageCount = { if (isFullFeatured) MainPagerConfig.PAGE_COUNT else 1 },
+    )
     val mainPagerState = rememberMainPagerState(
         pagerState = pagerState,
         animatePageChanges = !useNavigationRail,
     )
     // The AI assistant can request a tab from outside MainScreen; follow the
     // selected page when it changes without a pager gesture.
-    LaunchedEffect(initialPage) {
-        if (pagerState.currentPage != initialPage) {
+    LaunchedEffect(initialPage, isFullFeatured) {
+        if (isFullFeatured && pagerState.currentPage != initialPage) {
             mainPagerState.animateToPage(initialPage)
         }
     }
-    val isFullFeatured = Natives.isFullFeatured()
     // miuix 0.9.5-rc03 已移除旧分页拦截器；新版默认分页手势会保留子列表的跨轴滚动。
     // 保留 pagerInterceptionMode 仅用于兼容调用方和已保存的设置值，不再注入已删除的 API。
     var userScrollEnabled by remember(isFullFeatured) { mutableStateOf(isFullFeatured) }
