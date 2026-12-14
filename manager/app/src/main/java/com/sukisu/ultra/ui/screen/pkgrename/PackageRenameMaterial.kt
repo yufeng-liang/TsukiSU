@@ -1,5 +1,14 @@
 package com.sukisu.ultra.ui.screen.pkgrename
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -44,6 +53,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,7 +66,10 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -405,21 +418,52 @@ private fun TargetPackageCard(
                     text = stringResource(R.string.pkg_rename_target),
                     style = MaterialTheme.typography.labelMedium,
                 )
-                PackageNameText(
-                    name = displayTarget,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    style = MaterialTheme.typography.bodyLarge,
-                )
-            }
-            if (canReroll) {
-                IconButton(onClick = actions.onReroll) {
-                    Icon(
-                        imageVector = Icons.Rounded.Refresh,
-                        contentDescription = stringResource(R.string.pkg_rename_reroll),
+                // 换包名是本地随机生成，结果立刻回来：名字上滑淡入提示换过了，按钮同时转一圈。
+                AnimatedContent(
+                    targetState = displayTarget,
+                    transitionSpec = {
+                        (fadeIn(tween(200)) + slideInVertically(tween(200)) { it / 3 }) togetherWith
+                            (fadeOut(tween(120)) + slideOutVertically(tween(120)) { -it / 3 })
+                    },
+                    label = "pkg-rename-target",
+                ) { name ->
+                    PackageNameText(
+                        name = name,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        style = MaterialTheme.typography.bodyLarge,
                     )
                 }
             }
+            if (canReroll) {
+                RerollIconButton(onReroll = actions.onReroll)
+            }
         }
+    }
+}
+
+/** 新包名卡片的「换一个」按钮：点一下转一圈 + 轻触感反馈（与 Miuix 侧同一套反馈）。 */
+@Composable
+private fun RerollIconButton(onReroll: () -> Unit) {
+    val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val rotation = remember { Animatable(0f) }
+    IconButton(
+        onClick = {
+            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+            scope.launch {
+                rotation.animateTo(
+                    targetValue = rotation.value + 360f,
+                    animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing),
+                )
+            }
+            onReroll()
+        },
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Refresh,
+            contentDescription = stringResource(R.string.pkg_rename_reroll),
+            modifier = Modifier.graphicsLayer { rotationZ = rotation.value },
+        )
     }
 }
 

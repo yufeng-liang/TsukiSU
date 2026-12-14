@@ -4,6 +4,15 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.*
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,11 +39,15 @@ import androidx.compose.material.icons.rounded.ArrowDownward
 // Miuix 也有一份 Icon(painter=…)，直接两个都叫 Icon 会重载冲突，这里给 Material 的起别名。
 import androidx.compose.material3.Icon as MaterialIcon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -469,22 +482,65 @@ private fun TargetPackageCard(
                     style = MiuixTheme.textStyles.footnote1,
                     color = colorScheme.onPrimaryContainer,
                 )
-                PackageNameText(
-                    name = displayTarget,
-                    color = colorScheme.onPrimaryContainer,
-                    fontSize = 15,
-                )
-            }
-            if (canReroll) {
-                IconButton(onClick = actions.onReroll) {
-                    Icon(
-                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Refresh),
-                        tint = colorScheme.onPrimaryContainer,
-                        contentDescription = stringResource(R.string.pkg_rename_reroll),
+                // 换包名是本地随机生成，结果立刻回来：名字用「上滑淡入」提示换过了，
+                // 按钮同时转一圈，点一下就能看出「点了、变了」。
+                AnimatedContent(
+                    targetState = displayTarget,
+                    transitionSpec = {
+                        (fadeIn(tween(200)) + slideInVertically(tween(200)) { it / 3 }) togetherWith
+                            (fadeOut(tween(120)) + slideOutVertically(tween(120)) { -it / 3 })
+                    },
+                    label = "pkg-rename-target",
+                ) { name ->
+                    PackageNameText(
+                        name = name,
+                        color = colorScheme.onPrimaryContainer,
+                        fontSize = 15,
                     )
                 }
             }
+            if (canReroll) {
+                RerollIconButton(
+                    tint = colorScheme.onPrimaryContainer,
+                    onReroll = actions.onReroll,
+                )
+            }
         }
+    }
+}
+
+/**
+ * 新包名卡片右侧的「换一个」按钮：点一下转一圈 + 轻触感反馈。
+ *
+ * 用 [Animatable] 而不是 animateFloatAsState：连续点时它会在当前角度上再加 360°，
+ * 动画顺接下去不会跳回 0°；`state.busy` 期间按钮本身不显示，所以不用额外禁用。
+ */
+@Composable
+private fun RerollIconButton(
+    tint: Color,
+    onReroll: () -> Unit,
+) {
+    val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val rotation = remember { Animatable(0f) }
+    IconButton(
+        onClick = {
+            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+            scope.launch {
+                rotation.animateTo(
+                    targetValue = rotation.value + 360f,
+                    animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing),
+                )
+            }
+            onReroll()
+        },
+    ) {
+        Icon(
+            painter = rememberSymbolPainter(MiuixIcons.Symbol.Refresh),
+            tint = tint,
+            contentDescription = stringResource(R.string.pkg_rename_reroll),
+            modifier = Modifier.graphicsLayer { rotationZ = rotation.value },
+        )
     }
 }
 
