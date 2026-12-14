@@ -882,6 +882,10 @@ internal class CoolapkHttpClient {
                     challenge,
                 )
             }
+            // 页码越界（Page Forbidden）只是「翻太深了」，比风控更具体，先于关键字判断处理
+            if (CoolapkPageLimit.matches(body)) {
+                return CoolapkPageLimit.failure(code, retryAfter)
+            }
             val lower = body.lowercase(Locale.ROOT)
             val hit = RISK_HINTS.firstOrNull { lower.contains(it) }
             if (hit != null) {
@@ -980,6 +984,10 @@ internal class CoolapkHttpClient {
         // 易盾挑战先读：响应里带 captchaId 就说明这一趟能靠人工过掉，
         // 不该被 403 / 「验证码」两个分支抢判成「只能等冷却」
         val challenge = CoolapkCaptchaChallenge.fromErrorRoot(obj)
+        // 业务体里也可能直接回 403 + Page Forbidden：同样按「页码越界」处理，别落进风控分支
+        if (CoolapkPageLimit.matches(haystack)) {
+            throw CoolapkPageLimit.failure(403, null)
+        }
         if (errorCode == 403 || haystack.contains("captchaRequired")) {
             if (challenge != null) {
                 markBlocked(basePath, CAPTCHA_COOLDOWN_SECONDS)

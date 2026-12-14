@@ -43,3 +43,26 @@ internal class CoolapkException(
         const val AUTH_EXPIRED_MESSAGE = "登录态已失效，请重新导入酷安登录信息"
     }
 }
+
+/**
+ * 酷安部分列表接口（首页流、搜索、话题等）只开放前若干页，越界时返回
+ * HTTP 403 + `{"status":403,"message":"Page Forbidden"}`。
+ *
+ * 它既不是风控，也不是登录态失效：原样重试永远还是 403，所以单独识别出来，
+ * 直接告诉模型「把 page 改小」，而不是让它反复重试、或者去让用户重新登录。
+ */
+internal object CoolapkPageLimit {
+    private const val HINT = "page forbidden"
+
+    /** 响应体是不是「翻过了服务端允许的页码」 */
+    fun matches(body: String): Boolean = body.contains(HINT, ignoreCase = true)
+
+    fun failure(code: Int, retryAfter: Float?): CoolapkException = CoolapkException(
+        "页码超出服务端上限（HTTP " + code + " / Page Forbidden）：该接口只开放前几页",
+        CoolapkException.KIND_HTTP,
+        code,
+        retryAfter,
+        nextAction = "把 page 改小（从第 1 页或附近页码重新翻），不要原样重试；" +
+            "这类 403 不是风控，不会触发端点冷却，也不用重新导入 Cookie。",
+    )
+}

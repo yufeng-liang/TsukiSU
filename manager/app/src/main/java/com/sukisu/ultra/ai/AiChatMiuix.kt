@@ -122,6 +122,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.dropShadow
@@ -988,34 +989,102 @@ fun AiChatMiuix(
     }
 
     if (showSessions) {
+        // 会话少的时候 sheet 也别缩成薄薄一条：内容列最低给到半屏
+        // （OverlayDialog 的 modifier 作用在内容列上，撑高后整块表面跟着变高）
+        val minSheetHeight = LocalConfiguration.current.screenHeightDp.dp / 2
         OverlayDialog(surface = aiGlassDialogSurface(), 
         motion = aiGlassDialogMotion(),
+            modifier = Modifier.heightIn(min = minSheetHeight),
             show = true,
             onDismissRequest = { showSessions = false },
             content = {
+                // 搜索默认收起：标题行左上角一枚图标按钮，点开才展开成玻璃搜索框，
+                // 平时不让一整行输入框白占高度。
+                var searchExpanded by remember { mutableStateOf(false) }
+                val searchFocus = remember { FocusRequester() }
+                val keyboard = LocalSoftwareKeyboardController.current
                 // OverlayDialog 的 title 只接受字符串，无法内嵌徽章；这里自绘同等样式的
                 // 居中标题行，并在标题右侧用 Badge 显示会话数量。
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = stringResource(R.string.ai_sessions),
-                        style = MiuixTheme.textStyles.title4,
-                        fontWeight = FontWeight.Medium,
-                        color = colorScheme.onBackground,
-                    )
-                    if (state.sessions.isNotEmpty()) {
-                        Badge(
-                            modifier = Modifier.padding(start = 8.dp),
-                            containerColor = colorScheme.secondaryContainer,
-                            contentColor = colorScheme.onSecondaryContainer,
+                if (searchExpanded) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        AiGlassTextFieldOrFallback(
+                            value = sessionQuery,
+                            onValueChange = { sessionQuery = it },
+                            glass = true,
+                            singleLine = true,
+                            modifier = Modifier.weight(1f).focusRequester(searchFocus),
+                            label = stringResource(R.string.ai_session_search_placeholder),
+                            useLabelAsPlaceholder = true,
+                            leadingIcon = {
+                                Icon(
+                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Search),
+                                    contentDescription = null,
+                                    tint = colorScheme.onSurfaceVariantSummary,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            },
+                        )
+                        IconButton(
+                            onClick = {
+                                haptics.tap()
+                                keyboard?.hide()
+                                searchExpanded = false
+                                // 收起时连过滤条件一起清掉，否则列表被筛着也看不出原因
+                                sessionQuery = ""
+                            },
+                            modifier = Modifier.padding(start = 4.dp),
+                        ) {
+                            Icon(
+                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Close1),
+                                contentDescription = stringResource(R.string.ai_cancel),
+                                tint = colorScheme.onSurface,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+                    // 展开即聚焦，省掉一次「再点一下输入框」
+                    LaunchedEffect(Unit) { searchFocus.requestFocus() }
+                } else {
+                    Box(modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
+                        IconButton(
+                            onClick = {
+                                haptics.tap()
+                                searchExpanded = true
+                            },
+                            modifier = Modifier.align(Alignment.CenterStart),
+                        ) {
+                            Icon(
+                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Search),
+                                contentDescription = stringResource(R.string.ai_session_search_placeholder),
+                                tint = colorScheme.onSurface,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.align(Alignment.Center),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = state.sessions.size.toString(),
-                                style = MiuixTheme.textStyles.footnote2,
+                                text = stringResource(R.string.ai_sessions),
+                                style = MiuixTheme.textStyles.title4,
+                                fontWeight = FontWeight.Medium,
+                                color = colorScheme.onBackground,
                             )
+                            if (state.sessions.isNotEmpty()) {
+                                Badge(
+                                    modifier = Modifier.padding(start = 8.dp),
+                                    containerColor = colorScheme.secondaryContainer,
+                                    contentColor = colorScheme.onSecondaryContainer,
+                                ) {
+                                    Text(
+                                        text = state.sessions.size.toString(),
+                                        style = MiuixTheme.textStyles.footnote2,
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -1024,14 +1093,6 @@ fun AiChatMiuix(
                 val filteredSessions = state.sessions.filter {
                     query.isEmpty() || it.title.contains(query, ignoreCase = true)
                 }
-                AiGlassTextFieldOrFallback(
-                    value = sessionQuery,
-                    onValueChange = { sessionQuery = it },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                    label = stringResource(R.string.ai_session_search_placeholder),
-                    useLabelAsPlaceholder = true,
-                )
                 if (filteredSessions.isEmpty()) {
                     Box(
                         modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp),

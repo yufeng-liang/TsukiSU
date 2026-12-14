@@ -987,7 +987,7 @@ internal class CoolapkLoginStatusTool(private val client: CoolapkHttpClient) : L
     override val name: String = "coolapk_login_status"
 
     override val description: String =
-        "检查当前酷安账号的登录状态：凭据来源、uid 与 token 是否齐全、设备码来源，并联网调用 checkLoginInfo 做一次真实校验。"
+        "检查当前酷安账号的登录状态：凭据来源、uid 与 token 是否齐全、设备码来源，并联网调用 checkLoginInfo 做一次真实校验（返回 isLogin=false 只说明服务端不认完整登录态，首页、搜索等读接口通常仍可用）。"
 
     override val inputSchemaJson: String = """
         {"type":"object","properties":{},"required":[]}
@@ -1048,13 +1048,15 @@ internal class CoolapkLoginStatusTool(private val client: CoolapkHttpClient) : L
             remoteError = degradeText("服务端校验", e)
         }
 
-        // 三种「说不清」要分开：本地读不到 / 服务端校验失败 / 真的没登录
+        // 三种「说不清」要分开：本地读不到 / 服务端校验失败 / 服务端不认这份 Cookie
         lines.add(
             when {
                 !localOk -> "登录状态：无法判定（本地凭据读不到，见上）"
                 loggedIn -> "登录状态：已登录（服务端校验通过）"
                 remoteError != null -> "登录状态：无法判定（服务端校验失败，见下）"
-                else -> "登录状态：未登录或登录态已失效"
+                // isLogin=false 只说明服务端不把这枚 token 当成「完整登录态」，
+                // 酷安的读接口（首页/搜索/详情）通常照常可用，别一开口就说「登录态已失效」
+                else -> "登录状态：服务端不认当前 Cookie（读接口一般仍可用）"
             }
         )
         val shownUid = remoteUid.ifEmpty { localUid }
@@ -1073,6 +1075,12 @@ internal class CoolapkLoginStatusTool(private val client: CoolapkHttpClient) : L
         if (localOk && identityOk) {
             lines.add("说明：酷安 16.x 的偏好文件不再写 SESSID，登录凭据以 uid + token 为准，不影响调用。")
         }
+        if (localOk && identityOk && remoteError == null && !loggedIn) {
+            lines.add(
+                "说明：isLogin=false 只表示服务端不把这枚 token 当作完整登录态；凭据齐全时首页、搜索、详情等读接口一般仍可正常调用，" +
+                    "只有这些读接口也开始报 401/403 时才需要重新导入。"
+            )
+        }
         if (deviceSource.isNotEmpty()) lines.add("设备码：" + deviceSource)
         // X-App-Token 是每个请求的签名必需品：拿不到时其它工具只会报一句 config，
         // 这里把真实失败原因与剩余冷却摆出来，省掉一次「为什么都用不了」的猜测。
@@ -1084,7 +1092,7 @@ internal class CoolapkLoginStatusTool(private val client: CoolapkHttpClient) : L
         if (remoteError != null) lines.add(remoteError)
         if (localOk && remoteError == null && !loggedIn) {
             lines.add("")
-            lines.add("修复方式：在设置 - AI 助手 - 酷安 MCP 里点「一键就绪」自动补齐登录态；")
+            lines.add("修复方式（只有读接口也开始报 401/403 时才需要）：在设置 - AI 助手 - 酷安 MCP 里点「一键就绪」重新读取本机酷安登录态；")
             lines.add("仍失败时，在「手动设置」里粘贴浏览器登录 www.coolapk.com 后的完整 Cookie（需包含 uid 与 token）。")
         }
         LocalMcpToolResult(textLines(lines))

@@ -140,14 +140,22 @@ internal class CoolapkDoctorTool(private val client: CoolapkHttpClient) : LocalM
         lines.add("酷安工具自检")
 
         // 1) 签名材料 + 令牌试算：blob 能不能切出片段、bcrypt 能不能算完，是最容易坏的一环
+        // 先真正走一次加载（内存 → 落盘缓存 → 本机酷安 APK → 内置兜底）。
+        // 不预加载的话 status() 只会报「随包内置」，含义其实是「还没试过提取」，
+        // 很容易被读成「提取坏了，只能用内置的」。
+        val warmUp = runCatching {
+            withContext(Dispatchers.IO) { LibauthBlob.load(context) }
+        }
         val blob = runCatching { LibauthBlob.status(context) }
             .getOrNull() ?: BlobStatus(BlobSource.NONE, 0)
         when (blob.source) {
             BlobSource.EXTRACTED -> lines.add("1. 签名材料：已从本机酷安 APK 提取（" + blob.size + " 字节）")
             BlobSource.BUNDLED -> {
-                lines.add("1. 签名材料：随包内置（" + blob.size + " 字节，无需 root）")
+                lines.add("1. 签名材料：随包内置（" + blob.size + " 字节，无需 root，功能正常）")
                 val why = LibauthBlob.lastExtractError
-                if (!why.isNullOrBlank()) lines.add("   提取不可用的原因：" + CoolapkFormat.truncate(why, 120).first)
+                if (!why.isNullOrBlank()) {
+                    lines.add("   本机提取不可用，已改用内置副本：" + CoolapkFormat.truncate(why, 120).first)
+                }
             }
             BlobSource.NONE -> {
                 lines.add("1. 签名材料：不可用")
@@ -160,7 +168,9 @@ internal class CoolapkDoctorTool(private val client: CoolapkHttpClient) : LocalM
         if (blob.ready && device.isNotEmpty()) {
             val trial = runCatching {
                 withContext(Dispatchers.Default) {
-                    CoolapkAuth.generateTokenV3(device, blobProvider = { LibauthBlob.load(context) }).first
+                    // 用刚才预加载到内存的同一份数据，不重复解包
+                    val blobBytes = warmUp.getOrElse { LibauthBlob.load(context) }
+                    CoolapkAuth.generateTokenV3(device, blobProvider = { blobBytes }).first
                 }
             }
             trial

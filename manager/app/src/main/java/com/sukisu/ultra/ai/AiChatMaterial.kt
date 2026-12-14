@@ -135,6 +135,7 @@ import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
@@ -807,64 +808,124 @@ fun AiChatMaterial(
             dragHandle = { AiCompactSheetDragHandle() },
         ) {
             DialogBackDispatcher(onBack = { showSessions = false }) {
+            // 会话少的时候 sheet 也别缩成薄薄一条：内容列最低给到半屏
+            val minSheetHeight = LocalConfiguration.current.screenHeightDp.dp / 2
             // 底部留出系统手势条与一点空隙，否则最后一行会贴着屏幕底。
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .heightIn(min = minSheetHeight)
                     .navigationBarsPadding()
                     .padding(start = 16.dp, end = 16.dp, bottom = 20.dp),
             ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .offset(y = (-4).dp),
-                ) {
+                // 搜索默认收起：标题行左上角一枚图标按钮，点开才展开成输入框，
+                // 平时不让一整行输入框白占高度。
+                var searchExpanded by remember { mutableStateOf(false) }
+                val searchFocus = remember { FocusRequester() }
+                val keyboard = LocalSoftwareKeyboardController.current
+                if (searchExpanded) {
                     Row(
-                        modifier = Modifier.align(Alignment.Center),
+                        modifier = Modifier.fillMaxWidth().offset(y = (-4).dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            text = stringResource(R.string.ai_sessions),
-                            style = MaterialTheme.typography.titleMedium,
+                        OutlinedTextField(
+                            value = sessionQuery,
+                            onValueChange = { sessionQuery = it },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f).focusRequester(searchFocus),
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.Search,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            },
+                            placeholder = { Text(stringResource(R.string.ai_session_search_placeholder)) },
+                            shape = MaterialTheme.shapes.large,
                         )
-                        if (state.sessions.isNotEmpty()) {
-                            Badge(
-                                modifier = Modifier.padding(start = 8.dp),
-                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                            ) {
-                                Text(state.sessions.size.toString())
-                            }
+                        IconButton(
+                            onClick = {
+                                haptics.tap()
+                                keyboard?.hide()
+                                searchExpanded = false
+                                // 收起时连过滤条件一起清掉，否则列表被筛着也看不出原因
+                                sessionQuery = ""
+                            },
+                            modifier = Modifier.padding(start = 4.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = stringResource(R.string.ai_cancel),
+                            )
                         }
                     }
-                    Row(
-                        modifier = Modifier.align(Alignment.CenterEnd),
-                        verticalAlignment = Alignment.CenterVertically,
+                    // 展开即聚焦，省掉一次「再点一下输入框」
+                    LaunchedEffect(Unit) { searchFocus.requestFocus() }
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .offset(y = (-4).dp),
                     ) {
-                        if (state.messages.isNotEmpty()) {
-                            // onClick 不是 @Composable 作用域，文案必须先在这里取出
-                            val clearTitle = stringResource(R.string.ai_clear_history_title)
-                            val clearMessage = stringResource(R.string.ai_clear_history_message)
-                            val clearConfirm = stringResource(R.string.ai_clear_history_confirm)
+                        IconButton(
+                            onClick = {
+                                haptics.tap()
+                                searchExpanded = true
+                            },
+                            modifier = Modifier.align(Alignment.CenterStart),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Search,
+                                contentDescription = stringResource(R.string.ai_session_search_placeholder),
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.align(Alignment.Center),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.ai_sessions),
+                                style = MaterialTheme.typography.titleMedium,
+                            )
+                            if (state.sessions.isNotEmpty()) {
+                                Badge(
+                                    modifier = Modifier.padding(start = 8.dp),
+                                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                ) {
+                                    Text(state.sessions.size.toString())
+                                }
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.align(Alignment.CenterEnd),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (state.messages.isNotEmpty()) {
+                                // onClick 不是 @Composable 作用域，文案必须先在这里取出
+                                val clearTitle = stringResource(R.string.ai_clear_history_title)
+                                val clearMessage = stringResource(R.string.ai_clear_history_message)
+                                val clearConfirm = stringResource(R.string.ai_clear_history_confirm)
+                                TextButton(
+                                    onClick = {
+                                        clearHistoryDialog.showConfirm(
+                                            title = clearTitle,
+                                            content = clearMessage,
+                                            confirm = clearConfirm,
+                                        )
+                                    },
+                                    colors = ButtonDefaults.textButtonColors(
+                                        contentColor = MaterialTheme.colorScheme.error,
+                                    ),
+                                ) { Text(stringResource(R.string.ai_clear_history_action)) }
+                            }
                             TextButton(
                                 onClick = {
-                                    clearHistoryDialog.showConfirm(
-                                        title = clearTitle,
-                                        content = clearMessage,
-                                        confirm = clearConfirm,
-                                    )
+                                    actions.onNewSession()
+                                    showSessions = false
                                 },
-                                colors = ButtonDefaults.textButtonColors(
-                                    contentColor = MaterialTheme.colorScheme.error,
-                                ),
-                            ) { Text(stringResource(R.string.ai_clear_history_action)) }
+                            ) { Text(stringResource(R.string.ai_new_chat)) }
                         }
-                        TextButton(
-                            onClick = {
-                                actions.onNewSession()
-                                showSessions = false
-                            },
-                        ) { Text(stringResource(R.string.ai_new_chat)) }
                     }
                 }
                 // 标题本地子串过滤：不建索引、不匹配正文，只在当前会话列表里筛标题。
@@ -872,21 +933,6 @@ fun AiChatMaterial(
                 val filteredSessions = state.sessions.filter {
                     query.isEmpty() || it.title.contains(query, ignoreCase = true)
                 }
-                OutlinedTextField(
-                    value = sessionQuery,
-                    onValueChange = { sessionQuery = it },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Rounded.Search,
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    },
-                    placeholder = { Text(stringResource(R.string.ai_session_search_placeholder)) },
-                    shape = MaterialTheme.shapes.large,
-                )
                 if (filteredSessions.isEmpty()) {
                     Box(
                         modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp),
