@@ -1,25 +1,31 @@
 package com.sukisu.ultra.ui.screen.settings
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.StartOffset
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -32,11 +38,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTopAppBarState
@@ -52,6 +58,9 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sukisu.ultra.R
@@ -66,7 +75,6 @@ import com.sukisu.ultra.ui.theme.miuixSuccessColor
 import com.sukisu.ultra.ui.component.material.ExpressiveScaffold
 import com.sukisu.ultra.ui.component.material.SegmentedColumn
 import com.sukisu.ultra.ui.component.material.SegmentedListItem
-import com.sukisu.ultra.ui.component.material.SegmentedRadioItem
 import com.sukisu.ultra.ui.component.material.TopBarBackButton
 import com.sukisu.ultra.ui.component.material.expressiveTopAppBarColors
 import com.sukisu.ultra.ui.component.miuix.AppCard
@@ -74,11 +82,9 @@ import com.sukisu.ultra.ui.component.miuix.AppScaffold
 import com.sukisu.ultra.ui.util.BlurredBar
 import com.sukisu.ultra.ui.util.rememberBlurBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
-import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
-import top.yukonga.miuix.kmp.basic.RadioButton as MiuixRadioButton
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import com.sukisu.ultra.ui.component.miuix.TopAppBar
 
@@ -150,9 +156,10 @@ private fun ProxySettingsScreenMaterial(
 }
 
 /**
- * 模式三选一 + 代理列表 + 测速（Material 版）。
+ * 模式胶囊 + 该模式的说明 + 通道列表 + 测速（Material 版）。
  *
- * 说明段固定放在标题下面；每行只保留域名和测速结果，不再显示索引里的小字备注。
+ * 列表里的勾代表「现在真正会用来下载的那条通道」：
+ * 官方直连勾 github.com，自动选优勾这轮测速最快的一条，指定代理勾用户选中的那条。
  */
 @Composable
 private fun ProxySettingsContentMaterial(
@@ -162,15 +169,23 @@ private fun ProxySettingsContentMaterial(
     val haptic = LocalHapticFeedback.current
     val proxyMode = ProxyMode.from(uiState.proxyMode)
     val proxyPinned = proxyMode == ProxyMode.PINNED
+    val testing = uiState.proxyTesting
     val proxyHealthById = uiState.proxyHealth.associateBy { it.id }
     val proxyRows = buildProxyListRows(uiState.proxyEntries, proxyHealthById)
-    // 存下来的 id 可能已经不在列表里（下发源下线或改了 id）。这时下载会悄悄退回直连，
+    // 存下来的 id 可能已经不在列表里（下发源下线或改了 id）。这时下载会悄悄退回自动排序，
     // 界面却还停在「指定代理」上，所以要和「还没选」分开提示。
     // 列表本身为空时判断不了是 id 失效还是列表没拉到，这种情况交给下面的空态文案。
     val proxyPinnedMissing = proxyPinned &&
         uiState.proxyPinnedId.isNotBlank() &&
         uiState.proxyEntries.isNotEmpty() &&
         uiState.proxyEntries.none { it.id == uiState.proxyPinnedId }
+    val checkedId = resolveCheckedChannelId(
+        mode = proxyMode,
+        pinnedId = uiState.proxyPinnedId,
+        rows = proxyRows,
+        health = proxyHealthById,
+        testing = testing,
+    )
 
     Column(modifier = Modifier.fillMaxWidth()) {
         Text(
@@ -179,175 +194,91 @@ private fun ProxySettingsContentMaterial(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp),
         )
-        SegmentedColumn(
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 13.dp),
-            content = buildList {
-                add {
-                    SegmentedRadioItem(
-                        title = stringResource(R.string.settings_proxy_mode_official),
-                        selected = proxyMode == ProxyMode.OFFICIAL,
-                        onClick = { actions.onSetProxyMode(ProxyMode.OFFICIAL.value) }
-                    )
-                }
-                add {
-                    SegmentedRadioItem(
-                        title = stringResource(R.string.settings_proxy_mode_auto),
-                        selected = proxyMode == ProxyMode.AUTO,
-                        onClick = { actions.onSetProxyMode(ProxyMode.AUTO.value) }
-                    )
-                }
-                add {
-                    SegmentedRadioItem(
-                        title = stringResource(R.string.settings_proxy_mode_pinned),
-                        selected = proxyPinned,
-                        onClick = { actions.onSetProxyMode(ProxyMode.PINNED.value) }
-                    )
-                }
-                // 选了「指定代理」但还没选具体哪一条、或选的那条已经失效时，
-                // 明确告诉用户现在实际走的是直连，别让人以为还在用某个代理。
-                if (proxyPinned && (uiState.proxyPinnedId.isBlank() || proxyPinnedMissing)) {
-                    add {
-                        SegmentedListItem(
-                            headlineContent = {
-                                Text(
-                                    stringResource(
-                                        if (proxyPinnedMissing) {
-                                            R.string.settings_proxy_pinned_missing
-                                        } else {
-                                            R.string.settings_proxy_pinned_hint
-                                        }
-                                    )
+        ProxyModeCapsule(
+            selected = proxyMode,
+            onSelect = { actions.onSetProxyMode(it.value) },
+            trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+            indicatorColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            modifier = Modifier.padding(horizontal = 16.dp),
+        ) { text, isSelected ->
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                color = if (isSelected) {
+                    MaterialTheme.colorScheme.onSurface
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Text(
+            text = stringResource(proxyModeFootnoteRes(proxyMode)),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 14.dp),
+        )
+        SegmentedColumn(modifier = Modifier.padding(horizontal = 16.dp)) {
+            // 选了「指定代理」但还没选具体哪一条、或选的那条已经失效时，
+            // 明确告诉用户现在的实际走法，别让人以为还在用某个代理。
+            if (proxyPinned && (uiState.proxyPinnedId.isBlank() || proxyPinnedMissing)) {
+                item {
+                    SegmentedListItem(
+                        headlineContent = {
+                            Text(
+                                stringResource(
+                                    if (proxyPinnedMissing) {
+                                        R.string.settings_proxy_pinned_missing
+                                    } else {
+                                        R.string.settings_proxy_pinned_hint
+                                    }
                                 )
-                            }
-                        )
-                    }
-                }
-                proxyRows.forEach { row ->
-                    add {
-                        val health = proxyHealthById[row.id]
-                        val entry = row.entry
-                        if (entry == null) {
-                            // 直连不是代理，不能在「指定代理」里选中；保留与单选按钮同宽的占位，
-                            // 让域名和下面的代理行对齐。
-                            SegmentedListItem(
-                                headlineContent = {
-                                    Text(stringResource(R.string.settings_proxy_direct_name))
-                                },
-                                leadingContent = { Box(Modifier.size(24.dp)) },
-                                trailingContent = {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        if (uiState.proxyTesting && health == null) {
-                                            ProxyTestingWave(MaterialTheme.colorScheme.primary)
-                                        } else {
-                                            Text(proxyLatencyLabel(health))
-                                            Spacer(Modifier.width(8.dp))
-                                            ProxyStatusDot(health, enabled = true)
-                                        }
-                                    }
-                                }
-                            )
-                        } else {
-                            SegmentedListItem(
-                                // 只有「指定代理」模式下这些行才是可点的
-                                onClick = if (proxyPinned) {
-                                    { actions.onSetProxyPinnedId(entry.id) }
-                                } else {
-                                    null
-                                },
-                                enabled = proxyPinned,
-                                headlineContent = { Text(entry.name) },
-                                leadingContent = {
-                                    RadioButton(
-                                        selected = entry.id == uiState.proxyPinnedId,
-                                        onClick = null,
-                                        enabled = proxyPinned
-                                    )
-                                },
-                                trailingContent = {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        if (uiState.proxyTesting && health == null) {
-                                            ProxyTestingWave(MaterialTheme.colorScheme.primary)
-                                        } else {
-                                            Text(proxyLatencyLabel(health))
-                                            Spacer(Modifier.width(8.dp))
-                                            // 行的可交互性跟着「指定代理」模式走，状态点同样变灰
-                                            ProxyStatusDot(health, enabled = proxyPinned)
-                                        }
-                                    }
-                                }
                             )
                         }
-                    }
-                }
-                if (uiState.proxyEntries.isEmpty()) {
-                    add {
-                        SegmentedListItem(
-                            headlineContent = {
-                                Text(stringResource(R.string.settings_proxy_empty))
-                            }
-                        )
-                    }
-                }
-                add {
-                    // 测速按钮改成胶囊：底色随状态过渡（平时淡、测速时加深），
-                    // 刷新图标匀速旋转，右侧再跟一段脉冲——一眼就能看出「正在后台跑」。
-                    val container by animateColorAsState(
-                        targetValue = MaterialTheme.colorScheme.primary.copy(
-                            alpha = if (uiState.proxyTesting) 0.18f else 0.10f
-                        ),
-                        label = "proxy-test-container",
                     )
-                    val spinAngle = rememberTestingSpin(uiState.proxyTesting)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            // clip 放在 clickable 前面：水波纹才会被裁成胶囊，而不是方块
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(container)
-                            // 测速中禁用点击，避免叠出好几轮并发探测
-                            .clickable(enabled = !uiState.proxyTesting) {
-                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
-                                actions.onTestProxies()
-                            }
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Refresh,
-                                contentDescription = stringResource(R.string.settings_proxy_test_all),
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier
-                                    .size(18.dp)
-                                    .graphicsLayer { rotationZ = spinAngle },
-                            )
-                        }
-                        Text(
-                            text = stringResource(
-                                if (uiState.proxyTesting) {
-                                    R.string.settings_proxy_testing
-                                } else {
-                                    R.string.settings_proxy_test_all
-                                }
-                            ),
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.weight(1f),
-                        )
-                        if (uiState.proxyTesting) {
-                            ProxyTestingWave(MaterialTheme.colorScheme.primary)
-                        }
-                    }
                 }
             }
-        )
+            proxyRows.forEach { row ->
+                item(key = row.id) {
+                    val health = proxyHealthById[row.id]
+                    SegmentedListItem(
+                        // 只有「指定代理」模式下这些行才是可点的；测速期间行会随结果重排，
+                        // 这时放开点击很容易点到刚挪到指下的另一条。
+                        onClick = if (proxyPinned && row.entry != null && !testing) {
+                            { actions.onSetProxyPinnedId(row.id) }
+                        } else {
+                            null
+                        },
+                        headlineContent = { Text(proxyChannelTitle(row)) },
+                        leadingContent = {
+                            ChannelCheckSlot(
+                                checked = row.id == checkedId,
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                        },
+                        trailingContent = {
+                            ChannelTrailingMaterial(health = health, testing = testing)
+                        }
+                    )
+                }
+            }
+            if (uiState.proxyEntries.isEmpty()) {
+                item {
+                    SegmentedListItem(
+                        headlineContent = {
+                            Text(stringResource(R.string.settings_proxy_empty))
+                        }
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        TestAllCapsuleMaterial(testing = testing) {
+            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+            actions.onTestProxies()
+        }
     }
 }
 
@@ -372,7 +303,13 @@ private fun ProxySettingsScreenMiuix(
                             haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                             onBack()
                         }) {
-                            Icon(imageVector = Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null)
+                            // 这里以前没写 tint：Miuix 的 IconButton 不提供 LocalContentColor，
+                            // 落到 Material3 Icon 的默认值就是纯黑，暗色模式下箭头直接看不见。
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = null,
+                                tint = MiuixTheme.colorScheme.onSurface,
+                            )
                         }
                     },
                     scrollBehavior = scrollBehavior,
@@ -396,10 +333,10 @@ private fun ProxySettingsScreenMiuix(
 }
 
 /**
- * 模式三选一 + 代理列表 + 测速（Miuix 版）。
+ * 模式胶囊 + 该模式的说明 + 通道列表 + 测速（Miuix 版）。
  *
- * 卡片的标题行和说明文字用 MiuixText，单选和状态点用 Miuix 自己的组件，
- * 不借用 Material 的 SegmentedColumn，保证和 Miuix 设置页同一套观感。
+ * 卡片、胶囊和状态点用 Miuix 自己的配色与组件，不借用 Material 的 SegmentedColumn，
+ * 保证和 Miuix 设置页同一套观感。
  */
 @Composable
 private fun ProxySettingsContentMiuix(
@@ -409,12 +346,20 @@ private fun ProxySettingsContentMiuix(
     val haptic = LocalHapticFeedback.current
     val proxyMode = ProxyMode.from(uiState.proxyMode)
     val proxyPinned = proxyMode == ProxyMode.PINNED
+    val testing = uiState.proxyTesting
     val proxyHealthById = uiState.proxyHealth.associateBy { it.id }
     val proxyRows = buildProxyListRows(uiState.proxyEntries, proxyHealthById)
     val proxyPinnedMissing = proxyPinned &&
         uiState.proxyPinnedId.isNotBlank() &&
         uiState.proxyEntries.isNotEmpty() &&
         uiState.proxyEntries.none { it.id == uiState.proxyPinnedId }
+    val checkedId = resolveCheckedChannelId(
+        mode = proxyMode,
+        pinnedId = uiState.proxyPinnedId,
+        rows = proxyRows,
+        health = proxyHealthById,
+        testing = testing,
+    )
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         MiuixText(
@@ -422,25 +367,32 @@ private fun ProxySettingsContentMiuix(
             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             fontSize = 13.sp,
         )
-        AppCard(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(16.dp)) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                ProxyModeRowMiuix(
-                    title = stringResource(R.string.settings_proxy_mode_official),
-                    selected = proxyMode == ProxyMode.OFFICIAL,
-                    onClick = { actions.onSetProxyMode(ProxyMode.OFFICIAL.value) },
-                )
-                ProxyModeRowMiuix(
-                    title = stringResource(R.string.settings_proxy_mode_auto),
-                    selected = proxyMode == ProxyMode.AUTO,
-                    onClick = { actions.onSetProxyMode(ProxyMode.AUTO.value) },
-                )
-                ProxyModeRowMiuix(
-                    title = stringResource(R.string.settings_proxy_mode_pinned),
-                    selected = proxyPinned,
-                    onClick = { actions.onSetProxyMode(ProxyMode.PINNED.value) },
-                )
-            }
+        ProxyModeCapsule(
+            selected = proxyMode,
+            onSelect = { actions.onSetProxyMode(it.value) },
+            trackColor = MiuixTheme.colorScheme.surfaceContainerHighest,
+            indicatorColor = MiuixTheme.colorScheme.surfaceContainer,
+        ) { text, isSelected ->
+            MiuixText(
+                text = text,
+                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                color = if (isSelected) {
+                    MiuixTheme.colorScheme.onSurface
+                } else {
+                    MiuixTheme.colorScheme.onSurfaceVariantSummary
+                },
+                fontSize = 14.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+            )
         }
+        MiuixText(
+            text = stringResource(proxyModeFootnoteRes(proxyMode)),
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            fontSize = 13.sp,
+            modifier = Modifier.padding(horizontal = 4.dp),
+        )
         if (proxyPinned && (uiState.proxyPinnedId.isBlank() || proxyPinnedMissing)) {
             AppCard(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(16.dp)) {
                 MiuixText(
@@ -459,23 +411,16 @@ private fun ProxySettingsContentMiuix(
         AppCard(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(8.dp)) {
             Column {
                 proxyRows.forEach { row ->
-                    val health = proxyHealthById[row.id]
-                    val entry = row.entry
-                    if (entry == null) {
-                        DirectProxyRowMiuix(
-                            health = health,
-                            testing = uiState.proxyTesting,
-                        )
-                    } else {
-                        ProxyEntryRowMiuix(
-                            entry = entry,
-                            health = health,
-                            selected = entry.id == uiState.proxyPinnedId,
-                            enabled = proxyPinned,
-                            testing = uiState.proxyTesting,
-                            onClick = { actions.onSetProxyPinnedId(entry.id) },
-                        )
-                    }
+                    ProxyChannelRowMiuix(
+                        title = proxyChannelTitle(row),
+                        health = proxyHealthById[row.id],
+                        checked = row.id == checkedId,
+                        // 只有「指定代理」模式下这些行才是可点的；测速期间列表会重排，
+                        // 这时放开点击容易点到刚挪到指下的另一条。
+                        clickable = proxyPinned && row.entry != null && !testing,
+                        testing = testing,
+                        onClick = { actions.onSetProxyPinnedId(row.id) },
+                    )
                 }
                 if (uiState.proxyEntries.isEmpty()) {
                     MiuixText(
@@ -487,56 +432,87 @@ private fun ProxySettingsContentMiuix(
                 }
             }
         }
-        // 不再套 AppCard：按钮自己就是一颗胶囊，外层再包矩形卡片会多出一层边，显得脏。
-        val testing = uiState.proxyTesting
-        val spinAngle = rememberTestingSpin(testing)
-        Row(
+        // 不套 AppCard：按钮自己就是一颗胶囊，外面再包矩形卡片会多出一层边。
+        TestAllCapsuleMiuix(testing = testing) {
+            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+            actions.onTestProxies()
+        }
+    }
+}
+
+/**
+ * 三种模式的长胶囊选择器。
+ *
+ * 轨道是整条胶囊，选中项是一颗会滑过去的内胶囊；两侧文字颜色跟着选中状态走。
+ * 两套 UI 只差一组颜色和文字组件，所以共用同一份布局，避免两边圆角/间距漂移。
+ */
+@Composable
+private fun ProxyModeCapsule(
+    selected: ProxyMode,
+    onSelect: (ProxyMode) -> Unit,
+    trackColor: Color,
+    indicatorColor: Color,
+    modifier: Modifier = Modifier,
+    label: @Composable (text: String, selected: Boolean) -> Unit,
+) {
+    val haptic = LocalHapticFeedback.current
+    val options = PROXY_MODE_OPTIONS
+    val selectedIndex = options.indexOfFirst { it.first == selected }.takeIf { it >= 0 } ?: 0
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(44.dp)
+            .clip(CircleShape)
+            .background(trackColor)
+            .padding(3.dp),
+    ) {
+        val segmentWidth = maxWidth / options.size
+        val indicatorOffset by animateDpAsState(
+            targetValue = segmentWidth * selectedIndex,
+            animationSpec = spring(dampingRatio = 0.85f, stiffness = 700f),
+            label = "proxy-mode-indicator",
+        )
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                // 与 Material 版保持一致：同款胶囊，只是换成 Miuix 的配色与图标
-                .clip(RoundedCornerShape(999.dp))
-                .background(MiuixTheme.colorScheme.primary.copy(alpha = if (testing) 0.18f else 0.10f))
-                .clickable(enabled = !testing) {
-                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
-                    actions.onTestProxies()
+                .offset(x = indicatorOffset)
+                .width(segmentWidth)
+                .fillMaxHeight()
+                .clip(CircleShape)
+                .background(indicatorColor),
+        )
+        Row(modifier = Modifier.fillMaxSize()) {
+            options.forEach { (mode, labelRes) ->
+                val isSelected = mode == selected
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clip(CircleShape)
+                        .clickable {
+                            if (!isSelected) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onSelect(mode)
+                            }
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    label(stringResource(labelRes), isSelected)
                 }
-                .padding(horizontal = 12.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(CircleShape)
-                    .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.16f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                // 旋转放在外层 Box：不依赖 Miuix 图标是否暴露 modifier，包一层最稳
-                Box(modifier = Modifier.graphicsLayer { rotationZ = spinAngle }) {
-                    MiuixIcon(
-                        imageVector = Icons.Filled.Refresh,
-                        contentDescription = null,
-                        tint = MiuixTheme.colorScheme.primary,
-                    )
-                }
-            }
-            MiuixText(
-                text = stringResource(
-                    if (testing) {
-                        R.string.settings_proxy_testing
-                    } else {
-                        R.string.settings_proxy_test_all
-                    }
-                ),
-                color = MiuixTheme.colorScheme.primary,
-                fontSize = 15.sp,
-                modifier = Modifier.weight(1f),
-            )
-            if (testing) {
-                ProxyTestingWave(MiuixTheme.colorScheme.primary)
             }
         }
     }
+}
+
+private val PROXY_MODE_OPTIONS: List<Pair<ProxyMode, Int>> = listOf(
+    ProxyMode.OFFICIAL to R.string.settings_proxy_mode_official,
+    ProxyMode.AUTO to R.string.settings_proxy_mode_auto,
+    ProxyMode.PINNED to R.string.settings_proxy_mode_pinned,
+)
+
+private fun proxyModeFootnoteRes(mode: ProxyMode): Int = when (mode) {
+    ProxyMode.OFFICIAL -> R.string.settings_proxy_mode_footnote_official
+    ProxyMode.AUTO -> R.string.settings_proxy_mode_footnote_auto
+    ProxyMode.PINNED -> R.string.settings_proxy_mode_footnote_pinned
 }
 
 /**
@@ -560,8 +536,8 @@ private fun rememberTestingSpin(rotating: Boolean): Float {
 }
 
 /**
- * 设置页列表中的一行：entry 为 null 表示官方直连。
- * 直连不是代理，不参与「指定代理」选择，只参与测速和展示。
+ * 设置页列表中的一行通道：entry 为 null 表示官方直连。
+ * 直连不是代理，不能在「指定代理」里选中，只参与测速、展示和自动选优。
  */
 private data class ProxyListRow(
     val id: String,
@@ -585,40 +561,87 @@ private fun buildProxyListRows(
     },
 )
 
-@Composable
-private fun ProxyModeRowMiuix(
-    title: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    val haptic = LocalHapticFeedback.current
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(CardDefaults.CornerRadius))
-            .clickable(onClick = {
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                onClick()
-            })
-            .padding(horizontal = 4.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        MiuixRadioButton(selected = selected, onClick = null)
-        MiuixText(
-            text = title,
-            color = MiuixTheme.colorScheme.onSurface,
-            fontSize = 15.sp,
-        )
+/**
+ * 列表里该打勾的通道。
+ *
+ * - 官方直连：勾 github.com。即使这轮测速显示它不可达，下载也确实会走它，勾不能跟着测速结果跑。
+ * - 指定代理：勾用户选中的那条；选中的 id 已经不在列表里时不勾，靠上面的提示条解释现状。
+ * - 自动选优：勾这轮测速最快且可达的一条；测速过程中结果还在陆续回填，勾会来回跳，
+ *   所以只在测速结束后才给勾（用户要的就是「测完再打勾」）。
+ */
+private fun resolveCheckedChannelId(
+    mode: ProxyMode,
+    pinnedId: String,
+    rows: List<ProxyListRow>,
+    health: Map<String, ProxyHealth>,
+    testing: Boolean,
+): String? = when (mode) {
+    ProxyMode.OFFICIAL -> DIRECT_ID
+    ProxyMode.PINNED -> pinnedId.takeIf { id ->
+        id.isNotBlank() && rows.any { it.id == id && it.entry != null }
+    }
+
+    ProxyMode.AUTO -> if (testing) {
+        null
+    } else {
+        rows.asSequence()
+            .mapNotNull { row ->
+                health[row.id]?.takeIf { it.reachable }?.let { row.id to it.latencyMs }
+            }
+            .minByOrNull { it.second }
+            ?.first
     }
 }
 
 @Composable
-private fun ProxyEntryRowMiuix(
-    entry: ProxyEntry,
+private fun proxyChannelTitle(row: ProxyListRow): String =
+    row.entry?.name ?: stringResource(R.string.settings_proxy_direct_name)
+
+/**
+ * 通道前面的勾选位：固定 24dp 宽，勾与不勾都不改变行内对齐；出现时做一个轻微放大。
+ */
+@Composable
+private fun ChannelCheckSlot(checked: Boolean, tint: Color) {
+    val alpha by animateFloatAsState(
+        targetValue = if (checked) 1f else 0f,
+        label = "proxy-channel-check",
+    )
+    Box(modifier = Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+        if (alpha > 0.01f) {
+            Icon(
+                imageVector = Icons.Rounded.Check,
+                contentDescription = null,
+                tint = tint.copy(alpha = tint.alpha * alpha),
+                modifier = Modifier
+                    .size(20.dp)
+                    .graphicsLayer {
+                        scaleX = 0.7f + 0.3f * alpha
+                        scaleY = 0.7f + 0.3f * alpha
+                    },
+            )
+        }
+    }
+}
+
+@Composable
+private fun ChannelTrailingMaterial(health: ProxyHealth?, testing: Boolean) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        if (testing && health == null) {
+            ProxyTestingWave(MaterialTheme.colorScheme.primary)
+        } else {
+            Text(proxyLatencyLabel(health))
+            Spacer(Modifier.width(8.dp))
+            ProxyStatusDot(health)
+        }
+    }
+}
+
+@Composable
+private fun ProxyChannelRowMiuix(
+    title: String,
     health: ProxyHealth?,
-    selected: Boolean,
-    enabled: Boolean,
+    checked: Boolean,
+    clickable: Boolean,
     testing: Boolean,
     onClick: () -> Unit,
 ) {
@@ -626,8 +649,8 @@ private fun ProxyEntryRowMiuix(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(CardDefaults.CornerRadius))
-            .clickable(enabled = enabled, onClick = {
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(enabled = clickable, onClick = {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onClick()
             })
@@ -635,10 +658,12 @@ private fun ProxyEntryRowMiuix(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        MiuixRadioButton(selected = selected, onClick = null, enabled = enabled)
+        ChannelCheckSlot(checked = checked, tint = MiuixTheme.colorScheme.primary)
+        // 行文字与状态点始终按正常对比度渲染：自动选优/官方直连下这些通道仍在被实际使用，
+        // 以前整行按「不可点」灰掉，默认模式的列表反而最难读。
         MiuixText(
-            text = entry.name,
-            color = MiuixTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.5f),
+            text = title,
+            color = MiuixTheme.colorScheme.onSurface,
             fontSize = 15.sp,
             modifier = Modifier.weight(1f),
         )
@@ -652,50 +677,105 @@ private fun ProxyEntryRowMiuix(
                 fontSize = 12.sp,
             )
             Spacer(Modifier.width(8.dp))
-            ProxyStatusDotMiuix(health = health, enabled = enabled)
+            ProxyStatusDotMiuix(health = health)
         }
     }
 }
 
 /**
- * 官方直连行：只展示测速结果，不参与「指定代理」选择。
+ * 「测试全部」：整条实心主色胶囊。
+ *
+ * 以前是 10% 透明度的主色底 + 主色文字，暗色主题下底色几乎融进背景、文字本身也偏暗，
+ * 整颗按钮看着像不可点；改成实心主色 + onPrimary 文字后两套主题都有明确对比。
+ * 测速中只在左侧转图标、右侧换文案，不再额外画三个点。
  */
 @Composable
-private fun DirectProxyRowMiuix(
-    health: ProxyHealth?,
-    testing: Boolean,
-) {
+private fun TestAllCapsuleMaterial(testing: Boolean, onClick: () -> Unit) {
+    val spinAngle = rememberTestingSpin(testing)
+    Row(
+        modifier = Modifier
+            .padding(horizontal = 16.dp)
+            .fillMaxWidth()
+            .height(50.dp)
+            .clip(RoundedCornerShape(999.dp))
+            .background(MaterialTheme.colorScheme.primary)
+            // 测速中禁用点击，避免叠出好几轮并发探测
+            .clickable(enabled = !testing, onClick = onClick)
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(30.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.18f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Refresh,
+                contentDescription = stringResource(R.string.settings_proxy_test_all),
+                tint = MaterialTheme.colorScheme.onPrimary,
+                modifier = Modifier
+                    .size(18.dp)
+                    .graphicsLayer { rotationZ = spinAngle },
+            )
+        }
+        Text(
+            text = stringResource(
+                if (testing) R.string.settings_proxy_testing else R.string.settings_proxy_test_all
+            ),
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onPrimary,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun TestAllCapsuleMiuix(testing: Boolean, onClick: () -> Unit) {
+    val spinAngle = rememberTestingSpin(testing)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 10.dp),
+            .height(50.dp)
+            .clip(RoundedCornerShape(999.dp))
+            .background(MiuixTheme.colorScheme.primary)
+            .clickable(enabled = !testing, onClick = onClick)
+            .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        // 和代理行里的 MiuixRadioButton 占同样宽度，文字才对齐；直连没有可选项。
-        Spacer(Modifier.width(24.dp))
+        Box(
+            modifier = Modifier
+                .size(30.dp)
+                .clip(CircleShape)
+                .background(MiuixTheme.colorScheme.onPrimary.copy(alpha = 0.18f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            // 旋转放在外层 Box：不依赖 Miuix 图标是否暴露 modifier，包一层最稳
+            Box(modifier = Modifier.graphicsLayer { rotationZ = spinAngle }) {
+                MiuixIcon(
+                    imageVector = Icons.Filled.Refresh,
+                    contentDescription = null,
+                    tint = MiuixTheme.colorScheme.onPrimary,
+                )
+            }
+        }
         MiuixText(
-            text = stringResource(R.string.settings_proxy_direct_name),
-            color = MiuixTheme.colorScheme.onSurface,
+            text = stringResource(
+                if (testing) R.string.settings_proxy_testing else R.string.settings_proxy_test_all
+            ),
+            color = MiuixTheme.colorScheme.onPrimary,
             fontSize = 15.sp,
             modifier = Modifier.weight(1f),
         )
-        if (testing && health == null) {
-            ProxyTestingWave(MiuixTheme.colorScheme.primary)
-        } else {
-            MiuixText(
-                text = miuixProxyLatencyLabel(health),
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                fontSize = 12.sp,
-            )
-            Spacer(Modifier.width(8.dp))
-            ProxyStatusDotMiuix(health = health, enabled = true)
-        }
     }
 }
 
 /**
  * 测速中的波浪线：三个小点依次起伏，比转圈更能表达「按域名逐个探测」的过程。
+ * 只用在中转中的列表行里，不再塞进「测试全部」按钮内部。
  */
 @Composable
 private fun ProxyTestingWave(color: Color) {
@@ -737,7 +817,7 @@ private fun miuixProxyLatencyLabel(health: ProxyHealth?): String = when {
 }
 
 @Composable
-private fun ProxyStatusDotMiuix(health: ProxyHealth?, enabled: Boolean = true) {
+private fun ProxyStatusDotMiuix(health: ProxyHealth?) {
     val color = when {
         health == null -> MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.4f)
         health.reachable -> miuixSuccessColor()
@@ -748,6 +828,6 @@ private fun ProxyStatusDotMiuix(health: ProxyHealth?, enabled: Boolean = true) {
             .padding(end = 6.dp)
             .size(8.dp)
             .clip(CircleShape)
-            .background(if (enabled) color else color.copy(alpha = 0.38f)),
+            .background(color),
     )
 }

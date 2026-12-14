@@ -2828,11 +2828,20 @@ homePillScale = repo.homePillScale,
      */
     fun setProxyMode(mode: String) {
         val resolved = ProxyMode.from(mode)
+        val previous = ProxyMode.from(_uiState.value.proxyMode)
         try {
             ProxyRuntime.prefs.setMode(resolved)
             _uiState.update { it.copy(proxyMode = resolved.value) }
         } catch (_: Exception) {
             // 保持旧值
+            return
+        }
+        // 切到「自动选优」必须有一个能打勾的最优项：
+        // 从「指定代理」过来时用户刚盯着某一条代理看，上一轮结果可能已经过时，必须重测一遍；
+        // 从「官方直连」过来时进页面那轮测速通常还有效，直接复用，没有结果才补测一次。
+        if (resolved == ProxyMode.AUTO && previous != ProxyMode.AUTO) {
+            val needsFreshTest = previous == ProxyMode.PINNED || _uiState.value.proxyHealth.isEmpty()
+            testProxies(force = needsFreshTest)
         }
     }
 

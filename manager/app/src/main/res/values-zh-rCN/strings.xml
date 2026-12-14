@@ -2323,19 +2323,22 @@
     <!-- GitHub 下载加速 -->
     <string name="settings_proxy_title">GitHub 下载加速</string>
     <string name="settings_proxy_summary">自动模式会把直连和每个代理一起测速，谁快用谁；开了系统代理或 VPN 时优先走直连。这里的测速只作参考，自动模式会在下载时重新测速。</string>
-    <string name="settings_proxy_intro">这个加速只影响 App 内从 GitHub 下载模块/更新的请求，不改变系统代理，也不影响其它 App；模块投稿与账号登录走各自的服务接口，不受这里的加速影响。网络能直连 GitHub 时选官方直连最快；直连经常超时就选自动选优，让 App 帮你挑一个能用的镜像。</string>
+    <string name="settings_proxy_intro">这个加速只影响 App 内从 GitHub 下载模块/更新的请求，不改变系统代理，也不影响其它 App；模块投稿与账号登录走各自的服务接口，不受这里的加速影响。</string>
     <string name="settings_proxy_entry_summary">测速直连与所有代理，GitHub 下载自动走最快的线路。</string>
     <string name="settings_proxy_mode_official">官方直连</string>
     <string name="settings_proxy_mode_auto">自动选优</string>
     <string name="settings_proxy_mode_pinned">指定代理</string>
+    <string name="settings_proxy_mode_footnote_official">只用 github.com 官方地址，不经过任何第三方代理；适合已开系统代理或 VPN 的网络。</string>
+    <string name="settings_proxy_mode_footnote_auto">自动测速直连与全部代理，下载优先走最快的一条，失败自动降级到下一条。</string>
+    <string name="settings_proxy_mode_footnote_pinned">固定走你选中的代理，不自动切换；它不可用时回退到官方直连。</string>
     <string name="settings_proxy_direct_name">github.com（官方直连）</string>
     <string name="settings_proxy_latency">%1$d 毫秒</string>
     <string name="settings_proxy_unavailable">不可用</string>
     <string name="settings_proxy_untested">未测</string>
     <string name="settings_proxy_test_all">测试全部</string>
     <string name="settings_proxy_testing">正在测速…</string>
-    <string name="settings_proxy_pinned_hint">还没有选择代理，下载会回退到官方直连。</string>
-    <string name="settings_proxy_pinned_missing">所选代理已不可用，下载会回退到官方直连。</string>
+    <string name="settings_proxy_pinned_hint">还没有选择代理，当前会按测速结果自动选一条。</string>
+    <string name="settings_proxy_pinned_missing">所选代理已不在列表里，当前会按测速结果自动选一条。</string>
     <string name="settings_proxy_empty">暂时没有可用代理，稍后重进本页会自动重试。</string>
     <string name="column_wizard_run_all">一键执行</string>
     <string name="column_wizard_opt_in">纳入一键执行</string>
