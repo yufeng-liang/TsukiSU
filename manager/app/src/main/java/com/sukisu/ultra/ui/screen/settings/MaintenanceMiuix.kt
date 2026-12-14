@@ -185,7 +185,14 @@ internal fun MaintenanceMiuix(
             (innerPadding.calculateTopPadding() + 12.dp).roundToPx()
         }
         // 先把列表按已知下标滚过去，行自己的 requester 再把行体精确带进视野
-        MiuixSettingsHighlightScroll(listState, slots, highlightAnchor, onHighlightConsumed, topOffsetPx)
+        MiuixSettingsHighlightScroll(
+            listState = listState,
+            slots = slots,
+            highlightAnchor = highlightAnchor,
+            onHighlightConsumed = onHighlightConsumed,
+            scrollBehavior = scrollBehavior,
+            topOffsetPx = topOffsetPx,
+        )
         Box(modifier = if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier) {
             LazyColumn(
                 state = listState,

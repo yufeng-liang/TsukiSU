@@ -290,7 +290,8 @@ private fun AnchorHighlight(
             highlighted = false
             return@LaunchedEffect
         }
-        // 先滚进视野再点亮，滚动过程中就能看出是哪一行。
+        // 先滚进视野再点亮，滚动过程中就能看出是哪一行；亮 2 秒收掉，
+        // 视觉是一层中性灰（按压态），不再是蓝色底/蓝框。
         requester.bringIntoView()
         highlighted = true
         delay(2_000)

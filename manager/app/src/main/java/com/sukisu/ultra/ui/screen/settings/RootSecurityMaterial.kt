@@ -2,7 +2,7 @@ package com.sukisu.ultra.ui.screen.settings
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.border
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -48,6 +48,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
@@ -129,7 +130,7 @@ internal fun RootSecurityMaterial(
         ) {
             KsuIsValid {
                 // 临时 Root 默认时长：行体在 TemporaryRootPreferences 里，自己就是一整张卡片，
-                // 这里只负责滚动定位和高亮（卡片自己画底色，改不了，所以用描边指出是哪一块）。
+                // 这里只负责滚动定位和高亮（卡片自己画底色，改不了，所以盖一层中性灰指出是哪一块）。
                 AnchorHighlight(
                     anchor = SettingsSection.TEMPORARY_ROOT,
                     highlightAnchor = highlightAnchor,
@@ -137,9 +138,9 @@ internal fun RootSecurityMaterial(
                 ) { highlighted ->
                     Box(modifier = Modifier.fillMaxWidth()) {
                         TemporaryRootPreferences()
-                        val borderColor by animateColorAsState(
+                        val overlayColor by animateColorAsState(
                             targetValue = if (highlighted) {
-                                MaterialTheme.colorScheme.primary
+                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)
                             } else {
                                 Color.Transparent
                             },
@@ -149,9 +150,10 @@ internal fun RootSecurityMaterial(
                         Box(
                             modifier = Modifier
                                 .matchParentSize()
-                                // 卡片自己带 16/16/13 的外边距，描边要贴到卡片上而不是整行。
+                                // 卡片自己带 16/16/13 的外边距；覆盖层要正好贴住卡片本体，四边都不能多让
                                 .padding(start = 16.dp, end = 16.dp, bottom = 13.dp)
-                                .border(2.dp, borderColor, HighlightCornerRadius),
+                                .clip(HighlightCornerRadius)
+                                .background(overlayColor),
                         )
                     }
                 }
@@ -501,7 +503,8 @@ private fun AnchorHighlight(
             highlighted = false
             return@LaunchedEffect
         }
-        // 先滚进视野再点亮，滚动过程中就能看出是哪一行。
+        // 先滚进视野再点亮，滚动过程中就能看出是哪一行；亮 2 秒收掉，
+        // 视觉是一层中性灰（按压态），不再是蓝色底/蓝框。
         requester.bringIntoView()
         highlighted = true
         delay(2_000)

@@ -7,14 +7,18 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.lerp
 import com.sukisu.ultra.ui.theme.LocalBackgroundImagePath
 import com.sukisu.ultra.ui.theme.backgroundAwareColor
 
 /**
- * 行底色。默认与 [SegmentedColumn] 自带的行底色一致；被锚点命中时换成强调色。
+ * 行底色。默认与 [SegmentedColumn] 自带的行底色一致；被锚点命中时叠一层中性灰。
  *
  * 组件里的 defaultSegmentedColors() 是 private，这里按同样的配方自己拼一份，
  * 这样高亮只改底色，不动文字/勾选框的配色。
+ *
+ * 高亮用「按压态」的语气（10% onSurface 混进行底色），与一级页的设置入口高亮一致，
+ * 不再换成强调色：那层蓝在设置页里太抢眼。
  *
  * 三个二级页（Root 与安全 / 模块与扩展 / 诊断与维护）共用这一份，
  * 免得各改一处后高亮时长或禁用态对比度悄悄分叉。
@@ -23,7 +27,11 @@ import com.sukisu.ultra.ui.theme.backgroundAwareColor
 internal fun rowColors(highlighted: Boolean): ListItemColors {
     val base = backgroundAwareColor(MaterialTheme.colorScheme.surfaceBright)
     val container by animateColorAsState(
-        targetValue = if (highlighted) MaterialTheme.colorScheme.secondaryContainer else base,
+        targetValue = if (highlighted) {
+            lerp(base, MaterialTheme.colorScheme.onSurface, 0.10f)
+        } else {
+            base
+        },
         animationSpec = tween(durationMillis = 220),
         label = "settingsRowHighlight",
     )

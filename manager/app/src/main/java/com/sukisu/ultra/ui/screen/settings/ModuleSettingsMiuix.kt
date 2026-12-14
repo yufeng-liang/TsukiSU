@@ -6,6 +6,7 @@ import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 
 import androidx.annotation.StringRes
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -56,6 +57,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -75,6 +77,7 @@ import com.sukisu.ultra.ui.util.BlurredBar
 import com.sukisu.ultra.ui.util.CustomTextKey
 import com.sukisu.ultra.ui.util.customText
 import com.sukisu.ultra.ui.util.rememberBlurBackdrop
+import com.sukisu.ultra.ui.util.syncAfterListScroll
 import kotlinx.coroutines.delay
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.material.GlassEdgeStrokes
@@ -82,6 +85,7 @@ import top.yukonga.miuix.kmp.material.EdgeStroke
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
+import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import com.sukisu.ultra.ui.component.miuix.TopAppBar
 import top.yukonga.miuix.kmp.blur.layerBackdrop
@@ -201,7 +205,10 @@ internal fun MiuixSettingsRowIcon(
 /**
  * 一行的分角背景。
  *
- * 高亮沿用 Material 版的配色方案：命中时整段换成 secondaryContainer，220ms 渐变。
+ * 高亮统一成「按压态」的中性灰：在行底色上叠 10% onSurface，和一级页（关于/备份那些入口）
+ * 用的是同一套语言，不再整行换成强调色——那层蓝在设置页里太抢眼。用颜色混合而不是再铺一层
+ * 半透明，圆角和分组外轮廓都不会被盖住。
+ *
  * 形状用 RoundedCornerShape 分角（圆角取卡片默认 16.dp）：AGENTS 第 2 条本来要求 squircle，
  * 但这套 miuix（0.9.4）没有可分角的 squircle 重载可核实，换回 squircle 只需要改这一个函数。
  */
@@ -212,12 +219,15 @@ internal fun MiuixSettingsSegment(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
-    val container by animateColorAsState(
-        targetValue = backgroundAwareColor(
-            if (highlighted) colorScheme.secondaryContainer else colorScheme.surfaceContainer,
-        ),
+    val highlightProgress by animateFloatAsState(
+        targetValue = if (highlighted) 1f else 0f,
         animationSpec = tween(durationMillis = 220),
-        label = "miuixSettingsRowContainer",
+        label = "miuixSettingsRowHighlight",
+    )
+    val container = lerp(
+        backgroundAwareColor(colorScheme.surfaceContainer),
+        colorScheme.onSurface,
+        0.10f * highlightProgress,
     )
     val corner = CardDefaults.CornerRadius
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
@@ -334,13 +344,13 @@ internal fun MiuixSettingsRow(
 
     LaunchedEffect(targeted, anchor) {
         if (!targeted) {
-            // 高亮被别的行抢走或已消费：别留一盏不会熄的灯
+            // 高亮被别的行抢走或已消费：别留一盏不会熄灭的灯
             highlighted = false
             return@LaunchedEffect
         }
         requester.bringIntoView()
         highlighted = true
-        // 高亮固定 2 秒后自动消失，和 Material 版节奏一致
+        // 和一级页同一个节奏：亮 2 秒就撤
         delay(2_000)
         highlighted = false
         onHighlightConsumed()
@@ -358,7 +368,8 @@ internal fun MiuixSettingsRow(
 /**
  * 自带卡片的行（临时 Root 偏好块自己就是一张 AppCard）。
  *
- * 这类行改不了行体底色，所以高亮改成描边，和 Material 版是同一个做法。
+ * 这类行改不了行体底色，所以高亮改成在卡片上盖一层 10% 中性色（按压态同款），
+ * 不再画蓝色描边。覆盖层要避开行体自带的 12dp 顶部间距，否则会盖到卡片外面。
  */
 @Composable
 internal fun MiuixSettingsSelfCardRow(
@@ -383,8 +394,8 @@ internal fun MiuixSettingsSelfCardRow(
         onHighlightConsumed()
     }
 
-    val borderColor by animateColorAsState(
-        targetValue = if (highlighted) colorScheme.primary else Color.Transparent,
+    val overlayColor by animateColorAsState(
+        targetValue = if (highlighted) colorScheme.onSurface.copy(alpha = 0.10f) else Color.Transparent,
         animationSpec = tween(durationMillis = 220),
         label = "miuixSettingsSelfCardHighlight",
     )
@@ -397,16 +408,13 @@ internal fun MiuixSettingsSelfCardRow(
             .bringIntoViewRequester(requester),
     ) {
         content()
-        // 行体顶部自带 12.dp 间距，描边要贴着卡片本身画，不然会框到空白处
+        // 只让开行体顶部那 12.dp 外边距；底部不能再让，否则卡片下沿会留一条没被盖住的边。
+        // matchParentSize 量的是别处 padding 之后的区域，行末 12.dp 的卡片间距本来就不在里面。
         Box(
             modifier = Modifier
                 .matchParentSize()
-                .padding(top = 12.dp, bottom = 12.dp)
-                .border(
-                    width = 2.dp,
-                    color = borderColor,
-                    shape = RoundedCornerShape(CardDefaults.CornerRadius),
-                ),
+                .padding(top = 12.dp)
+                .background(overlayColor, RoundedCornerShape(CardDefaults.CornerRadius)),
         )
     }
 }
@@ -415,6 +423,9 @@ internal fun MiuixSettingsSelfCardRow(
  * 页面级跳转：先按已知槽位下标滚过去，行自己的 requester 再把行体精确带进视野。
  *
  * 目标行在当前状态下不存在（例如内置 Zygisk 面板被关掉）时直接消费掉高亮，避免反复重试。
+ *
+ * `scrollToItem` 不产生嵌套滚动增量，顶栏不会自己收起，所以跳完必须手动对齐一次，
+ * 否则从搜索跳进来时大标题会压在目标行上（列表是 contentPadding，内容本来就穿过栏底）。
  */
 @Composable
 internal fun MiuixSettingsHighlightScroll(
@@ -422,13 +433,19 @@ internal fun MiuixSettingsHighlightScroll(
     slots: List<MiuixSettingsSlot>,
     highlightAnchor: String?,
     onHighlightConsumed: () -> Unit,
+    scrollBehavior: ScrollBehavior,
     topOffsetPx: Int = 0,
 ) {
     LaunchedEffect(highlightAnchor, topOffsetPx) {
         val anchor = highlightAnchor ?: return@LaunchedEffect
         val index = slots.indexOfFirst { it.anchor == anchor }
         // 负偏移把目标行压到顶栏下沿：顶栏是半透明的，滚到下标 0 会把行整条藏在标题后面
-        if (index < 0) onHighlightConsumed() else listState.scrollToItem(index, -topOffsetPx)
+        if (index < 0) {
+            onHighlightConsumed()
+        } else {
+            listState.scrollToItem(index, -topOffsetPx)
+            scrollBehavior.syncAfterListScroll(listState)
+        }
     }
 }
 
@@ -606,6 +623,7 @@ internal fun ModuleSettingsMiuix(
             slots = slots,
             highlightAnchor = highlightAnchor,
             onHighlightConsumed = onHighlightConsumed,
+            scrollBehavior = scrollBehavior,
             topOffsetPx = topOffsetPx,
         )
         Box(modifier = if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier) {
