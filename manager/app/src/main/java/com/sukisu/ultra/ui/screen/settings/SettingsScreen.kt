@@ -3,11 +3,12 @@ package com.sukisu.ultra.ui.screen.settings
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -39,7 +40,9 @@ import com.sukisu.ultra.ui.viewmodel.SettingsViewModel
 import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogMotion
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
+import top.yukonga.miuix.kmp.basic.Button as MiuixButton
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import top.yukonga.miuix.kmp.basic.TextButton as MiuixTextButton
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
@@ -158,29 +161,49 @@ private fun BuiltinZygiskRecommendDialog(
                 ) {
                     MiuixText(message)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        // 上排两个链接按钮与下排两个操作按钮同高，整块按钮区才像一张网格。
                         MiuixTextButton(
                             text = githubLabel,
                             onClick = { uriHandler.openUri(NYAZYGISK_GITHUB_URL) },
                             modifier = Modifier.weight(1f),
+                            minHeight = 48.dp,
+                            insideMargin = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                         )
                         MiuixTextButton(
                             text = telegramLabel,
                             onClick = { uriHandler.openUri(NYAZYGISK_TELEGRAM_URL) },
                             modifier = Modifier.weight(1f),
+                            minHeight = 48.dp,
+                            insideMargin = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                         )
                     }
-                    // 取消放最左、继续放最右：MIUIX 对话框的按钮惯例就是这个排法，
-                    // 两个都挤在右端会让人以为「取消」也是继续类操作。
+                    // 取消与继续做成等宽并排的两个大按钮（与 AI 助手「选择模型」弹窗同一套排法）：
+                    // 之前 SpaceBetween 把两个按钮推到两端、宽度还随文字长短变化，看着一高一矮不对称。
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        MiuixTextButton(text = cancelLabel, onClick = onDismiss)
                         MiuixTextButton(
-                            text = continueLabel,
-                            onClick = onConfirm,
-                            colors = ButtonDefaults.textButtonColorsPrimary(),
+                            text = cancelLabel,
+                            onClick = onDismiss,
+                            modifier = Modifier.weight(1f),
+                            // 两个按钮统一 48dp 高、同样的内边距，左右才真正等高（默认内边距下
+                            // 灰色按钮 46dp、蓝色按钮 50dp，并排会差一两个像素）。
+                            minHeight = 48.dp,
+                            insideMargin = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                         )
+                        MiuixButton(
+                            onClick = onConfirm,
+                            modifier = Modifier.weight(1f),
+                            minHeight = 48.dp,
+                            insideMargin = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                            colors = ButtonDefaults.buttonColorsPrimary(),
+                        ) {
+                            MiuixText(
+                                text = continueLabel,
+                                style = MiuixTheme.textStyles.button,
+                            )
+                        }
                     }
                 }
             },
@@ -198,7 +221,9 @@ private fun BuiltinZygiskRecommendDialog(
                     }
                 }
             },
-            confirmButton = { FilledTonalButton(onClick = onConfirm) { Text(continueLabel) } },
+            // Material 的 AlertDialog 自带左右两个按钮槽位，这里只把确认按钮从
+            // 色调较弱的 FilledTonalButton 换成主色 Button，和 Miuix 版保持一致。
+            confirmButton = { Button(onClick = onConfirm) { Text(continueLabel) } },
             dismissButton = { TextButton(onClick = onDismiss) { Text(cancelLabel) } },
         )
     }

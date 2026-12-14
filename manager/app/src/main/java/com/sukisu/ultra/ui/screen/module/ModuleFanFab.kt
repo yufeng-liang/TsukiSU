@@ -13,6 +13,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -375,6 +376,9 @@ private fun FanAction(
                 shading = false,
                 fallback = Modifier.background(containerColor, pillShape),
             ),
+            // 胶囊高度被 positionModifier 钉成 52dp，而里面这行内容只有 34dp：
+            // Box 默认从左上角摆子项，不居中的话文字会整体往上偏 9dp。
+            contentAlignment = Alignment.Center,
         ) {
             CompositionLocalProvider(LocalContentColor provides contentColor) {
                 Row(
@@ -420,7 +424,13 @@ private fun FanAction(
             shadowElevation = 5.dp,
             modifier = positionModifier,
         ) {
-            actionRow()
+            // Surface 的内容同样从左上角摆，和玻璃分支一样要显式居中。
+            Box(
+                modifier = Modifier.fillMaxHeight(),
+                contentAlignment = Alignment.Center,
+            ) {
+                actionRow()
+            }
         }
     }
     }

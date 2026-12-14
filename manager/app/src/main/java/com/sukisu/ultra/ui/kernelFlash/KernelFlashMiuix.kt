@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -278,7 +280,8 @@ private fun FlashProgressIndicatorMiuix(
                     }
                     flashState.isCompleted -> {
                         Icon(
-                            painter = rememberSymbolPainter(MiuixIcons.Symbol.Ok),
+                            // 刷写完成同样要「圈里打勾」，Miuix 的 Ok 丢掉了外圈，这里用 Material。
+                            imageVector = Icons.Rounded.CheckCircle,
                             contentDescription = null,
                             tint = miuixSuccessColor()
                         )

@@ -60,7 +60,7 @@ fun ModuleRepoScreen(selectedSourceId: String? = null) {
 
     val actions = ModuleRepoActions(
         onBack = { navigator.pop() },
-        onRefresh = viewModel::refresh,
+        onRefresh = { viewModel.refresh(force = true) },
         onSearchTextChange = viewModel::updateSearchText,
         onClearSearch = { viewModel.updateSearchText("") },
         onSearchStatusChange = viewModel::updateSearchStatus,

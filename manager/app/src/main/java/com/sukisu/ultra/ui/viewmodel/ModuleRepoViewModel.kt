@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ui.viewmodel
 
+import android.os.SystemClock
 import android.util.Log
 import android.widget.Toast
 import androidx.lifecycle.ViewModel
@@ -48,6 +49,31 @@ class ModuleRepoViewModel(
 
     companion object {
         private const val TAG = "ModuleRepoViewModel"
+
+        /**
+         * 商店列表的进程级缓存有效期：这段时间内再次进出商店直接复用上次结果，不再打网络。
+         *
+         * 商店索引一天才更新几次，而用户常常「进来看一眼 → 退出去装模块 → 再进来」；
+         * 每次都重拉既费流量，也要多看一次骨架屏。下拉刷新不受这个限制。
+         */
+        private const val STORE_CACHE_TTL_MS = 10 * 60 * 1000L
+
+        /** 上次成功抓取的时刻（[SystemClock.elapsedRealtime]）；0 = 这个进程还没拉过。 */
+        @Volatile
+        private var lastFetchAtMs = 0L
+
+        /** 上次成功抓到的列表，用来把界面立刻铺满，省掉一次磁盘快照读取的等待。 */
+        @Volatile
+        private var lastModules: List<com.sukisu.ultra.data.model.RepoModule> = emptyList()
+
+        /** 与 [lastModules] 同一趟的专栏：命中缓存时连 columns.json 都不必再请求一次。 */
+        @Volatile
+        private var lastColumns: List<com.sukisu.ultra.data.model.RepoColumn> = emptyList()
+
+        private fun isCacheFresh(): Boolean {
+            if (lastFetchAtMs == 0L || lastModules.isEmpty()) return false
+            return SystemClock.elapsedRealtime() - lastFetchAtMs < STORE_CACHE_TTL_MS
+        }
     }
 
     typealias RepoModule = com.sukisu.ultra.data.model.RepoModule
@@ -80,6 +106,20 @@ class ModuleRepoViewModel(
         }
 
         viewModelScope.launchSearchQueryCollector(searchQuery, ::applySearchText)
+
+        // 命中进程缓存就把上次的列表先铺上：再次进商店不该每次都先闪一遍骨架屏。
+        if (isCacheFresh()) {
+            val cached = lastModules
+            val cachedColumns = lastColumns
+            _uiState.update {
+                it.copy(
+                    modules = cached,
+                    hasLoadedOnce = true,
+                    columns = cachedColumns,
+                    columnsLoaded = cachedColumns.isNotEmpty(),
+                )
+            }
+        }
 
         // 详情页评论区查到/点到的最新点赞态经 ModuleComments.likeStateVersion 广播出来：
         // 回到列表时据此纠正卡片底栏的计数与红心。列表本身不逐卡发查询（一屏十几张卡就是
@@ -287,6 +327,7 @@ class ModuleRepoViewModel(
                     // 失败不写 error、不弹提示（专栏拉不到不等于商店坏了），但要留一个标记让
                     // 专栏区显示「没加载出来 + 重试」，否则用户看到的就是专栏凭空消失。
                     result.onSuccess { columns ->
+                        lastColumns = columns
                         _uiState.update {
                             it.copy(
                                 columns = columns,
@@ -382,7 +423,10 @@ class ModuleRepoViewModel(
         }
     }
 
-    fun refresh() {
+    fun refresh(force: Boolean = false) {
+        // 同一进程里反复进出商店不必次次重拉：ViewModel 是跟着导航条目走的，退出就销毁，
+        // 所以「刚才已经拉过」只能记在进程级的时间戳上。下拉刷新走 force = true，照旧打网络。
+        if (!force && isCacheFresh()) return
         // 专栏与模块列表并行拉，互不阻塞；拉不到只是专栏区不显示（见 refreshColumns）。
         // 放在刷新去重判断之前：被排队的那次刷新也应该把专栏带上。
         refreshColumns()
@@ -403,6 +447,8 @@ class ModuleRepoViewModel(
             withContext(Dispatchers.Main) {
                 result.onSuccess { outcome ->
                     val current = _uiState.value
+                    // 一次成功的抓取就记下时间：这才是缓存的有效起点，失败不算。
+                    if (outcome.modules.isNotEmpty()) lastFetchAtMs = SystemClock.elapsedRealtime()
                     // When every source fails, keep the previous list instead of blanking the page.
                     val keepOld = outcome.modules.isEmpty() && outcome.sourceErrors.isNotEmpty() && current.modules.isNotEmpty()
                     val order = current.sortOrder
@@ -413,6 +459,7 @@ class ModuleRepoViewModel(
                     }
                     // 本次成功拉到模块才覆盖磁盘快照；keepOld 时沿用旧快照，不拿空列表盖掉好缓存。
                     if (!keepOld && outcome.modules.isNotEmpty()) {
+                        lastModules = sorted
                         viewModelScope.launch(Dispatchers.IO) { RepoIndexCache.save(sorted) }
                     }
                     // 新的抓取结果落地时把「已关掉的通知」清空：用户关掉的是这一次的失败，不是表示
@@ -521,7 +568,8 @@ class ModuleRepoViewModel(
                     // 失败路径不动它，用户填的地址就留在输入框里等着改或重试。
                     _uiState.update { it.copy(lastAddedSourceUrl = rawUrl) }
                     Toast.makeText(ksuApp, ksuApp.getString(R.string.module_repo_source_added), Toast.LENGTH_SHORT).show()
-                    refresh()
+                    // 源集合变了，缓存作废：必须真的再拉一次。
+                    refresh(force = true)
                     autoBackupRepoConfig()
                 }.onFailure { e ->
                     // 原始异常只进日志，不把堆栈/原始 message 直接抛给用户；按异常类别映射成可读文案。
@@ -582,7 +630,7 @@ class ModuleRepoViewModel(
         sourceRepo.removeSource(id)
         reloadSources()
         dropSelectionIfLost(id)
-        refresh()
+        refresh(force = true)
         autoBackupRepoConfig()
     }
 
@@ -590,7 +638,7 @@ class ModuleRepoViewModel(
         sourceRepo.setSourceEnabled(id, enabled)
         reloadSources()
         if (!enabled) dropSelectionIfLost(id)
-        refresh()
+        refresh(force = true)
         autoBackupRepoConfig()
     }
 
@@ -603,7 +651,7 @@ class ModuleRepoViewModel(
     fun restoreCoolapkSource() {
         sourceRepo.restoreCoolapkSource()
         reloadSources()
-        refresh()
+        refresh(force = true)
         autoBackupRepoConfig()
     }
 
@@ -685,7 +733,8 @@ class ModuleRepoViewModel(
     private fun runPendingRefresh() {
         if (pendingRefresh) {
             pendingRefresh = false
-            refresh()
+            // 排队的那次是用户明确要的刷新，别被缓存挡掉。
+            refresh(force = true)
         }
     }
 }

@@ -9,7 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.SdStorage
+import androidx.compose.material.icons.rounded.SdStorage
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -167,12 +167,12 @@ fun SlotSelectionDialogMiuix(
                     SlotOption(
                         slot = "a",
                         titleText = stringResource(id = R.string.slot_a),
-                        icon = Icons.Filled.SdStorage
+                        icon = Icons.Rounded.SdStorage
                     ),
                     SlotOption(
                         slot = "b",
                         titleText = stringResource(id = R.string.slot_b),
-                        icon = Icons.Filled.SdStorage
+                        icon = Icons.Rounded.SdStorage
                     )
                 )
 
