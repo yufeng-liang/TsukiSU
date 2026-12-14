@@ -1019,11 +1019,13 @@ fun AiChatMiuix(
                             label = stringResource(R.string.ai_session_search_placeholder),
                             useLabelAsPlaceholder = true,
                             leadingIcon = {
+                                // miuix 的 leadingIcon 槽位不带内边距（图标直接贴在框线左端），
+                                // 按官方 textfield 文档的写法自己补 12dp，文字才不会紧贴边框
                                 Icon(
                                     painter = rememberSymbolPainter(MiuixIcons.Symbol.Search),
                                     contentDescription = null,
                                     tint = colorScheme.onSurfaceVariantSummary,
-                                    modifier = Modifier.size(18.dp),
+                                    modifier = Modifier.padding(horizontal = 12.dp),
                                 )
                             },
                         )
