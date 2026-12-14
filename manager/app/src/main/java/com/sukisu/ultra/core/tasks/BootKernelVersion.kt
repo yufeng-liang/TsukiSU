@@ -37,7 +37,26 @@ object BootKernelVersion {
         4L to 1584L,
     )
 
-    private val kmiRegex = Regex("""(\d+\.\d+)(?:\S+)?(android\d+)""")
+    private val kmiRegex = Regex("""(\d+\.\d+)(?:\S+)?(android\d+)(?:-(\d+))?""")
+
+    /**
+     * 与 ksud 的 KMI_GENERATIONS 对齐：同一个 Android 版本里 ABI 断代的 KMI，
+     * 按代际各出一份模块，命名成 `<kmi>-kg<代际>`。
+     * android17-6.18 在 6.18.65 换了 task_struct / selinux_state 布局，
+     * 所以分成 kg5（6.18.32 起）和 kg6（6.18.65 起）。
+     */
+    private val kmiGenerations = mapOf("android17-6.18" to listOf(5, 6))
+
+    /** 与 ksud 的 format_kmi 对齐：内核报的代际比最新一档新就取最新，比最老一档旧就取最老。 */
+    private fun formatKmi(androidVersion: String, kernelVersion: String, generation: Int?): String {
+        val kmi = "$androidVersion-$kernelVersion"
+        val generations = kmiGenerations[kmi] ?: return kmi
+        val chosen = when (generation) {
+            null -> generations.last()
+            else -> generations.lastOrNull { it <= generation } ?: generations.first()
+        }
+        return "$kmi-kg$chosen"
+    }
 
     private val gzipMagic = byteArrayOf(0x1F, 0x8B.toByte())
     private val xzMagic = byteArrayOf(0xFD.toByte(), 0x37, 0x7A, 0x58, 0x5A, 0x00)
@@ -181,7 +200,11 @@ object BootKernelVersion {
             val nul = (i until end).firstOrNull { buffer[it] == 0.toByte() } ?: end
             val text = String(buffer, i, nul - i, StandardCharsets.UTF_8)
             kmiRegex.find(text)?.let { match ->
-                return "${match.groupValues[2]}-${match.groupValues[1]}"
+                return formatKmi(
+                    match.groupValues[2],
+                    match.groupValues[1],
+                    match.groupValues[3].toIntOrNull(),
+                )
             }
         }
         return null

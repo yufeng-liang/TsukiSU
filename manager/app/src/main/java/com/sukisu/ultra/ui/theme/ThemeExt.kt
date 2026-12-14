@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ui.theme
 
+import android.content.Context
 import android.os.Build
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.spring
@@ -7,6 +8,7 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
@@ -24,6 +26,82 @@ import com.materialkolor.scheme.SchemeNeutral
 import com.materialkolor.scheme.SchemeRainbow
 import com.materialkolor.scheme.SchemeTonalSpot
 import com.materialkolor.scheme.SchemeVibrant
+
+/**
+ * 调色板页色块只需要五个颜色，不必为每个色块建一整份 ColorScheme。
+ *
+ * 一整份 ColorScheme 有五十多个颜色、每个都要跑一次 material-color-utilities
+ * 的取色计算；调色板一屏二十来个色块就等于算二十来份，进页面那一帧全压在主线程上。
+ */
+@Immutable
+data class ColorButtonPalette(
+    val surfaceContainer: Color,
+    val primaryContainer: Color,
+    val tertiaryContainer: Color,
+    val primary: Color,
+    val onPrimary: Color,
+)
+
+fun ColorScheme.toColorButtonPalette(): ColorButtonPalette = ColorButtonPalette(
+    surfaceContainer = surfaceContainer,
+    primaryContainer = primaryContainer,
+    tertiaryContainer = tertiaryContainer,
+    primary = primary,
+    onPrimary = onPrimary,
+)
+
+/** 未指定种子色时（`Color.Unspecified`）用的默认色：取系统动态色的主色。 */
+fun resolveDefaultSeedColor(context: Context, isDark: Boolean): Color =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        (if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)).primary
+    } else {
+        FallbackSeedColor
+    }
+
+/** 只算色块需要的五个颜色，可在任意线程调用。 */
+fun computeColorButtonPalette(
+    seedColor: Color,
+    isDark: Boolean,
+    isAmoled: Boolean,
+    paletteStyle: PaletteStyle,
+    colorSpec: ColorSpec.SpecVersion,
+): ColorButtonPalette {
+    val scheme = createDynamicScheme(
+        seedColor = seedColor,
+        isDark = isDark,
+        paletteStyle = paletteStyle,
+        specVersion = colorSpec.effectiveFor(paletteStyle),
+    )
+    return ColorButtonPalette(
+        surfaceContainer = if (isAmoled) Color.Black else Color(scheme.surfaceContainer),
+        primaryContainer = Color(scheme.primaryContainer),
+        tertiaryContainer = Color(scheme.tertiaryContainer),
+        primary = Color(scheme.primary),
+        onPrimary = Color(scheme.onPrimary),
+    )
+}
+
+/** paletteStyle 映射到 MCPU 6.x 的对应 scheme，调用方不要再各自写一份 when。 */
+private fun createDynamicScheme(
+    seedColor: Color,
+    isDark: Boolean,
+    paletteStyle: PaletteStyle,
+    specVersion: ColorSpec.SpecVersion,
+): DynamicScheme {
+    val hct = Hct.fromInt(seedColor.toArgb())
+    val platform = DynamicScheme.Platform.PHONE
+    return when (paletteStyle) {
+        PaletteStyle.TonalSpot -> SchemeTonalSpot(hct, isDark, 0.0, specVersion, platform)
+        PaletteStyle.Neutral -> SchemeNeutral(hct, isDark, 0.0, specVersion, platform)
+        PaletteStyle.Vibrant -> SchemeVibrant(hct, isDark, 0.0, specVersion, platform)
+        PaletteStyle.Expressive -> SchemeExpressive(hct, isDark, 0.0, specVersion, platform)
+        PaletteStyle.Rainbow -> SchemeRainbow(hct, isDark, 0.0, specVersion, platform)
+        PaletteStyle.FruitSalad -> SchemeFruitSalad(hct, isDark, 0.0, specVersion, platform)
+        PaletteStyle.Monochrome -> SchemeMonochrome(hct, isDark, 0.0, specVersion, platform)
+        PaletteStyle.Fidelity -> SchemeFidelity(hct, isDark, 0.0, specVersion, platform)
+        PaletteStyle.Content -> SchemeContent(hct, isDark, 0.0, specVersion, platform)
+    }
+}
 
 fun ColorScheme.amoledBackground(amoled: Boolean): ColorScheme =
     if (!amoled) this
@@ -73,19 +151,7 @@ private fun buildDynamicColorScheme(
     paletteStyle: PaletteStyle,
     specVersion: ColorSpec.SpecVersion,
 ): ColorScheme {
-    val hct = Hct.fromInt(seedArgb)
-    val platform = DynamicScheme.Platform.PHONE
-    val scheme = when (paletteStyle) {
-        PaletteStyle.TonalSpot -> SchemeTonalSpot(hct, isDark, 0.0, specVersion, platform)
-        PaletteStyle.Neutral -> SchemeNeutral(hct, isDark, 0.0, specVersion, platform)
-        PaletteStyle.Vibrant -> SchemeVibrant(hct, isDark, 0.0, specVersion, platform)
-        PaletteStyle.Expressive -> SchemeExpressive(hct, isDark, 0.0, specVersion, platform)
-        PaletteStyle.Rainbow -> SchemeRainbow(hct, isDark, 0.0, specVersion, platform)
-        PaletteStyle.FruitSalad -> SchemeFruitSalad(hct, isDark, 0.0, specVersion, platform)
-        PaletteStyle.Monochrome -> SchemeMonochrome(hct, isDark, 0.0, specVersion, platform)
-        PaletteStyle.Fidelity -> SchemeFidelity(hct, isDark, 0.0, specVersion, platform)
-        PaletteStyle.Content -> SchemeContent(hct, isDark, 0.0, specVersion, platform)
-    }
+    val scheme = createDynamicScheme(Color(seedArgb), isDark, paletteStyle, specVersion)
     return ColorScheme(
         primary = Color(scheme.primary),
         onPrimary = Color(scheme.onPrimary),

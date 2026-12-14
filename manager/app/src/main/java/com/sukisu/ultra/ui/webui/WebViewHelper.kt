@@ -5,6 +5,7 @@ import android.app.Activity
 import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
@@ -20,15 +21,14 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.webkit.WebViewAssetLoader
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import com.sukisu.ultra.R
-import com.sukisu.ultra.data.model.AppInfo
+import com.sukisu.ultra.data.model.InstalledPackage
 import com.sukisu.ultra.data.repository.ModuleRepositoryImpl
+import com.sukisu.ultra.ksuApp
 import com.sukisu.ultra.ui.util.AppIconCache
 import com.sukisu.ultra.ui.util.createRootShell
 import com.sukisu.ultra.ui.util.withMainUserUid
-import com.sukisu.ultra.ui.viewmodel.SuperUserViewModel
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -43,9 +43,40 @@ private fun loadDownloadJs(context: Context): String {
     return context.assets.open("webview/download.js").bufferedReader(Charsets.UTF_8).use { it.readText() }
 }
 
-/** 超级用户列表（只含有代码、需要授权管理的包），供已废弃的 `listPackages` 等接口使用。 */
-internal fun webUIApps(): List<AppInfo> = runBlocking {
-    SuperUserViewModel.loadApps(useCache = true).getOrNull()?.first.orEmpty()
+/**
+ * 全部已安装包（含 `FLAG_HAS_CODE == 0` 的纯资源包），供模块 WebUI 的包查询接口使用。
+ *
+ * 以前这两个接口读的是「超级用户」列表，而那份列表按 `FLAG_HAS_CODE` 过滤、
+ * 还剔掉了 WebView Zygote，于是模块 WebUI 问一个资源包的包信息只会拿到
+ * `Package not found or inaccessible`。图标那半之前已经改成直接问 PackageManager，
+ * 这里把包查询补齐，两边口径一致（对应上游「Include apps with hasCode=false in
+ * WebUI package queries」）。
+ *
+ * 只跳过资源覆盖包（RRO）：它们本来就不该出现在包列表里。
+ * 清单里声明了 `QUERY_ALL_PACKAGES`，所以这里能看到全部已安装包（仅当前用户）。
+ */
+@Volatile
+private var webUIPackagesCache: List<InstalledPackage> = emptyList()
+@Volatile
+private var webUIPackagesCacheAt = 0L
+
+internal fun webUIPackages(): List<InstalledPackage> {
+    val now = android.os.SystemClock.elapsedRealtime()
+    val cached = webUIPackagesCache
+    if (cached.isNotEmpty() && now - webUIPackagesCacheAt < 3_000L) return cached
+    val pm = ksuApp.packageManager
+    @Suppress("DEPRECATION")
+    val loaded = runCatching {
+        pm.getInstalledPackages(0).mapNotNull { pkg ->
+            val app = pkg.applicationInfo ?: return@mapNotNull null
+            val hasCode = (app.flags and ApplicationInfo.FLAG_HAS_CODE) != 0
+            if (!hasCode && app.isResourceOverlay) return@mapNotNull null
+            InstalledPackage(pkg, app, pm)
+        }
+    }.getOrDefault(emptyList())
+    webUIPackagesCache = loaded
+    webUIPackagesCacheAt = now
+    return loaded
 }
 
 /**

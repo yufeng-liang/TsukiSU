@@ -41,6 +41,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.layout.Placeable
+import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -59,8 +61,10 @@ import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
@@ -347,19 +351,9 @@ private fun DocumentBlock(
     style: TextStyle,
     modifier: Modifier = Modifier,
 ) {
-    val floated = floatImage(nodes)
-    if (floated != null && nodes.size > 1) {
-        BoxWithConstraints(modifier.fillMaxWidth()) {
-            val image = rememberDocumentImage(floated, renderer.baseUrl, renderer.imageSelections, maxWidth * 0.55f, LocalDocumentWidth.current)
-            val imageFirst = (floated.attr("align") == "left") == (LocalLayoutDirection.current == LayoutDirection.Ltr)
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (imageFirst) image.Content(modifier = documentAnchor(floated, renderer))
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    for (index in 1 until nodes.size) DocumentBlock(listOf(nodes[index]), renderer, style)
-                }
-                if (!imageFirst) image.Content(modifier = documentAnchor(floated, renderer))
-            }
-        }
+    val floated = remember(nodes) { floatImage(nodes) }
+    if (floated != null) {
+        DocumentFloatBlock(nodes, floated, renderer, style, modifier)
         return
     }
     val element = nodes.singleOrNull() as? Element
@@ -422,6 +416,91 @@ private fun DocumentBlock(
             else DocumentQuote(element, renderer, formatted, accent, blockModifier)
         }
         else -> DocumentChildren(element, renderer, formatted, blockModifier)
+    }
+}
+
+/**
+ * 浮动图片 + 文字绕排。
+ *
+ * 以前这里是 `Row(图, Column(段落))`：图在左、整段文字挤在右边，图下面的那一大块
+ * 永远空着。GitHub 上 `<img align="right">` 的常规排版是「开头几行贴着图，图的
+ * 高度用完之后文字回到整宽」，所以这里改用 [SubcomposeLayout]：
+ *
+ * 1. 先量图，拿到它的宽度与高度；
+ * 2. 按「窄栏宽度 = 总宽 - 图宽 - 间距」量第一段，找出它到第几行才越过图的底边；
+ * 3. 把这段文字按那个位置切成两截分别渲染：上半截窄、下半截整宽。
+ */
+@Composable
+private fun DocumentFloatBlock(
+    nodes: List<Node>,
+    floated: DocumentFloatImage,
+    renderer: DocumentRenderer,
+    style: TextStyle,
+    modifier: Modifier,
+) {
+    val documentWidth = LocalDocumentWidth.current
+    val first = nodes.first() as Element
+    val hasOpeningText = remember(floated) { floated.openingText.any(Node::isDocumentContent) }
+    // 图在左/右时，可点区域与锚点都挂在图（或包着它的 <a>）上；
+    // 如果图那一行没有文字，整个分组的锚点也跟着图走。
+    val imageAnchors = remember(first, floated, hasOpeningText) {
+        buildSet {
+            add(floated.source)
+            add(floated.image)
+            add(floated.fallback)
+            if (!hasOpeningText) add(first)
+        }.filterTo(mutableSetOf()) { it.hasAttr("id") || it.hasAttr("name") }
+    }
+    SubcomposeLayout(modifier.fillMaxWidth()) { constraints ->
+        val width = constraints.maxWidth
+        val image = subcompose(-1) {
+            val image = rememberDocumentImage(
+                floated.image,
+                renderer.baseUrl,
+                renderer.imageSelections,
+                width.toDp(),
+                documentWidth,
+                style.color,
+            )
+            val click = floated.href?.let { href -> { renderer.follow(href) } }
+            image.Content(onClick = click, modifier = documentAnchor(renderer.requestFor(imageAnchors)))
+        }.single().measure(Constraints(maxWidth = width))
+        val spacing = 12.dp.roundToPx()
+        val textWidth = (width - image.width - spacing).coerceAtLeast(0)
+        val paragraphConstraints = Constraints.fixedWidth(width)
+        val paragraphs = ArrayList<Pair<Placeable, Int>>(nodes.size)
+        var bottom = 0
+        fun measureParagraph(index: Int, content: List<Node>, paragraph: Element?) {
+            val y = if (paragraphs.isEmpty()) 0 else bottom + spacing
+            // 只有还压在图片高度范围内的那几段才用窄栏，之后再恢复整宽。
+            val exclusion = if (y < image.height) {
+                DocumentTextExclusion(textWidth, image.height - y, floated.onLeft)
+            } else {
+                null
+            }
+            val text = subcompose(index) {
+                val anchor = if (paragraph == null) Modifier else documentAnchor(paragraph, renderer)
+                Box(anchor) {
+                    DocumentText(
+                        content,
+                        renderer,
+                        paragraph?.documentStyle(style) ?: style,
+                        exclusion = exclusion,
+                    )
+                }
+            }.single().measure(paragraphConstraints)
+            paragraphs.add(text to y)
+            bottom = y + text.height
+        }
+        if (hasOpeningText) measureParagraph(0, floated.openingText, first.takeIf { it.normalName() == "p" })
+        for (index in floated.nextParagraph until nodes.size) {
+            val paragraph = nodes[index] as Element
+            measureParagraph(index, paragraph.childNodes(), paragraph)
+        }
+        layout(width, constraints.constrainHeight(maxOf(image.height, bottom))) {
+            image.place(if (floated.onLeft) 0 else width - image.width, 0)
+            for ((paragraph, y) in paragraphs) paragraph.place(0, y)
+        }
     }
 }
 

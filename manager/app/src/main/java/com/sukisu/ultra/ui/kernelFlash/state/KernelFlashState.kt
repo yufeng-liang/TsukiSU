@@ -6,10 +6,11 @@ import android.net.Uri
 import android.os.PowerManager
 import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.kernelFlash.KernelFlashSessionStore
-import com.sukisu.ultra.ui.kernelFlash.util.AssetsUtil
+import com.sukisu.ultra.ui.kernelFlash.util.AnyKernelPatcher
 import com.sukisu.ultra.ui.kernelFlash.util.BootBackup
 import com.sukisu.ultra.ui.kernelFlash.util.FlashPreflight
 import com.sukisu.ultra.ui.kernelFlash.util.KpmTools
+import com.sukisu.ultra.ui.util.getKsuDaemonPath
 import com.sukisu.ultra.ui.util.getRootShell
 import com.sukisu.ultra.ui.util.execKsud
 import com.sukisu.ultra.ui.util.rootAvailable
@@ -470,24 +471,26 @@ class HorizonKernelWorker(
         }
         val versionRegex = """\d+\.\d+\.\d+""".toRegex()
         val version = kernelVersion.let { versionRegex.find(it) }?.value ?: ""
-        val toolName = if (version.isNotEmpty()) {
-            val parts = version.split('.')
-            if (parts.size >= 2) {
-                val major = parts[0].toIntOrNull() ?: 0
-                val minor = parts[1].toIntOrNull() ?: 0
-                if (major < 5 || (major == 5 && minor <= 10)) "5_10" else "5_15+"
-            } else {
-                "5_15+"
-            }
-        } else {
-            "5_15+"
+        // 不再按内核版本挑预编译 mkbootfs：那两个二进制一个 32 位 ARM 静态、
+        // 一个依赖 /system/bin/linker64，在任何一类设备上都可能跑不起来。
+        // 统一写 wrapper 转发给 APK 内的 ksud，架构天然与设备一致。
+        val ksudPath = getKsuDaemonPath()
+        if (!File(ksudPath).isFile) {
+            throw IOException("Bundled ksud is unavailable: $ksudPath")
         }
-        val toolPath = "${sessionDir.absolutePath}/mkbootfs"
-        AssetsUtil.exportFiles(context, "$toolName-mkbootfs", toolPath)
-        state.addLog("${context.getString(R.string.kernel_version_log, version)} ${context.getString(R.string.tool_version_log, toolName)}")
-        requireCommand(false,
-            $$"sed -i '/chmod -R 755 tools bin;/i cp -f $$toolPath $AKHOME/tools;' $$binaryPath"
+        val toolFile = File(sessionDir, "mkbootfs")
+        toolFile.writeText(AnyKernelPatcher.buildMkbootfsWrapper(ksudPath))
+        state.addLog("${context.getString(R.string.kernel_version_log, version)} ${context.getString(R.string.tool_version_log, "ksud")}")
+        val binaryFile = File(binaryPath)
+        val patchedBinary = AnyKernelPatcher.injectMkbootfsCopy(
+            binaryFile.readText(),
+            toolFile.absolutePath,
         )
+        val tempBinary = File(binaryFile.parentFile, "${binaryFile.name}.tmp")
+        tempBinary.writeText(patchedBinary)
+        if (!tempBinary.renameTo(binaryFile)) {
+            throw IOException("Failed to update update-binary")
+        }
     }
 
     private fun flash() {
@@ -519,6 +522,10 @@ class HorizonKernelWorker(
                 writer.flush()
             }
 
+            // AnyKernel3 的非 ui_print 输出（tar/cpio/mount 的报错都在这里）先留在环形缓冲，
+            // 失败时回灌进日志，避免用户只看到一句「刷写失败」。
+            val nonUiLines = Array(40) { "" }
+            var nonUiCount = 0
             process.inputStream.bufferedReader().use { reader ->
                 reader.lineSequence().forEach { line ->
                     if (line.startsWith("ui_print")) {
@@ -536,11 +543,19 @@ class HorizonKernelWorker(
                                 state.updateProgress(0.95f)
                             }
                         }
+                    } else if (line.isNotBlank()) {
+                        nonUiLines[nonUiCount % nonUiLines.size] = line
+                        nonUiCount++
                     }
                 }
             }
             checkCanceled()
             if (process.waitFor() != 0) {
+                val total = nonUiCount.coerceAtMost(nonUiLines.size)
+                val start = if (nonUiCount > nonUiLines.size) nonUiCount % nonUiLines.size else 0
+                for (i in 0 until total) {
+                    state.addLog(nonUiLines[(start + i) % nonUiLines.size])
+                }
                 throw IOException(context.getString(R.string.flash_failed_message))
             }
         } finally {

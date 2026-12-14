@@ -62,7 +62,10 @@ jobs:
           - android14-6.1
           - android15-6.6
           - android16-6.12
-          - android17-6.18
+          # android17-6.18 在同一 Android 版本里换过内核 ABI，按 KMI 代际分包：
+          # kg5 = 6.18.32–6.18.64，kg6 = 6.18.65+
+          - android17-6.18-kg5
+          - android17-6.18-kg6
     uses: ./.github/workflows/ddk-lkm.yml
     with:
       kmi: ${{ matrix.kmi }}

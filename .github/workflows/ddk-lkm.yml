@@ -10,7 +10,7 @@ on:
       ddk_release:
         description: 'DDK release version'
         required: false
-        default: '20260828'
+        default: ''
         type: string
       package_name:
         description: 'package name of manager'
@@ -58,7 +58,9 @@ jobs:
     name: Build kernelsu.ko for ${{ inputs.kmi }}
     runs-on: ubuntu-latest
     container:
-      image: ghcr.io/ylarod/ddk-min:${{ inputs.kmi }}-${{ inputs.ddk_release }}
+      # android17-6.18 按 KMI 代际分包（kg5: 6.18.32 起、kg6: 6.18.65 起），
+      # 需要 20261202 那批用 clang-r596125 重编的镜像；其余 KMI 继续用经过验证的 20260828。
+      image: ghcr.io/ylarod/ddk-min:${{ inputs.kmi }}-${{ inputs.ddk_release || (startsWith(inputs.kmi, 'android17-6.18') && '20261202') || '20260828' }}
       options: --privileged
 
     steps:
@@ -171,6 +173,9 @@ jobs:
         unset CROSS_COMPILE
         export ARCH=x86_64
         kmi=${{ inputs.kmi }}
+        # 代际后缀（-kg5/-kg6）只用于选镜像和产物命名，
+        # ddk 镜像里的源码树与 kdir 仍叫 android17-6.18。
+        kmi=${kmi%-kg*}
         pushd /opt/ddk/src/$kmi
         export KDIR=/opt/ddk/kdir-x64/$kmi
 

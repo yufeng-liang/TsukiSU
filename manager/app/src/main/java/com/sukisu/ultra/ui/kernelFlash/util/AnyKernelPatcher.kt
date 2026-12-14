@@ -1,0 +1,54 @@
+package com.sukisu.ultra.ui.kernelFlash.util
+
+/**
+ * AnyKernel3 刷写脚本的文本补丁。
+ *
+ * 以前我们往 APK 里塞两个预编译的 `mkbootfs` 二进制（`5_10-mkbootfs` / `5_15+-mkbootfs`），
+ * 结果两个文件都不可用：`5_15+` 那份是 32 位 ARM 静态二进制，在只跑 64 位用户态的
+ * 设备上直接 `Exec format error`；`5_10` 那份是 64 位动态链接，依赖 `/system/bin/linker64`。
+ * 现在改成写一个几行的 wrapper，转发给打包在 APK 里的 ksud：
+ *
+ * ```sh
+ * #!/system/bin/sh
+ * exec '<nativeLibraryDir>/libksud.so' mkbootfs "$@"
+ * ```
+ *
+ * 再把它 `cp` 进 AnyKernel3 的 `tools/`，让打包脚本继续按 `tools/mkbootfs` 调用。
+ */
+object AnyKernelPatcher {
+    private const val CHMOD_ANCHOR = "chmod -R 755 tools bin;"
+
+    /** 单引号安全：`'` → `'"'"'`，让路径里有引号也能被 shell 原样还原。 */
+    internal fun quote(value: String): String = "'" + value.replace("'", "'\"'\"'") + "'"
+
+    fun buildMkbootfsWrapper(ksudPath: String): String {
+        return "#!/system/bin/sh\nexec ${quote(ksudPath)} mkbootfs \"\$@\"\n"
+    }
+
+    /**
+     * 在 `chmod -R 755 tools bin;` 之前插入 copy 语句：
+     * 这一行执行后 `tools/` 整个目录会被 chmod 755，拷贝过去的 wrapper 也才有执行位。
+     *
+     * 不用 `sed -i`：不同 ROM 的 toybox sed 对 `-i` 与 `i\` 的处理不一致，之前那版注入
+     * 在部分设备上会静默失败。这里纯 Kotlin 拼字符串，逐行保留原文件的行尾（含 `\r`）。
+     */
+    fun injectMkbootfsCopy(updateBinaryScript: String, mkbootfsPath: String): String {
+        val injection = "cp -f ${quote(mkbootfsPath)} \"\$AKHOME/tools/mkbootfs\";"
+        val trailingNewline = updateBinaryScript.endsWith("\n")
+        val rawLines = updateBinaryScript.split("\n")
+        val contentLines = if (trailingNewline) rawLines.dropLast(1) else rawLines
+        return buildString {
+            for (index in contentLines.indices) {
+                val line = contentLines[index].removeSuffix("\r")
+                if (line.contains(CHMOD_ANCHOR)) {
+                    append(injection)
+                    append('\n')
+                }
+                append(line)
+                if (index < contentLines.lastIndex || trailingNewline) {
+                    append('\n')
+                }
+            }
+        }
+    }
+}
