@@ -43,7 +43,7 @@ internal object CoolapkCaptchaHub {
     private val mutex = Mutex()
 
     @Volatile
-    private var attached = false
+    private var attachCount = 0
 
     @Volatile
     private var pending: Pending? = null
@@ -53,15 +53,15 @@ internal object CoolapkCaptchaHub {
 
     /** 聊天页挂载时登记，离开时注销；卸载不会打断正在进行的那一次 */
     fun attach() {
-        attached = true
+        attachCount += 1
     }
 
     fun detach() {
-        attached = false
+        if (attachCount > 0) attachCount -= 1
     }
 
-    /** 当前是否有界面能弹验证窗 */
-    fun canPrompt(): Boolean = attached
+    /** 当前是否有界面能弹验证窗；分屏下两个聊天页都挂载时不能因为一个退出就判「没人」 */
+    fun canPrompt(): Boolean = attachCount > 0
 
     /**
      * 请界面弹一次验证并等结果。
@@ -74,7 +74,7 @@ internal object CoolapkCaptchaHub {
         challenge: CoolapkCaptchaChallenge,
         timeoutMillis: Long = PROMPT_TIMEOUT_MILLIS,
     ): Boolean {
-        if (!attached) return false
+        if (attachCount <= 0) return false
         val app = context.applicationContext
         val deferred = CompletableDeferred<Boolean>()
         var replaced: CompletableDeferred<Boolean>? = null

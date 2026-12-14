@@ -90,15 +90,15 @@ private fun CoolapkCaptchaDialogMaterial(prompt: CoolapkCaptchaHub.Prompt) {
         properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false),
     ) {
         Box(
-            modifier = Modifier.fillMaxSize().padding(24.dp),
+            modifier = Modifier.fillMaxSize().padding(16.dp),
             contentAlignment = Alignment.Center,
         ) {
             Surface(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxSize(),
                 shape = RoundedCornerShape(28.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
             ) {
-                Column(modifier = Modifier.padding(20.dp)) {
+                Column(modifier = Modifier.fillMaxSize().padding(20.dp)) {
                     Text(
                         text = stringResource(R.string.ai_coolapk_captcha_title),
                         style = MaterialTheme.typography.titleMedium,
@@ -111,12 +111,14 @@ private fun CoolapkCaptchaDialogMaterial(prompt: CoolapkCaptchaHub.Prompt) {
                         modifier = Modifier.padding(top = 4.dp),
                     )
                     Spacer(modifier = Modifier.height(12.dp))
+                    // 给足高度而不是固定 236dp：易盾的 popup 弹层比这小窗高得多，
+                    // 高度不够会把滑条裁掉，用户根本拖不动
                     CaptchaWebContent(
                         prompt = prompt,
                         foreground = MaterialTheme.colorScheme.onSurface,
                         secondary = MaterialTheme.colorScheme.onSurfaceVariant,
                         accent = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.fillMaxWidth().height(236.dp),
+                        modifier = Modifier.fillMaxWidth().weight(1f),
                         onAccepted = { accepted = true },
                     )
                     Row(
@@ -143,12 +145,12 @@ private fun CoolapkCaptchaDialogMiuix(prompt: CoolapkCaptchaHub.Prompt) {
         properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false),
     ) {
         Box(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 24.dp),
+            modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 16.dp),
             contentAlignment = Alignment.Center,
         ) {
             Column(
                 modifier = Modifier
-                    .fillMaxWidth()
+                    .fillMaxSize()
                     .squircleBackground(color = colorScheme.surface, cornerRadius = 24.dp)
                     .padding(20.dp),
             ) {
@@ -164,12 +166,13 @@ private fun CoolapkCaptchaDialogMiuix(prompt: CoolapkCaptchaHub.Prompt) {
                     modifier = Modifier.padding(top = 4.dp),
                 )
                 Spacer(modifier = Modifier.height(12.dp))
+                // 同 Material 分支：验证弹层需要整块高度，固定高度会裁掉滑条
                 CaptchaWebContent(
                     prompt = prompt,
                     foreground = colorScheme.onSurface,
                     secondary = colorScheme.onSurfaceVariantSummary,
                     accent = colorScheme.primary,
-                    modifier = Modifier.fillMaxWidth().height(236.dp),
+                    modifier = Modifier.fillMaxWidth().weight(1f),
                     onAccepted = { accepted = true },
                 )
                 Row(

@@ -584,6 +584,7 @@
   <string name="ai_coolapk_auth_blob_missing">Not available</string>
   <string name="ai_coolapk_auth_blob_extract">Extract</string>
   <string name="ai_coolapk_auth_blob_ok">Signature data ready (%1$s bytes)</string>
+  <string name="ai_coolapk_auth_blob_bundled_notice">Could not extract from the Coolapk APK (not installed or no root); the built-in copy is still in use.</string>
   <string name="ai_coolapk_auth_blob_failed">Extract failed: %1$s</string>
   <!-- Coolapk human check: shown only when Coolapk asks for it; the page text uses these too -->
   <string name="ai_coolapk_captcha_title">Coolapk verification</string>
@@ -609,8 +610,8 @@
   <string name="ai_coolapk_reason_parse_error">Could not parse Coolapk\'s sign-in info</string>
   <string name="ai_coolapk_reason_su_failed">The root read failed; check the grant and retry</string>
   <string name="ai_coolapk_reason_apk_missing">Coolapk\'s APK was not found; make sure it is installed</string>
-  <string name="ai_coolapk_reason_blob_missing">No usable signing material in the Coolapk APK; update Coolapk and retry</string>
-  <string name="ai_coolapk_reason_blob_empty">Signing material is empty; extract it again</string>
+  <string name="ai_coolapk_reason_blob_missing">No usable signing material in this build (the bundled copy is missing too); reinstall the full APK</string>
+  <string name="ai_coolapk_reason_blob_empty">Signing material is empty: the bundled copy is corrupt or the APK is incomplete; reinstall and retry</string>
   <string name="ai_coolapk_reason_sign_failed">Request signing failed; retry, or update Coolapk and read the sign-in info again</string>
   <string name="ai_coolapk_reason_device_missing">The device identifier is missing; tap Regenerate and retry</string>
   <string name="ai_coolapk_reason_unknown">Unknown failure; open Technical details for the raw reason</string>
@@ -626,7 +627,7 @@
   <string name="ai_mcp_ready_title_checking">Checking Coolapk sign-in info…</string>
   <string name="ai_mcp_ready_desc_no_login">Reading the Coolapk sign-in info on this device needs root access. Grant it to this app in TsukiSU, Superuser, then retry. Most tools also work without it.</string>
   <string name="ai_mcp_ready_desc_not_installed">Coolapk is not installed, so its sign-in info cannot be read. Paste a Cookie by hand, or install Coolapk, sign in and tap One-tap setup. Most tools work signed out.</string>
-  <string name="ai_mcp_ready_desc_no_blob">Signing material is missing; the first setup needs one root grant.</string>
+  <string name="ai_mcp_ready_desc_no_blob">Signing material is missing; the APK is likely incomplete — reinstall the full build.</string>
   <string name="ai_mcp_ready_desc_no_device">The device identifier is missing; One-tap setup creates it without root.</string>
   <string name="ai_mcp_ready_action">One-tap setup</string>
   <string name="ai_mcp_ready_running">Setting up…</string>
@@ -637,7 +638,7 @@
   <string name="ai_coolapk_auth_state_ready">Ready, every Coolapk tool works</string>
   <string name="ai_coolapk_auth_state_no_login">Sign-in info not read (most tools work signed out)</string>
   <string name="ai_coolapk_auth_state_no_device">Device identifier not read (regenerate it)</string>
-  <string name="ai_coolapk_auth_state_no_blob">Signing material not ready (root access required)</string>
+  <string name="ai_coolapk_auth_state_no_blob">Signing material not ready (APK may be incomplete)</string>
   <string name="ai_coolapk_auth_state_not_installed">Coolapk is not installed (Cookie can be entered by hand)</string>
   <string name="ai_coolapk_auth_ready_now">Set up</string>
   <string name="ai_coolapk_auth_ready_running">Reading from Coolapk on this phone…</string>

@@ -103,9 +103,14 @@ internal class CoolapkCaptchaTool(private val client: CoolapkHttpClient) : Local
         CoolapkCaptchaStore.clear(context, key)
         val verified = CoolapkCaptchaHub.request(context, key, challenge)
         if (verified) {
-            LocalMcpToolResult.of("验证已通过，凭证已保存；现在可以重试刚才失败的请求。")
+            // 验过了：挑战作废，别让下一轮请求拿着过期 id 再弹一次窗
+            client.clearCaptchaChallenge()
+            LocalMcpToolResult.of("验证已通过，凭证已保存；现在可以重试刚才失败的请求（端点冷却会自动解除）。")
         } else {
-            LocalMcpToolResult.fail("验证未完成（用户取消或超时）。稍后重试原请求会再弹一次验证窗口。")
+            LocalMcpToolResult.fail(
+                "验证未完成（用户取消或超时）。可以再调一次 coolapk_captcha 的 start；" +
+                    "端点冷却结束后重试原请求也会重新弹窗。",
+            )
         }
     }
 }
@@ -162,7 +167,7 @@ internal class CoolapkDoctorTool(private val client: CoolapkHttpClient) : LocalM
                 .onSuccess { token -> lines.add("   令牌试算：成功（v3，长度 " + token.length + "）") }
                 .onFailure { error ->
                     lines.add("   令牌试算：失败（" + error.javaClass.simpleName + "）")
-                    problems.add("令牌算不出来：签名材料与设备码对不上，换设备码或重新提取材料")
+                    problems.add("令牌算不出来：设备码与签名材料对不上，先换设备码；仍不行就重装完整安装包")
                 }
         } else {
             lines.add("   令牌试算：跳过（缺签名材料或设备码）")

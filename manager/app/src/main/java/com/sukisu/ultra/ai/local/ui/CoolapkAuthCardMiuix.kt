@@ -285,11 +285,19 @@ internal fun CoolapkAuthCardMiuix(modifier: Modifier = Modifier) {
                 .onSuccess { status ->
                     blobCached = status.ready
                     blobSource = status.source
-                    notice = CoolapkNotice(
-                        res = R.string.ai_coolapk_auth_blob_ok,
-                        arg = status.size.toString(),
-                        group = CoolapkNoticeGroup.BLOB,
-                    )
+                    // 提取失败时 load 会降级用内置数据，这里不能报「提取成功」
+                    notice = if (status.source == BlobSource.BUNDLED) {
+                        CoolapkNotice(
+                            res = R.string.ai_coolapk_auth_blob_bundled_notice,
+                            group = CoolapkNoticeGroup.BLOB,
+                        )
+                    } else {
+                        CoolapkNotice(
+                            res = R.string.ai_coolapk_auth_blob_ok,
+                            arg = status.size.toString(),
+                            group = CoolapkNoticeGroup.BLOB,
+                        )
+                    }
                 }
                 .onFailure {
                     notice = CoolapkNotice(

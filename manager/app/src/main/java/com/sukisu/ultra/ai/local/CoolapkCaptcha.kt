@@ -27,8 +27,13 @@ internal data class CoolapkCaptchaChallenge(
     val idPrefix: String get() = captchaId.take(8)
 
     companion object {
-        /** 易盾 id 是一串 16 进制；长度不固定，给一个能覆盖所有版本的范围 */
-        private val ID_PATTERN = Regex("[0-9a-fA-F]{8,64}")
+        /**
+         * 易盾 id：与参考实现 captcha.py 的约束保持一致（字母数字与 -_，1~128 位）。
+         *
+         * 不在这里收紧成「纯 16 进制 32 位」：易盾换版本换个 id 形态时，
+         * 收紧的后果不是拒绝一个脏值，而是整条恢复路径失效、只剩等冷却。
+         */
+        private val ID_PATTERN = Regex("[0-9A-Za-z_-]{1,128}")
 
         /** 服务端自定义字段名，形如 `_abc123`；不合规就退回 Cookie 方式 */
         private val FIELD_PATTERN = Regex("_[0-9A-Za-z_]{0,63}")
@@ -83,9 +88,12 @@ internal data class CoolapkCaptchaCredential(val token: String, val field: Strin
             return true
         }
 
+        /** 页面若直接回传整串 token（旧模板这么写过），先剥掉前缀，免得拼成 NEC:xx:NEC:xx:... */
+        private val NEC_PREFIX = Regex("^NEC:[0-9A-Za-z_-]{1,8}:")
+
         /** 把页面交回来的 validate 拼成凭证；不合规返回 null（宁可当作没验过） */
         fun build(challenge: CoolapkCaptchaChallenge, validate: String): CoolapkCaptchaCredential? {
-            val value = validate.trim()
+            val value = validate.trim().replaceFirst(NEC_PREFIX, "")
             if (value.length !in MIN_VALIDATE..MAX_VALIDATE) return null
             if (!isPrintable(value)) return null
             return CoolapkCaptchaCredential("NEC:" + challenge.idPrefix + ":" + value, challenge.captchaField)
@@ -126,23 +134,35 @@ internal object CoolapkCaptchaStore {
 
     fun load(context: Context, identityKey: String): CoolapkCaptchaCredential? = try {
         val file = fileOf(context, identityKey)
-        if (!file.isFile) {
+        val obj = if (file.isFile) readObject(file) else null
+        val token = obj?.let { CoolapkJson.str(it, KEY_TOKEN) }?.takeIf { it.isNotBlank() }
+        val savedAt = obj?.let { CoolapkJson.long(it, KEY_TIME) } ?: 0L
+        if (token == null || System.currentTimeMillis() - savedAt > MAX_AGE_MILLIS) {
+            runCatching { file.delete() }
             null
         } else {
-            val obj = json.parseToJsonElement(file.readText()) as? JsonObject
-            val token = obj?.let { CoolapkJson.str(it, KEY_TOKEN) }?.takeIf { it.isNotBlank() }
-            val savedAt = obj?.let { CoolapkJson.long(it, KEY_TIME) } ?: 0L
-            if (token == null || System.currentTimeMillis() - savedAt > MAX_AGE_MILLIS) {
-                runCatching { file.delete() }
-                null
-            } else {
-                CoolapkCaptchaCredential(token, CoolapkJson.str(obj, KEY_FIELD).orEmpty())
-            }
+            CoolapkCaptchaCredential(token, CoolapkJson.str(obj, KEY_FIELD).orEmpty())
         }
     } catch (e: Exception) {
         // 凭证坏了只是「这一趟重新验一次」，不该把整条请求链打断
         null
     }
+
+    /**
+     * 凭证的写入时间（毫秒）；没有凭证或读不出来时返回 0。
+     *
+     * 网络层用它判断「刚刚验过没有」：端点冷却期内如果凭证是新的，
+     * 说明用户已经完成验证，那这次冷却就该作废，否则验完还要白等五分钟。
+     */
+    fun savedAt(context: Context, identityKey: String): Long = try {
+        val file = fileOf(context, identityKey)
+        if (!file.isFile) 0L else readObject(file)?.let { CoolapkJson.long(it, KEY_TIME) } ?: 0L
+    } catch (e: Exception) {
+        0L
+    }
+
+    private fun readObject(file: File): JsonObject? =
+        json.parseToJsonElement(file.readText()) as? JsonObject
 
     fun save(context: Context, identityKey: String, credential: CoolapkCaptchaCredential) {
         val blob = buildJsonObject {

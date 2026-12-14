@@ -775,8 +775,8 @@ internal object CoolapkFormat {
      */
     fun nextActionText(e: CoolapkException): String = e.nextAction
         ?: if (e.challenge != null) {
-            "告诉用户这次需要过一次人机验证：请他在聊天界面点「完成验证」，验完再重试本请求；" +
-                "刚才那份验证凭证没被接受或已过期。"
+            "这次需要过一次人机验证：调用 coolapk_captcha（action=start）让用户「完成验证」；" +
+                "验过之后原样重试本请求即可，端点冷却会自动解除。"
         } else {
             when (e.kind) {
                 CoolapkException.KIND_CAPTCHA ->

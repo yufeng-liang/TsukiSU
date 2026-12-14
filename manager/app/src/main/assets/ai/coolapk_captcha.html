@@ -10,7 +10,8 @@
 :root{--fg:__FG__;--sub:__SUB__;--accent:__ACCENT__}
 html,body{margin:0;padding:0;background:transparent;color:var(--sub);
   font:15px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-text-size-adjust:100%}
-.wrap{padding:4px 2px}
+/* 竖向居中：窗口是整块高度，内容不居中会全部堆在顶部，弹层一开就显得空 */
+.wrap{padding:4px 2px;min-height:100vh;display:flex;flex-direction:column;justify-content:center}
 h2{font-size:16px;margin:0 0 6px;color:var(--fg)}
 p{margin:0 0 10px}
 button{font:inherit;border:0;border-radius:10px;background:var(--accent);color:#fff;
@@ -45,8 +46,12 @@ elHint.textContent = label('hint', '');
 button.textContent = label('loading', '');
 
 let pendingToken = '';
+// 已经交给原生、正在等它落盘：这期间弹层关闭的回调不该再把按钮刷回「开始验证」
+let submitted = false;
 function submit(token) {
+  submitted = true;
   pendingToken = '';
+  // 只交回原始 validate：NEC 前缀由原生按当前挑战统一拼，页面自己拼会在 Kotlin 那侧再拼一次
   if (bridge && bridge.onValidate) bridge.onValidate(token);
   elStatus.textContent = label('done', '');
   button.textContent = label('doneButton', '');
@@ -55,6 +60,7 @@ function submit(token) {
 
 // 原生判断凭证不可接受时回调这里：把「已完成」回滚成「再试一次」
 window.__nativeFailed = () => {
+  submitted = false;
   elStatus.textContent = label('invalid', '');
   button.disabled = false;
   button.textContent = label('retry', '');
@@ -88,10 +94,11 @@ button.onclick = () => {
         button.textContent = label('retry', '');
         return;
       }
-      pendingToken = `NEC:${captchaId.slice(0, 8)}:${data.validate}`;
+      pendingToken = data.validate;
       submit(pendingToken);
     },
     onClose: () => {
+      if (submitted) return;
       if (!button.disabled) return;
       button.disabled = false;
       button.textContent = label('start', '');

@@ -47,15 +47,24 @@ class CoolapkCaptchaTest {
     }
 
     @Test
-    fun challengeRejectedWhenIdIsNotHex() {
-        val root = buildJsonObject { put("captchaId", "not-a-captcha") }
+    fun challengeRejectedWhenIdHasIllegalChars() {
+        // 只在「形态明显不对」时拒绝：允许字母数字与 -_，但空格、斜杠这类会污染请求头
+        val root = buildJsonObject { put("captchaId", "abc 123/def") }
         assertNull(CoolapkCaptchaChallenge.fromErrorRoot(root))
     }
 
     @Test
-    fun challengeRejectedWhenIdTooShort() {
-        val root = buildJsonObject { put("captchaId", "abc123") }
+    fun challengeRejectedWhenIdTooLong() {
+        val root = buildJsonObject { put("captchaId", "a".repeat(129)) }
         assertNull(CoolapkCaptchaChallenge.fromErrorRoot(root))
+    }
+
+    @Test
+    fun challengeAcceptsDashAndUnderscore() {
+        // 与参考实现对齐：id 形态不是纯十六进制时也要认，否则只能干等冷却
+        val root = buildJsonObject { put("captchaId", "abcd-1234_efgh") }
+        val challenge = requireNotNull(CoolapkCaptchaChallenge.fromErrorRoot(root))
+        assertEquals("abcd-123", challenge.idPrefix)
     }
 
     @Test
@@ -94,6 +103,19 @@ class CoolapkCaptchaTest {
         val challenge = CoolapkCaptchaChallenge("abcdef1234567890", "_captchaVerifyParam")
         val credential = requireNotNull(CoolapkCaptchaCredential.build(challenge, "abcdefghijklmnop"))
         assertEquals("_captchaVerifyParam", credential.field)
+    }
+
+    @Test
+    fun credentialStripsPrefixAlreadyPresent() {
+        // 页面直接回传整串 token 时不能再拼一次前缀：否则服务端拿到 NEC:xx:NEC:xx:validate，
+        // 每次验证都会被判无效，用户会陷在「验完还是不行」的循环里
+        val challenge = CoolapkCaptchaChallenge("abcdef1234567890")
+        val raw = "abcdefghijklmnopqrstuvwxyz012345"
+        val credential = requireNotNull(
+            CoolapkCaptchaCredential.build(challenge, "NEC:abcdef12:" + raw),
+        )
+        assertEquals("NEC:abcdef12:" + raw, credential.token)
+        assertEquals(1, credential.token.split("NEC:").size - 1)
     }
 
     @Test

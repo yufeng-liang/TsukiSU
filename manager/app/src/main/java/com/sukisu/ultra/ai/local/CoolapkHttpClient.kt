@@ -91,6 +91,14 @@ internal class CoolapkHttpClient {
         private const val CAPTCHA_COOLDOWN_SECONDS = 300f
 
         /**
+         * 凭证多久之内算「刚验过」。
+         *
+         * 比冷却时长宽一倍多：冷却最多 300 秒，凭证只要写于 10 分钟内就必然属于这次验证；
+         * 放太宽会把昨天验过的旧凭证当成新凭证，放太紧又可能刚好错过。
+         */
+        private const val CAPTCHA_FRESH_WINDOW_MILLIS = 10L * 60L * 1000L
+
+        /**
          * 401/403 响应体里只有这些强特征才算风控。
          *
          * 「验证」「限制」「稍后」这类弱词在登录失效提示里同样会出现，命中它们只会把
@@ -203,6 +211,11 @@ internal class CoolapkHttpClient {
     var lastCaptchaChallenge: CoolapkCaptchaChallenge? = null
         private set
 
+    /** 验证已通过：清掉「最近挑战」，免得后续请求拿着过期的 captchaId 再弹一次窗 */
+    fun clearCaptchaChallenge() {
+        lastCaptchaChallenge = null
+    }
+
     /** 图片下载专用：自己跟跳转、每跳都验域名，所以关掉 OkHttp 的自动重定向 */
     private val imageClient: OkHttpClient by lazy {
         sharedClient.newBuilder()
@@ -270,12 +283,18 @@ internal class CoolapkHttpClient {
             if (cached != null) return cached
         }
         blockedRemaining(basePath)?.let { remaining ->
-            throw CoolapkException(
-                "端点 " + basePath + " 处于验证码冷却期（约 " + remaining.toInt() +
-                    "s 后解除），本次请求未发出",
-                CoolapkException.KIND_CAPTCHA,
-                retryAfter = remaining,
-            )
+            // 凭证可能在别处刚更新（coolapk_captcha 里验过、或换了身份）：冷却随之作废。
+            // 不比对的话，用户验完还得白等一整个冷却期，看起来就是「验了没用」。
+            if (!captchaVerifiedRecently(credentials)) {
+                throw CoolapkException(
+                    "端点 " + basePath + " 处于验证码冷却期（约 " + remaining.toInt() +
+                        "s 后解除），本次请求未发出",
+                    CoolapkException.KIND_CAPTCHA,
+                    retryAfter = remaining,
+                    challenge = lastCaptchaChallenge,
+                )
+            }
+            clearBlocked(basePath)
         }
         var lastError: CoolapkException? = null
         var lastStatus = -1
@@ -298,13 +317,16 @@ internal class CoolapkHttpClient {
                 // 易盾挑战：能人工过的验证码就别让用户干等冷却。验过之后清掉端点冷却并原地重试，
                 // 这样同一轮对话里助手不必再发一次请求，用户也只看到「结果晚了十几秒」。
                 val challenge = e.challenge
+                if (challenge != null) {
+                    // 先记下挑战：即便这一趟已经弹过一次、不再重复弹，coolapk_captcha 也要能拿到它
+                    lastCaptchaChallenge = challenge
+                }
                 if (challenge != null && !captchaAttempted) {
                     captchaAttempted = true
-                    lastCaptchaChallenge = challenge
                     if (verifyCaptcha(credentials, challenge)) {
                         clearBlocked(basePath)
                         // 已经过掉了这个挑战：清掉「最近挑战」，免得 doctor 与 coolapk_captcha 一直报「有挑战」
-                        lastCaptchaChallenge = null
+                        clearCaptchaChallenge()
                         // 不带上这次挑战的 retryAfter：验完就重试，退避不能去读「冷却 300 秒」那个数
                         lastError = null
                         lastStatus = -1
@@ -566,8 +588,13 @@ internal class CoolapkHttpClient {
         captcha: CoolapkCaptchaCredential?,
     ): String? {
         if (captcha == null || captcha.field.isNotEmpty()) return cookie
-        val entry = "validate=" + encode(captcha.token)
-        return if (cookie.isNullOrBlank()) entry else cookie + "; " + entry
+        // 先剔掉原有的 validate=：本机酷安 Cookie 里可能已经有上一次的旧值，
+        // 留着两条同名 Cookie 时服务端取的是先出现的那条 —— 用户验过了却依旧被拒
+        val kept = cookie.orEmpty()
+            .split(";")
+            .map { it.trim() }
+            .filter { it.isNotEmpty() && it.substringBefore("=").trim() != "validate" }
+        return (kept + ("validate=" + encode(captcha.token))).joinToString("; ")
     }
 
     /**
@@ -769,6 +796,21 @@ internal class CoolapkHttpClient {
         val key = CoolapkCaptchaStore.identityKey(credentials, deviceCode(credentials))
         withContext(Dispatchers.IO) { CoolapkCaptchaStore.clear(context, key) }
         return CoolapkCaptchaHub.request(context, key, challenge)
+    }
+
+    /**
+     * 凭证是不是「刚验过」。
+     *
+     * 验证页与 `coolapk_captcha` 都会绕开 [request] 直接写盘，所以冷却期内只要凭证很新，
+     * 就说明用户刚完成验证：此时再拿冷却拦自己，用户会看到「验了还是不行」。
+     * 反过来，进程重启后读到的旧凭证时间戳很老，不会误清风控冷却。
+     */
+    private suspend fun captchaVerifiedRecently(credentials: CoolapkCredentials): Boolean {
+        val context = CoolapkRuntime.requireContext()
+        val key = CoolapkCaptchaStore.identityKey(credentials, deviceCode(credentials))
+        val savedAt = withContext(Dispatchers.IO) { CoolapkCaptchaStore.savedAt(context, key) }
+        if (savedAt <= 0L) return false
+        return System.currentTimeMillis() - savedAt <= CAPTCHA_FRESH_WINDOW_MILLIS
     }
 
     // ------------------------------------------------------------ 限流与退避
