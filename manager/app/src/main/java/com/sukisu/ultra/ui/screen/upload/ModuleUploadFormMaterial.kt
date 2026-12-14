@@ -742,7 +742,7 @@ private fun UploadZipCardMaterial(
             // 与网页端同一套字段边界 —— 以前这四项在这里也锁死，包里写错一个名字就只能
             // 换电脑改，同一个包在两端得到不同结论。
             SectionLabelMaterial(
-                icon = Icons.Outlined.Description,
+                icon = Icons.Outlined.Info,
                 text = stringResource(R.string.mo_up_section_readonly),
             )
             Column(
@@ -799,7 +799,7 @@ private fun UploadZipCardMaterial(
 
             // 可覆盖的文案：从包内读出来做初值，改完只影响本次投稿，ZIP 一个字节都不动。
             SectionLabelMaterial(
-                icon = Icons.Outlined.Edit,
+                icon = Icons.Outlined.Description,
                 text = stringResource(R.string.mo_up_section_meta),
             )
             OutlinedTextField(

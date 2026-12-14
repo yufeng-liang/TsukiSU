@@ -353,7 +353,7 @@ class ModuleUploadRulesTest {
             signature: Boolean = true,
             submitting: Boolean = false,
             limit: ModuleUploadRules.LimitProblem = ModuleUploadRules.LimitProblem.NONE,
-        ) = ModuleUploadRules.canSubmit(items, uid, consent, signature, submitting, limit)
+        ) = ModuleUploadRules.canSubmit(items, uid, true, consent, signature, submitting, limit)
 
         assertTrue(can())
         assertFalse(can(uid = false))
@@ -394,7 +394,8 @@ class ModuleUploadRulesTest {
         ): Pair<Boolean, List<ModuleUploadRules.SubmitBlocker>> {
             val blockers = ModuleUploadRules.submitBlockers(
                 items = items,
-                uidVerified = uid,
+                uidReady = uid,
+                nicknameReady = true,
                 consent = consent,
                 signatureValid = signature,
                 submitting = submitting,
@@ -404,7 +405,8 @@ class ModuleUploadRulesTest {
             )
             val can = ModuleUploadRules.canSubmit(
                 items = items,
-                uidVerified = uid,
+                uidReady = uid,
+                nicknameReady = true,
                 consent = consent,
                 signatureValid = signature,
                 submitting = submitting,
@@ -486,7 +488,8 @@ class ModuleUploadRulesTest {
     fun `actionable count excludes states the user cannot change`() {
         val ownership = ModuleUploadRules.submitBlockers(
             items = listOf(zip("a").copy(eligibility = UpdateEligibility.NOT_MINE)),
-            uidVerified = true,
+            uidReady = true,
+            nicknameReady = true,
             consent = true,
             signatureValid = true,
             submitting = false,
@@ -499,7 +502,8 @@ class ModuleUploadRulesTest {
         // 但 UID 没核实这种是用户自己能补的，要算进去。
         val uidMissing = ModuleUploadRules.submitBlockers(
             items = listOf(zip("a")),
-            uidVerified = false,
+            uidReady = false,
+            nicknameReady = true,
             consent = true,
             signatureValid = true,
             submitting = false,
@@ -514,7 +518,8 @@ class ModuleUploadRulesTest {
         // 令牌那条路：签名没勾也能放行（服务端认这张九十天有效的令牌）。
         val withSession = ModuleUploadRules.submitBlockers(
             items = listOf(zip("a")),
-            uidVerified = true,
+            uidReady = true,
+            nicknameReady = true,
             consent = true,
             signatureValid = false,
             submitting = false,
@@ -526,7 +531,8 @@ class ModuleUploadRulesTest {
         // 没有令牌才需要「改签名 + 勾选确认」那条路。
         val withoutSession = ModuleUploadRules.submitBlockers(
             items = listOf(zip("a")),
-            uidVerified = true,
+            uidReady = true,
+            nicknameReady = true,
             consent = true,
             signatureValid = false,
             submitting = false,
@@ -536,11 +542,54 @@ class ModuleUploadRulesTest {
         assertTrue(ModuleUploadRules.SubmitBlocker.PROOF in withoutSession)
     }
 
+    /**
+     * 必填口径与网页端、服务端对齐：作者与描述都是选填。
+     *
+     * 拦住的只是「名称 / 版本名 / 版本代号」这几项索引里必须有的。以前 App 还额外要求
+     * author 与 description，于是同一个包网页能传、手机传不了 —— 两端判据分叉过一次。
+     */
+    @Test
+    fun `author and description are optional but the name is not`() {
+        fun blockersOf(items: List<UploadZip>) = ModuleUploadRules.submitBlockers(
+            items = items,
+            uidReady = true,
+            nicknameReady = true,
+            consent = true,
+            signatureValid = true,
+            submitting = false,
+            limitProblem = ModuleUploadRules.LimitProblem.NONE,
+        )
+
+        assertTrue(blockersOf(listOf(zip("a").copy(author = "", description = ""))).isEmpty())
+        // 名称是展示那一行字，网页端必填；空着就要在表单里补，不再靠换包。
+        assertTrue(
+            ModuleUploadRules.SubmitBlocker.NAME_MISSING in
+                blockersOf(listOf(zip("a").copy(name = ""))),
+        )
+    }
+
+    /** 没有署名（反查没拿到、也没手填）不该走到提交：索引里那一列会是空的。 */
+    @Test
+    fun `a missing uploader nickname is its own blocker`() {
+        val blockers = ModuleUploadRules.submitBlockers(
+            items = listOf(zip("a")),
+            uidReady = true,
+            nicknameReady = false,
+            consent = true,
+            signatureValid = true,
+            submitting = false,
+            limitProblem = ModuleUploadRules.LimitProblem.NONE,
+        )
+        assertEquals(listOf(ModuleUploadRules.SubmitBlocker.NICKNAME), blockers)
+        assertEquals(1, ModuleUploadRules.actionableBlockerCount(blockers))
+    }
+
     @Test
     fun `an upload the server says belongs to someone else never reaches submit`() {
         fun can(items: List<UploadZip>) = ModuleUploadRules.canSubmit(
             items = items,
-            uidVerified = true,
+            uidReady = true,
+            nicknameReady = true,
             consent = true,
             signatureValid = true,
             submitting = false,
@@ -860,7 +909,8 @@ class ModuleUploadRulesTest {
     private fun blockersOf(items: List<UploadZip>): List<ModuleUploadRules.SubmitBlocker> =
         ModuleUploadRules.submitBlockers(
             items = items,
-            uidVerified = true,
+            uidReady = true,
+            nicknameReady = true,
             consent = true,
             signatureValid = true,
             submitting = false,

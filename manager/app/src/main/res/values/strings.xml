@@ -1841,7 +1841,7 @@
     <string name="module_upload_detail_package">Package</string>
     <string name="module_upload_section_info">Module info</string>
     <string name="module_upload_section_source">Source</string>
-    <string name="module_upload_section_identity">Uploader\'s Coolapk UID</string>
+    <string name="module_upload_section_identity">Your Coolapk account</string>
     <string name="module_upload_source">Coolapk post link</string>
     <string name="module_upload_source_hint">Paste this module\'s Coolapk post link. The source section accepts a Coolapk post, a source repo, or both — at least one is required.</string>
     <string name="module_upload_source_empty">Required</string>
@@ -1865,7 +1865,7 @@
     <string name="module_upload_size">Size</string>
     <string name="module_upload_sha">SHA-256</string>
     <string name="module_upload_remove">Remove</string>
-    <string name="module_upload_uid">Coolapk UID</string>
+    <string name="module_upload_uid">Uploader\'s Coolapk UID</string>
     <string name="module_upload_uid_hint">Open your Coolapk profile, tap the ⋮ menu at the top right, choose My info, then tap the UID to copy it</string>
     <string name="module_upload_uid_checking">Checking…</string>
     <string name="module_upload_uid_verified">Verified: %1$s</string>

@@ -202,7 +202,13 @@ object ModuleUploadStaging {
     private fun safeId(id: String): String =
         id.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "module" }
 
-    /** 给表单用的只读信息投影（复用同一份 [ModulePropInfo] 字段）。 */
+    /**
+     * 交给提交链路的元数据投影（复用同一份 [ModulePropInfo] 字段）。
+     *
+     * 其中 name / version / author / description 在表单里是可覆盖的文案（与网页端一致），
+     * 所以读到的是 [UploadZip] 上的**当前值**，而不是解析那一刻的 module.prop 原文；
+     * id 与 versionCode 是索引键，服务端会与包内逐字比对，因此始终等于包内值。
+     */
     fun metaOf(zip: UploadZip): ModulePropInfo = ModulePropInfo(
         id = zip.id,
         name = zip.name,

@@ -289,10 +289,15 @@ fun ModuleUploadIdentityMiuix(
                                 onSignOut = null,
                             )
                         }
-                        // 昵称兜底：反查没拿到（查无此人 / 接口抖动 / 没接入）时放开手填。
+                        // 昵称兜底：反查得出结论但没拿到名字（查无此人 / 接口抖动 / 后端未接入）时放开手填。
                         // 与网页端同一条出路 —— 能被任何人复核的锚点始终是 UID，
                         // 昵称只是索引里给人看的那行字，不该反过来把真人挡在门外。
-                        if (!commentMode && state.uidReady && verified == null) {
+                        val needNickname = state.uidState.let {
+                            it is CoolapkUidState.NotFound ||
+                                it is CoolapkUidState.Unavailable ||
+                                it is CoolapkUidState.SelfReported
+                        }
+                        if (!commentMode && needNickname) {
                             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 TextField(
                                     value = state.manualNickname,

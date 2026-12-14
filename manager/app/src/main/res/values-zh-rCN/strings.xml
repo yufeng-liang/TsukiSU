@@ -1824,7 +1824,7 @@
     <string name="module_upload_detail_package">安装包</string>
     <string name="module_upload_section_info">模块信息</string>
     <string name="module_upload_section_source">来源</string>
-    <string name="module_upload_section_identity">上传者酷安 UID</string>
+    <string name="module_upload_section_identity">你的酷安账号</string>
     <string name="module_upload_source">酷安帖子链接</string>
     <string name="module_upload_source_hint">贴这个模块的酷安帖子链接。「来源」也可以填源码仓库，两者至少填一项，也可以都填。没有帖子的话可以顺手发一个存档，也顺便宣传一下。</string>
     <string name="module_upload_source_empty">必填</string>
@@ -1849,7 +1849,7 @@
     <string name="module_upload_size">大小</string>
     <string name="module_upload_sha">SHA-256</string>
     <string name="module_upload_remove">移除</string>
-    <string name="module_upload_uid">酷安 UID</string>
+    <string name="module_upload_uid">上传者酷安 UID</string>
     <string name="module_upload_uid_hint">个人主页-右上角三个点-查看我的资料-点击UID自动复制</string>
     <string name="module_upload_uid_checking">正在核实…</string>
     <string name="module_upload_uid_verified">已验证：%1$s</string>

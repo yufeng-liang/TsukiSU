@@ -360,6 +360,20 @@ fun ModuleUploadScreen() {
                 onAuthorChange = viewModel::updateItemAuthor,
                 onDescriptionChange = viewModel::updateItemDescription,
                 onSourceChange = viewModel::updateSource,
+                onApplySourceToAll = viewModel::applySourceToAll,
+                onRepoChange = viewModel::updateRepoUrl,
+                onApplyRepoToAll = viewModel::applyRepoToAll,
+                onAuthorCoolapkChange = viewModel::updateAuthorCoolapkUrl,
+                onAuthorGithubChange = viewModel::updateAuthorGithubUrl,
+                onUidChange = viewModel::updateUid,
+                onRetryUid = viewModel::retryUidLookup,
+                onSelectItem = viewModel::selectItem,
+                onPickMore = pickMany,
+                onSignOut = signOut,
+                onSubmit = { viewModel.submit(turnstile) },
+                onCancelSubmit = { viewModel.cancelSubmit() },
+                onOpenStore = { navigator.push(Route.ModuleRepo(COOLAPK_COMMUNITY_SOURCE_ID)) },
+            )
         }
     }
 
