@@ -41,9 +41,22 @@ private fun loadDownloadJs(context: Context): String {
     return context.assets.open("webview/download.js").bufferedReader(Charsets.UTF_8).use { it.readText() }
 }
 
+/** 超级用户列表（只含有代码、需要授权管理的包），供已废弃的 `listPackages` 等接口使用。 */
 internal fun webUIApps(): List<AppInfo> = runBlocking {
     SuperUserViewModel.loadApps(useCache = true).getOrNull()?.first.orEmpty()
 }
+
+/**
+ * 给模块 WebUI 的 `ksu://icon/<包名>` 找图标。
+ *
+ * 不能走「超级用户」列表：那份列表只收有代码的包（过滤掉 FLAG_HAS_CODE == 0 与
+ * WebView Zygote）。模块 WebUI 会对任意已安装包要图标，资源包、纯资源 APK 这类
+ * 没有 dex 的包走列表查询会一律 404（对应上游「Include apps with hasCode=false
+ * in WebUI package queries」的意图）。直接问 PackageManager，一次查询、
+ * 覆盖面就是全部已安装包。
+ */
+private fun resolveWebUIIconTarget(activity: Activity, packageName: String) =
+    runCatching { activity.packageManager.getApplicationInfo(packageName, 0) }.getOrNull()
 
 fun Activity.setTaskDescription(label: String) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
@@ -132,9 +145,7 @@ internal suspend fun prepareWebView(
                     if (url.scheme.equals(KSU_SCHEME, ignoreCase = true) && url.host.equals(ICON_HOST, ignoreCase = true)) {
                         val packageName = url.path?.substring(1)
                         if (!packageName.isNullOrEmpty()) {
-                            val appInfo = webUIApps()
-                                .find { it.packageName == packageName }
-                                ?.packageInfo?.applicationInfo
+                            val appInfo = resolveWebUIIconTarget(activity, packageName)
                             if (appInfo != null) {
                                 val icon = AppIconCache.loadIconSync(activity, appInfo.withMainUserUid(activity), 512)
                                 val stream = ByteArrayOutputStream()
