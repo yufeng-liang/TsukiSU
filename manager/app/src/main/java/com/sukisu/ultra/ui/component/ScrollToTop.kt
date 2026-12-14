@@ -36,6 +36,9 @@ fun ScrollToTopOnChange(
     vararg keys: Any?,
     onScrolledToTop: () -> Unit = {},
     isBusy: () -> Boolean = { false },
+    // 回顶是程序化滚动，不经过嵌套滚动：Miuix 皮肤的大标题栏不会跟着展开，
+    // 列表已经回到顶部、栏却还收着小标题 + 压暗带。页面在这里把顶栏放回展开态。
+    onBeforeJump: () -> Unit = {},
     observedList: () -> Any?,
 ) {
     val keysList = keys.asList()
@@ -43,6 +46,7 @@ fun ScrollToTopOnChange(
     SideEffect {
         val prev = sideRef.value
         if (prev != null && prev != keysList) {
+            onBeforeJump()
             listState.requestScrollToItem(0)
         }
         sideRef.value = keysList

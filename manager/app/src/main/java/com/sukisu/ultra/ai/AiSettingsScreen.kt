@@ -35,6 +35,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
+import com.sukisu.ultra.ui.util.awaitProgrammaticScroll
+import com.sukisu.ultra.ui.util.syncAfterScrollOffset
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
@@ -434,6 +436,15 @@ private fun AiSettingsMiuix(
     onBack: () -> Unit,
 ) {
     val scroll = MiuixScrollBehavior()
+    // 聊天页快捷条跳进来用的是 bringIntoView：它直接改滚动位置，不产生嵌套滚动增量，
+    // 玻璃栏因此收不起来，大标题会一直压在跳上来的卡片上。等这次滚动落定后按真实偏移补一次。
+    val pageScroll = rememberScrollState()
+    LaunchedEffect(highlight) {
+        if (highlight == null) return@LaunchedEffect
+        // 先等 bringIntoView 把页面滚过去，落定后再按真实偏移对齐（它不走嵌套滚动，栏不会自己收）
+        awaitProgrammaticScroll { pageScroll.isScrollInProgress }
+        scroll.syncAfterScrollOffset(pageScroll)
+    }
     val haptics = rememberAiHaptics()
     // 玻璃顶栏的采样源：把页面内容录进 backdrop，玻璃栏自己在记录范围之外，
     // 内容滚到栏下方时会被实时模糊，而不是糊着一层纯色。
@@ -543,7 +554,7 @@ private fun AiSettingsMiuix(
                 .background(colorScheme.surface)
                 .then(if (floatingPageTopBar) Modifier else Modifier.padding(padding))
                 .nestedScroll(scroll.nestedScrollConnection)
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(pageScroll)
                 .imePadding()
                 // 对齐应用设置页：页面左右留 12dp，卡片自己再给 16dp 内边距。
                 .padding(horizontal = 12.dp, vertical = if (floatingPageTopBar) 0.dp else 8.dp)

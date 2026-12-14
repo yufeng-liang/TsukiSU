@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.only
@@ -54,6 +55,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
@@ -98,6 +100,7 @@ import com.sukisu.ultra.ui.util.customText
 import com.sukisu.ultra.ui.util.CustomTextKey
 import com.sukisu.ultra.ui.util.ownerNameForUid
 import com.sukisu.ultra.ui.util.rememberBlurBackdrop
+import com.sukisu.ultra.ui.util.expandTopBar
 import com.sukisu.ultra.ui.viewmodel.AppSortType
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.DropdownEntry
@@ -538,6 +541,7 @@ fun SuperUserPagerMiuix(
                 filter,
                 refreshTick.intValue,
                 isBusy = { latestRefreshing.value },
+                onBeforeJump = { scrollBehavior.expandTopBar() },
             ) { latestGroupedApps.value }
             val pullToRefreshState = rememberPullToRefreshState()
             val refreshTexts = listOf(
@@ -565,6 +569,9 @@ fun SuperUserPagerMiuix(
                     LazyColumn(
                         state = lazyListState,
                         modifier = Modifier
+                            // 必须显式占满宽度：列表为空时（只有表头）LazyColumn 会按最宽的子项
+                            // 收缩，录制层跟着变窄，顶栏搜索胶囊右半截采样越界就出黑块。
+                            .fillMaxWidth()
                             .fillMaxHeight()
                             .scrollEndHaptic()
                             .overScrollVertical()
@@ -587,18 +594,29 @@ fun SuperUserPagerMiuix(
                         // 加载失败要在列表上可见：展示错误原因 + 重试按钮，不能静默渲染成"没有应用"。
                         uiState.error?.let { error ->
                             item(key = "error", contentType = "error") {
-                                AppCard(insideMargin = PaddingValues(20.dp)) {
-                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                // 之前没给宽度：Miuix 的 Card 默认按内容收缩，错误卡片就缩成左边一小块。
+                                // 这里拉伸到整行，文字和按钮都居中，和列表其它卡片对齐。
+                                AppCard(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    insideMargin = PaddingValues(20.dp),
+                                ) {
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                    ) {
                                         Text(
                                             text = stringResource(R.string.operation_failed),
                                             fontWeight = FontWeight.SemiBold,
                                             color = colorScheme.onSurface,
+                                            textAlign = TextAlign.Center,
                                         )
                                         Text(
                                             text = error.localizedMessage.orEmpty().ifBlank {
                                                 stringResource(R.string.horizon_unknown_error)
                                             },
                                             color = colorScheme.onSurfaceVariantSummary,
+                                            textAlign = TextAlign.Center,
                                         )
                                         TextButton(
                                             text = stringResource(R.string.network_retry),

@@ -63,6 +63,8 @@ import com.sukisu.ultra.ui.util.CustomTextKey
 import com.sukisu.ultra.ui.util.LocaleHelper
 import com.sukisu.ultra.ui.util.customText
 import com.sukisu.ultra.ui.util.rememberBlurBackdrop
+import com.sukisu.ultra.ui.util.awaitProgrammaticScroll
+import com.sukisu.ultra.ui.util.syncAfterListScroll
 import top.yukonga.miuix.kmp.blur.Backdrop
 import com.sukisu.ultra.ui.viewmodel.MainPageRequest
 import com.sukisu.ultra.ui.component.KsuIsValid
@@ -75,6 +77,7 @@ import com.sukisu.ultra.ui.component.uninstalldialog.UninstallDialog
 import com.sukisu.ultra.ui.screen.builtinzygisk.problemMessage
 import com.sukisu.ultra.ui.screen.builtinzygisk.problemTitle
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
@@ -132,8 +135,17 @@ fun SettingPagerMiuix(
             else -> 0
         }
         listState.scrollToItem(itemIndex)
+        // scrollToItem 不经过嵌套滚动，顶栏不会自己收/放；跳完先对齐一次，
+        // 否则从搜索跳到下面的卡片时大标题会压在卡片上。
+        scrollBehavior.syncAfterListScroll(listState)
         delay(80)
         anchorRequesters[requesterAnchor]?.bringIntoView()
+        // bringIntoView 的滚动是异步的，还可能把列表再拉一段（甚至拉回顶部）：
+        // 等它落定后按最终位置再对齐一次，高亮不等这一步。
+        launch {
+            awaitProgrammaticScroll { listState.isScrollInProgress }
+            scrollBehavior.syncAfterListScroll(listState)
+        }
         // 目标行已可见时也播放一次两秒高亮，避免“跳转后没有反馈”
         // 高亮用卡片级锚点：GENERAL/别名会先经 cardFor 归并到实际渲染的卡片或行
         highlightedAnchor = requesterAnchor

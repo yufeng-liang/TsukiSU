@@ -86,6 +86,7 @@ import com.sukisu.ultra.ui.util.verticalOnly
 import com.sukisu.ultra.ui.util.SulogEntry
 import com.sukisu.ultra.ui.util.SulogEventFilter
 import com.sukisu.ultra.ui.util.rememberBlurBackdrop
+import com.sukisu.ultra.ui.util.expandTopBar
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.DropdownEntry
 import top.yukonga.miuix.kmp.basic.DropdownImpl
@@ -321,11 +322,14 @@ fun SulogScreenMiuix(
                     state.searchText,
                     state.selectedFilters,
                     state.selectedFilePath,
+                    onBeforeJump = { scrollBehavior.expandTopBar() },
                 ) { latestVisibleEntries.value }
                 Box(modifier = if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier) {
                     LazyColumn(
                         state = listState,
                         modifier = Modifier
+                            // 空日志时按内容收缩会让录制层变窄，顶栏玻璃采样越界出现黑块。
+                            .fillMaxWidth()
                             .fillMaxHeight()
                             .scrollEndHaptic()
                             .overScrollVertical()

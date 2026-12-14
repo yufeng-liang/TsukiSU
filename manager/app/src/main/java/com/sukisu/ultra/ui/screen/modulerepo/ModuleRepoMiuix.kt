@@ -125,6 +125,7 @@ import com.sukisu.ultra.ui.util.formatFileSize
 import com.sukisu.ultra.ui.util.formatRepoTime
 import com.sukisu.ultra.ui.util.isDownloadAvailable
 import com.sukisu.ultra.ui.util.rememberBlurBackdrop
+import com.sukisu.ultra.ui.util.expandTopBar
 import com.sukisu.ultra.ui.util.rememberContentReady
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -622,6 +623,7 @@ fun ModuleRepoScreenMiuix(
                 state.selectedSourceId,
                 refreshTick.intValue,
                 isBusy = { latestRefreshing.value },
+                onBeforeJump = { scrollBehavior.expandTopBar() },
             ) { latestModules.value }
             val filterOptions = rememberRepoSourceFilters(
                 modules = state.modules,
@@ -713,6 +715,8 @@ fun ModuleRepoScreenMiuix(
                         LazyColumn(
                             state = lazyListState,
                             modifier = Modifier
+                                // 空列表/加载骨架时按内容收缩会把录制层变窄，顶栏玻璃就采到黑块。
+                                .fillMaxWidth()
                                 .fillMaxHeight()
                                 .scrollEndHaptic()
                                 .overScrollVertical()

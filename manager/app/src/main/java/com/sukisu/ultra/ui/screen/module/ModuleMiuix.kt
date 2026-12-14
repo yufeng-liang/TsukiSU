@@ -136,6 +136,7 @@ import com.sukisu.ultra.ui.util.horizontalOnly
 import com.sukisu.ultra.ui.util.verticalOnly
 import com.sukisu.ultra.ui.util.reboot
 import com.sukisu.ultra.ui.util.rememberBlurBackdrop
+import com.sukisu.ultra.ui.util.expandTopBar
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
@@ -681,10 +682,13 @@ fun ModulePagerMiuix(
                         uiState.sortManual,
                         refreshTick.intValue,
                         isBusy = { latestRefreshing.value },
+                        onBeforeJump = { scrollBehavior.expandTopBar() },
                     ) { latestModules.value }
                     Box(modifier = if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier) {
                         ModuleList(
                             modifier = Modifier
+                                // 同上：列表为空时不能让录制层按内容宽度收缩，否则顶栏玻璃采样越界。
+                                .fillMaxWidth()
                                 .fillMaxHeight()
                                 .scrollEndHaptic()
                                 .overScrollVertical()

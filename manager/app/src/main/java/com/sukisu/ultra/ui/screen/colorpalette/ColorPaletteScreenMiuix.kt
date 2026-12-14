@@ -145,6 +145,7 @@ import com.sukisu.ultra.ui.util.HomeStatusStyle
 import com.sukisu.ultra.ui.util.ImageStorage
 import com.sukisu.ultra.ui.util.ThemePackageStorage
 import com.sukisu.ultra.ui.util.rememberBlurBackdrop
+import com.sukisu.ultra.ui.util.syncAfterListScroll
 import com.sukisu.ultra.ui.viewmodel.SettingsViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sukisu.ultra.ui.viewmodel.sharedSettingsViewModel
@@ -320,6 +321,9 @@ fun ColorPaletteScreenMiuix(
         if (categorySelectionSeen) {
             // Short screens keep the preview and the category box inside the list.
             contentListState.scrollToItem(if (pinnedHeader) 0 else 1)
+            // 切分类会程序化滚回列表顶部，顶栏不会收到滚动增量：手动对齐一次，
+            // 否则刚在下面调完色切分类，顶部还停着收起态的小标题 + 压暗带。
+            scrollBehavior.syncAfterListScroll(contentListState)
         } else {
             categorySelectionSeen = true
         }

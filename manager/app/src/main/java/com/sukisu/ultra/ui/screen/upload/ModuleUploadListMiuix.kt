@@ -85,6 +85,7 @@ import com.sukisu.ultra.ui.util.BlurredBar
 import com.sukisu.ultra.ui.util.CheckStatus
 import com.sukisu.ultra.ui.util.UpdateEligibility
 import com.sukisu.ultra.ui.util.rememberBlurBackdrop
+import com.sukisu.ultra.ui.util.expandTopBar
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import com.sukisu.ultra.ui.component.miuix.appCardGlassRim
 import top.yukonga.miuix.kmp.basic.Card
@@ -163,7 +164,12 @@ fun ModuleUploadListMiuix(
     // 筛选/搜索一变就把列表拉回顶部：结果变短后 LazyColumn 会把滚动位置夹到末尾。
     val listState = rememberLazyListState()
     val latestVisible = rememberUpdatedState(visible)
-    ScrollToTopOnChange(listState, state.filter, state.query) { latestVisible.value }
+    ScrollToTopOnChange(
+        listState,
+        state.filter,
+        state.query,
+        onBeforeJump = { scrollBehavior.expandTopBar() },
+    ) { latestVisible.value }
     val checked = state.rows.count { it.status != null }
     // 每个模块投过的最新版本号；「上传更新」标签的判据之一（另一个是这一行的版本号）。
     val uploadedMax = remember(mine.modules) { ModuleUploadRules.uploadedMaxVersions(mine.modules) }
@@ -503,6 +509,8 @@ fun ModuleUploadListMiuix(
                 LazyColumn(
                     modifier = Modifier
                         .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
+                        // 空列表时按内容收缩会让录制层变窄，顶栏玻璃采样越界出现黑块。
+                        .fillMaxWidth()
                         .fillMaxHeight()
                         .scrollEndHaptic()
                         .overScrollVertical()
