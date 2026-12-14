@@ -666,9 +666,8 @@ fn recover_manifest(reason: &str, original: &[u8]) -> Result<KpmManifest> {
         attempt += 1;
         backup = PathBuf::from(kpm_ids::manifest_backup_name(KPM_MANIFEST, stamp, attempt));
     }
-    write_atomic(&backup, original, 0o600).with_context(|| {
-        format!("back up corrupt {KPM_MANIFEST} to {}", backup.display())
-    })?;
+    write_atomic(&backup, original, 0o600)
+        .with_context(|| format!("back up corrupt {KPM_MANIFEST} to {}", backup.display()))?;
     log::warn!(
         "KPM: {KPM_MANIFEST} is corrupt ({reason}); backed up to {} and rebuilding",
         backup.display()
@@ -784,7 +783,7 @@ fn scan_installed() -> Result<Vec<InstalledModule>> {
     for (id, mut files) in grouped {
         let names: Vec<String> = files.iter().map(|(file, _, _)| file.clone()).collect();
         let preferred = kpm_ids::preferred_file_name(&id, &names);
-        files.sort_by_key(|(file, _, _)| (if *file == preferred { 0 } else { 1 }, file.clone()));
+        files.sort_by_key(|(file, _, _)| (usize::from(*file != preferred), file.clone()));
         let mut chosen = None;
         for (file, path, meta) in files {
             match meta {
@@ -1171,8 +1170,9 @@ fn apply_config_text(id: &str, text: &str, apply: bool) -> Result<()> {
             // 改写，继续恢复旧值会覆盖对方的配置，因此明确报告跳过回滚。
             let still_ours = matches!(read_config(id), Ok(Some(current)) if current == text);
             if !still_ours {
-                return Err(error)
-                    .context("apply KPM config failed; config changed by another writer, rollback skipped");
+                return Err(error).context(
+                    "apply KPM config failed; config changed by another writer, rollback skipped",
+                );
             }
             let restore_result = restore_config(id, old.as_deref());
             let reload_result = if was_loaded {
@@ -1510,7 +1510,7 @@ pub fn install(
         .duration_since(UNIX_EPOCH)
         .map_or(0, |duration| duration.as_secs());
     if let Some(entry) = manifest.modules.iter_mut().find(|entry| entry.id == id) {
-        entry.file = target_name.clone();
+        entry.file.clone_from(&target_name);
         if let Some(stage) = stage {
             entry.boot_stage = stage;
         }

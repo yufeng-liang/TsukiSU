@@ -32,7 +32,11 @@ fn validate_common(id: &str, max_len: usize, too_long: &'static str) -> Result<(
 /// 内核 `copy_string()` 对 `len >= KPM_NAME_LEN` 返回 `-ENAMETOOLONG`，
 /// 所以这里必须严格短于 32 字节。
 pub fn check_id(id: &str) -> Result<(), &'static str> {
-    validate_common(id, KPM_NAME_LEN - 1, "KPM module id must be shorter than 32 bytes")
+    validate_common(
+        id,
+        KPM_NAME_LEN - 1,
+        "KPM module id must be shorter than 32 bytes",
+    )
 }
 
 /// 校验 manifest/磁盘身份使用的模块 id。
@@ -41,7 +45,11 @@ pub fn check_id(id: &str) -> Result<(), &'static str> {
 /// 但可以按路径在开机阶段加载，并且可能已经存在于用户设备上。
 /// 读取/清理磁盘时必须保留这一兼容范围，避免升级后模块静默消失且无法卸载。
 pub fn check_disk_id(id: &str) -> Result<(), &'static str> {
-    validate_common(id, KPM_NAME_LEN, "KPM module id must not be longer than 32 bytes")
+    validate_common(
+        id,
+        KPM_NAME_LEN,
+        "KPM module id must not be longer than 32 bytes",
+    )
 }
 
 #[allow(dead_code)] // 供 kpm.rs 的 manifest/磁盘路径使用
