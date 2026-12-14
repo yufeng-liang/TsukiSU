@@ -157,6 +157,7 @@ import com.sukisu.ultra.data.column.ColumnStepStatus
 import com.sukisu.ultra.data.column.ColumnStepUiState
 import com.sukisu.ultra.data.column.ColumnWizardUiState
 import com.sukisu.ultra.data.model.RepoColumnStep
+import com.sukisu.ultra.data.model.needsKeybox
 import com.sukisu.ultra.data.model.externalAppPackage
 import com.sukisu.ultra.data.model.RepoColumnTopic
 import com.sukisu.ultra.ui.component.dialog.DestructiveTextButton
@@ -175,6 +176,7 @@ import com.sukisu.ultra.ui.theme.miuixSuccessColor
 import com.sukisu.ultra.ai.api.UiSemanticColors
 import com.sukisu.ultra.ui.util.BlurredBar
 import com.sukisu.ultra.ui.util.rememberBlurBackdrop
+import com.sukisu.ultra.ui.util.syncAfterListScroll
 import top.yukonga.miuix.kmp.basic.Button as MiuixButton
 import top.yukonga.miuix.kmp.basic.ButtonDefaults as MiuixButtonDefaults
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator as MiuixCircularProgressIndicator
@@ -868,6 +870,9 @@ private fun ColumnCelebrationOverlay(
 // MiuixButton / TextButton 做动作，颜色全部取自 MiuixTheme.colorScheme。
 // ---------------------------------------------------------------------------------------------
 
+// 顶栏同步工具（程序化滚动后对齐玻璃带）统一放在 ui/util/MiuixTopBarSync.kt，
+// 设置页、配色页、助手设置页走的是同一套逻辑。
+
 /**
  * Miuix 皮肤下的执行向导。
  *
@@ -913,6 +918,10 @@ private fun ColumnWizardScreenMiuix(
     val orderedStates = topic.steps.filter { !it.hidden }.map { step ->
         state.stepStates.firstOrNull { it.step.id == step.id } ?: ColumnStepUiState(step = step)
     }
+    // start() 挂在 LaunchedEffect 上，首帧拿到的还是上一个专题的 state；先只画体检骨架，
+    // 等状态就位再铺列表，否则体检卡异步插到最前面时 LazyColumn 会把原来的第一项钉在原地，
+    // 看起来就是「进来不在设备初检」，顶栏也跟着进入收起态、整条变透明。
+    val stateReady = state.topicId == topic.id
     // 未勾选的可选步骤不进进度分母：用户明确不装时，底栏不该再显示一格永远完不成的进度。
     val progressStates = orderedStates.filter { it.status == ColumnStepStatus.SUCCESS || it.status == ColumnStepStatus.SKIPPED || !it.step.optIn || it.step.id in state.optedIn }
     val total = progressStates.size
@@ -931,20 +940,36 @@ private fun ColumnWizardScreenMiuix(
 
     // 专题里带 ${keybox} 占位（或声明了直链）时，没有可用的密钥材料就走不到最后一步。
     // 商店只把用户选中的文件原样交给执行器写进设备，不保存、不转存、不上传。
-    val needsKeybox = remember(topic) {
-        topic.keybox != null || topic.steps.any { it.fileContent.contains("\${keybox}") }
-    }
+    val needsKeybox = remember(topic) { topic.needsKeybox() }
+    // 「需要密钥材料」卡片只在预取已经有结论、确实没拿到时才出现：预取还在路上就显示的话，
+    // 从专栏页点进来会先闪一下再自己消失（专栏页现在会预热，正常路径里它根本不该出现）。
+    val showKeyboxCard = needsKeybox && !state.keyboxReady && state.keyboxPrefetchDone
     // 列表状态按专题隔离，且不恢复上次的滚动位置：重新进入专题时从第一项「设备初检」开始。
     // 主页「接着进行」带了高亮步骤时，再按实际 LazyColumn 下标滚过去（前面可能还有体检/keybox/错误项）。
     val listState = remember(topic.id) { LazyListState() }
     val leadingItemCount =
         (if (topic.id != "self-check" && (state.healthScanning || state.health != null)) 1 else 0) +
-            (if (needsKeybox && !state.keyboxReady) 1 else 0) +
+            (if (showKeyboxCard) 1 else 0) +
             (if (state.error.isNotEmpty()) 1 else 0)
-    LaunchedEffect(topic.id, highlightStepId) {
-        if (highlightStepId.isEmpty()) return@LaunchedEffect
+    LaunchedEffect(topic.id, highlightStepId, stateReady) {
+        // 状态没就位时列表里只有一张骨架，这时候滚到步骤下标会落到不存在的项上。
+        if (!stateReady) return@LaunchedEffect
+        if (highlightStepId.isEmpty()) {
+            // 没有指定高亮就老老实实从第一项「设备初检」开始，别带着上一屏的滚动位置进来。
+            listState.scrollToItem(0, 0)
+            return@LaunchedEffect
+        }
         val stepIndex = orderedStates.indexOfFirst { it.step.id == highlightStepId }
-        if (stepIndex >= 0) listState.animateScrollToItem(leadingItemCount + stepIndex)
+        if (stepIndex >= 0) {
+            try {
+                listState.animateScrollToItem(leadingItemCount + stepIndex)
+            } finally {
+                // 程序化滚动不走嵌套滚动，顶栏收不到事件：大标题还挂着、玻璃带亮度停在 0，
+                // 内容就直接穿在标题下面，看起来就是「顶栏透明」。滚完（哪怕中途被取消）
+                // 按列表真实位置把顶栏同步一次，和手势滚到底时的观感一致。
+                scrollBehavior.syncAfterListScroll(listState)
+            }
+        }
     }
     var keyboxError by remember { mutableStateOf("") }
     val context = LocalContext.current
@@ -1021,7 +1046,8 @@ private fun ColumnWizardScreenMiuix(
             }
         },
         bottomBar = {
-            if (!state.done) {
+            // 状态没就位时先不挂操作条：那会儿进度还是空的，点「一键执行」会拿别人的状态开跑。
+            if (!state.done && stateReady) {
                 WizardBottomBarMiuix(
                     total = total,
                     finished = finished,
@@ -1055,6 +1081,13 @@ private fun ColumnWizardScreenMiuix(
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            if (!stateReady) {
+                // 状态还没铺开：只留一张体检骨架，别把上一个专题的步骤先画出来。
+                item(key = "wizard-pending") {
+                    ColumnHealthCardMiuix(report = null, scanning = true)
+                }
+                return@LazyColumn
+            }
             // 环境自检专题本身就是用检测软件做全面体检，再放一张自检卡就重复了。
             if (topic.id != "self-check" && (state.healthScanning || state.health != null)) {
                 // 体检期间也占住卡片位置：骨架高度接近完成态，结果出来时下方内容不会突然跳一下。
@@ -1068,7 +1101,7 @@ private fun ColumnWizardScreenMiuix(
                     )
                 }
             }
-            if (needsKeybox && !state.keyboxReady) {
+            if (showKeyboxCard) {
                 item(key = "wizard-keybox") {
                     WizardKeyboxCardMiuix(
                         error = keyboxError,
@@ -1151,8 +1184,9 @@ private fun ColumnHealthCardMiuix(
     val colorScheme = MiuixTheme.colorScheme
     val haptic = LocalHapticFeedback.current
     AppCard(
-        // 固定最小高度，loading 和内容之间切换时外框不跳。
-        modifier = Modifier.fillMaxWidth().heightIn(min = 150.dp),
+        // 高度只由内容决定：以前整张卡固定 150dp 最小高度，完成后「还有 N 项未通过」下面
+        // 会剩一条空白。骨架自己撑住同样的高度，切换时用 animateContentSize 平滑收拢。
+        modifier = Modifier.fillMaxWidth().animateContentSize(),
         insideMargin = PaddingValues(16.dp),
     ) {
         if (scanning || report == null) {
@@ -1263,7 +1297,8 @@ private fun ColumnHealthCardMiuix(
 @Composable
 private fun ColumnHealthScanningMiuix() {
     val colorScheme = MiuixTheme.colorScheme
-    Column(modifier = Modifier.fillMaxWidth()) {
+    // 骨架自己占住完成态的高度（150dp − 卡片内边距 16dp×2），切换时外框不会突然跳。
+    Column(modifier = Modifier.fillMaxWidth().heightIn(min = 118.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -1370,8 +1405,8 @@ private fun HealthCheckDetailRowMiuix(
                             onUpdateKeybox()
                         },
                         minWidth = 0.dp,
-                        minHeight = 0.dp,
-                        insideMargin = PaddingValues(horizontal = 0.dp, vertical = 2.dp),
+                        minHeight = 36.dp,
+                        insideMargin = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                         colors = MiuixButtonDefaults.textButtonColorsPrimary(),
                     )
                 }
@@ -1737,8 +1772,8 @@ private fun WizardStepCardMiuix(
                         },
                         enabled = !busy,
                         minWidth = 0.dp,
-                        minHeight = 0.dp,
-                        insideMargin = PaddingValues(horizontal = 0.dp, vertical = 2.dp),
+                        minHeight = 36.dp,
+                        insideMargin = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                         colors = MiuixButtonDefaults.textButtonColorsPrimary(),
                     )
                 }
@@ -1771,9 +1806,11 @@ private fun WizardStepCardMiuix(
                                 haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                 onRun()
                             },
+                            // 之前 minHeight/insideMargin 全给 0：胶囊背景被压成文字那么高，
+                            // 圆角又把两侧切掉，看着就是一个比文字还小的蓝团（截图里的「执行」）。
                             minWidth = 0.dp,
-                            minHeight = 0.dp,
-                            insideMargin = PaddingValues(horizontal = 0.dp, vertical = 2.dp),
+                            minHeight = 36.dp,
+                            insideMargin = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                             colors = MiuixButtonDefaults.textButtonColorsPrimary(),
                         )
                         MiuixTextButton(
@@ -1783,8 +1820,8 @@ private fun WizardStepCardMiuix(
                                 onSkip()
                             },
                             minWidth = 0.dp,
-                            minHeight = 0.dp,
-                            insideMargin = PaddingValues(horizontal = 0.dp, vertical = 2.dp),
+                            minHeight = 36.dp,
+                            insideMargin = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                         )
                     }
                 }
@@ -2274,8 +2311,8 @@ private fun WizardBottomBarMiuix(
                     },
                     modifier = Modifier.fillMaxWidth(),
                     minWidth = 0.dp,
-                    minHeight = 0.dp,
-                    insideMargin = PaddingValues(horizontal = 0.dp, vertical = 4.dp),
+                    minHeight = 36.dp,
+                    insideMargin = PaddingValues(horizontal = 0.dp, vertical = 8.dp),
                     colors = MiuixButtonDefaults.textButtonColorsPrimary(),
                 )
             }
@@ -2323,6 +2360,9 @@ private fun ColumnWizardScreenMaterial(
     val orderedStates = topic.steps.filter { !it.hidden }.map { step ->
         state.stepStates.firstOrNull { it.step.id == step.id } ?: ColumnStepUiState(step = step)
     }
+    // start() 挂在 LaunchedEffect 上，首帧拿到的还是上一个专题的 state；先只画体检骨架，
+    // 等状态就位再铺列表，否则体检卡异步插到最前面会把第一项顶掉（见 Miuix 侧同一处注释）。
+    val stateReady = state.topicId == topic.id
     // 未勾选的可选步骤不进进度分母：用户明确不装时，底栏不该再显示一格永远完不成的进度。
     val progressStates = orderedStates.filter { it.status == ColumnStepStatus.SUCCESS || it.status == ColumnStepStatus.SKIPPED || !it.step.optIn || it.step.id in state.optedIn }
     val total = progressStates.size
@@ -2341,18 +2381,24 @@ private fun ColumnWizardScreenMaterial(
 
     // 专题里带 ${keybox} 占位（或声明了直链）时，没有可用的密钥材料就走不到最后一步。
     // 商店只把用户选中的文件原样交给执行器写进设备，不保存、不转存、不上传。
-    val needsKeybox = remember(topic) {
-        topic.keybox != null || topic.steps.any { it.fileContent.contains("\${keybox}") }
-    }
+    val needsKeybox = remember(topic) { topic.needsKeybox() }
+    // 「需要密钥材料」卡片只在预取已经有结论、确实没拿到时才出现（同 Miuix 侧）。
+    val showKeyboxCard = needsKeybox && !state.keyboxReady && state.keyboxPrefetchDone
     // 列表状态按专题隔离，且不恢复上次的滚动位置：重新进入专题时从第一项「设备初检」开始。
     // 主页「接着进行」带了高亮步骤时，再按实际 LazyColumn 下标滚过去（前面可能还有体检/keybox/错误项）。
     val listState = remember(topic.id) { LazyListState() }
     val leadingItemCount =
         (if (topic.id != "self-check" && (state.healthScanning || state.health != null)) 1 else 0) +
-            (if (needsKeybox && !state.keyboxReady) 1 else 0) +
+            (if (showKeyboxCard) 1 else 0) +
             (if (state.error.isNotEmpty()) 1 else 0)
-    LaunchedEffect(topic.id, highlightStepId) {
-        if (highlightStepId.isEmpty()) return@LaunchedEffect
+    LaunchedEffect(topic.id, highlightStepId, stateReady) {
+        // 状态没就位时列表里只有一张骨架，这时候滚到步骤下标会落到不存在的项上。
+        if (!stateReady) return@LaunchedEffect
+        if (highlightStepId.isEmpty()) {
+            // 没有指定高亮就老老实实从第一项「设备初检」开始，别带着上一屏的滚动位置进来。
+            listState.scrollToItem(0, 0)
+            return@LaunchedEffect
+        }
         val stepIndex = orderedStates.indexOfFirst { it.step.id == highlightStepId }
         if (stepIndex >= 0) listState.animateScrollToItem(leadingItemCount + stepIndex)
     }
@@ -2409,7 +2455,8 @@ private fun ColumnWizardScreenMaterial(
             )
         },
         bottomBar = {
-            if (!state.done) {
+            // 同 Miuix 侧：状态没就位就别让「一键执行」拿到空进度。
+            if (!state.done && stateReady) {
                 WizardBottomBar(
                     total = total,
                     finished = finished,
@@ -2440,6 +2487,13 @@ private fun ColumnWizardScreenMaterial(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            if (!stateReady) {
+                // 同 Miuix 侧：状态没就位前只挂体检骨架，避免步骤先出现再被顶下去。
+                item(key = "wizard-pending") {
+                    ColumnHealthCard(report = null, scanning = true)
+                }
+                return@LazyColumn
+            }
             // 环境自检专题本身就是用检测软件做全面体检，再放一张自检卡就重复了。
             if (topic.id != "self-check" && (state.healthScanning || state.health != null)) {
                 // 体检期间也占住卡片位置：骨架高度接近完成态，结果出来时下方内容不会突然跳一下。
@@ -2453,7 +2507,7 @@ private fun ColumnWizardScreenMaterial(
                     )
                 }
             }
-            if (needsKeybox && !state.keyboxReady) {
+            if (showKeyboxCard) {
                 item(key = "wizard-keybox") {
                     WizardKeyboxCard(
                         error = keyboxError,
@@ -2871,7 +2925,7 @@ private fun WizardStepCard(
                         onUpgrade()
                     },
                     enabled = !busy,
-                    contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                 ) {
                     Text(
                         text = stringResource(
@@ -2900,7 +2954,9 @@ private fun WizardStepCard(
                             haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                             onRun()
                         },
-                        contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp),
+                        // Material 的 TextButton 默认 12/8 内边距，之前手动清成 0/0 让
+                        // 按下水波纹/胶囊紧贴文字，和 Miuix 版「蓝团比字小」是同一类问题。
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                     ) {
                         Text(
                             text = stringResource(
@@ -2918,7 +2974,7 @@ private fun WizardStepCard(
                             haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                             onSkip()
                         },
-                        contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                     ) {
                         Text(
                             text = stringResource(R.string.column_wizard_skip),
@@ -3485,8 +3541,9 @@ private fun ColumnHealthCard(
     var expanded by rememberSaveable { mutableStateOf(false) }
     val haptic = LocalHapticFeedback.current
     WizardCard(
-        // 固定最小高度，loading 和内容之间切换时外框不跳。
-        modifier = Modifier.fillMaxWidth().heightIn(min = 150.dp),
+        // 高度只由内容决定，别给整张卡固定最小高度：完成后最后一行下面会多出空白。
+        // 骨架自己撑住同样的高度，切换时用 animateContentSize 平滑收拢。
+        modifier = Modifier.fillMaxWidth().animateContentSize(),
         containerColor = MaterialTheme.colorScheme.surfaceVariant,
     ) {
         Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp)) {
@@ -3597,7 +3654,8 @@ private fun ColumnHealthCard(
 /** 体检中的骨架（Material）：标题行 + 小进度圈 + 三条灰条，整体高度贴近完成态。 */
 @Composable
 private fun ColumnHealthScanning() {
-    Column(modifier = Modifier.fillMaxWidth()) {
+    // 骨架自己占住完成态的高度（150dp − 卡片上下内边距 12dp×2），切换时外框不会突然跳。
+    Column(modifier = Modifier.fillMaxWidth().heightIn(min = 126.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,

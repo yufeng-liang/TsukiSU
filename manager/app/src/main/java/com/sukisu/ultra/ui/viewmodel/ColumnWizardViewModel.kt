@@ -9,6 +9,8 @@ import com.sukisu.ultra.data.column.ColumnKeyboxFetcher
 import com.sukisu.ultra.data.column.ColumnModuleFetcher
 import com.sukisu.ultra.data.column.ColumnRollbackReport
 import com.sukisu.ultra.data.column.ColumnRollbackStore
+import com.sukisu.ultra.data.column.ColumnHealthCache
+import com.sukisu.ultra.data.column.ColumnKeyboxCache
 import com.sukisu.ultra.data.column.ColumnHealthReport
 import com.sukisu.ultra.data.column.ColumnPreflight
 import com.sukisu.ultra.data.column.ColumnPreflightAction
@@ -16,7 +18,6 @@ import com.sukisu.ultra.data.column.ColumnPreflightItem
 import com.sukisu.ultra.data.column.ColumnProgressEntry
 import com.sukisu.ultra.data.column.ColumnProgressStore
 import com.sukisu.ultra.data.column.ColumnRootIo
-import com.sukisu.ultra.data.column.buildColumnHealthReport
 import com.sukisu.ultra.data.column.ColumnRunContext
 import com.sukisu.ultra.data.column.ColumnSelfCheckRunner
 import com.sukisu.ultra.data.column.ColumnSelfCheckRunnerImpl
@@ -30,6 +31,7 @@ import com.sukisu.ultra.data.column.ColumnWizardUiState
 import com.sukisu.ultra.data.column.isValidColumnModuleId
 import com.sukisu.ultra.data.model.RepoColumnStep
 import com.sukisu.ultra.data.model.externalAppPackage
+import com.sukisu.ultra.data.model.needsKeybox
 import com.sukisu.ultra.data.model.RepoColumnTopic
 import com.sukisu.ultra.R
 import com.sukisu.ultra.ksuApp
@@ -132,8 +134,14 @@ class ColumnWizardViewModel(
         }
         this.keyboxContent = null
         val restored = restoreProgress(topic.id)
+        // 专栏页已经预热过体检结果时首帧就能画：卡片不再每次从骨架跳成数字。
+        val cachedHealth = ColumnHealthCache.peek()
+        // 密钥材料同理：专栏页预热过就直接标成就绪，首帧不会闪「需要密钥材料」那张卡。
+        val cachedKeybox = if (topic.needsKeybox()) ColumnKeyboxCache.peek() else null
+        if (cachedKeybox != null) this.keyboxContent = cachedKeybox
         _uiState.value = ColumnWizardUiState(
             topicId = topic.id,
+            keyboxReady = cachedKeybox != null,
             stepStates = topic.steps.map { step ->
                 val saved = restored?.get(step.id)
                 // 外部 App 检测步骤（如「跑一遍春秋」）由用户自己打开 App 完成：
@@ -146,8 +154,9 @@ class ColumnWizardViewModel(
                     message = if (externalApp) "" else modernizeInstalledMessage(saved?.second.orEmpty()),
                 )
             },
-            // 体检要跑 root 探针，先置为扫描中，让界面从第一帧就显示骨架卡。
-            healthScanning = true,
+            // 体检要跑 root 探针；有缓存就直接用，没有才让界面从第一帧显示骨架卡。
+            health = cachedHealth,
+            healthScanning = cachedHealth == null,
         )
         val savedOptedIn = runCatching {
             progressPrefs().getStringSet(optedKey(topic.id), null)
@@ -247,11 +256,21 @@ class ColumnWizardViewModel(
     fun runHealthCheck() {
         if (healthRunning) return
         healthRunning = true
-        _uiState.update { it.copy(healthScanning = true) }
+        // 先用缓存把卡片画满：专栏页预热过的话，这里一帧骨架都不会出现。
+        val cached = ColumnHealthCache.peek()
+        if (cached != null) {
+            _uiState.update { it.copy(health = cached, healthScanning = false) }
+        } else {
+            _uiState.update { it.copy(healthScanning = true) }
+        }
         viewModelScope.launch {
             try {
-                val results = selfCheck.check(ColumnCheckIds.ALL)
-                _uiState.update { it.copy(health = buildColumnHealthReport(ColumnCheckIds.ALL, results)) }
+                // 缓存新鲜就直接复用；过期才在后台静默重扫，界面不会翻回骨架。
+                // 探针是全只读的，多跑一次也不会动设备。
+                val report = ColumnHealthCache.load(selfCheck)
+                if (report != null) {
+                    _uiState.update { it.copy(health = report) }
+                }
             } catch (error: kotlinx.coroutines.CancellationException) {
                 throw error
             } catch (error: Exception) {
@@ -301,7 +320,7 @@ class ColumnWizardViewModel(
      */
     fun refreshKeyboxAge(autoUpdate: Boolean = false) {
         val currentTopic = topic ?: return
-        val needsKeybox = topicNeedsKeybox(currentTopic)
+        val needsKeybox = currentTopic.needsKeybox()
         viewModelScope.launch {
             val fileState = keyboxFileState()
             _uiState.update { it.copy(keyboxAgeDays = fileState.ageDays) }
@@ -737,6 +756,8 @@ class ColumnWizardViewModel(
                 runAllJob = null
                 runningStep = false
                 _uiState.update { it.copy(running = false) }
+                // 跑过步骤设备就变了：缓存里的体检结论作废，下次进专题重新扫。
+                ColumnHealthCache.invalidate()
             }
         }
     }
@@ -766,10 +787,6 @@ class ColumnWizardViewModel(
         else -> false
     }
 
-    /** 专题是否真的会用到密钥材料：声明了直链，或有步骤正文带 `${keybox}` 占位。 */
-    private fun topicNeedsKeybox(topic: RepoColumnTopic): Boolean =
-        topic.keybox != null || topic.steps.any { it.fileContent.contains("\${keybox}") }
-
     /**
      * 预取密钥材料：先试自动源，失败再试专题里登记的地址，都失败才让用户自己选文件。
      *
@@ -777,19 +794,21 @@ class ColumnWizardViewModel(
      */
     private fun prefetchKeybox(topic: RepoColumnTopic): Job? {
         if (prefetchedTopicId == topic.id) return keyboxJob
-        if (!topicNeedsKeybox(topic)) return null
+        if (!topic.needsKeybox()) return null
         prefetchedTopicId = topic.id
         keyboxJob = viewModelScope.launch {
-            val auto = keyboxFetcher.fetchAuto()
-            auto.onSuccess { content ->
-                // 用户在等待期间自己选过文件，就以用户的为准：自动源没有摘要校验，不能静默顶掉手选的
-                if (keyboxContent != null) return@onSuccess
-                keyboxContent = content
-                _uiState.update { it.copy(keyboxReady = true) }
-                appendLog("已自动获取密钥材料（${content.length} 字节，来源：MeowDump 的 GitHub Release 镜像）")
+            // 先看专栏页是不是已经预热过：命中就一帧都不会出现「需要密钥材料」那张卡。
+            val cached = ColumnKeyboxCache.load(keyboxFetcher)
+            cached.onSuccess { content ->
+                if (keyboxContent == null) {
+                    keyboxContent = content
+                    _uiState.update { it.copy(keyboxReady = true) }
+                    appendLog("密钥材料已就绪（${content.length} 字节，专栏页已预先取好）")
+                }
+                _uiState.update { it.copy(keyboxPrefetchDone = true) }
                 return@launch
             }
-            var reason = auto.exceptionOrNull()?.message
+            var reason = cached.exceptionOrNull()?.message
             val declared = topic.keybox
             if (declared != null) {
                 keyboxFetcher.fetch(declared).onSuccess { content ->
@@ -801,6 +820,8 @@ class ColumnWizardViewModel(
                 }.onFailure { reason = it.message }
             }
             appendLog("没能自动获取密钥材料：${reason ?: "未知原因"}；涉及密钥的步骤会要求你自己选择文件")
+            // 预取有了结论（失败）才让「选文件」卡片出现：成功或还在路上都不该闪一下。
+            _uiState.update { it.copy(keyboxPrefetchDone = true) }
         }
         return keyboxJob
     }
@@ -872,6 +893,8 @@ class ColumnWizardViewModel(
             } finally {
                 runningStep = false
                 _uiState.update { it.copy(running = false) }
+                // 单步也会改动设备（装模块、写文件）：让缓存的体检结论失效。
+                ColumnHealthCache.invalidate()
             }
         }
     }

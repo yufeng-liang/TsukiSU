@@ -85,6 +85,9 @@ import com.sukisu.ultra.data.model.RepoColumnEvidence
 import com.sukisu.ultra.data.model.RepoColumnGuide
 import com.sukisu.ultra.data.model.RepoColumnStep
 import com.sukisu.ultra.data.model.RepoColumnTopic
+import com.sukisu.ultra.data.column.ColumnHealthCache
+import com.sukisu.ultra.data.column.ColumnKeyboxCache
+import com.sukisu.ultra.data.model.needsKeybox
 import com.sukisu.ultra.data.column.ColumnProgressEntry
 import com.sukisu.ultra.data.column.ColumnProgressStore
 import com.sukisu.ultra.data.model.freshness
@@ -271,9 +274,11 @@ fun ModuleColumnStripMiuix(
                 MiuixTextButton(
                     text = stringResource(R.string.module_column_retry),
                     onClick = onRetry,
+                    // 之前只给 8/2，胶囊背景被压成一行字那么高、点击区只有 24dp；
+                    // 统一到 36dp 高 + 14/8 内边距，和 App 里其它文字按钮一个手感。
                     minWidth = 0.dp,
-                    minHeight = 0.dp,
-                    insideMargin = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                    minHeight = 36.dp,
+                    insideMargin = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                 )
             }
             return@Column
@@ -395,6 +400,9 @@ fun ModuleColumnScreen(
     // Route 只带 id：整份 RepoColumn（含话题、证据、长文案）序列化进 Binder 有体积上限，
     // 超过就会在导航时抛 TransactionTooLargeException；详情页按 id 从仓库列表里取回。
     val repoViewModel = viewModel<ModuleRepoViewModel>()
+    // 进专栏页就把设备初检跑一遍（和拉专栏索引并行）：点进任意专题时体检卡直接拿这份
+    // 结果画，不用每进一个专题都重扫 root 探针、闪一次「扫描中」。
+    LaunchedEffect(columnId) { ColumnHealthCache.load() }
     // 打开失败（超时/网络/解析失败）不直接退出页面：先落到错误页，给用户重试或返回的出口。
     var loadFailed by remember(columnId) { mutableStateOf(false) }
     val column = rememberColumnById(columnId, onMissing = { loadFailed = true })
@@ -415,6 +423,12 @@ fun ModuleColumnScreen(
     // 两套 UI 各自实现：Material 用 LargeFlexibleTopAppBar + TonalCard，Miuix 用
     // TopAppBar + AppCard/SmallTitle。把 Material 组件硬塞进 Miuix 主题会「两层皮」
     // （圆角、卡片底色、标题层级都对不上），所以 Miuix 侧单独写一份。
+    // 专栏里只要有专题用到密钥材料（keybox.xml），就在这一屏把自动源取好：点进专题时首帧
+    // 已经是「已就绪」，不会再闪一下「需要密钥材料」卡片再自己消失。
+    val needsKeybox = remember(column) { column.topics.any { it.needsKeybox() } }
+    LaunchedEffect(needsKeybox) {
+        if (needsKeybox) ColumnKeyboxCache.load()
+    }
     when (LocalUiMode.current) {
         UiMode.Miuix -> ModuleColumnScreenMiuix(
             column = column,
@@ -558,13 +572,18 @@ private fun ModuleColumnErrorMiuix(onBack: () -> Unit, onRetry: () -> Unit) {
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 MiuixText(text = stringResource(R.string.module_column_load_failed))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     MiuixTextButton(
                         text = stringResource(android.R.string.cancel),
                         onClick = onBack,
+                        // 原先 8/2 只有 24dp 高，和旁边 40dp 的实心「重试」顶对齐后歪一截；
+                        // 现在两个按钮同高、同一水平中线。
                         minWidth = 0.dp,
-                        minHeight = 0.dp,
-                        insideMargin = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                        minHeight = 40.dp,
+                        insideMargin = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                     )
                     MiuixButton(
                         onClick = onRetry,

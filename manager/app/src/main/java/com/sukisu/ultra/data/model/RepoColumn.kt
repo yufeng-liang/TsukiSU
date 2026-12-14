@@ -262,6 +262,16 @@ fun RepoColumnStep.externalAppPackage(): String = when {
     else -> ""
 }
 
+/**
+ * 这个专题是不是真的会用到密钥材料（keybox.xml）。
+ *
+ * 两种声明方式都算：专题级登记了直链，或者某一步的正文里带 `${keybox}` 占位。
+ * 专栏页预热、向导预取、界面决定要不要显示「选文件」卡片都用这一处判断，避免三处各写一份、
+ * 改了一处另两处忘了跟着改。
+ */
+fun RepoColumnTopic.needsKeybox(): Boolean =
+    keybox != null || steps.any { it.fileContent.contains("\${keybox}") }
+
 /** 证据的时效档位：越旧越不该被读成「现在还能用」。 */
 enum class EvidenceFreshness {
     /** 90 天内验过。 */

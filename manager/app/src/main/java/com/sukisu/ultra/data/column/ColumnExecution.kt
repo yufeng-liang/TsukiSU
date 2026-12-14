@@ -208,6 +208,13 @@ data class ColumnWizardUiState(
      */
     val keyboxReady: Boolean = false,
     /**
+     * 密钥预取这一轮是不是已经有结论了（拿到或失败）。
+     *
+     * 界面用它决定「要不要显示选文件那张卡」：预取还没结束就先不显示，否则从专栏页点进来时会
+     * 出现「卡片闪一下又消失」——那张卡只该在确定拿不到密钥、真的需要用户动手时才出现。
+     */
+    val keyboxPrefetchDone: Boolean = false,
+    /**
      * 用户勾选要装的「可选安装」步骤（[RepoColumnStep.optIn]）。
      *
      * 默认空集合 = 一个都不装。勾选只影响一键执行与逐步执行是否放行，不代表商店推荐装什么。
