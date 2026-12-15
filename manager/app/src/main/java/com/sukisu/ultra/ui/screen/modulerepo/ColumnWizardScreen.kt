@@ -2310,9 +2310,10 @@ private fun WizardBottomBarMiuix(
                     enabled = !running,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(44.dp),
-                    cornerRadius = 22.dp,
+                        .height(46.dp),
+                    cornerRadius = 23.dp,
                     // 和「一键执行」同一套主色：这里的「执行剩余步骤」也是主操作，不能用默认灰底。
+                    // 高度/圆角也和上面那颗对齐，两种状态切换时按钮尺寸不跳。
                     colors = MiuixButtonDefaults.buttonColorsPrimary(),
                 ) {
                     MiuixText(
@@ -3464,7 +3465,9 @@ private fun WizardBottomBar(
                     )
                 }
                 // 重启回来接着做时最有用：已经处理过的步骤会被跳过，只跑重启后才允许的那几步。
-                OutlinedButton(
+                // 和未开始时的「一键执行」是同一件事，所以也用 primary 实心按钮：一颗灰描边一颗实心
+                // 会让人以为「剩余步骤」是次要操作，其实它就是主操作（高度也和上面那颗对齐 46dp）。
+                Button(
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                         onRunAll()
@@ -3472,8 +3475,8 @@ private fun WizardBottomBar(
                     enabled = !running,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(44.dp),
-                    shape = RoundedCornerShape(22.dp),
+                        .height(46.dp),
+                    shape = RoundedCornerShape(23.dp),
                 ) {
                     Text(
                         text = stringResource(R.string.column_wizard_run_all_rest),
