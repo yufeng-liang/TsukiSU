@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
+
 import androidx.compose.material3.Icon as MaterialIcon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -55,6 +56,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sukisu.ultra.ui.viewmodel.sharedSettingsViewModel
 import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.component.material.ExpressiveScaffold
+import com.sukisu.ultra.ui.component.material.dangerOutlinedBorder
+import com.sukisu.ultra.ui.component.material.dangerOutlinedButtonColors
 import com.sukisu.ultra.ui.component.material.TonalCard
 import com.sukisu.ultra.ui.component.material.TopBarBackButton
 import com.sukisu.ultra.ui.navigation3.LocalNavigator
@@ -289,13 +292,12 @@ fun AdaptiveThemeBuilderScreen() {
             }
             if (state.adaptiveDraftLightCaptured || state.adaptiveDraftDarkCaptured) {
                 item(key = "clear") {
-                    FilledTonalButton(
+                    OutlinedButton(
                         onClick = { viewModel.clearAdaptiveDraft(context) },
                         shapes = ButtonDefaults.shapes(),
-                        colors = ButtonDefaults.filledTonalButtonColors(
-                            containerColor = MaterialTheme.colorScheme.errorContainer,
-                            contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                        ),
+                        // 危险动作统一形态：透明底 + 红字 + 半透明红细边。
+                        colors = dangerOutlinedButtonColors(),
+                        border = dangerOutlinedBorder(),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         MaterialIcon(

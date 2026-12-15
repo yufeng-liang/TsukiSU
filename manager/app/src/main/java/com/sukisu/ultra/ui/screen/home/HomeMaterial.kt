@@ -141,7 +141,7 @@ fun HomePagerMaterial(
 
     ExpressiveScaffold(
         containerColor = if (hasCustomBackground) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer,
-        topBar = { TopBar(scrollBehavior = scrollBehavior, onOpenThemeStore = actions.onOpenThemeStore) },
+        topBar = { TopBar(scrollBehavior = scrollBehavior, onOpenModuleStore = actions.onOpenModuleStore) },
         contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
     ) { innerPadding ->
         Column(
@@ -345,7 +345,7 @@ private fun UpdateProgressCard(state: HomeUiState) {
 @Composable
 private fun TopBar(
     scrollBehavior: TopAppBarScrollBehavior? = null,
-    onOpenThemeStore: () -> Unit = {},
+    onOpenModuleStore: () -> Unit = {},
 ) {
     val hasCustomBackground = LocalBackgroundImagePath.current.isNotEmpty()
     val displayTitle = customText(CustomTextKey.HOME_TITLE)
@@ -365,10 +365,10 @@ private fun TopBar(
             }
         },
         navigationIcon = {
-            IconButton(onClick = onOpenThemeStore) {
+            IconButton(onClick = onOpenModuleStore) {
                 TopBarActionIcon(
                     imageVector = Icons.Rounded.Storefront,
-                    contentDescription = customText(CustomTextKey.PAGE_THEME_STORE),
+                    contentDescription = customText(CustomTextKey.PAGE_MODULE_REPO),
                 )
             }
         },
@@ -733,9 +733,9 @@ private fun WarningCard(
             Text(
                 text = message,
                 style = MaterialTheme.typography.bodyMedium,
-                // 错误级别统一用 error 红；Notice 继续用容器对应的内容色。
+                // 警告卡统一「errorContainer 底 + 白字」，Notice 继续用容器对应的内容色。
                 color = if (level == WarningLevel.Error) {
-                    MaterialTheme.colorScheme.error
+                    MaterialTheme.colorScheme.onErrorContainer
                 } else {
                     MaterialTheme.colorScheme.contentColorFor(containerColor)
                 }
@@ -1072,81 +1072,98 @@ fun HideEnvCard(
         modifier = modifier.fillMaxWidth(),
         onClick = onClick,
     ) {
-        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(modifier = Modifier.size(46.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(
-                        progress = { fraction },
-                        modifier = Modifier.fillMaxSize(),
-                        strokeWidth = 4.dp,
-                        color = MaterialTheme.colorScheme.primary,
-                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                    )
-                    Text(
-                        text = "${(fraction * 100).toInt()}%",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
-                Spacer(Modifier.width(14.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(
-                            if (done) R.string.home_hide_env_done_title else R.string.home_hide_env_card_title,
-                        ),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        text = if (done) {
-                            stringResource(R.string.home_hide_env_done_summary)
-                        } else {
-                            entry.topicTitle
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = if (done) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary,
-                ) {
-                    Text(
-                        text = stringResource(
-                            if (done) R.string.home_hide_env_done_title else R.string.home_hide_env_card_continue,
-                        ),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                    )
-                }
-            }
-            // 没有「下一步」也没有别的专题在跑时，底部这一行是空的，
-            // 连同它上面的 10dp 间距一起省掉，别让文字和卡片下沿隔开。
-            val hasNextStep = entry.nextStepTitle.isNotBlank()
-            val hasRunningMore = runningCount > 1
-            if (hasNextStep || hasRunningMore) {
-                Spacer(Modifier.height(10.dp))
+        // 左右两栏：左边是圆环 + 标题 + 「下一步」，右边是「继续」胶囊。
+        // 胶囊挂在整张卡的纵向中心，而不是只对齐标题那两行 —— 底部还多一行
+        // 「下一步」文案，只居中在标题行会让它看着偏上。
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (hasNextStep) {
-                        Text(
-                            text = stringResource(R.string.home_hide_env_card_next, entry.nextStepTitle),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.weight(1f),
+                    Box(modifier = Modifier.size(46.dp), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(
+                            progress = { fraction },
+                            modifier = Modifier.fillMaxSize(),
+                            strokeWidth = 4.dp,
+                            color = MaterialTheme.colorScheme.primary,
+                            trackColor = MaterialTheme.colorScheme.surfaceVariant,
                         )
-                    } else {
-                        Spacer(Modifier.weight(1f))
-                    }
-                    if (hasRunningMore) {
                         Text(
-                            text = stringResource(R.string.home_hide_env_card_more, runningCount - 1),
+                            text = "${(fraction * 100).toInt()}%",
                             style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                    Spacer(Modifier.width(14.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(
+                                if (done) R.string.home_hide_env_done_title else R.string.home_hide_env_card_title,
+                            ),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = if (done) {
+                                stringResource(R.string.home_hide_env_done_summary)
+                            } else {
+                                entry.topicTitle
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
+                // 没有「下一步」也没有别的专题在跑时，底部这一行是空的，
+                // 连同它上面的 10dp 间距一起省掉，别让文字和卡片下沿隔开。
+                val hasNextStep = entry.nextStepTitle.isNotBlank()
+                val hasRunningMore = runningCount > 1
+                if (hasNextStep || hasRunningMore) {
+                    Spacer(Modifier.height(10.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (hasNextStep) {
+                            Text(
+                                text = stringResource(R.string.home_hide_env_card_next, entry.nextStepTitle),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
+                            )
+                        } else {
+                            Spacer(Modifier.weight(1f))
+                        }
+                        if (hasRunningMore) {
+                            Text(
+                                text = stringResource(R.string.home_hide_env_card_more, runningCount - 1),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+                }
+            Spacer(Modifier.width(12.dp))
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = if (done) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary,
+            ) {
+                Text(
+                    text = stringResource(
+                        if (done) R.string.home_hide_env_done_title else R.string.home_hide_env_card_continue,
+                    ),
+                    // 和卡片标题同档的胶囊：字号 labelLarge、留白加大，
+                    // 让它在这张卡里像个真正能按的按钮，而不是一枚小标签。
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    // 底色是 secondary 时字就得用 onSecondary，用 onPrimary 会在浅色主题下糊掉。
+                    color = if (done) {
+                        MaterialTheme.colorScheme.onSecondary
+                    } else {
+                        MaterialTheme.colorScheme.onPrimary
+                    },
+                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp),
+                )
             }
         }
     }

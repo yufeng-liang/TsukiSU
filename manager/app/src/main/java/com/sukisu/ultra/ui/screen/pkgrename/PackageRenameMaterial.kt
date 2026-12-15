@@ -149,7 +149,8 @@ internal fun PackageRenameMaterial(
                         icon = Icons.Rounded.ErrorOutline,
                         text = message,
                         containerColor = MaterialTheme.colorScheme.errorContainer,
-                        contentColor = MaterialTheme.colorScheme.error,
+                        // 警告卡：errorContainer 底配 onErrorContainer（白字）。
+                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
                     )
                 }
 
@@ -274,7 +275,8 @@ private fun PrimaryAction(
 private fun UnregisteredCard(pkg: String) {
     Surface(
         color = MaterialTheme.colorScheme.errorContainer,
-        contentColor = MaterialTheme.colorScheme.error,
+        // 警告卡：errorContainer 底配 onErrorContainer（白字）。
+        contentColor = MaterialTheme.colorScheme.onErrorContainer,
         shape = MaterialTheme.shapes.large,
         modifier = Modifier.fillMaxWidth(),
     ) {

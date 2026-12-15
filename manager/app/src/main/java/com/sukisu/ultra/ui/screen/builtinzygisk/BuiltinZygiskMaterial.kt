@@ -102,7 +102,7 @@ internal fun BuiltinZygiskMaterial(
                                         Text(
                                             text = stringResource(R.string.builtin_zygisk_status_title),
                                             style = MaterialTheme.typography.titleMedium,
-                                            color = MaterialTheme.colorScheme.primary,
+                                            color = MaterialTheme.colorScheme.onSurface,
                                             modifier = Modifier.weight(1f)
                                         )
                                         IconButton(onClick = onRefresh) {
@@ -304,9 +304,11 @@ internal fun BuiltinZygiskMaterial(
                 item {
                     Text(
                         text = stringResource(R.string.builtin_zygisk_options_title),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(bottom = 4.dp)
+                        // 分组标题与 Miuix 皮肤（SmallTitle 那一档）对齐：14sp + 中性灰，
+                        // 并且和卡片左边缘再缩进 12dp，两套皮肤的分组标题落在同一条竖线上。
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 12.dp, bottom = 4.dp)
                     )
                     Text(
                         text = stringResource(R.string.builtin_zygisk_options_hint),
@@ -357,9 +359,9 @@ internal fun BuiltinZygiskMaterial(
                 item {
                     Text(
                         text = stringResource(R.string.builtin_zygisk_modules_title),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(bottom = 4.dp)
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 12.dp, bottom = 4.dp)
                     )
                     Text(
                         text = stringResource(R.string.builtin_zygisk_impl_hint),

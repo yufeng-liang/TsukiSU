@@ -763,6 +763,7 @@
     <string name="susfs_slot_use_uname">使用 Uname</string>
     <string name="susfs_slot_use_build_time">使用构建时间</string>
     <string name="susfs_slot_info_unavailable">无法获取槽位信息</string>
+    <string name="susfs_slot_info_show">查看槽位信息</string>
     <string name="susfs_slot_draft_hint">选择后填入编辑框，需回到基础设置点击应用才会生效。不可用字段无法填入；压缩的内核镜像可能无法读取版本信息。</string>
     <string name="susfs_slot_value_filled">已填入编辑框</string>
     <!-- SuSFS Kstat Related Strings -->
@@ -1849,7 +1850,7 @@
     <string name="module_upload_size">大小</string>
     <string name="module_upload_sha">SHA-256</string>
     <string name="module_upload_remove">移除</string>
-    <string name="module_upload_uid">上传者酷安 UID</string>
+    <string name="module_upload_uid">你的酷安 UID</string>
     <string name="module_upload_uid_hint">个人主页-右上角三个点-查看我的资料-点击UID自动复制</string>
     <string name="module_upload_uid_checking">正在核实…</string>
     <string name="module_upload_uid_verified">已验证：%1$s</string>
@@ -2343,6 +2344,7 @@
     <string name="column_wizard_run_all">一键执行</string>
     <string name="column_wizard_opt_in">纳入一键执行</string>
     <string name="column_wizard_installed" translatable="true">已安装</string>
+    <string name="column_wizard_will_skip" translatable="true">将跳过</string>
     <string name="column_wizard_installed_skip">已安装 %1$s，将跳过</string>
     <string name="column_wizard_open_chunqiu">打开春秋</string>
     <string name="column_wizard_open_chunqiu_missing">还没安装春秋，先完成上一步的安装</string>

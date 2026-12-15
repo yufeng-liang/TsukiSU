@@ -214,7 +214,8 @@ data class HomeActions(
     val onOpenAi: () -> Unit = {},
     val onOpenDonate: () -> Unit = {},
     val onOpenHideEnv: () -> Unit = {},
-    val onOpenThemeStore: () -> Unit = {},
+    // 主页左上角商店按钮：指模块商店（模块生态版的主入口），不再进主题商店。
+    val onOpenModuleStore: () -> Unit = {},
 )
 
 private val LKM_REV_SUFFIX = Regex("""\+lkm\.([0-9a-fA-F]{6,40})\s*$""")

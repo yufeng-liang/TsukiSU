@@ -430,14 +430,20 @@ private fun LocationLineMaterial() {
     )
 }
 
-/** 一组选项上方的小标题，样式与 [SegmentedColumn] 自带的分组标题一致。 */
+/**
+ * 一组选项上方的小标题。
+ *
+ * 和 Miuix 皮肤的 `SmallTitle` 对齐：14sp、中性灰、在卡片左边缘基础上再缩进 8dp
+ * （等价于对齐卡片内文字的起始线）。以前这里用主色 16dp，另一处同样的分组标题
+ * 是 titleMedium + 8dp，同一层语义出现了两种写法和两种缩进。
+ */
 @Composable
 private fun GroupTitle(text: String) {
     Text(
         text = text,
         style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 16.dp, bottom = 8.dp),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 8.dp, bottom = 8.dp),
     )
 }
 

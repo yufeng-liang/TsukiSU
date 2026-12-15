@@ -42,6 +42,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -72,6 +73,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.component.material.ExpressiveDialog
+import com.sukisu.ultra.ui.component.material.dangerOutlinedBorder
+import com.sukisu.ultra.ui.component.material.dangerOutlinedButtonColors
 import com.sukisu.ultra.ui.component.material.ExpressiveScaffold
 import com.sukisu.ultra.ui.component.material.IconTile
 import com.sukisu.ultra.ui.component.material.LargeFlexibleTopAppBar
@@ -280,7 +283,8 @@ internal fun KernelModuleInstallerMaterial(
                                 TonalCard(
                                     modifier = Modifier.fillMaxWidth(),
                                     containerColor = MaterialTheme.colorScheme.errorContainer,
-                                    contentColor = MaterialTheme.colorScheme.error,
+                                    // 失败横幅：底色 errorContainer、内容取 onErrorContainer（= 白字）。
+                                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
                                     shape = MaterialTheme.shapes.large,
                                 ) {
                                     Text(
@@ -1076,16 +1080,15 @@ private fun ManagedDetailsMaterial(
             ) {
                 Text(stringResource(R.string.kmod_action_edit))
             }
-            FilledTonalButton(
+            OutlinedButton(
                 onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                     actions.onRemove(entry.name, true)
                 },
                 enabled = !busy,
-                colors = ButtonDefaults.filledTonalButtonColors(
-                    containerColor = MaterialTheme.colorScheme.errorContainer,
-                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                ),
+                // 危险动作统一形态：透明底 + 红字 + 半透明红细边。
+                colors = dangerOutlinedButtonColors(),
+                border = dangerOutlinedBorder(),
             ) {
                 Text(stringResource(R.string.kmod_action_remove))
             }
@@ -1209,16 +1212,15 @@ private fun UnmanagedItemMaterial(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        FilledTonalButton(
+                        OutlinedButton(
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                 actions.onRemove(item.module.name, false)
                             },
                             enabled = !busy,
-                            colors = ButtonDefaults.filledTonalButtonColors(
-                                containerColor = MaterialTheme.colorScheme.errorContainer,
-                                contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                            ),
+                            // 危险动作统一形态：透明底 + 红字 + 半透明红细边。
+                            colors = dangerOutlinedButtonColors(),
+                            border = dangerOutlinedBorder(),
                         ) {
                             Text(stringResource(R.string.kmod_action_unload))
                         }

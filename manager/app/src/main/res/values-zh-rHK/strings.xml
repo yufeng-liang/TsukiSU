@@ -469,7 +469,7 @@
     <string name="module_upload_size">大小</string>
     <string name="module_upload_sha">SHA-256</string>
     <string name="module_upload_remove">移除</string>
-    <string name="module_upload_uid">上傳者酷安 UID</string>
+    <string name="module_upload_uid">你的酷安 UID</string>
     <string name="module_upload_uid_hint">個人主頁-右上角三個點-查看我的資料-點擊UID自動複製</string>
     <string name="module_upload_uid_checking">正在核實…</string>
     <string name="module_upload_uid_verified">將以 %1$s 署名</string>
@@ -710,6 +710,7 @@
     <string name="column_wizard_run_all">一鍵執行</string>
     <string name="column_wizard_opt_in">納入一鍵執行</string>
     <string name="column_wizard_installed" translatable="true">已安裝</string>
+    <string name="column_wizard_will_skip" translatable="true">將跳過</string>
     <string name="column_wizard_installed_skip">已安裝 %1$s，將跳過</string>
     <string name="column_wizard_open_chunqiu">開啟春秋</string>
     <string name="column_wizard_open_chunqiu_missing">尚未安裝春秋，先完成上一步的安裝</string>

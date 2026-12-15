@@ -1,6 +1,8 @@
 package com.sukisu.ultra.ui.screen.susfs.component.material
 
 import com.sukisu.ultra.ui.theme.backgroundAwareColor
+import com.sukisu.ultra.ui.component.material.dangerOutlinedBorder
+import com.sukisu.ultra.ui.component.material.dangerOutlinedButtonColors
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -49,14 +51,13 @@ fun ResetButtonMaterial(
     onClick: () -> Unit,
     enabled: Boolean = true
 ) {
-    FilledTonalButton(
+    OutlinedButton(
         onClick = onClick,
         enabled = enabled,
         modifier = modifier.fillMaxWidth().heightIn(min = 48.dp),
-        colors = ButtonDefaults.filledTonalButtonColors(
-            containerColor = MaterialTheme.colorScheme.errorContainer,
-            contentColor = MaterialTheme.colorScheme.onErrorContainer,
-        ),
+        // 危险动作（恢复默认 / 重置）统一形态：透明底 + 红字 + 半透明红细边。
+        colors = dangerOutlinedButtonColors(),
+        border = dangerOutlinedBorder(),
     ) { Text(title) }
 }
 
@@ -168,13 +169,13 @@ fun DescriptionCardMaterial(
         )
     ) {
         Column(
-            modifier = Modifier.padding(12.dp),
+            modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.primary
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface
             )
             Text(
                 text = description,

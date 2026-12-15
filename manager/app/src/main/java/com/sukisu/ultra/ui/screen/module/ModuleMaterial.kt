@@ -1,6 +1,8 @@
 @file:Suppress("RETURN_VALUE_NOT_USED", "RETURN_VALUE_NOT_USED_COERCION")
 
 package com.sukisu.ultra.ui.screen.module
+import com.sukisu.ultra.ui.component.material.dangerOutlinedBorder
+import com.sukisu.ultra.ui.component.material.dangerOutlinedButtonColors
 import com.sukisu.ultra.ui.component.material.TopBarActionIcon
 import com.sukisu.ultra.ui.component.material.CompactSheetDragHandle
 
@@ -1291,11 +1293,9 @@ private fun ModuleItem(
                     }
                 }
 
-                FilledTonalButton(
-                    modifier = Modifier.defaultMinSize(52.dp, 32.dp),
-                    onClick = onUninstallClicked,
-                    contentPadding = ButtonDefaults.TextButtonContentPadding
-                ) {
+                // 卸载是危险动作：Material 下统一成「红字 + 半透明红细边、不铺底色」；
+                // 撤销卸载是安全动作，保持中性 tonal。两者共用同一段内容，只换外壳。
+                val uninstallBody: @Composable RowScope.() -> Unit = {
                     if (!module.remove) {
                         Icon(
                             modifier = Modifier.size(20.dp),
@@ -1319,6 +1319,23 @@ private fun ModuleItem(
                             text = stringResource(if (module.remove) R.string.undo else R.string.uninstall)
                         )
                     }
+                }
+                if (module.remove) {
+                    FilledTonalButton(
+                        modifier = Modifier.defaultMinSize(52.dp, 32.dp),
+                        onClick = onUninstallClicked,
+                        contentPadding = ButtonDefaults.TextButtonContentPadding,
+                        content = uninstallBody,
+                    )
+                } else {
+                    OutlinedButton(
+                        modifier = Modifier.defaultMinSize(52.dp, 32.dp),
+                        onClick = onUninstallClicked,
+                        colors = dangerOutlinedButtonColors(),
+                        border = dangerOutlinedBorder(),
+                        contentPadding = ButtonDefaults.TextButtonContentPadding,
+                        content = uninstallBody,
+                    )
                 }
             }
         }

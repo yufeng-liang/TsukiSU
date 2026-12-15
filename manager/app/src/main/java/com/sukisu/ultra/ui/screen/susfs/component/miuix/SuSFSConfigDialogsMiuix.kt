@@ -173,7 +173,7 @@ fun AppPathGroupCardMiuix(
         )
     ) {
         Column(
-            modifier = Modifier.padding(12.dp)
+            modifier = Modifier.padding(16.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -557,14 +557,14 @@ private fun KstatSectionMiuix(
         glassRim = false
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(14.dp),
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(
                 text = title,
                 style = MiuixTheme.textStyles.body1,
                 fontWeight = FontWeight.Medium,
-                color = colorScheme.primary
+                color = colorScheme.onSurface
             )
             content()
         }

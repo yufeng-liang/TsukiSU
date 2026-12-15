@@ -190,7 +190,7 @@ fun KpmMiuix(viewModel: KpmViewModel, actions: KpmActions, bottomInnerPadding: D
                     overscrollEffect = null
                 ) {
                     item(key = "overview") {
-                        AppCard(insideMargin = PaddingValues(20.dp)) {
+                        AppCard(insideMargin = PaddingValues(16.dp)) {
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                                 Box(Modifier.clip(RoundedCornerShape(18.dp)).background(colorScheme.primaryContainer).padding(16.dp)) {
                                     Icon(Icons.Rounded.Extension, null, Modifier.size(28.dp), tint = colorScheme.onPrimaryContainer)
@@ -277,7 +277,7 @@ fun KpmMiuix(viewModel: KpmViewModel, actions: KpmActions, bottomInnerPadding: D
                         Card(modifier = Modifier.fillMaxWidth().appCardGlassRim()) { ConfigResults(state.operationResults) }
                     }
                     if (state.degraded) item(key = "degraded") {
-                        AppCard(insideMargin = PaddingValues(20.dp)) {
+                        AppCard(insideMargin = PaddingValues(16.dp)) {
                             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Icon(Icons.Rounded.Info, null, tint = colorScheme.error)
                                 Column(Modifier.weight(1f)) {
@@ -296,7 +296,7 @@ fun KpmMiuix(viewModel: KpmViewModel, actions: KpmActions, bottomInnerPadding: D
                         }
                     }
                     state.error?.let { error -> item(key = "error") {
-                        AppCard(insideMargin = PaddingValues(20.dp)) {
+                        AppCard(insideMargin = PaddingValues(16.dp)) {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(stringResource(R.string.kpm_refresh_failed), fontWeight = FontWeight.SemiBold, color = colorScheme.onSurface)
                                 Text(error.localizedMessage.orEmpty(), color = colorScheme.onSurfaceVariantSummary)

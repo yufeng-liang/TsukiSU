@@ -1571,7 +1571,8 @@ private fun ReadmePage(
                                     restrictedBaseUrl = baseUrl,
                                     onLoadingChange = { loaded = !it },
                                     containerColor = MaterialTheme.colorScheme.surface,
-                                    modifier = Modifier.padding(horizontal = 16.dp),
+                                    // 顶部留 12dp：不然 tab 栏和 README 首个大标题会贴在一起。
+                                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp),
                                 )
                             }
                         }

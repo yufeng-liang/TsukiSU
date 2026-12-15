@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -54,6 +55,12 @@ import com.sukisu.ultra.ui.screen.settings.tools.SpoofCpuParams
 import com.sukisu.ultra.ui.screen.settings.tools.spoofCpuPresetList
 import com.sukisu.ultra.ui.theme.backgroundAwareColor
 
+/**
+ * CPU 身份伪装（Material 3 皮肤）。
+ *
+ * 与 Miuix 版同一套层级：区块标题 16sp 中性色 → 正文/取值 14sp → 字段名与说明 12sp 次要色；
+ * 卡片水平 16dp、卡片间 12dp；「应用」是整宽实底主按钮（52dp），与其余 M3 表单页一致。
+ */
 @Composable
 internal fun CpuSpoofMaterial(s: CpuSpoofState, a: CpuSpoofActions) {
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
@@ -74,13 +81,13 @@ internal fun CpuSpoofMaterial(s: CpuSpoofState, a: CpuSpoofActions) {
                 .nestedScroll(scroll.nestedScrollConnection)
                 .verticalScroll(rememberScrollState())
                 .imePadding()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (s.busy) LinearWavyProgressIndicator(Modifier.fillMaxWidth())
             CpuSpoofCurrentSection(s)
             CpuSpoofParamsSection(s, a)
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(12.dp))
         }
     }
 }
@@ -96,7 +103,7 @@ private fun CpuSpoofCurrentSection(s: CpuSpoofState) {
                 color = MaterialTheme.colorScheme.error,
                 style = MaterialTheme.typography.bodyMedium,
             )
-            else -> {
+            else -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 CpuSpoofInfoRow(R.string.spoof_cpu_field_midr, info.midrHex)
                 CpuSpoofInfoRow(R.string.spoof_cpu_field_bogomips, info.bogomips.toString())
                 CpuSpoofInfoRow(R.string.spoof_cpu_field_hwcap, info.hwcap)
@@ -116,7 +123,7 @@ private fun CpuSpoofInfoRow(label: Int, value: String) {
     ) {
         Text(
             text = stringResource(label),
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.weight(1f),
         )
@@ -204,89 +211,103 @@ private fun CpuSpoofParamsSection(s: CpuSpoofState, a: CpuSpoofActions) {
             modifier = Modifier.fillMaxWidth(),
         )
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = stringResource(R.string.spoof_cpu_field_cores),
-                style = MaterialTheme.typography.titleSmall,
-                modifier = Modifier.weight(1f),
-            )
-            TextButton(
-                onClick = {
-                    selectedCores = if (selectedCores.size == coreCount) {
-                        emptyList()
-                    } else {
-                        (0 until coreCount).toList()
-                    }
-                },
-                enabled = enabled,
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(stringResource(R.string.spoof_cpu_cores_all))
-            }
-        }
-
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            repeat(coreCount) { index ->
-                FilterChip(
-                    selected = index in selectedCores,
+                Text(
+                    text = stringResource(R.string.spoof_cpu_field_cores),
+                    // 与输入框标签同一级：14sp 次要色，不再用比正文更重的 titleSmall。
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(
                     onClick = {
-                        if (enabled) {
-                            selectedCores = if (index in selectedCores) {
-                                selectedCores - index
-                            } else {
-                                selectedCores + index
-                            }
+                        selectedCores = if (selectedCores.size == coreCount) {
+                            emptyList()
+                        } else {
+                            (0 until coreCount).toList()
                         }
                     },
-                    label = { Text(stringResource(R.string.spoof_cpu_cores_format, index)) },
                     enabled = enabled,
-                )
+                    // 内边距归零，按钮文字与卡片内容区的左右边界对齐。
+                    contentPadding = PaddingValues(horizontal = 0.dp, vertical = 4.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.spoof_cpu_cores_all),
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
+            }
+
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                repeat(coreCount) { index ->
+                    FilterChip(
+                        selected = index in selectedCores,
+                        onClick = {
+                            if (enabled) {
+                                selectedCores = if (index in selectedCores) {
+                                    selectedCores - index
+                                } else {
+                                    selectedCores + index
+                                }
+                            }
+                        },
+                        label = { Text(stringResource(R.string.spoof_cpu_cores_format, index)) },
+                        enabled = enabled,
+                    )
+                }
             }
         }
 
         TextButton(
             onClick = { advancedExpanded = !advancedExpanded },
             enabled = enabled,
+            contentPadding = PaddingValues(horizontal = 0.dp, vertical = 4.dp),
         ) {
-            Text(stringResource(R.string.spoof_cpu_advanced))
-            Text(if (advancedExpanded) "−" else "+")
+            Text(stringResource(R.string.spoof_cpu_advanced), style = MaterialTheme.typography.labelLarge)
+            Text(if (advancedExpanded) "−" else "+", style = MaterialTheme.typography.labelLarge)
         }
 
         if (advancedExpanded) {
-            OutlinedTextField(
-                value = bogomips,
-                onValueChange = { bogomips = it },
-                label = { Text(stringResource(R.string.spoof_cpu_field_bogomips)) },
-                singleLine = true,
-                enabled = enabled,
-                shape = MaterialTheme.shapes.large,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            OutlinedTextField(
-                value = hwcap,
-                onValueChange = { hwcap = it },
-                label = { Text(stringResource(R.string.spoof_cpu_field_hwcap)) },
-                singleLine = true,
-                enabled = enabled,
-                shape = MaterialTheme.shapes.large,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            OutlinedTextField(
-                value = hwcap2,
-                onValueChange = { hwcap2 = it },
-                label = { Text(stringResource(R.string.spoof_cpu_field_hwcap2)) },
-                singleLine = true,
-                enabled = enabled,
-                shape = MaterialTheme.shapes.large,
-                modifier = Modifier.fillMaxWidth(),
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(
+                    value = bogomips,
+                    onValueChange = { bogomips = it },
+                    label = { Text(stringResource(R.string.spoof_cpu_field_bogomips)) },
+                    singleLine = true,
+                    enabled = enabled,
+                    shape = MaterialTheme.shapes.large,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = hwcap,
+                    onValueChange = { hwcap = it },
+                    label = { Text(stringResource(R.string.spoof_cpu_field_hwcap)) },
+                    singleLine = true,
+                    enabled = enabled,
+                    shape = MaterialTheme.shapes.large,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = hwcap2,
+                    onValueChange = { hwcap2 = it },
+                    label = { Text(stringResource(R.string.spoof_cpu_field_hwcap2)) },
+                    singleLine = true,
+                    enabled = enabled,
+                    shape = MaterialTheme.shapes.large,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         }
 
+        // 主操作与表单字段隔开，卡片内 12dp 节奏之外再多 8dp。
+        Spacer(Modifier.height(8.dp))
         Button(
             onClick = {
                 a.onApply(
@@ -300,6 +321,7 @@ private fun CpuSpoofParamsSection(s: CpuSpoofState, a: CpuSpoofActions) {
                 )
             },
             enabled = enabled && selectedCores.isNotEmpty(),
+            shape = MaterialTheme.shapes.large,
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 52.dp),
@@ -319,13 +341,14 @@ private fun CpuSpoofSection(title: Int, content: @Composable ColumnScope.() -> U
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
                 text = stringResource(title),
                 style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.primary,
+                // 区块标题用中性色：主色留给按钮、开关这类可交互控件。
+                color = MaterialTheme.colorScheme.onSurface,
             )
             content()
         }

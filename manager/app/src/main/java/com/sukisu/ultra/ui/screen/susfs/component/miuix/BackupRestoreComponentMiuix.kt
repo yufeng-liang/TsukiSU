@@ -223,7 +223,8 @@ fun BackupRestoreComponentMiuix(
                 modifier = Modifier
                     .weight(1f)
                     .heightIn(min = 48.dp),
-                cornerRadius = 8.dp
+                // 不再手写 8dp 圆角：miuix 按钮默认 16dp，全 App 的按钮都是这一档，
+                // 只有这里写成 8dp 会显得比同页其他按钮「方」。
             ) {
                 Text(
                     text = stringResource(R.string.susfs_backup_title)
@@ -235,7 +236,6 @@ fun BackupRestoreComponentMiuix(
                 modifier = Modifier
                     .weight(1f)
                     .heightIn(min = 48.dp),
-                cornerRadius = 8.dp
             ) {
                 Text(
                     text = stringResource(R.string.susfs_restore_title)
@@ -390,7 +390,7 @@ private fun RestoreConfirmDialogMiuix(
                         glassRim = false,
                     ) {
                         Column(
-                            modifier = Modifier.padding(12.dp),
+                            modifier = Modifier.padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             val dateFormat = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", LocalLocale.current.platformLocale)

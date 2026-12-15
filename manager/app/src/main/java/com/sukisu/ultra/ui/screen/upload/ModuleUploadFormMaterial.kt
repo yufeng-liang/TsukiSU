@@ -513,7 +513,8 @@ private fun OutcomeMaterial(
             is UploadOutcome.Failure -> {
                 OutcomeCardMaterial(
                     container = MaterialTheme.colorScheme.errorContainer,
-                    content = MaterialTheme.colorScheme.error,
+                    // 失败横幅：errorContainer 底配 onErrorContainer（白字）。
+                    content = MaterialTheme.colorScheme.onErrorContainer,
                     icon = Icons.Rounded.Warning,
                     title = outcome.message.rendered(),
                 )

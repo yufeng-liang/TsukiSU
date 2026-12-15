@@ -1293,7 +1293,8 @@ private fun ReadmePage(
                                 .fillMaxWidth()
                                 // README 也是正文：跟详情页其他 tab 的 16dp 内容边距一致，
                                 // 否则标题和正文会贴着屏幕边缘。
-                                .padding(horizontal = 16.dp),
+                                // 顶部再留 12dp：tab 栏下面直接贴一行大标题会显得被裁掉。
+                                .padding(start = 16.dp, end = 16.dp, top = 12.dp),
                         ) {
                             if (isReady) {
                                 Box(modifier = Modifier.graphicsLayer { this.alpha = alpha }) {
@@ -1456,7 +1457,8 @@ private fun ReleaseHeadCardMiuix(
                         .weight(1f)
                 ) {
                     Text(
-                        text = title, style = MiuixTheme.textStyles.main, fontWeight = FontWeight.Medium, color = colorScheme.onSurface
+                        // 卡片标题档 18sp：原来是 main(17)+Medium，和下面的资产名只差一档，层级看不出来。
+                        text = title, style = MiuixTheme.textStyles.title4, fontWeight = FontWeight.SemiBold, color = colorScheme.onSurface
                     )
                     Text(
                         text = rel.tagName,
@@ -1590,7 +1592,8 @@ private fun ReleaseAssetCardMiuix(
                     .weight(1f)
             ) {
                 Text(
-                    text = fileName, style = MiuixTheme.textStyles.body2, color = colorScheme.onSurface
+                    // 文件名是这一行的主信息，用 16sp（body1）；14sp 会和下面的体积/下载量挤成同一层。
+                    text = fileName, style = MiuixTheme.textStyles.body1, color = colorScheme.onSurface
                 )
                 if (sizeAndDownloads.isNotEmpty()) {
                     Text(
@@ -1757,7 +1760,9 @@ fun InfoPage(
                     AppCard(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp),
+                            .padding(horizontal = 12.dp)
+                            // 卡片之间统一 12dp：这几张卡原来只有左右边距，纵向会粘成一张。
+                            .padding(bottom = 12.dp),
                         insideMargin = PaddingValues(16.dp)
                     ) {
                         Text(
@@ -1776,7 +1781,8 @@ fun InfoPage(
                     AppCard(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp),
+                            .padding(horizontal = 12.dp)
+                            .padding(bottom = 12.dp),
                         insideMargin = PaddingValues(16.dp)
                     ) {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1835,12 +1841,14 @@ fun InfoPage(
                     AppCard(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp),
+                            .padding(horizontal = 12.dp)
+                            .padding(bottom = 12.dp),
                         insideMargin = PaddingValues(16.dp)
                     ) {
                        Text(
                             text = sourceDisplayName(module.sourceId, module.sourceName),
-                           style = MiuixTheme.textStyles.body2,
+                           // 「值」这类主信息统一 16sp（body1），和作者名、源码地址同一档。
+                           style = MiuixTheme.textStyles.body1,
                            color = colorScheme.onSurface
                         )
                     }
@@ -1855,14 +1863,15 @@ fun InfoPage(
                     AppCard(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp),
+                            .padding(horizontal = 12.dp)
+                            .padding(bottom = 12.dp),
                         insideMargin = PaddingValues(16.dp)
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             module.alternateSourceNames.forEach { name ->
                                 Text(
                                     text = name,
-                                    style = MiuixTheme.textStyles.body2,
+                                    style = MiuixTheme.textStyles.body1,
                                     color = colorScheme.onSurface
                                 )
                             }
@@ -1876,8 +1885,12 @@ fun InfoPage(
                         text = stringResource(R.string.module_author), modifier = Modifier.padding(top = 6.dp)
                     )
                     AppCard(
-                        modifier = Modifier.padding(horizontal = 12.dp),
-                        insideMargin = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp)
+                            .padding(bottom = 12.dp),
+                        // 和其它信息卡一样四边 16dp：原来纵向只有 8dp，比旁边几张卡明显更挤。
+                        insideMargin = PaddingValues(16.dp)
                     ) {
                         Column {
                             module.authorsList.forEachIndexed { index, author ->
@@ -1887,7 +1900,7 @@ fun InfoPage(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     Text(
-                                        text = author.name, style = MiuixTheme.textStyles.body2, color = colorScheme.onSurface, modifier = Modifier.weight(1f)
+                                        text = author.name, style = MiuixTheme.textStyles.body1, color = colorScheme.onSurface, modifier = Modifier.weight(1f)
                                     )
                                     val clickable = author.link.isNotEmpty()
                                     val tint = if (clickable) actionIconTint else actionIconTint.copy(alpha = 0.35f)
@@ -2040,7 +2053,9 @@ private fun CoolapkInfoPageMiuix(
                     AppCard(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp),
+                            .padding(horizontal = 12.dp)
+                            // 卡片之间统一 12dp：这几张卡原来只有左右边距，纵向会粘成一张。
+                            .padding(bottom = 12.dp),
                         insideMargin = PaddingValues(16.dp)
                     ) {
                         Text(

@@ -314,8 +314,10 @@ private fun CustomTextScreenMaterial(
                     item {
                         MaterialText(
                             text = stringResource(group.titleRes),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.primary,
+                            // 与 Miuix 的 SmallTitle / 备份页的 GroupTitle 同一层：
+                            // 14sp、中性灰、在卡片左边缘基础上缩进 8dp。
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(start = 8.dp, bottom = 4.dp),
                         )
                         SegmentedColumn {

@@ -79,6 +79,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sukisu.ultra.R
+import com.sukisu.ultra.ai.api.UiSemanticColors
 import com.sukisu.ultra.data.model.EvidenceFreshness
 import com.sukisu.ultra.data.model.RepoColumn
 import com.sukisu.ultra.data.model.RepoColumnEvidence
@@ -102,6 +103,7 @@ import com.sukisu.ultra.ui.component.miuix.AppCard
 import com.sukisu.ultra.ui.component.miuix.AppScaffold
 import com.sukisu.ultra.ui.theme.LocalBackgroundImagePath
 import com.sukisu.ultra.ui.theme.LocalEnableBlur
+import com.sukisu.ultra.ui.theme.isInDarkTheme
 import com.sukisu.ultra.ui.util.BlurredBar
 import com.sukisu.ultra.ui.util.rememberBlurBackdrop
 import com.sukisu.ultra.ui.viewmodel.ModuleRepoViewModel
@@ -330,7 +332,8 @@ private fun ColumnEntryCardMiuix(
                 MiuixText(
                     text = column.subtitle,
                     color = colorScheme.onSurfaceVariantSummary,
-                    fontSize = 12.sp,
+                    // 副标题跟其它卡片的说明文字同一档 13sp，别再单开一档 12sp。
+                    fontSize = 13.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -762,14 +765,15 @@ private fun ColumnHeaderCard(column: RepoColumn) {
                 Text(
                     // 副标题缺失的专栏（老索引没写 subtitle）退回专栏名，不然卡片会只剩一个图标。
                     text = column.subtitle.ifBlank { column.title },
-                    style = MaterialTheme.typography.headlineSmall,
+                    // 页首页 hero 卡标题：headlineSmall 是 24sp，比 Miuix 版的 20sp 高一大截，这里对齐到 20sp。
+                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 20.sp),
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.weight(1f),
                 )
             }
             Text(
                 text = column.description.ifBlank { stringResource(R.string.column_header_intro) },
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
@@ -1006,12 +1010,14 @@ private fun ColumnGuideCard(guide: List<RepoColumnGuide>, onSelectTopic: (String
             )
             guide.forEach { item ->
                 val tint = tierColor(item.tier)
+                // 行底色单独取：绿档是浅绿容器色，蓝/红两档还是档位色 10% 叠色。
+                val bg = tierRowBackground(item.tier)
                 val (displayTitle, displayBody) = guideDisplayCopy(item)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
-                        .background(tint.copy(alpha = 0.10f))
+                        .background(bg)
                         .clickable { onSelectTopic(item.tier) }
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -1039,13 +1045,15 @@ private fun ColumnGuideCard(guide: List<RepoColumnGuide>, onSelectTopic: (String
                         ) {
                             Text(
                                 text = displayTitle,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium,
+                                // 与专题卡标题同档 16sp SemiBold，和 Miuix 版一致。
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
                             )
                             if (item.tier == "day") {
                                 Text(
                                     text = stringResource(R.string.module_column_tier_recommended),
-                                    style = MaterialTheme.typography.labelSmall,
+                                    // 「最常用」与档位徽章同一档 12sp，避免同一行里出现两种胶囊字号。
+                                    style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onPrimary,
                                     modifier = Modifier
                                         .clip(MaterialTheme.shapes.small)
@@ -1057,7 +1065,8 @@ private fun ColumnGuideCard(guide: List<RepoColumnGuide>, onSelectTopic: (String
                         if (displayBody.isNotEmpty()) {
                             Text(
                                 text = displayBody,
-                                style = MaterialTheme.typography.bodySmall,
+                                // 与 Miuix 版对齐：档位说明 13sp，不再停在 12sp。
+                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
@@ -1090,7 +1099,8 @@ private fun TierBadge(tier: String) {
     ) {
         Text(
             text = stringResource(labelRes),
-            style = MaterialTheme.typography.labelSmall,
+            // 与 Miuix 版对齐：档位徽章统一 12sp（labelMedium），不再比旁边的胶囊小一档。
+            style = MaterialTheme.typography.labelMedium,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
         )
     }
@@ -1099,11 +1109,25 @@ private fun TierBadge(tier: String) {
 @Composable
 private fun tierColor(tier: String): Color = when (tier) {
     "day" -> MaterialTheme.colorScheme.primary
-    "integrity" -> MaterialTheme.colorScheme.tertiary
+    // 「谷歌三绿」必须真的是绿：tertiary 在这套主题里偏紫，10% 叠上去看着还是一片灰。
+    "integrity" -> UiSemanticColors.SuccessLight
     "game" -> MaterialTheme.colorScheme.error
     "tool" -> MaterialTheme.colorScheme.secondary
     else -> MaterialTheme.colorScheme.outline
 }
+
+/**
+ * 档位行的浅底色：绿档直接用语义成功容器（浅绿），其余档沿用档位色 10% 叠色。
+ *
+ * 绿档不走 alpha 叠色，是因为亮绿叠 10% 出来几乎和白底一样，跟旁边蓝/红两档的重量差太多。
+ */
+@Composable
+private fun tierRowBackground(tier: String): Color =
+    if (tier == "integrity") {
+        if (isInDarkTheme()) UiSemanticColors.SuccessContainerDark else UiSemanticColors.SuccessContainerLight
+    } else {
+        tierColor(tier).copy(alpha = 0.10f)
+    }
 
 /**
  * 证据区：一块浅色底的紧凑块，一行结论 + 一行出处。
@@ -1448,6 +1472,7 @@ private fun ModuleColumnHeaderMiuix(column: RepoColumn) {
                     // 副标题缺失的专栏（老索引没写 subtitle）退回专栏名，不然卡片会只剩一个图标。
                     text = column.subtitle.ifBlank { column.title },
                     color = colorScheme.onSurface,
+                    // 页首页 hero 卡标题走 20sp 这一档（和 KPM 概览卡同档）；普通内容卡才用 18sp。
                     fontSize = 20.sp,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.weight(1f),
@@ -1493,12 +1518,14 @@ private fun ColumnGuideCardMiuix(guide: List<RepoColumnGuide>, onSelectTopic: (S
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             guide.forEach { item ->
                 val tint = tierColorMiuix(item.tier)
+                // 行底色单独取：绿档是浅绿容器色，蓝/红两档还是档位色 10% 叠色。
+                val bg = tierRowBackgroundMiuix(item.tier)
                 val (displayTitle, displayBody) = guideDisplayCopy(item)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
-                        .background(tint.copy(alpha = 0.10f))
+                        .background(bg)
                         .clickable { onSelectTopic(item.tier) }
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -1524,8 +1551,9 @@ private fun ColumnGuideCardMiuix(guide: List<RepoColumnGuide>, onSelectTopic: (S
                             MiuixText(
                                 text = displayTitle,
                                 color = colorScheme.onSurface,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Medium,
+                                // 与专题卡标题同档 16sp SemiBold：三档也是一个「卡片标题」，不该比专题卡小一号。
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.SemiBold,
                             )
                             if (item.tier == "day") {
                                 Box(
@@ -1536,8 +1564,9 @@ private fun ColumnGuideCardMiuix(guide: List<RepoColumnGuide>, onSelectTopic: (S
                                     MiuixText(
                                         text = stringResource(R.string.module_column_tier_recommended),
                                         color = colorScheme.onPrimary,
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight(750),
+                                        // 胶囊文字统一 12sp：原来 10sp 比旁边的档位徽章还小，看着像没写完。
+                                        fontSize = 12.sp,
+                                        // 字重不单独加重：和「日用级」这类档位徽章用同一个默认字重。
                                         maxLines = 1,
                                         softWrap = false,
                                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
@@ -1786,7 +1815,7 @@ private fun TierBadgeMiuix(tier: String) {
         MiuixText(
             text = stringResource(labelRes),
             color = if (isDay) colorScheme.onPrimary else colorScheme.onSurfaceVariantSummary,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             maxLines = 1,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
         )
@@ -1796,17 +1825,27 @@ private fun TierBadgeMiuix(tier: String) {
 /**
  * 档位配色。
  *
- * Miuix 的 Colors 没有 `tertiary`，这里换成语义最接近的一组：day→primary、integrity→secondary、
+ * Miuix 的 Colors 没有 `tertiary`，这里换成语义最接近的一组：day→primary、integrity→语义成功绿、
  * game→error、tool→outline（工具档最少见，中性灰正好）。
  */
 @Composable
 private fun tierColorMiuix(tier: String): Color = when (tier) {
     "day" -> colorScheme.primary
-    "integrity" -> colorScheme.secondary
+    // 以前接的是 secondary，可这套皮肤下 secondary 是中性的，圆点和底色都看不出「绿」这一档。
+    "integrity" -> UiSemanticColors.SuccessLight
     "game" -> colorScheme.error
     "tool" -> colorScheme.outline
     else -> colorScheme.outline
 }
+
+/** 档位行的浅底色（Miuix 版）：绿档直接用浅绿容器，其余档沿用档位色 10% 叠色。 */
+@Composable
+private fun tierRowBackgroundMiuix(tier: String): Color =
+    if (tier == "integrity") {
+        if (isInDarkTheme()) UiSemanticColors.SuccessContainerDark else UiSemanticColors.SuccessContainerLight
+    } else {
+        tierColorMiuix(tier).copy(alpha = 0.10f)
+    }
 
 /**
  * 证据区（Miuix 版）：一块浅底圆角的紧凑块，一行结论 + 一行出处。

@@ -47,7 +47,6 @@ class ColumnSelfCheckRunnerImpl : ColumnSelfCheckRunner {
         ColumnCheckIds.HMA_OSS -> checkHmaOss(shell)
         ColumnCheckIds.TEESIMULATOR -> checkTeeSimulator(shell)
         ColumnCheckIds.PIF -> checkPif(shell)
-        ColumnCheckIds.FUSE_FIXER -> checkFuseFixer(shell)
         ColumnCheckIds.TRICKY_STORE -> checkTrickyStoreInstalled(shell)
         ColumnCheckIds.KEY_INJECT -> checkKeyInject(shell)
         ColumnCheckIds.INTEGRITY_LEVEL -> checkIntegrityLevel(shell)
@@ -162,16 +161,6 @@ class ColumnSelfCheckRunnerImpl : ColumnSelfCheckRunner {
         probe = "for d in /data/adb/modules/playintegrityfix /data/adb/modules/playintegrityfork; " +
             "do [ -d \"\$d\" ] && echo \"\$d\"; done",
         missing = "未检测到 /data/adb/modules/playintegrityfix 或 /data/adb/modules/playintegrityfork",
-    )
-
-    /** FuseFixer：模块目录名含 fusefixer / fuse_fixer（大小写不敏感）即可。 */
-    private fun checkFuseFixer(shell: Shell): ColumnCheckResult = checkModuleByProbe(
-        shell = shell,
-        id = ColumnCheckIds.FUSE_FIXER,
-        label = "FuseFixer",
-        probe = "for d in /data/adb/modules/*; do [ -d \"\$d\" ] || continue; " +
-            "b=\${d##*/}; case \"\$b\" in *[Ff][Uu][Ss][Ee]*[Ff][Ii][Xx][Ee][Rr]*) echo \"\$d\";; esac; done",
-        missing = "未检测到名字含 fusefixer / fuse_fixer 的模块目录",
     )
 
     /** Tricky Store 安装状态（旧方案）：只表示装没装，target.txt 由 target-list 单独检查。 */
@@ -364,14 +353,18 @@ class ColumnSelfCheckRunnerImpl : ColumnSelfCheckRunner {
         // 并在 detail 里说清楚「有效期没验」，不冒充成「已验证」。
         val expiry = parseKeyboxExpiry(xml)
             ?: return if (stale) {
-                failed(ColumnCheckIds.KEYBOX, "文件存在（$size 字节）$ageNote，请重新获取后重试")
+                warn(ColumnCheckIds.KEYBOX, "文件存在（$size 字节）$ageNote，请重新获取后重试")
             } else {
                 passed(ColumnCheckIds.KEYBOX, "文件存在（$size 字节）$ageNote，但未能解析证书到期时间，请自行确认有效期")
             }
         val today = LocalDate.now()
         return when {
+            // 只有真过期才算未通过：证书没过期、只是久没换新，属于「建议更新」，不该打红叉。
             expiry.isBefore(today) -> failed(ColumnCheckIds.KEYBOX, "证书已在 $expiry 过期（$path$ageNote）")
-            stale -> failed(ColumnCheckIds.KEYBOX, "证书到 $expiry，但$ageNote")
+            stale -> warn(
+                ColumnCheckIds.KEYBOX,
+                "证书到 $expiry，但 $ageDays 天没更新，建议重新获取",
+            )
             else -> passed(ColumnCheckIds.KEYBOX, "证书有效，最早 $expiry 到期（$size 字节$ageNote）")
         }
     }
@@ -415,6 +408,9 @@ class ColumnSelfCheckRunnerImpl : ColumnSelfCheckRunner {
     }
 
     private fun passed(id: String, detail: String) = ColumnCheckResult(id, true, detail)
+
+    /** 通过但值得留意（keybox 久未更新等）：仍算通过，界面换成黄色感叹号。 */
+    private fun warn(id: String, detail: String) = ColumnCheckResult(id, true, detail, warning = true)
 
     private fun failed(id: String, detail: String) = ColumnCheckResult(id, false, detail)
 

@@ -2,17 +2,18 @@ package com.sukisu.ultra.ui.screen.susfs.content.miuix
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.component.miuix.AppCard
 import com.sukisu.ultra.ui.screen.susfs.component.miuix.BackupRestoreComponentMiuix
@@ -69,9 +70,7 @@ fun BasicSettingsContentMiuix(
         onValueChange = onUnameValueChange,
         label = stringResource(R.string.susfs_uname_label),
         useLabelAsPlaceholder = true,
-        modifier = Modifier
-
-            .fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth(),
         enabled = !isLoading
     )
 
@@ -81,16 +80,12 @@ fun BasicSettingsContentMiuix(
         onValueChange = onBuildTimeValueChange,
         label = stringResource(R.string.susfs_build_time_label),
         useLabelAsPlaceholder = true,
-        modifier = Modifier
-
-            .fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth(),
         enabled = !isLoading
     )
 
     AppCard(
-        modifier = Modifier
-
-            .fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth(),
     ) {
         OverlayDropdownPreference(
             title = stringResource(R.string.susfs_execution_location_label),
@@ -121,12 +116,10 @@ fun BasicSettingsContentMiuix(
 
     if (isAbDevice) {
         AppCard(
-            modifier = Modifier
-
-                .fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth(),
         ) {
             Column(
-                modifier = Modifier.padding(14.dp),
+                modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Row(
@@ -141,28 +134,22 @@ fun BasicSettingsContentMiuix(
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
                         text = stringResource(R.string.susfs_slot_info_title),
-                        style = MiuixTheme.textStyles.title3,
-                        fontWeight = FontWeight.Medium,
-                        color = colorScheme.onBackground
+                        style = MiuixTheme.textStyles.title4,
+                        color = colorScheme.onSurface
                     )
                 }
                 Text(
                     text = stringResource(R.string.susfs_slot_info_description),
-                    style = MiuixTheme.textStyles.body2.copy(fontSize = 13.sp),
-                    color = colorScheme.onSurfaceVariantSummary,
-                    lineHeight = 16.sp
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = colorScheme.onSurfaceVariantSummary
                 )
                 Button(
                     onClick = onShowSlotInfo,
                     enabled = !isLoading,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .padding(vertical = 8.dp),
-                    cornerRadius = 8.dp
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = stringResource(R.string.susfs_slot_info_title)
+                        text = stringResource(R.string.susfs_slot_info_show)
                     )
                 }
             }
@@ -171,58 +158,48 @@ fun BasicSettingsContentMiuix(
 
     // Cmdline / Bootconfig 卡片
     AppCard(
-        modifier = Modifier
-
-            .fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = stringResource(R.string.susfs_cmdline_or_bootconfig_title),
-                    style = MiuixTheme.textStyles.title3,
-                    fontWeight = FontWeight.Medium,
-                    color = colorScheme.primary
+                    style = MiuixTheme.textStyles.title4,
+                    color = colorScheme.onSurface
                 )
             }
             Text(
                 text = stringResource(R.string.susfs_cmdline_or_bootconfig_description),
                 style = MiuixTheme.textStyles.footnote1,
-                color = colorScheme.onSurfaceVariantSummary,
-                lineHeight = 16.sp
+                color = colorScheme.onSurfaceVariantSummary
             )
-            AppCard(
-                colors = CardDefaults.defaultColors(
-                    color = colorScheme.surfaceVariant.copy(alpha = 0.3f)
-                )
+            // 当前值用一块同色裁切色块表达，不再套第二张 AppCard：
+            // 卡片里再叠一层卡沿，读起来像「卡片中的卡片」，和向导页回滚按钮那次是同一类问题。
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(colorScheme.surfaceVariant.copy(alpha = 0.3f))
+                    .padding(10.dp),
+                contentAlignment = Alignment.CenterStart
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = stringResource(
-                            R.string.susfs_cmdline_or_bootconfig_current,
-                            cmdlineOrBootconfigPath.ifBlank {
-                                stringResource(R.string.susfs_cmdline_or_bootconfig_none)
-                            }
-                        ),
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = colorScheme.onSurfaceVariantSummary
-                    )
-                }
+                Text(
+                    text = stringResource(
+                        R.string.susfs_cmdline_or_bootconfig_current,
+                        cmdlineOrBootconfigPath.ifBlank {
+                            stringResource(R.string.susfs_cmdline_or_bootconfig_none)
+                        }
+                    ),
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = colorScheme.onSurfaceVariantSummary
+                )
             }
             Button(
                 onClick = {
                     cmdlineFileLauncher.launch(arrayOf("text/plain", "application/octet-stream", "*/*"))
                 },
                 enabled = !isLoading,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .padding(vertical = 4.dp),
-                cornerRadius = 8.dp
+                modifier = Modifier.fillMaxWidth()
             ) {
                 Text(stringResource(R.string.susfs_cmdline_or_bootconfig_pick_file))
             }

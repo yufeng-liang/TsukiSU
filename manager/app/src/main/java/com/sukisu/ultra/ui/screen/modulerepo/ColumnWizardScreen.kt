@@ -33,6 +33,8 @@ import java.util.concurrent.TimeUnit
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.sukisu.ultra.ui.component.miuix.AppCard
+import com.sukisu.ultra.ui.component.miuix.dangerButtonColorsMiuix
+import com.sukisu.ultra.ui.component.material.DangerOutlinedButton
 import com.sukisu.ultra.ui.UiMode
 import com.sukisu.ultra.ui.LocalUiMode
 import com.sukisu.ultra.ui.theme.AiAssistantMaterialTheme
@@ -106,6 +108,7 @@ import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.LinearProgressIndicator
@@ -126,6 +129,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -152,6 +156,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.sukisu.ultra.R
+import com.sukisu.ultra.data.column.ColumnCheckIds
 import com.sukisu.ultra.data.column.ColumnCheckResult
 import com.sukisu.ultra.data.column.ColumnStepStatus
 import com.sukisu.ultra.data.column.ColumnStepUiState
@@ -167,15 +172,19 @@ import com.sukisu.ultra.ui.component.material.TonalCard
 import com.sukisu.ultra.ui.component.material.TopBarBackButton
 import com.sukisu.ultra.ui.component.material.expressiveTopAppBarColors
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import com.sukisu.ultra.ui.component.miuix.AppScaffold
 import com.sukisu.ultra.ui.theme.LocalBackgroundImagePath
 import com.sukisu.ultra.ui.theme.LocalEnableBlur
 import com.sukisu.ultra.ui.theme.miuixSuccessColor
+import com.sukisu.ultra.ui.theme.isInDarkTheme
 import com.sukisu.ultra.ai.api.UiSemanticColors
 import com.sukisu.ultra.ui.util.BlurredBar
 import com.sukisu.ultra.ui.util.rememberBlurBackdrop
+import com.sukisu.ultra.ui.util.expandTopBar
 import com.sukisu.ultra.ui.util.syncAfterListScroll
 import top.yukonga.miuix.kmp.basic.Button as MiuixButton
 import top.yukonga.miuix.kmp.basic.ButtonDefaults as MiuixButtonDefaults
@@ -243,14 +252,12 @@ private val SuccessGreenDark = UiSemanticColors.SuccessDark
  * 与只读的 [ModuleColumnScreen] 只差一件事：这里的每一步都会被真正执行。所以界面守三条规矩：
  * 1. 动手之前先把「要做什么」摆出来（命令原文、说明、风险文案），不当黑盒；
  * 2. 高风险步骤（[RepoColumnStep.confirm] 非空）必须先过一次确认弹窗，确认是用户点的，不是默认值；
- * 3. 失败不自动重试、不自动跳过，重试与跳过都只能由用户点。
+ * 3. 失败不自动重试、不自动跳过；执行入口只有底部「一键执行」，步骤卡上不再挂单步按钮。
  */
 @Composable
 fun ColumnWizardScreen(
     topic: RepoColumnTopic,
     state: ColumnWizardUiState,
-    onRunStep: (RepoColumnStep) -> Unit,
-    onSkipStep: (RepoColumnStep) -> Unit,
     onRollback: () -> Unit,
     onBack: () -> Unit,
     onProvideKeybox: (String) -> String? = { null },
@@ -303,14 +310,12 @@ fun ColumnWizardScreen(
     }
 
     // 两套皮肤各自实现：这里不是换皮那么简单，卡片的构造、按钮的语义在两种设计语言里不一样，
-    // 与其在一个函数里层层 if，不如两份实现共用同一批回调（执行 / 跳过 / 升级 / 回滚）。
+    // 与其在一个函数里层层 if，不如两份实现共用同一批回调（升级 / 标记完成 / 回滚 / 一键执行）。
     Box(modifier = Modifier.fillMaxSize()) {
         when (LocalUiMode.current) {
             UiMode.Miuix -> ColumnWizardScreenMiuix(
             topic = topic,
             state = state,
-            onRunStep = onRunStep,
-            onSkipStep = onSkipStep,
             onRollback = onRollback,
             onBack = onBack,
             onProvideKeybox = onProvideKeybox,
@@ -328,8 +333,6 @@ fun ColumnWizardScreen(
         UiMode.Material -> ColumnWizardScreenMaterial(
             topic = topic,
             state = state,
-            onRunStep = onRunStep,
-            onSkipStep = onSkipStep,
             onRollback = onRollback,
             onBack = onBack,
             onProvideKeybox = onProvideKeybox,
@@ -885,8 +888,6 @@ private fun ColumnCelebrationOverlay(
 private fun ColumnWizardScreenMiuix(
     topic: RepoColumnTopic,
     state: ColumnWizardUiState,
-    onRunStep: (RepoColumnStep) -> Unit,
-    onSkipStep: (RepoColumnStep) -> Unit,
     onRollback: () -> Unit,
     onBack: () -> Unit,
     onProvideKeybox: (String) -> String?,
@@ -931,12 +932,8 @@ private fun ColumnWizardScreenMiuix(
     }
     val started = progressStates.any { it.status != ColumnStepStatus.PENDING }
 
-    // 高风险步骤的确认弹窗；卡片按钮和底部「开始第一步」共用这一条路径，避免漏掉确认。
-    var confirmStep by remember { mutableStateOf<RepoColumnStep?>(null) }
-    fun requestRun(step: RepoColumnStep) {
-        if (step.confirm.isNotEmpty()) confirmStep = step else onRunStep(step)
-    }
-
+    // 卡片里不再有单步执行入口：执行统一走底部「一键执行」，高危步骤的确认也由
+    // runAll 里的 confirmStepBeforeRunning 负责，这一屏不需要再维护单步确认状态。
     var logExpanded by rememberSaveable { mutableStateOf(false) }
 
     // 专题里带 ${keybox} 占位（或声明了直链）时，没有可用的密钥材料就走不到最后一步。
@@ -946,28 +943,41 @@ private fun ColumnWizardScreenMiuix(
     // 从专栏页点进来会先闪一下再自己消失（专栏页现在会预热，正常路径里它根本不该出现）。
     val showKeyboxCard = needsKeybox && !state.keyboxReady && state.keyboxPrefetchDone
     // 列表状态按专题隔离，且不恢复上次的滚动位置：重新进入专题时从第一项「设备初检」开始。
-    // 主页「接着进行」带了高亮步骤时，再按实际 LazyColumn 下标滚过去（前面可能还有体检/keybox/错误项）。
-    val listState = remember(topic.id) { LazyListState() }
     val leadingItemCount =
         (if (topic.id != "self-check" && (state.healthScanning || state.health != null)) 1 else 0) +
             (if (showKeyboxCard) 1 else 0) +
             (if (state.error.isNotEmpty()) 1 else 0)
+    // 进屏落在哪一项：主页「接着进行」带了目标步骤时，建表就落在这一项上。
+    // 以前是「先画在顶部、再 animateScrollToItem 滑过去」——滑动那几百毫秒里顶栏还挂着大标题，
+    // 看上去就是「页面先闪一下顶部，标题才滞后收起」。改用初始下标后，第一帧就在目标位置。
+    val entryStepIndex = if (stateReady && highlightStepId.isNotEmpty()) {
+        orderedStates.indexOfFirst { it.step.id == highlightStepId }
+    } else {
+        -1
+    }
+    val listState = remember(topic.id, stateReady) {
+        LazyListState(
+            firstVisibleItemIndex = if (entryStepIndex >= 0) leadingItemCount + entryStepIndex else 0,
+        )
+    }
     LaunchedEffect(topic.id, highlightStepId, stateReady) {
         // 状态没就位时列表里只有一张骨架，这时候滚到步骤下标会落到不存在的项上。
         if (!stateReady) return@LaunchedEffect
         if (highlightStepId.isEmpty()) {
             // 没有指定高亮就老老实实从第一项「设备初检」开始，别带着上一屏的滚动位置进来。
             listState.scrollToItem(0, 0)
+            scrollBehavior.expandTopBar()
             return@LaunchedEffect
         }
         val stepIndex = orderedStates.indexOfFirst { it.step.id == highlightStepId }
         if (stepIndex >= 0) {
-            try {
-                listState.animateScrollToItem(leadingItemCount + stepIndex)
-            } finally {
-                // 程序化滚动不走嵌套滚动，顶栏收不到事件：大标题还挂着、玻璃带亮度停在 0，
-                // 内容就直接穿在标题下面，看起来就是「顶栏透明」。滚完（哪怕中途被取消）
-                // 按列表真实位置把顶栏同步一次，和手势滚到底时的观感一致。
+            val target = leadingItemCount + stepIndex
+            // 建表时已经落在这项上；这里兜住「建表后又插了一张卡」的错位，落位用的仍是瞬时跳转。
+            if (listState.firstVisibleItemIndex != target) listState.scrollToItem(target)
+            // 程序化滚动不走嵌套滚动，顶栏收不到事件：大标题还挂着、玻璃带亮度停在 0，
+            // 内容就直接穿在标题下面。这里一次写成「已收起」，和搜索设置页的跳转同一套做法。
+            // 先等顶栏量出收起上限，否则这一写会被跳过（首帧就白跳了）。
+            if (awaitTopBarLimit { scrollBehavior.state.heightOffsetLimit }) {
                 scrollBehavior.syncAfterListScroll(listState)
             }
         }
@@ -993,22 +1003,8 @@ private fun ColumnWizardScreenMiuix(
         }
     }
 
-    confirmStep?.let { step ->
-        // 单步执行的二次确认：和「一键执行」里的高危确认共用同一个组件。
-        // 这里以前直接套 Material 的 ExpressiveConfirmDialog，miuix 用户点单步「执行」
-        // 看到的是一个实底 Material 弹框，和周围玻璃观感割裂。
-        WizardConfirmDialog(
-            title = stringResource(R.string.column_wizard_confirm_title),
-            message = step.confirm,
-            confirmText = stringResource(R.string.column_wizard_start),
-            dismissText = stringResource(R.string.column_wizard_cancel),
-            onConfirm = {
-                confirmStep = null
-                onRunStep(step)
-            },
-            onDismiss = { confirmStep = null },
-        )
-    }
+    // 单步执行入口已收起（执行统一走底部「一键执行」），所以这里不再留单步的确认弹窗：
+    // 高危步骤的确认由 runAll 里的 confirmStepBeforeRunning 负责。
 
     AppScaffold(
         topBar = {
@@ -1141,8 +1137,6 @@ private fun ColumnWizardScreenMiuix(
                         installed = externalAppPackage(uiState.step).isEmpty() && uiState.step.source.packageName.trim() in state.installedApps,
                         optedIn = uiState.step.id in state.optedIn,
                         onToggleOptIn = { onToggleOptIn(uiState.step) },
-                        onRun = { requestRun(uiState.step) },
-                        onSkip = { onSkipStep(uiState.step) },
                         onUpgrade = { onUpgradeStep(uiState.step) },
                         onMarkDone = { onMarkDone(uiState.step) },
                         onOpenAi = onOpenAi,
@@ -1191,20 +1185,27 @@ private fun ColumnHealthCardMiuix(
         // 会剩一条空白。骨架自己撑住同样的高度，切换时用 animateContentSize 平滑收拢。
         modifier = Modifier.fillMaxWidth().animateContentSize(),
         insideMargin = PaddingValues(16.dp),
+        // 整张卡连带 16dp 内边距都是开合区：点卡片边缘也要能收起来，
+        // 只在内容区挂 clickable 的话，四周那一圈是按不动的。
+        // 卡内的「更新密钥」按钮自己吃掉点击，不受影响。
+        onClick = if (!scanning && report != null) {
+            {
+                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                expanded = !expanded
+            }
+        } else {
+            null
+        },
     ) {
         if (scanning || report == null) {
             ColumnHealthScanningMiuix()
         } else {
             AnimatedVisibility(visible = !scanning, enter = fadeIn(tween(220))) {
-                Column {
+                // 开合由外层卡片的 onClick 负责（覆盖整卡），这里不再自己挂 clickable。
+                Column(modifier = Modifier.fillMaxWidth()) {
                     val missing = report.checks.filter { !it.passed }
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
-                                expanded = !expanded
-                            },
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         MiuixText(
@@ -1232,10 +1233,12 @@ private fun ColumnHealthCardMiuix(
                             fontWeight = FontWeight.Medium,
                         )
                         Spacer(Modifier.width(4.dp))
+                        // 和步骤卡的折叠箭头同尺寸（20dp）、同颜色（onSurfaceVariantSummary），
+                        // 同一屏里的两个折叠指示器不该一大一小、一主色一灰。
                         TriangleArrow(
                             expanded = expanded,
                             tint = colorScheme.onSurfaceVariantSummary,
-                            size = 10.dp,
+                            size = 20.dp,
                         )
                     }
                     Spacer(Modifier.height(10.dp))
@@ -1322,7 +1325,7 @@ private fun ColumnHealthScanningMiuix() {
             MiuixText(
                 text = stringResource(R.string.column_health_scanning),
                 color = colorScheme.onSurfaceVariantSummary,
-                fontSize = 12.sp,
+                fontSize = 13.sp,
             )
         }
         Spacer(Modifier.height(12.dp))
@@ -1354,14 +1357,28 @@ private fun HealthCheckDetailRowMiuix(
 ) {
     val colorScheme = MiuixTheme.colorScheme
     val haptic = LocalHapticFeedback.current
-    val tint = if (check.passed) successGreenMiuix() else colorScheme.error
+    // 三档：未通过=红叉，通过但有提醒=黄感叹号（如 keybox 很久没更新），其余=绿勾。
+    val warnTint = if (isInDarkTheme()) {
+        UiSemanticColors.WarningContentDark
+    } else {
+        UiSemanticColors.WarningContentLight
+    }
+    val tint = when {
+        !check.passed -> colorScheme.error
+        check.warning -> warnTint
+        else -> successGreenMiuix()
+    }
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.Top,
     ) {
         MiuixIcon(
-            imageVector = if (check.passed) Icons.Rounded.CheckCircle else Icons.Rounded.Close,
+            imageVector = when {
+                !check.passed -> Icons.Rounded.Close
+                check.warning -> Icons.Rounded.Warning
+                else -> Icons.Rounded.CheckCircle
+            },
             contentDescription = null,
             modifier = Modifier
                 .padding(top = 1.dp)
@@ -1379,7 +1396,7 @@ private fun HealthCheckDetailRowMiuix(
             fontSize = 13.sp,
         )
         // 只有 keybox 这一行能「就地更新」：它是一份会过期的外部材料，其余探针看的是装没装。
-        if (check.id == "keybox") {
+        if (check.id == ColumnCheckIds.KEYBOX) {
             Column(horizontalAlignment = Alignment.End) {
                 if (keyboxAgeDays >= 0) {
                     MiuixText(
@@ -1407,9 +1424,11 @@ private fun HealthCheckDetailRowMiuix(
                             haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                             onUpdateKeybox()
                         },
+                        // 这是个附在小字右端的小动作，不该和页面主按钮一样大：
+                        // 高度收到 28dp、左右留白 10dp，视觉上挂在说明文字旁边。
                         minWidth = 0.dp,
-                        minHeight = 36.dp,
-                        insideMargin = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                        minHeight = 28.dp,
+                        insideMargin = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                         colors = MiuixButtonDefaults.textButtonColorsPrimary(),
                     )
                 }
@@ -1442,7 +1461,7 @@ private fun HealthLevelRowMiuix(ok: Boolean, title: String, okText: String, noTe
         MiuixText(
             text = if (ok) okText else noText,
             color = if (ok) colorScheme.primary else colorScheme.onSurfaceVariantSummary,
-            fontSize = 12.sp,
+            fontSize = 13.sp,
         )
     }
 }
@@ -1520,7 +1539,9 @@ private fun WizardErrorBannerMiuix(message: String) {
  * 步骤卡（Miuix）。
  *
  * 和 Material 版同样的信息密度：状态图标、标题、kind 标签、状态文字、说明（超 3 行折叠）、
- * 官方入口、升级提示、失败原因，右侧挂动作；命令原文单独占一整行，免得在窄列里折行。
+ * 官方入口、升级提示、失败原因；命令原文单独占一整行，免得在窄列里折行。
+ *
+ * 卡片里没有「执行 / 跳过」：执行统一走底部「一键执行」，卡片只展示状态。
  */
 @Composable
 private fun WizardStepCardMiuix(
@@ -1530,8 +1551,6 @@ private fun WizardStepCardMiuix(
     installed: Boolean,
     optedIn: Boolean,
     onToggleOptIn: () -> Unit,
-    onRun: () -> Unit,
-    onSkip: () -> Unit,
     onUpgrade: () -> Unit,
     onMarkDone: () -> Unit,
     onOpenAi: () -> Unit,
@@ -1572,10 +1591,20 @@ private fun WizardStepCardMiuix(
             ),
         insideMargin = PaddingValues(16.dp),
         // 卡片只展示状态，执行统一走底部「一键执行」；点标题不触发任何动作。
-        onClick = null,
+        // 但整张卡（含 16dp 内边距）都是「展开 / 收起说明」的触发区：
+        // 说明被折叠时用户会习惯性点正文，只在右上角留一个 32dp 的箭头太小。
+        onClick = if (noteCanExpand) {
+            {
+                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                noteExpanded = !noteExpanded
+            }
+        } else {
+            null
+        },
     ) {
         // 可选步骤的勾选框放到卡片左上角：不占标题行宽度，序号才能和普通步骤对齐。
-        if (step.optIn && uiState.status == ColumnStepStatus.PENDING) {
+        // 已经装好的步骤不再给这个勾选框：它会直接跳过，「纳入一键执行」勾不勾都没意义。
+        if (step.optIn && uiState.status == ColumnStepStatus.PENDING && !effectivelyInstalled) {
             Row(
                 modifier = Modifier.padding(bottom = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1596,7 +1625,8 @@ private fun WizardStepCardMiuix(
                 )
             }
         }
-        // 标题行：序号/状态徽章 + 标题；执行动作由整张卡片承担。和 Material 版同一套结构。
+        // 标题行：序号/状态徽章 + 标题。卡片本体不可点，执行一律走底部「一键执行」，
+        // 避免误触某张卡就开跑；卡里只有右上展开箭头和蓝色文字入口是可点的。
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -1609,7 +1639,9 @@ private fun WizardStepCardMiuix(
                 MiuixText(
                     text = step.title,
                     color = colorScheme.onSurface,
-                    fontSize = 15.sp,
+                    // 和 Material 皮肤（bodyLarge = 16sp）对齐：步骤标题落在 body1 档，
+                    // 刚好比卡内分区标题（14sp 加粗）高一级。15sp 不在 Miuix 的字号档位上。
+                    fontSize = 16.sp,
                     fontWeight = FontWeight.Medium,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -1643,6 +1675,20 @@ private fun WizardStepCardMiuix(
                         },
                         fontSize = 11.sp,
                     )
+                    // 「已安装」后面直接接「将跳过」：以前下面另起一行重复一遍
+                    // 「已安装 装春秋检测，将跳过」，同一个结论说了两次。
+                    if (effectivelyInstalled && uiState.status == ColumnStepStatus.PENDING) {
+                        MiuixText(
+                            text = "·",
+                            color = colorScheme.onSurfaceVariantSummary.copy(alpha = 0.5f),
+                            fontSize = 11.sp,
+                        )
+                        MiuixText(
+                            text = stringResource(R.string.column_wizard_will_skip),
+                            color = successGreenMiuix(),
+                            fontSize = 11.sp,
+                        )
+                    }
                     if (step.optional) {
                         MiuixText(
                             text = "·",
@@ -1655,13 +1701,6 @@ private fun WizardStepCardMiuix(
                             fontSize = 11.sp,
                         )
                     }
-                }
-                if (effectivelyInstalled && uiState.status == ColumnStepStatus.PENDING) {
-                    MiuixText(
-                        text = stringResource(R.string.column_wizard_installed_skip, step.title.trim()),
-                        color = successGreenMiuix(),
-                        fontSize = 12.sp,
-                    )
                 }
                 if (step.note.isNotEmpty()) {
                     BasicText(
@@ -1676,11 +1715,7 @@ private fun WizardStepCardMiuix(
                         onTextLayout = { if (!noteExpanded) noteOverflowsMiuix = it.hasVisualOverflow },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .animateContentSize(animationSpec = tween(220))
-                            .clickable(enabled = noteCanExpand) {
-                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
-                                noteExpanded = !noteExpanded
-                            },
+                            .animateContentSize(animationSpec = tween(220)),
                     )
                 }
                 // 外部 App 检测步骤：只给入口，不代用户执行；两个入口并排，省一行高度。
@@ -1787,47 +1822,7 @@ private fun WizardStepCardMiuix(
                         fontSize = 13.sp,
                     )
                 }
-                // 单步执行：底部「一键执行」适合一次跑完，排查单个步骤、或只想补某一步时
-                // 需要单独入口。高危步骤仍走 requestRun 里的二次确认，这里不绕过确认。
-                if (!busy && externalPackage.isEmpty() &&
-                    (uiState.status == ColumnStepStatus.PENDING ||
-                        uiState.status == ColumnStepStatus.FAILED)
-                ) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        MiuixTextButton(
-                            text = stringResource(
-                                if (uiState.status == ColumnStepStatus.FAILED) {
-                                    R.string.column_wizard_retry
-                                } else {
-                                    R.string.column_wizard_run
-                                }
-                            ),
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
-                                onRun()
-                            },
-                            // 之前 minHeight/insideMargin 全给 0：胶囊背景被压成文字那么高，
-                            // 圆角又把两侧切掉，看着就是一个比文字还小的蓝团（截图里的「执行」）。
-                            minWidth = 0.dp,
-                            minHeight = 36.dp,
-                            insideMargin = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                            colors = MiuixButtonDefaults.textButtonColorsPrimary(),
-                        )
-                        MiuixTextButton(
-                            text = stringResource(R.string.column_wizard_skip),
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
-                                onSkip()
-                            },
-                            minWidth = 0.dp,
-                            minHeight = 36.dp,
-                            insideMargin = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                        )
-                    }
-                }
+                // 卡片里不再挂「执行 / 跳过」：执行统一走底部「一键执行」，步骤卡只展示状态与说明。
                 // 只保留「我已处理」：手动步骤（askUser/verify）需要用户确认后才能继续。
                 if (!busy && externalPackage.isEmpty() && (
                         uiState.status == ColumnStepStatus.NEEDS_USER ||
@@ -1864,19 +1859,21 @@ private fun WizardStepCardMiuix(
                 }
             }
             if (step.note.isNotEmpty() && noteCanExpand) {
-                // 展开/收起入口挪到标题行最右侧：不再和正文抢宽度，箭头随状态旋转。
+                // 展开/收起指示器放在标题行最右侧：不再和正文抢宽度，箭头随状态旋转。
+                // 它只是个指示器（整张卡都能点），所以自己不再挂 clickable，
+                // 免得同一个手势被箭头和卡片各处理一次。
                 Box(
                     modifier = Modifier
                         .align(Alignment.Top)
-                        .size(32.dp)
-                        .clip(CircleShape)
-                        .clickable {
-                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
-                            noteExpanded = !noteExpanded
-                        },
+                        .size(32.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    TriangleArrow(expanded = noteExpanded, tint = colorScheme.primary)
+                    TriangleArrow(
+                        expanded = noteExpanded,
+                        // 和其它卡的折叠箭头同一个颜色档，不再单独用主色抢视线。
+                        tint = colorScheme.onSurfaceVariantSummary,
+                        size = 20.dp,
+                    )
                 }
             }
         }
@@ -1887,6 +1884,18 @@ private fun WizardStepCardMiuix(
         }
     }
 }
+
+/**
+ * 等顶栏量出自己的收起上限。
+ *
+ * `rememberTopAppBarState()` 的初始上限是 -Float.MAX_VALUE 这种哨兵值，真正的高度要等
+ * 顶栏完成一次布局才写进来。瞬时跳转写在 LaunchedEffect 里，往往比那次布局还早，
+ * 这时候去写 heightOffset 只会被跳过 —— 表现就是「已经跳到位了，大标题还挂着」。
+ */
+private suspend fun awaitTopBarLimit(limit: () -> Float): Boolean =
+    withTimeoutOrNull(600L) {
+        snapshotFlow(limit).first { it.isFinite() && it < 0f }
+    } != null
 
 /** 步骤状态图标（Miuix）：空心圆 / 转圈 / 绿勾 / 红叉 / 灰色横线 / 人形。 */
 /**
@@ -1909,7 +1918,9 @@ private fun StepBadgeMiuix(index: Int, status: ColumnStepStatus, installed: Bool
                 )
             } else Box(
                 modifier = Modifier
-                    .size(40.dp)
+                    // 序号圆与「打勾」圆同一档大小：CheckCircle 是 32dp 的图标盒，圆本身只占
+                    // 24 单位网格里的 20 单位（≈27dp），所以实心圆取 28dp 才和勾同宽。
+                    .size(28.dp)
                     .clip(CircleShape)
                     .background(colorScheme.surfaceContainerHigh),
                 contentAlignment = Alignment.Center,
@@ -1917,7 +1928,7 @@ private fun StepBadgeMiuix(index: Int, status: ColumnStepStatus, installed: Bool
                 MiuixText(
                     text = index.toString(),
                     color = colorScheme.onSurface,
-                    fontSize = 24.sp,
+                    fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
             }
@@ -1944,7 +1955,7 @@ private fun StepBadgeMiuix(index: Int, status: ColumnStepStatus, installed: Bool
 
             ColumnStepStatus.SKIPPED -> Box(
                 modifier = Modifier
-                    .size(40.dp)
+                    .size(28.dp)
                     .clip(CircleShape)
                     .background(colorScheme.surfaceContainerHigh),
                 contentAlignment = Alignment.Center,
@@ -1952,7 +1963,7 @@ private fun StepBadgeMiuix(index: Int, status: ColumnStepStatus, installed: Bool
                 MiuixText(
                     text = index.toString(),
                     color = colorScheme.onSurface,
-                    fontSize = 24.sp,
+                    fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
             }
@@ -2124,22 +2135,25 @@ private fun WizardChecksCardMiuix(
     val colorScheme = MiuixTheme.colorScheme
     val haptic = LocalHapticFeedback.current
     var confirmRollback by remember { mutableStateOf(false) }
-    AppCard(
-        modifier = Modifier.fillMaxWidth(),
-        insideMargin = PaddingValues(16.dp),
-    ) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        // 自检结果才有卡片；回滚按钮本身不再套卡片（按钮自己就是一块面，外面再包一层
+        // 会多出一圈 16dp 的卡边，看着像「卡片里的卡片」）。
         if (checks.isNotEmpty()) {
-            MiuixText(
-                text = stringResource(R.string.column_wizard_checks_title),
-                color = colorScheme.onSurface,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Spacer(Modifier.height(10.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                checks.forEach { check -> CheckRowMiuix(check = check) }
+            AppCard(
+                modifier = Modifier.fillMaxWidth(),
+                insideMargin = PaddingValues(16.dp),
+            ) {
+                MiuixText(
+                    text = stringResource(R.string.column_wizard_checks_title),
+                    color = colorScheme.onSurface,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Spacer(Modifier.height(10.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    checks.forEach { check -> CheckRowMiuix(check = check) }
+                }
             }
-            Spacer(Modifier.height(12.dp))
         }
         MiuixButton(
             onClick = {
@@ -2148,12 +2162,15 @@ private fun WizardChecksCardMiuix(
             },
             enabled = !busy,
             modifier = Modifier.fillMaxWidth(),
-            colors = MiuixButtonDefaults.buttonColors(
-                color = colorScheme.errorContainer,
-                contentColor = colorScheme.onErrorContainer,
-            ),
+            // 危险动作统一配色：中性底 + error 红字（见 DangerButtonMiuix）。
+            colors = dangerButtonColorsMiuix(),
         ) {
-            MiuixText(text = stringResource(R.string.column_wizard_rollback), fontSize = 15.sp)
+            MiuixText(
+                text = stringResource(R.string.column_wizard_rollback),
+                // 和底部「一键执行」同字号同字重：两颗都是整行按钮，一大一小显得回滚是次要的。
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Medium,
+            )
         }
     }
     if (confirmRollback) {
@@ -2207,7 +2224,7 @@ private fun CheckRowMiuix(check: ColumnCheckResult) {
                 MiuixText(
                     text = check.detail,
                     color = colorScheme.onSurfaceVariantSummary,
-                    fontSize = 12.sp,
+                    fontSize = 13.sp,
                 )
             }
         }
@@ -2341,8 +2358,6 @@ private fun wizardStatusColorMiuix(status: ColumnStepStatus): Color = when (stat
 private fun ColumnWizardScreenMaterial(
     topic: RepoColumnTopic,
     state: ColumnWizardUiState,
-    onRunStep: (RepoColumnStep) -> Unit,
-    onSkipStep: (RepoColumnStep) -> Unit,
     onRollback: () -> Unit,
     onBack: () -> Unit,
     onProvideKeybox: (String) -> String?,
@@ -2375,12 +2390,8 @@ private fun ColumnWizardScreenMaterial(
     }
     val started = progressStates.any { it.status != ColumnStepStatus.PENDING }
 
-    // 高风险步骤的确认弹窗；卡片按钮和底部「开始第一步」共用这一条路径，避免漏掉确认。
-    var confirmStep by remember { mutableStateOf<RepoColumnStep?>(null) }
-    fun requestRun(step: RepoColumnStep) {
-        if (step.confirm.isNotEmpty()) confirmStep = step else onRunStep(step)
-    }
-
+    // 卡片里不再有单步执行入口：执行统一走底部「一键执行」，高危步骤的确认也由
+    // runAll 里的 confirmStepBeforeRunning 负责，这一屏不需要再维护单步确认状态。
     var logExpanded by rememberSaveable { mutableStateOf(false) }
 
     // 专题里带 ${keybox} 占位（或声明了直链）时，没有可用的密钥材料就走不到最后一步。
@@ -2389,22 +2400,41 @@ private fun ColumnWizardScreenMaterial(
     // 「需要密钥材料」卡片只在预取已经有结论、确实没拿到时才出现（同 Miuix 侧）。
     val showKeyboxCard = needsKeybox && !state.keyboxReady && state.keyboxPrefetchDone
     // 列表状态按专题隔离，且不恢复上次的滚动位置：重新进入专题时从第一项「设备初检」开始。
-    // 主页「接着进行」带了高亮步骤时，再按实际 LazyColumn 下标滚过去（前面可能还有体检/keybox/错误项）。
-    val listState = remember(topic.id) { LazyListState() }
     val leadingItemCount =
         (if (topic.id != "self-check" && (state.healthScanning || state.health != null)) 1 else 0) +
             (if (showKeyboxCard) 1 else 0) +
             (if (state.error.isNotEmpty()) 1 else 0)
+    // 同 Miuix 侧：目标步骤在进屏那一刻就落位，别先画顶部再滑过去（大标题会滞后收起）。
+    val entryStepIndex = if (stateReady && highlightStepId.isNotEmpty()) {
+        orderedStates.indexOfFirst { it.step.id == highlightStepId }
+    } else {
+        -1
+    }
+    val listState = remember(topic.id, stateReady) {
+        LazyListState(
+            firstVisibleItemIndex = if (entryStepIndex >= 0) leadingItemCount + entryStepIndex else 0,
+        )
+    }
     LaunchedEffect(topic.id, highlightStepId, stateReady) {
         // 状态没就位时列表里只有一张骨架，这时候滚到步骤下标会落到不存在的项上。
         if (!stateReady) return@LaunchedEffect
         if (highlightStepId.isEmpty()) {
             // 没有指定高亮就老老实实从第一项「设备初检」开始，别带着上一屏的滚动位置进来。
             listState.scrollToItem(0, 0)
+            scrollBehavior.state.heightOffset = 0f
+            scrollBehavior.state.contentOffset = 0f
             return@LaunchedEffect
         }
         val stepIndex = orderedStates.indexOfFirst { it.step.id == highlightStepId }
-        if (stepIndex >= 0) listState.animateScrollToItem(leadingItemCount + stepIndex)
+        if (stepIndex >= 0) {
+            val target = leadingItemCount + stepIndex
+            if (listState.firstVisibleItemIndex != target) listState.scrollToItem(target)
+            // 程序化滚动不上报嵌套滚动增量，大标题会一直挂着压住目标卡：干脆写成收起态。
+            // 同样要等顶栏量出上限，否则写进去的值立刻被布局覆盖回展开。
+            if (awaitTopBarLimit { scrollBehavior.state.heightOffsetLimit }) {
+                scrollBehavior.state.heightOffset = scrollBehavior.state.heightOffsetLimit
+            }
+        }
     }
     var keyboxError by remember { mutableStateOf("") }
     val context = LocalContext.current
@@ -2427,19 +2457,8 @@ private fun ColumnWizardScreenMaterial(
         }
     }
 
-    confirmStep?.let { step ->
-        ExpressiveConfirmDialog(
-            title = stringResource(R.string.column_wizard_confirm_title),
-            confirmText = stringResource(R.string.column_wizard_start),
-            message = step.confirm,
-            dismissText = stringResource(R.string.column_wizard_cancel),
-            onConfirm = {
-                confirmStep = null
-                onRunStep(step)
-            },
-            onDismiss = { confirmStep = null },
-        )
-    }
+    // 单步执行入口已收起（执行统一走底部「一键执行」），这里不再留单步确认弹窗：
+    // 高危步骤的确认由 runAll 里的 confirmStepBeforeRunning 负责。
 
     ExpressiveScaffold(
         topBar = {
@@ -2549,8 +2568,6 @@ private fun ColumnWizardScreenMaterial(
                     installed = externalAppPackage(uiState.step).isEmpty() && uiState.step.source.packageName.trim() in state.installedApps,
                     optedIn = uiState.step.id in state.optedIn,
                     onToggleOptIn = { onToggleOptIn(uiState.step) },
-                    onRun = { requestRun(uiState.step) },
-                    onSkip = { onSkipStep(uiState.step) },
                     onUpgrade = { onUpgradeStep(uiState.step) },
                     onMarkDone = { onMarkDone(uiState.step) },
                     onOpenAi = onOpenAi,
@@ -2659,13 +2676,14 @@ private fun WizardErrorBanner(message: String) {
             Icon(
                 imageVector = Icons.Rounded.Warning,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.error,
+                // 错误横幅：errorContainer 底配 onErrorContainer（这套配色里是白字）。
+                tint = MaterialTheme.colorScheme.onErrorContainer,
                 modifier = Modifier.size(18.dp),
             )
             Text(
                 text = message,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
+                color = MaterialTheme.colorScheme.onErrorContainer,
                 modifier = Modifier.weight(1f),
             )
         }
@@ -2680,8 +2698,6 @@ private fun WizardStepCard(
     installed: Boolean,
     optedIn: Boolean,
     onToggleOptIn: () -> Unit,
-    onRun: () -> Unit,
-    onSkip: () -> Unit,
     onUpgrade: () -> Unit,
     onMarkDone: () -> Unit,
     onOpenAi: () -> Unit,
@@ -2716,14 +2732,24 @@ private fun WizardStepCard(
                 },
             ),
         // 卡片只展示状态，执行统一走底部「一键执行」；点标题不触发任何动作。
-        onClick = null,
+        // 说明被折叠时，整张卡（含内边距）都是「展开 / 收起」的触发区，
+        // 不用精确点到右上角那个 20dp 的箭头。
+        onClick = if (step.note.isNotEmpty() && (noteOverflows || noteExpanded)) {
+            {
+                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                noteExpanded = !noteExpanded
+            }
+        } else {
+            null
+        },
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             // 可选步骤的勾选框放到卡片左上角：不占标题行宽度，序号才能和普通步骤对齐。
-            if (step.optIn && uiState.status == ColumnStepStatus.PENDING) {
+            // 已经装好的步骤不再给这个勾选框：它会直接跳过，「纳入一键执行」勾不勾都没意义。
+            if (step.optIn && uiState.status == ColumnStepStatus.PENDING && !effectivelyInstalled) {
                 Row(
                     modifier = Modifier.padding(bottom = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -2744,7 +2770,8 @@ private fun WizardStepCard(
                     )
                 }
             }
-            // 标题行：左边一个序号/状态徽章，右边不再放按钮；执行动作由整张卡片承担。
+            // 标题行：左边一个序号/状态徽章，右边只有展开箭头。卡片本体不可点，
+            // 执行一律走底部「一键执行」，误触卡片不会开跑。
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -2760,19 +2787,21 @@ private fun WizardStepCard(
                     modifier = Modifier.weight(1f),
                 )
                 if (step.note.isNotEmpty() && noteOverflows) {
-                    // 展开/收起入口挪到标题行最右侧：不再和正文抢宽度，箭头随状态旋转。
+                    // 展开/收起指示器放在标题行最右侧：不再和正文抢宽度，箭头随状态旋转。
+                    // 它只是个指示器（整张卡都能点），所以自己不再挂 clickable，
+                    // 免得同一个手势被箭头和卡片各处理一次。
                     Box(
                         modifier = Modifier
                             .align(Alignment.Top)
-                            .size(32.dp)
-                            .clip(CircleShape)
-                            .clickable {
-                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
-                                noteExpanded = !noteExpanded
-                            },
+                            .size(32.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        TriangleArrow(expanded = noteExpanded, tint = MaterialTheme.colorScheme.primary)
+                        TriangleArrow(
+                            expanded = noteExpanded,
+                            // 和初检卡的折叠箭头同一档颜色，不再单独用主色抢视线。
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            size = 20.dp,
+                        )
                     }
                 }
             }
@@ -2804,6 +2833,18 @@ private fun WizardStepCard(
                         statusColor(uiState.status)
                     },
                 )
+                if (effectivelyInstalled && uiState.status == ColumnStepStatus.PENDING) {
+                    Text(
+                        text = "·",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                    )
+                    Text(
+                        text = stringResource(R.string.column_wizard_will_skip),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = successGreen(),
+                    )
+                }
                 if (step.optional) {
                     Text(
                         text = "·",
@@ -2817,13 +2858,6 @@ private fun WizardStepCard(
                     )
                 }
             }
-            if (effectivelyInstalled && uiState.status == ColumnStepStatus.PENDING) {
-                Text(
-                    text = stringResource(R.string.column_wizard_installed_skip, step.title.trim()),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = successGreen(),
-                )
-            }
             if (step.note.isNotEmpty()) {
                 Text(
                     text = step.note,
@@ -2836,11 +2870,7 @@ private fun WizardStepCard(
                     },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .animateContentSize(animationSpec = tween(220))
-                        .clickable(enabled = noteOverflows) {
-                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
-                            noteExpanded = !noteExpanded
-                        },
+                        .animateContentSize(animationSpec = tween(220)),
                 )
             }
             // 外部 App 检测步骤：只给入口，不代用户执行；两个入口并排，省一行高度。
@@ -2947,46 +2977,7 @@ private fun WizardStepCard(
                     color = statusColor(uiState.status),
                 )
             }
-            // 单步执行：与 Miuix 版同一套门控（待执行 / 失败、非忙碌、非外部 App 步骤），
-            // 高危步骤的二次确认由 requestRun 负责，两张皮肤走同一条路径。
-            if (!busy && externalPackage.isEmpty() &&
-                (uiState.status == ColumnStepStatus.PENDING || uiState.status == ColumnStepStatus.FAILED)
-            ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
-                            onRun()
-                        },
-                        // Material 的 TextButton 默认 12/8 内边距，之前手动清成 0/0 让
-                        // 按下水波纹/胶囊紧贴文字，和 Miuix 版「蓝团比字小」是同一类问题。
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                    ) {
-                        Text(
-                            text = stringResource(
-                                if (uiState.status == ColumnStepStatus.FAILED) {
-                                    R.string.column_wizard_retry
-                                } else {
-                                    R.string.column_wizard_run
-                                }
-                            ),
-                            style = MaterialTheme.typography.labelMedium,
-                        )
-                    }
-                    TextButton(
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
-                            onSkip()
-                        },
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.column_wizard_skip),
-                            style = MaterialTheme.typography.labelMedium,
-                        )
-                    }
-                }
-            }
+            // 单步执行入口已收起：卡片只展示状态，执行统一走底部「一键执行」（与 Miuix 版同一套结构）。
             // 只保留「我已处理」：手动步骤（askUser/verify）需要用户确认后才能继续。
             if (!busy && externalPackage.isEmpty() && (
                     uiState.status == ColumnStepStatus.NEEDS_USER ||
@@ -3148,14 +3139,15 @@ private fun StepBadge(index: Int, status: ColumnStepStatus, installed: Boolean =
                 )
             } else Box(
                 modifier = Modifier
-                    .size(40.dp)
+                    // 与 Miuix 版一致：序号圆取 28dp，和 32dp 的 CheckCircle 图标里那颗圆同宽。
+                    .size(28.dp)
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = index.toString(),
-                    fontSize = 24.sp,
+                    fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
@@ -3182,14 +3174,14 @@ private fun StepBadge(index: Int, status: ColumnStepStatus, installed: Boolean =
 
             ColumnStepStatus.SKIPPED -> Box(
                 modifier = Modifier
-                    .size(40.dp)
+                    .size(28.dp)
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = index.toString(),
-                    fontSize = 24.sp,
+                    fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
@@ -3314,35 +3306,43 @@ private fun WizardChecksCard(
     val haptic = LocalHapticFeedback.current
     // 回滚会卸载模块、覆盖文件，误触代价高：先弹一次确认，确认后才真正执行。
     var confirmRollback by remember { mutableStateOf(false) }
-    WizardCard(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        // 自检结果单独成卡；回滚按钮直接落在页面上，不再被卡片包一层
+        // （与 Miuix 版同一套结构，材料里也不出现「卡片里的卡片」）。
+        if (checks.isNotEmpty()) {
+            WizardCard(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.column_wizard_checks_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    checks.forEach { check -> CheckRow(check = check) }
+                }
+            }
+        }
+        // 回滚放在自检结果下面：先让用户看到「哪几项没过」，再决定要不要整体撤销。
+        // 危险动作统一形态：透明底 + 红字 + 半透明红细边（见 DangerOutlinedButton）。
+        DangerOutlinedButton(
+            onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                confirmRollback = true
+            },
+            modifier = Modifier.fillMaxWidth(),
+            // 有步骤在跑时禁用：一边执行一边回滚会把账本和正在写的文件搅在一起。
+            enabled = !busy,
         ) {
-            // 没有自检项时不留一个空标题：只给回滚按钮，别让人以为自检结果丢了。
-            if (checks.isNotEmpty()) {
-                Text(
-                    text = stringResource(R.string.column_wizard_checks_title),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                checks.forEach { check -> CheckRow(check = check) }
-            }
-            // 回滚放在自检结果下面：先让用户看到「哪几项没过」，再决定要不要整体撤销。
-            OutlinedButton(
-                onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
-                    confirmRollback = true
-                },
+            Text(
+                text = stringResource(R.string.column_wizard_rollback),
+                // 和底部「一键执行」同字号同字重。
                 modifier = Modifier.fillMaxWidth(),
-                // 有步骤在跑时禁用：一边执行一边回滚会把账本和正在写的文件搅在一起。
-                enabled = !busy,
-                colors = ButtonDefaults.outlinedButtonColors(
-                    contentColor = MaterialTheme.colorScheme.error,
-                ),
-            ) {
-                Text(text = stringResource(R.string.column_wizard_rollback))
-            }
+                textAlign = TextAlign.Center,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Medium,
+            )
         }
     }
     if (confirmRollback) {
@@ -3549,22 +3549,28 @@ private fun ColumnHealthCard(
         // 骨架自己撑住同样的高度，切换时用 animateContentSize 平滑收拢。
         modifier = Modifier.fillMaxWidth().animateContentSize(),
         containerColor = MaterialTheme.colorScheme.surfaceVariant,
+        // 整张卡（含 14/12dp 内边距）都是开合区：只在内容区挂 clickable 的话四周按不动。
+        // 卡内的「更新密钥」按钮自己吃掉点击，不受影响。
+        onClick = if (!scanning && report != null) {
+            {
+                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                expanded = !expanded
+            }
+        } else {
+            null
+        },
     ) {
         Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp)) {
             if (scanning || report == null) {
                 ColumnHealthScanning()
             } else {
                 AnimatedVisibility(visible = !scanning, enter = fadeIn(tween(220))) {
-                    Column {
+                    // 开合由外层卡片的 onClick 负责（覆盖整卡），这里不再自己挂 clickable。
+                    Column(modifier = Modifier.fillMaxWidth()) {
                         val missing = report.checks.filter { !it.passed }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable {
-                                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
-                                    expanded = !expanded
-                                }
                                 .padding(vertical = 2.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -3590,10 +3596,11 @@ private fun ColumnHealthCard(
                                 color = successGreen(),
                             )
                             Spacer(Modifier.width(4.dp))
+                            // 和步骤卡的折叠箭头同尺寸（20dp），同一屏里两个折叠指示器不该一大一小。
                             TriangleArrow(
                                 expanded = expanded,
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                size = 10.dp,
+                                size = 20.dp,
                             )
                         }
                         Spacer(Modifier.height(8.dp))
@@ -3708,14 +3715,28 @@ private fun HealthCheckDetailRow(
     onUpdateKeybox: () -> Unit = {},
 ) {
     val haptic = LocalHapticFeedback.current
-    val tint = if (check.passed) successGreen() else MaterialTheme.colorScheme.error
+    // 三档：未通过=红叉，通过但有提醒=黄感叹号（如 keybox 很久没更新），其余=绿勾。
+    val warnTint = if (isInDarkTheme()) {
+        UiSemanticColors.WarningContentDark
+    } else {
+        UiSemanticColors.WarningContentLight
+    }
+    val tint = when {
+        !check.passed -> MaterialTheme.colorScheme.error
+        check.warning -> warnTint
+        else -> successGreen()
+    }
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.Top,
     ) {
         Icon(
-            imageVector = if (check.passed) Icons.Rounded.CheckCircle else Icons.Rounded.Close,
+            imageVector = when {
+                !check.passed -> Icons.Rounded.Close
+                check.warning -> Icons.Rounded.Warning
+                else -> Icons.Rounded.CheckCircle
+            },
             contentDescription = null,
             tint = tint,
             modifier = Modifier
@@ -3733,7 +3754,7 @@ private fun HealthCheckDetailRow(
             modifier = Modifier.weight(1f),
         )
         // 只有 keybox 这一行能「就地更新」：它是一份会过期的外部材料，其余探针看的是装没装。
-        if (check.id == "keybox") {
+        if (check.id == ColumnCheckIds.KEYBOX) {
             Column(horizontalAlignment = Alignment.End) {
                 if (keyboxAgeDays >= 0) {
                     Text(

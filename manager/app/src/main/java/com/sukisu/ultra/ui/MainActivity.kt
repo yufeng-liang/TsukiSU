@@ -688,8 +688,6 @@ class MainActivity : ComponentActivity() {
                                             state = wizardState,
                                             // 主页「接着进行」带过来的下一步 id，进页面后高亮对应步骤。
                                             highlightStepId = key.highlightStepId,
-                                            onRunStep = wizardViewModel::runStep,
-                                            onSkipStep = wizardViewModel::skipStep,
                                             onRollback = wizardViewModel::rollback,
                                             onProvideKeybox = { text -> wizardViewModel.provideKeybox(text) },
                                             // 体检明细里的「更新密钥」：重新拉取 keybox 并写入 teesim / tricky_store。

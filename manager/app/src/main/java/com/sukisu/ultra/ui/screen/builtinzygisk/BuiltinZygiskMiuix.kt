@@ -123,7 +123,7 @@ fun BuiltinZygiskMiuix(
                             Text(
                                 text = stringResource(R.string.builtin_zygisk_status_title),
                                 style = textStyles.title4,
-                                color = colorScheme.primary,
+                                color = colorScheme.onSurface,
                                 modifier = Modifier.weight(1f)
                             )
                             IconButton(onClick = onRefresh) {
@@ -286,8 +286,10 @@ fun BuiltinZygiskMiuix(
                 item {
                     Text(
                         text = stringResource(R.string.builtin_zygisk_options_title),
-                        style = textStyles.title4,
-                        color = colorScheme.primary,
+                        // 卡片上方的分组标题走 SmallTitle 那一档（14sp 加粗、中性灰），
+                        // 18sp 是卡片标题的字号，两者用同一档会让分组和卡片抢层级。
+                        style = textStyles.subtitle,
+                        color = colorScheme.onSurfaceVariantSummary,
                         modifier = Modifier.padding(start = 12.dp, bottom = 4.dp)
                     )
                     Text(
@@ -330,8 +332,9 @@ fun BuiltinZygiskMiuix(
                 item {
                     Text(
                         text = stringResource(R.string.builtin_zygisk_modules_title),
-                        style = textStyles.title4,
-                        color = colorScheme.primary,
+                        // 同「选项」：分组标题 14sp 加粗 + 中性灰，别再和卡片标题同档。
+                        style = textStyles.subtitle,
+                        color = colorScheme.onSurfaceVariantSummary,
                         modifier = Modifier.padding(start = 12.dp, bottom = 4.dp)
                     )
                     Text(

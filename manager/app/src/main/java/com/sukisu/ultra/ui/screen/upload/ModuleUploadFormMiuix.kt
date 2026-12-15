@@ -735,7 +735,7 @@ private fun UploadZipCardMiuix(
             .appCardGlassRim(),
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 14.dp),
+            modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             // 包名一行作主（titleSmall），版本与大小降成它下面那行弱信息：

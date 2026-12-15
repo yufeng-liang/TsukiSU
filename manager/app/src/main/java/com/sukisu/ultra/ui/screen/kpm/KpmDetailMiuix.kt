@@ -40,7 +40,6 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sukisu.ultra.R
@@ -137,7 +136,7 @@ fun KpmDetailMiuix(moduleId: String, onBack: () -> Unit) {
         ) {
             item(key = "header") {
                 AppCard(Modifier.fillMaxWidth().padding(bottom = 12.dp), insideMargin = PaddingValues(20.dp)) {
-                    Text(module?.name ?: state.moduleId, fontSize = 20.sp)
+                    Text(module?.name ?: state.moduleId, style = MiuixTheme.textStyles.title3, color = colorScheme.onSurface)
                     val metadata = listOfNotNull(module?.version?.takeIf { it.isNotBlank() }, module?.author?.takeIf { it.isNotBlank() }).joinToString(" · ")
                     if (metadata.isNotBlank()) Text(metadata, style = MiuixTheme.textStyles.footnote1, color = colorScheme.onSurfaceVariantSummary)
                     Text(
@@ -176,6 +175,9 @@ fun KpmDetailMiuix(moduleId: String, onBack: () -> Unit) {
                         items = KPM_BOOT_STAGES,
                         selectedIndex = KPM_BOOT_STAGES.indexOf(module?.bootStage).coerceAtLeast(0),
                         enabled = module != null && !state.isBusy,
+                        // 卡片本身已经有 16dp insideMargin，preference 再带 16dp 就变成 32dp：
+                        // 「启动阶段」会比上面的「自动启动」右缩一截。水平归零，两者共用一条左边线。
+                        insideMargin = PaddingValues(horizontal = 0.dp, vertical = 8.dp),
                     ) { index -> viewModel.setStage(KPM_BOOT_STAGES[index]) }
                 }
             }
@@ -199,7 +201,7 @@ fun KpmDetailMiuix(moduleId: String, onBack: () -> Unit) {
             }
             if (installed) item(key = "config") {
                 AppCard(Modifier.fillMaxWidth().padding(bottom = 12.dp), insideMargin = PaddingValues(16.dp)) {
-                    Text(stringResource(R.string.kpm_detail_config), fontSize = 18.sp)
+                    Text(stringResource(R.string.kpm_detail_config), style = MiuixTheme.textStyles.title4, color = colorScheme.onSurface)
                     if (!state.configSupported) {
                         Text(stringResource(R.string.kpm_detail_config_unsupported), style = MiuixTheme.textStyles.footnote1, color = colorScheme.error)
                     }

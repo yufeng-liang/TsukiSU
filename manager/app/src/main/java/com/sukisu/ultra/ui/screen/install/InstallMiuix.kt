@@ -5,6 +5,7 @@ import top.yukonga.miuix.kmp.icon.symbol.*
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 
 import com.sukisu.ultra.ui.component.miuix.AppCard
+import com.sukisu.ultra.ui.component.miuix.dangerTextButtonColorsMiuix
 import com.sukisu.ultra.ui.component.miuix.AppScaffold
 import com.sukisu.ultra.ui.kernelFlash.KpmPatchOption
 import com.sukisu.ultra.ui.util.customText
@@ -645,10 +646,7 @@ private fun KpmModuleActionsMiuix(
             TextButton(
                 modifier = Modifier.weight(1f),
                 text = stringResource(R.string.install_kpm_remove_load),
-                colors = ButtonDefaults.textButtonColors(
-                    color = colorScheme.errorContainer,
-                    textColor = colorScheme.onErrorContainer,
-                ),
+                colors = dangerTextButtonColorsMiuix(),
                 onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                     onRemoveLoad()

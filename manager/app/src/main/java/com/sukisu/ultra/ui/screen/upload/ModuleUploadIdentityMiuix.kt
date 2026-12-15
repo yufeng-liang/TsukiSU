@@ -183,7 +183,7 @@ fun ModuleUploadIdentityMiuix(
                     // 让它读起来是「这一屏的说明」，而不是又一张待填表。
                     AppCard(modifier = Modifier.padding(top = 12.dp).fillMaxWidth()) {
                         Row(
-                            modifier = Modifier.padding(14.dp),
+                            modifier = Modifier.padding(16.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
@@ -229,7 +229,7 @@ fun ModuleUploadIdentityMiuix(
                 item {
                     AppCard(modifier = Modifier.padding(top = 20.dp).fillMaxWidth()) {
                         Column(
-                            modifier = Modifier.padding(14.dp),
+                            modifier = Modifier.padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Row(
@@ -335,7 +335,7 @@ fun ModuleUploadIdentityMiuix(
                         // 而不是直接放行进列表：提交会被服务端按等级拒，先说清楚比 403 后猜强。
                         AppCard(modifier = Modifier.padding(top = 20.dp).fillMaxWidth()) {
                             Row(
-                                modifier = Modifier.padding(14.dp),
+                                modifier = Modifier.padding(16.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
@@ -373,7 +373,7 @@ fun ModuleUploadIdentityMiuix(
                     // 哈希承诺本身就把这件事解决了。
                     AppCard(modifier = Modifier.padding(top = 20.dp).fillMaxWidth()) {
                         Column(
-                            modifier = Modifier.padding(14.dp),
+                            modifier = Modifier.padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             SectionLabelMiuix(
@@ -472,7 +472,7 @@ fun ModuleUploadIdentityMiuix(
 
                 if (!commentMode) item {
                     AppCard(modifier = Modifier.padding(top = 20.dp).fillMaxWidth()) {
-                        Column(modifier = Modifier.padding(14.dp)) {
+                        Column(modifier = Modifier.padding(16.dp)) {
                             Text(
                                 modifier = Modifier.fillMaxWidth(),
                                 text = stringResource(R.string.module_upload_identity_pledge_title),

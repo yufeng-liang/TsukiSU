@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import com.sukisu.ultra.ui.util.customText
@@ -55,6 +56,8 @@ import com.sukisu.ultra.getKernelVersion
 import com.sukisu.ultra.ui.kernelFlash.KpmPatchOption
 import com.sukisu.ultra.ui.component.dialog.rememberConfirmDialog
 import com.sukisu.ultra.ui.component.material.ExpressiveScaffold
+import com.sukisu.ultra.ui.component.material.dangerOutlinedBorder
+import com.sukisu.ultra.ui.component.material.dangerOutlinedButtonColors
 import com.sukisu.ultra.ui.component.material.SegmentedCheckboxItem
 import com.sukisu.ultra.ui.component.material.IconTile
 import com.sukisu.ultra.ui.component.material.SegmentedColumn
@@ -482,14 +485,13 @@ private fun KpmModuleActionCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                FilledTonalButton(
+                OutlinedButton(
                     onClick = onRemoveLoad,
                     modifier = Modifier.weight(1f),
                     shapes = ButtonDefaults.shapes(),
-                    colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = MaterialTheme.colorScheme.errorContainer,
-                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                    ),
+                    // 危险动作统一形态：透明底 + 红字 + 半透明红细边。
+                    colors = dangerOutlinedButtonColors(),
+                    border = dangerOutlinedBorder(),
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Delete,

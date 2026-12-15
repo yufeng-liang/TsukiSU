@@ -125,11 +125,6 @@ fun HomePager(
     }
 
     val mainPagerState = LocalMainPagerState.current
-    val themeStoreTitle = customText(CustomTextKey.PAGE_THEME_STORE)
-    val themeStoreConfirmContent = stringResource(R.string.theme_store_open_confirm)
-    val themeStoreConfirmDialog = rememberConfirmDialog(
-        onConfirm = { navigator.push(Route.ThemeStore()) }
-    )
     val actions = HomeActions(
         onInstallClick = { navigator.push(Route.Install()) },
         onSuperuserClick = { mainPagerState.animateToPage(BottomBarDestination.SuperUser.ordinal) },
@@ -149,12 +144,7 @@ fun HomePager(
                 ColumnProgressStore.recentDone()?.let { navigator.push(Route.ModuleColumn(it.columnId)) }
             }
         },
-        onOpenThemeStore = {
-            themeStoreConfirmDialog.showConfirm(
-                title = themeStoreTitle,
-                content = themeStoreConfirmContent,
-            )
-        },
+        onOpenModuleStore = { navigator.push(Route.ModuleRepo()) },
         onJailbreakClick = {
             loadingDialog.showLoading()
             context.startService(Intent(context, MagicaService::class.java))

@@ -193,18 +193,17 @@ fun DescriptionCardMiuix(
         modifier = modifier.fillMaxWidth(),
         colors = CardDefaults.defaultColors(
             color = colorScheme.surfaceVariant.copy(alpha = 0.3f)
-        ),
-        cornerRadius = 8.dp
+        )
     ) {
         Column(
-            modifier = Modifier.padding(12.dp),
+            modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Text(
                 text = title,
                 style = MiuixTheme.textStyles.body1,
                 fontWeight = FontWeight.Medium,
-                color = colorScheme.primary
+                color = colorScheme.onSurface
             )
             Text(
                 text = description,
@@ -224,9 +223,8 @@ fun DescriptionCardMiuix(
             additionalInfo?.let {
                 Text(
                     text = it,
-                    style = MiuixTheme.textStyles.body2,
+                    style = MiuixTheme.textStyles.footnote1,
                     color = colorScheme.onSurfaceVariantSummary.copy(alpha = 0.8f),
-                    lineHeight = 14.sp
                 )
             }
         }
@@ -276,13 +274,12 @@ fun EmptyStateCardMiuix(
         modifier = modifier.fillMaxWidth(),
         colors = CardDefaults.defaultColors(
             color = colorScheme.surfaceVariant.copy(alpha = 0.15f)
-        ),
-        cornerRadius = 8.dp
+        )
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(20.dp),
+                .padding(16.dp),
             contentAlignment = Alignment.Center
         ) {
             Text(
@@ -306,13 +303,12 @@ fun SectionHeaderMiuix(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.defaultColors(
             color = colorScheme.surfaceVariant.copy(alpha = 0.25f)
-        ),
-        cornerRadius = 8.dp
+        )
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
+                .padding(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
@@ -346,7 +342,7 @@ fun SectionHeaderMiuix(
             ) {
                 Text(
                     text = count.toString(),
-                    style = MiuixTheme.textStyles.body2.copy(fontSize = 12.sp),
+                    style = MiuixTheme.textStyles.footnote1,
                     color = colorScheme.onPrimaryContainer,
                     fontWeight = FontWeight.Medium
                 )

@@ -114,7 +114,10 @@ fun MaterialKernelSUTheme(
     }
     val overlayTokens = appSettings.appearance?.colorsFor(darkTheme)
     val overlaidScheme = remember(surfaceAwareColorScheme, overlayTokens) {
-        surfaceAwareColorScheme.withAppearance(overlayTokens)
+        // 警告卡 / 状态标签 / 失败横幅一律「errorContainer 底 + 白字」：
+        // 底色各页本来就都取 errorContainer，这里把配套的前景色一次性改成白色，
+        // 省得几十个调用点各写一遍，也不会漏掉新加的卡片。
+        surfaceAwareColorScheme.withAppearance(overlayTokens).copy(onErrorContainer = Color.White)
     }
 
     MaterialExpressiveTheme(

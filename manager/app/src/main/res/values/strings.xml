@@ -768,6 +768,7 @@
     <string name="susfs_slot_use_uname">Use Uname</string>
     <string name="susfs_slot_use_build_time">Use Build Time</string>
     <string name="susfs_slot_info_unavailable">Unable to retrieve slot information</string>
+    <string name="susfs_slot_info_show">View slot info</string>
     <string name="susfs_slot_draft_hint">Fill values into the editor, then apply them from Basic settings. Unavailable fields cannot be used. Compressed kernel images may not expose readable version information.</string>
     <string name="susfs_slot_value_filled">Filled into editor</string>
     <!-- SuSFS Kstat Related Strings -->
@@ -1865,7 +1866,7 @@
     <string name="module_upload_size">Size</string>
     <string name="module_upload_sha">SHA-256</string>
     <string name="module_upload_remove">Remove</string>
-    <string name="module_upload_uid">Uploader\'s Coolapk UID</string>
+    <string name="module_upload_uid">Your Coolapk UID</string>
     <string name="module_upload_uid_hint">Open your Coolapk profile, tap the ⋮ menu at the top right, choose My info, then tap the UID to copy it</string>
     <string name="module_upload_uid_checking">Checking…</string>
     <string name="module_upload_uid_verified">Verified: %1$s</string>
@@ -2356,6 +2357,7 @@
     <string name="column_wizard_run_all">Run all</string>
     <string name="column_wizard_opt_in">Include in run-all</string>
     <string name="column_wizard_installed" translatable="true">Installed</string>
+    <string name="column_wizard_will_skip" translatable="true">Will be skipped</string>
     <string name="column_wizard_installed_skip">Installed %1$s, will be skipped</string>
     <string name="column_wizard_open_chunqiu">Open Chunqiu</string>
     <string name="column_wizard_open_chunqiu_missing">Chunqiu is not installed yet. Finish the install step first.</string>

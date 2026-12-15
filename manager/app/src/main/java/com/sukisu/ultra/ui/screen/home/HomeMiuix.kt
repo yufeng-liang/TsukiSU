@@ -151,7 +151,7 @@ fun HomePagerMiuix(
                 scrollBehavior = scrollBehavior,
                 backdrop = backdrop,
                 barColor = barColor,
-                onOpenThemeStore = actions.onOpenThemeStore,
+                onOpenModuleStore = actions.onOpenModuleStore,
             )
         },
         popupHost = { },
@@ -410,7 +410,7 @@ private fun TopBar(
     scrollBehavior: ScrollBehavior,
     backdrop: LayerBackdrop?,
     barColor: Color,
-    onOpenThemeStore: () -> Unit = {},
+    onOpenModuleStore: () -> Unit = {},
 ) {
     val barColor = if (backdrop != null || LocalBackgroundImagePath.current.isNotEmpty()) {
         Color.Transparent
@@ -422,10 +422,10 @@ private fun TopBar(
             color = barColor,
             title = customText(CustomTextKey.HOME_TITLE),
             navigationIcon = {
-                IconButton(onClick = onOpenThemeStore) {
+                IconButton(onClick = onOpenModuleStore) {
                     Icon(
                         painter = rememberSymbolPainter(MiuixIcons.Symbol.Store),
-                        contentDescription = customText(CustomTextKey.PAGE_THEME_STORE),
+                        contentDescription = customText(CustomTextKey.PAGE_MODULE_REPO),
                         tint = colorScheme.onBackground
                     )
                 }

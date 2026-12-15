@@ -9,12 +9,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -48,6 +48,7 @@ import com.sukisu.ultra.ui.theme.LocalBackgroundImagePath
 import com.sukisu.ultra.ui.theme.LocalEnableBlur
 import com.sukisu.ultra.ui.util.BlurredBar
 import com.sukisu.ultra.ui.util.rememberBlurBackdrop
+import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
@@ -64,6 +65,16 @@ import com.sukisu.ultra.ui.component.miuix.GlassDropdownPreferenceOrFallback as 
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles
 
+/**
+ * CPU 身份伪装（Miuix 皮肤）。
+ *
+ * 版式向「扩展功能」列表页与商店页看齐：
+ * - 卡片水平 12dp、卡片之间 12dp；卡片内边距 16dp；
+ * - 三级字号：区块标题 18sp（title4，中性色，主色只留给可点控件）→ 正文/取值 14sp（body2）
+ *   → 字段名与说明 13sp（footnote1 + 次要色）；
+ * - 表单末端的「应用」用 miuix 主色实底按钮（50dp / 16dp 圆角），和换名页、商店页的主动作一致，
+ *   不再用「透明底 + 主色字」的整宽文字按钮（那样看着像链接，也不像一条主操作）。
+ */
 @Composable
 internal fun CpuSpoofMiuix(s: CpuSpoofState, a: CpuSpoofActions) {
     val scroll = MiuixScrollBehavior()
@@ -105,13 +116,13 @@ internal fun CpuSpoofMiuix(s: CpuSpoofState, a: CpuSpoofActions) {
                     .verticalScroll(rememberScrollState())
                     .imePadding()
                     .padding(padding)
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 if (s.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 CpuSpoofCurrentSectionMiuix(s)
                 CpuSpoofParamsSectionMiuix(s, a)
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(12.dp))
             }
         }
     }
@@ -128,7 +139,7 @@ private fun CpuSpoofCurrentSectionMiuix(s: CpuSpoofState) {
                 color = colorScheme.error,
                 style = textStyles.body2,
             )
-            else -> {
+            else -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 CpuSpoofInfoRowMiuix(R.string.spoof_cpu_field_midr, info.midrHex)
                 CpuSpoofInfoRowMiuix(R.string.spoof_cpu_field_bogomips, info.bogomips.toString())
                 CpuSpoofInfoRowMiuix(R.string.spoof_cpu_field_hwcap, info.hwcap)
@@ -139,6 +150,7 @@ private fun CpuSpoofCurrentSectionMiuix(s: CpuSpoofState) {
     }
 }
 
+/** 键值行：字段名压到 13sp 次要色，取值用 14sp 等宽字，两级的差别靠字号 + 颜色同时表达。 */
 @Composable
 private fun CpuSpoofInfoRowMiuix(label: Int, value: String) {
     Row(
@@ -148,7 +160,7 @@ private fun CpuSpoofInfoRowMiuix(label: Int, value: String) {
     ) {
         Text(
             text = stringResource(label),
-            style = textStyles.body2,
+            style = textStyles.footnote1,
             color = colorScheme.onSurfaceVariantSummary,
             modifier = Modifier.weight(1f),
         )
@@ -157,6 +169,7 @@ private fun CpuSpoofInfoRowMiuix(label: Int, value: String) {
                 text = value.ifBlank { "—" },
                 style = textStyles.body2,
                 fontFamily = FontFamily.Monospace,
+                color = colorScheme.onSurface,
             )
         }
     }
@@ -188,9 +201,12 @@ private fun CpuSpoofParamsSectionMiuix(s: CpuSpoofState, a: CpuSpoofActions) {
             style = textStyles.body2,
         )
 
+        // miuix 的 preference 自带 16dp 内边距，塞进已经留了 16dp 的卡片里就变成 32dp：
+        // 标题会比上面的警告文字、下面的输入框都往右缩一截。这里把水平内边距归零，
+        // 让「预设 SoC」这一行和其余内容共用同一条左边线。
+        // summary 留空：右侧已经显示当前选中项，再写一遍就变成两个「自定义」。
         OverlayDropdownPreference(
             title = stringResource(R.string.spoof_cpu_midr_preset_label),
-            summary = presetLabels.getOrElse(presetList.indexOfFirst { it.id == selectedPreset }) { "" },
             items = presetLabels,
             selectedIndex = presetList.indexOfFirst { it.id == selectedPreset }.coerceAtLeast(0),
             onSelectedIndexChange = { index ->
@@ -198,6 +214,7 @@ private fun CpuSpoofParamsSectionMiuix(s: CpuSpoofState, a: CpuSpoofActions) {
                 selectedPreset = preset.id
                 if (preset.midrHex != "custom") midr = preset.midrHex
             },
+            insideMargin = PaddingValues(horizontal = 0.dp, vertical = 8.dp),
             enabled = enabled,
         )
 
@@ -208,58 +225,70 @@ private fun CpuSpoofParamsSectionMiuix(s: CpuSpoofState, a: CpuSpoofActions) {
                 selectedPreset = "custom"
             },
             label = stringResource(R.string.spoof_cpu_field_midr),
-            useLabelAsPlaceholder = true,
+            // 标签常显：填了值以后也不能变成一个没有标题的灰盒子。
+            useLabelAsPlaceholder = false,
             singleLine = true,
             enabled = enabled,
             modifier = Modifier.fillMaxWidth(),
         )
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(stringResource(R.string.spoof_cpu_field_cores), style = textStyles.body1)
-            TextButton(
-                text = stringResource(R.string.spoof_cpu_cores_all),
-                colors = if (selectedCores.size == coreCount) {
-                    ButtonDefaults.textButtonColorsPrimary()
-                } else {
-                    ButtonDefaults.textButtonColors()
-                },
-                onClick = {
-                    selectedCores = if (selectedCores.size == coreCount) {
-                        emptyList()
-                    } else {
-                        (0 until coreCount).toList()
-                    }
-                },
-                enabled = enabled,
-            )
-        }
-
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            repeat(coreCount) { index ->
-                val selected = index in selectedCores
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.spoof_cpu_field_cores),
+                    style = textStyles.footnote1,
+                    color = colorScheme.onSurfaceVariantSummary,
+                    modifier = Modifier.weight(1f),
+                )
+                // 文字按钮归零内边距：字尾正好落在卡片内容区的右边界上，和上面的输入框对齐。
+                // 固定用中性色：全选状态由下面的胶囊表示，这里不再重复一次「蓝底」。
                 TextButton(
-                    text = stringResource(R.string.spoof_cpu_cores_format, index),
-                    colors = if (selected) {
-                        ButtonDefaults.textButtonColorsPrimary()
-                    } else {
-                        ButtonDefaults.textButtonColors()
-                    },
+                    text = stringResource(R.string.spoof_cpu_cores_all),
+                    colors = ButtonDefaults.textButtonColors(),
                     onClick = {
-                        selectedCores = if (selected) selectedCores - index else selectedCores + index
+                        selectedCores = if (selectedCores.size == coreCount) {
+                            emptyList()
+                        } else {
+                            (0 until coreCount).toList()
+                        }
                     },
                     enabled = enabled,
-                    modifier = Modifier
-                        .heightIn(min = 40.dp)
-                        .semantics { this.selected = selected },
-                    cornerRadius = 20.dp,
+                    minWidth = 0.dp,
+                    minHeight = 0.dp,
+                    insideMargin = PaddingValues(horizontal = 0.dp, vertical = 4.dp),
                 )
+            }
+
+            // 核心选择条：和 KPM / 商店页的选项胶囊同一套尺寸（100dp 圆角、14/6 内边距），
+            // 胶囊左边缘与卡片里的正文对齐，不再各自一套大小。
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                repeat(coreCount) { index ->
+                    val selected = index in selectedCores
+                    TextButton(
+                        text = stringResource(R.string.spoof_cpu_cores_format, index),
+                        colors = if (selected) {
+                            ButtonDefaults.textButtonColorsPrimary()
+                        } else {
+                            ButtonDefaults.textButtonColors()
+                        },
+                        onClick = {
+                            selectedCores = if (selected) selectedCores - index else selectedCores + index
+                        },
+                        enabled = enabled,
+                        minWidth = 0.dp,
+                        minHeight = 0.dp,
+                        insideMargin = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                        cornerRadius = 100.dp,
+                        modifier = Modifier.semantics { this.selected = selected },
+                    )
+                }
             }
         }
 
@@ -272,41 +301,46 @@ private fun CpuSpoofParamsSectionMiuix(s: CpuSpoofState, a: CpuSpoofActions) {
             },
             onClick = { advancedExpanded = !advancedExpanded },
             enabled = enabled,
+            minWidth = 0.dp,
+            minHeight = 0.dp,
+            insideMargin = PaddingValues(horizontal = 0.dp, vertical = 4.dp),
         )
 
         if (advancedExpanded) {
-            TextField(
-                value = bogomips,
-                onValueChange = { bogomips = it },
-                label = stringResource(R.string.spoof_cpu_field_bogomips),
-                useLabelAsPlaceholder = true,
-                singleLine = true,
-                enabled = enabled,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            TextField(
-                value = hwcap,
-                onValueChange = { hwcap = it },
-                label = stringResource(R.string.spoof_cpu_field_hwcap),
-                useLabelAsPlaceholder = true,
-                singleLine = true,
-                enabled = enabled,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            TextField(
-                value = hwcap2,
-                onValueChange = { hwcap2 = it },
-                label = stringResource(R.string.spoof_cpu_field_hwcap2),
-                useLabelAsPlaceholder = true,
-                singleLine = true,
-                enabled = enabled,
-                modifier = Modifier.fillMaxWidth(),
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                TextField(
+                    value = bogomips,
+                    onValueChange = { bogomips = it },
+                    label = stringResource(R.string.spoof_cpu_field_bogomips),
+                    useLabelAsPlaceholder = false,
+                    singleLine = true,
+                    enabled = enabled,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                TextField(
+                    value = hwcap,
+                    onValueChange = { hwcap = it },
+                    label = stringResource(R.string.spoof_cpu_field_hwcap),
+                    useLabelAsPlaceholder = false,
+                    singleLine = true,
+                    enabled = enabled,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                TextField(
+                    value = hwcap2,
+                    onValueChange = { hwcap2 = it },
+                    label = stringResource(R.string.spoof_cpu_field_hwcap2),
+                    useLabelAsPlaceholder = false,
+                    singleLine = true,
+                    enabled = enabled,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         }
 
-        TextButton(
-            text = stringResource(R.string.spoof_cpu_apply),
-            colors = ButtonDefaults.textButtonColorsPrimary(),
+        // 主操作单独隔开 8dp（卡片内统一 12dp 节奏 → 与上文相隔 20dp），别让它贴在最后一个输入框上。
+        Spacer(Modifier.height(8.dp))
+        Button(
             onClick = {
                 a.onApply(
                     SpoofCpuParams(
@@ -321,25 +355,32 @@ private fun CpuSpoofParamsSectionMiuix(s: CpuSpoofState, a: CpuSpoofActions) {
             enabled = enabled && selectedCores.isNotEmpty(),
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 48.dp),
-            cornerRadius = 8.dp,
-        )
+                .height(50.dp),
+            colors = ButtonDefaults.buttonColorsPrimary(),
+            cornerRadius = 16.dp,
+        ) {
+            Text(stringResource(R.string.spoof_cpu_apply))
+        }
     }
 }
 
+/**
+ * 区块卡片：标题 18sp、中性色（主色留给按钮与开关），卡片内边距 16dp，
+ * 内部节奏 12dp —— 与换名页、隐藏环境向导卡的卡片口径一致。
+ */
 @Composable
 private fun CpuSpoofSectionMiuix(title: Int, content: @Composable ColumnScope.() -> Unit) {
     AppCard(Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
                 text = stringResource(title),
                 style = textStyles.title4,
-                color = colorScheme.primary,
+                color = colorScheme.onSurface,
             )
             content()
         }

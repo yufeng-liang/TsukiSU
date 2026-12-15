@@ -142,7 +142,7 @@ fun BackgroundCropScreenMiuix(
                 insideMargin = PaddingValues(0.dp),
                 colors = CardDefaults.defaultColors(),
             ) {
-                Column(modifier = Modifier.padding(14.dp)) {
+                Column(modifier = Modifier.padding(16.dp)) {
                     Text(
                         text = stringResource(R.string.background_crop_hint),
                         style = MiuixTheme.textStyles.footnote1,

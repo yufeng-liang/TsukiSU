@@ -13,6 +13,8 @@ data class ColumnHealthCheck(
     val passed: Boolean,
     /** 探针给的一句话，例如「已检测到 KernelSU（/data/adb/ksu）」。 */
     val detail: String,
+    /** 通过但值得留意（如 keybox 证书未过期、但很久没更新）：算通过，图标换黄色感叹号。 */
+    val warning: Boolean = false,
 )
 
 data class ColumnHealthReport(
@@ -58,6 +60,7 @@ fun buildColumnHealthReport(
             id = id,
             passed = result?.passed == true,
             detail = result?.detail.orEmpty(),
+            warning = result?.warning == true,
         )
     }
     return ColumnHealthReport(checks = checks, scannedAt = System.currentTimeMillis())

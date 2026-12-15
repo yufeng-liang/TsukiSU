@@ -295,7 +295,7 @@ internal fun UploadProgressDialogMiuix(
                     // 每版一张卡：版本标题带圆点强调，进度与动作收进同一块，几版并排也不糊。
                     Card(modifier = Modifier.fillMaxWidth().appCardGlassRim()) {
                         Column(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            modifier = Modifier.padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {

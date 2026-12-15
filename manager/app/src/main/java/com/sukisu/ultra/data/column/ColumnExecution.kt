@@ -135,7 +135,6 @@ object ColumnCheckIds {
     const val HMA_OSS = "hma-oss"
     const val TEESIMULATOR = "teesimulator"
     const val PIF = "pif"
-    const val FUSE_FIXER = "fuse-fixer"
     const val TRICKY_STORE = "tricky-store"
 
     /** 密钥注入方案：TEESimulator 与 TrickyStore 任选其一，装哪个都算通过。 */
@@ -156,7 +155,6 @@ object ColumnCheckIds {
         PIF,
         KEYBOX,
         TARGET_LIST,
-        FUSE_FIXER,
         ADB,
     )
 
@@ -177,6 +175,13 @@ data class ColumnCheckResult(
     val passed: Boolean,
     /** 一句话说明，例如「ZygiskNext 已安装（1.5.0）」或「未检测到」。 */
     val detail: String,
+    /**
+     * 通过但需要留意：例如 keybox 的证书还没过期、却很久没更新。
+     *
+     * 这类结果仍算通过（不影响档位判定），界面只把图标从绿勾换成黄色感叹号，
+     * 免得「证书离到期还有五年、只是有点旧」被标成红叉、看着像坏了。
+     */
+    val warning: Boolean = false,
 )
 
 /** 需要跑自检的东西：一组 id，返回同样顺序的结果。 */
