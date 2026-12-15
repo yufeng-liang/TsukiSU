@@ -66,6 +66,7 @@ import com.sukisu.ultra.ui.theme.LocalEnableBlur
 import com.sukisu.ultra.ui.theme.miuixSuccessColor
 import com.sukisu.ultra.ui.util.BlurredBar
 import com.sukisu.ultra.ui.component.TopBarVeil
+import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import com.sukisu.ultra.ui.util.rememberBlurBackdrop
 import kotlinx.coroutines.delay
@@ -158,6 +159,7 @@ fun ModuleUploadIdentityMiuix(
                 onVerify = onVerify,
                 onClearLevelBlock = onClearLevelBlock,
                 commentMode = commentMode,
+                backdrop = backdrop,
             )
         },
         popupHost = { },
@@ -540,6 +542,7 @@ private fun IdentityBarMiuix(
     onVerify: () -> Unit,
     onClearLevelBlock: () -> Unit,
     commentMode: Boolean,
+    backdrop: Backdrop? = null,
 ) {
     // 评论模式只看「UID 形状对 + 酷安查得到」：这两项是同一个填号动作的先后检查，
     // 不能当成两步甩给用户。验证串与承诺是投稿链路的门槛，那里也不数。
@@ -591,7 +594,7 @@ private fun IdentityBarMiuix(
         missing > 0 -> colorScheme.error
         else -> colorScheme.primary
     }
-    GlassBarSurface {
+    GlassBarSurface(backdrop = backdrop) {
         Column {
             if (error != null) {
                 Text(

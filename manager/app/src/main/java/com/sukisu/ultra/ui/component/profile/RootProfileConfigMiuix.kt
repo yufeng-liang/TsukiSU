@@ -199,7 +199,6 @@ private fun GroupsPanel(
                             insideMargin = PaddingValues(horizontal = 30.dp, vertical = 16.dp),
                             checkboxLocation = CheckboxLocation.End,
                             checked = currentSelection.value.contains(group),
-                            holdDownState = currentSelection.value.contains(group),
                             onCheckedChange = { isChecked ->
                                 val newSelection = currentSelection.value.toMutableSet()
                                 if (isChecked) {
@@ -307,7 +306,6 @@ private fun RootProfileFlagPanel(
                             insideMargin = PaddingValues(horizontal = 30.dp, vertical = 16.dp),
                             checkboxLocation = CheckboxLocation.End,
                             checked = currentSelection.value.contains(cap),
-                            holdDownState = currentSelection.value.contains(cap),
                             onCheckedChange = { isChecked ->
                                 val newSelection = currentSelection.value.toMutableSet()
                                 if (isChecked) {
@@ -395,7 +393,6 @@ private fun CapsPanel(
                             insideMargin = PaddingValues(horizontal = 30.dp, vertical = 16.dp),
                             checkboxLocation = CheckboxLocation.End,
                             checked = currentSelection.value.contains(cap),
-                            holdDownState = currentSelection.value.contains(cap),
                             onCheckedChange = { isChecked ->
                                 val newSelection = currentSelection.value.toMutableSet()
                                 if (isChecked) {

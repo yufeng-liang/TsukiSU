@@ -59,7 +59,6 @@ fun RestoreModeDialogMiuix(
                         insideMargin = PaddingValues(horizontal = 30.dp, vertical = 14.dp),
                         radioButtonLocation = RadioButtonLocation.End,
                         selected = selected == mode,
-                        holdDownState = selected == mode,
                         onClick = { selected = mode },
                     )
                 }

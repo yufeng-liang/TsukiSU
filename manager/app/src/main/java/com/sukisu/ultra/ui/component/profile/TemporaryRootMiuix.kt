@@ -135,7 +135,6 @@ internal fun TemporaryRootGrantDialogMiuix(options: List<RootGrantOption>, onDis
                     CheckboxPreference(
                         title = option.label,
                         checked = selectedIndex == index,
-                        holdDownState = selectedIndex == index,
                         onCheckedChange = { selectedIndex = index },
                         insideMargin = PaddingValues(horizontal = 24.dp, vertical = 12.dp),
                     )

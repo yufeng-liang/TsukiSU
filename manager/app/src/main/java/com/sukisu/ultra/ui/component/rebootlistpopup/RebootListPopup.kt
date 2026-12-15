@@ -14,6 +14,7 @@ import com.sukisu.ultra.ui.LocalUiMode
 import com.sukisu.ultra.ui.UiMode
 import com.sukisu.ultra.ui.component.dialog.rememberConfirmDialog
 import com.sukisu.ultra.ui.util.reboot
+import top.yukonga.miuix.kmp.blur.Backdrop
 
 data class RebootListOption(
     @param:StringRes val labelRes: Int,
@@ -68,9 +69,9 @@ fun rememberRebootAction(): (String) -> Unit {
 }
 
 @Composable
-fun RebootListPopup() {
+fun RebootListPopup(backdrop: Backdrop? = null) {
     when (LocalUiMode.current) {
-        UiMode.Miuix -> RebootListPopupMiuix()
+        UiMode.Miuix -> RebootListPopupMiuix(backdrop = backdrop)
         UiMode.Material -> RebootListPopupMaterial()
     }
 }

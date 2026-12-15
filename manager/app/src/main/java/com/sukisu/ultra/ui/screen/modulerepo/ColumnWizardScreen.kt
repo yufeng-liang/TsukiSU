@@ -199,6 +199,7 @@ import top.yukonga.miuix.kmp.material.GlassMaterials
 import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import com.sukisu.ultra.ui.component.miuix.TopAppBar
+import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 
 
@@ -1055,6 +1056,7 @@ private fun ColumnWizardScreenMiuix(
                     running = state.running,
                     onRunAll = onRunAll,
                     onCancelRunAll = onCancelRunAll,
+                    backdrop = backdrop,
                 )
             }
         },
@@ -2234,11 +2236,12 @@ private fun WizardBottomBarMiuix(
     running: Boolean,
     onRunAll: () -> Unit,
     onCancelRunAll: () -> Unit,
+    backdrop: Backdrop? = null,
 ) {
     if (total == 0) return
     val colorScheme = MiuixTheme.colorScheme
     val haptic = LocalHapticFeedback.current
-    GlassBarSurface {
+    GlassBarSurface(backdrop = backdrop) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()

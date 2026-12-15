@@ -431,7 +431,7 @@ private fun TopBar(
                 }
             },
             actions = {
-                RebootListPopupMiuix()
+                RebootListPopupMiuix(backdrop = backdrop)
             },
             scrollBehavior = scrollBehavior
         )

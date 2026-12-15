@@ -85,6 +85,7 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import com.sukisu.ultra.ui.component.miuix.GlassBarSurface
 import com.sukisu.ultra.ui.component.miuix.TopAppBar
+import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 
 
@@ -132,7 +133,7 @@ internal fun PackageRenameMiuix(
         },
         bottomBar = {
             // 动作吸底：换名过程中的「重试登记 / 撤销 / 重新开始」不需要滚回页面中间找。
-            PackageActionBar(state, actions)
+            PackageActionBar(state, actions, backdrop)
         },
         contentWindowInsets = WindowInsets.systemBars
             .add(WindowInsets.displayCutout)
@@ -313,6 +314,7 @@ internal fun PackageRenameMiuix(
 private fun PackageActionBar(
     state: PackageRenameUiState,
     actions: PackageRenameActions,
+    backdrop: Backdrop? = null,
 ) {
     val scope = rememberCoroutineScope()
     val confirmDialog = rememberConfirmDialog()
@@ -335,7 +337,7 @@ private fun PackageActionBar(
     // 玻璃底板铺满整条底栏（横向不留白）：底板是直角矩形，若跟着按钮一起左右缩进 12dp，
     // 它的四条直边就会从圆角按钮的四个角里露出来，看起来像按钮外面套了个方框。
     // 内边距改由里面的 Column 负责，底板的直边因此落在屏幕左右边缘，看不见。
-    GlassBarSurface(modifier = Modifier.fillMaxWidth()) {
+    GlassBarSurface(modifier = Modifier.fillMaxWidth(), backdrop = backdrop) {
         // 堆叠按钮之间留 12 dp：与 miuix 卡片间距同一节奏，6 dp 会挤成一坨
         Column(
             modifier = Modifier

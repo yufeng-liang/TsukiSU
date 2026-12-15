@@ -1384,7 +1384,7 @@
     <string name="backup_tab_backup">Back up</string>
     <string name="backup_tab_restore">Restore</string>
     <string name="backup_tab_restore_count">Restore (%1$d)</string>
-    <string name="backup_entry_summary">Modules, partition snapshots and repo sources can be backed up on this device or in the cloud.</string>
+    <string name="backup_entry_summary">Modules, partition snapshots and app settings can be backed up on this device or in the cloud.</string>
     <string name="backup_kind_module">Modules</string>
     <string name="backup_kind_repo">Module repo config</string>
     <string name="backup_list_separator">, </string>

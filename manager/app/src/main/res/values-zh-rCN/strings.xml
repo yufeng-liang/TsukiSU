@@ -1379,7 +1379,7 @@
     <string name="backup_tab_backup">备份</string>
     <string name="backup_tab_restore">恢复</string>
     <string name="backup_tab_restore_count">恢复（%1$d）</string>
-    <string name="backup_entry_summary">模块、分区快照、商店源配置可备份到本机/云端</string>
+    <string name="backup_entry_summary">模块、分区快照、App 设置可备份到本机/云端</string>
     <string name="backup_kind_module">模块</string>
     <string name="backup_kind_repo">模块商店源配置</string>
     <string name="backup_list_separator">、</string>

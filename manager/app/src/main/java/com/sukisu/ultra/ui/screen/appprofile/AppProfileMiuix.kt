@@ -591,6 +591,7 @@ private fun TopBar(
                                 )
                             }
                         },
+                        backdrop = backdrop,
                     )
                 }
             },

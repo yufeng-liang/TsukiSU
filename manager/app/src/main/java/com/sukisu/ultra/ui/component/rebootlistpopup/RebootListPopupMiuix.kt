@@ -20,6 +20,7 @@ import top.yukonga.miuix.kmp.basic.DropdownEntry
 import top.yukonga.miuix.kmp.basic.DropdownItem as GlassDropdownItem
 import top.yukonga.miuix.kmp.basic.ListPopupColumn
 import top.yukonga.miuix.kmp.basic.PopupPositionProvider
+import top.yukonga.miuix.kmp.blur.Backdrop
 
 
 import top.yukonga.miuix.kmp.overlay.OverlayListPopup
@@ -29,7 +30,9 @@ import com.sukisu.ultra.ui.component.miuix.DropdownItem
 @Composable
 fun RebootListPopupMiuix(
     modifier: Modifier = Modifier,
-    alignment: PopupPositionProvider.Align = PopupPositionProvider.Align.TopEnd
+    alignment: PopupPositionProvider.Align = PopupPositionProvider.Align.TopEnd,
+    // 显式传本页采样层：多个页面同时存活时，全局登记栈顶可能指向别的页面。
+    backdrop: Backdrop? = null,
 ) {
     val showTopPopup = remember { mutableStateOf(false) }
     KsuIsValid {
@@ -77,6 +80,7 @@ fun RebootListPopupMiuix(
                 }
             },
             fallbackAlignment = alignment,
+            backdrop = backdrop,
         )
     }
 }

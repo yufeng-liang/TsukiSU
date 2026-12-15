@@ -514,6 +514,7 @@ fun ModulePagerMiuix(
                                                 )
                                             }
                                         },
+                                        backdrop = backdrop,
                                         fallbackAlignment = PopupPositionProvider.Align.TopEnd,
                                     )
                                 }

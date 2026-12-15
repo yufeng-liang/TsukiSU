@@ -65,7 +65,6 @@ fun ChooseKmiDialogMiuix(
                             insideMargin = PaddingValues(horizontal = 30.dp, vertical = 16.dp),
                             checkboxLocation = CheckboxLocation.End,
                             checked = currentSelection.value == kmi,
-                            holdDownState = currentSelection.value == kmi,
                             onCheckedChange = { _ ->
                                 currentSelection.value = kmi
                             }

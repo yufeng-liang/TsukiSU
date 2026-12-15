@@ -433,7 +433,7 @@ private fun TopBar(
                             holdDownState = showTopPopup.value
                         ) {
                             Icon(
-                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Copy),
+                                painter = rememberSymbolPainter(MiuixIcons.Symbol.MoveFile),
                                 contentDescription = stringResource(id = R.string.app_profile_import_export),
                                 tint = colorScheme.onBackground
                             )
@@ -465,6 +465,7 @@ private fun TopBar(
                             )
                         }
                     },
+                    backdrop = backdrop,
                 )
             },
             scrollBehavior = scrollBehavior

@@ -25,6 +25,7 @@ import top.yukonga.miuix.kmp.glass.glassDialogSurface
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogMotion
+import com.sukisu.ultra.ui.component.miuix.rememberPageGlassBackdrop
 import com.sukisu.ultra.ui.component.miuix.GlassDialogButtonOrFallback
 import com.sukisu.ultra.ui.component.miuix.GlassDropdownPreferenceOrFallback
 import com.sukisu.ultra.ui.component.miuix.GlassTextFieldOrFallback
@@ -77,8 +78,11 @@ fun UniversalDialogMiuix(
     }
 
     if (showDialogState.value) {
+        // 这个弹窗里还可能嵌二级下拉，展开时全局层栈会变；在弹窗根部锁一次本页采样源，
+        // 让弹窗表面和里面的下拉用同一个层，避免一半透明一半正常。
+        val glassBackdrop = rememberPageGlassBackdrop()
         OverlayDialog(
-            surface = miuixGlassDialogSurface(),
+            surface = miuixGlassDialogSurface(glassBackdrop),
             motion = miuixGlassDialogMotion(),
             show = showDialogState.value,
             title = stringResource(titleRes),
@@ -119,7 +123,8 @@ fun UniversalDialogMiuix(
                                     items = field.items,
                                     selectedIndex = field.selectedIndex,
                                     onSelectedIndexChange = field.onSelectedIndexChange,
-                                    enabled = field.enabled && !isLoading
+                                    enabled = field.enabled && !isLoading,
+                                    backdropOverride = glassBackdrop,
                                 )
                             }
                             is DialogFieldMiuix.CustomContent -> {

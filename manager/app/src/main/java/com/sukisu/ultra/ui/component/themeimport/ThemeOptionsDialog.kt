@@ -563,7 +563,6 @@ private fun MiuixOptionRow(
         } else {
             PaddingValues(horizontal = 30.dp, vertical = 16.dp)
         },
-        holdDownState = checked,
     )
 }
 

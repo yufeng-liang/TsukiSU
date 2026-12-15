@@ -76,6 +76,7 @@ import com.sukisu.ultra.ui.util.BatchItemResult
 import com.sukisu.ultra.ui.util.BatchLimits
 import com.sukisu.ultra.ui.util.BlurredBar
 import com.sukisu.ultra.ui.component.TopBarVeil
+import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import com.sukisu.ultra.ui.util.rememberBlurBackdrop
 import kotlinx.coroutines.launch
@@ -191,6 +192,7 @@ fun ModuleUploadFormMiuix(
                 blockers = blockers,
                 ownershipBlock = ownershipBlock,
                 onSubmit = onSubmit,
+                backdrop = backdrop,
             )
         },
         popupHost = { },
@@ -380,8 +382,9 @@ private fun SubmitBarMiuix(
     blockers: List<ModuleUploadRules.SubmitBlocker>,
     ownershipBlock: String,
     onSubmit: () -> Unit,
+    backdrop: Backdrop? = null,
 ) {
-    GlassBarSurface {
+    GlassBarSurface(backdrop = backdrop) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()

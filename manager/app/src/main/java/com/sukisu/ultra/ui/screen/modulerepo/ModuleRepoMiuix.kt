@@ -175,6 +175,7 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import com.sukisu.ultra.ui.component.miuix.TopAppBar
 import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
+import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 
@@ -317,6 +318,7 @@ fun ModuleRepoScreenMiuix(
                                             )
                                         }
                                     },
+                                    backdrop = backdrop,
                                 )
                             }
                         },
@@ -2875,6 +2877,7 @@ private fun CommentsPageMiuix(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth(),
+                backdrop = backdrop,
                 draft = state.draft,
                 onDraftChange = viewModel::updateDraft,
                 replyTarget = replyTarget,
@@ -2986,6 +2989,7 @@ private fun CommentRowMiuix(
 @Composable
 private fun CommentsComposerMiuix(
     modifier: Modifier = Modifier,
+    backdrop: Backdrop? = null,
     draft: String,
     onDraftChange: (String) -> Unit,
     replyTarget: CommentItem?,
@@ -2998,7 +3002,7 @@ private fun CommentsComposerMiuix(
     onGoVerify: () -> Unit,
 ) {
     // 全 Miuix 组件与配色：MD3 兜底主题会带出默认紫描边，这里一根都不用。
-    GlassBarSurface(modifier = modifier) {
+    GlassBarSurface(modifier = modifier, backdrop = backdrop) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()

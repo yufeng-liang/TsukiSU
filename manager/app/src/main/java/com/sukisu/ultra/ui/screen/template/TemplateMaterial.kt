@@ -27,7 +27,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.DriveFileMove
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.SelectableDropdownMenuItem
@@ -279,7 +279,7 @@ private fun TopBar(
                 onClick = { showDropdown = true }
             ) {
                 TopBarActionIcon(
-                    imageVector = Icons.Filled.ContentCopy,
+                    imageVector = Icons.Filled.DriveFileMove,
                     contentDescription = stringResource(id = R.string.app_profile_import_export)
                 )
                 DropdownMenuPopup(
