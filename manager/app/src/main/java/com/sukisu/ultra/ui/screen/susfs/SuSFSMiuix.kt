@@ -98,42 +98,44 @@ internal fun SuSFSMiuix(
         popupHost = { },
         contentWindowInsets = WindowInsets.systemBars.add(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal)
     ) { innerPadding ->
-        LazyColumn(
-            modifier = (if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
-                .fillMaxHeight()
-                .scrollEndHaptic()
-                .overScrollVertical()
-                .nestedScroll(scrollBehavior.nestedScrollConnection)
-                .padding(horizontal = 16.dp),
-            contentPadding = innerPadding,
-            overscrollEffect = null,
-        ) {
-            item {
-                AppCard(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                    OverlayDropdownPreference(
-                        backdropOverride = backdrop,
-                        title = stringResource(R.string.susfs_config_title),
-                        items = SuSFSTab.entries.map { stringResource(it.displayNameRes) },
-                        selectedIndex = uiState.selectedTab.ordinal,
-                        onSelectedIndexChange = { onSelectTab(SuSFSTab.entries[it]) },
-                    )
-                }
-                Box(Modifier.fillMaxWidth().height(4.dp)) {
-                    if (uiState.isLoading || uiState.isLoadingFeatures && uiState.selectedTab == SuSFSTab.ENABLED_FEATURES) {
-                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                    }
-                }
-                uiState.error?.let {
+        Box(modifier = if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier) {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .scrollEndHaptic()
+                    .overScrollVertical()
+                    .nestedScroll(scrollBehavior.nestedScrollConnection)
+                    .padding(horizontal = 16.dp),
+                contentPadding = innerPadding,
+                overscrollEffect = null,
+            ) {
+                item {
                     AppCard(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                        Text(it.localizedMessage ?: stringResource(R.string.operation_failed), Modifier.padding(16.dp), color = colorScheme.error)
+                        OverlayDropdownPreference(
+                            backdropOverride = backdrop,
+                            title = stringResource(R.string.susfs_config_title),
+                            items = SuSFSTab.entries.map { stringResource(it.displayNameRes) },
+                            selectedIndex = uiState.selectedTab.ordinal,
+                            onSelectedIndexChange = { onSelectTab(SuSFSTab.entries[it]) },
+                        )
                     }
-                }
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    MiuixTheme(colors = contentColors) {
-                        content()
+                    Box(Modifier.fillMaxWidth().height(4.dp)) {
+                        if (uiState.isLoading || uiState.isLoadingFeatures && uiState.selectedTab == SuSFSTab.ENABLED_FEATURES) {
+                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        }
                     }
+                    uiState.error?.let {
+                        AppCard(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                            Text(it.localizedMessage ?: stringResource(R.string.operation_failed), Modifier.padding(16.dp), color = colorScheme.error)
+                        }
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        MiuixTheme(colors = contentColors) {
+                            content()
+                        }
+                    }
+                    Spacer(Modifier.height(24.dp))
                 }
-                Spacer(Modifier.height(24.dp))
             }
         }
     }

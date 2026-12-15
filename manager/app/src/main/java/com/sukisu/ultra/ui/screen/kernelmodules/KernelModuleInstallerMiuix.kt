@@ -249,189 +249,190 @@ internal fun KernelModuleInstallerMiuix(
             }
 
             else -> {
-                LazyColumn(
-                    modifier = Modifier
-                        .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
-                        .fillMaxHeight()
-                        .scrollEndHaptic()
-                        .overScrollVertical()
-                        .nestedScroll(scrollBehavior.nestedScrollConnection)
-                        .padding(horizontal = 12.dp),
-                    contentPadding = padding,
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    overscrollEffect = null,
-                ) {
-                    item(key = "overview") {
-                        OverviewCardMiuix(snapshot)
-                    }
+                Box(modifier = if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier) {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .scrollEndHaptic()
+                            .overScrollVertical()
+                            .nestedScroll(scrollBehavior.nestedScrollConnection)
+                            .padding(horizontal = 12.dp),
+                        contentPadding = padding,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        overscrollEffect = null,
+                    ) {
+                        item(key = "overview") {
+                            OverviewCardMiuix(snapshot)
+                        }
 
-                    if (!snapshot.depAvailable) {
-                        item(key = "dep-notice") {
-                            WarningCard(
-                                message = stringResource(R.string.kmod_dependency_unavailable),
-                                modifier = Modifier.fillMaxWidth(),
-                                level = WarningLevel.Notice,
-                            )
-                        }
-                    }
-
-                    if (!snapshot.manifestReadable) {
-                        item(key = "manifest-notice") {
-                            WarningCard(
-                                message = stringResource(R.string.kmod_manifest_unreadable),
-                                modifier = Modifier.fillMaxWidth(),
-                                level = WarningLevel.Notice,
-                            )
-                        }
-                    }
-
-                    if (state.failed) {
-                        item(key = "error-banner") {
-                            WarningCard(
-                                message = stringResource(R.string.kmod_load_failed),
-                                modifier = Modifier.fillMaxWidth(),
-                                level = WarningLevel.Error,
-                            )
-                        }
-                    }
-
-                    if (state.managed.isEmpty()) {
-                        item(key = "empty") {
-                            EmptyCardMiuix(onInstall = actions.onInstall)
-                        }
-                    } else {
-                        item(key = "managed-title") {
-                            SmallTitle(
-                                text = stringResource(R.string.kmod_section_managed),
-                                modifier = Modifier.padding(top = 4.dp),
-                                insideMargin = PaddingValues(start = 16.dp, bottom = 8.dp),
-                            )
-                        }
-                        items(state.visibleManaged, key = { it.entry.name }) { item ->
-                            ManagedCardMiuix(
-                                item = item,
-                                snapshot = snapshot,
-                                graph = state.graph,
-                                expanded = item.entry.name in state.expanded,
-                                busy = state.busy,
-                                onToggle = { actions.onToggleExpanded(item.entry.name) },
-                                actions = actions,
-                            )
-                        }
-                        if (state.visibleManaged.isEmpty()) {
-                            item(key = "managed-search-empty") {
-                                Text(
-                                    text = stringResource(R.string.kmod_search_empty, state.query),
-                                    modifier = Modifier.padding(horizontal = 16.dp),
-                                    style = textStyles.body2,
-                                    color = colorScheme.onSurfaceVariantSummary,
+                        if (!snapshot.depAvailable) {
+                            item(key = "dep-notice") {
+                                WarningCard(
+                                    message = stringResource(R.string.kmod_dependency_unavailable),
+                                    modifier = Modifier.fillMaxWidth(),
+                                    level = WarningLevel.Notice,
                                 )
                             }
                         }
-                    }
 
-                    if (state.selfModules.isNotEmpty()) {
-                        item(key = "self-title") {
-                            SmallTitle(
-                                text = stringResource(R.string.kmod_section_self),
-                                modifier = Modifier.padding(top = 4.dp),
-                                insideMargin = PaddingValues(start = 16.dp, bottom = 8.dp),
-                            )
-                        }
-                        items(state.selfModules, key = { "self-${it.module.name}" }) { item ->
-                            SelfCardMiuix(
-                                item = item,
-                                busy = state.busy,
-                                onRemove = { actions.onRemoveSelf(item.module.name) },
-                            )
-                        }
-                    }
-
-                    if (state.visibleBlocked.isNotEmpty()) {
-                        item(key = "blocked-title") {
-                            SmallTitle(
-                                text = stringResource(R.string.kmod_section_blocked),
-                                modifier = Modifier.padding(top = 4.dp),
-                                insideMargin = PaddingValues(start = 16.dp, bottom = 8.dp),
-                            )
-                        }
-                        item(key = "blocked-card") {
-                            BlockedCardMiuix(
-                                names = state.visibleBlocked,
-                                source = state.blockedSource,
-                                sukisuBlocked = state.sukisuBlocked,
-                            )
-                        }
-                    }
-
-                    if (state.unmanaged.isNotEmpty()) {
-                        item(key = "unmanaged-header") {
-                            UnmanagedHeaderMiuix(
-                                count = state.unmanaged.size,
-                                expanded = state.unmanagedExpanded,
-                                onToggle = actions.onToggleUnmanagedSection,
-                            )
-                        }
-                        if (state.unmanagedExpanded) {
-                            if (state.hiddenSystemUnmanaged > 0) {
-                                item(key = "unmanaged-system-toggle") {
-                                    AppCard(modifier = Modifier.fillMaxWidth()) {
-                                        SwitchPreference(
-                                            title = stringResource(
-                                                R.string.kmod_unmanaged_show_system,
-                                            ),
-                                            summary = stringResource(
-                                                R.string.kmod_unmanaged_system_hidden,
-                                                state.hiddenSystemUnmanaged,
-                                            ),
-                                            checked = state.showSystemUnmanaged,
-                                            onCheckedChange = {
-                                                actions.onToggleSystemUnmanaged()
-                                            },
-                                        )
-                                    }
-                                }
+                        if (!snapshot.manifestReadable) {
+                            item(key = "manifest-notice") {
+                                WarningCard(
+                                    message = stringResource(R.string.kmod_manifest_unreadable),
+                                    modifier = Modifier.fillMaxWidth(),
+                                    level = WarningLevel.Notice,
+                                )
                             }
-                            if (state.visibleUnmanaged.isEmpty()) {
-                                item(key = "unmanaged-empty") {
+                        }
+
+                        if (state.failed) {
+                            item(key = "error-banner") {
+                                WarningCard(
+                                    message = stringResource(R.string.kmod_load_failed),
+                                    modifier = Modifier.fillMaxWidth(),
+                                    level = WarningLevel.Error,
+                                )
+                            }
+                        }
+
+                        if (state.managed.isEmpty()) {
+                            item(key = "empty") {
+                                EmptyCardMiuix(onInstall = actions.onInstall)
+                            }
+                        } else {
+                            item(key = "managed-title") {
+                                SmallTitle(
+                                    text = stringResource(R.string.kmod_section_managed),
+                                    modifier = Modifier.padding(top = 4.dp),
+                                    insideMargin = PaddingValues(start = 16.dp, bottom = 8.dp),
+                                )
+                            }
+                            items(state.visibleManaged, key = { it.entry.name }) { item ->
+                                ManagedCardMiuix(
+                                    item = item,
+                                    snapshot = snapshot,
+                                    graph = state.graph,
+                                    expanded = item.entry.name in state.expanded,
+                                    busy = state.busy,
+                                    onToggle = { actions.onToggleExpanded(item.entry.name) },
+                                    actions = actions,
+                                )
+                            }
+                            if (state.visibleManaged.isEmpty()) {
+                                item(key = "managed-search-empty") {
                                     Text(
-                                        text = if (state.query.isNotBlank()) {
-                                            stringResource(R.string.kmod_search_empty, state.query)
-                                        } else {
-                                            stringResource(R.string.kmod_unmanaged_only_system)
-                                        },
+                                        text = stringResource(R.string.kmod_search_empty, state.query),
                                         modifier = Modifier.padding(horizontal = 16.dp),
                                         style = textStyles.body2,
                                         color = colorScheme.onSurfaceVariantSummary,
                                     )
                                 }
                             }
-                            items(
-                                state.visibleUnmanaged,
-                                key = { "unmanaged-${it.module.name}" },
-                            ) { item ->
-                                UnmanagedCardMiuix(
+                        }
+
+                        if (state.selfModules.isNotEmpty()) {
+                            item(key = "self-title") {
+                                SmallTitle(
+                                    text = stringResource(R.string.kmod_section_self),
+                                    modifier = Modifier.padding(top = 4.dp),
+                                    insideMargin = PaddingValues(start = 16.dp, bottom = 8.dp),
+                                )
+                            }
+                            items(state.selfModules, key = { "self-${it.module.name}" }) { item ->
+                                SelfCardMiuix(
                                     item = item,
-                                    graph = state.graph,
-                                    expanded = item.module.name in state.expandedUnmanaged,
                                     busy = state.busy,
-                                    onToggle = {
-                                        actions.onToggleUnmanagedItem(item.module.name)
-                                    },
-                                    actions = actions,
+                                    onRemove = { actions.onRemoveSelf(item.module.name) },
                                 )
                             }
                         }
-                    }
 
-                    item(key = "bottom-inset") {
-                        Spacer(
-                            Modifier.height(
-                                WindowInsets.navigationBars
-                                    .asPaddingValues()
-                                    .calculateBottomPadding() + 4.dp,
-                            ),
-                        )
+                        if (state.visibleBlocked.isNotEmpty()) {
+                            item(key = "blocked-title") {
+                                SmallTitle(
+                                    text = stringResource(R.string.kmod_section_blocked),
+                                    modifier = Modifier.padding(top = 4.dp),
+                                    insideMargin = PaddingValues(start = 16.dp, bottom = 8.dp),
+                                )
+                            }
+                            item(key = "blocked-card") {
+                                BlockedCardMiuix(
+                                    names = state.visibleBlocked,
+                                    source = state.blockedSource,
+                                    sukisuBlocked = state.sukisuBlocked,
+                                )
+                            }
+                        }
+
+                        if (state.unmanaged.isNotEmpty()) {
+                            item(key = "unmanaged-header") {
+                                UnmanagedHeaderMiuix(
+                                    count = state.unmanaged.size,
+                                    expanded = state.unmanagedExpanded,
+                                    onToggle = actions.onToggleUnmanagedSection,
+                                )
+                            }
+                            if (state.unmanagedExpanded) {
+                                if (state.hiddenSystemUnmanaged > 0) {
+                                    item(key = "unmanaged-system-toggle") {
+                                        AppCard(modifier = Modifier.fillMaxWidth()) {
+                                            SwitchPreference(
+                                                title = stringResource(
+                                                    R.string.kmod_unmanaged_show_system,
+                                                ),
+                                                summary = stringResource(
+                                                    R.string.kmod_unmanaged_system_hidden,
+                                                    state.hiddenSystemUnmanaged,
+                                                ),
+                                                checked = state.showSystemUnmanaged,
+                                                onCheckedChange = {
+                                                    actions.onToggleSystemUnmanaged()
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
+                                if (state.visibleUnmanaged.isEmpty()) {
+                                    item(key = "unmanaged-empty") {
+                                        Text(
+                                            text = if (state.query.isNotBlank()) {
+                                                stringResource(R.string.kmod_search_empty, state.query)
+                                            } else {
+                                                stringResource(R.string.kmod_unmanaged_only_system)
+                                            },
+                                            modifier = Modifier.padding(horizontal = 16.dp),
+                                            style = textStyles.body2,
+                                            color = colorScheme.onSurfaceVariantSummary,
+                                        )
+                                    }
+                                }
+                                items(
+                                    state.visibleUnmanaged,
+                                    key = { "unmanaged-${it.module.name}" },
+                                ) { item ->
+                                    UnmanagedCardMiuix(
+                                        item = item,
+                                        graph = state.graph,
+                                        expanded = item.module.name in state.expandedUnmanaged,
+                                        busy = state.busy,
+                                        onToggle = {
+                                            actions.onToggleUnmanagedItem(item.module.name)
+                                        },
+                                        actions = actions,
+                                    )
+                                }
+                            }
+                        }
+
+                        item(key = "bottom-inset") {
+                            Spacer(
+                                Modifier.height(
+                                    WindowInsets.navigationBars
+                                        .asPaddingValues()
+                                        .calculateBottomPadding() + 4.dp,
+                                ),
+                            )
+                        }
                     }
                 }
             }

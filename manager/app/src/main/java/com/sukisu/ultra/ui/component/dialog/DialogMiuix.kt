@@ -38,6 +38,17 @@ import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogMotion
 import com.sukisu.ultra.ui.component.miuix.GlassDialogButtonOrFallback
 
+/**
+ * Miuix 弹窗的水平留白约定（改弹窗时先看这里，别再多加一层）：
+ *
+ * 1. [OverlayDialog] 自带 `insideMargin = DpSize(24.dp, 24.dp)`，标题、正文、按钮都已经
+ *    被它往里推了 24dp；加上外面的 12dp 悬浮外边距，内容离屏幕边缘就是 36dp。
+ * 2. 所以**内容里不要再写 `padding(horizontal = 24.dp)`**，否则 12+24+24 = 60dp，
+ *    弹窗会比其他弹窗窄一圈（NyaZygisk 推荐弹窗、SuSFS 配置弹窗都踩过这个坑）。
+ * 3. 需要「整行可点」的列表弹窗（复选框/单选框/开关行）反过来用
+ *    `insideMargin = DpSize(0.dp, 24.dp)`，让行贴到弹窗内边缘，行自己带 16dp 内边距；
+ *    这时标题由 [OverlayDialog] 居中绘制，不受影响。
+ */
 @Composable
 fun LoadingDialogMiuix(
     showDialog: MutableState<Boolean>,

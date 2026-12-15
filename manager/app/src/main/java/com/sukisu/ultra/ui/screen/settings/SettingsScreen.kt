@@ -155,8 +155,10 @@ private fun BuiltinZygiskRecommendDialog(
             motion = miuixGlassDialogMotion(),
             onDismissRequest = onDismiss,
             content = {
+                // 左右留白交给 OverlayDialog 自己的 insideMargin（24dp），这里再补 24dp
+                // 会变成 48dp，比其他弹窗明显更窄——上一版就是多加了这一层。
                 Column(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     MiuixText(message)

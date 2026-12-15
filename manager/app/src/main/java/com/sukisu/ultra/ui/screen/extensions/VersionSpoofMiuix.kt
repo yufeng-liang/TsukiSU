@@ -72,41 +72,42 @@ internal fun VersionSpoofMiuix(s: VersionSpoofState, a: VersionSpoofActions, ver
             )
         }
     }) { padding ->
-        Column(Modifier
-            .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
-            .fillMaxSize().nestedScroll(scroll.nestedScrollConnection)
-            .verticalScroll(rememberScrollState()).imePadding()
-            .padding(padding).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            if (s.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-            MiuixVersionSection(R.string.version_spoof_section_info) {
-                Text(stringResource(R.string.version_spoof_warning), color = MiuixTheme.colorScheme.error)
-                Text(stringResource(R.string.version_spoof_compiled_target, version, uapi), style = MiuixTheme.textStyles.body2)
-            }
-            MiuixVersionSection(R.string.version_spoof_section_fields) {
-                MiuixVersionField(s.version, a.onVersion, R.string.version_spoof_code, s.originalVersion, !s.busy && s.loaded)
-                MiuixVersionField(s.full, a.onFull, R.string.version_spoof_full, s.originalFull, !s.busy && s.loaded)
-                MiuixVersionField(s.uapi, a.onUapi, R.string.version_spoof_uapi, s.originalUapi, !s.busy && s.loaded)
-                Text(stringResource(R.string.version_spoof_hint), style = MiuixTheme.textStyles.body2)
-                CheckboxPreference(title = stringResource(R.string.version_spoof_ack), checked = s.acknowledged,
-                    onCheckedChange = a.onAcknowledge, enabled = !s.busy)
-                TextButton(stringResource(R.string.susfs_save), a.onSave, enabled = s.canSave,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), colors = ButtonDefaults.textButtonColorsPrimary())
-                val feedback = s.error ?: stringResource(R.string.version_spoof_success).takeIf { s.success }
-                if (feedback != null) {
-                    VersionFeedbackMiuix(success = s.error == null, message = feedback)
+        Box(modifier = if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier) {
+            Column(Modifier
+                .fillMaxSize().nestedScroll(scroll.nestedScrollConnection)
+                .verticalScroll(rememberScrollState()).imePadding()
+                .padding(padding).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                if (s.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                MiuixVersionSection(R.string.version_spoof_section_info) {
+                    Text(stringResource(R.string.version_spoof_warning), color = MiuixTheme.colorScheme.error)
+                    Text(stringResource(R.string.version_spoof_compiled_target, version, uapi), style = MiuixTheme.textStyles.body2)
                 }
-                TextButton(stringResource(R.string.version_spoof_reset), a.onReset,
-                    enabled = !s.busy && !s.warningBusy, modifier = Modifier.fillMaxWidth())
+                MiuixVersionSection(R.string.version_spoof_section_fields) {
+                    MiuixVersionField(s.version, a.onVersion, R.string.version_spoof_code, s.originalVersion, !s.busy && s.loaded)
+                    MiuixVersionField(s.full, a.onFull, R.string.version_spoof_full, s.originalFull, !s.busy && s.loaded)
+                    MiuixVersionField(s.uapi, a.onUapi, R.string.version_spoof_uapi, s.originalUapi, !s.busy && s.loaded)
+                    Text(stringResource(R.string.version_spoof_hint), style = MiuixTheme.textStyles.body2)
+                    CheckboxPreference(title = stringResource(R.string.version_spoof_ack), checked = s.acknowledged,
+                        onCheckedChange = a.onAcknowledge, enabled = !s.busy)
+                    TextButton(stringResource(R.string.susfs_save), a.onSave, enabled = s.canSave,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), colors = ButtonDefaults.textButtonColorsPrimary())
+                    val feedback = s.error ?: stringResource(R.string.version_spoof_success).takeIf { s.success }
+                    if (feedback != null) {
+                        VersionFeedbackMiuix(success = s.error == null, message = feedback)
+                    }
+                    TextButton(stringResource(R.string.version_spoof_reset), a.onReset,
+                        enabled = !s.busy && !s.warningBusy, modifier = Modifier.fillMaxWidth())
+                }
+                MiuixVersionSection(R.string.version_spoof_section_recovery) {
+                    SwitchPreference(title = stringResource(R.string.version_spoof_hide_warning),
+                        summary = stringResource(R.string.version_spoof_hide_warning_summary),
+                        checked = s.hideWarning, onCheckedChange = a.onHideWarning, enabled = !s.busy && !s.warningBusy)
+                    SelectionContainer { Text(stringResource(R.string.version_spoof_recovery), style = MiuixTheme.textStyles.body2) }
+                }
+                if (!s.loaded && !s.busy) TextButton(stringResource(R.string.refresh), a.onReload)
+                Spacer(Modifier.height(16.dp))
             }
-            MiuixVersionSection(R.string.version_spoof_section_recovery) {
-                SwitchPreference(title = stringResource(R.string.version_spoof_hide_warning),
-                    summary = stringResource(R.string.version_spoof_hide_warning_summary),
-                    checked = s.hideWarning, onCheckedChange = a.onHideWarning, enabled = !s.busy && !s.warningBusy)
-                SelectionContainer { Text(stringResource(R.string.version_spoof_recovery), style = MiuixTheme.textStyles.body2) }
-            }
-            if (!s.loaded && !s.busy) TextButton(stringResource(R.string.refresh), a.onReload)
-            Spacer(Modifier.height(16.dp))
         }
     }
 }

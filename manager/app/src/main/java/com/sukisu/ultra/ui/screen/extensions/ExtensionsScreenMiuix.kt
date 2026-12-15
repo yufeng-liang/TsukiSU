@@ -5,6 +5,7 @@ import top.yukonga.miuix.kmp.icon.symbol.*
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -112,72 +113,74 @@ fun ExtensionsScreenMiuix(
             .only(WindowInsetsSides.Horizontal),
     ) { padding ->
         if (state.items.isEmpty() && !state.loading) {
-            Column(
-                modifier = Modifier
-                    .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
-                    .fillMaxHeight()
-                    .padding(padding)
-                    .padding(32.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
-            ) {
-                Text(
-                    text = stringResource(R.string.extension_empty_title),
-                    style = textStyles.title3,
-                )
-                Text(
-                    text = stringResource(R.string.extension_empty_subtitle),
-                    style = textStyles.body2,
-                    color = colorScheme.onBackground.copy(alpha = 0.75f),
-                )
+            Box(modifier = if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .padding(padding)
+                        .padding(32.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+                ) {
+                    Text(
+                        text = stringResource(R.string.extension_empty_title),
+                        style = textStyles.title3,
+                    )
+                    Text(
+                        text = stringResource(R.string.extension_empty_subtitle),
+                        style = textStyles.body2,
+                        color = colorScheme.onBackground.copy(alpha = 0.75f),
+                    )
+                }
             }
             return@AppScaffold
         }
 
         val listState = rememberLazyListState()
-        LazyColumn(
-            state = listState,
-            modifier = Modifier
-                .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
-                .fillMaxHeight()
-                .scrollEndHaptic()
-                .overScrollVertical()
-                .nestedScroll(scrollBehavior.nestedScrollConnection)
-                .padding(horizontal = 12.dp),
-            contentPadding = padding,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            overscrollEffect = null,
-        ) {
-            // Without a leading item the list settles at a non-zero initial scroll offset on
-            // entry, which tucks the first card under the expanded large title until the user
-            // scrolls. A zero-height item keeps the entry position at offset 0.
-            item(key = "top-inset") {
-                Spacer(Modifier.height(0.dp))
-            }
-            items(state.items, key = { it.wireName }) { item ->
-                val extState = item.state
-                val canOpen = extState.supported && item.descriptor.entry !is ExtensionEntry.Generic
-                val onOpen = if (canOpen) {
-                    { onOpenDetails(item) }
-                } else null
-                ExtensionCardMiuix(
-                    item = item,
-                    busy = item.wireName in state.busy,
-                    onOpenDetails = onOpen,
-                    onToggle = { enabled -> onToggle(item, enabled) },
-                )
-            }
-            // Same pattern as HomePagerMiuix: a trailing spacer, not
-            // contentPadding, gives the list a real scroll range so the last
-            // card can move above the navigation bar.
-            item(key = "bottom-inset") {
-                Spacer(
-                    Modifier.height(
-                        WindowInsets.navigationBars
-                            .asPaddingValues()
-                            .calculateBottomPadding() + 4.dp,
-                    ),
-                )
+        Box(modifier = if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .scrollEndHaptic()
+                    .overScrollVertical()
+                    .nestedScroll(scrollBehavior.nestedScrollConnection)
+                    .padding(horizontal = 12.dp),
+                contentPadding = padding,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                overscrollEffect = null,
+            ) {
+                // Without a leading item the list settles at a non-zero initial scroll offset on
+                // entry, which tucks the first card under the expanded large title until the user
+                // scrolls. A zero-height item keeps the entry position at offset 0.
+                item(key = "top-inset") {
+                    Spacer(Modifier.height(0.dp))
+                }
+                items(state.items, key = { it.wireName }) { item ->
+                    val extState = item.state
+                    val canOpen = extState.supported && item.descriptor.entry !is ExtensionEntry.Generic
+                    val onOpen = if (canOpen) {
+                        { onOpenDetails(item) }
+                    } else null
+                    ExtensionCardMiuix(
+                        item = item,
+                        busy = item.wireName in state.busy,
+                        onOpenDetails = onOpen,
+                        onToggle = { enabled -> onToggle(item, enabled) },
+                    )
+                }
+                // Same pattern as HomePagerMiuix: a trailing spacer, not
+                // contentPadding, gives the list a real scroll range so the last
+                // card can move above the navigation bar.
+                item(key = "bottom-inset") {
+                    Spacer(
+                        Modifier.height(
+                            WindowInsets.navigationBars
+                                .asPaddingValues()
+                                .calculateBottomPadding() + 4.dp,
+                        ),
+                    )
+                }
             }
         }
     }

@@ -87,12 +87,12 @@ fun UniversalDialogMiuix(
                 onReset?.invoke()
             },
             content = {
+                // 左右留白由 OverlayDialog 自带的 insideMargin（24dp）提供；
+                // 这里再补 24dp 会变成 60dp，输入框和按钮都比别的弹窗窄一圈。
                 val contentModifier = if (scrollable) {
-                    Modifier
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 24.dp)
+                    Modifier.verticalScroll(rememberScrollState())
                 } else {
-                    Modifier.padding(horizontal = 24.dp)
+                    Modifier
                 }
 
                 Column(

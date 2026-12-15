@@ -28,7 +28,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Colorize
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Palette
-import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -416,7 +416,7 @@ private fun AppScaffoldMiuix(
                     actions = {
                         IconButton(onClick = onResetAll) {
                             Icon(
-                                imageVector = Icons.Rounded.Restore,
+                                imageVector = Icons.Rounded.RestartAlt,
                                 contentDescription = stringResource(R.string.appearance_clear_all),
                                 tint = colorScheme.error,
                             )
@@ -507,7 +507,7 @@ private fun OverlayColorRow(
                     onClick = { actions.onUpdate(data.withColorToken(mode, token, null)) },
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Restore,
+                        imageVector = Icons.Rounded.RestartAlt,
                         contentDescription = stringResource(R.string.appearance_override_clear),
                         tint = colorScheme.onSurfaceVariantSummary,
                     )
@@ -557,7 +557,7 @@ private fun OverlaySliderRow(
             )
             IconButton(onClick = onReset) {
                 Icon(
-                    imageVector = Icons.Rounded.Restore,
+                    imageVector = Icons.Rounded.RestartAlt,
                     contentDescription = stringResource(R.string.appearance_effect_reset),
                     tint = colorScheme.onSurfaceVariantSummary,
                 )

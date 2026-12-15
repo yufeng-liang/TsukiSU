@@ -506,127 +506,128 @@ fun ModuleUploadListMiuix(
                 // 只留顶部：下拉指示器要落在顶栏下面，不能钻进标题栏里。
                 contentPadding = PaddingValues(top = innerPadding.calculateTopPadding()),
             ) {
-                LazyColumn(
-                    modifier = Modifier
-                        .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
-                        // 空列表时按内容收缩会让录制层变窄，顶栏玻璃采样越界出现黑块。
-                        .fillMaxWidth()
-                        .fillMaxHeight()
-                        .scrollEndHaptic()
-                        .overScrollVertical()
-                        .nestedScroll(scrollBehavior.nestedScrollConnection)
-                        .padding(horizontal = 12.dp),
-                    state = listState,
-                    contentPadding = PaddingValues(
-                        top = innerPadding.calculateTopPadding(),
-                        // 底边自己补导航栏：Scaffold 的 insets 只留了水平方向。
-                        bottom = innerPadding.calculateBottomPadding() +
-                            WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
-                    ),
-                    overscrollEffect = null,
-                ) {
-                    item {
-                        FilterRow(
-                            selected = state.filter,
-                            onFilter = onFilter,
-                        )
-                    }
-
-                    // 查重进度：只有一句计数，永远占一行 —— 查询由 ViewModel 分批续查跑完，
-                    // 没有「继续查」按钮，也就没有随它出现/消失的高度跳变。
-                    if (state.checking || checked > 0) {
-                        item(key = "check_progress") {
-                            CheckProgressMiuix(
-                                checked = checked,
-                                total = state.rows.size,
-                                checking = state.checking,
-                                fromCache = state.fromCache,
+                Box(modifier = if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier) {
+                    LazyColumn(
+                        modifier = Modifier
+                            // 空列表时按内容收缩会让录制层变窄，顶栏玻璃采样越界出现黑块。
+                            .fillMaxWidth()
+                            .fillMaxHeight()
+                            .scrollEndHaptic()
+                            .overScrollVertical()
+                            .nestedScroll(scrollBehavior.nestedScrollConnection)
+                            .padding(horizontal = 12.dp),
+                        state = listState,
+                        contentPadding = PaddingValues(
+                            top = innerPadding.calculateTopPadding(),
+                            // 底边自己补导航栏：Scaffold 的 insets 只留了水平方向。
+                            bottom = innerPadding.calculateBottomPadding() +
+                                WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
+                        ),
+                        overscrollEffect = null,
+                    ) {
+                        item {
+                            FilterRow(
+                                selected = state.filter,
+                                onFilter = onFilter,
                             )
                         }
-                    }
 
-                    item {
-                        Card(
-                            modifier = Modifier
-                                .padding(top = 12.dp)
-                                .fillMaxWidth()
-                                .appCardGlassRim(),
-                        ) {
-                            ArrowPreference(
-                                title = stringResource(R.string.module_upload_pick_zip),
-                                summary = stringResource(R.string.module_upload_pick_zip_summary),
-                                startAction = {
-                                    Icon(
-                                        rememberSymbolPainter(MiuixIcons.Symbol.UploadCloud),
-                                        modifier = Modifier.padding(end = 6.dp),
-                                        // 这一行的标题就是「选择 zip 上传」，图标再报一遍会被 TalkBack 念两次。
-                                        contentDescription = null,
-                                        tint = colorScheme.onBackground,
-                                    )
-                                },
-                                onClick = onPickZip,
-                            )
+                        // 查重进度：只有一句计数，永远占一行 —— 查询由 ViewModel 分批续查跑完，
+                        // 没有「继续查」按钮，也就没有随它出现/消失的高度跳变。
+                        if (state.checking || checked > 0) {
+                            item(key = "check_progress") {
+                                CheckProgressMiuix(
+                                    checked = checked,
+                                    total = state.rows.size,
+                                    checking = state.checking,
+                                    fromCache = state.fromCache,
+                                )
+                            }
                         }
-                    }
 
-                    // 「上传记录」不占这一页：它挪到了顶栏图标背后（见 onOpenHistory）。
-
-                    // 已装模块这一组也给标题：上面两组都有名有姓，这一组裸着会读成「还没结束的上一组」。
-                    item {
-                        SmallTitle(
-                            text = stringResource(R.string.module_upload_section_installed),
-                            modifier = Modifier.padding(top = 20.dp),
-                            // 纵向内边距收成 0：组与组之间的 20dp、标题与内容的 8dp 由这里和卡片自己给，
-                            // 否则默认内边距会把间距叠成两倍。
-                            insideMargin = PaddingValues(
-                                start = 16.dp,
-                                top = 0.dp,
-                                end = 16.dp,
-                                bottom = 0.dp,
-                            ),
-                        )
-                    }
-
-                    // 加载中不画空态：首帧 rows 一定是空的，先报「没有已安装的模块」，
-                    // 等扫描回来又变成有，用户看到的是系统在说假话。
-                    if (visible.isEmpty() && !state.loading) {
-                        // 空态：图标 + 主文案 + 副说明；筛选筛空时再给一枚「清掉筛选」的动作。
-                        // 组标题仍然保留，否则「已装在本机」下面突然空一块说不清是哪一组空了。
-                        item(key = "empty_state") {
-                            EmptyStateMiuix(
-                                filtered = state.rows.isNotEmpty(),
-                                failed = state.scanFailed,
-                                onReset = {
-                                    onFilter(ModuleUploadRules.Filter.ALL)
-                                    handleSearchStatusChange(searchStatus.copy(searchText = ""))
-                                },
-                            )
+                        item {
+                            Card(
+                                modifier = Modifier
+                                    .padding(top = 12.dp)
+                                    .fillMaxWidth()
+                                    .appCardGlassRim(),
+                            ) {
+                                ArrowPreference(
+                                    title = stringResource(R.string.module_upload_pick_zip),
+                                    summary = stringResource(R.string.module_upload_pick_zip_summary),
+                                    startAction = {
+                                        Icon(
+                                            rememberSymbolPainter(MiuixIcons.Symbol.UploadCloud),
+                                            modifier = Modifier.padding(end = 6.dp),
+                                            // 这一行的标题就是「选择 zip 上传」，图标再报一遍会被 TalkBack 念两次。
+                                            contentDescription = null,
+                                            tint = colorScheme.onBackground,
+                                        )
+                                    },
+                                    onClick = onPickZip,
+                                )
+                            }
                         }
-                    } else {
-                        itemsIndexed(visible, key = { _, row -> row.id }) { index, row ->
-                            UploadRowCardMiuix(
-                                row = row,
-                                expanded = state.expandedId == row.id,
-                                onToggle = { onToggleRow(row.id) },
-                                onPick = { onPickForRow(row) },
-                                onUseArchived = { onUseArchived(row) },
-                                uploadUpdate = ModuleUploadRules.showsUploadUpdate(
-                                    row.versionCode,
-                                    row.status,
-                                    uploadedMax[row.id],
+
+                        // 「上传记录」不占这一页：它挪到了顶栏图标背后（见 onOpenHistory）。
+
+                        // 已装模块这一组也给标题：上面两组都有名有姓，这一组裸着会读成「还没结束的上一组」。
+                        item {
+                            SmallTitle(
+                                text = stringResource(R.string.module_upload_section_installed),
+                                modifier = Modifier.padding(top = 20.dp),
+                                // 纵向内边距收成 0：组与组之间的 20dp、标题与内容的 8dp 由这里和卡片自己给，
+                                // 否则默认内边距会把间距叠成两倍。
+                                insideMargin = PaddingValues(
+                                    start = 16.dp,
+                                    top = 0.dp,
+                                    end = 16.dp,
+                                    bottom = 0.dp,
                                 ),
-                                // 闸门在 ViewModel 里是全局的（pickingFor != null 就拒绝一切挑包），
-                                // 界面照这个来：任一行为 true 时所有挑包按钮都禁用，只有那一行转圈。
-                                picking = state.pickingFor != null,
-                                pickingThis = state.pickingFor == row.id,
-                                // 组内第一张卡紧跟标题：8dp；其余卡片之间 12dp。
-                                topGap = if (index == 0) 8.dp else 12.dp,
                             )
                         }
-                    }
 
-                    item {
-                        Spacer(Modifier.height(24.dp))
+                        // 加载中不画空态：首帧 rows 一定是空的，先报「没有已安装的模块」，
+                        // 等扫描回来又变成有，用户看到的是系统在说假话。
+                        if (visible.isEmpty() && !state.loading) {
+                            // 空态：图标 + 主文案 + 副说明；筛选筛空时再给一枚「清掉筛选」的动作。
+                            // 组标题仍然保留，否则「已装在本机」下面突然空一块说不清是哪一组空了。
+                            item(key = "empty_state") {
+                                EmptyStateMiuix(
+                                    filtered = state.rows.isNotEmpty(),
+                                    failed = state.scanFailed,
+                                    onReset = {
+                                        onFilter(ModuleUploadRules.Filter.ALL)
+                                        handleSearchStatusChange(searchStatus.copy(searchText = ""))
+                                    },
+                                )
+                            }
+                        } else {
+                            itemsIndexed(visible, key = { _, row -> row.id }) { index, row ->
+                                UploadRowCardMiuix(
+                                    row = row,
+                                    expanded = state.expandedId == row.id,
+                                    onToggle = { onToggleRow(row.id) },
+                                    onPick = { onPickForRow(row) },
+                                    onUseArchived = { onUseArchived(row) },
+                                    uploadUpdate = ModuleUploadRules.showsUploadUpdate(
+                                        row.versionCode,
+                                        row.status,
+                                        uploadedMax[row.id],
+                                    ),
+                                    // 闸门在 ViewModel 里是全局的（pickingFor != null 就拒绝一切挑包），
+                                    // 界面照这个来：任一行为 true 时所有挑包按钮都禁用，只有那一行转圈。
+                                    picking = state.pickingFor != null,
+                                    pickingThis = state.pickingFor == row.id,
+                                    // 组内第一张卡紧跟标题：8dp；其余卡片之间 12dp。
+                                    topGap = if (index == 0) 8.dp else 12.dp,
+                                )
+                            }
+                        }
+
+                        item {
+                            Spacer(Modifier.height(24.dp))
+                        }
                     }
                 }
             }

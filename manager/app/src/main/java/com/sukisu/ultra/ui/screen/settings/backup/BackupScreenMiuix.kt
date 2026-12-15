@@ -231,23 +231,24 @@ fun BackupMiuix(
         },
         contentWindowInsets = WindowInsets.systemBars.add(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal)
     ) { innerPadding ->
-        LazyColumn(
-            modifier = Modifier
-                .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
-                .fillMaxHeight()
-                .scrollEndHaptic()
-                .overScrollVertical()
-                .nestedScroll(scrollBehavior.nestedScrollConnection)
-                .padding(horizontal = 12.dp),
-            state = listState,
-            contentPadding = innerPadding,
-            overscrollEffect = null,
-        ) {
-            when (state.tab) {
-                BackupTab.BACKUP -> backupTabItems(state, actions, context, haptic)
-                BackupTab.RESTORE -> restoreTabItems(state, actions, haptic)
+        Box(modifier = if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier) {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .scrollEndHaptic()
+                    .overScrollVertical()
+                    .nestedScroll(scrollBehavior.nestedScrollConnection)
+                    .padding(horizontal = 12.dp),
+                state = listState,
+                contentPadding = innerPadding,
+                overscrollEffect = null,
+            ) {
+                when (state.tab) {
+                    BackupTab.BACKUP -> backupTabItems(state, actions, context, haptic)
+                    BackupTab.RESTORE -> restoreTabItems(state, actions, haptic)
+                }
+                bottomSpacerItem()
             }
-            bottomSpacerItem()
         }
     }
 

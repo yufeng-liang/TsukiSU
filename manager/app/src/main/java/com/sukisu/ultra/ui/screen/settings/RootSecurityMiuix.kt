@@ -5,6 +5,7 @@ import top.yukonga.miuix.kmp.icon.symbol.*
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -413,21 +414,24 @@ internal fun RootSecurityMiuix(
             scrollBehavior = scrollBehavior,
             topOffsetPx = topOffsetPx,
         )
-        LazyColumn(
-            state = listState,
-            modifier = Modifier
-                .fillMaxHeight()
-                .scrollEndHaptic()
-                .overScrollVertical()
-                .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
-                .nestedScroll(scrollBehavior.nestedScrollConnection),
-            // contentPadding 只设顶部：底部留白靠末尾 Spacer + 导航栏内边距
-            contentPadding = PaddingValues(top = innerPadding.calculateTopPadding() + 12.dp),
-            overscrollEffect = null,
-        ) {
-            miuixSettingsSlots(slots, highlightAnchor, onHighlightConsumed)
-            item(key = "bottom-spacer") {
-                Spacer(modifier = Modifier.height(24.dp).navigationBarsPadding())
+        // 采样层挂在列表外面这层 Box 上，跟首页/设置页一致：夹在 overScrollVertical() 内侧时，
+        // 滑动只重绘列表子项，这层录制不会被重新执行，顶栏就定格在打开页面时的第一帧。
+        Box(modifier = if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .scrollEndHaptic()
+                    .overScrollVertical()
+                    .nestedScroll(scrollBehavior.nestedScrollConnection),
+                // contentPadding 只设顶部：底部留白靠末尾 Spacer + 导航栏内边距
+                contentPadding = PaddingValues(top = innerPadding.calculateTopPadding() + 12.dp),
+                overscrollEffect = null,
+            ) {
+                miuixSettingsSlots(slots, highlightAnchor, onHighlightConsumed)
+                item(key = "bottom-spacer") {
+                    Spacer(modifier = Modifier.height(24.dp).navigationBarsPadding())
+                }
             }
         }
     }

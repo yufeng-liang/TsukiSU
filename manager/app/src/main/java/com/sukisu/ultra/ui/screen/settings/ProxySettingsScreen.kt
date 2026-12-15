@@ -317,17 +317,18 @@ private fun ProxySettingsScreenMiuix(
             }
         },
     ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                // 这页一直漏挂页面采样层，顶栏玻璃没有可采样的内容。
-                .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
-                .padding(innerPadding)
-                .nestedScroll(scrollBehavior.nestedScrollConnection)
-                .verticalScroll(rememberScrollState())
-                .padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            ProxySettingsContentMiuix(uiState = uiState, actions = actions)
+        Box(modifier = if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier) {
+            Column(
+                modifier = Modifier
+                    // 这页一直漏挂页面采样层，顶栏玻璃没有可采样的内容。
+                    .padding(innerPadding)
+                    .nestedScroll(scrollBehavior.nestedScrollConnection)
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                ProxySettingsContentMiuix(uiState = uiState, actions = actions)
+            }
         }
     }
 }

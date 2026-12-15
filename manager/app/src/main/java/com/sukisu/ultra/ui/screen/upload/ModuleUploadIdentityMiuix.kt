@@ -164,174 +164,22 @@ fun ModuleUploadIdentityMiuix(
         contentWindowInsets = WindowInsets.systemBars.add(WindowInsets.displayCutout)
             .only(WindowInsetsSides.Horizontal),
     ) { innerPadding ->
-        LazyColumn(
-            modifier = Modifier
-                .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
-                .fillMaxHeight()
-                .scrollEndHaptic()
-                .overScrollVertical()
-                .nestedScroll(scrollBehavior.nestedScrollConnection)
-                .padding(horizontal = 12.dp),
-            contentPadding = innerPadding,
-            overscrollEffect = null,
-        ) {
-            item {
-                // 一进来就把「为什么要这些信息」讲清楚：这一屏是所有用户都要过的第一道门，
-                // 讲不清就会像在收表。视觉借表单顶部汇总卡的语言（圆角图标块 + 加粗标题），
-                // 让它读起来是「这一屏的说明」，而不是又一张待填表。
-                AppCard(modifier = Modifier.padding(top = 12.dp).fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier.padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(32.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(colorScheme.secondaryContainer),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                // 问号而不是「已验证的人」：这一格回答的是「为什么要填这些」，
-                                // 用人形图标会读成「这里要填身份」，而它下面那张卡才是填的地方。
-                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Help),
-                                contentDescription = null,
-                                tint = colorScheme.onSecondaryContainer,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                text = stringResource(
-                                    if (commentMode) R.string.module_verify_why_title
-                                    else R.string.module_upload_identity_why_title,
-                                ),
-                                style = MiuixTheme.textStyles.headline2,
-                                fontWeight = FontWeight.SemiBold,
-                                color = colorScheme.onSurface,
-                            )
-                            Text(
-                                text = stringResource(
-                                    if (commentMode) R.string.module_verify_why_body
-                                    else R.string.module_upload_identity_why_body,
-                                ),
-                                style = MiuixTheme.textStyles.footnote1,
-                                color = colorScheme.onSurfaceVariantSummary,
-                            )
-                        }
-                    }
-                }
-            }
-
-            item {
-                AppCard(modifier = Modifier.padding(top = 20.dp).fillMaxWidth()) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            SectionLabelMiuix(
-                                // 身份分组用 miuix 的「身份卡」字形：比 Material 的「持证小人」更贴
-                                // 「这是你的身份信息」，也避免 Miuix 皮肤里混进一套外来的图标轮廓。
-                                symbol = MiuixIcons.Symbol.IdCard,
-                                text = stringResource(
-                                    if (commentMode) R.string.module_verify_uid_section
-                                    else R.string.module_upload_section_identity,
-                                ),
-                                required = true,
-                            )
-                            // 核实状态挂在标题右侧：这一行高度恒定，输入过程中下面几张卡
-                            // 不会因为「正在核实…」冒出来又被收走而上下跳。
-                            UidStatusInlineMiuix(
-                                state = state,
-                                onRetry = onRetryUid,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .padding(start = 8.dp),
-                            )
-                        }
-                        // 头像贴在输入框右侧、「✓ 已找到」悬在头像上方：验证成功
-                        // 不再往下多长一行，下面几张卡不会因为这一行冒出来而整体上跳。
-                        val verified = state.uidState as? CoolapkUidState.Verified
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            TextField(
-                                value = state.uid,
-                                onValueChange = onUidChange,
-                                enabled = !state.verifying,
-                                label = stringResource(R.string.module_upload_uid),
-                                useLabelAsPlaceholder = true,
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                modifier = Modifier.weight(1f),
-                            )
-                            if (verified != null) {
-                                UidFoundBadgeMiuix(
-                                    avatarUrl = verified.avatar
-                                        .ifBlank { state.session?.avatar.orEmpty() },
-                                    nickname = verified.nickname,
-                                )
-                            }
-                        }
-                        // 输入框下面只留空态的填写说明；核实状态已经在标题右侧那一格了。
-                        if (verified == null && state.uidState is CoolapkUidState.Empty) {
-                            UidStatusRowMiuix(
-                                state = state,
-                                onRetry = onRetryUid,
-                                // 身份页没有「退出验证」——这一屏本来就是因为没有令牌才来的。
-                                onSignOut = null,
-                            )
-                        }
-                        // 昵称兜底：反查得出结论但没拿到名字（查无此人 / 接口抖动 / 后端未接入）时放开手填。
-                        // 与网页端同一条出路 —— 能被任何人复核的锚点始终是 UID，
-                        // 昵称只是索引里给人看的那行字，不该反过来把真人挡在门外。
-                        val needNickname = state.uidState.let {
-                            it is CoolapkUidState.NotFound ||
-                                it is CoolapkUidState.Unavailable ||
-                                it is CoolapkUidState.SelfReported
-                        }
-                        if (!commentMode && needNickname) {
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                TextField(
-                                    value = state.manualNickname,
-                                    onValueChange = onNicknameChange,
-                                    enabled = !state.verifying,
-                                    label = stringResource(R.string.mo_up_nickname_label),
-                                    useLabelAsPlaceholder = true,
-                                    singleLine = true,
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                                Text(
-                                    text = stringResource(R.string.mo_up_nickname_hint),
-                                    style = MiuixTheme.textStyles.footnote1,
-                                    color = colorScheme.onSurfaceVariantSummary,
-                                )
-                            }
-                        }
-                        // 评论区验证不涉投稿等级，这句「等级要求」只在上传链路里说。
-                        if (!commentMode) {
-                            Text(
-                                text = stringResource(R.string.module_upload_identity_level),
-                                style = MiuixTheme.textStyles.footnote1,
-                                color = colorScheme.onSurfaceVariantSummary,
-                            )
-                        }
-                    }
-                }
-            }
-
-            if (!commentMode && state.session?.level in 0..1) {
+        Box(modifier = if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier) {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .scrollEndHaptic()
+                    .overScrollVertical()
+                    .nestedScroll(scrollBehavior.nestedScrollConnection)
+                    .padding(horizontal = 12.dp),
+                contentPadding = innerPadding,
+                overscrollEffect = null,
+            ) {
                 item {
-                    // 评论级令牌（mode=comment 签发的）：够点赞评论、不够投稿。摆在身份页
-                    // 而不是直接放行进列表：提交会被服务端按等级拒，先说清楚比 403 后猜强。
-                    AppCard(modifier = Modifier.padding(top = 20.dp).fillMaxWidth()) {
+                    // 一进来就把「为什么要这些信息」讲清楚：这一屏是所有用户都要过的第一道门，
+                    // 讲不清就会像在收表。视觉借表单顶部汇总卡的语言（圆角图标块 + 加粗标题），
+                    // 让它读起来是「这一屏的说明」，而不是又一张待填表。
+                    AppCard(modifier = Modifier.padding(top = 12.dp).fillMaxWidth()) {
                         Row(
                             modifier = Modifier.padding(14.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -345,183 +193,336 @@ fun ModuleUploadIdentityMiuix(
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
+                                    // 问号而不是「已验证的人」：这一格回答的是「为什么要填这些」，
+                                    // 用人形图标会读成「这里要填身份」，而它下面那张卡才是填的地方。
                                     painter = rememberSymbolPainter(MiuixIcons.Symbol.Help),
                                     contentDescription = null,
                                     tint = colorScheme.onSecondaryContainer,
                                     modifier = Modifier.size(18.dp),
                                 )
                             }
-                            Text(
-                                text = stringResource(
-                                    R.string.module_verify_level_hint,
-                                    state.session?.level ?: 0,
-                                ),
-                                style = MiuixTheme.textStyles.footnote1,
-                                color = colorScheme.onSurfaceVariantSummary,
-                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = stringResource(
+                                        if (commentMode) R.string.module_verify_why_title
+                                        else R.string.module_upload_identity_why_title,
+                                    ),
+                                    style = MiuixTheme.textStyles.headline2,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colorScheme.onSurface,
+                                )
+                                Text(
+                                    text = stringResource(
+                                        if (commentMode) R.string.module_verify_why_body
+                                        else R.string.module_upload_identity_why_body,
+                                    ),
+                                    style = MiuixTheme.textStyles.footnote1,
+                                    color = colorScheme.onSurfaceVariantSummary,
+                                )
+                            }
                         }
                     }
                 }
-            }
 
-            if (!commentMode) item {
-                // 「你的验证串」：抄进酷安签名的那一行。它由本机随机生成、只算它的哈希，
-                // 所以签名里公开的只是承诺，别人反推不出验证串，也就领不走你的令牌。
-                // 与「要传的包」无关 —— 旧版挑一枚包当锚点那一步正是为了做到这一点，
-                // 哈希承诺本身就把这件事解决了。
-                AppCard(modifier = Modifier.padding(top = 20.dp).fillMaxWidth()) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        SectionLabelMiuix(
-                            // 「验证串」本质是一把只在本机生成的密钥，抄进签名里当承诺用；
-                            // miuix 的 Key 字形正好对上这层语义。
-                            symbol = MiuixIcons.Symbol.Key,
-                            text = stringResource(R.string.module_upload_identity_commit_title),
-                            required = true,
-                            // 这一步不是「往框里填字」，是要用户去酷安改签名，所以说「必做」。
-                            requiredLabel = stringResource(R.string.module_upload_must_do),
-                        )
-                        if (commit == null) {
-                            Text(
-                                text = stringResource(R.string.module_upload_identity_commit_pending),
-                                style = MiuixTheme.textStyles.footnote1,
-                                color = colorScheme.onSurfaceVariantSummary,
-                            )
-                        } else {
-                            // 复制后把按钮字样换成「已复制」并自己复原：这片界面没有 Snackbar
-                            // 宿主，按下去什么都不变的话，用户只能靠回酷安粘贴一次来验证。
-                            var copied by remember(commit) { mutableStateOf(false) }
-                            LaunchedEffect(copied) {
-                                if (copied) {
-                                    delay(1_600L)
-                                    copied = false
+                item {
+                    AppCard(modifier = Modifier.padding(top = 20.dp).fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                SectionLabelMiuix(
+                                    // 身份分组用 miuix 的「身份卡」字形：比 Material 的「持证小人」更贴
+                                    // 「这是你的身份信息」，也避免 Miuix 皮肤里混进一套外来的图标轮廓。
+                                    symbol = MiuixIcons.Symbol.IdCard,
+                                    text = stringResource(
+                                        if (commentMode) R.string.module_verify_uid_section
+                                        else R.string.module_upload_section_identity,
+                                    ),
+                                    required = true,
+                                )
+                                // 核实状态挂在标题右侧：这一行高度恒定，输入过程中下面几张卡
+                                // 不会因为「正在核实…」冒出来又被收走而上下跳。
+                                UidStatusInlineMiuix(
+                                    state = state,
+                                    onRetry = onRetryUid,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(start = 8.dp),
+                                )
+                            }
+                            // 头像贴在输入框右侧、「✓ 已找到」悬在头像上方：验证成功
+                            // 不再往下多长一行，下面几张卡不会因为这一行冒出来而整体上跳。
+                            val verified = state.uidState as? CoolapkUidState.Verified
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                TextField(
+                                    value = state.uid,
+                                    onValueChange = onUidChange,
+                                    enabled = !state.verifying,
+                                    label = stringResource(R.string.module_upload_uid),
+                                    useLabelAsPlaceholder = true,
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    modifier = Modifier.weight(1f),
+                                )
+                                if (verified != null) {
+                                    UidFoundBadgeMiuix(
+                                        avatarUrl = verified.avatar
+                                            .ifBlank { state.session?.avatar.orEmpty() },
+                                        nickname = verified.nickname,
+                                    )
                                 }
                             }
-                            Surface(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    // 换一串的入口是隐藏的长按，不再画成按钮：这一行本身是
-                                    // 「拿去贴签名」的承诺串，旁边挂个「换一串」会让人以为
-                                    // 它是个可随时重掷的临时值。但承诺串是公开贴出去的，
-                                    // 真泄露时必须留一条自救路径，所以把入口藏进长按里。
-                                    // 真等满 3 秒才换。系统长按阈值只有约 0.5 秒，误触一次就把验证串
-                                    // 换掉，用户得回酷安重新改签名 —— 这个代价不该由一次手滑决定。
-                                    .pointerInput(commit) {
-                                        awaitEachGesture {
-                                            awaitFirstDown(requireUnconsumed = false)
-                                            val heldLongEnough = withTimeoutOrNull(3_000L) {
-                                                // 正常抬起（或手势被别处取消）就算「没按满」。
-                                                waitForUpOrCancellation()
-                                                false
-                                            } == null
-                                            if (heldLongEnough) {
-                                                onRenewCommit()
-                                                // 手指多半还按着：吃掉剩下的事件，免得再触发一次。
-                                                waitForUpOrCancellation()
-                                            }
-                                        }
-                                    },
-                                color = colorScheme.surfaceContainer,
-                                shape = RoundedCornerShape(12.dp),
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth()
-                                        .padding(horizontal = 12.dp, vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    Text(
-                                        modifier = Modifier.weight(1f),
-                                        text = commit,
-                                        style = MiuixTheme.textStyles.body1,
-                                        fontWeight = FontWeight.Medium,
-                                        fontFamily = FontFamily.Monospace,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
+                            // 输入框下面只留空态的填写说明；核实状态已经在标题右侧那一格了。
+                            if (verified == null && state.uidState is CoolapkUidState.Empty) {
+                                UidStatusRowMiuix(
+                                    state = state,
+                                    onRetry = onRetryUid,
+                                    // 身份页没有「退出验证」——这一屏本来就是因为没有令牌才来的。
+                                    onSignOut = null,
+                                )
+                            }
+                            // 昵称兜底：反查得出结论但没拿到名字（查无此人 / 接口抖动 / 后端未接入）时放开手填。
+                            // 与网页端同一条出路 —— 能被任何人复核的锚点始终是 UID，
+                            // 昵称只是索引里给人看的那行字，不该反过来把真人挡在门外。
+                            val needNickname = state.uidState.let {
+                                it is CoolapkUidState.NotFound ||
+                                    it is CoolapkUidState.Unavailable ||
+                                    it is CoolapkUidState.SelfReported
+                            }
+                            if (!commentMode && needNickname) {
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    TextField(
+                                        value = state.manualNickname,
+                                        onValueChange = onNicknameChange,
+                                        enabled = !state.verifying,
+                                        label = stringResource(R.string.mo_up_nickname_label),
+                                        useLabelAsPlaceholder = true,
+                                        singleLine = true,
+                                        modifier = Modifier.fillMaxWidth(),
                                     )
-                                    TextButton(
-                                        text = stringResource(
-                                            if (copied) R.string.module_upload_identity_commit_copied
-                                            else R.string.module_upload_identity_commit_copy,
-                                        ),
-                                        colors = ButtonDefaults.textButtonColorsPrimary(),
-                                        onClick = {
-                                            scope.launch {
-                                                clipboard.setClipEntry(
-                                                    ClipEntry(ClipData.newPlainText("identity", commit)),
-                                                )
-                                                copied = true
+                                    Text(
+                                        text = stringResource(R.string.mo_up_nickname_hint),
+                                        style = MiuixTheme.textStyles.footnote1,
+                                        color = colorScheme.onSurfaceVariantSummary,
+                                    )
+                                }
+                            }
+                            // 评论区验证不涉投稿等级，这句「等级要求」只在上传链路里说。
+                            if (!commentMode) {
+                                Text(
+                                    text = stringResource(R.string.module_upload_identity_level),
+                                    style = MiuixTheme.textStyles.footnote1,
+                                    color = colorScheme.onSurfaceVariantSummary,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (!commentMode && state.session?.level in 0..1) {
+                    item {
+                        // 评论级令牌（mode=comment 签发的）：够点赞评论、不够投稿。摆在身份页
+                        // 而不是直接放行进列表：提交会被服务端按等级拒，先说清楚比 403 后猜强。
+                        AppCard(modifier = Modifier.padding(top = 20.dp).fillMaxWidth()) {
+                            Row(
+                                modifier = Modifier.padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(32.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(colorScheme.secondaryContainer),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Help),
+                                        contentDescription = null,
+                                        tint = colorScheme.onSecondaryContainer,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                                Text(
+                                    text = stringResource(
+                                        R.string.module_verify_level_hint,
+                                        state.session?.level ?: 0,
+                                    ),
+                                    style = MiuixTheme.textStyles.footnote1,
+                                    color = colorScheme.onSurfaceVariantSummary,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (!commentMode) item {
+                    // 「你的验证串」：抄进酷安签名的那一行。它由本机随机生成、只算它的哈希，
+                    // 所以签名里公开的只是承诺，别人反推不出验证串，也就领不走你的令牌。
+                    // 与「要传的包」无关 —— 旧版挑一枚包当锚点那一步正是为了做到这一点，
+                    // 哈希承诺本身就把这件事解决了。
+                    AppCard(modifier = Modifier.padding(top = 20.dp).fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            SectionLabelMiuix(
+                                // 「验证串」本质是一把只在本机生成的密钥，抄进签名里当承诺用；
+                                // miuix 的 Key 字形正好对上这层语义。
+                                symbol = MiuixIcons.Symbol.Key,
+                                text = stringResource(R.string.module_upload_identity_commit_title),
+                                required = true,
+                                // 这一步不是「往框里填字」，是要用户去酷安改签名，所以说「必做」。
+                                requiredLabel = stringResource(R.string.module_upload_must_do),
+                            )
+                            if (commit == null) {
+                                Text(
+                                    text = stringResource(R.string.module_upload_identity_commit_pending),
+                                    style = MiuixTheme.textStyles.footnote1,
+                                    color = colorScheme.onSurfaceVariantSummary,
+                                )
+                            } else {
+                                // 复制后把按钮字样换成「已复制」并自己复原：这片界面没有 Snackbar
+                                // 宿主，按下去什么都不变的话，用户只能靠回酷安粘贴一次来验证。
+                                var copied by remember(commit) { mutableStateOf(false) }
+                                LaunchedEffect(copied) {
+                                    if (copied) {
+                                        delay(1_600L)
+                                        copied = false
+                                    }
+                                }
+                                Surface(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        // 换一串的入口是隐藏的长按，不再画成按钮：这一行本身是
+                                        // 「拿去贴签名」的承诺串，旁边挂个「换一串」会让人以为
+                                        // 它是个可随时重掷的临时值。但承诺串是公开贴出去的，
+                                        // 真泄露时必须留一条自救路径，所以把入口藏进长按里。
+                                        // 真等满 3 秒才换。系统长按阈值只有约 0.5 秒，误触一次就把验证串
+                                        // 换掉，用户得回酷安重新改签名 —— 这个代价不该由一次手滑决定。
+                                        .pointerInput(commit) {
+                                            awaitEachGesture {
+                                                awaitFirstDown(requireUnconsumed = false)
+                                                val heldLongEnough = withTimeoutOrNull(3_000L) {
+                                                    // 正常抬起（或手势被别处取消）就算「没按满」。
+                                                    waitForUpOrCancellation()
+                                                    false
+                                                } == null
+                                                if (heldLongEnough) {
+                                                    onRenewCommit()
+                                                    // 手指多半还按着：吃掉剩下的事件，免得再触发一次。
+                                                    waitForUpOrCancellation()
+                                                }
                                             }
                                         },
-                                    )
+                                    color = colorScheme.surfaceContainer,
+                                    shape = RoundedCornerShape(12.dp),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth()
+                                            .padding(horizontal = 12.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Text(
+                                            modifier = Modifier.weight(1f),
+                                            text = commit,
+                                            style = MiuixTheme.textStyles.body1,
+                                            fontWeight = FontWeight.Medium,
+                                            fontFamily = FontFamily.Monospace,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        TextButton(
+                                            text = stringResource(
+                                                if (copied) R.string.module_upload_identity_commit_copied
+                                                else R.string.module_upload_identity_commit_copy,
+                                            ),
+                                            colors = ButtonDefaults.textButtonColorsPrimary(),
+                                            onClick = {
+                                                scope.launch {
+                                                    clipboard.setClipEntry(
+                                                        ClipEntry(ClipData.newPlainText("identity", commit)),
+                                                    )
+                                                    copied = true
+                                                }
+                                            },
+                                        )
+                                    }
                                 }
+                                Text(
+                                    text = stringResource(R.string.module_upload_identity_commit_hint),
+                                    style = MiuixTheme.textStyles.footnote1,
+                                    color = colorScheme.onSurfaceVariantSummary,
+                                )
                             }
+                        }
+                    }
+                }
+
+                if (!commentMode) item {
+                    AppCard(modifier = Modifier.padding(top = 20.dp).fillMaxWidth()) {
+                        Column(modifier = Modifier.padding(14.dp)) {
                             Text(
-                                text = stringResource(R.string.module_upload_identity_commit_hint),
+                                modifier = Modifier.fillMaxWidth(),
+                                text = stringResource(R.string.module_upload_identity_pledge_title),
+                                style = MiuixTheme.textStyles.headline2,
+                                fontWeight = FontWeight.SemiBold,
+                                textAlign = TextAlign.Center,
+                                color = colorScheme.onSurface,
+                            )
+                            Text(
+                                modifier = Modifier.padding(top = 6.dp),
+                                text = stringResource(R.string.module_upload_identity_pledge_lead),
                                 style = MiuixTheme.textStyles.footnote1,
                                 color = colorScheme.onSurfaceVariantSummary,
                             )
-                        }
-                    }
-                }
-            }
-
-            if (!commentMode) item {
-                AppCard(modifier = Modifier.padding(top = 20.dp).fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(14.dp)) {
-                        Text(
-                            modifier = Modifier.fillMaxWidth(),
-                            text = stringResource(R.string.module_upload_identity_pledge_title),
-                            style = MiuixTheme.textStyles.headline2,
-                            fontWeight = FontWeight.SemiBold,
-                            textAlign = TextAlign.Center,
-                            color = colorScheme.onSurface,
-                        )
-                        Text(
-                            modifier = Modifier.padding(top = 6.dp),
-                            text = stringResource(R.string.module_upload_identity_pledge_lead),
-                            style = MiuixTheme.textStyles.footnote1,
-                            color = colorScheme.onSurfaceVariantSummary,
-                        )
-                        PledgeLineMiuix(stringResource(R.string.module_upload_identity_pledge_1))
-                        PledgeLineMiuix(stringResource(R.string.module_upload_identity_pledge_2))
-                        PledgeLineMiuix(stringResource(R.string.module_upload_identity_pledge_3))
-                        Spacer(modifier = Modifier.height(6.dp))
-                        // 整行可点：勾选框在左侧、文字占两行时，只点那个小方块太窄。
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .toggleable(
-                                    value = state.consent,
-                                    enabled = !state.verifying,
-                                    role = Role.Checkbox,
-                                    onValueChange = onConsentChange,
+                            PledgeLineMiuix(stringResource(R.string.module_upload_identity_pledge_1))
+                            PledgeLineMiuix(stringResource(R.string.module_upload_identity_pledge_2))
+                            PledgeLineMiuix(stringResource(R.string.module_upload_identity_pledge_3))
+                            Spacer(modifier = Modifier.height(6.dp))
+                            // 整行可点：勾选框在左侧、文字占两行时，只点那个小方块太窄。
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .toggleable(
+                                        value = state.consent,
+                                        enabled = !state.verifying,
+                                        role = Role.Checkbox,
+                                        onValueChange = onConsentChange,
+                                    )
+                                    .padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Checkbox(
+                                    state = if (state.consent) {
+                                        androidx.compose.ui.state.ToggleableState.On
+                                    } else {
+                                        androidx.compose.ui.state.ToggleableState.Off
+                                    },
+                                    onClick = null,
                                 )
-                                .padding(vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Checkbox(
-                                state = if (state.consent) {
-                                    androidx.compose.ui.state.ToggleableState.On
-                                } else {
-                                    androidx.compose.ui.state.ToggleableState.Off
-                                },
-                                onClick = null,
-                            )
-                            Text(
-                                modifier = Modifier.padding(start = 10.dp),
-                                text = stringResource(R.string.module_upload_identity_pledge),
-                                style = MiuixTheme.textStyles.body2,
-                                color = colorScheme.onSurface,
-                            )
+                                Text(
+                                    modifier = Modifier.padding(start = 10.dp),
+                                    text = stringResource(R.string.module_upload_identity_pledge),
+                                    style = MiuixTheme.textStyles.body2,
+                                    color = colorScheme.onSurface,
+                                )
+                            }
                         }
                     }
                 }
-            }
 
-            item { Spacer(modifier = Modifier.height(24.dp)) }
+                item { Spacer(modifier = Modifier.height(24.dp)) }
+            }
         }
     }
 }

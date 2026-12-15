@@ -2014,178 +2014,73 @@ private fun CoolapkInfoPageMiuix(
     val authorCoolapkUrl = meta?.authorCoolapkUrl?.takeIf { it.isNotBlank() }
     val authorGithubUrl = meta?.authorGithubUrl?.takeIf { it.isNotBlank() }
     val hasAuthor = authorName != null || authorCoolapkUrl != null || authorGithubUrl != null
-    LazyColumn(
-        modifier = Modifier
-            .then(if (backdrop != null && isCurrentPage) Modifier.layerBackdrop(backdrop) else Modifier)
-            .fillMaxSize()
-            .scrollEndHaptic()
-            .overScrollVertical()
-            .nestedScroll(scrollBehavior.nestedScrollConnection),
-        contentPadding = PaddingValues(
-            top = innerPadding.calculateTopPadding(),
-            start = innerPadding.calculateStartPadding(layoutDirection),
-            end = innerPadding.calculateEndPadding(layoutDirection),
-            bottom = innerPadding.calculateBottomPadding(),
-        ),
-        overscrollEffect = null,
-    ) {
-        if (showSummary) {
-            item {
-                SmallTitle(
-                    text = stringResource(R.string.module_repo_summary),
-                    modifier = Modifier.padding(top = 6.dp)
-                )
-                AppCard(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp),
-                    insideMargin = PaddingValues(16.dp)
-                ) {
-                    Text(
-                        text = summary.ifBlank {
-                            stringResource(R.string.module_repo_no_description)
-                        },
-                        style = MiuixTheme.textStyles.body2,
-                        color = colorScheme.onSurface
+    Box(modifier = if (backdrop != null && isCurrentPage) Modifier.layerBackdrop(backdrop) else Modifier) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .scrollEndHaptic()
+                .overScrollVertical()
+                .nestedScroll(scrollBehavior.nestedScrollConnection),
+            contentPadding = PaddingValues(
+                top = innerPadding.calculateTopPadding(),
+                start = innerPadding.calculateStartPadding(layoutDirection),
+                end = innerPadding.calculateEndPadding(layoutDirection),
+                bottom = innerPadding.calculateBottomPadding(),
+            ),
+            overscrollEffect = null,
+        ) {
+            if (showSummary) {
+                item {
+                    SmallTitle(
+                        text = stringResource(R.string.module_repo_summary),
+                        modifier = Modifier.padding(top = 6.dp)
                     )
-                }
-            }
-        }
-        if (postUrl != null) {
-            item {
-                SmallTitle(
-                    text = stringResource(R.string.module_repo_coolapk_post),
-                    modifier = Modifier.padding(top = 6.dp)
-                )
-                AppCard(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp),
-                    insideMargin = PaddingValues(16.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    AppCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp),
+                        insideMargin = PaddingValues(16.dp)
                     ) {
                         Text(
-                            text = postUrl,
+                            text = summary.ifBlank {
+                                stringResource(R.string.module_repo_no_description)
+                            },
                             style = MiuixTheme.textStyles.body2,
-                            color = colorScheme.onSurface,
-                            modifier = Modifier.weight(1f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            color = colorScheme.onSurface
                         )
-                        IconButton(
-                            backgroundColor = secondaryContainer,
-                            minHeight = 35.dp,
-                            minWidth = 35.dp,
-                            onClick = { onOpenPost(postUrl) },
-                        ) {
-                            Icon(
-                                modifier = Modifier.size(20.dp),
-                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Link),
-                                tint = actionIconTint,
-                                contentDescription = null
-                            )
-                        }
                     }
                 }
             }
-        }
-        if (hasAuthor) {
-            item {
-                SmallTitle(
-                    text = stringResource(R.string.module_author),
-                    modifier = Modifier.padding(top = 6.dp)
-                )
-                AppCard(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp),
-                    insideMargin = PaddingValues(16.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.Top,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+            if (postUrl != null) {
+                item {
+                    SmallTitle(
+                        text = stringResource(R.string.module_repo_coolapk_post),
+                        modifier = Modifier.padding(top = 6.dp)
+                    )
+                    AppCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp),
+                        insideMargin = PaddingValues(16.dp)
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            // 名字那行始终在：没有链接也要让人知道作者是谁，而不是整块消失。
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
                             Text(
-                                text = authorName ?: stringResource(R.string.module_repo_author_unknown),
+                                text = postUrl,
                                 style = MiuixTheme.textStyles.body2,
                                 color = colorScheme.onSurface,
+                                modifier = Modifier.weight(1f),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            Text(
-                                text = stringResource(R.string.module_repo_author_unverified),
-                                style = MiuixTheme.textStyles.footnote2,
-                                color = colorScheme.onSurfaceVariantSummary
-                            )
-                        }
-                        if (authorCoolapkUrl != null || authorGithubUrl != null) {
-                            Column(
-                                horizontalAlignment = Alignment.End,
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                authorCoolapkUrl?.let { url ->
-                                    PlatformLinkBadgeMiuix(
-                                        label = stringResource(R.string.module_repo_platform_coolapk),
-                                        actionIconTint = actionIconTint,
-                                        secondaryContainer = secondaryContainer,
-                                        onClick = { onOpenUrl(url) },
-                                    )
-                                }
-                                authorGithubUrl?.let { url ->
-                                    PlatformLinkBadgeMiuix(
-                                        label = stringResource(R.string.module_repo_platform_github),
-                                        actionIconTint = actionIconTint,
-                                        secondaryContainer = secondaryContainer,
-                                        onClick = { onOpenUrl(url) },
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        if (uploaderName != null) {
-            item {
-                SmallTitle(
-                    text = stringResource(R.string.module_repo_coolapk_uploader),
-                    modifier = Modifier.padding(top = 6.dp)
-                )
-                AppCard(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp),
-                    insideMargin = PaddingValues(16.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = uploaderName,
-                            style = MiuixTheme.textStyles.body2,
-                            color = colorScheme.onSurface,
-                            modifier = Modifier.weight(1f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        uploaderProfileUrl?.let { profile ->
                             IconButton(
                                 backgroundColor = secondaryContainer,
                                 minHeight = 35.dp,
                                 minWidth = 35.dp,
-                                onClick = {
-                                    val uid = uploaderUid
-                                    if (uid != null) onOpenUser(uid) else onOpenUrl(profile)
-                                },
+                                onClick = { onOpenPost(postUrl) },
                             ) {
                                 Icon(
                                     modifier = Modifier.size(20.dp),
@@ -2198,31 +2093,137 @@ private fun CoolapkInfoPageMiuix(
                     }
                 }
             }
-        }
-        if (submittedAt != null) {
-            item {
-                SmallTitle(
-                    text = stringResource(R.string.module_repo_coolapk_submitted_at),
-                    modifier = Modifier.padding(top = 6.dp)
-                )
-                AppCard(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp),
-                    insideMargin = PaddingValues(16.dp)
-                ) {
-                    // 索引给的是 ISO 时间字符串；若数据侧换成时间戳，这里改走 formatEpochTime。
-                    Text(
-                        text = formatRepoTime(submittedAt),
-                        style = MiuixTheme.textStyles.body2,
-                        color = colorScheme.onSurface
+            if (hasAuthor) {
+                item {
+                    SmallTitle(
+                        text = stringResource(R.string.module_author),
+                        modifier = Modifier.padding(top = 6.dp)
                     )
+                    AppCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp),
+                        insideMargin = PaddingValues(16.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.Top,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                // 名字那行始终在：没有链接也要让人知道作者是谁，而不是整块消失。
+                                Text(
+                                    text = authorName ?: stringResource(R.string.module_repo_author_unknown),
+                                    style = MiuixTheme.textStyles.body2,
+                                    color = colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = stringResource(R.string.module_repo_author_unverified),
+                                    style = MiuixTheme.textStyles.footnote2,
+                                    color = colorScheme.onSurfaceVariantSummary
+                                )
+                            }
+                            if (authorCoolapkUrl != null || authorGithubUrl != null) {
+                                Column(
+                                    horizontalAlignment = Alignment.End,
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    authorCoolapkUrl?.let { url ->
+                                        PlatformLinkBadgeMiuix(
+                                            label = stringResource(R.string.module_repo_platform_coolapk),
+                                            actionIconTint = actionIconTint,
+                                            secondaryContainer = secondaryContainer,
+                                            onClick = { onOpenUrl(url) },
+                                        )
+                                    }
+                                    authorGithubUrl?.let { url ->
+                                        PlatformLinkBadgeMiuix(
+                                            label = stringResource(R.string.module_repo_platform_github),
+                                            actionIconTint = actionIconTint,
+                                            secondaryContainer = secondaryContainer,
+                                            onClick = { onOpenUrl(url) },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
+            if (uploaderName != null) {
+                item {
+                    SmallTitle(
+                        text = stringResource(R.string.module_repo_coolapk_uploader),
+                        modifier = Modifier.padding(top = 6.dp)
+                    )
+                    AppCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp),
+                        insideMargin = PaddingValues(16.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = uploaderName,
+                                style = MiuixTheme.textStyles.body2,
+                                color = colorScheme.onSurface,
+                                modifier = Modifier.weight(1f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            uploaderProfileUrl?.let { profile ->
+                                IconButton(
+                                    backgroundColor = secondaryContainer,
+                                    minHeight = 35.dp,
+                                    minWidth = 35.dp,
+                                    onClick = {
+                                        val uid = uploaderUid
+                                        if (uid != null) onOpenUser(uid) else onOpenUrl(profile)
+                                    },
+                                ) {
+                                    Icon(
+                                        modifier = Modifier.size(20.dp),
+                                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Link),
+                                        tint = actionIconTint,
+                                        contentDescription = null
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if (submittedAt != null) {
+                item {
+                    SmallTitle(
+                        text = stringResource(R.string.module_repo_coolapk_submitted_at),
+                        modifier = Modifier.padding(top = 6.dp)
+                    )
+                    AppCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp),
+                        insideMargin = PaddingValues(16.dp)
+                    ) {
+                        // 索引给的是 ISO 时间字符串；若数据侧换成时间戳，这里改走 formatEpochTime。
+                        Text(
+                            text = formatRepoTime(submittedAt),
+                            style = MiuixTheme.textStyles.body2,
+                            color = colorScheme.onSurface
+                        )
+                    }
+                }
+            }
+            // 出处信息之后接源码仓库的校验证据。
+            sourceEvidenceItemsMiuix(evidence = evidence, onOpenUrl = onOpenUrl)
+            item { Spacer(Modifier.height(12.dp)) }
         }
-        // 出处信息之后接源码仓库的校验证据。
-        sourceEvidenceItemsMiuix(evidence = evidence, onOpenUrl = onOpenUrl)
-        item { Spacer(Modifier.height(12.dp)) }
     }
 }
 
@@ -2710,159 +2711,160 @@ private fun CommentsPageMiuix(
             onRefresh = viewModel::refresh,
             modifier = Modifier.fillMaxSize(),
         ) {
-            LazyColumn(
-                modifier = Modifier
-                    .then(if (backdrop != null && isCurrentPage) Modifier.layerBackdrop(backdrop) else Modifier)
-                    .fillMaxSize()
-                    .nestedScroll(scrollBehavior.nestedScrollConnection),
-                contentPadding = PaddingValues(
-                    top = innerPadding.calculateTopPadding() + 8.dp,
-                    start = innerPadding.calculateStartPadding(layoutDirection) + 12.dp,
-                    end = innerPadding.calculateEndPadding(layoutDirection) + 12.dp,
-                    // 底部多留出发送条的高度：最后一条评论不能被输入框压住。
-                    bottom = innerPadding.calculateBottomPadding() + 120.dp,
-                ),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-            when {
-                state.loading && state.comments.isEmpty() -> {
-                    item(key = "loading") {
-                        Box(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            CircularProgressIndicator(progress = null, size = 24.dp, strokeWidth = 3.dp)
-                        }
-                    }
-                }
-
-                state.loadFailed && state.comments.isEmpty() -> {
-                    item(key = "load_failed") {
-                        CommentsStateCardMiuix(
-                            icon = rememberSymbolPainter(MiuixIcons.Symbol.Error2),
-                            message = stringResource(R.string.module_comments_load_failed),
-                            actionText = stringResource(R.string.network_retry),
-                            onAction = viewModel::refresh,
-                        )
-                    }
-                }
-
-                // 404（模块未收录或评论端点还没部署）：别显示「抢沙发」空态，直接说明这里不支持评论（A8）。
-                state.commentsUnsupported -> {
-                    item(key = "comments_unsupported") {
-                        CommentsStateCardMiuix(
-                            icon = rememberSymbolPainter(MiuixIcons.Symbol.Info),
-                            message = stringResource(R.string.module_comments_unsupported),
-                        )
-                    }
-                }
-
-                else -> {
-                    if (state.comments.isEmpty()) {
-                        item(key = "empty") {
-                            // 评论为空时页面只剩这一块内容：占满可视区并垂直居中，
-                            // 不再顶在 tab 下面；同时去掉卡片边框融进背景。
+            Box(modifier = if (backdrop != null && isCurrentPage) Modifier.layerBackdrop(backdrop) else Modifier) {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .nestedScroll(scrollBehavior.nestedScrollConnection),
+                    contentPadding = PaddingValues(
+                        top = innerPadding.calculateTopPadding() + 8.dp,
+                        start = innerPadding.calculateStartPadding(layoutDirection) + 12.dp,
+                        end = innerPadding.calculateEndPadding(layoutDirection) + 12.dp,
+                        // 底部多留出发送条的高度：最后一条评论不能被输入框压住。
+                        bottom = innerPadding.calculateBottomPadding() + 120.dp,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                when {
+                    state.loading && state.comments.isEmpty() -> {
+                        item(key = "loading") {
                             Box(
-                                modifier = Modifier.fillParentMaxSize(),
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                CommentsStateCardMiuix(
-                                    icon = rememberSymbolPainter(MiuixIcons.Symbol.Messages),
-                                    // 需要验证只影响发言，不把列表替换成验证卡；空列表时给对应说明。
-                                    message = stringResource(
-                                        if (state.needVerify) {
-                                            R.string.module_comments_login_required
-                                        } else {
-                                            R.string.module_comments_empty
-                                        },
-                                    ),
-                                    plain = true,
-                                )
+                                CircularProgressIndicator(progress = null, size = 24.dp, strokeWidth = 3.dp)
                             }
                         }
                     }
-                    itemsIndexed(
-                        items = state.comments,
-                        key = { _, c -> "comment_" + c.id },
-                        contentType = { _, _ -> "comment" },
-                    ) { _, comment ->
-                        // 楼中楼用左侧引导线挂在同一张卡里，缩进关系一眼可见。
-                        AppCard(
-                            modifier = Modifier.fillMaxWidth(),
-                            // Card 默认 insideMargin 太小、正文几乎贴着卡片边框，这里与 Material 版的 12/10 对齐。
-                            insideMargin = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-                        ) {
-                            CommentRowMiuix(
-                                comment = comment,
-                                isReply = false,
-                                isMine = comment.uid.isNotEmpty() && comment.uid == state.myUid,
-                                onReply = { target -> replyTarget = target },
-                                onDelete = { deleteTarget = it },
+
+                    state.loadFailed && state.comments.isEmpty() -> {
+                        item(key = "load_failed") {
+                            CommentsStateCardMiuix(
+                                icon = rememberSymbolPainter(MiuixIcons.Symbol.Error2),
+                                message = stringResource(R.string.module_comments_load_failed),
+                                actionText = stringResource(R.string.network_retry),
+                                onAction = viewModel::refresh,
                             )
-                            if (comment.replies.isNotEmpty()) {
-                                Row(modifier = Modifier.padding(top = 10.dp).height(IntrinsicSize.Min)) {
-                                    Box(
-                                        modifier = Modifier
-                                            .width(2.dp)
-                                            .fillMaxHeight()
-                                            .background(colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(1.dp)),
+                        }
+                    }
+
+                    // 404（模块未收录或评论端点还没部署）：别显示「抢沙发」空态，直接说明这里不支持评论（A8）。
+                    state.commentsUnsupported -> {
+                        item(key = "comments_unsupported") {
+                            CommentsStateCardMiuix(
+                                icon = rememberSymbolPainter(MiuixIcons.Symbol.Info),
+                                message = stringResource(R.string.module_comments_unsupported),
+                            )
+                        }
+                    }
+
+                    else -> {
+                        if (state.comments.isEmpty()) {
+                            item(key = "empty") {
+                                // 评论为空时页面只剩这一块内容：占满可视区并垂直居中，
+                                // 不再顶在 tab 下面；同时去掉卡片边框融进背景。
+                                Box(
+                                    modifier = Modifier.fillParentMaxSize(),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    CommentsStateCardMiuix(
+                                        icon = rememberSymbolPainter(MiuixIcons.Symbol.Messages),
+                                        // 需要验证只影响发言，不把列表替换成验证卡；空列表时给对应说明。
+                                        message = stringResource(
+                                            if (state.needVerify) {
+                                                R.string.module_comments_login_required
+                                            } else {
+                                                R.string.module_comments_empty
+                                            },
+                                        ),
+                                        plain = true,
                                     )
-                                    Spacer(Modifier.width(10.dp))
-                                    Column(
-                                        modifier = Modifier.weight(1f),
-                                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                                    ) {
-                                        comment.replies.forEach { reply ->
-                                            CommentRowMiuix(
-                                                comment = reply,
-                                                isReply = true,
-                                                isMine = reply.uid.isNotEmpty() && reply.uid == state.myUid,
-                                                onReply = { target -> replyTarget = target },
-                                                onDelete = { deleteTarget = it },
-                                            )
+                                }
+                            }
+                        }
+                        itemsIndexed(
+                            items = state.comments,
+                            key = { _, c -> "comment_" + c.id },
+                            contentType = { _, _ -> "comment" },
+                        ) { _, comment ->
+                            // 楼中楼用左侧引导线挂在同一张卡里，缩进关系一眼可见。
+                            AppCard(
+                                modifier = Modifier.fillMaxWidth(),
+                                // Card 默认 insideMargin 太小、正文几乎贴着卡片边框，这里与 Material 版的 12/10 对齐。
+                                insideMargin = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                            ) {
+                                CommentRowMiuix(
+                                    comment = comment,
+                                    isReply = false,
+                                    isMine = comment.uid.isNotEmpty() && comment.uid == state.myUid,
+                                    onReply = { target -> replyTarget = target },
+                                    onDelete = { deleteTarget = it },
+                                )
+                                if (comment.replies.isNotEmpty()) {
+                                    Row(modifier = Modifier.padding(top = 10.dp).height(IntrinsicSize.Min)) {
+                                        Box(
+                                            modifier = Modifier
+                                                .width(2.dp)
+                                                .fillMaxHeight()
+                                                .background(colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(1.dp)),
+                                        )
+                                        Spacer(Modifier.width(10.dp))
+                                        Column(
+                                            modifier = Modifier.weight(1f),
+                                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                                        ) {
+                                            comment.replies.forEach { reply ->
+                                                CommentRowMiuix(
+                                                    comment = reply,
+                                                    isReply = true,
+                                                    isMine = reply.uid.isNotEmpty() && reply.uid == state.myUid,
+                                                    onReply = { target -> replyTarget = target },
+                                                    onDelete = { deleteTarget = it },
+                                                )
+                                            }
                                         }
                                     }
                                 }
                             }
                         }
-                    }
-                    if (state.comments.isNotEmpty() && state.nextCursor.isNotEmpty()) {
-                        item(key = "load_more") {
-                            Box(
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                if (state.paging) {
-                                    CircularProgressIndicator(progress = null, size = 22.dp, strokeWidth = 2.dp)
-                                } else {
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                        // 翻页失败不再静默：保留已加载评论，就地提示原因，按钮本身即重试入口。
-                                        if (state.pagingError.isNotEmpty()) {
+                        if (state.comments.isNotEmpty() && state.nextCursor.isNotEmpty()) {
+                            item(key = "load_more") {
+                                Box(
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    if (state.paging) {
+                                        CircularProgressIndicator(progress = null, size = 22.dp, strokeWidth = 2.dp)
+                                    } else {
+                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                            // 翻页失败不再静默：保留已加载评论，就地提示原因，按钮本身即重试入口。
+                                            if (state.pagingError.isNotEmpty()) {
+                                                Text(
+                                                    text = stringResource(R.string.module_comments_load_failed),
+                                                    style = MiuixTheme.textStyles.body2,
+                                                    color = colorScheme.error,
+                                                )
+                                                Text(
+                                                    text = state.pagingError,
+                                                    style = MiuixTheme.textStyles.body2,
+                                                    color = colorScheme.onSurfaceVariantSummary,
+                                                )
+                                            }
+                                            // 与 Material 版一致用文本按钮，不用 miuix 的大胶囊，避免两皮肤视觉重量差太多。
                                             Text(
-                                                text = stringResource(R.string.module_comments_load_failed),
-                                                style = MiuixTheme.textStyles.body2,
-                                                color = colorScheme.error,
-                                            )
-                                            Text(
-                                                text = state.pagingError,
+                                                text = stringResource(R.string.module_comments_load_more),
                                                 style = MiuixTheme.textStyles.body2,
                                                 color = colorScheme.onSurfaceVariantSummary,
+                                                modifier = Modifier.clickable { viewModel.loadMore() },
                                             )
                                         }
-                                        // 与 Material 版一致用文本按钮，不用 miuix 的大胶囊，避免两皮肤视觉重量差太多。
-                                        Text(
-                                            text = stringResource(R.string.module_comments_load_more),
-                                            style = MiuixTheme.textStyles.body2,
-                                            color = colorScheme.onSurfaceVariantSummary,
-                                            modifier = Modifier.clickable { viewModel.loadMore() },
-                                        )
                                     }
                                 }
                             }
                         }
                     }
                 }
-            }
+                }
             }
         }
 

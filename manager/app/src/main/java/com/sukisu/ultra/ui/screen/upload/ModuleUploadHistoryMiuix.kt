@@ -214,71 +214,72 @@ fun ModuleUploadHistoryMiuix(
             // 只留顶部：下拉指示器要落在顶栏下面，不能钻进标题栏里。
             contentPadding = PaddingValues(top = innerPadding.calculateTopPadding()),
         ) {
-            LazyColumn(
-                modifier = Modifier
-                    .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
-                    .fillMaxHeight()
-                    .scrollEndHaptic()
-                    .overScrollVertical()
-                    .nestedScroll(scrollBehavior.nestedScrollConnection)
-                    .padding(horizontal = 12.dp),
-                contentPadding = PaddingValues(
-                    top = innerPadding.calculateTopPadding(),
-                    // 底边自己补导航栏：Scaffold 的 insets 只留了水平方向。
-                    bottom = innerPadding.calculateBottomPadding() +
-                        WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
-                ),
-                // 卡片间的纵向间距统一由列表负责：卡片自己再带 padding，两种间距会叠起来。
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                overscrollEffect = null,
-            ) {
-                item {
-                    Text(
-                        modifier = Modifier.padding(start = 16.dp, top = 12.dp, end = 16.dp),
-                        text = stringResource(R.string.module_upload_mine_entry_summary),
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = colorScheme.onSurfaceVariantSummary,
-                    )
-                }
-
-                if (notice != null) {
+            Box(modifier = if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier) {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .scrollEndHaptic()
+                        .overScrollVertical()
+                        .nestedScroll(scrollBehavior.nestedScrollConnection)
+                        .padding(horizontal = 12.dp),
+                    contentPadding = PaddingValues(
+                        top = innerPadding.calculateTopPadding(),
+                        // 底边自己补导航栏：Scaffold 的 insets 只留了水平方向。
+                        bottom = innerPadding.calculateBottomPadding() +
+                            WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
+                    ),
+                    // 卡片间的纵向间距统一由列表负责：卡片自己再带 padding，两种间距会叠起来。
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    overscrollEffect = null,
+                ) {
                     item {
                         Text(
-                            modifier = Modifier.padding(start = 16.dp, end = 16.dp),
-                            text = notice,
+                            modifier = Modifier.padding(start = 16.dp, top = 12.dp, end = 16.dp),
+                            text = stringResource(R.string.module_upload_mine_entry_summary),
                             style = MiuixTheme.textStyles.footnote1,
                             color = colorScheme.onSurfaceVariantSummary,
                         )
                     }
-                }
 
-                if (empty) {
-                    item { HistoryEmptyMiuix() }
-                }
+                    if (notice != null) {
+                        item {
+                            Text(
+                                modifier = Modifier.padding(start = 16.dp, end = 16.dp),
+                                text = notice,
+                                style = MiuixTheme.textStyles.footnote1,
+                                color = colorScheme.onSurfaceVariantSummary,
+                            )
+                        }
+                    }
 
-                items(groups, key = { it.id }) { group ->
-                    val local = installed[group.id]
-                    HistoryCardMiuix(
-                        group = group,
-                        expanded = expandedId == group.id,
-                        onToggle = { expandedId = if (expandedId == group.id) null else group.id },
-                        // 本地装着更新的一版才有「上传更新」：与列表页那一枚标签同一条判据。
-                        uploadUpdate = local != null && ModuleUploadRules.showsUploadUpdate(
-                            localVersionCode = local.versionCode,
-                            status = local.status,
-                            uploadedVersionCode = group.latestVersionCode,
-                        ),
-                        picking = state.pickingFor != null,
-                        pickingThis = state.pickingFor == group.id,
-                        onPick = { onPickForMine(group.latest) },
-                        // 徽标只认最新一版：收起状态下用户最想知道的是「现在这版到哪了」。
-                        latestProgress = state.progress[progressKey(group.id, group.latestVersionCode)],
-                        progressLoading = progressLoading,
-                        onOpenProgress = { onOpenProgress(group.id) },
-                    )
-                }
+                    if (empty) {
+                        item { HistoryEmptyMiuix() }
+                    }
 
-                item { Spacer(Modifier.height(24.dp)) }
+                    items(groups, key = { it.id }) { group ->
+                        val local = installed[group.id]
+                        HistoryCardMiuix(
+                            group = group,
+                            expanded = expandedId == group.id,
+                            onToggle = { expandedId = if (expandedId == group.id) null else group.id },
+                            // 本地装着更新的一版才有「上传更新」：与列表页那一枚标签同一条判据。
+                            uploadUpdate = local != null && ModuleUploadRules.showsUploadUpdate(
+                                localVersionCode = local.versionCode,
+                                status = local.status,
+                                uploadedVersionCode = group.latestVersionCode,
+                            ),
+                            picking = state.pickingFor != null,
+                            pickingThis = state.pickingFor == group.id,
+                            onPick = { onPickForMine(group.latest) },
+                            // 徽标只认最新一版：收起状态下用户最想知道的是「现在这版到哪了」。
+                            latestProgress = state.progress[progressKey(group.id, group.latestVersionCode)],
+                            progressLoading = progressLoading,
+                            onOpenProgress = { onOpenProgress(group.id) },
+                        )
+                    }
+
+                    item { Spacer(Modifier.height(24.dp)) }
+                }
             }
         }
     }

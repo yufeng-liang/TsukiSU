@@ -59,9 +59,9 @@ fun FeatureStatusCardMiuix(
                 showLogConfigDialog = false
             },
             content = {
+                // 左右留白只由 OverlayDialog 的 insideMargin（24dp）提供：
+                // 这里再加 24dp 会让说明、开关、按钮一起缩到 60dp，比其他弹窗窄一圈。
                 Column(
-                    modifier = Modifier
-                        .padding(horizontal = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Text(
@@ -74,6 +74,9 @@ fun FeatureStatusCardMiuix(
                         title = stringResource(R.string.susfs_enable_log_label),
                         summary = "",
                         checked = logEnabled,
+                        // 这一行夹在「说明文字 + 按钮」之间，横向内边距已经由外面的 24dp
+                        // 统一给了；再叠默认的 16dp 会让开关比正文和按钮多缩进一截。
+                        insideMargin = PaddingValues(horizontal = 0.dp, vertical = 13.dp),
                         onCheckedChange = { checked -> logEnabled = checked }
                     )
 

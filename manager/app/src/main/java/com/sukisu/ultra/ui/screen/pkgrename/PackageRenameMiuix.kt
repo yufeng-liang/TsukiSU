@@ -138,170 +138,171 @@ internal fun PackageRenameMiuix(
             .add(WindowInsets.displayCutout)
             .only(WindowInsetsSides.Horizontal),
     ) { innerPadding ->
-        LazyColumn(
-            modifier = Modifier
-                .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
-                .fillMaxSize()
-                .scrollEndHaptic()
-                .overScrollVertical()
-                .nestedScroll(scrollBehavior.nestedScrollConnection),
-            contentPadding = PaddingValues(
-                top = innerPadding.calculateTopPadding() + 12.dp,
-                bottom = innerPadding.calculateBottomPadding() + 12.dp,
-            ),
-        ) {
-            // 当前包名（弱化）→ 裸箭头 → 新包名（强调）：两张独立卡靠层级差表达「替换」。
-            item {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .rowSpacing(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    CurrentPackageCard(state.currentPackage)
-                    RenameArrow()
-                    TargetPackageCard(state, actions)
-                }
-            }
-            item {
-                // 换名不迁移数据 + 认主说明，都必须出现在按按钮之前。
-                WarningCard(
-                    message = stringResource(R.string.pkg_rename_data_warning),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .rowSpacing(),
-                    level = WarningLevel.Notice,
-                )
-            }
-            item {
-                WarningCard(
-                    message = stringResource(R.string.pkg_rename_warning),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .rowSpacing(),
-                    level = WarningLevel.Notice,
-                )
-            }
-
-            if (state.busy) {
+        Box(modifier = if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier) {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .scrollEndHaptic()
+                    .overScrollVertical()
+                    .nestedScroll(scrollBehavior.nestedScrollConnection),
+                contentPadding = PaddingValues(
+                    top = innerPadding.calculateTopPadding() + 12.dp,
+                    bottom = innerPadding.calculateBottomPadding() + 12.dp,
+                ),
+            ) {
+                // 当前包名（弱化）→ 裸箭头 → 新包名（强调）：两张独立卡靠层级差表达「替换」。
                 item {
-                    AppCard(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .rowSpacing()
-                            .semantics { liveRegion = LiveRegionMode.Polite },
-                        colors = backgroundAwareCardColors(),
+                            .rowSpacing(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                            state.stage?.let {
-                                Spacer(modifier = Modifier.height(10.dp))
-                                Text(
-                                    text = renameStageLabel(it),
-                                    style = MiuixTheme.textStyles.body2,
-                                    color = colorScheme.onSurfaceVariantSummary,
-                                )
+                        CurrentPackageCard(state.currentPackage)
+                        RenameArrow()
+                        TargetPackageCard(state, actions)
+                    }
+                }
+                item {
+                    // 换名不迁移数据 + 认主说明，都必须出现在按按钮之前。
+                    WarningCard(
+                        message = stringResource(R.string.pkg_rename_data_warning),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .rowSpacing(),
+                        level = WarningLevel.Notice,
+                    )
+                }
+                item {
+                    WarningCard(
+                        message = stringResource(R.string.pkg_rename_warning),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .rowSpacing(),
+                        level = WarningLevel.Notice,
+                    )
+                }
+
+                if (state.busy) {
+                    item {
+                        AppCard(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .rowSpacing()
+                                .semantics { liveRegion = LiveRegionMode.Polite },
+                            colors = backgroundAwareCardColors(),
+                        ) {
+                            Column(modifier = Modifier.padding(16.dp)) {
+                                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                                state.stage?.let {
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    Text(
+                                        text = renameStageLabel(it),
+                                        style = MiuixTheme.textStyles.body2,
+                                        color = colorScheme.onSurfaceVariantSummary,
+                                    )
+                                }
                             }
                         }
                     }
                 }
-            }
 
-            state.error?.let { message ->
-                item {
-                    WarningCard(
-                        message = message,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .rowSpacing()
-                            .semantics { liveRegion = LiveRegionMode.Polite },
-                        level = WarningLevel.Error,
-                    )
-                }
-            }
-
-            // 装好了但没登记上：独立状态，绝不能显示成「换名失败」；处置按钮在底部。
-            state.unregisteredPackage?.let { pkg ->
-                item {
-                    AppCard(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .rowSpacing(),
-                        colors = CardDefaults.defaultColors(
-                            color = colorScheme.errorContainer,
-                            contentColor = colorScheme.error,
-                        ),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.pkg_rename_register_failed_after_install, pkg),
-                            style = MiuixTheme.textStyles.body2,
-                            color = colorScheme.error,
-                            modifier = Modifier.padding(16.dp),
+                state.error?.let { message ->
+                    item {
+                        WarningCard(
+                            message = message,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .rowSpacing()
+                                .semantics { liveRegion = LiveRegionMode.Polite },
+                            level = WarningLevel.Error,
                         )
                     }
                 }
-            }
 
-            // 已完成：纯信息卡，处置按钮在底部。
-            state.finishedPackage?.let { newPackage ->
-                item {
-                    AppCard(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .rowSpacing(),
-                        colors = CardDefaults.defaultColors(
-                            color = if (isInDarkTheme()) {
-                                UiSemanticColors.SuccessContainerDark
-                            } else {
-                                UiSemanticColors.SuccessContainerLight
-                            },
-                            contentColor = if (isInDarkTheme()) {
-                                UiSemanticColors.OnSuccessTagDark
-                            } else {
-                                UiSemanticColors.OnSuccessTagLight
-                            },
-                        ),
-                    ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Ok),
-                                    contentDescription = null,
-                                    tint = if (isInDarkTheme()) UiSemanticColors.OnSuccessTagDark else UiSemanticColors.OnSuccessTagLight,
-                                    modifier = Modifier
-                                        .padding(end = 10.dp)
-                                        .size(22.dp),
-                                )
-                                Text(
-                                    text = stringResource(R.string.pkg_rename_done_title, newPackage),
-                                    style = MiuixTheme.textStyles.body1,
-                                    fontWeight = FontWeight.Medium,
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(
-                                text = stringResource(
-                                R.string.pkg_rename_done_body,
-                                state.previousPackage.orEmpty(),
+                // 装好了但没登记上：独立状态，绝不能显示成「换名失败」；处置按钮在底部。
+                state.unregisteredPackage?.let { pkg ->
+                    item {
+                        AppCard(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .rowSpacing(),
+                            colors = CardDefaults.defaultColors(
+                                color = colorScheme.errorContainer,
+                                contentColor = colorScheme.error,
                             ),
-                            style = MiuixTheme.textStyles.body2,
-                            color = if (isInDarkTheme()) UiSemanticColors.OnSuccessTagDark else UiSemanticColors.OnSuccessTagLight,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.pkg_rename_register_failed_after_install, pkg),
+                                style = MiuixTheme.textStyles.body2,
+                                color = colorScheme.error,
+                                modifier = Modifier.padding(16.dp),
                             )
-                            if (state.dynamicManagerEnabledByUs) {
-                                Spacer(modifier = Modifier.height(6.dp))
+                        }
+                    }
+                }
+
+                // 已完成：纯信息卡，处置按钮在底部。
+                state.finishedPackage?.let { newPackage ->
+                    item {
+                        AppCard(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .rowSpacing(),
+                            colors = CardDefaults.defaultColors(
+                                color = if (isInDarkTheme()) {
+                                    UiSemanticColors.SuccessContainerDark
+                                } else {
+                                    UiSemanticColors.SuccessContainerLight
+                                },
+                                contentColor = if (isInDarkTheme()) {
+                                    UiSemanticColors.OnSuccessTagDark
+                                } else {
+                                    UiSemanticColors.OnSuccessTagLight
+                                },
+                            ),
+                        ) {
+                            Column(modifier = Modifier.padding(16.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Ok),
+                                        contentDescription = null,
+                                        tint = if (isInDarkTheme()) UiSemanticColors.OnSuccessTagDark else UiSemanticColors.OnSuccessTagLight,
+                                        modifier = Modifier
+                                            .padding(end = 10.dp)
+                                            .size(22.dp),
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.pkg_rename_done_title, newPackage),
+                                        style = MiuixTheme.textStyles.body1,
+                                        fontWeight = FontWeight.Medium,
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(8.dp))
                                 Text(
-                                text = stringResource(R.string.pkg_rename_enabled_by_us),
-                                style = MiuixTheme.textStyles.footnote1,
+                                    text = stringResource(
+                                    R.string.pkg_rename_done_body,
+                                    state.previousPackage.orEmpty(),
+                                ),
+                                style = MiuixTheme.textStyles.body2,
                                 color = if (isInDarkTheme()) UiSemanticColors.OnSuccessTagDark else UiSemanticColors.OnSuccessTagLight,
                                 )
+                                if (state.dynamicManagerEnabledByUs) {
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Text(
+                                    text = stringResource(R.string.pkg_rename_enabled_by_us),
+                                    style = MiuixTheme.textStyles.footnote1,
+                                    color = if (isInDarkTheme()) UiSemanticColors.OnSuccessTagDark else UiSemanticColors.OnSuccessTagLight,
+                                    )
+                                }
                             }
                         }
                     }
                 }
-            }
 
-            item {
-                Spacer(modifier = Modifier.height(12.dp))
+                item {
+                    Spacer(modifier = Modifier.height(12.dp))
+                }
             }
         }
     }

@@ -292,8 +292,9 @@ fun AddPathDialogMiuix(
                 newPath = ""
             },
             content = {
+                // 左右留白由 OverlayDialog 自带的 insideMargin（24dp）提供；
+                // 这里再补 24dp 会变成 60dp，比其他弹窗窄一圈。
                 Column(
-                    modifier = Modifier.padding(horizontal = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     GlassTextFieldOrFallback(
@@ -433,8 +434,7 @@ fun AddKstatStaticallyDialogMiuix(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 620.dp)
-                    .padding(horizontal = 24.dp),
+                    .heightIn(max = 620.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Column(

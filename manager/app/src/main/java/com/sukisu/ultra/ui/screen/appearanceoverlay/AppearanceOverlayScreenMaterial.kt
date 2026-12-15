@@ -22,7 +22,7 @@ import androidx.compose.material.icons.rounded.Colorize
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Palette
-import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -137,7 +137,7 @@ fun AppearanceOverlayScreenMaterial(
                 actions = {
                     IconButton(onClick = actions.onResetAll) {
                         TopBarActionIcon(
-                            imageVector = Icons.Rounded.Restore,
+                            imageVector = Icons.Rounded.RestartAlt,
                             contentDescription = stringResource(R.string.appearance_clear_all),
                             tint = MaterialTheme.colorScheme.error,
                         )
@@ -528,7 +528,7 @@ private fun OverlayColorRowMaterial(
                     onClick = { actions.onUpdate(data.withColorToken(mode, token, null)) },
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Restore,
+                        imageVector = Icons.Rounded.RestartAlt,
                         contentDescription = stringResource(R.string.appearance_override_clear),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

@@ -522,8 +522,9 @@ fun DynamicWallpaperScreenMiuix(
             ),
             onDismissRequest = actions.onDismissRemove,
             content = {
+                // 左右留白由 OverlayDialog 自带的 insideMargin（24dp）提供，
+                // 再补一层会变成 60dp，比其他弹窗窄一圈。
                 Column(
-                    modifier = Modifier.padding(horizontal = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(

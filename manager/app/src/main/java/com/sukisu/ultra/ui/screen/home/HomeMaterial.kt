@@ -1122,24 +1122,30 @@ fun HideEnvCard(
                     )
                 }
             }
-            Spacer(Modifier.height(10.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (entry.nextStepTitle.isNotBlank()) {
-                    Text(
-                        text = stringResource(R.string.home_hide_env_card_next, entry.nextStepTitle),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f),
-                    )
-                } else {
-                    Spacer(Modifier.weight(1f))
-                }
-                if (runningCount > 1) {
-                    Text(
-                        text = stringResource(R.string.home_hide_env_card_more, runningCount - 1),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+            // 没有「下一步」也没有别的专题在跑时，底部这一行是空的，
+            // 连同它上面的 10dp 间距一起省掉，别让文字和卡片下沿隔开。
+            val hasNextStep = entry.nextStepTitle.isNotBlank()
+            val hasRunningMore = runningCount > 1
+            if (hasNextStep || hasRunningMore) {
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (hasNextStep) {
+                        Text(
+                            text = stringResource(R.string.home_hide_env_card_next, entry.nextStepTitle),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f),
+                        )
+                    } else {
+                        Spacer(Modifier.weight(1f))
+                    }
+                    if (hasRunningMore) {
+                        Text(
+                            text = stringResource(R.string.home_hide_env_card_more, runningCount - 1),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
         }

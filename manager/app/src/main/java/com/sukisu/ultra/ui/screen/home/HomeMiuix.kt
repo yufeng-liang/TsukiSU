@@ -1169,39 +1169,49 @@ private fun HideEnvCardMiuix(
                     fontWeight = FontWeight.Medium,
                 )
             }
-            Spacer(Modifier.height(10.dp))
-            if (!done) Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(4.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.10f)),
-            ) {
+            // 进度条只在未完成时出现；完成态下如果又没有「下一步」，底部这一整块
+            // （间距 + 空行）都不要画，否则最后一行字会和卡片下边框隔开 18dp。
+            val hasNextStep = entry.nextStepTitle.isNotBlank()
+            val hasRunningMore = runningCount > 1
+            if (!done) {
+                Spacer(Modifier.height(10.dp))
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth(fraction)
+                        .fillMaxWidth()
                         .height(4.dp)
-                        .background(MiuixTheme.colorScheme.primary),
-                )
-            }
-            Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (entry.nextStepTitle.isNotBlank()) {
-                    Text(
-                        text = stringResource(R.string.home_hide_env_card_next, entry.nextStepTitle),
-                        color = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.65f),
-                        style = MiuixTheme.textStyles.footnote1,
-                        modifier = Modifier.weight(1f),
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.10f)),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(fraction)
+                            .height(4.dp)
+                            .background(MiuixTheme.colorScheme.primary),
                     )
-                } else {
-                    Spacer(Modifier.weight(1f))
                 }
-                if (runningCount > 1) {
-                    Text(
-                        text = stringResource(R.string.home_hide_env_card_more, runningCount - 1),
-                        color = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.65f),
-                        style = MiuixTheme.textStyles.footnote1,
-                    )
+                Spacer(Modifier.height(8.dp))
+            } else if (hasNextStep || hasRunningMore) {
+                Spacer(Modifier.height(10.dp))
+            }
+            if (hasNextStep || hasRunningMore) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (hasNextStep) {
+                        Text(
+                            text = stringResource(R.string.home_hide_env_card_next, entry.nextStepTitle),
+                            color = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.65f),
+                            style = MiuixTheme.textStyles.footnote1,
+                            modifier = Modifier.weight(1f),
+                        )
+                    } else {
+                        Spacer(Modifier.weight(1f))
+                    }
+                    if (hasRunningMore) {
+                        Text(
+                            text = stringResource(R.string.home_hide_env_card_more, runningCount - 1),
+                            color = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.65f),
+                            style = MiuixTheme.textStyles.footnote1,
+                        )
+                    }
                 }
             }
         }

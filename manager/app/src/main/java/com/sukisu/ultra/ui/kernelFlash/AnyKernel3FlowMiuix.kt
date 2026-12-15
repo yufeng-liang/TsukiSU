@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.sukisu.ultra.R
 import top.yukonga.miuix.kmp.basic.Icon
@@ -55,6 +56,10 @@ fun KpmPatchSelectionDialogMiuix(
         surface = miuixGlassDialogSurface(),
         motion = miuixGlassDialogMotion(),
         show = showDialog.value,
+        // 这个弹窗的标题、说明、行、按钮都自带 24dp 横向内边距，
+        // 所以 insideMargin 的水平方向留 0，合计仍是 12+24 = 36dp；
+        // 用默认的 24dp 会变成 60dp，比其他弹窗窄一圈。
+        insideMargin = DpSize(0.dp, 24.dp),
         onDismissRequest = {
             showDialog.value = false
             onDismiss()

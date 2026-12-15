@@ -547,64 +547,65 @@ private fun AiSettingsMiuix(
         },
         popupHost = { },
     ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .then(if (floatingPageTopBar) Modifier.layerBackdrop(backdrop) else Modifier)
-                .background(colorScheme.surface)
-                .then(if (floatingPageTopBar) Modifier else Modifier.padding(padding))
-                .nestedScroll(scroll.nestedScrollConnection)
-                .verticalScroll(pageScroll)
-                .imePadding()
-                // 对齐应用设置页：页面左右留 12dp，卡片自己再给 16dp 内边距。
-                .padding(horizontal = 12.dp, vertical = if (floatingPageTopBar) 0.dp else 8.dp)
-                .navigationBarsPadding(),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            // 玻璃档把顶栏高度做成滚动内容里的占位，内容才能滑到玻璃栏下面；其它档沿用 Scaffold 边距。
-            if (floatingPageTopBar) Spacer(modifier = Modifier.height(padding.calculateTopPadding() + 8.dp))
-            if (AiLocalNetwork.isSupported() && AiLocalNetwork.isLanEndpoint(draft)) {
-                MiuixText(
-                    text = stringResource(R.string.ai_local_network_hint),
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = colorScheme.onSurfaceVariantSummary,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
+        Box(modifier = if (floatingPageTopBar) Modifier.layerBackdrop(backdrop) else Modifier) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(colorScheme.surface)
+                    .then(if (floatingPageTopBar) Modifier else Modifier.padding(padding))
+                    .nestedScroll(scroll.nestedScrollConnection)
+                    .verticalScroll(pageScroll)
+                    .imePadding()
+                    // 对齐应用设置页：页面左右留 12dp，卡片自己再给 16dp 内边距。
+                    .padding(horizontal = 12.dp, vertical = if (floatingPageTopBar) 0.dp else 8.dp)
+                    .navigationBarsPadding(),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                // 玻璃档把顶栏高度做成滚动内容里的占位，内容才能滑到玻璃栏下面；其它档沿用 Scaffold 边距。
+                if (floatingPageTopBar) Spacer(modifier = Modifier.height(padding.calculateTopPadding() + 8.dp))
+                if (AiLocalNetwork.isSupported() && AiLocalNetwork.isLanEndpoint(draft)) {
+                    MiuixText(
+                        text = stringResource(R.string.ai_local_network_hint),
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = colorScheme.onSurfaceVariantSummary,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
+                    )
+                }
+                // 编辑器自己按分组输出卡片，这里不要再套一层，否则卡片叠卡片看不出分组。
+                // 字段级必填直接用星号标在标签上，不再加顶部说明行。
+                if (AiSettings.secureStoreUnavailable) AiSecureStoreWarningMiuix()
+                AiConfigEditorMiuix(
+                    draft = draft,
+                    onDraftChange = onDraftChange,
+                    testState = testState,
+                    onTest = onTest,
+                    fetchingModels = fetchingModels,
+                    onFetchModels = onFetchModels,
+                    focusCard = focusCard,
+                    focusReadScope = focusReadScope,
+                    focusWriteScope = focusWriteScope,
+                    focusBehavior = focusBehavior,
+                    highlight = highlight,
+                    beforeSystemPrompt = {
+                        AiSettingsSectionMiuix(
+                            title = stringResource(R.string.ai_search_section),
+                            subtitle = stringResource(R.string.ai_search_section_summary),
+                            modifier = focusSearch,
+                            highlighted = highlight == AiSettingsTarget.Search,
+                        ) {
+                            AiSearchSettingsSectionMiuix()
+                        }
+                        AiSettingsSectionMiuix(
+                            title = stringResource(R.string.ai_mcp_section),
+                            modifier = focusMcp,
+                            highlighted = highlight == AiSettingsTarget.Mcp,
+                        ) {
+                            AiMcpSettingsSectionMiuix(onOpenDetail = onOpenMcpServerDetail)
+                        }
+                    },
                 )
+                if (glassTopBar) Spacer(modifier = Modifier.height(padding.calculateBottomPadding() + 8.dp))
             }
-            // 编辑器自己按分组输出卡片，这里不要再套一层，否则卡片叠卡片看不出分组。
-            // 字段级必填直接用星号标在标签上，不再加顶部说明行。
-            if (AiSettings.secureStoreUnavailable) AiSecureStoreWarningMiuix()
-            AiConfigEditorMiuix(
-                draft = draft,
-                onDraftChange = onDraftChange,
-                testState = testState,
-                onTest = onTest,
-                fetchingModels = fetchingModels,
-                onFetchModels = onFetchModels,
-                focusCard = focusCard,
-                focusReadScope = focusReadScope,
-                focusWriteScope = focusWriteScope,
-                focusBehavior = focusBehavior,
-                highlight = highlight,
-                beforeSystemPrompt = {
-                    AiSettingsSectionMiuix(
-                        title = stringResource(R.string.ai_search_section),
-                        subtitle = stringResource(R.string.ai_search_section_summary),
-                        modifier = focusSearch,
-                        highlighted = highlight == AiSettingsTarget.Search,
-                    ) {
-                        AiSearchSettingsSectionMiuix()
-                    }
-                    AiSettingsSectionMiuix(
-                        title = stringResource(R.string.ai_mcp_section),
-                        modifier = focusMcp,
-                        highlighted = highlight == AiSettingsTarget.Mcp,
-                    ) {
-                        AiMcpSettingsSectionMiuix(onOpenDetail = onOpenMcpServerDetail)
-                    }
-                },
-            )
-            if (glassTopBar) Spacer(modifier = Modifier.height(padding.calculateBottomPadding() + 8.dp))
         }
     }
 }

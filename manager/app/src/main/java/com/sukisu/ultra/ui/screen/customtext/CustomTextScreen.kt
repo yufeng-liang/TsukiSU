@@ -385,10 +385,10 @@ private fun CustomTextEditDialog(
                 title = stringResource(R.string.custom_text_edit_title) + " - " + stringResource(key.nameRes),
                 onDismissRequest = onDismiss,
                 content = {
+                    // 左右留白交给 OverlayDialog 的 insideMargin（24dp），
+                    // 这里再补一层会变成 60dp，和别的弹窗对不齐。
                     Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 24.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         if (hasVariables) {

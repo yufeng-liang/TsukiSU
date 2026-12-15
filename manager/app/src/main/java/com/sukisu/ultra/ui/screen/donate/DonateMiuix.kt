@@ -111,26 +111,27 @@ internal fun DonateMiuix(onBack: () -> Unit) {
             }
         },
     ) { innerPadding ->
-        LazyColumn(
-            modifier = Modifier
-                .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
-                .fillMaxSize()
-                .nestedScroll(scrollBehavior.nestedScrollConnection)
-                .overScrollVertical()
-                .scrollEndHaptic()
-                .navigationBarsPadding(),
-            // 顶栏高度交给 contentPadding 而不是 padding：列表要能从半透明顶栏底下穿过去，
-            // 模糊才有内容可采；用 padding 的话内容在顶栏下缘就被截断了。
-            contentPadding = PaddingValues(
-                top = innerPadding.calculateTopPadding() + 8.dp,
-                bottom = innerPadding.calculateBottomPadding(),
-            ),
-        ) {
-            item { DonateIntroMiuix() }
-            item { DonateThanksMiuix() }
-            item { DonateCodesMiuix(deck) }
-            item { DonateIdentityMiuix() }
-            item { Spacer(Modifier.height(24.dp)) }
+        Box(modifier = if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier) {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .nestedScroll(scrollBehavior.nestedScrollConnection)
+                    .overScrollVertical()
+                    .scrollEndHaptic()
+                    .navigationBarsPadding(),
+                // 顶栏高度交给 contentPadding 而不是 padding：列表要能从半透明顶栏底下穿过去，
+                // 模糊才有内容可采；用 padding 的话内容在顶栏下缘就被截断了。
+                contentPadding = PaddingValues(
+                    top = innerPadding.calculateTopPadding() + 8.dp,
+                    bottom = innerPadding.calculateBottomPadding(),
+                ),
+            ) {
+                item { DonateIntroMiuix() }
+                item { DonateThanksMiuix() }
+                item { DonateCodesMiuix(deck) }
+                item { DonateIdentityMiuix() }
+                item { Spacer(Modifier.height(24.dp)) }
+            }
         }
     }
 }

@@ -266,8 +266,9 @@ private fun BackupDialogMiuix(
             title = stringResource(R.string.susfs_backup_title),
             onDismissRequest = onDismiss,
             content = {
+                // 左右留白交给 OverlayDialog 的 insideMargin（24dp），
+                // 再补一层会变成 60dp，按钮和文字都比别的弹窗窄一圈。
                 Column(
-                    modifier = Modifier.padding(horizontal = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Text(stringResource(R.string.susfs_backup_description))
@@ -322,8 +323,8 @@ private fun RestoreDialogMiuix(
             title = stringResource(R.string.susfs_restore_title),
             onDismissRequest = onDismiss,
             content = {
+                // 同上：水平留白只由 insideMargin 提供，避免 12+24+24=60dp。
                 Column(
-                    modifier = Modifier.padding(horizontal = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Text(stringResource(R.string.susfs_restore_description))
@@ -378,8 +379,8 @@ private fun RestoreConfirmDialogMiuix(
             title = stringResource(R.string.susfs_restore_confirm_title),
             onDismissRequest = onDismiss,
             content = {
+                // 同上：水平留白只由 insideMargin 提供，卡片与按钮才和别的弹窗同宽。
                 Column(
-                    modifier = Modifier.padding(horizontal = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(stringResource(R.string.susfs_restore_confirm_description))

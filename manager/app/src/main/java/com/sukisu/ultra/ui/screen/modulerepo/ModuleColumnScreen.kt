@@ -1364,63 +1364,64 @@ private fun ModuleColumnScreenMiuix(
         // 这一页没有下拉框/弹层，空的 popup 宿主只会多一层命中测试。
         popupHost = { },
     ) { innerPadding ->
-        LazyColumn(
-            state = listState,
-            modifier = Modifier
-                .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
-                .fillMaxSize()
-                .scrollEndHaptic()
-                .overScrollVertical()
-                // 顶栏的收起动画要靠 nestedScroll 连接列表的滚动：漏了它顶栏就钉死不动。
-                .nestedScroll(scrollBehavior.nestedScrollConnection),
-            // 左右边距并进 contentPadding 而不是 Modifier.padding：这样内容还能从顶栏下面滚过去。
-            contentPadding = PaddingValues(
-                start = innerPadding.calculateStartPadding(layoutDirection) + 16.dp,
-                end = innerPadding.calculateEndPadding(layoutDirection) + 16.dp,
-                top = innerPadding.calculateTopPadding() + 12.dp,
-                bottom = innerPadding.calculateBottomPadding() + 24.dp,
-            ),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            item(key = "column-header") { ModuleColumnHeaderMiuix(column) }
-            // 「怎么选」排在专题列表之前：新用户先看这一块，再决定自己做哪一档。
-            if (column.guide.isNotEmpty()) {
-                item(key = "column-guide-title") {
-                    SmallTitle(
-                        text = stringResource(R.string.module_column_guide_title),
-                        modifier = Modifier.padding(top = 6.dp),
-                        insideMargin = PaddingValues(start = 16.dp, top = 8.dp, bottom = 0.dp),
+        Box(modifier = if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .scrollEndHaptic()
+                    .overScrollVertical()
+                    // 顶栏的收起动画要靠 nestedScroll 连接列表的滚动：漏了它顶栏就钉死不动。
+                    .nestedScroll(scrollBehavior.nestedScrollConnection),
+                // 左右边距并进 contentPadding 而不是 Modifier.padding：这样内容还能从顶栏下面滚过去。
+                contentPadding = PaddingValues(
+                    start = innerPadding.calculateStartPadding(layoutDirection) + 16.dp,
+                    end = innerPadding.calculateEndPadding(layoutDirection) + 16.dp,
+                    top = innerPadding.calculateTopPadding() + 12.dp,
+                    bottom = innerPadding.calculateBottomPadding() + 24.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                item(key = "column-header") { ModuleColumnHeaderMiuix(column) }
+                // 「怎么选」排在专题列表之前：新用户先看这一块，再决定自己做哪一档。
+                if (column.guide.isNotEmpty()) {
+                    item(key = "column-guide-title") {
+                        SmallTitle(
+                            text = stringResource(R.string.module_column_guide_title),
+                            modifier = Modifier.padding(top = 6.dp),
+                            insideMargin = PaddingValues(start = 16.dp, top = 8.dp, bottom = 0.dp),
+                        )
+                    }
+                    item(key = "column-guide") {
+                        ColumnGuideCardMiuix(column.guide, onSelectTopic = onGuideSelect)
+                    }
+                }
+                if (column.topics.isNotEmpty()) {
+                    item(key = "column-topics-title") {
+                        SmallTitle(
+                            text = stringResource(R.string.module_column_topic_count, column.topics.size),
+                            modifier = Modifier.padding(top = 6.dp),
+                            insideMargin = PaddingValues(start = 16.dp, top = 8.dp, bottom = 0.dp),
+                        )
+                    }
+                }
+                items(column.topics, key = { it.id }) { topic ->
+                    TopicCardMiuix(
+                        topic = topic,
+                        progress = progressByTopic[topic.id],
+                        onOpenWizard = onOpenWizard,
+                        highlighted = topic.id == highlightedTopicId,
                     )
                 }
-                item(key = "column-guide") {
-                    ColumnGuideCardMiuix(column.guide, onSelectTopic = onGuideSelect)
-                }
-            }
-            if (column.topics.isNotEmpty()) {
-                item(key = "column-topics-title") {
-                    SmallTitle(
-                        text = stringResource(R.string.module_column_topic_count, column.topics.size),
-                        modifier = Modifier.padding(top = 6.dp),
-                        insideMargin = PaddingValues(start = 16.dp, top = 8.dp, bottom = 0.dp),
-                    )
-                }
-            }
-            items(column.topics, key = { it.id }) { topic ->
-                TopicCardMiuix(
-                    topic = topic,
-                    progress = progressByTopic[topic.id],
-                    onOpenWizard = onOpenWizard,
-                    highlighted = topic.id == highlightedTopicId,
-                )
-            }
-            if (column.topics.isEmpty()) {
-                item(key = "column-empty") {
-                    MiuixText(
-                        text = stringResource(R.string.module_column_empty),
-                        color = colorScheme.onSurfaceVariantSummary,
-                        fontSize = 14.sp,
-                        modifier = Modifier.padding(horizontal = 4.dp),
-                    )
+                if (column.topics.isEmpty()) {
+                    item(key = "column-empty") {
+                        MiuixText(
+                            text = stringResource(R.string.module_column_empty),
+                            color = colorScheme.onSurfaceVariantSummary,
+                            fontSize = 14.sp,
+                            modifier = Modifier.padding(horizontal = 4.dp),
+                        )
+                    }
                 }
             }
         }

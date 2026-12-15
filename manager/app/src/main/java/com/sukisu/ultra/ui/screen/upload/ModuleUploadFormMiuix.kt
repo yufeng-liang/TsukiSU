@@ -197,120 +197,121 @@ fun ModuleUploadFormMiuix(
         contentWindowInsets = WindowInsets.systemBars.add(WindowInsets.displayCutout)
             .only(WindowInsetsSides.Horizontal),
     ) { innerPadding ->
-        LazyColumn(
-            modifier = Modifier
-                .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
-                .fillMaxHeight()
-                .scrollEndHaptic()
-                .overScrollVertical()
-                .nestedScroll(scrollBehavior.nestedScrollConnection)
-                .padding(horizontal = 12.dp),
-            contentPadding = innerPadding,
-            overscrollEffect = null,
-        ) {
-            item {
-                BatchSummaryMiuix(
-                    state = state,
-                    canSubmit = canSubmit,
-                )
-            }
-
-            item {
-                // 墙：这一批每一枚一张 zip 图标卡，横向滑、点哪张编辑哪张。
-                // 只占一行高度 —— 十枚包也不会把表单撑成十几屏。
-                Column(modifier = Modifier.padding(top = 12.dp)) {
-                    // 墙自身宽度固定，靠外层 Row 摆到中间 —— 否则左侧贴边、右边空一大片。
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.Center,
-                    ) {
-                        UploadZipWallMiuix(
-                            items = state.items,
-                            selectedPath = state.selectedPath,
-                            enabled = !state.submitting,
-                            onSelect = onSelectItem,
-                            onPickMore = onPickMore,
-                        )
-                    }
-                    val index = state.items.indexOfFirst { it.path == state.selectedPath }
-                    if (state.items.size > 1) {
-                        Text(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 8.dp),
-                            text = stringResource(
-                                R.string.module_upload_wall_editing,
-                                if (index >= 0) index + 1 else 1,
-                                state.items.size,
-                            ),
-                            style = MiuixTheme.textStyles.footnote1,
-                            color = colorScheme.onSurfaceVariantSummary,
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                        )
-                    }
-                }
-            }
-
-            // 舞台上只有当前这一枚：改出处只可能改它，所以不给「应用到全部」以外的批处理动作。
-            val current = state.items.firstOrNull { it.path == state.selectedPath }
-                ?: state.items.firstOrNull()
-            if (current != null) {
-                item(key = "detail-" + current.path) {
-                    UploadZipCardMiuix(
-                        item = current,
-                        enabled = !state.submitting,
-                        onRemove = { onRemove(current.path) },
-                        onNameChange = { onNameChange(current.path, it) },
-                        onVersionChange = { onVersionChange(current.path, it) },
-                        onAuthorChange = { onAuthorChange(current.path, it) },
-                        onDescriptionChange = { onDescriptionChange(current.path, it) },
-                        onSourceChange = { onSourceChange(current.path, it) },
-                        onApplyToAll = { onApplySourceToAll(current.source) },
-                        onRepoChange = { onRepoChange(current.path, it) },
-                        onApplyRepoToAll = { onApplyRepoToAll(current.repoUrl) },
-                        onAuthorCoolapkChange = { onAuthorCoolapkChange(current.path, it) },
-                        onAuthorGithubChange = { onAuthorGithubChange(current.path, it) },
-                    )
-                }
-            }
-
-            if (limitProblem != ModuleUploadRules.LimitProblem.NONE) {
+        Box(modifier = if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier) {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .scrollEndHaptic()
+                    .overScrollVertical()
+                    .nestedScroll(scrollBehavior.nestedScrollConnection)
+                    .padding(horizontal = 12.dp),
+                contentPadding = innerPadding,
+                overscrollEffect = null,
+            ) {
                 item {
-                    // 单枚 / 合计两档要把服务端自报的数字写进话术（§1.3），
-                    // 不能只挂一句「超过上限」让用户自己猜差多少。
-                    val limitText = when (limitProblem) {
-                        ModuleUploadRules.LimitProblem.TOO_MANY -> stringResource(
-                            R.string.module_upload_limit_too_many,
-                            ModuleUploadRules.maxModules(limits),
-                        )
-
-                        ModuleUploadRules.LimitProblem.SINGLE_TOO_BIG -> stringResource(
-                            R.string.module_upload_limit_single_too_big,
-                            ModuleUploadRules.formatBytes(limits?.maxBytes ?: 0L),
-                        )
-
-                        ModuleUploadRules.LimitProblem.TOTAL_TOO_BIG -> stringResource(
-                            R.string.module_upload_limit_total_too_big,
-                            ModuleUploadRules.formatBytes(limits?.maxTotalBytes ?: 0L),
-                        )
-
-                        else -> stringResource(R.string.module_upload_limit_unknown)
-                    }
-                    Text(
-                        modifier = Modifier.padding(top = 10.dp),
-                        text = limitText,
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = colorScheme.error,
+                    BatchSummaryMiuix(
+                        state = state,
+                        canSubmit = canSubmit,
                     )
                 }
-            }
 
-            // 取人机校验令牌那一段也算「已经在提交」：那一段同样要给出进度和取消入口。
-            if (state.preparingSubmit || state.submitting || state.outcome != null) {
-                item { OutcomeMiuix(state, onOpenStore, onCancelSubmit) }
-            }
+                item {
+                    // 墙：这一批每一枚一张 zip 图标卡，横向滑、点哪张编辑哪张。
+                    // 只占一行高度 —— 十枚包也不会把表单撑成十几屏。
+                    Column(modifier = Modifier.padding(top = 12.dp)) {
+                        // 墙自身宽度固定，靠外层 Row 摆到中间 —— 否则左侧贴边、右边空一大片。
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.Center,
+                        ) {
+                            UploadZipWallMiuix(
+                                items = state.items,
+                                selectedPath = state.selectedPath,
+                                enabled = !state.submitting,
+                                onSelect = onSelectItem,
+                                onPickMore = onPickMore,
+                            )
+                        }
+                        val index = state.items.indexOfFirst { it.path == state.selectedPath }
+                        if (state.items.size > 1) {
+                            Text(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 8.dp),
+                                text = stringResource(
+                                    R.string.module_upload_wall_editing,
+                                    if (index >= 0) index + 1 else 1,
+                                    state.items.size,
+                                ),
+                                style = MiuixTheme.textStyles.footnote1,
+                                color = colorScheme.onSurfaceVariantSummary,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            )
+                        }
+                    }
+                }
 
-            item { Spacer(Modifier.height(24.dp)) }
+                // 舞台上只有当前这一枚：改出处只可能改它，所以不给「应用到全部」以外的批处理动作。
+                val current = state.items.firstOrNull { it.path == state.selectedPath }
+                    ?: state.items.firstOrNull()
+                if (current != null) {
+                    item(key = "detail-" + current.path) {
+                        UploadZipCardMiuix(
+                            item = current,
+                            enabled = !state.submitting,
+                            onRemove = { onRemove(current.path) },
+                            onNameChange = { onNameChange(current.path, it) },
+                            onVersionChange = { onVersionChange(current.path, it) },
+                            onAuthorChange = { onAuthorChange(current.path, it) },
+                            onDescriptionChange = { onDescriptionChange(current.path, it) },
+                            onSourceChange = { onSourceChange(current.path, it) },
+                            onApplyToAll = { onApplySourceToAll(current.source) },
+                            onRepoChange = { onRepoChange(current.path, it) },
+                            onApplyRepoToAll = { onApplyRepoToAll(current.repoUrl) },
+                            onAuthorCoolapkChange = { onAuthorCoolapkChange(current.path, it) },
+                            onAuthorGithubChange = { onAuthorGithubChange(current.path, it) },
+                        )
+                    }
+                }
+
+                if (limitProblem != ModuleUploadRules.LimitProblem.NONE) {
+                    item {
+                        // 单枚 / 合计两档要把服务端自报的数字写进话术（§1.3），
+                        // 不能只挂一句「超过上限」让用户自己猜差多少。
+                        val limitText = when (limitProblem) {
+                            ModuleUploadRules.LimitProblem.TOO_MANY -> stringResource(
+                                R.string.module_upload_limit_too_many,
+                                ModuleUploadRules.maxModules(limits),
+                            )
+
+                            ModuleUploadRules.LimitProblem.SINGLE_TOO_BIG -> stringResource(
+                                R.string.module_upload_limit_single_too_big,
+                                ModuleUploadRules.formatBytes(limits?.maxBytes ?: 0L),
+                            )
+
+                            ModuleUploadRules.LimitProblem.TOTAL_TOO_BIG -> stringResource(
+                                R.string.module_upload_limit_total_too_big,
+                                ModuleUploadRules.formatBytes(limits?.maxTotalBytes ?: 0L),
+                            )
+
+                            else -> stringResource(R.string.module_upload_limit_unknown)
+                        }
+                        Text(
+                            modifier = Modifier.padding(top = 10.dp),
+                            text = limitText,
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = colorScheme.error,
+                        )
+                    }
+                }
+
+                // 取人机校验令牌那一段也算「已经在提交」：那一段同样要给出进度和取消入口。
+                if (state.preparingSubmit || state.submitting || state.outcome != null) {
+                    item { OutcomeMiuix(state, onOpenStore, onCancelSubmit) }
+                }
+
+                item { Spacer(Modifier.height(24.dp)) }
+            }
         }
     }
 }

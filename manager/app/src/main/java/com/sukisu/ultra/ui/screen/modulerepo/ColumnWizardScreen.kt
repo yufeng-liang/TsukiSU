@@ -1064,105 +1064,106 @@ private fun ColumnWizardScreenMiuix(
         contentWindowInsets = WindowInsets.systemBars.add(WindowInsets.displayCutout)
             .only(WindowInsetsSides.Horizontal),
     ) { innerPadding ->
-        LazyColumn(
-            state = listState,
-            modifier = Modifier
-                .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
-                .fillMaxSize()
-                .scrollEndHaptic()
-                .overScrollVertical()
-                // 顶栏的收起动画要靠 nestedScroll 连接列表的滚动：漏了它顶栏就钉死不动。
-                .nestedScroll(scrollBehavior.nestedScrollConnection),
-            contentPadding = PaddingValues(
-                start = innerPadding.calculateStartPadding(layoutDirection) + 16.dp,
-                end = innerPadding.calculateEndPadding(layoutDirection) + 16.dp,
-                top = innerPadding.calculateTopPadding() + 12.dp,
-                bottom = innerPadding.calculateBottomPadding() + 24.dp,
-            ),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            if (!stateReady) {
-                // 状态还没铺开：只留一张体检骨架，别把上一个专题的步骤先画出来。
-                item(key = "wizard-pending") {
-                    ColumnHealthCardMiuix(report = null, scanning = true)
+        Box(modifier = if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .scrollEndHaptic()
+                    .overScrollVertical()
+                    // 顶栏的收起动画要靠 nestedScroll 连接列表的滚动：漏了它顶栏就钉死不动。
+                    .nestedScroll(scrollBehavior.nestedScrollConnection),
+                contentPadding = PaddingValues(
+                    start = innerPadding.calculateStartPadding(layoutDirection) + 16.dp,
+                    end = innerPadding.calculateEndPadding(layoutDirection) + 16.dp,
+                    top = innerPadding.calculateTopPadding() + 12.dp,
+                    bottom = innerPadding.calculateBottomPadding() + 24.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (!stateReady) {
+                    // 状态还没铺开：只留一张体检骨架，别把上一个专题的步骤先画出来。
+                    item(key = "wizard-pending") {
+                        ColumnHealthCardMiuix(report = null, scanning = true)
+                    }
+                    return@LazyColumn
                 }
-                return@LazyColumn
-            }
-            // 环境自检专题本身就是用检测软件做全面体检，再放一张自检卡就重复了。
-            if (topic.id != "self-check" && (state.healthScanning || state.health != null)) {
-                // 体检期间也占住卡片位置：骨架高度接近完成态，结果出来时下方内容不会突然跳一下。
-                item(key = "wizard-health") {
-                    ColumnHealthCardMiuix(
-                        report = if (state.healthScanning) null else state.health,
-                        scanning = state.healthScanning,
-                        keyboxAgeDays = state.keyboxAgeDays,
-                        keyboxUpdating = state.keyboxUpdating,
-                        onUpdateKeybox = onUpdateKeybox,
-                    )
+                // 环境自检专题本身就是用检测软件做全面体检，再放一张自检卡就重复了。
+                if (topic.id != "self-check" && (state.healthScanning || state.health != null)) {
+                    // 体检期间也占住卡片位置：骨架高度接近完成态，结果出来时下方内容不会突然跳一下。
+                    item(key = "wizard-health") {
+                        ColumnHealthCardMiuix(
+                            report = if (state.healthScanning) null else state.health,
+                            scanning = state.healthScanning,
+                            keyboxAgeDays = state.keyboxAgeDays,
+                            keyboxUpdating = state.keyboxUpdating,
+                            onUpdateKeybox = onUpdateKeybox,
+                        )
+                    }
                 }
-            }
-            if (showKeyboxCard) {
-                item(key = "wizard-keybox") {
-                    WizardKeyboxCardMiuix(
-                        error = keyboxError,
-                        onPick = {
-                            keyboxError = ""
-                            keyboxPicker.launch(
-                                arrayOf(
-                                    "text/xml",
-                                    "application/xml",
-                                    "text/plain",
-                                    "application/octet-stream",
-                                ),
-                            )
-                        },
-                    )
+                if (showKeyboxCard) {
+                    item(key = "wizard-keybox") {
+                        WizardKeyboxCardMiuix(
+                            error = keyboxError,
+                            onPick = {
+                                keyboxError = ""
+                                keyboxPicker.launch(
+                                    arrayOf(
+                                        "text/xml",
+                                        "application/xml",
+                                        "text/plain",
+                                        "application/octet-stream",
+                                    ),
+                                )
+                            },
+                        )
+                    }
                 }
-            }
-            if (state.error.isNotEmpty()) {
-                item(key = "wizard-error") { WizardErrorBannerMiuix(state.error) }
-            }
-            if (orderedStates.isEmpty()) {
-                item(key = "wizard-empty") {
-                    MiuixText(
-                        text = stringResource(R.string.column_wizard_empty),
-                        color = colorScheme.onSurfaceVariantSummary,
-                        fontSize = 14.sp,
-                    )
+                if (state.error.isNotEmpty()) {
+                    item(key = "wizard-error") { WizardErrorBannerMiuix(state.error) }
                 }
-            }
-            itemsIndexed(orderedStates, key = { _, it -> it.step.id }) { index, uiState ->
-                WizardStepCardMiuix(
-                    index = index + 1,
-                    uiState = uiState,
-                    busy = state.running,
-                    installed = externalAppPackage(uiState.step).isEmpty() && uiState.step.source.packageName.trim() in state.installedApps,
-                    optedIn = uiState.step.id in state.optedIn,
-                    onToggleOptIn = { onToggleOptIn(uiState.step) },
-                    onRun = { requestRun(uiState.step) },
-                    onSkip = { onSkipStep(uiState.step) },
-                    onUpgrade = { onUpgradeStep(uiState.step) },
-                    onMarkDone = { onMarkDone(uiState.step) },
-                    onOpenAi = onOpenAi,
-                    highlighted = highlightStepId.isNotEmpty() && uiState.step.id == highlightStepId,
-                )
-            }
-            if (state.log.isNotEmpty()) {
-                item(key = "wizard-log") {
-                    WizardLogCardMiuix(
-                        log = state.log,
-                        expanded = logExpanded,
-                        onToggle = { logExpanded = !logExpanded },
-                    )
+                if (orderedStates.isEmpty()) {
+                    item(key = "wizard-empty") {
+                        MiuixText(
+                            text = stringResource(R.string.column_wizard_empty),
+                            color = colorScheme.onSurfaceVariantSummary,
+                            fontSize = 14.sp,
+                        )
+                    }
                 }
-            }
-            if (state.done || state.stepStates.any { it.status != ColumnStepStatus.PENDING }) {
-                item(key = "wizard-checks") {
-                    WizardChecksCardMiuix(
-                        checks = state.checks,
-                        onRollback = onRollback,
+                itemsIndexed(orderedStates, key = { _, it -> it.step.id }) { index, uiState ->
+                    WizardStepCardMiuix(
+                        index = index + 1,
+                        uiState = uiState,
                         busy = state.running,
+                        installed = externalAppPackage(uiState.step).isEmpty() && uiState.step.source.packageName.trim() in state.installedApps,
+                        optedIn = uiState.step.id in state.optedIn,
+                        onToggleOptIn = { onToggleOptIn(uiState.step) },
+                        onRun = { requestRun(uiState.step) },
+                        onSkip = { onSkipStep(uiState.step) },
+                        onUpgrade = { onUpgradeStep(uiState.step) },
+                        onMarkDone = { onMarkDone(uiState.step) },
+                        onOpenAi = onOpenAi,
+                        highlighted = highlightStepId.isNotEmpty() && uiState.step.id == highlightStepId,
                     )
+                }
+                if (state.log.isNotEmpty()) {
+                    item(key = "wizard-log") {
+                        WizardLogCardMiuix(
+                            log = state.log,
+                            expanded = logExpanded,
+                            onToggle = { logExpanded = !logExpanded },
+                        )
+                    }
+                }
+                if (state.done || state.stepStates.any { it.status != ColumnStepStatus.PENDING }) {
+                    item(key = "wizard-checks") {
+                        WizardChecksCardMiuix(
+                            checks = state.checks,
+                            onRollback = onRollback,
+                            busy = state.running,
+                        )
+                    }
                 }
             }
         }

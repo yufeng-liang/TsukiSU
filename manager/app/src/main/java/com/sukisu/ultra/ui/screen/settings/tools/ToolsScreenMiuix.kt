@@ -4,6 +4,7 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.*
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.add
@@ -92,29 +93,30 @@ fun ToolsMiuix(
         popupHost = { },
         contentWindowInsets = WindowInsets.systemBars.add(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal)
     ) { innerPadding ->
-        LazyColumn(
-            modifier = Modifier
-                .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
-                .fillMaxHeight()
-                .scrollEndHaptic()
-                .overScrollVertical()
-                .nestedScroll(scrollBehavior.nestedScrollConnection)
-                .padding(horizontal = 12.dp),
-            contentPadding = innerPadding,
-            overscrollEffect = null,
-        ) {
-            item {
-                KsuIsValid {
-                    SelinuxToggleSectionMiuix(
-                        selinuxEnforcing = state.selinuxEnforcing,
-                        selinuxLoading = state.selinuxLoading,
-                        onSelinuxToggle = actions.onSelinuxToggle
-                    )
+        Box(modifier = if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier) {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .scrollEndHaptic()
+                    .overScrollVertical()
+                    .nestedScroll(scrollBehavior.nestedScrollConnection)
+                    .padding(horizontal = 12.dp),
+                contentPadding = innerPadding,
+                overscrollEffect = null,
+            ) {
+                item {
+                    KsuIsValid {
+                        SelinuxToggleSectionMiuix(
+                            selinuxEnforcing = state.selinuxEnforcing,
+                            selinuxLoading = state.selinuxLoading,
+                            onSelinuxToggle = actions.onSelinuxToggle
+                        )
 
-                    AllowlistBackupSectionMiuix(
-                        onBackup = actions.onBackupAllowlist,
-                        onRestore = actions.onRestoreAllowlist
-                    )
+                        AllowlistBackupSectionMiuix(
+                            onBackup = actions.onBackupAllowlist,
+                            onRestore = actions.onRestoreAllowlist
+                        )
+                    }
                 }
             }
         }

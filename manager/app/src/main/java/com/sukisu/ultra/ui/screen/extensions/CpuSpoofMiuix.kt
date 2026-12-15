@@ -5,6 +5,7 @@ import top.yukonga.miuix.kmp.icon.symbol.*
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
@@ -96,21 +97,22 @@ internal fun CpuSpoofMiuix(s: CpuSpoofState, a: CpuSpoofActions) {
             }
         },
     ) { padding ->
-        Column(
-            modifier = Modifier
-                .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
-                .fillMaxSize()
-                .nestedScroll(scroll.nestedScrollConnection)
-                .verticalScroll(rememberScrollState())
-                .imePadding()
-                .padding(padding)
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            if (s.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-            CpuSpoofCurrentSectionMiuix(s)
-            CpuSpoofParamsSectionMiuix(s, a)
-            Spacer(Modifier.height(16.dp))
+        Box(modifier = if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .nestedScroll(scroll.nestedScrollConnection)
+                    .verticalScroll(rememberScrollState())
+                    .imePadding()
+                    .padding(padding)
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                if (s.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                CpuSpoofCurrentSectionMiuix(s)
+                CpuSpoofParamsSectionMiuix(s, a)
+                Spacer(Modifier.height(16.dp))
+            }
         }
     }
 }
