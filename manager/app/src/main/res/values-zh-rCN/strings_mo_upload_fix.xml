@@ -32,8 +32,6 @@
     <string name="mo_up_nickname_label">上传者酷安昵称</string>
     <!-- 昵称兜底的说明。 -->
     <string name="mo_up_nickname_hint">这次没从酷安取到昵称。可以自己填；该昵称将按「上传者自行申报」处理。</string>
-    <!-- 昵称已由酷安反查得到的标记。 -->
-    <string name="mo_up_nickname_auto">已从酷安获取</string>
 
     <!-- 提交前本地拒收：模块 id 形状不合规，%1$s 是出问题的 id。 -->
     <string name="mo_up_reject_id_invalid">模块 id「%1$s」必须以字母开头，且只能含字母、数字、点、下划线或连字符</string>

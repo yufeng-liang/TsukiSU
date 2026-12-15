@@ -322,6 +322,8 @@
 <string name="susfs_sus_path_uid_filter_empty">アプリが未選択です。SUS パスはすべてのアプリから隠されます</string>
 <string name="susfs_sus_path_uid_filter_select">アプリを選択</string>
 <string name="susfs_sus_path_uid_filter_clear">フィルターを解除</string>
+<string name="susfs_slot_info_show">スロット情報を表示</string>
+<string name="column_wizard_will_skip" translatable="true">スキップされます</string>
 <string name="settings_builtin_zygisk">内蔵 Zygisk</string>
 <string name="settings_builtin_zygisk_summary">内蔵 Zygisk（BuiltZygisk）。Zygisk ダッシュボードを参照してください。</string>
 <string name="settings_builtin_zygisk_dashboard">BuiltZygisk ダッシュボード</string>

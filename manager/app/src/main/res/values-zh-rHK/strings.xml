@@ -528,6 +528,7 @@
     <string name="extension_dynamic_manager_summary">允許多個透過簽名憑證驗證的應用程式充當 TsukiSU 管理器。</string>
     <string name="extension_susfs_title">SuSFS</string>
     <string name="extension_susfs_summary">設定隱藏掛載、欺騙 uname、開放重定向、kstat 等底層核心技巧。需要安裝 SuSFS 核心模組。</string>
+    <string name="susfs_slot_info_show">檢視槽位資訊</string>
     <string name="extension_version_spoof_title">TsukiSU 版本資訊自訂</string>
     <string name="extension_version_spoof_summary">自訂核心對外回報的 TsukiSU 數字版本號、完整版本字串和 UAPI 版本號。</string>
     <string name="extension_open_details">開啟詳情</string>

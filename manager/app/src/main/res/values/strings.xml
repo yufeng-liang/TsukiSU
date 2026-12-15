@@ -978,7 +978,6 @@
     <string name="custom_text_group_settings">Settings items</string>
     <string name="theme_store_title">Theme store</string>
     <string name="theme_store_summary">Browse, submit and apply online themes</string>
-    <string name="theme_store_open_confirm">Open Theme store to browse, submit and apply online themes?</string>
     <string name="theme_store_empty_title">No themes yet</string>
     <string name="theme_store_empty_summary">The catalog is empty. Refresh later or publish a theme.</string>
     <string name="theme_store_load_failed">Failed to load the theme store</string>
@@ -2358,6 +2357,7 @@
     <string name="column_wizard_opt_in">Include in run-all</string>
     <string name="column_wizard_installed" translatable="true">Installed</string>
     <string name="column_wizard_will_skip" translatable="true">Will be skipped</string>
+    <string name="column_wizard_keybox_prefetch_ready" translatable="true">Keybox material ready (%1$d bytes, preloaded from the column page)</string>
     <string name="column_wizard_installed_skip">Installed %1$s, will be skipped</string>
     <string name="column_wizard_open_chunqiu">Open Chunqiu</string>
     <string name="column_wizard_open_chunqiu_missing">Chunqiu is not installed yet. Finish the install step first.</string>

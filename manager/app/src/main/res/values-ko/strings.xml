@@ -338,6 +338,8 @@
 <string name="susfs_sus_path_uid_filter_empty">선택한 앱 없음 — SUS 경로가 모든 앱에서 숨겨집니다</string>
 <string name="susfs_sus_path_uid_filter_select">앱 선택</string>
 <string name="susfs_sus_path_uid_filter_clear">필터 해제</string>
+<string name="susfs_slot_info_show">슬롯 정보 보기</string>
+<string name="column_wizard_will_skip" translatable="true">건너뛰게 됩니다</string>
 <string name="settings_builtin_zygisk">내장 Zygisk</string>
 <string name="settings_builtin_zygisk_summary">내장 Zygisk(BuiltZygisk). Zygisk 대시보드를 참고하세요.</string>
 <string name="settings_builtin_zygisk_dashboard">BuiltZygisk 대시보드</string>

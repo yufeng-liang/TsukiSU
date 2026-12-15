@@ -38,8 +38,6 @@
     <string name="mo_up_nickname_label">Uploader Coolapk nickname</string>
     <!-- 昵称兜底的说明。 -->
     <string name="mo_up_nickname_hint">Couldn\'t fetch it from Coolapk. Fill it in yourself; it will be marked as self-reported.</string>
-    <!-- 昵称已由酷安反查得到的标记。 -->
-    <string name="mo_up_nickname_auto">Fetched from Coolapk</string>
 
     <!-- 提交前本地拒收：模块 id 形状不合规，%1$s 是出问题的 id。 -->
     <string name="mo_up_reject_id_invalid">Module id "%1$s" must start with a letter and contain only letters, digits, dots, underscores or hyphens</string>

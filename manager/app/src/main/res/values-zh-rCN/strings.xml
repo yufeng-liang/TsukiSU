@@ -973,7 +973,6 @@
     <string name="custom_text_group_settings">设置项</string>
     <string name="theme_store_title">主题商店</string>
     <string name="theme_store_summary">浏览、投稿并应用在线主题</string>
-    <string name="theme_store_open_confirm">是否前往主题商店浏览、投稿并应用在线主题？</string>
     <string name="theme_store_empty_title">商店还没有主题</string>
     <string name="theme_store_empty_summary">目录还是空的，可以稍后刷新，或先发布一个主题。</string>
     <string name="theme_store_load_failed">主题商店加载失败</string>
@@ -2345,6 +2344,7 @@
     <string name="column_wizard_opt_in">纳入一键执行</string>
     <string name="column_wizard_installed" translatable="true">已安装</string>
     <string name="column_wizard_will_skip" translatable="true">将跳过</string>
+    <string name="column_wizard_keybox_prefetch_ready" translatable="true">密钥材料已就绪（%1$d 字节，专栏页已预先取好）</string>
     <string name="column_wizard_installed_skip">已安装 %1$s，将跳过</string>
     <string name="column_wizard_open_chunqiu">打开春秋</string>
     <string name="column_wizard_open_chunqiu_missing">还没安装春秋，先完成上一步的安装</string>
