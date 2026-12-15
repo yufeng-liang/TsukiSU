@@ -1,6 +1,7 @@
 package com.sukisu.ultra.ui.kernelFlash.util
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class AnyKernelPatcherTest {
@@ -53,8 +54,42 @@ class AnyKernelPatcherTest {
     }
 
     @Test
-    fun `leaves script unchanged when chmod anchor is absent`() {
+    fun `strips CR and keeps LF line endings with CRLF input`() {
+        val script = "setup_bb() {\r\n  ${'$'}bb chmod -R 755 tools bin;\r\n}\r\n"
+
+        val patched = AnyKernelPatcher.injectMkbootfsCopy(script, "/tmp/mkbootfs")
+
+        // CRLF 行尾被统一成 LF，注入行排在锚点之前，且不残留 \r。
+        val expected = "setup_bb() {\ncp -f '/tmp/mkbootfs' \"${'$'}AKHOME/tools/mkbootfs\";\n  ${'$'}bb chmod -R 755 tools bin;\n}\n"
+        assertEquals(expected, patched)
+    }
+
+    @Test
+    fun `injects before anchor when script has no trailing newline`() {
+        val script = "line one\n  chmod -R 755 tools bin;"
+
+        val patched = AnyKernelPatcher.injectMkbootfsCopy(script, "/tmp/mkbootfs")
+
+        val expected = "line one\ncp -f '/tmp/mkbootfs' \"${'$'}AKHOME/tools/mkbootfs\";\n  chmod -R 755 tools bin;"
+        assertEquals(expected, patched)
+    }
+
+    @Test
+    fun `injects before every chmod anchor`() {
+        val script = "a\nchmod -R 755 tools bin;\nb\nchmod -R 755 tools bin;\n"
+
+        val patched = AnyKernelPatcher.injectMkbootfsCopy(script, "/tmp/mkbootfs")
+
+        val expected = "a\ncp -f '/tmp/mkbootfs' \"${'$'}AKHOME/tools/mkbootfs\";\nchmod -R 755 tools bin;\nb\ncp -f '/tmp/mkbootfs' \"${'$'}AKHOME/tools/mkbootfs\";\nchmod -R 755 tools bin;\n"
+        assertEquals(expected, patched)
+    }
+
+    @Test
+    fun `throws when chmod anchor is absent`() {
         val script = "#!/sbin/sh\necho hello\n"
-        assertEquals(script, AnyKernelPatcher.injectMkbootfsCopy(script, "/tmp/mkbootfs"))
+        // 锚点是必需项：找不到就抛可读错误，不能静默跳过让 wrapper 落不进 tools/。
+        assertThrows(IllegalStateException::class.java) {
+            AnyKernelPatcher.injectMkbootfsCopy(script, "/tmp/mkbootfs")
+        }
     }
 }

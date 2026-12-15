@@ -27,6 +27,7 @@ import com.sukisu.ultra.R
 import com.sukisu.ultra.data.backup.RestoreMode
 import com.sukisu.ultra.ui.component.material.SegmentedColumn
 import com.sukisu.ultra.ui.component.material.SegmentedRadioItem
+import com.sukisu.ultra.ui.component.material.destructiveTextButtonColors
 
 @Composable
 fun RestoreModeDialogMaterial(
@@ -97,7 +98,7 @@ fun RestoreModeDialogMaterial(
                 onClick = { onConfirm(picked) },
                 // 选了覆盖就把「恢复」变成红色：这一下会删东西，按钮本身该有区别。
                 colors = if (destructive) {
-                    ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                    destructiveTextButtonColors()
                 } else {
                     ButtonDefaults.textButtonColors()
                 },

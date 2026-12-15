@@ -77,8 +77,10 @@ import com.sukisu.ultra.ui.util.BlurredBar
 import com.sukisu.ultra.ui.util.CustomTextKey
 import com.sukisu.ultra.ui.util.customText
 import com.sukisu.ultra.ui.util.rememberBlurBackdrop
+import com.sukisu.ultra.ui.util.awaitProgrammaticScroll
 import com.sukisu.ultra.ui.util.syncAfterListScroll
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.material.GlassEdgeStrokes
 import top.yukonga.miuix.kmp.material.EdgeStroke
@@ -394,8 +396,11 @@ internal fun MiuixSettingsSelfCardRow(
         onHighlightConsumed()
     }
 
+    // 高亮配方与 Material 二级页一致：10% onSurface 混进行底色（颜色混合），
+    // 不用 onSurface 半透明叠层——叠层会让高亮色随下层卡片底色漂移。
+    val cardBase = backgroundAwareColor(colorScheme.surfaceContainer)
     val overlayColor by animateColorAsState(
-        targetValue = if (highlighted) colorScheme.onSurface.copy(alpha = 0.10f) else Color.Transparent,
+        targetValue = if (highlighted) lerp(cardBase, colorScheme.onSurface, 0.10f) else Color.Transparent,
         animationSpec = tween(durationMillis = 220),
         label = "miuixSettingsSelfCardHighlight",
     )
@@ -445,6 +450,12 @@ internal fun MiuixSettingsHighlightScroll(
         } else {
             listState.scrollToItem(index, -topOffsetPx)
             scrollBehavior.syncAfterListScroll(listState)
+            // 行级 requester 的 bringIntoView 是异步 Relocation，可能再拉动列表（甚至拉回顶部）；
+            // 等滚动落定后按真实位置二次对齐，避免顶栏停在展开态、内容已滑到标题下面。
+            launch {
+                awaitProgrammaticScroll { listState.isScrollInProgress }
+                scrollBehavior.syncAfterListScroll(listState)
+            }
         }
     }
 }

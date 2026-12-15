@@ -25,6 +25,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import com.sukisu.ultra.ui.component.material.DangerOutlinedButton
 import com.sukisu.ultra.ui.component.material.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -177,13 +178,8 @@ internal fun ThemeStorePreferencesScreen(
                     )
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (consentAccepted) {
-                            FilledTonalButton(
+                            DangerOutlinedButton(
                                 onClick = { showRevokeConfirm = true },
-                                shapes = ButtonDefaults.shapes(),
-                                colors = ButtonDefaults.filledTonalButtonColors(
-                                    containerColor = MaterialTheme.colorScheme.errorContainer,
-                                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                                ),
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
                                 Text(stringResource(R.string.theme_store_consent_revoke))

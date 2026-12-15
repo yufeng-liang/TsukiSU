@@ -105,7 +105,7 @@ internal fun BuiltinZygiskMaterial(
                                             color = MaterialTheme.colorScheme.onSurface,
                                             modifier = Modifier.weight(1f)
                                         )
-                                        IconButton(onClick = onRefresh) {
+                                        IconButton(onClick = onRefresh, enabled = !uiState.isLoading) {
                                             Icon(
                                                 Icons.Filled.Refresh,
                                                 contentDescription = stringResource(R.string.refresh)

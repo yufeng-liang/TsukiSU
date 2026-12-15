@@ -467,7 +467,13 @@ private fun MyCommentsScreenMiuix(viewModel: ModuleMyCommentsViewModel) {
                     scrollBehavior = scrollBehavior,
                     navigationIcon = {
                         IconButton(onClick = { navigator.pop() }) {
-                            Icon(painter = rememberSymbolPainter(MiuixIcons.Symbol.Back), contentDescription = stringResource(R.string.action_back))
+                            Icon(
+                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
+                                contentDescription = stringResource(R.string.action_back),
+                                // Miuix 的 IconButton 不提供 LocalContentColor，必须显式指定 tint，
+                                // 否则暗色模式下箭头取到默认纯黑会看不见（与代理返回箭头同一根因）。
+                                tint = colorScheme.onSurface,
+                            )
                         }
                     },
                 )

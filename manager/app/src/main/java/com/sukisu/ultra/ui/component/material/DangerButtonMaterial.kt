@@ -2,6 +2,7 @@ package com.sukisu.ultra.ui.component.material
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -29,6 +30,16 @@ fun dangerOutlinedButtonColors() = ButtonDefaults.outlinedButtonColors(
 fun dangerOutlinedBorder(): BorderStroke = BorderStroke(
     width = 1.dp,
     color = MaterialTheme.colorScheme.error.copy(alpha = DANGER_BORDER_ALPHA),
+)
+
+/**
+ * 对话框 / 行内破坏性文本按钮：透明默认底 + 红字，不带描边、不铺容器色。
+ * 形态与整行宽的 [DangerOutlinedButton] 区分，这里只收口配色；按钮的尺寸、留白、
+ * 全宽还是 wrap 由调用点自己控制，helper 不抹平这些差异。
+ */
+@Composable
+fun destructiveTextButtonColors(): ButtonColors = ButtonDefaults.textButtonColors(
+    contentColor = MaterialTheme.colorScheme.error,
 )
 
 /** 整行宽的危险操作按钮，直接调用即可拿到统一形态。 */

@@ -76,6 +76,15 @@ class ColumnWizardViewModel(
     private val _uiState = MutableStateFlow(ColumnWizardUiState())
     val uiState: StateFlow<ColumnWizardUiState> = _uiState.asStateFlow()
 
+    /**
+     * 设备状态被改了之后，统一在这里作废内存缓存：体检结论（探针读设备）与预取的密钥材料
+     * 都不能再沿用旧值。执行完步骤、回滚、换/写密钥后都要走这一个入口，别在各处零散调。
+     */
+    private fun invalidateStepCaches() {
+        ColumnHealthCache.invalidate()
+        ColumnKeyboxCache.invalidate()
+    }
+
     /** 体检是否在跑：重复进专题不该并发开两条 root shell。 */
     private var healthRunning = false
 
@@ -367,6 +376,8 @@ class ColumnWizardViewModel(
                     appendLog(ksuApp.getString(R.string.mo_col_keybox_updated, fetched.length, written.joinToString("、")))
                 }
                 refreshKeyboxAge()
+                // 写到设备上的密钥材料变了：KEYBOX 体检结论与预取缓存都要重新取。
+                invalidateStepCaches()
             } catch (error: kotlinx.coroutines.CancellationException) {
                 throw error
             } catch (error: Exception) {
@@ -756,8 +767,8 @@ class ColumnWizardViewModel(
                 runAllJob = null
                 runningStep = false
                 _uiState.update { it.copy(running = false) }
-                // 跑过步骤设备就变了：缓存里的体检结论作废，下次进专题重新扫。
-                ColumnHealthCache.invalidate()
+                // 跑过步骤设备就变了：缓存里的体检结论与预取密钥作废，下次进专题重新扫。
+                invalidateStepCaches()
             }
         }
     }
@@ -803,7 +814,7 @@ class ColumnWizardViewModel(
                 if (keyboxContent == null) {
                     keyboxContent = content
                     _uiState.update { it.copy(keyboxReady = true) }
-                    appendLog("密钥材料已就绪（${content.length} 字节，专栏页已预先取好）")
+                    appendLog(ksuApp.getString(R.string.column_wizard_keybox_prefetch_ready, content.length))
                 }
                 _uiState.update { it.copy(keyboxPrefetchDone = true) }
                 return@launch
@@ -844,6 +855,8 @@ class ColumnWizardViewModel(
             return "没找到私钥段（PRIVATE KEY），这不是 keybox.xml"
         }
         keyboxContent = text
+        // 用户自己选的本地材料替换了预取内容：远程那份缓存不要再被下一次进入复用。
+        ColumnKeyboxCache.invalidate()
         _uiState.update { it.copy(keyboxReady = true) }
         appendLog("已载入本地密钥材料（${text.length} 字符），只用于本次向导，商店不会保存")
         return null
@@ -893,8 +906,8 @@ class ColumnWizardViewModel(
             } finally {
                 runningStep = false
                 _uiState.update { it.copy(running = false) }
-                // 单步也会改动设备（装模块、写文件）：让缓存的体检结论失效。
-                ColumnHealthCache.invalidate()
+                // 单步也会改动设备（装模块、写文件）：体检结论与预取密钥一并作废。
+                invalidateStepCaches()
             }
         }
     }
@@ -996,6 +1009,8 @@ class ColumnWizardViewModel(
                         ColumnProgressStore.clearPendingResume(ksuApp, columnId.orEmpty(), topicId)
                     }
                     prefetchedTopicId = null
+                    // 回滚把装过的模块、写过的文件都撤了：设备状态结论必须重新扫，不能沿用旧缓存。
+                    invalidateStepCaches()
                     _uiState.update { state ->
                         state.copy(
                             done = false,

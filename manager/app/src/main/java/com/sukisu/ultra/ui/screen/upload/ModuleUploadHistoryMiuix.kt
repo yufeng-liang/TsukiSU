@@ -187,6 +187,7 @@ fun ModuleUploadHistoryMiuix(
                                     },
                                     painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
                                     contentDescription = null,
+                                    tint = colorScheme.onSurface,
                                 )
                             }
                         },

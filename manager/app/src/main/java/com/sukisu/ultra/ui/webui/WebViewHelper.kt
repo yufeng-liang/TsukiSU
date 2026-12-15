@@ -39,6 +39,41 @@ private const val ICON_HOST = "icon"
 private const val INTERNAL_BLOB_DOWNLOAD_HOST = "blob-download.kernelsu.internal"
 private const val TAG = "WebViewHelper"
 
+/**
+ * 判断一个 URL 是否属于模块 WebUI 的本地域：只有本地资产域、`ksu://` 内部协议与
+ * 分片下载的内部主机允许留在 WebView 内；其余 http/https 一律转交外部浏览器。
+ *
+ * 桥侧（[WebViewInterface] / [KsuPm]）也用同一条口径复核当前页面来源，避免导航拦截
+ * 将来被绕过时 root 能力接口对不受信页面裸奔。
+ */
+internal fun isLocalWebUiUrl(uri: Uri?): Boolean {
+    if (uri == null) return false
+    val scheme = uri.scheme?.lowercase() ?: return false
+    if (scheme == KSU_SCHEME) return true
+    if (scheme == "https" && (
+        uri.host.equals(WEB_DOMAIN, ignoreCase = true) ||
+            uri.host.equals(INTERNAL_BLOB_DOWNLOAD_HOST, ignoreCase = true)
+        )
+    ) return true
+    return false
+}
+
+/**
+ * 非本地导航：留在 WebView 内返回 false；交给外部浏览器返回 true。
+ * 本地 `ksu://icon/...` 走 [shouldInterceptRequest] 拦截，不在此处理。
+ */
+private fun overrideNavigation(view: WebView, uri: Uri?): Boolean {
+    if (isLocalWebUiUrl(uri)) return false
+    if (uri == null) return false
+    runCatching {
+        val intent = Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        view.context.startActivity(intent)
+    }.onFailure { throwable ->
+        Log.w(TAG, "Failed to open external link: $uri", throwable)
+    }
+    return true
+}
+
 private fun loadDownloadJs(context: Context): String {
     return context.assets.open("webview/download.js").bufferedReader(Charsets.UTF_8).use { it.readText() }
 }
@@ -173,6 +208,16 @@ internal suspend fun prepareWebView(
                 override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
                     webUIState.onPageStarted(view)
                     super.onPageStarted(view, url, favicon)
+                }
+
+                // 只放行本地资产域 / ksu:// 内部协议 / 分片下载内部主机；外链导航一律交外部浏览器。
+                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                    return overrideNavigation(view, request.url)
+                }
+
+                @Deprecated("Deprecated in API 24, kept for older WebView implementations")
+                override fun shouldOverrideUrlLoading(view: WebView, url: String?): Boolean {
+                    return overrideNavigation(view, Uri.parse(url))
                 }
 
                 override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {

@@ -19,6 +19,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.sukisu.ultra.data.registry.RegistryUrls
 import com.sukisu.ultra.ui.component.markdown.MarkdownContent
 import com.sukisu.ultra.ui.component.material.ExpressiveDialog
+import com.sukisu.ultra.ui.component.material.destructiveTextButtonColors
 
 @Composable
 fun LoadingDialogMaterial(
@@ -82,7 +83,7 @@ fun ConfirmDialogMaterial(
                     },
                     colors = if (visuals.isDestructive) {
                         // 删除 / 卸载 / 清空类确认：红字，别用主色
-                        ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                        destructiveTextButtonColors()
                     } else {
                         ButtonDefaults.textButtonColors()
                     }

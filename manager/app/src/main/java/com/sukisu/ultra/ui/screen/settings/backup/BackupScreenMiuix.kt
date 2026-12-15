@@ -173,7 +173,7 @@ fun BackupMiuix(
                                         haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                         actions.onBack()
                                     }) {
-                                        Icon(painter = rememberSymbolPainter(MiuixIcons.Symbol.Back), contentDescription = null)
+                                        Icon(painter = rememberSymbolPainter(MiuixIcons.Symbol.Back), contentDescription = null, tint = colorScheme.onBackground)
                                     }
                                 }
                             },

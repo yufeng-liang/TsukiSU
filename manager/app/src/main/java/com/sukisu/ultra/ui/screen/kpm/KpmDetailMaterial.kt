@@ -51,6 +51,7 @@ import com.sukisu.ultra.ui.component.material.SegmentedDropdownItem
 import com.sukisu.ultra.ui.component.material.SegmentedSwitchItem
 import com.sukisu.ultra.ui.component.material.SegmentedTextField
 import com.sukisu.ultra.ui.component.material.TonalCard
+import com.sukisu.ultra.ui.component.material.destructiveTextButtonColors
 import com.sukisu.ultra.ui.component.material.TopBarBackButton
 import com.sukisu.ultra.ui.component.dialog.ConfirmResult
 import com.sukisu.ultra.ui.component.dialog.rememberConfirmDialog
@@ -275,7 +276,7 @@ fun KpmDetailMaterial(moduleId: String, onBack: () -> Unit) {
                         },
                         enabled = !state.isBusy && module != null,
                         colors = if (installed) {
-                            ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                            destructiveTextButtonColors()
                         } else {
                             ButtonDefaults.textButtonColors()
                         },

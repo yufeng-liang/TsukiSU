@@ -173,6 +173,7 @@ import top.yukonga.miuix.kmp.blur.progressiveTextureBlur
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import coil.compose.AsyncImage
 import com.sukisu.ultra.R
+import com.sukisu.ultra.ui.component.material.destructiveTextButtonColors
 import java.io.File
 
 @Composable
@@ -926,9 +927,7 @@ fun AiChatMaterial(
                                             confirm = clearConfirm,
                                         )
                                     },
-                                    colors = ButtonDefaults.textButtonColors(
-                                        contentColor = MaterialTheme.colorScheme.error,
-                                    ),
+                                    colors = destructiveTextButtonColors(),
                                 ) { Text(stringResource(R.string.ai_clear_history_action)) }
                             }
                             TextButton(
@@ -1029,7 +1028,7 @@ fun AiChatMaterial(
                         sessionToDelete = null
                         closeSessions()
                     },
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    colors = destructiveTextButtonColors(),
                 ) { Text(stringResource(R.string.ai_delete_message_confirm)) }
             },
             dismissButton = {

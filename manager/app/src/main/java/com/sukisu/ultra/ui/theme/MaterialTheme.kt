@@ -54,8 +54,10 @@ fun MaterialExpressivePalette(
         colorSpec = appSettings.colorSpec,
     )
     val overlayTokens = appSettings.appearance?.colorsFor(darkTheme)
-    val overlaidScheme = remember(colorScheme, overlayTokens) {
-        colorScheme.withAppearance(overlayTokens)
+    val overlaidScheme = remember(colorScheme, overlayTokens, darkTheme) {
+        val themed = colorScheme.withAppearance(overlayTokens)
+        // 错误容器前景按明暗取：深色配白，浅色保留方案自带的深色 on 色（与主外壳同规则）。
+        themed.copy(onErrorContainer = if (darkTheme) Color.White else themed.onErrorContainer)
     }
     MaterialExpressiveTheme(
         colorScheme = overlaidScheme,
@@ -113,11 +115,12 @@ fun MaterialKernelSUTheme(
         }
     }
     val overlayTokens = appSettings.appearance?.colorsFor(darkTheme)
-    val overlaidScheme = remember(surfaceAwareColorScheme, overlayTokens) {
-        // 警告卡 / 状态标签 / 失败横幅一律「errorContainer 底 + 白字」：
-        // 底色各页本来就都取 errorContainer，这里把配套的前景色一次性改成白色，
-        // 省得几十个调用点各写一遍，也不会漏掉新加的卡片。
-        surfaceAwareColorScheme.withAppearance(overlayTokens).copy(onErrorContainer = Color.White)
+    val overlaidScheme = remember(surfaceAwareColorScheme, overlayTokens, darkTheme) {
+        // 警告卡 / 状态标签 / 失败横幅一律「errorContainer 底」，调用点仍只取底色、不用自己传前景色。
+        // 配套前景按明暗走：深色 / AMOLED 容器是深红，配白字；浅色容器是浅粉，保留方案自带的
+        // 深色 on 色，避免白字压浅底对比度不足。
+        val themed = surfaceAwareColorScheme.withAppearance(overlayTokens)
+        themed.copy(onErrorContainer = if (darkTheme) Color.White else themed.onErrorContainer)
     }
 
     MaterialExpressiveTheme(

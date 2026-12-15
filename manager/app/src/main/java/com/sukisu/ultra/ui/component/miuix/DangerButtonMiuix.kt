@@ -32,6 +32,16 @@ fun dangerTextButtonColorsMiuix(): TextButtonColors = ButtonDefaults.textButtonC
     textColor = MiuixTheme.colorScheme.error,
 )
 
+/**
+ * 对话框 / 行内破坏性文本按钮：保留默认容器色，只把文字改成 error 红。
+ * 与 [dangerTextButtonColorsMiuix] 的中性胶囊形态区分；按钮尺寸、留白、全宽还是 wrap
+ * 由调用点自己控制，helper 不抹平这些差异。
+ */
+@Composable
+fun destructiveTextButtonColorsMiuix(): TextButtonColors = ButtonDefaults.textButtonColors(
+    textColor = MiuixTheme.colorScheme.error,
+)
+
 /** 整行宽的危险操作按钮：中性底 + error 红字，字号沿用正文 15sp。 */
 @Composable
 fun DangerButtonMiuix(

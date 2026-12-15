@@ -50,6 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -138,9 +139,12 @@ internal fun RootSecurityMaterial(
                 ) { highlighted ->
                     Box(modifier = Modifier.fillMaxWidth()) {
                         TemporaryRootPreferences()
+                        // 高亮配方与二级页行底色一致：10% onSurface 混进行底色（颜色混合），
+                        // 不用 onSurface 半透明叠层——叠层会让高亮色随下层卡片底色漂移。
+                        val cardBase = backgroundAwareColor(MaterialTheme.colorScheme.surfaceBright)
                         val overlayColor by animateColorAsState(
                             targetValue = if (highlighted) {
-                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)
+                                lerp(cardBase, MaterialTheme.colorScheme.onSurface, 0.10f)
                             } else {
                                 Color.Transparent
                             },

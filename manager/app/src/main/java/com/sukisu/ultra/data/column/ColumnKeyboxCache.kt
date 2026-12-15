@@ -28,8 +28,13 @@ object ColumnKeyboxCache {
     @Volatile
     private var cachedAtMs: Long = 0L
 
-    /** 最近一次拿到的正文（不看新鲜度）。专题首帧用它决定「要不要显示选文件那张卡」。 */
-    fun peek(): String? = cached
+    private fun isFresh(now: Long): Boolean = cached != null && now - cachedAtMs <= FRESH_WINDOW_MS
+
+    /** 最近一次拿到的正文，仅在有效期内返回；过期返回 null，让首帧走选文件卡片而不是旧凭据。 */
+    fun peek(): String? {
+        val now = System.currentTimeMillis()
+        return if (isFresh(now)) cached else null
+    }
 
     /** 丢弃缓存：用户刚换过密钥材料或写到设备上之后，下次该重新取。 */
     fun invalidate() {
@@ -40,8 +45,9 @@ object ColumnKeyboxCache {
     /**
      * 取一份可用的密钥材料。
      *
-     * 网络失败但手里还有旧值时仍然返回那份旧值（失败原因只影响日志）：它是一份能用的凭据，
-     * 用户不该因为一次断网就被要求自己去找文件。手里什么都没有才返回 failure。
+     * 网络失败但手里还有一份仍在有效期内的旧值时先兜底：用户不该因为一次断网就被要求自己
+     * 去找文件；过期旧值不再返回，避免把可能已被吊销的材料继续往下传。手里什么都没有才
+     * 返回 failure。
      *
      * @param force true = 无视新鲜度立刻重取
      */
@@ -62,7 +68,11 @@ object ColumnKeyboxCache {
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
-            if (current != null) Result.success(current) else Result.failure(error)
+            // 断网兜底：手里还有一份仍在有效期内的旧凭据就先用着；过期旧值不再喂给下一步，
+            // 避免把一份可能已被吊销的材料继续往下传。
+            val now = System.currentTimeMillis()
+            if (current != null && now - cachedAtMs <= FRESH_WINDOW_MS) Result.success(current)
+            else Result.failure(error)
         }
     }
 }

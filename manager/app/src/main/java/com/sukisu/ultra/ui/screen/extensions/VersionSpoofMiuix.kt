@@ -108,9 +108,19 @@ internal fun VersionSpoofMiuix(s: VersionSpoofState, a: VersionSpoofActions, ver
                     )
                 }
                 MiuixVersionSection(R.string.version_spoof_section_fields) {
-                    MiuixVersionField(s.version, a.onVersion, R.string.version_spoof_code, s.originalVersion, !s.busy && s.loaded)
-                    MiuixVersionField(s.full, a.onFull, R.string.version_spoof_full, s.originalFull, !s.busy && s.loaded)
-                    MiuixVersionField(s.uapi, a.onUapi, R.string.version_spoof_uapi, s.originalUapi, !s.busy && s.loaded)
+                    MiuixVersionField(
+                        s.version, a.onVersion, R.string.version_spoof_code, s.originalVersion,
+                        !s.busy && s.loaded, !validVersionNumber(s.version),
+                    )
+                    MiuixVersionField(
+                        s.full, a.onFull, R.string.version_spoof_full, s.originalFull,
+                        !s.busy && s.loaded,
+                        s.full.toByteArray(Charsets.UTF_8).size > 254 || '\u0000' in s.full,
+                    )
+                    MiuixVersionField(
+                        s.uapi, a.onUapi, R.string.version_spoof_uapi, s.originalUapi,
+                        !s.busy && s.loaded, !validVersionNumber(s.uapi),
+                    )
                     Text(
                         text = stringResource(R.string.version_spoof_hint),
                         style = textStyles.footnote1,
@@ -239,7 +249,7 @@ private fun MiuixVersionSection(title: Int, content: @Composable ColumnScope.() 
 
 /** 一个版本字段：输入框 + 其下 13sp 的「内核编译时的原始值」，两级之间只留 6dp。 */
 @Composable
-private fun MiuixVersionField(value: String, change: (String) -> Unit, label: Int, original: String, enabled: Boolean) {
+private fun MiuixVersionField(value: String, change: (String) -> Unit, label: Int, original: String, enabled: Boolean, invalid: Boolean = false) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         TextField(
             value = value,
@@ -247,13 +257,19 @@ private fun MiuixVersionField(value: String, change: (String) -> Unit, label: In
             label = stringResource(label),
             enabled = enabled,
             singleLine = true,
+            // 与 Material 皮肤的 isError 对齐：非法输入时边框与原数值说明改成错误色。
+            colors = if (invalid) {
+                TextFieldDefaults.textFieldColors(borderColor = MiuixTheme.colorScheme.error)
+            } else {
+                TextFieldDefaults.textFieldColors()
+            },
             modifier = Modifier.fillMaxWidth(),
         )
         SelectionContainer {
             Text(
                 text = stringResource(R.string.version_spoof_original_value, original),
                 style = textStyles.footnote1,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                color = if (invalid) MiuixTheme.colorScheme.error else MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
         }
     }

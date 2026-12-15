@@ -28,8 +28,16 @@ object ColumnHealthCache {
     @Volatile
     private var cachedAtMs: Long = 0L
 
-    /** 最近一次结果（不看新鲜度）。专题页首帧用它决定「要不要出骨架」。 */
-    fun peek(): ColumnHealthReport? = cached
+    private fun isFresh(now: Long): Boolean = cached != null && now - cachedAtMs <= FRESH_WINDOW_MS
+
+    /**
+     * 最近一次结果，仅在有效期内返回；过期返回 null，让首帧走骨架而不是把旧结论画上去。
+     * 专题页首帧用它决定「要不要出骨架」。
+     */
+    fun peek(): ColumnHealthReport? {
+        val now = System.currentTimeMillis()
+        return if (isFresh(now)) cached else null
+    }
 
     /** 丢弃缓存：向导执行完步骤、设备状态可能已经变了，下次进专题必须重扫。 */
     fun invalidate() {

@@ -126,7 +126,7 @@ fun BuiltinZygiskMiuix(
                                 color = colorScheme.onSurface,
                                 modifier = Modifier.weight(1f)
                             )
-                            IconButton(onClick = onRefresh) {
+                            IconButton(onClick = onRefresh, enabled = !uiState.isLoading) {
                                 Icon(
                                     painter = rememberSymbolPainter(MiuixIcons.Symbol.Refresh),
                                     contentDescription = null,

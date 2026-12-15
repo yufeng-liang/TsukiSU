@@ -13,6 +13,7 @@ import com.sukisu.ultra.ui.util.switchToZygisk
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,9 +31,14 @@ class BuiltinZygiskViewModel(
     private val _uiState = MutableStateFlow(BuiltinZygiskUiState())
     val uiState = _uiState.asStateFlow()
     private var pendingSwitch: Deferred<Boolean>? = null
+    // 活跃中的 load 任务：注意不能用 uiState.isLoading 做并发守卫——首屏骨架屏默认 isLoading=true，
+    // 会把 LaunchedEffect(Unit) 发起的首次 load 一起拦掉。这里按 Job 是否在飞判断。
+    private var loadJob: Job? = null
 
     fun load() {
-        viewModelScope.launch {
+        // 刷新进行中不重复发起：连点刷新会并发跑多轮 PM/配置读取，最后一个写赢，纯属重复 IO。
+        if (loadJob?.isActive == true) return
+        loadJob = viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true) }
             val status = withContext(Dispatchers.IO) { getBuiltinZygiskStatus() }
             val implementation = withContext(Dispatchers.IO) { getZygiskImplementationInfo() }

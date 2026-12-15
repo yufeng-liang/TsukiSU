@@ -158,7 +158,9 @@ fun ModuleFanFabHost(
                 label = installLabel,
                 icon = installIcon,
                 onClick = {
-                    pending = onInstall
+                    // 收起动画的 200ms 内已有待执行动作时，忽略后续点击：
+                    // 直接覆盖 pending 会把前一个动作的语义丢掉，这里只保留先到的那一下。
+                    if (pending == null) pending = onInstall
                     onDismiss()
                 },
                 containerColor = itemContainerColor,
@@ -178,7 +180,8 @@ fun ModuleFanFabHost(
                 label = uploadLabel,
                 icon = uploadIcon,
                 onClick = {
-                    pending = onUpload
+                    // 同上：动画中已有待执行动作时不再覆盖。
+                    if (pending == null) pending = onUpload
                     onDismiss()
                 },
                 containerColor = itemContainerColor,

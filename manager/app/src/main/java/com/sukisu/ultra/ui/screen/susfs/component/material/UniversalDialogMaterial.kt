@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.sukisu.ultra.R
+import com.sukisu.ultra.ui.component.material.destructiveTextButtonColors
 
 sealed class DialogFieldMaterial {
     data class TextField(
@@ -164,7 +165,7 @@ fun ConfirmDialogMaterial(
                 TextButton(
                     onClick = onConfirm,
                     colors = if (destructive) {
-                        ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                        destructiveTextButtonColors()
                     } else {
                         ButtonDefaults.textButtonColors()
                     },

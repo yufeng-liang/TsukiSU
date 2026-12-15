@@ -5,6 +5,7 @@ import com.sukisu.ultra.ui.component.CoolapkUidState
 import com.sukisu.ultra.ui.component.SearchStatus
 import com.sukisu.ultra.ui.util.BatchItemResult
 import com.sukisu.ultra.ui.util.BatchLimits
+import com.sukisu.ultra.ui.util.ModuleContribution
 import com.sukisu.ultra.ui.util.CheckStatus
 import com.sukisu.ultra.ui.util.ContributionText
 import com.sukisu.ultra.ui.util.ProgressItem
@@ -446,9 +447,9 @@ data class ModuleUploadFormState(
     val uidVerified: Boolean
         get() = uidState is CoolapkUidState.Verified
 
-    /** UID 形状对（4–12 位数字）：本地只认这一条，存不存在由服务端判。 */
+    /** UID 形状对（4–12 位数字）：复用 [ModuleContribution.isValidUid] 同一条白名单，存不存在由服务端判。 */
     val uidReady: Boolean
-        get() = uid.trim().length in 4..12
+        get() = ModuleContribution.isValidUid(uid)
 
     /**
      * 本次投稿要写进索引的上传者署名。

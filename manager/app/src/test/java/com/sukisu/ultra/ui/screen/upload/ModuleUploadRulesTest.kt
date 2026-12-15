@@ -566,6 +566,30 @@ class ModuleUploadRulesTest {
             ModuleUploadRules.SubmitBlocker.NAME_MISSING in
                 blockersOf(listOf(zip("a").copy(name = ""))),
         )
+        // 索引键形状：id 必须字母开头、只含字母数字 . _ -；以数字开头形状不合法。
+        assertTrue(
+            ModuleUploadRules.SubmitBlocker.ID_INVALID in
+                blockersOf(listOf(zip("a").copy(id = "1bad-id"))),
+        )
+        // 版本名空着同样拦：索引那一列没有版本号。
+        assertTrue(
+            ModuleUploadRules.SubmitBlocker.VERSION_MISSING in
+                blockersOf(listOf(zip("a").copy(version = ""))),
+        )
+        // versionCode 必须是正数：0 / 负数都会被服务端拒。
+        assertTrue(
+            ModuleUploadRules.SubmitBlocker.VERSION_CODE_INVALID in
+                blockersOf(listOf(zip("a").copy(versionCode = 0L))),
+        )
+        // 形状合法、名称/版本/版本码齐全：这三类阻断一条都不留。
+        assertTrue(
+            blockersOf(listOf(zip("a").copy(versionCode = 7L))).none {
+                it == ModuleUploadRules.SubmitBlocker.ID_INVALID ||
+                    it == ModuleUploadRules.SubmitBlocker.NAME_MISSING ||
+                    it == ModuleUploadRules.SubmitBlocker.VERSION_MISSING ||
+                    it == ModuleUploadRules.SubmitBlocker.VERSION_CODE_INVALID
+            }
+        )
     }
 
     /** 没有署名（反查没拿到、也没手填）不该走到提交：索引里那一列会是空的。 */

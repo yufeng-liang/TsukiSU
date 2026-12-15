@@ -37,23 +37,22 @@ object BootKernelVersion {
         4L to 1584L,
     )
 
-    private val kmiRegex = Regex("""(\d+\.\d+)(?:\S+)?(android\d+)(?:-(\d+))?""")
+    private val kmiRegex = Regex("""(\d+)\.(\d+)\.(\d+)(?:\S+)?(android\d+)""")
 
     /**
-     * 与 ksud 的 KMI_GENERATIONS 对齐：同一个 Android 版本里 ABI 断代的 KMI，
-     * 按代际各出一份模块，命名成 `<kmi>-kg<代际>`。
+     * 与 ksud 的 KMI_GENERATIONS 对齐：(sublevel 下限, 代际号)，按下限升序。
      * android17-6.18 在 6.18.65 换了 task_struct / selinux_state 布局，
      * 所以分成 kg5（6.18.32 起）和 kg6（6.18.65 起）。
      */
-    private val kmiGenerations = mapOf("android17-6.18" to listOf(5, 6))
+    private val kmiGenerations = mapOf("android17-6.18" to listOf(32 to 5, 65 to 6))
 
-    /** 与 ksud 的 format_kmi 对齐：内核报的代际比最新一档新就取最新，比最老一档旧就取最老。 */
-    private fun formatKmi(androidVersion: String, kernelVersion: String, generation: Int?): String {
+    /** 与 ksud 的 format_kmi 对齐：按 sublevel 阈值选代；低于最老下限归最老，取不到 sublevel 兜底最新。 */
+    private fun formatKmi(androidVersion: String, kernelVersion: String, sublevel: Int?): String {
         val kmi = "$androidVersion-$kernelVersion"
-        val generations = kmiGenerations[kmi] ?: return kmi
-        val chosen = when (generation) {
-            null -> generations.last()
-            else -> generations.lastOrNull { it <= generation } ?: generations.first()
+        val rules = kmiGenerations[kmi] ?: return kmi
+        val chosen = when (sublevel) {
+            null -> rules.last().second
+            else -> rules.lastOrNull { sublevel >= it.first }?.second ?: rules.first().second
         }
         return "$kmi-kg$chosen"
     }
@@ -201,8 +200,8 @@ object BootKernelVersion {
             val text = String(buffer, i, nul - i, StandardCharsets.UTF_8)
             kmiRegex.find(text)?.let { match ->
                 return formatKmi(
-                    match.groupValues[2],
-                    match.groupValues[1],
+                    match.groupValues[4],
+                    "${match.groupValues[1]}.${match.groupValues[2]}",
                     match.groupValues[3].toIntOrNull(),
                 )
             }

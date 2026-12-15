@@ -2,9 +2,8 @@ package com.sukisu.ultra.ui.component.dialog
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import com.sukisu.ultra.ui.component.miuix.destructiveTextButtonColorsMiuix
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
  * 危险操作（删除 / 卸载 / 清空 / 重置）的确认按钮：红字，不用主色。
@@ -24,6 +23,6 @@ internal fun DestructiveTextButton(
         onClick = onClick,
         modifier = modifier,
         enabled = enabled,
-        colors = ButtonDefaults.textButtonColors(textColor = MiuixTheme.colorScheme.error),
+        colors = destructiveTextButtonColorsMiuix(),
     )
 }

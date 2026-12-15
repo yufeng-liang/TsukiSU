@@ -266,7 +266,7 @@ class HorizonKernelWorker(
                 // 非零退出码在那边只会留一条日志，这里必须把失败显性化。
                 val libadbroot = File(context.applicationInfo.nativeLibraryDir, "libadbroot.so").absolutePath
                 val ksudInstallOk = execKsud(
-                    "install --libadbroot $libadbroot --data-path ${context.applicationInfo.deviceProtectedDataDir}",
+                    "install --libadbroot ${shellQuote(libadbroot)} --data-path ${shellQuote(context.applicationInfo.deviceProtectedDataDir)}",
                     true,
                 )
                 if (!ksudInstallOk) {
@@ -341,7 +341,7 @@ class HorizonKernelWorker(
             // 查找Image文件
             val findImageResult = try {
                 val shell = getRootShell()
-                ShellUtils.fastCmd(shell, "find $extractDir -name '*Image*' -type f").trim()
+                ShellUtils.fastCmd(shell, "find ${shellQuote(extractDir)} -name '*Image*' -type f").trim()
             } catch (_: Exception) {
                 throw IOException(context.getString(R.string.kpm_image_file_not_found))
             }

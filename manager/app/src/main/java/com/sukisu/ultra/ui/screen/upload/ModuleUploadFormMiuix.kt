@@ -176,6 +176,7 @@ fun ModuleUploadFormMiuix(
                                     },
                                     painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
                                     contentDescription = stringResource(R.string.action_back),
+                                    tint = colorScheme.onSurface,
                                 )
                             }
                         },

@@ -149,6 +149,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.DpOffset
 import coil.compose.AsyncImage
 import com.sukisu.ultra.R
+import com.sukisu.ultra.ui.component.miuix.destructiveTextButtonColorsMiuix
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.Badge
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
@@ -1196,7 +1197,7 @@ fun AiChatMiuix(
                                 )
                             },
                             modifier = Modifier.weight(1f),
-                            colors = ButtonDefaults.textButtonColors(textColor = colorScheme.error),
+                            colors = destructiveTextButtonColorsMiuix(),
                         )
                     }
                     TextButton(
@@ -1248,9 +1249,7 @@ fun AiChatMiuix(
                             closeSessions()
                         },
                         modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.textButtonColors(
-                            textColor = colorScheme.error,
-                        ),
+                        colors = destructiveTextButtonColorsMiuix(),
                     )
                 }
             },

@@ -22,6 +22,7 @@ import androidx.core.net.toUri
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.sukisu.ultra.ui.util.listModules
+import com.sukisu.ultra.ui.util.shellQuote
 import com.sukisu.ultra.ui.util.withNewRootShell
 import com.topjohnwu.superuser.CallbackList
 import com.topjohnwu.superuser.ShellUtils
@@ -48,13 +49,44 @@ class WebViewInterface(private val state: WebUIState) {
     private val webView get() = state.webView
     private val modDir get() = state.modDir
 
+    init {
+        // 让 KsuPm 侧也能用同一个来源口径复核当前页面。
+        KsuPm.webViewProvider = { webView }
+    }
+
+    /**
+     * 桥侧兜底：当前页面必须是本地资产域。URL 尚未确定（首帧加载中）时保守放行，
+     * 外链导航已经在 WebViewClient 层被拦走，正常不会进到这里。
+     */
+    private fun originAllowed(): Boolean {
+        val current = webView?.url ?: return true
+        return isLocalWebUiUrl(Uri.parse(current))
+    }
+
+    private fun rejectMessage(): String = "Blocked: current page is not the local module WebUI"
+
+    /** 回调型接口被来源拒绝时，按原有 callback 协议回一个 -1 退出码，不执行 shell。 */
+    private fun rejectCallback(callbackFunc: String, message: String) {
+        state.exec { page ->
+            page.evaluateJavascript(
+                "(function() { try { ${callbackFunc}(-1, ${JSONObject.quote("")}, " +
+                    "${JSONObject.quote(message)}); } catch(e) { console.error(e); } })();"
+            )
+        }
+    }
+
     @JavascriptInterface
     fun exec(cmd: String): String {
+        if (!originAllowed()) return rejectMessage()
         return withNewRootShell(true) { ShellUtils.fastCmd(this, cmd) }
     }
 
     @JavascriptInterface
     fun exec(cmd: String, callbackFunc: String) {
+        if (!originAllowed()) {
+            rejectCallback(callbackFunc, rejectMessage())
+            return
+        }
         exec(cmd, null, callbackFunc)
     }
 
@@ -63,12 +95,13 @@ class WebViewInterface(private val state: WebUIState) {
 
         val cwd = opts.optString("cwd")
         if (!TextUtils.isEmpty(cwd)) {
-            sb.append("cd ${cwd};")
+            sb.append("cd ").append(cwd.shellQuote()).append(";")
         }
 
         opts.optJSONObject("env")?.let { env ->
             env.keys().forEach { key ->
-                sb.append("export ${key}=${env.getString(key)};")
+                sb.append("export ").append(key.shellQuote()).append("=")
+                    .append(env.getString(key).shellQuote()).append(";")
             }
         }
     }
@@ -79,6 +112,10 @@ class WebViewInterface(private val state: WebUIState) {
         options: String?,
         callbackFunc: String
     ) {
+        if (!originAllowed()) {
+            rejectCallback(callbackFunc, rejectMessage())
+            return
+        }
         val finalCommand = StringBuilder()
         processOptions(finalCommand, options)
         finalCommand.append(cmd)
@@ -97,6 +134,17 @@ class WebViewInterface(private val state: WebUIState) {
     }
     @JavascriptInterface
     fun spawn(command: String, args: String, options: String?, callbackFunc: String) {
+        if (!originAllowed()) {
+            state.exec { page ->
+                page.evaluateJavascript(
+                    "(function() { try { var msg = ${JSONObject.quote(rejectMessage())}; " +
+                        "${callbackFunc}.emit('exit', -1); " +
+                        "var err = new Error(); err.exitCode = -1; err.message = msg; " +
+                        "${callbackFunc}.emit('error', err); } catch(e) { console.error(e); } })();"
+                )
+            }
+            return
+        }
         val finalCommand = StringBuilder()
 
         processOptions(finalCommand, options)
@@ -197,6 +245,7 @@ class WebViewInterface(private val state: WebUIState) {
 
     @JavascriptInterface
     fun moduleInfo(): String {
+        if (!originAllowed()) return JSONObject().toString()
         val moduleInfos = JSONArray(listModules())
         val currentModuleInfo = JSONObject()
         currentModuleInfo.put("moduleDir", modDir)
@@ -219,12 +268,18 @@ class WebViewInterface(private val state: WebUIState) {
 
     @Deprecated("Use ksu.pm().listPackages() instead")
     @JavascriptInterface
-    fun listPackages(type: String): String = JSONArray(KsuPm.packageNames(type).sorted()).toString()
+    fun listPackages(type: String): String {
+        if (!originAllowed()) return JSONArray().toString()
+        return JSONArray(KsuPm.packageNames(type).sorted()).toString()
+    }
 
     @Deprecated("Use ksu.pm().getPackagesInfo() instead")
     @JavascriptInterface
     fun getPackagesInfo(packageNamesJson: String): String {
-        val packageNames = JSONArray(packageNamesJson)
+        if (!originAllowed()) return JSONArray().toString()
+        val packageNames = runCatching { JSONArray(packageNamesJson) }.getOrElse {
+            return JSONArray().toString()
+        }
         val jsonArray = JSONArray()
         val appMap = webUIPackages().associateBy { it.packageName }
         for (i in 0 until packageNames.length()) {
@@ -248,10 +303,10 @@ class WebViewInterface(private val state: WebUIState) {
     }
 
     @JavascriptInterface
-    fun io() = KsuIO
+    fun io(): KsuIO? = if (originAllowed()) KsuIO else null
 
     @JavascriptInterface
-    fun pm() = KsuPm
+    fun pm(): KsuPm? = if (originAllowed()) KsuPm else null
 
     fun destroy() {
         KsuIO.destroy()

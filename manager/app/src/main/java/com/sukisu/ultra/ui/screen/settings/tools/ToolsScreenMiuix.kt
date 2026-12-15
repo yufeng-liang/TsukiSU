@@ -83,7 +83,8 @@ fun ToolsMiuix(
                                     if (layoutDirection == LayoutDirection.Rtl) scaleX = -1f
                                 },
                                 painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
-                                contentDescription = null
+                                contentDescription = null,
+                                tint = colorScheme.onBackground
                             )
                         }
                     }

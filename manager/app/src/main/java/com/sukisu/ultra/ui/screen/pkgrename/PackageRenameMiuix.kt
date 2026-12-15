@@ -83,6 +83,7 @@ import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
+import com.sukisu.ultra.ui.component.miuix.dangerTextButtonColorsMiuix
 import com.sukisu.ultra.ui.component.miuix.GlassBarSurface
 import com.sukisu.ultra.ui.component.miuix.TopAppBar
 import top.yukonga.miuix.kmp.blur.Backdrop
@@ -380,7 +381,7 @@ private fun PackageActionBar(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(50.dp),
-                            colors = ButtonDefaults.textButtonColors(textColor = colorScheme.error),
+                            colors = dangerTextButtonColorsMiuix(),
                         )
                     }
                     PrimaryButton(

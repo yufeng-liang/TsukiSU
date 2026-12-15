@@ -212,6 +212,7 @@ fun ModuleUploadListMiuix(
                                     },
                                     painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
                                     contentDescription = null,
+                                    tint = colorScheme.onSurface,
                                 )
                             }
                         },
