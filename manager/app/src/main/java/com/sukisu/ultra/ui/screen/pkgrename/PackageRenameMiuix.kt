@@ -36,8 +36,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDownward
-// Miuix 也有一份 Icon(painter=…)，直接两个都叫 Icon 会重载冲突，这里给 Material 的起别名。
-import androidx.compose.material3.Icon as MaterialIcon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -45,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -442,14 +441,15 @@ private fun CurrentPackageCard(currentPackage: String) {
 }
 
 /**
- * 两卡之间只留一个箭头。用 Material 的 ArrowDownward（带杆的下箭头）而不是 miuix 图标集里的
- * 折角：折角放大后只剩两道细线，跟上下两张卡片不是一个重量级；带杆箭头语义也更直接。
+ * 两卡之间只留一个箭头。用 material-icons 扩展包里的 ArrowDownward（带杆的下箭头）而不是
+ * miuix 图标集里的折角：折角放大后只剩两道细线，跟上下两张卡片不是一个重量级；带杆箭头
+ * 语义也更直接。图标取自 material-icons（不是 material3 组件），Miuix 侧仍走自己的 Icon。
  */
 @Composable
 private fun RenameArrow() {
     Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        MaterialIcon(
-            imageVector = Icons.Rounded.ArrowDownward,
+        Icon(
+            painter = rememberVectorPainter(Icons.Rounded.ArrowDownward),
             contentDescription = null,
             tint = colorScheme.onSurfaceVariantSummary,
             modifier = Modifier.size(24.dp),

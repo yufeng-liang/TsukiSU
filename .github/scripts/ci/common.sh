@@ -189,7 +189,7 @@ ci_artifact_cnb_put() {
 		if ! cnb_asset_put "$archive" "${name}.tar.gz" "$id" "$repo"; then
 			break
 		fi
-		if cnb_release_assets "$tag" "$repo" | grep -qxF "${name}.tar.gz"; then
+		if grep -qxF "${name}.tar.gz" < <(cnb_release_assets "$tag" "$repo"); then
 			archived=1
 			break
 		fi

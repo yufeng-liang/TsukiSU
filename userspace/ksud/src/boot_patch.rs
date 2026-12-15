@@ -473,7 +473,7 @@ pub fn format_kmi(android_version: &str, kernel_version: &str, sublevel: Option<
             .rev()
             .find(|(min, _)| v >= *min)
             .map(|(_, g)| *g)
-            .unwrap_or(rules[0].1),
+            .or_else(|| rules.first().map(|(_, g)| *g)),
         None => rules.last().map(|(_, g)| *g),
     };
     match chosen {

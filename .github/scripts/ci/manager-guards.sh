@@ -30,7 +30,7 @@ report() { printf '%s\n' "$*"; }
 #   app_name                       由 manager/app/build.gradle.kts 的 resValue 生成，不在 XML 里
 #   module_update_progress_percent 是 translatable="false" 的格式串，只在 values 里出现
 # ---------------------------------------------------------------------------
-EXEMPT="app_name module_update_progress_percent"
+EXEMPT=(app_name module_update_progress_percent)
 
 collect_keys() { # $1 = res 语言目录
     # 不用 find|xargs：Git-bash 的 xargs 在超长参数表上会直接 abort，而 CI 是 Linux、
@@ -54,7 +54,7 @@ collect_keys "$RES/values" > "$TMP/keys.en"
 collect_keys "$RES/values-zh-rCN" > "$TMP/keys.zh"
 collect_refs > "$TMP/refs"
 
-printf '%s\n' $EXEMPT | sort -u > "$TMP/exempt"
+printf '%s\n' "${EXEMPT[@]}" | sort -u > "$TMP/exempt"
 
 for lang in en zh; do
     comm -23 "$TMP/refs" "$TMP/keys.$lang" | comm -23 - "$TMP/exempt" > "$TMP/missing.$lang"
