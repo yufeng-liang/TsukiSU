@@ -467,15 +467,17 @@ pub fn format_kmi(android_version: &str, kernel_version: &str, sublevel: Option<
     let Some((_, rules)) = KMI_GENERATIONS.iter().find(|(name, _)| *name == kmi) else {
         return kmi;
     };
-    let chosen = match sublevel {
-        Some(v) => rules
-            .iter()
-            .rev()
-            .find(|(min, _)| v >= *min)
-            .map(|(_, g)| *g)
-            .or_else(|| rules.first().map(|(_, g)| *g)),
-        None => rules.last().map(|(_, g)| *g),
-    };
+    let chosen = sublevel.map_or_else(
+        || rules.last().map(|(_, g)| *g),
+        |v| {
+            rules
+                .iter()
+                .rev()
+                .find(|(min, _)| v >= *min)
+                .map(|(_, g)| *g)
+                .or_else(|| rules.first().map(|(_, g)| *g))
+        },
+    );
     match chosen {
         Some(g) => format!("{kmi}-kg{g}"),
         None => kmi,

@@ -160,6 +160,10 @@ struct CpioHeader {
 
 /// 去掉路径前导 `/`：fs_config 条目常写成 `/system/bin/...`，而 cpio 名是相对路径，
 /// 比较前归一化两侧，避免斜杠不一致导致全部落到默认条目。
+///
+/// 不标 `const fn`：切片模式在 const 上下文里的可用性随工具链变化，这里没必要为
+/// 一个小小的归一化函数赌 MSRV（clippy 的 missing_const_for_fn 在此显式关掉）。
+#[allow(clippy::missing_const_for_fn)]
 fn strip_leading_slashes(mut b: &[u8]) -> &[u8] {
     while let [b'/', rest @ ..] = b {
         b = rest;

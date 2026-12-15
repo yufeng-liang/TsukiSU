@@ -121,7 +121,7 @@ pub fn manifest_backup_name(manifest: &str, stamp: u64, attempt: u32) -> String 
 }
 
 /// `config set --apply` 是否应该真正加载模块：禁用模块只保存配置。
-pub fn should_load_config(enabled: bool, apply: bool) -> bool {
+pub const fn should_load_config(enabled: bool, apply: bool) -> bool {
     enabled && apply
 }
 

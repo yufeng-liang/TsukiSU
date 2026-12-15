@@ -1824,7 +1824,7 @@ pub fn run() -> Result<()> {
             match command {
                 Kpm::Load { path, args } => {
                     let path_str = path.to_str().ok_or_else(|| {
-                        anyhow::anyhow!("module path is not valid UTF-8: {path:?}")
+                        anyhow::anyhow!("module path is not valid UTF-8: {}", path.display())
                     })?;
                     crate::kpm::load_module(path_str, args.as_deref())
                 }
