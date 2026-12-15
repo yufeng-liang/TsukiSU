@@ -15,7 +15,10 @@ mv .ddk-version .ddk-version.bak 2> /dev/null || true
 for kmi in $KMIS; do
     echo "========== Building $kmi =========="
     ODIR="$(realpath .)/out/$kmi"
-    if ddk build "$kmi" "ODIR=$ODIR" -e CONFIG_KSU=m; then
+    # Generation-split KMIs (android17-6.18-kg5/-kg6) share one ddk source tree;
+    # the tree name has no -kgN suffix, so strip it before calling ddk.
+    base=${kmi%-kg*}
+    if ddk build "$base" "ODIR=$ODIR" -e CONFIG_KSU=m; then
         if [ -f "$ODIR/kernelsu.ko" ]; then
             cp "$ODIR/kernelsu.ko" "kernelsu-${kmi}.ko"
             llvm-strip -d "kernelsu-${kmi}.ko"

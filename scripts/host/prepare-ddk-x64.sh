@@ -6,6 +6,30 @@ KMIS=(android12-5.10 android13-5.10 android13-5.15 android14-5.15 android14-6.1 
 CLANGS=(clang-r416183b clang-r450784e clang-r450784e clang-r487747c clang-r487747c clang-r510928 clang-r536225 clang-r596125)
 RUSTS=(none none none none none none rust-1.82.0 rust-1.91.1.p4)
 
+DDK_DIR=/opt/ddk
+
+# Pre-flight: every clang / rust toolchain used by the KMI list must already be
+# placed in the local DDK directory.  Report exactly what is missing and where it
+# is expected instead of letting make fail later with an unreadable compiler or
+# linker error.
+missing=0
+for i in "${!KMIS[@]}"; do
+    clangv=${CLANGS[i]}
+    rustv=${RUSTS[i]}
+    if [ "$clangv" != "none" ] && [ ! -d "$DDK_DIR/clang/$clangv" ]; then
+        echo "[prepare-ddk-x64] missing Clang toolchain: $DDK_DIR/clang/$clangv"
+        missing=1
+    fi
+    if [ "$rustv" != "none" ] && [ ! -d "$DDK_DIR/rust/$rustv" ]; then
+        echo "[prepare-ddk-x64] missing Rust toolchain: $DDK_DIR/rust/$rustv"
+        missing=1
+    fi
+done
+if [ "$missing" -ne 0 ]; then
+    echo "[prepare-ddk-x64] toolchains missing: put the clang / rust toolchains listed above into $DDK_DIR first."
+    exit 1
+fi
+
 
 for i in "${!KMIS[@]}"; do
     kmi=${KMIS[i]}

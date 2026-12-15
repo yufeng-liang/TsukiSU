@@ -28,6 +28,7 @@
 #include "kpm.h"
 #include "compact.h"
 #include "policy/allowlist.h"
+#include "policy/uid_policy.h"
 #include "manager/manager_identity.h"
 
 static int sukisu_is_su_allow_uid(uid_t uid)
@@ -52,15 +53,36 @@ static int sukisu_is_current_uid_manager(void)
 
 static uid_t sukisu_get_manager_uid(void)
 {
-    return ksu_manager_appid;
+    return ksu_get_manager_appid();
 }
 
 static void sukisu_set_manager_uid(uid_t uid, int force)
 {
-    // Legacy KPM entry point: modules may call this from arbitrary context, so it must not
-    // take the policy mutex. The in-tree paths go through ksu_set_manager_appid() instead.
-    if (force || ksu_manager_appid == -1)
+    /*
+     * Legacy KPM entry point: modules may call this from arbitrary context, so the
+     * policy mutex must never be taken unconditionally (it can sleep). Try to take
+     * it, so a successful change also bumps the snapshot generation and wakes the
+     * event readers; if the caller context does not allow sleeping, fall back to
+     * the lock-free single-field update these modules used to get.
+     */
+    bool changed;
+
+    if (!mutex_trylock(&ksu_uid_policy_mutex)) {
+        if (force || ksu_get_manager_appid() == KSU_INVALID_APPID)
+            WRITE_ONCE(ksu_manager_appid, uid);
+        return;
+    }
+
+    changed = ksu_get_manager_appid() != uid
+        && (force || ksu_get_manager_appid() == KSU_INVALID_APPID);
+    if (changed) {
         WRITE_ONCE(ksu_manager_appid, uid);
+        ksu_uid_policy_changed();
+    }
+    mutex_unlock(&ksu_uid_policy_mutex);
+
+    if (changed)
+        ksu_uid_policy_notify();
 }
 
 struct CompactAddressSymbol {

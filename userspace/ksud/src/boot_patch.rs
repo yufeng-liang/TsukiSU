@@ -68,18 +68,7 @@ mod android {
     }
 
     fn parse_kmi(version: &str) -> Result<String> {
-        let re = Regex::new(r"(.* )?(\d+\.\d+)(\S+)?(android\d+)(?:-(\d+))?(.*)")?;
-        let cap = re
-            .captures(version)
-            .ok_or_else(|| anyhow::anyhow!("Failed to get KMI from boot/modules"))?;
-        let android_version = cap.get(4).map_or("", |m| m.as_str());
-        let kernel_version = cap.get(2).map_or("", |m| m.as_str());
-        let generation = cap.get(5).and_then(|m| m.as_str().parse().ok());
-        Ok(super::format_kmi(
-            android_version,
-            kernel_version,
-            generation,
-        ))
+        super::parse_kmi_str(version)
     }
 
     fn parse_kmi_from_uname() -> Result<String> {
@@ -466,30 +455,52 @@ fn map_file(file: &Path) -> Result<Mmap> {
 }
 
 /// 同一 Android 版本里 ABI 断过代、需要分代出包的 KMI（名字形如 `<kmi>-kg<代际>`）。
-const KMI_GENERATIONS: &[(&str, &[u32])] = &[("android17-6.18", &[5, 6])];
+/// 每条规则：(sublevel 下限, 代际号)，按下限升序；sublevel 达到某档下限即取该代际。
+const KMI_GENERATIONS: &[(&str, &[(u32, u32)])] = &[("android17-6.18", &[(32, 5), (65, 6)])];
 
-/// 把 `android15-6.6` 这种 KMI 名补上代际后缀：只对 [KMI_GENERATIONS] 里列出的 KMI 生效，
-/// 取不超过当前代际的最大一档；内核没报代际时按最新一档算。
-pub fn format_kmi(android_version: &str, kernel_version: &str, generation: Option<u32>) -> String {
+/// 把 `android15-6.6` 这种 KMI 名补上代际后缀：只对 [KMI_GENERATIONS] 里列出的 KMI 生效。
+/// 按内核版本的 sublevel（第三段，如 `6.18.40` 里的 40）阈值分代：
+/// 6.18.32 ≤ v < 6.18.65 → kg5，v ≥ 6.18.65 → kg6；低于最老一档下限归最老代际，
+/// 拿不到 sublevel 时兜底最新一档（与历史默认一致）。
+pub fn format_kmi(android_version: &str, kernel_version: &str, sublevel: Option<u32>) -> String {
     let kmi = format!("{android_version}-{kernel_version}");
-    let Some((_, generations)) = KMI_GENERATIONS.iter().find(|(name, _)| *name == kmi) else {
+    let Some((_, rules)) = KMI_GENERATIONS.iter().find(|(name, _)| *name == kmi) else {
         return kmi;
     };
-    let chosen = generation
-        .and_then(|current| generations.iter().rev().find(|g| **g <= current))
-        .or_else(|| match generation {
-            Some(_) => generations.first(),
-            None => generations.last(),
-        });
+    let chosen = match sublevel {
+        Some(v) => rules
+            .iter()
+            .rev()
+            .find(|(min, _)| v >= *min)
+            .map(|(_, g)| *g)
+            .unwrap_or(rules[0].1),
+        None => rules.last().map(|(_, g)| *g),
+    };
     match chosen {
         Some(g) => format!("{kmi}-kg{g}"),
         None => kmi,
     }
 }
 
-pub fn parse_kmi(buffer: &[u8]) -> Result<String> {
-    let re = Regex::new(r"(\d+\.\d+)(?:\S+)?(android\d+)(?:-(\d+))?")
+/// 从一条内核版本串（uname release / vermagic / 内核 banner）解析 KMI 名。
+fn parse_kmi_str(version: &str) -> Result<String> {
+    let re = Regex::new(r"(\d+)\.(\d+)\.(\d+)(?:\S+)?(android\d+)")
         .context("Failed to compile regex")?;
+    let cap = re
+        .captures(version)
+        .ok_or_else(|| anyhow!("Failed to get KMI from kernel version"))?;
+    let major = cap.get(1).unwrap().as_str();
+    let minor = cap.get(2).unwrap().as_str();
+    let sublevel = cap.get(3).and_then(|m| m.as_str().parse().ok());
+    let android_version = cap.get(4).unwrap().as_str();
+    Ok(format_kmi(
+        android_version,
+        &format!("{major}.{minor}"),
+        sublevel,
+    ))
+}
+
+pub fn parse_kmi(buffer: &[u8]) -> Result<String> {
     buffer
         .windows(4)
         .enumerate()
@@ -506,15 +517,8 @@ pub fn parse_kmi(buffer: &[u8]) -> Result<String> {
             let a = &buffer[i..buffer.len().min(i + 100)];
             if let Some(e) = a.iter().position(|c| *c == 0)
                 && let Ok(s) = std::str::from_utf8(&a[..e])
-                && let Some(caps) = re.captures(s)
-                && let (Some(kernel_version), Some(android_version)) = (caps.get(1), caps.get(2))
             {
-                let generation = caps.get(3).and_then(|m| m.as_str().parse().ok());
-                Some(format_kmi(
-                    android_version.as_str(),
-                    kernel_version.as_str(),
-                    generation,
-                ))
+                parse_kmi_str(s).ok()
             } else {
                 None
             }
@@ -1519,7 +1523,7 @@ pub fn boot_kernel(command: BootKernelCommand) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::format_kmi;
+    use super::{format_kmi, parse_kmi};
 
     #[test]
     fn kmi_without_generation_split_is_unchanged() {
@@ -1528,23 +1532,46 @@ mod tests {
     }
 
     #[test]
-    fn kmi_generation_picks_newest_not_exceeding() {
+    fn kmi_sublevel_threshold_splits_generation() {
+        // 6.18.32 ≤ v < 6.18.65 → kg5；v ≥ 6.18.65 → kg6。
         assert_eq!(
-            format_kmi("android17", "6.18", Some(5)),
+            format_kmi("android17", "6.18", Some(32)),
             "android17-6.18-kg5"
         );
         assert_eq!(
-            format_kmi("android17", "6.18", Some(6)),
+            format_kmi("android17", "6.18", Some(64)),
+            "android17-6.18-kg5"
+        );
+        assert_eq!(
+            format_kmi("android17", "6.18", Some(65)),
             "android17-6.18-kg6"
         );
         assert_eq!(
-            format_kmi("android17", "6.18", Some(7)),
+            format_kmi("android17", "6.18", Some(70)),
             "android17-6.18-kg6"
         );
+        // 低于最老一档下限归最老代际；拿不到 sublevel 兜底最新一档。
         assert_eq!(
-            format_kmi("android17", "6.18", Some(1)),
+            format_kmi("android17", "6.18", Some(18)),
             "android17-6.18-kg5"
         );
         assert_eq!(format_kmi("android17", "6.18", None), "android17-6.18-kg6");
+    }
+
+    #[test]
+    fn parse_kmi_real_version_strings() {
+        let cases: &[(&str, &str)] = &[
+            ("6.18.32-android17-6.18-8-g3f2a1b9c", "android17-6.18-kg5"),
+            ("6.18.64-android17-6.18-8-g3f2a1b9c", "android17-6.18-kg5"),
+            ("6.18.65-android17-6.18-8-g3f2a1b9c", "android17-6.18-kg6"),
+            ("6.18.70-android17-6.18-8-g3f2a1b9c", "android17-6.18-kg6"),
+        ];
+        for (input, expected) in cases {
+            assert_eq!(
+                parse_kmi(input.as_bytes()).unwrap(),
+                *expected,
+                "input: {input}"
+            );
+        }
     }
 }

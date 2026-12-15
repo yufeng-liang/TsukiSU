@@ -158,6 +158,12 @@ struct CpioHeader {
     rdev_minor: u32,
 }
 
+/// 去掉路径前导 `/`：fs_config 条目常写成 `/system/bin/...`，而 cpio 名是相对路径，
+/// 比较前归一化两侧，避免斜杠不一致导致全部落到默认条目。
+fn strip_leading_slashes(b: &[u8]) -> &[u8] {
+    b.trim_start_matches(b'/')
+}
+
 struct CpioWriter<'a, W: Write> {
     writer: BufWriter<W>,
     total_size: u64,
@@ -204,7 +210,7 @@ impl<'a, W: Write> CpioWriter<'a, W> {
             if entry.path.is_empty() {
                 fallback = Some(entry);
             }
-            if entry.path == cpio_path {
+            if strip_leading_slashes(entry.path) == strip_leading_slashes(cpio_path) {
                 let mode = (raw_mode & !0o7777) | (entry.mode & 0o7777);
                 return Ok((entry.uid, entry.gid, mode));
             }

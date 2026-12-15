@@ -331,12 +331,13 @@ pub fn get_sulog_fd() -> Result<RawFd> {
 pub fn get_uid_policy_snapshot(
     cmd: &mut ksu_uapi::ksu_get_uid_policy_snapshot_cmd,
     entries: &mut [ksu_uapi::ksu_uid_policy],
-) -> Result<()> {
+) -> Result<i32> {
     cmd.entries = entries.as_mut_ptr() as u64;
     cmd.capacity = u32::try_from(entries.len())?;
     cmd.reserved = [0; 3];
-    ksuctl(ksu_uapi::KSU_IOCTL_GET_UID_POLICY_SNAPSHOT, cmd)?;
-    Ok(())
+    // 走 ksuctl_io 保留原始 errno：快照满时内核返回 -ENOSPC，调用方需按 cmd.count
+    // 扩容后重试，不能把它当成普通硬失败上抛。
+    ksuctl_io(ksu_uapi::KSU_IOCTL_GET_UID_POLICY_SNAPSHOT, cmd).map_err(anyhow::Error::from)
 }
 
 #[allow(dead_code)]
