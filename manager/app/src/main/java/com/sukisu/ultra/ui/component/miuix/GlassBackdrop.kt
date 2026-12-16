@@ -2,9 +2,13 @@ package com.sukisu.ultra.ui.component.miuix
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import top.yukonga.miuix.kmp.blur.Backdrop
+import top.yukonga.miuix.kmp.nav.core.LocalNavTransitionScope
 
 /**
  * 页面级玻璃采样源。
@@ -15,7 +19,8 @@ import top.yukonga.miuix.kmp.blur.Backdrop
  *
  * 这里用登记栈而不是单槽：横向 pager 会同时组合多个 tab，二级页面也有自己的采样层。
  * 单槽只记住最后一次登记，非当前页重组或二级页返回时很容易把采样源换成不可见的图层或清空；
- * 栈顶始终是最近登记、且通常就是用户当前看到的页面，二级页销毁时自动回落到下面的封面页。
+ * 栈顶始终是最近登记、且通常是用户当前看到的页面（登记资格由 registerGlassBackdrop 按
+ * 导航层级把关），当前页销毁时自动回落到下面的封面页。
  */
 class GlassBackdropHolder {
     private val registered = mutableStateListOf<Backdrop>()
@@ -38,6 +43,12 @@ private val DefaultGlassBackdropHolder = GlassBackdropHolder()
 
 val LocalGlassBackdropHolder = staticCompositionLocalOf { DefaultGlassBackdropHolder }
 
+/**
+ * MainActivity 在 NavDisplay 外层提供 true：让 [registerGlassBackdrop] 按导航层级判断页面是否
+ * 位于最上层。预览等没有 NavDisplay 的环境保持 false，退回只按调用方 [enabled] 登记。
+ */
+internal val LocalNavBackdropGate = staticCompositionLocalOf { false }
+
 /** 当前页的玻璃采样图层；没有页面登记时为 null。 */
 val LocalGlassBackdrop: Backdrop?
     @Composable get() = LocalGlassBackdropHolder.current.backdrop
@@ -49,18 +60,42 @@ val LocalGlassBackdrop: Backdrop?
  * 避免不可见页面的图层盖住真正可见的那一页，浮层就会采到屏幕外的一层空白。
  * 只在 [backdrop] 或 [enabled] 变化时登记/注销，不随每次重组重排栈顶：否则浮层打开后，
  * 页面一次普通重组就会把页面图层重新压到浮层之上，让浮层又采到缺少 FAB 的旧图层。
+ *
+ * 另外还要按导航层级把关：MiuixDefaultKeepCovered 会把被盖住的那页留在组合里，三级页面
+ * 返回二级页面时，更下层被盖住的 Main（含 pager 各 tab）会重新组合，它的采样层注册时机
+ * 晚于仍在栈顶的二级页，按登记顺序就会压到二级页头上。此后二级页的玻璃弹窗会采到被视差
+ * 挪到屏幕外的下层页面图层，右侧采出边界外变成一条透明带。这里读取 NavDisplay 给每个
+ * entry 的 relativeDepth（0 = 当前置顶页，>0 为被盖住的页，<0 为入场/离场中的页），只在
+ * 页面进入屏幕中央（d <= 0.5）时登记，被盖住的页面无论何时重新组合都不会占用栈顶。
  */
 @Composable
 internal fun registerGlassBackdrop(backdrop: Backdrop?, enabled: Boolean = true) {
+    if (backdrop == null) return
+    val isTopEntry = isTopNavEntry()
+    val active = enabled && isTopEntry
     val holder = LocalGlassBackdropHolder.current
-    DisposableEffect(backdrop, enabled) {
-        if (enabled && backdrop != null) {
+    DisposableEffect(holder, backdrop, active) {
+        if (active) {
             holder.register(backdrop)
-        }
-        onDispose {
-            if (backdrop != null) {
-                holder.unregister(backdrop)
-            }
+            onDispose { holder.unregister(backdrop) }
+        } else {
+            onDispose {}
         }
     }
+}
+
+/**
+ * 当前 entry 是否位于导航栈最上层（或正处于成为最上层的途中）。
+ *
+ * 不在 NavDisplay 里的环境（预览等）[LocalNavBackdropGate] 为 false，恒返回 true。
+ * relativeDepth 是随转场逐帧更新的快照状态，用 derivedStateOf 收敛成布尔值，只在跨过 0.5 时触发重组。
+ */
+@Composable
+internal fun isTopNavEntry(): Boolean {
+    if (!LocalNavBackdropGate.current) return true
+    val navScope = LocalNavTransitionScope.current
+    val top by remember(navScope) {
+        derivedStateOf { navScope.relativeDepth <= 0.5f }
+    }
+    return top
 }

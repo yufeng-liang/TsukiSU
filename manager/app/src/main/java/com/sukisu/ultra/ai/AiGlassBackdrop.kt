@@ -5,6 +5,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
+import com.sukisu.ultra.ui.component.miuix.isTopNavEntry
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.material.isRenderEffectSupported
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
@@ -43,12 +44,17 @@ internal fun isAiGlassEffectAvailable(): Boolean =
         isRenderEffectSupported() &&
         isRuntimeShaderSupported()
 
-/** 在 ai 页面里登记自己的采样源；backdrop 为 null（不支持模糊）时什么都不做。 */
+/**
+ * 在 ai 页面里登记自己的采样源；backdrop 为 null（不支持模糊）时什么都不做。
+ * 和 app 页面一样只让导航栈最上层的页面登记：被盖住但仍留在组合里的页面重新组合时，
+ * 不能因为登记得晚就压到栈顶页的采样源上面。
+ */
 @Composable
 fun AiPageBackdropRegistration(backdrop: Backdrop?) {
     val token = remember(backdrop) { Any() }
-    DisposableEffect(token, backdrop) {
-        if (backdrop != null) AiPageBackdropRegistry.add(token, backdrop)
+    val active = backdrop != null && isTopNavEntry()
+    DisposableEffect(token, backdrop, active) {
+        if (active) AiPageBackdropRegistry.add(token, backdrop!!)
         onDispose { AiPageBackdropRegistry.remove(token) }
     }
 }

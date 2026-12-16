@@ -136,6 +136,7 @@ import com.sukisu.ultra.ai.LocalAiTopBarPillFade
 import com.sukisu.ultra.ai.LocalAiProgressiveBlur
 import com.sukisu.ultra.ui.component.miuix.GlassBackdropHolder
 import com.sukisu.ultra.ui.component.miuix.LocalGlassBackdropHolder
+import com.sukisu.ultra.ui.component.miuix.LocalNavBackdropGate
 import com.sukisu.ultra.ai.api.AiFeatureBridge
 import com.sukisu.ultra.ai.host.ManagerAiTarget
 import com.sukisu.ultra.ui.screen.appicon.AppIconScreen
@@ -1024,14 +1025,18 @@ class MainActivity : ComponentActivity() {
                             }
                         }
 
-                        when (uiMode) {
-                            UiMode.Material -> androidx.compose.material3.Scaffold(
-                                containerColor = if (hasCustomBackground) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer
-                            ) { navDisplay() }
+                        // 页面级玻璃采样层只在 NavDisplay 的最上层 entry 登记：被盖住的页面
+                        // 留在组合里时也可能重新组合，不能按登记顺序压到栈顶页之上。
+                        CompositionLocalProvider(LocalNavBackdropGate provides true) {
+                            when (uiMode) {
+                                UiMode.Material -> androidx.compose.material3.Scaffold(
+                                    containerColor = if (hasCustomBackground) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer
+                                ) { navDisplay() }
 
-                            UiMode.Miuix -> Scaffold(
-                                containerColor = if (hasCustomBackground) Color.Transparent else MiuixTheme.colorScheme.surface
-                            ) { navDisplay() }
+                                UiMode.Miuix -> Scaffold(
+                                    containerColor = if (hasCustomBackground) Color.Transparent else MiuixTheme.colorScheme.surface
+                                ) { navDisplay() }
+                            }
                         }
 
                         // 自更新悬浮进度：固定在状态栏下方，跨首页/模块/设置页始终可见。

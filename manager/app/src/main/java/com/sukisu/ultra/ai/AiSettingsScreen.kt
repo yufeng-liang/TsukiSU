@@ -451,9 +451,6 @@ private fun AiSettingsMiuix(
     val backdrop = rememberLayerBackdrop()
     // 玻璃渲染门控：模糊总开关与设备 RenderEffect/RuntimeShader 能力都满足时才启用。
     val barBlurEnabled = isAiGlassEffectAvailable()
-    // 同一个采样源登记给 ai 弹窗，助手设置里的对话框才能跟着玻璃化。
-    // 弹窗的采样源只跟玻璃渲染门控走，与聊天页一致；不满足时退回不透明面。
-    AiPageBackdropRegistration(if (barBlurEnabled) backdrop else null)
     // 玻璃顶栏只在「悬浮玻璃」档、且「渐进式背景模糊」打开时启用；
     // 官方玻璃带本身就是渐进模糊，开关关掉就退回不透明栏。
     val glassTopBar = LocalAiTopBarMode.current == AiTopBarMode.FloatingGlass &&
@@ -474,6 +471,10 @@ private fun AiSettingsMiuix(
     }
     // 这两档的栏都浮在内容上：内容要录进 backdrop，并靠滚动内容里的占位滑到栏下面。
     val floatingPageTopBar = glassTopBar || floatingTopBar != null
+    // 同一个采样源登记给 ai 弹窗，助手设置里的对话框才能跟着玻璃化。
+    // 只有内容真的挂上 layerBackdrop（悬浮/悬浮玻璃顶栏档）时才登记：标准档的页面内容不录制，
+    // 登记一个没接上录制器的层会让登记表栈顶指向一份永远为空的采样源。
+    AiPageBackdropRegistration(if (barBlurEnabled && floatingPageTopBar) backdrop else null)
     // 玻璃档的图标统一用 GlassIconButton，与应用设置页的玻璃顶栏一致。
     AiAppScaffold(
         containerColor = colorScheme.surface,
