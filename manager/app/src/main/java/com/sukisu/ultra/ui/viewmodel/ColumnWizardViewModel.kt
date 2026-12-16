@@ -308,8 +308,12 @@ class ColumnWizardViewModel(
      * 「root 命令失败/stat 失败」，避免把未知状态当成过期而自动覆盖用户文件。
      */
     private suspend fun keyboxFileState(): KeyboxFileState = withContext(Dispatchers.IO) {
-        val command = "for f in /data/adb/teesim/keybox.xml /data/adb/tricky_store/keybox.xml; do " +
-            "if [ -f \"\$f\" ]; then stat -c %Y \"\$f\"; exit 0; fi; done; echo MISSING"
+        // 注意：这条命令通过 ColumnRootIo 跑在进程级共享 root shell（KsuCli.SHELL）里，
+        // 顶层不能出现 exit/exec，否则会把共享 shell 本身结束掉，之后整个 App 的 root 状态
+        // 都会失效（首页报「获取 Root 失败」、底栏降级）。这里用标记位 + break 提前结束循环。
+        val command = "found=0; for f in /data/adb/teesim/keybox.xml /data/adb/tricky_store/keybox.xml; do " +
+            "if [ -f \"\$f\" ]; then stat -c %Y \"\$f\"; found=1; break; fi; done; " +
+            "[ \"\$found\" = 1 ] || echo MISSING"
         val outcome = ColumnRootIo.exec(command)
         if (!outcome.isSuccess) return@withContext KeyboxFileState(null, -1)
         val lines = outcome.out.map { it.trim() }.filter { it.isNotEmpty() }

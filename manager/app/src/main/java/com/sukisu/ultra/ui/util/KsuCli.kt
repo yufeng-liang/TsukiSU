@@ -16,6 +16,9 @@ import com.topjohnwu.superuser.CallbackList
 import com.topjohnwu.superuser.Shell
 import com.topjohnwu.superuser.ShellUtils
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -66,8 +69,44 @@ data class FlashResult(val code: Int, val err: String, val showReboot: Boolean, 
 }
 
 object KsuCli {
-    val SHELL: Shell = createRootShell()
-    val GLOBAL_MNT_SHELL: Shell = createRootShell(true)
+    private val shellLock = Any()
+
+    @Volatile
+    private var defaultShell: Shell = createRootShell()
+
+    @Volatile
+    private var globalMntShell: Shell = createRootShell(true)
+
+    private val _rootShellGeneration = MutableStateFlow(0)
+
+    /**
+     * 共享 root shell 每次被重建时递增。
+     *
+     * 界面层（如 MainActivity 的 isFullFeatured）观察它来重新计算派生状态，避免 shell 重建后
+     * 仍沿用失效期间的假值。正常 root 可用时不会变化。
+     */
+    val rootShellGeneration: StateFlow<Int> = _rootShellGeneration.asStateFlow()
+
+    val SHELL: Shell get() = obtainRootShell(globalMnt = false)
+    val GLOBAL_MNT_SHELL: Shell get() = obtainRootShell(globalMnt = true)
+
+    internal fun obtainRootShell(globalMnt: Boolean): Shell {
+        val current = if (globalMnt) globalMntShell else defaultShell
+        // status >= 0：Shell 对象仍可用（root shell 或降级的非 root shell）。只有 UNKNOWN(-1)
+        // 表示 libsu 已释放/进程已死，这种对象不会自愈，直接重建；非 root 场景不重试，避免 su 风暴。
+        if (current.getStatus() != Shell.UNKNOWN) return current
+        synchronized(shellLock) {
+            val latest = if (globalMnt) globalMntShell else defaultShell
+            if (latest.getStatus() != Shell.UNKNOWN) return latest
+            Log.w(TAG, "root shell died (globalMnt=$globalMnt), recreating")
+            val fresh = createRootShell(globalMnt)
+            if (globalMnt) globalMntShell = fresh else defaultShell = fresh
+            runCatching { latest.close() }
+            _rootShellGeneration.value += 1
+            Log.w(TAG, "root shell recreated (globalMnt=$globalMnt, isRoot=${fresh.isRoot})")
+            return fresh
+        }
+    }
 }
 
 fun getRootShell(globalMnt: Boolean = false): Shell {

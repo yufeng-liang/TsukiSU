@@ -204,6 +204,7 @@ import com.sukisu.ultra.ui.util.AospTransition
 import com.sukisu.ultra.ui.util.BackgroundNavTransition
 import com.sukisu.ultra.ui.util.BlurredBar
 import com.sukisu.ultra.ui.util.ImageStorage
+import com.sukisu.ultra.ui.util.KsuCli
 import com.sukisu.ultra.ui.util.LocaleHelper
 import com.sukisu.ultra.ui.util.MiuixDefaultKeepCovered
 import com.sukisu.ultra.ui.util.NavTransitionStyle
@@ -1088,9 +1089,10 @@ fun MainScreen(
     // 非完整特性的内核只有首页可用，其余页面的数据源都是空的。上游
     // 1245e23f1 的做法是把分页器也收成一页，避免手势/程序化翻页滑到空白页；
     // 这里 isFullFeatured 必须先于 pagerState 求值。
-    // 它是一次 JNI 调用、且整个进程生命周期内不变，用 remember 钉住，
-    // 免得每次重组（切页、切换深浅色）都往 native 里走一趟。
-    val isFullFeatured = remember { Natives.isFullFeatured() }
+    // Natives.isFullFeatured() 里包含 rootAvailable()（读共享 root shell 的状态），
+    // shell 意外死亡重建后需要重新计算，不能永久 remember 首次结果（否则底栏/分页保持降级）。
+    val rootShellGeneration by KsuCli.rootShellGeneration.collectAsStateWithLifecycle()
+    val isFullFeatured = remember(rootShellGeneration) { Natives.isFullFeatured() }
     val pagerState = rememberPagerState(
         initialPage = if (isFullFeatured) initialPage else 0,
         pageCount = { if (isFullFeatured) MainPagerConfig.PAGE_COUNT else 1 },

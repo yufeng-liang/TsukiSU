@@ -105,6 +105,12 @@ internal object ColumnRootIo {
             get() = (err + out).map { it.trim() }.filter { it.isNotEmpty() }.joinToString("；")
     }
 
+    /**
+     * 执行一条或多条 root 命令。
+     *
+     * 命令跑在进程级共享 root shell（[getRootShell]）里，顶层禁止使用 `exit` / `exec`：
+     * 它们会结束或替换这个共享 shell，导致后续所有 root 操作与状态检测永久失败。
+     */
     fun exec(vararg commands: String): Outcome = try {
         val result = getRootShell().newJob().add(*commands).to(ArrayList(), null).exec()
         Outcome(result.isSuccess, result.out, result.err)
