@@ -4,6 +4,7 @@ import androidx.compose.foundation.pager.PagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -11,6 +12,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.sukisu.ultra.ui.util.KsuCli
 import com.sukisu.ultra.ui.viewmodel.sharedSettingsViewModel
 import com.sukisu.ultra.ui.viewmodel.SettingsViewModel
 import kotlinx.coroutines.CoroutineScope
@@ -125,9 +127,14 @@ fun BottomBar(
     navigationBadge: NavigationBadgeState,
     modifier: Modifier = Modifier,
 ) {
-    when (LocalUiMode.current) {
-        UiMode.Miuix -> BottomBarMiuix(blurBackdrop, backdrop, navigationBadge, modifier)
-        UiMode.Material -> BottomBarMaterial(backdrop, navigationBadge, modifier)
+    // 两套主题的底栏内部都会按 Natives.isFullFeatured() 决定画不画；root shell 死亡重建后
+    // 用 generation 作 key 重建子树，保证重新读取最新状态，而不是被 Compose 跳过沿用旧结果。
+    val rootShellGeneration by KsuCli.rootShellGeneration.collectAsStateWithLifecycle()
+    key(rootShellGeneration) {
+        when (LocalUiMode.current) {
+            UiMode.Miuix -> BottomBarMiuix(blurBackdrop, backdrop, navigationBadge, modifier)
+            UiMode.Material -> BottomBarMaterial(backdrop, navigationBadge, modifier)
+        }
     }
 }
 
@@ -136,8 +143,11 @@ fun SideRail(
     navigationBadge: NavigationBadgeState,
     modifier: Modifier = Modifier,
 ) {
-    when (LocalUiMode.current) {
-        UiMode.Miuix -> NavigationRailMiuix(navigationBadge, modifier)
-        UiMode.Material -> NavigationRailMaterial(navigationBadge, modifier)
+    val rootShellGeneration by KsuCli.rootShellGeneration.collectAsStateWithLifecycle()
+    key(rootShellGeneration) {
+        when (LocalUiMode.current) {
+            UiMode.Miuix -> NavigationRailMiuix(navigationBadge, modifier)
+            UiMode.Material -> NavigationRailMaterial(navigationBadge, modifier)
+        }
     }
 }
