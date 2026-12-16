@@ -39,15 +39,19 @@ CUT_DX = 56.0                                    # 内圆向右偏移
 CUT_R = 112.0                                    # 内圆半径（厚度 = R + dx - r）
 CUT_CX, CUT_CY = MOON_CX + CUT_DX, MOON_CY
 
+# 桌面图标里的月牙整体缩放（围绕画布中心 256,256）：0.86 让月牙离图标边框留出约 10% 的呼吸空间
+ICON_MOON_SCALE = 0.86
+
 # 系统启动页（Android 12+ SplashScreen）只能用「居中图标 + 纯色背景」，
 # 可见区域是半径 ≈171 的圆（512 画布），所以系统层只放缩小的月牙，不放星星。
 SPLASH_MOON_SCALE = 0.80
 
 # 动画时间常量统一放这里，Compose 全屏启动页（SplashScreen.kt）使用同一套参数
+ANIM_MOON_HOLD = 100         # 全屏页起始月牙在系统落点停留的时长（避免切层瞬间立刻动起来）
 ANIM_MAIN_DURATION = 420
-ANIM_STAR_FIRST_DELAY = 70   # 第一颗星的起始延迟
-ANIM_STAR_STAGGER = 70       # 相邻星的延迟间隔
-ANIM_STAR_DURATION = 260     # 单颗星「弹出 → 回缩 → 再闪 → 定住」的时长
+ANIM_STAR_FIRST_DELAY = ANIM_MOON_HOLD + 70   # 第一颗星的起始延迟（与月牙起飞同步，晚 70ms）
+ANIM_STAR_STAGGER = 65       # 相邻星的延迟间隔
+ANIM_STAR_DURATION = 250     # 单颗星「弹出 → 回缩 → 再闪 → 定住」的时长
 
 # 星点闪烁关键帧（fraction, 缩放）；四角星芒另有 rotation 关键帧
 SPARKLE_SCALE_KEYS = [(0.0, 0.0), (0.38, 1.22), (0.58, 0.84), (0.76, 1.12), (0.90, 0.96), (1.0, 1.0)]
@@ -165,6 +169,19 @@ def moon_path() -> str:
     return crescent_path((MOON_CX, MOON_CY), MOON_R, (CUT_CX, CUT_CY), CUT_R)
 
 
+def icon_moon_geom():
+    """桌面图标里的月牙几何：基础月牙围绕画布中心 (256,256) 整体缩放 ICON_MOON_SCALE。"""
+    s = ICON_MOON_SCALE
+    o = (256 + s * (MOON_CX - 256), 256 + s * (MOON_CY - 256))
+    c = (256 + s * (CUT_CX - 256), 256 + s * (CUT_CY - 256))
+    return o, MOON_R * s, c, CUT_R * s
+
+
+def icon_moon_path() -> str:
+    o, R, c, r = icon_moon_geom()
+    return crescent_path(o, R, c, r)
+
+
 def splash_moon_geom():
     """启动页里缩小后的月牙几何（围绕画布中心 (256,256) 缩放）。"""
     s = SPLASH_MOON_SCALE
@@ -229,7 +246,7 @@ def foreground_xml() -> str:
 
     <path
         android:fillColor="{MOON_COLOR}"
-        android:pathData="{moon_path()}" />
+        android:pathData="{icon_moon_path()}" />
 </vector>
 """
 
@@ -243,7 +260,7 @@ def monochrome_xml() -> str:
 
     <path
         android:fillColor="#FFFFFFFF"
-        android:pathData="{moon_path()}" />
+        android:pathData="{icon_moon_path()}" />
 </vector>
 """
 
@@ -361,7 +378,7 @@ def svg_defs(pid: str) -> str:
 
 
 def svg_moon(color: str = MOON_COLOR, transform: str = "") -> str:
-    return f'<path d="{moon_path()}" fill="{color}" {transform}/>'
+    return f'<path d="{icon_moon_path()}" fill="{color}" {transform}/>'
 
 
 def svg_star_shape(x, y, kind, size, a, scale=1.0, rot=0.0) -> str:
@@ -483,8 +500,10 @@ def fullscreen_css() -> str:
     ts, tf = fs_moon_transforms()
     t_start = f"translate({ts[0]:.2f}px, {ts[1]:.2f}px) scale({ts[2]:.5f})"
     t_end = f"translate({tf[0]:.2f}px, {tf[1]:.2f}px) scale({tf[2]:.5f})"
+    hold_pct = ANIM_MOON_HOLD / 2600.0 * 100
+    settle_pct = (ANIM_MOON_HOLD + ANIM_MAIN_DURATION) / 2600.0 * 100
     rules = [f"""
-  @keyframes fsMoonIn {{ 0% {{ transform: {t_start}; }} 16.15% {{ transform: {t_end}; }} 100% {{ transform: {t_end}; }} }}
+  @keyframes fsMoonIn {{ 0%, {hold_pct:.2f}% {{ transform: {t_start}; }} {settle_pct:.2f}%, 100% {{ transform: {t_end}; }} }}
   @keyframes fsSparkle {{ {sp}
     55% {{ transform: rotate(0deg) scale(1); }} 58% {{ transform: rotate(-9deg) scale(1.14); }} 61% {{ transform: rotate(5deg) scale(0.90); }} 67% {{ transform: rotate(0deg) scale(1); }} 100% {{ transform: rotate(0deg) scale(1); }} }}
   @keyframes fsDot {{ {dot}
@@ -615,7 +634,7 @@ def preview_html(static: bool = False) -> str:
       </div>
       <div class="live-note">
         <b>① 系统 Splash</b>：深蓝纯色背景 + 居中的月牙（轻微放大上浮）。系统规定这里只能放居中图标，可见范围是一个圆，所以这一层不放星星。<br><br>
-        <b>② App 全屏启动页</b>：第一帧的月牙落点与系统 Splash 终态完全一致（屏幕正中、外圆半径 51.75dp、圆心右偏 8.25dp），随后 0.42 秒平滑放大上移到屏幕中上部；同时 {len(FS_STARS) + 1} 颗星（{sparkle_count} 颗四角星芒 + {dot_count} 颗圆点，各带一层柔光外圈）从屏幕四角到月牙缺口依次弹出、回缩、再闪一下、定住；App 名与标语随后淡入，最后整屏淡出进入主界面。<br><br>
+        <b>② App 全屏启动页</b>：第一帧的月牙落点与系统 Splash 终态完全一致（屏幕正中、外圆半径 51.75dp、圆心右偏 8.25dp），先停留 0.1 秒（让系统层切层更稳），随后 0.42 秒平滑放大上移到屏幕中上部；同时 {len(FS_STARS) + 1} 颗星（{sparkle_count} 颗四角星芒 + {dot_count} 颗圆点，各带一层柔光外圈）从屏幕四角到月牙缺口依次弹出、回缩、再闪一下、定住；App 名与标语随后淡入，最后整屏淡出进入主界面。<br><br>
         前 0.85 秒为真机最短展示时长，随后循环闪烁直到主界面就绪；桌面图标全程不受影响。演示页每 2.6 秒循环重播时会回到系统落点重新开始。
       </div>
     </div>
@@ -738,6 +757,8 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+
 
 
 

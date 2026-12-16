@@ -61,10 +61,11 @@ private const val COLOR_BG_CENTER = 0xFF242C68
 private const val COLOR_BG_EDGE = 0xFF0C1026
 private const val COLOR_MOON = 0xFFFFE8A3
 
+private const val ANIM_MOON_HOLD = 100
 private const val ANIM_MAIN_DURATION = 420
-private const val ANIM_STAR_FIRST_DELAY = 70
-private const val ANIM_STAR_STAGGER = 70
-private const val ANIM_STAR_DURATION = 260
+private const val ANIM_STAR_FIRST_DELAY = ANIM_MOON_HOLD + 70
+private const val ANIM_STAR_STAGGER = 65
+private const val ANIM_STAR_DURATION = 250
 
 // 月牙：外圆半径 = min(宽,高) × 0.22；外圆圆心在屏幕水平中心右偏 0.1594R（缺口水平朝右，不旋转）
 private const val MOON_R_FRAC = 0.22f
@@ -165,8 +166,8 @@ private fun DrawScope.drawNightSky(elapsedMs: Long) {
     val cxStart = w / 2f + (ICON_MOON_CX - ICON_CENTER) * SPLASH_MOON_SCALE / ICON_VIEW * SYS_SPLASH_ICON_DP.dp.toPx()
     val cyStart = h / 2f
 
-    // 接棒过渡：420ms 内从系统落点平滑放大 + 上移到全屏终态（先快后慢），与系统退出淡出一同进行
-    val mt = (elapsedMs / ANIM_MAIN_DURATION.toFloat()).coerceIn(0f, 1f)
+    // 接棒过渡：先停留在系统落点 100ms，再用 420ms 平滑放大 + 上移到全屏终态（先快后慢），与系统退出淡出一同进行
+    val mt = ((elapsedMs - ANIM_MOON_HOLD) / ANIM_MAIN_DURATION.toFloat()).coerceIn(0f, 1f)
     val me = 1f - (1f - mt).pow(3)
     val r = rStart + (rEnd - rStart) * me
     val mx = cxStart + (cxEnd - cxStart) * me
