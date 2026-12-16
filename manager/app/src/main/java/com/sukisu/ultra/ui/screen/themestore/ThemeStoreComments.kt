@@ -2,7 +2,7 @@ package com.sukisu.ultra.ui.screen.themestore
 
 import android.annotation.SuppressLint
 import android.content.ClipData
-import androidx.compose.animation.AnimatedVisibility
+import com.sukisu.ultra.ui.component.RevealAnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -235,7 +235,7 @@ internal fun ThemeStoreCommentsSection(
                 Text(stringResource(R.string.theme_store_comments_login))
             }
         } else {
-            AnimatedVisibility(
+            RevealAnimatedVisibility(
                 visible = state.commentReplyTarget != null,
                 enter = fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()) +
                     expandVertically(MaterialTheme.motionScheme.defaultSpatialSpec()),

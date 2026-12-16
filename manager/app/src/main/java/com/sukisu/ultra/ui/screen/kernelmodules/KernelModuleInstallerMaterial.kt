@@ -1,7 +1,7 @@
 package com.sukisu.ultra.ui.screen.kernelmodules
 
 import com.sukisu.ultra.ui.component.material.TopBarActionIcon
-import androidx.compose.animation.AnimatedVisibility
+import com.sukisu.ultra.ui.component.RevealAnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -887,7 +887,7 @@ private fun ManagedItemMaterial(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                AnimatedVisibility(
+                RevealAnimatedVisibility(
                     visible = expanded,
                     enter = expandVertically() + fadeIn(),
                     exit = shrinkVertically() + fadeOut(),
@@ -1176,7 +1176,7 @@ private fun UnmanagedItemMaterial(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                AnimatedVisibility(
+                RevealAnimatedVisibility(
                     visible = expanded,
                     enter = expandVertically() + fadeIn(),
                     exit = shrinkVertically() + fadeOut(),

@@ -6,7 +6,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CheckCircleOutline
 import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.animation.AnimatedVisibility
+import com.sukisu.ultra.ui.component.RevealAnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -270,7 +270,7 @@ private fun UpdateCard(
     val updateText = stringResource(id = R.string.module_update)
     val updateDialog = rememberConfirmDialog(onConfirm = { actions.onReleaseUpdateClick() })
 
-    AnimatedVisibility(
+    RevealAnimatedVisibility(
         visible = state.hasUpdate && state.showReleaseUpdatePrompt,
         enter = fadeIn() + expandVertically(),
         exit = shrinkVertically() + fadeOut()

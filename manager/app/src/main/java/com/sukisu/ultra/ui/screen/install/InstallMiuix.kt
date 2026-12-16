@@ -11,7 +11,7 @@ import com.sukisu.ultra.ui.kernelFlash.KpmPatchOption
 import com.sukisu.ultra.ui.util.customText
 import com.sukisu.ultra.ui.util.CustomTextKey
 
-import androidx.compose.animation.AnimatedVisibility
+import com.sukisu.ultra.ui.component.RevealAnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -175,7 +175,7 @@ internal fun InstallScreenMiuix(
                             onSelectBootImage = actions.onSelectBootImage,
                         )
                     }
-                    AnimatedVisibility(
+                    RevealAnimatedVisibility(
                         visible = isGkiDevice && uiState.canSelectPartition,
                         enter = expandVertically(),
                         exit = shrinkVertically()
@@ -217,7 +217,7 @@ internal fun InstallScreenMiuix(
                             )
                         }
                     }
-                    AnimatedVisibility(
+                    RevealAnimatedVisibility(
                         visible = uiState.canForceBackup,
                         enter = expandVertically(),
                         exit = shrinkVertically()
@@ -329,7 +329,7 @@ internal fun InstallScreenMiuix(
                                 .fillMaxWidth()
                                 .padding(top = 12.dp),
                         ) {
-                            AnimatedVisibility(
+                            RevealAnimatedVisibility(
                                 visible = !uiState.rootAvailable || !uiState.kpmKernelModuleEnabled,
                                 enter = expandVertically() + fadeIn(),
                                 exit = shrinkVertically() + fadeOut(),
@@ -343,7 +343,7 @@ internal fun InstallScreenMiuix(
                                     onSelectedIndexChange = { actions.onKpmOptionChange(KpmPatchOption.entries[it]) },
                                 )
                             }
-                            AnimatedVisibility(
+                            RevealAnimatedVisibility(
                                 visible = uiState.rootAvailable && uiState.kpmKernelModuleAvailable,
                                 enter = expandVertically() + fadeIn(),
                                 exit = shrinkVertically() + fadeOut(),
@@ -355,7 +355,7 @@ internal fun InstallScreenMiuix(
                                     onCheckedChange = actions.onToggleKpmKernelModule,
                                 )
                             }
-                            AnimatedVisibility(
+                            RevealAnimatedVisibility(
                                 visible = uiState.rootAvailable && uiState.kpmKernelModuleAvailable &&
                                     uiState.kpmKernelModuleEnabled,
                                 enter = expandVertically() + fadeIn(),
@@ -395,7 +395,7 @@ internal fun InstallScreenMiuix(
                                     onRemoveLoad = actions.onRemoveKpmKernelModule,
                                 )
                             }
-                            AnimatedVisibility(visible = uiState.rootAvailable && uiState.canSelectKpmBoot) {
+                            RevealAnimatedVisibility(visible = uiState.rootAvailable && uiState.canSelectKpmBoot) {
                                 Column {
                                     BasicComponent(
                                         title = stringResource(R.string.install_kpm_manual),
@@ -416,7 +416,7 @@ internal fun InstallScreenMiuix(
                                             )
                                         },
                                     )
-                                    AnimatedVisibility(visible = uiState.kpmBootExpanded) {
+                                    RevealAnimatedVisibility(visible = uiState.kpmBootExpanded) {
                                         Column {
                                             BasicComponent(
                                                 title = stringResource(R.string.select_file),
@@ -462,7 +462,7 @@ internal fun InstallScreenMiuix(
                                 )
                             }
                         )
-                        AnimatedVisibility(
+                        RevealAnimatedVisibility(
                             visible = uiState.advancedOptionsShown,
                             enter = expandVertically() + fadeIn(),
                             exit = shrinkVertically() + fadeOut()
@@ -520,7 +520,7 @@ internal fun InstallScreenMiuix(
                                     summary = stringResource(id = R.string.kernel_spoof_summary),
                                     onCheckedChange = actions.onSpoofEnabledChange
                                 )
-                                AnimatedVisibility(
+                                RevealAnimatedVisibility(
                                     visible = uiState.spoofEnabled,
                                     enter = expandVertically() + fadeIn(),
                                     exit = shrinkVertically() + fadeOut()

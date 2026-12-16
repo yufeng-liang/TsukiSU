@@ -2,7 +2,7 @@ package com.sukisu.ultra.ui.screen.builtinzygisk
 
 import com.sukisu.ultra.ui.component.material.LargeFlexibleTopAppBar
 
-import androidx.compose.animation.AnimatedVisibility
+import com.sukisu.ultra.ui.component.RevealAnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -65,7 +65,7 @@ internal fun BuiltinZygiskMaterial(
                 .padding(padding)
                 .nestedScroll(scrollBehavior.nestedScrollConnection)
         ) {
-            AnimatedVisibility(visible = uiState.isLoading) {
+            RevealAnimatedVisibility(visible = uiState.isLoading) {
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             }
 

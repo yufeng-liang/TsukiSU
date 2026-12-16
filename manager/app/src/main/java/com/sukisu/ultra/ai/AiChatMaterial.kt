@@ -15,7 +15,7 @@ import androidx.navigationevent.NavigationEventInfo
 import androidx.activity.compose.BackHandler
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
-import androidx.compose.animation.AnimatedVisibility
+import com.sukisu.ultra.ui.component.RevealAnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.asPaddingValues
@@ -2301,7 +2301,7 @@ private fun AiComposerMaterial(
         question?.let {
             AiQuestionPanelMaterial(question = it, onAnswer = onAnswerQuestion)
         }
-        AnimatedVisibility(visible = error != null) {
+        RevealAnimatedVisibility(visible = error != null) {
             Surface(
                 shape = RoundedCornerShape(16.dp),
                 color = MaterialTheme.colorScheme.errorContainer,

@@ -1,7 +1,7 @@
 package com.sukisu.ultra.ai.local.ui
 
 import android.content.Context
-import androidx.compose.animation.AnimatedVisibility
+import com.sukisu.ultra.ui.component.RevealAnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -395,7 +395,7 @@ internal fun CoolapkAuthCard(modifier: Modifier = Modifier) {
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.weight(1f),
                 )
-                AnimatedVisibility(
+                RevealAnimatedVisibility(
                     visible = ready && identity != null,
                     enter = fadeIn(animationSpec = tween(200)),
                     exit = fadeOut(animationSpec = tween(120)),
@@ -513,7 +513,7 @@ internal fun CoolapkAuthCard(modifier: Modifier = Modifier) {
                 )
             }
 
-            AnimatedVisibility(
+            RevealAnimatedVisibility(
                 visible = manualExpanded,
                 enter = expandVertically() + fadeIn(),
                 exit = shrinkVertically() + fadeOut(),
@@ -547,7 +547,7 @@ internal fun CoolapkAuthCard(modifier: Modifier = Modifier) {
                             }
                             // 技术原因只放原始值：失败 kind、诊断与卡住的那一步，不加新词；
                             // 展开/收起同样走纵向伸缩，和上面的手动设置区一致
-                            AnimatedVisibility(
+                            RevealAnimatedVisibility(
                                 visible = techExpanded,
                                 enter = expandVertically() + fadeIn(),
                                 exit = shrinkVertically() + fadeOut(),

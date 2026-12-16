@@ -5,7 +5,7 @@ import top.yukonga.miuix.kmp.icon.symbol.*
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 
 import android.content.Context
-import androidx.compose.animation.AnimatedVisibility
+import com.sukisu.ultra.ui.component.RevealAnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -339,7 +339,7 @@ private fun CloudCardMiuix(state: BackupUiState, actions: BackupActions) {
             ExpandChevron(expanded = state.cloudExpanded)
         }
         // 展开要有过程：硬切时表单在标题行下面"跳"出来，看着像点错了。
-        AnimatedVisibility(
+        RevealAnimatedVisibility(
             visible = state.cloudExpanded,
             enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(tween(EXPAND_MS)),
             exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut(tween(EXPAND_MS)),
@@ -669,7 +669,7 @@ internal fun SubEntryRowMiuix(
 @Composable
 private fun ModulePickerMiuix(state: BackupUiState, actions: BackupActions) {
     // 和云端那块一样给个展开过程：箭头转着、列表却"跳"出来，两件事对不上。
-    AnimatedVisibility(
+    RevealAnimatedVisibility(
         visible = state.modulesExpanded,
         enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(tween(EXPAND_MS)),
         exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut(tween(EXPAND_MS)),
@@ -725,7 +725,7 @@ private fun RetentionCardMiuix(state: BackupUiState, actions: BackupActions) {
             }
             ExpandChevron(expanded = state.retentionExpanded)
         }
-        AnimatedVisibility(
+        RevealAnimatedVisibility(
             visible = state.retentionExpanded,
             enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(tween(EXPAND_MS)),
             exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut(tween(EXPAND_MS)),

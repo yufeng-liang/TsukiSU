@@ -1,6 +1,6 @@
 package com.sukisu.ultra.ai.local.ui
 
-import androidx.compose.animation.AnimatedVisibility
+import com.sukisu.ultra.ui.component.RevealAnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -384,7 +384,7 @@ internal fun CoolapkAuthCardMiuix(modifier: Modifier = Modifier) {
                 color = colorScheme.onSurface,
                 modifier = Modifier.weight(1f),
             )
-            AnimatedVisibility(
+            RevealAnimatedVisibility(
                 visible = ready && identity != null,
                 enter = fadeIn(animationSpec = tween(200)),
                 exit = fadeOut(animationSpec = tween(120)),
@@ -485,7 +485,7 @@ internal fun CoolapkAuthCardMiuix(modifier: Modifier = Modifier) {
         }
 
         // 展开收起带纵向伸缩与淡入淡出；三组材料各自独立，操作结果只挂在对应组下面
-        AnimatedVisibility(
+        RevealAnimatedVisibility(
             visible = manualExpanded,
             enter = expandVertically() + fadeIn(),
             exit = shrinkVertically() + fadeOut(),
@@ -519,7 +519,7 @@ internal fun CoolapkAuthCardMiuix(modifier: Modifier = Modifier) {
                         }
                         // 技术原因只放原始值：失败 kind、诊断与卡住的那一步，不加新词；
                         // 展开/收起同样走纵向伸缩，和上面的手动设置区一致
-                        AnimatedVisibility(
+                        RevealAnimatedVisibility(
                             visible = techExpanded,
                             enter = expandVertically() + fadeIn(),
                             exit = shrinkVertically() + fadeOut(),

@@ -14,7 +14,7 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
+import com.sukisu.ultra.ui.component.RevealAnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
@@ -856,7 +856,7 @@ private fun ModuleShortcutDialog(
                         text = stringResource(id = R.string.module_shortcut_icon_pick),
                         onClick = onPickShortcutIcon,
                     )
-                    AnimatedVisibility(
+                    RevealAnimatedVisibility(
                         visible = shortcutState.iconUri != shortcutState.defaultShortcutIconUri,
                         enter = expandHorizontally() + slideInHorizontally(initialOffsetX = { it }),
                         exit = shrinkHorizontally() + slideOutHorizontally(targetOffsetX = { it }),
@@ -1224,7 +1224,7 @@ fun ModuleItem(
             )
 
             Row {
-                AnimatedVisibility(
+                RevealAnimatedVisibility(
                     visible = module.enabled && !module.remove && !module.update,
                     enter = fadeIn(),
                     exit = fadeOut()
@@ -1302,7 +1302,7 @@ fun ModuleItem(
 
                 Spacer(Modifier.weight(1f))
 
-                AnimatedVisibility(
+                RevealAnimatedVisibility(
                     visible = hasUpdate || updating,
                     enter = fadeIn(),
                     exit = fadeOut()
@@ -1394,7 +1394,7 @@ fun ModuleItem(
                             tint = if (module.remove) actionIconTint else colorScheme.error,
                             contentDescription = null
                         )
-                        AnimatedVisibility(
+                        RevealAnimatedVisibility(
                             visible = !hasUpdate,
                             enter = expandHorizontally(),
                             exit = shrinkHorizontally()

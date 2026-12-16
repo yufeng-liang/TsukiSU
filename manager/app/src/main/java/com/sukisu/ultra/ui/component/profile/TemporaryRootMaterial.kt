@@ -1,6 +1,6 @@
 package com.sukisu.ultra.ui.component.profile
 
-import androidx.compose.animation.AnimatedVisibility
+import com.sukisu.ultra.ui.component.RevealAnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -71,7 +71,7 @@ internal fun TemporaryRootControlsMaterial(
                 onCheckedChange = onEnabledChange,
             )
         })
-        AnimatedVisibility(visible = enabled && !granted) {
+        RevealAnimatedVisibility(visible = enabled && !granted) {
             Column(Modifier.padding(top = 8.dp)) {
                 SegmentedColumn(content = options.map { option ->
                     {

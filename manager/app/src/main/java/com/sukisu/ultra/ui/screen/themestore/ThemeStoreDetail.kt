@@ -1,6 +1,6 @@
 package com.sukisu.ultra.ui.screen.themestore
 
-import androidx.compose.animation.AnimatedVisibility
+import com.sukisu.ultra.ui.component.RevealAnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -396,7 +396,7 @@ internal fun ThemeStoreDetailScreen(
                 }
             }
             item(key = "download_progress") {
-                AnimatedVisibility(
+                RevealAnimatedVisibility(
                     visible = downloading,
                     enter = fadeIn() + expandVertically(),
                     exit = fadeOut() + shrinkVertically(),

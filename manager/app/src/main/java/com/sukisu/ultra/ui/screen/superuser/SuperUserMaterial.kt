@@ -3,7 +3,7 @@
 package com.sukisu.ultra.ui.screen.superuser
 
 import com.sukisu.ultra.ui.component.material.TopBarActionIcon
-import androidx.compose.animation.AnimatedVisibility
+import com.sukisu.ultra.ui.component.RevealAnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -507,7 +507,7 @@ fun SuperUserPagerMaterial(
                             ) {
                                 actions.onOpenProfile(group)
                             }
-                            AnimatedVisibility(
+                            RevealAnimatedVisibility(
                                 visible = expanded && group.apps.size > 1,
                                 enter = expandVertically() + fadeIn(),
                                 exit = shrinkVertically() + fadeOut()
@@ -543,7 +543,7 @@ private fun SearchGroupItem(
             closeSearch()
             onOpenProfile(group)
         }
-        AnimatedVisibility(
+        RevealAnimatedVisibility(
             visible = group.apps.size > 1,
             enter = expandVertically() + fadeIn(),
             exit = shrinkVertically() + fadeOut()

@@ -1,7 +1,7 @@
 package com.sukisu.ultra.ui.screen.dynamicmanagers
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
+import com.sukisu.ultra.ui.component.RevealAnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -353,7 +353,7 @@ private fun StatusCard(
                 )
             }
 
-            AnimatedVisibility(
+            RevealAnimatedVisibility(
                 visible = busy,
                 enter = expandVertically() + fadeIn(),
                 exit = shrinkVertically() + fadeOut(),
@@ -438,7 +438,7 @@ private fun ManagerCard(
                 }
             }
 
-            AnimatedVisibility(
+            RevealAnimatedVisibility(
                 visible = expanded,
                 enter = expandVertically() + fadeIn(),
                 exit = shrinkVertically() + fadeOut(),

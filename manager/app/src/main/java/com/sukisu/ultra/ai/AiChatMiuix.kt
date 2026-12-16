@@ -12,7 +12,7 @@ import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
+import com.sukisu.ultra.ui.component.RevealAnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.basicMarquee
@@ -2616,7 +2616,7 @@ private fun AiComposerMiuix(
         question?.let {
             AiQuestionPanelMiuix(question = it, onAnswer = onAnswerQuestion)
         }
-        AnimatedVisibility(visible = error != null) {
+        RevealAnimatedVisibility(visible = error != null) {
             AiAppCard(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.defaultColors(color = colorScheme.errorContainer),

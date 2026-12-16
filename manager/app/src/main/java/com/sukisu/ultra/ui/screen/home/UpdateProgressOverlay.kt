@@ -1,6 +1,6 @@
 package com.sukisu.ultra.ui.screen.home
 
-import androidx.compose.animation.AnimatedVisibility
+import com.sukisu.ultra.ui.component.RevealAnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -68,13 +68,13 @@ object UpdateProgressStore {
 @Composable
 fun UpdateProgressOverlay(modifier: Modifier = Modifier) {
     val progress by UpdateProgressStore.progress.collectAsStateWithLifecycle()
-    AnimatedVisibility(
+    RevealAnimatedVisibility(
         visible = progress?.isRunning == true,
         enter = fadeIn() + slideInVertically { -it },
         exit = fadeOut() + slideOutVertically { -it },
         modifier = modifier,
     ) {
-        val current = progress ?: return@AnimatedVisibility
+        val current = progress ?: return@RevealAnimatedVisibility
         when (LocalUiMode.current) {
             UiMode.Material -> MaterialUpdateProgressPill(current)
             UiMode.Miuix -> MiuixUpdateProgressPill(current)

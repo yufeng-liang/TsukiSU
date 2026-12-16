@@ -14,7 +14,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.gestures.detectTapGestures
 import android.os.Build
-import androidx.compose.animation.AnimatedVisibility
+import com.sukisu.ultra.ui.component.RevealAnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.expandHorizontally
@@ -262,7 +262,7 @@ private fun FloatingNavItem(
                 contentDescription = if (selected) null else label,
                 badge = badge,
             )
-            AnimatedVisibility(
+            RevealAnimatedVisibility(
                 visible = selected,
                 enter = fadeIn() + expandHorizontally(),
                 exit = fadeOut() + shrinkHorizontally(),

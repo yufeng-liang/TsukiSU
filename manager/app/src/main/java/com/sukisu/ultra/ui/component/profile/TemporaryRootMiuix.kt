@@ -1,6 +1,6 @@
 package com.sukisu.ultra.ui.component.profile
 
-import androidx.compose.animation.AnimatedVisibility
+import com.sukisu.ultra.ui.component.RevealAnimatedVisibility
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -82,7 +82,7 @@ internal fun TemporaryRootControlsMiuix(
                 onCheckedChange = onEnabledChange,
                 startAction = { TemporaryRootIconMiuix() },
             )
-            AnimatedVisibility(visible = enabled && !granted) {
+            RevealAnimatedVisibility(visible = enabled && !granted) {
                 Column {
                     options.forEach { option ->
                         ArrowPreference(

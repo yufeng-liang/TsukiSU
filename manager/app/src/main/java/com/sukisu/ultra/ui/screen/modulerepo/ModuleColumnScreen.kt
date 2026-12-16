@@ -1,6 +1,6 @@
 package com.sukisu.ultra.ui.screen.modulerepo
 
-import androidx.compose.animation.AnimatedVisibility
+import com.sukisu.ultra.ui.component.RevealAnimatedVisibility
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -858,7 +858,7 @@ private fun TopicCard(
             // 它仍在 16dp 内边距之内，展开时左右与标题对齐。
             if (hasDetails) {
                 // 展开/收起用高度动画，列表不会因为内容突然出现而整体跳一下。
-                AnimatedVisibility(
+                RevealAnimatedVisibility(
                     visible = detailsExpanded,
                     enter = expandVertically() + fadeIn(),
                     exit = shrinkVertically() + fadeOut(),
@@ -1664,7 +1664,7 @@ private fun TopicCardMiuix(
             // 如果它还是 spacedBy 的子项，卡片底部会永远多留一段 10dp 空白。
             if (hasDetails) {
                 // 展开/收起用高度动画，列表不会因为内容突然出现而整体跳一下。
-                AnimatedVisibility(
+                RevealAnimatedVisibility(
                     visible = detailsExpanded,
                     enter = expandVertically() + fadeIn(),
                     exit = shrinkVertically() + fadeOut(),

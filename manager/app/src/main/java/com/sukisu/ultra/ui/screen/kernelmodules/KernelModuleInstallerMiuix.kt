@@ -4,7 +4,7 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.*
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 
-import androidx.compose.animation.AnimatedVisibility
+import com.sukisu.ultra.ui.component.RevealAnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -620,7 +620,7 @@ private fun ManagedCardMiuix(
                 onToggle()
             },
         )
-        AnimatedVisibility(
+        RevealAnimatedVisibility(
             visible = expanded,
             enter = expandVertically() + fadeIn(),
             exit = shrinkVertically() + fadeOut(),
@@ -1021,7 +1021,7 @@ private fun UnmanagedCardMiuix(
                 onToggle()
             },
         )
-        AnimatedVisibility(
+        RevealAnimatedVisibility(
             visible = expanded,
             enter = expandVertically() + fadeIn(),
             exit = shrinkVertically() + fadeOut(),

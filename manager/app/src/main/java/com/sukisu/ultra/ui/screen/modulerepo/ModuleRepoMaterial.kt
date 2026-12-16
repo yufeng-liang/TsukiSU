@@ -5,7 +5,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.net.Uri
 import android.widget.Toast
-import androidx.compose.animation.AnimatedVisibility
+import com.sukisu.ultra.ui.component.RevealAnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
@@ -1576,7 +1576,7 @@ private fun ReadmePage(
                                 )
                             }
                         }
-                        AnimatedVisibility(
+                        RevealAnimatedVisibility(
                             visible = !loaded,
                             enter = EnterTransition.None,
                             exit = fadeOut(animationSpec = tween(durationMillis = 150)),

@@ -5,7 +5,7 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.*
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 
-import androidx.compose.animation.AnimatedVisibility
+import com.sukisu.ultra.ui.component.RevealAnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -762,7 +762,7 @@ private fun AiToolExtrasMiuix(
     // 用普通数组做持有器而不是 snapshot state：在组合期写 state 会多触发一轮重组。
     val lastFlash = remember(message.id) { arrayOfNulls<AiModuleFlashState>(1) }
     if (flash != null) lastFlash[0] = flash
-    AnimatedVisibility(
+    RevealAnimatedVisibility(
         visible = flash != null,
         enter = expandVertically() + fadeIn(),
         exit = shrinkVertically() + fadeOut(),

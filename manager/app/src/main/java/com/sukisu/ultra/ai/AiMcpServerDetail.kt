@@ -6,7 +6,7 @@ import top.yukonga.miuix.kmp.icon.symbol.*
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
+import com.sukisu.ultra.ui.component.RevealAnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -654,7 +654,7 @@ private fun McpReadyBannerMaterial(
                 color = MaterialTheme.colorScheme.primary,
             )
             // 展开/收起带纵向伸缩与淡入淡出：原来直接 if 插入，一行变两行会硬跳
-            AnimatedVisibility(
+            RevealAnimatedVisibility(
                 visible = techOpen,
                 enter = expandVertically() + fadeIn(),
                 exit = shrinkVertically() + fadeOut(),
@@ -782,7 +782,7 @@ private fun McpReadyBannerMiuix(
                 color = colorScheme.primary,
             )
             // 展开/收起带纵向伸缩与淡入淡出：原来直接 if 插入，一行变两行会硬跳
-            AnimatedVisibility(
+            RevealAnimatedVisibility(
                 visible = techOpen,
                 enter = expandVertically() + fadeIn(),
                 exit = shrinkVertically() + fadeOut(),

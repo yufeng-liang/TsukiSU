@@ -8,7 +8,7 @@ import androidx.core.content.pm.PackageInfoCompat
 import com.sukisu.ultra.ui.component.miuix.AppCard
 import com.sukisu.ultra.ui.component.miuix.AppScaffold
 import com.sukisu.ultra.ui.component.profile.TemporaryRootControls
-import androidx.compose.animation.AnimatedVisibility
+import com.sukisu.ultra.ui.component.RevealAnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -413,7 +413,7 @@ private fun AppProfileInner(
         }
         Spacer(Modifier.height(12.dp))
 
-        AnimatedVisibility(
+        RevealAnimatedVisibility(
             visible = isRootGranted,
             enter = fadeIn() + expandVertically(),
             exit = fadeOut() + shrinkVertically()
@@ -424,7 +424,7 @@ private fun AppProfileInner(
                     .padding(horizontal = 12.dp)
                     .padding(bottom = if (rootMode != Mode.Default) 12.dp else 0.dp),
             ) {
-                AnimatedVisibility(
+                RevealAnimatedVisibility(
                     visible = rootMode == Mode.Template,
                     enter = fadeIn() + expandVertically(),
                     exit = fadeOut() + shrinkVertically()
@@ -436,7 +436,7 @@ private fun AppProfileInner(
                         onProfileChange = onProfileChange
                     )
                 }
-                AnimatedVisibility(
+                RevealAnimatedVisibility(
                     visible = rootMode == Mode.Custom,
                     enter = fadeIn() + expandVertically(),
                     exit = fadeOut() + shrinkVertically()
@@ -450,7 +450,7 @@ private fun AppProfileInner(
                 }
             }
         }
-        AnimatedVisibility(
+        RevealAnimatedVisibility(
             visible = !isRootGranted,
             enter = fadeIn() + expandVertically(),
             exit = fadeOut() + shrinkVertically()
@@ -461,7 +461,7 @@ private fun AppProfileInner(
                     .padding(horizontal = 12.dp)
                     .padding(bottom = if (nonRootMode != Mode.Default) 12.dp else 0.dp),
             ) {
-                AnimatedVisibility(
+                RevealAnimatedVisibility(
                     visible = nonRootMode == Mode.Custom,
                     enter = fadeIn() + expandVertically(),
                     exit = fadeOut() + shrinkVertically()

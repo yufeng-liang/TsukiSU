@@ -2,7 +2,7 @@ package com.sukisu.ultra.ai
 import com.sukisu.ultra.R
 
 import android.widget.Toast
-import androidx.compose.animation.AnimatedVisibility
+import com.sukisu.ultra.ui.component.RevealAnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -478,7 +478,7 @@ private fun MaterialCollapsibleDetails(
             )
             summary()
         }
-        AnimatedVisibility(visible = expanded) {
+        RevealAnimatedVisibility(visible = expanded) {
             Box(Modifier.padding(start = 22.dp, top = 6.dp)) {
                 content()
             }

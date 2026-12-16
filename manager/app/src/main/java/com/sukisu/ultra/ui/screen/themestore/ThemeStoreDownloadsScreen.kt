@@ -1,6 +1,6 @@
 package com.sukisu.ultra.ui.screen.themestore
 
-import androidx.compose.animation.AnimatedVisibility
+import com.sukisu.ultra.ui.component.RevealAnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -185,7 +185,7 @@ internal fun ThemeStoreDownloadsScreen(
                 .fillMaxSize()
                 .padding(paddingValues),
         ) {
-            AnimatedVisibility(
+            RevealAnimatedVisibility(
                 visible = selecting,
                 enter = fadeIn(
                     animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),

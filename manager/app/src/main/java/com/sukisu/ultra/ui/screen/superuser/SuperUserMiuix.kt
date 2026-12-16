@@ -4,7 +4,7 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.*
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 
-import androidx.compose.animation.AnimatedVisibility
+import com.sukisu.ultra.ui.component.RevealAnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -443,7 +443,7 @@ fun SuperUserPagerMiuix(
                                     ) {
                                         actions.onOpenProfile(group)
                                     }
-                                    AnimatedVisibility(
+                                    RevealAnimatedVisibility(
                                         visible = group.apps.size > 1,
                                         enter = expandVertically() + fadeIn(),
                                         exit = shrinkVertically() + fadeOut()
@@ -476,7 +476,7 @@ fun SuperUserPagerMiuix(
                     }
                     items(uiState.searchResults, key = { it.uid }, contentType = { "group" }) { group ->
                         val expanded = expandedSearchUids.value.contains(group.uid)
-                        AnimatedVisibility(
+                        RevealAnimatedVisibility(
                             visible = uiState.searchResults.isNotEmpty(),
                             enter = fadeIn() + expandVertically(),
                             exit = fadeOut() + shrinkVertically()
@@ -493,7 +493,7 @@ fun SuperUserPagerMiuix(
                                 ) {
                                     actions.onOpenProfile(group)
                                 }
-                                AnimatedVisibility(
+                                RevealAnimatedVisibility(
                                     visible = expanded && group.apps.size > 1,
                                     enter = expandVertically() + fadeIn(),
                                     exit = shrinkVertically() + fadeOut()
@@ -641,7 +641,7 @@ fun SuperUserPagerMiuix(
                                 ) {
                                     actions.onOpenProfile(group)
                                 }
-                                AnimatedVisibility(
+                                RevealAnimatedVisibility(
                                     visible = expanded && group.apps.size > 1,
                                     enter = expandVertically() + fadeIn(),
                                     exit = shrinkVertically() + fadeOut()

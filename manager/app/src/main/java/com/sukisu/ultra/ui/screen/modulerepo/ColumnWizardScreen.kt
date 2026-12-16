@@ -2,7 +2,7 @@
 
 package com.sukisu.ultra.ui.screen.modulerepo
 
-import androidx.compose.animation.AnimatedVisibility
+import com.sukisu.ultra.ui.component.RevealAnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -348,7 +348,7 @@ fun ColumnWizardScreen(
         )
     }
         // 环境自检跑完的轻提示：不弹庆祝（这个专题不改设备），但要让用户知道结束了。
-        AnimatedVisibility(
+        RevealAnimatedVisibility(
             visible = state.selfCheckHint,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -1200,7 +1200,7 @@ private fun ColumnHealthCardMiuix(
         if (scanning || report == null) {
             ColumnHealthScanningMiuix()
         } else {
-            AnimatedVisibility(visible = !scanning, enter = fadeIn(tween(220))) {
+            RevealAnimatedVisibility(visible = !scanning, enter = fadeIn(tween(220))) {
                 // 开合由外层卡片的 onClick 负责（覆盖整卡），这里不再自己挂 clickable。
                 Column(modifier = Modifier.fillMaxWidth()) {
                     val missing = report.checks.filter { !it.passed }
@@ -1255,7 +1255,7 @@ private fun ColumnHealthCardMiuix(
                         okText = stringResource(R.string.column_health_ready),
                         noText = stringResource(R.string.column_health_not_ready),
                     )
-                    AnimatedVisibility(
+                    RevealAnimatedVisibility(
                         visible = expanded,
                         enter = expandVertically(animationSpec = tween(220)) + fadeIn(tween(220)),
                         exit = shrinkVertically(animationSpec = tween(220)) + fadeOut(tween(160)),
@@ -1275,7 +1275,7 @@ private fun ColumnHealthCardMiuix(
                             }
                         }
                     }
-                    AnimatedVisibility(
+                    RevealAnimatedVisibility(
                         visible = !expanded,
                         enter = expandVertically(animationSpec = tween(220)) + fadeIn(tween(220)),
                         exit = shrinkVertically(animationSpec = tween(220)) + fadeOut(tween(160)),
@@ -3567,7 +3567,7 @@ private fun ColumnHealthCard(
             if (scanning || report == null) {
                 ColumnHealthScanning()
             } else {
-                AnimatedVisibility(visible = !scanning, enter = fadeIn(tween(220))) {
+                RevealAnimatedVisibility(visible = !scanning, enter = fadeIn(tween(220))) {
                     // 开合由外层卡片的 onClick 负责（覆盖整卡），这里不再自己挂 clickable。
                     Column(modifier = Modifier.fillMaxWidth()) {
                         val missing = report.checks.filter { !it.passed }
@@ -3620,7 +3620,7 @@ private fun ColumnHealthCard(
                             okText = stringResource(R.string.column_health_ready),
                             noText = stringResource(R.string.column_health_not_ready),
                         )
-                        AnimatedVisibility(
+                        RevealAnimatedVisibility(
                             visible = expanded,
                             enter = expandVertically(animationSpec = tween(220)) + fadeIn(tween(220)),
                             exit = shrinkVertically(animationSpec = tween(220)) + fadeOut(tween(160)),
@@ -3640,7 +3640,7 @@ private fun ColumnHealthCard(
                                 }
                             }
                         }
-                        AnimatedVisibility(
+                        RevealAnimatedVisibility(
                             visible = !expanded,
                             enter = expandVertically(animationSpec = tween(220)) + fadeIn(tween(220)),
                             exit = shrinkVertically(animationSpec = tween(220)) + fadeOut(tween(160)),

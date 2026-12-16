@@ -63,6 +63,16 @@ class BaselineProfileGenerator {
             scrollPage(down = true, times = 2)
             scrollPage(down = false, times = 2)
 
+            // 隐藏环境向导/专栏（首页「隐藏环境进行中」卡片进入）：只进页面滚动、不点任何执行按钮，
+            // 把向导页的组成与首帧带进 profile（向导页卡片多、展开动画多，是新的重页面）。
+            if (clickText("隐藏环境进行中") || clickText("隐藏环境已完成")) {
+                Thread.sleep(800)
+                scrollPage(down = true, times = 1)
+                scrollPage(down = false, times = 1)
+                pressBack()
+                Thread.sleep(400)
+            }
+
             // AI 助手：入口 → （首次会先出免责声明，点掉才能进真页面）→ 页面滚动 + 换一批。
             // 换一批只重排推荐卡片，不发请求、不选模型、不发送消息。
             if (clickText("AI 助手")) {

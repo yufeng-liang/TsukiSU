@@ -1,6 +1,6 @@
 package com.sukisu.ultra.ui.screen.themestore
 
-import androidx.compose.animation.AnimatedVisibility
+import com.sukisu.ultra.ui.component.RevealAnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -188,7 +188,7 @@ internal fun ThemeStoreHistoryScreen(
                 ),
                 onTabClick = { tab = it },
             )
-            AnimatedVisibility(
+            RevealAnimatedVisibility(
                 visible = selecting && !loginRequired,
                 enter = fadeIn(
                     animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),

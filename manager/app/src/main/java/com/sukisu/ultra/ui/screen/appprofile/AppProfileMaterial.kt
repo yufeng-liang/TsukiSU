@@ -3,7 +3,7 @@ package com.sukisu.ultra.ui.screen.appprofile
 import com.sukisu.ultra.ui.component.material.TopBarActionIcon
 import androidx.core.content.pm.PackageInfoCompat
 import com.sukisu.ultra.ui.component.profile.TemporaryRootControls
-import androidx.compose.animation.AnimatedVisibility
+import com.sukisu.ultra.ui.component.RevealAnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.expandVertically
@@ -303,7 +303,7 @@ private fun AppProfileInner(
                         }
                         rootMode = it
                     }
-                    AnimatedVisibility(
+                    RevealAnimatedVisibility(
                         visible = mode == Mode.Template,
                         enter = expandVertically() + fadeIn(),
                         exit = shrinkVertically() + fadeOut()
@@ -315,7 +315,7 @@ private fun AppProfileInner(
                             onProfileChange = onProfileChange
                         )
                     }
-                    AnimatedVisibility(
+                    RevealAnimatedVisibility(
                         visible = mode == Mode.Custom,
                         enter = expandVertically() + fadeIn(),
                         exit = shrinkVertically() + fadeOut()
@@ -331,7 +331,7 @@ private fun AppProfileInner(
                     ProfileBox(mode, false) {
                         onProfileChange(profile.copy(nonRootUseDefault = (it == Mode.Default)))
                     }
-                    AnimatedVisibility(
+                    RevealAnimatedVisibility(
                         visible = true,
                         enter = expandVertically() + fadeIn(),
                         exit = shrinkVertically() + fadeOut()

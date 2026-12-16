@@ -16,7 +16,7 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
+import com.sukisu.ultra.ui.component.RevealAnimatedVisibility
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -884,7 +884,7 @@ private fun ModuleShortcutSheet(
                         text = stringResource(id = R.string.module_shortcut_icon_pick)
                     )
                 }
-                AnimatedVisibility(
+                RevealAnimatedVisibility(
                     visible = shortcutState.iconUri != shortcutState.defaultShortcutIconUri,
                     enter = expandHorizontally() + slideInHorizontally(initialOffsetX = { it }),
                     exit = shrinkHorizontally() + slideOutHorizontally(targetOffsetX = { it }),
@@ -1158,7 +1158,7 @@ private fun ModuleItem(
                 val hasUpdate = updateUrl.isNotEmpty()
                 val actionButtonsEnabled = !module.remove && module.enabled
 
-                AnimatedVisibility(
+                RevealAnimatedVisibility(
                     visible = actionButtonsEnabled,
                     enter = fadeIn(),
                     exit = fadeOut()
@@ -1230,7 +1230,7 @@ private fun ModuleItem(
 
                 Spacer(modifier = Modifier.weight(1f, true))
 
-                AnimatedVisibility(
+                RevealAnimatedVisibility(
                     visible = hasUpdate || updating,
                     enter = fadeIn(),
                     exit = fadeOut()

@@ -14,7 +14,7 @@ import com.sukisu.ultra.ui.util.CustomTextKey
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
+import com.sukisu.ultra.ui.component.RevealAnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -855,7 +855,7 @@ fun ColorPaletteScreenMaterial(
                 }
 
                 if (usingSystemWallpaper || hasCustomBg || hasDynamicBg) {
-                    AnimatedVisibility(
+                    RevealAnimatedVisibility(
                         visible = true,
                         enter = expandVertically() + fadeIn(),
                         exit = shrinkVertically() + fadeOut(),
@@ -899,7 +899,7 @@ fun ColorPaletteScreenMaterial(
                                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                     }
-                                    AnimatedVisibility(
+                                    RevealAnimatedVisibility(
                                         visible = appearanceExpanded,
                                         enter = expandVertically() + fadeIn(),
                                         exit = shrinkVertically() + fadeOut(),

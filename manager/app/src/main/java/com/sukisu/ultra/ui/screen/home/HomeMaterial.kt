@@ -9,7 +9,7 @@ import androidx.compose.foundation.background
 import com.sukisu.ultra.data.column.ColumnProgressEntry
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Card
-import androidx.compose.animation.AnimatedVisibility
+import com.sukisu.ultra.ui.component.RevealAnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -234,7 +234,7 @@ private fun UpdateCard(
     val title = stringResource(id = R.string.module_changelog)
     val updateText = stringResource(id = R.string.module_update)
 
-    AnimatedVisibility(
+    RevealAnimatedVisibility(
         visible = state.hasUpdate && state.showReleaseUpdatePrompt,
         enter = fadeIn() + expandVertically(),
         exit = shrinkVertically() + fadeOut()
