@@ -74,6 +74,9 @@ fun ModuleContributionDialogMaterial(
     form: ContributionForm,
     onSourceChange: (String) -> Unit,
     onUidChange: (String) -> Unit,
+    onRepoUrlChange: (String) -> Unit,
+    onAuthorCoolapkUrlChange: (String) -> Unit,
+    onAuthorGithubUrlChange: (String) -> Unit,
     onRetryLookup: () -> Unit,
     onConsentChange: (Boolean) -> Unit,
     onSubmit: () -> Unit,
@@ -145,6 +148,31 @@ fun ModuleContributionDialogMaterial(
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         trailingIcon = { UidTrailingIcon(form.uidState) },
+                    )
+
+                    OutlinedTextField(
+                        value = form.repoUrl,
+                        onValueChange = onRepoUrlChange,
+                        enabled = !form.isSubmitting,
+                        label = { Text(stringResource(R.string.module_contribution_repo_url)) },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                    )
+                    OutlinedTextField(
+                        value = form.authorCoolapkUrl,
+                        onValueChange = onAuthorCoolapkUrlChange,
+                        enabled = !form.isSubmitting,
+                        label = { Text(stringResource(R.string.module_contribution_author_coolapk)) },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                    )
+                    OutlinedTextField(
+                        value = form.authorGithubUrl,
+                        onValueChange = onAuthorGithubUrlChange,
+                        enabled = !form.isSubmitting,
+                        label = { Text(stringResource(R.string.module_contribution_author_github)) },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
                     )
 
                     UidStatusRow(form = form, onRetry = onRetryLookup)

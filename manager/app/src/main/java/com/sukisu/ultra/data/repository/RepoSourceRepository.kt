@@ -290,6 +290,11 @@ internal fun indexIdentity(url: String): String? {
             path = segments.drop(3)
         }
 
+        // 社区索引的 Cloudflare Pages 镜像：正文与 jsDelivr 直链同源，按同一份 GitHub 仓文件归一。
+        host == "sukisu-module-api.pages.dev" -> {
+            return "github:SukiSU-Community/modules-repo/json/modules.json"
+        }
+
         else -> return null
     }
 
@@ -427,8 +432,11 @@ internal class IndexResponseTooLargeException(limitBytes: Long) :
  * id 必须固定。每次读都新生成一个 UUID 的话，界面拿着 A 去删，下一次读出来的是 B——删不掉，
  * 改名和启停也落不到同一条上。它也只是 prefs 里的主键，不需要跟着安装走。
  */
+/** 内置官方注册表源的固定 id。 */
+internal const val BUILTIN_SOURCE_ID = "builtin-kernelsu-modules"
+
 internal val builtInSource = RepoSource(
-    id = "builtin-kernelsu-modules",
+    id = BUILTIN_SOURCE_ID,
     name = "KernelSU Modules",
     url = KERNELSU_REGISTRY_INDEX_URL,
 )
@@ -480,7 +488,7 @@ internal fun coolapkCommunityIndexCandidates(): List<String> = listOf(
 internal fun indexUrlCandidates(indexUrl: String): List<String> {
     val normalized = indexUrl.trim()
     return when (normalized) {
-        COOLAPK_COMMUNITY_INDEX_URL -> coolapkCommunityIndexCandidates()
+        COOLAPK_COMMUNITY_INDEX_URL, COOLAPK_COMMUNITY_INDEX_MIRROR_URL -> coolapkCommunityIndexCandidates()
         else -> listOf(indexUrl)
     }
 }

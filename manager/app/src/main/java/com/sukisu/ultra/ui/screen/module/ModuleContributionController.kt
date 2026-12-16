@@ -7,14 +7,19 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import com.sukisu.ultra.R
 import com.sukisu.ultra.data.model.Module
 import com.sukisu.ultra.data.repository.ModuleContributionPrefs
 import com.sukisu.ultra.data.repository.SettingsRepository
 import com.sukisu.ultra.data.repository.SettingsRepositoryImpl
+import com.sukisu.ultra.ui.component.ContributionForm
 import com.sukisu.ultra.ui.component.ModuleContributionDialogState
 import com.sukisu.ultra.ui.component.ModuleContributionRules
 import com.sukisu.ultra.ui.component.rememberModuleContributionDialog
+import com.sukisu.ultra.ui.screen.upload.WebViewTurnstileProvider
 import com.sukisu.ultra.ui.util.CheckStatus
+import com.sukisu.ultra.ui.util.ContributionText
+import com.sukisu.ultra.ui.util.SubmitResult
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -34,6 +39,8 @@ class ModuleContributionController internal constructor(
     private val scope: CoroutineScope,
     private val settings: SettingsRepository,
     dialog: ModuleContributionDialogState,
+    /** 人机校验令牌来源；界面层把 [TurnstileDialog][com.sukisu.ultra.ui.screen.upload.TurnstileDialog] 挂在它上面。 */
+    val turnstile: WebViewTurnstileProvider,
 ) {
 
     private val statuses = mutableStateOf<Map<String, CheckStatus>>(emptyMap())
@@ -161,16 +168,36 @@ fun rememberModuleContributionController(
     submittingText: () -> String,
     settings: SettingsRepository = remember { SettingsRepositoryImpl() },
 ): ModuleContributionController {
+    val turnstile = remember { WebViewTurnstileProvider() }
     val dialog = rememberModuleContributionDialog(
         scope = scope,
         submittingText = submittingText,
-        submit = { zip, meta, source, uid, nickname, nonce, formZipSha ->
-            ModuleContributionEntry.submit(zip, meta, source, uid, nickname, nonce, formZipSha)
+        submit = { zip, meta, form ->
+            // 人机校验：拿不到令牌就不提交（与上传页同一道闸）；Worker 未开启校验时这一步仍会
+            // 拿到空令牌直连，行为与现状一致。
+            val token = turnstile.getToken() ?: return@rememberModuleContributionDialog SubmitResult(
+                ok = false,
+                prUrl = null,
+                message = ContributionText.Res(R.string.module_upload_turnstile_failed),
+            )
+            ModuleContributionEntry.submit(
+                zip = zip,
+                meta = meta,
+                source = form.source,
+                uid = form.uid,
+                nickname = form.nickname,
+                nonce = form.nonce,
+                displayedZipSha256 = form.zipSha256,
+                repoUrl = form.repoUrl,
+                authorCoolapkUrl = form.authorCoolapkUrl,
+                authorGithubUrl = form.authorGithubUrl,
+                turnstileToken = token,
+            )
         },
         lookupUid = { uid -> ModuleContributionEntry.lookupUid(uid) },
     )
     return remember(scope, settings) {
-        ModuleContributionController(scope, settings, dialog)
+        ModuleContributionController(scope, settings, dialog, turnstile)
     }
 }
 

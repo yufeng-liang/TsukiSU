@@ -87,6 +87,13 @@ data class ModuleRepoUiState(
     val columnsFailed: Boolean = false,
     val searchStatus: SearchStatus = SearchStatus(""),
     val searchResults: List<RepoModule> = emptyList(),
+    /**
+     * 本机已安装模块：key = 模块 id，value = 本地 versionCode。
+     *
+     * 商店卡片据此回显「已安装 / 可更新」；索引版本号大于本地即判可更新。本地 versionCode
+     * 缺省为 0 的回落比较由本地模块列表那一侧负责，这里只做数值比较。
+     */
+    val installedModules: Map<String, Long> = emptyMap(),
     val error: Throwable? = null,
     val sources: List<RepoSource> = emptyList(),
     /**

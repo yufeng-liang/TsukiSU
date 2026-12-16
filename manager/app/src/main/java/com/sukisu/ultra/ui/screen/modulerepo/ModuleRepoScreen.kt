@@ -75,6 +75,7 @@ fun ModuleRepoScreen(selectedSourceId: String? = null) {
                 authorsList = module.authorList.map { AuthorArg(it.name, it.link) },
                 latestRelease = module.latestRelease,
                 latestReleaseTime = module.latestReleaseTime,
+                latestVersionCode = module.latestVersionCode,
                 releases = repoModuleReleases(module),
                 sourceId = module.sourceId,
                 sourceName = module.sourceName,
@@ -94,6 +95,8 @@ fun ModuleRepoScreen(selectedSourceId: String? = null) {
                 webUrl = module.mmrl?.supportUrl,
                 registryBaseUrl = module.registry?.baseUrl,
                 registryDetailUrl = module.registry?.detailUrl,
+                cachedSnapshot = uiState.indexCached,
+                installedVersionCode = uiState.installedModules[module.moduleId] ?: -1L,
             )
             navigator.push(Route.ModuleRepoDetail(args))
         },
@@ -198,9 +201,20 @@ fun ModuleRepoDetailScreen(module: RepoModuleArg) {
     )
     val actions = ModuleRepoDetailActions(
         onBack = { navigator.pop() },
-        onOpenWebUrl = { if (webUrl.isNotEmpty()) uriHandler.openUri(webUrl) },
-        onOpenUrl = uriHandler::openUri,
-        onInstallModule = { uri -> navigator.push(Route.Flash(FlashIt.FlashModules(listOf(uri)))) },
+        onOpenWebUrl = { if (webUrl.isNotEmpty()) uriHandler.safeOpenUri(webUrl) },
+        onOpenUrl = { uri -> uriHandler.safeOpenUri(uri) },
+        onInstallModule = { uri ->
+                // 带上索引里的模块 id：安装前 flashModule 会核对 zip 内 module.prop 的 id，
+                // 对不上直接拒绝，挡掉下载链/索引被换包后装错模块的情况。
+                navigator.push(
+                    Route.Flash(
+                        FlashIt.FlashModules(
+                            uris = listOf(uri),
+                            expectedModuleId = module.moduleId,
+                        )
+                    )
+                )
+            },
         onRetry = { reloadTick++ },
     )
 

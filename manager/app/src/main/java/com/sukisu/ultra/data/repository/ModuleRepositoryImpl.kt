@@ -12,6 +12,7 @@ import com.sukisu.ultra.data.proxy.ProxyRuntime
 import com.sukisu.ultra.ksuApp
 import com.sukisu.ultra.ui.util.isNetworkAvailable
 import com.sukisu.ultra.ui.util.listModules
+import com.sukisu.ultra.ui.util.module.compareSemver
 import com.sukisu.ultra.ui.util.module.sanitizeVersionString
 import okhttp3.CacheControl
 import okhttp3.Call
@@ -61,6 +62,18 @@ class ModuleRepositoryImpl : ModuleRepository {
         }
     }
 
+    /**
+     * 安全解析 JSON 数值字段：只取前导数字段，超大数值饱和到 Long.MAX_VALUE，
+     * 非数字/空串给 0；避免 org.json 把超大十进制经 Double 截断造成误判。
+     */
+    private fun safeOptLong(obj: JSONObject, key: String): Long {
+        val raw = obj.optString(key, "").trim()
+        if (raw.isEmpty()) return 0L
+        val digits = raw.takeWhile { it.isDigit() }
+        if (digits.isEmpty()) return 0L
+        return digits.toLongOrNull() ?: Long.MAX_VALUE
+    }
+
     override suspend fun checkUpdate(module: Module): Result<ModuleUpdateInfo> = withContext(Dispatchers.IO) {
         runCatching {
             if (!isNetworkAvailable(ksuApp)) {
@@ -80,18 +93,28 @@ class ModuleRepositoryImpl : ModuleRepository {
             val updateJson = JSONObject(result)
             var version = updateJson.optString("version", "")
             version = sanitizeVersionString(version)
-            val versionCode = updateJson.optLong("versionCode", 0L)
+            // 安全解析 versionCode：超大/非纯数字数值不直接走 Double→Long，避免饱和或截断误判。
+            val remoteVersionCode = safeOptLong(updateJson, "versionCode")
             val zipUrl = updateJson.optString("zipUrl", "")
             val changelog = updateJson.optString("changelog", "")
             // updateJson 允许声明 sha256 / size：声明了才做完整性校验。
             // 是否走 GitHub 加速只取决于 zipUrl 是否为可加速的 GitHub 地址，与有没有 sha256 无关。
             val sha256 = updateJson.optString("sha256", "")
-            val size = updateJson.optLong("size", 0L)
+            val size = safeOptLong(updateJson, "size")
 
-            if (versionCode <= module.versionCode || zipUrl.isEmpty()) {
+            // 两边都给了 versionCode 就按 code 比；任一侧缺省（0）时回退到 versionName 语义化比较，
+            // 避免纯 versionName 模块永远看不到更新提示。
+            val hasCode = remoteVersionCode > 0L || module.versionCode > 0L
+            val newer = if (hasCode) {
+                remoteVersionCode > module.versionCode
+            } else {
+                compareSemver(version, module.version) > 0
+            }
+
+            if (zipUrl.isEmpty() || !newer) {
                 ModuleUpdateInfo.Empty
             } else {
-                ModuleUpdateInfo(zipUrl, version, changelog, versionCode, sha256, size)
+                ModuleUpdateInfo(zipUrl, version, changelog, remoteVersionCode, sha256, size)
             }
         }.onFailure { if (it is CancellationException) throw it }
     }
@@ -158,6 +181,9 @@ class ModuleRepositoryImpl : ModuleRepository {
     }
 }
 
+/** updateJson 响应体限量：超过即判失败，不整份读入内存。 */
+private const val MAX_UPDATE_BODY_BYTES = 512L * 1024
+
 internal suspend fun Call.awaitModuleUpdateBody(): String = suspendCancellableCoroutine { continuation ->
     continuation.invokeOnCancellation { cancel() }
     enqueue(object : Callback {
@@ -167,9 +193,16 @@ internal suspend fun Call.awaitModuleUpdateBody(): String = suspendCancellableCo
 
         override fun onResponse(call: Call, response: Response) {
             // Read before resuming so cancellation also cancels an in-progress body read.
+            // peekBody 限量多读 1 字节：超长直接抛错，不把整份响应读进内存。
             val result = runCatching {
                 response.use {
-                    if (continuation.isActive && it.isSuccessful) it.body.string() else ""
+                    if (!continuation.isActive || !it.isSuccessful) return@use ""
+                    val peeked = it.peekBody(MAX_UPDATE_BODY_BYTES + 1L)
+                    val body = peeked.string()
+                    if (body.length > MAX_UPDATE_BODY_BYTES) {
+                        throw IOException("update body too large: ${body.length} bytes")
+                    }
+                    body
                 }
             }
             continuation.resumeWith(result)

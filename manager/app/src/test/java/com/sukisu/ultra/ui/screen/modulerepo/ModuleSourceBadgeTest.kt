@@ -3,6 +3,7 @@ package com.sukisu.ultra.ui.screen.modulerepo
 import com.sukisu.ultra.data.model.MmrlModuleInfo
 import com.sukisu.ultra.data.model.MmrlVersion
 import com.sukisu.ultra.data.model.RepoModule
+import com.sukisu.ultra.data.repository.BUILTIN_SOURCE_ID
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -38,6 +39,7 @@ class ModuleSourceBadgeTest {
         coversLatest: Boolean = false,
         license: String = "",
         versions: List<MmrlVersion> = emptyList(),
+        sourceId: String = BUILTIN_SOURCE_ID,
     ) = RepoModule(
         moduleId = "m",
         moduleName = "M",
@@ -57,6 +59,7 @@ class ModuleSourceBadgeTest {
         repoCoversLatest = coversLatest,
         repoLicense = license,
         mmrl = MmrlModuleInfo(readmeUrl = null, supportUrl = null, versions = versions),
+        sourceId = sourceId,
     )
 
     @Test
@@ -81,6 +84,22 @@ class ModuleSourceBadgeTest {
         assertEquals(
             RepoSourceBadge.LATEST_NOT_COVERED,
             repoSourceBadge(module("https://github.com/o/r", verified = true, coversLatest = false, license = "MIT")),
+        )
+    }
+
+    @Test
+    fun `third-party source cannot claim verified by itself`() {
+        assertEquals(
+            RepoSourceBadge.STALE_VERIFICATION,
+            repoSourceBadge(
+                module(
+                    "https://github.com/o/r",
+                    verified = true,
+                    coversLatest = true,
+                    license = "MIT",
+                    sourceId = "user-added-source",
+                )
+            ),
         )
     }
 

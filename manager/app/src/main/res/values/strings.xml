@@ -101,7 +101,7 @@
     <string name="module_repo_candidate_added">Added</string>
     <string name="module_repo_fetch_failed">Failed to fetch: %1$s</string>
     <string name="module_repo_no_installable_archive">This store provides no installable archive</string>
-    <string name="module_repo_update_available">Update</string>
+    <string name="module_repo_update_available">Update available</string>
     <string name="module_repo_installed">Installed</string>
     <string name="module_repo_using_cache">Couldn\'t refresh the store, showing the last downloaded copy</string>
     <string name="module_repo_unsupported_schema">The module store uses a newer format. Please update TsukiSU Manager.</string>
@@ -1895,6 +1895,9 @@
     <string name="module_upload_limit_unknown">Couldn\'t read the server limits; upload is disabled for now</string>
     <string name="module_upload_turnstile_title">Human verification</string>
     <string name="module_upload_turnstile_failed">Verification was not completed, nothing was uploaded</string>
+    <string name="module_contribution_repo_url">Source repository (optional)</string>
+    <string name="module_contribution_author_coolapk">Author Coolapk profile (optional)</string>
+    <string name="module_contribution_author_github">Author GitHub profile (optional)</string>
     <string name="susfs_runtime_available">Available</string>
     <string name="susfs_runtime_unavailable">Unavailable</string>
     <string name="susfs_runtime_status">Status</string>
@@ -3143,6 +3146,9 @@
     <string name="kmod_duplicate_install_message">%1$s is already installed. Continuing will replace the installed module.</string>
     <string name="module_zip_invalid_title">Invalid module package</string>
     <string name="module_zip_invalid_message">The selected file is not a valid module package: module.prop or install.sh is missing.</string>
+    <string name="module_zip_unsafe_entry">Blocked unsafe archive entry: %1$s</string>
+    <string name="module_zip_id_mismatch">Cannot install: the app store listed module %1$s, but the zip declares module %2$s.</string>
+    <string name="module_zip_downgrade">Cannot install: module %1$s version %2$s is older than the installed version %3$s.</string>
     <string name="module_uninstall_scope_notice">Uninstalling removes the module directory only; data the module wrote elsewhere is not cleaned up.</string>
     <string name="module_action_confirm_title">Run %1$s?</string>
     <string name="module_action_confirm_message">The script runs with root privileges and may change system files.</string>

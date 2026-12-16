@@ -4,6 +4,8 @@ package com.sukisu.ultra.ui.util
 
 import com.sukisu.ultra.R
 import com.sukisu.ultra.data.backup.sha256Hex
+import com.sukisu.ultra.data.model.AuthorLinks
+import com.sukisu.ultra.data.model.GitHubRepoAddress
 import com.sukisu.ultra.ksuApp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -986,6 +988,10 @@ object ModuleContribution {
         nonce: String,
         displayedZipSha256: String? = null,
         sessionToken: String = "",
+        repoUrl: String = "",
+        authorCoolapkUrl: String = "",
+        authorGithubUrl: String = "",
+        turnstileToken: String = "",
     ): SubmitResult {
         val resolved = meta ?: return failure(text(R.string.module_upload_prop_unreadable))
         val safeSource = source.trim()
@@ -1009,6 +1015,12 @@ object ModuleContribution {
         // 令牌只在形状对时才发出去：形状不对的一串服务端会当没带（回落签名路）。
         // 与 submitBatch 的 safeSession 同一条判据；空串也要照发（见下面的 session part）。
         val safeSession = sessionToken.trim().takeIf { SESSION_TOKEN_RE.matches(it) }.orEmpty()
+        // 可选出处字段：形状不合法/空串一律不发（Worker 把缺省与空串同视为「未提供」），
+        // 归一化口径与索引解析侧一致。
+        val safeRepoUrl = GitHubRepoAddress.normalize(repoUrl) ?: ""
+        val safeAuthorCoolapk = AuthorLinks.normalizeCoolapk(authorCoolapkUrl) ?: ""
+        val safeAuthorGithub = AuthorLinks.normalizeGithub(authorGithubUrl) ?: ""
+        val safeTurnstile = turnstileToken.trim()
         val body = MultipartBody.Builder()
             .setType(MultipartBody.FORM)
             .addFormDataPart("id", resolved.id)
@@ -1023,6 +1035,12 @@ object ModuleContribution {
             .addFormDataPart("sha256", sha256)
             .addFormDataPart("pledge", PLEDGE_VERSION)
             .addFormDataPart("nonce", nonce)
+            .apply {
+                if (safeRepoUrl.isNotEmpty()) addFormDataPart("repoUrl", safeRepoUrl)
+                if (safeAuthorCoolapk.isNotEmpty()) addFormDataPart("authorCoolapkUrl", safeAuthorCoolapk)
+                if (safeAuthorGithub.isNotEmpty()) addFormDataPart("authorGithubUrl", safeAuthorGithub)
+                if (safeTurnstile.isNotEmpty()) addFormDataPart("turnstile", safeTurnstile)
+            }
             // 令牌恒发一个 part（空串也要发）：与 buildBatchBody 同一条契约——服务端读
             // `fields.session`，「字段不在」与「字段是空串」在它那里是同一件事；
             // 会话路（verifyOwnership）认这个字段，不在这里发就永远走签名路。

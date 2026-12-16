@@ -70,6 +70,9 @@ fun ModuleContributionDialogMiuix(
     form: ContributionForm,
     onSourceChange: (String) -> Unit,
     onUidChange: (String) -> Unit,
+    onRepoUrlChange: (String) -> Unit,
+    onAuthorCoolapkUrlChange: (String) -> Unit,
+    onAuthorGithubUrlChange: (String) -> Unit,
     onRetryLookup: () -> Unit,
     onConsentChange: (Boolean) -> Unit,
     onSubmit: () -> Unit,
@@ -126,6 +129,34 @@ fun ModuleContributionDialogMiuix(
                     label = stringResource(R.string.module_contribution_uid),
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                GlassTextFieldOrFallback(
+                    glass = true,
+                    value = form.repoUrl,
+                    onValueChange = onRepoUrlChange,
+                    enabled = !form.isSubmitting,
+                    label = stringResource(R.string.module_contribution_repo_url),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                GlassTextFieldOrFallback(
+                    glass = true,
+                    value = form.authorCoolapkUrl,
+                    onValueChange = onAuthorCoolapkUrlChange,
+                    enabled = !form.isSubmitting,
+                    label = stringResource(R.string.module_contribution_author_coolapk),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                GlassTextFieldOrFallback(
+                    glass = true,
+                    value = form.authorGithubUrl,
+                    onValueChange = onAuthorGithubUrlChange,
+                    enabled = !form.isSubmitting,
+                    label = stringResource(R.string.module_contribution_author_github),
+                    singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
 

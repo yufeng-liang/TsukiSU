@@ -81,30 +81,39 @@ fun aggregateModuleSources(
     outcomes: List<Result<List<RepoModule>>>,
 ): ModuleRepoFetchResult {
     val modules = LinkedHashMap<String, RepoModule>()
-    val canonicalByKey = HashMap<String, String>()
+    val canonicalById = HashMap<String, String>()
+    val canonicalByName = HashMap<String, String>()
     val errors = LinkedHashMap<String, String>()
 
     fun absorb(module: RepoModule) {
-        val keys = dedupKeys(module)
-        if (keys.isEmpty()) {
+        val idKey = normalizeDedupKey(module.moduleId)
+        val nameKey = normalizeDedupKey(module.moduleName)
+        if (idKey.isEmpty() && nameKey.isEmpty()) {
             modules["${module.sourceId}\u0000${module.moduleId}"] = module
             return
         }
-        val existing = keys.mapNotNull { canonicalByKey[it] }.distinct()
-        // The id of an incoming module may point at one entry while its name points at another;
-        // collapse them onto the first, which also keeps the earliest position in the list.
-        val target = existing.firstOrNull() ?: keys.first()
+        // id 与名称分两个键空间：id 归一匹配优先，名称只在 id 没命中时兜底，
+        // 避免「某模块 id 恰等于另一模块归一化名称」这类跨键碰撞把无关条目折到一起。
+        val existing = listOfNotNull(canonicalById[idKey], canonicalByName[nameKey]).distinct()
+        // id 与名称各自命中不同条目时要折成一条：留下在列表里位置更早的那条，保持去重后的
+        // 先后顺序稳定；原来的「名称键先于 id 键」在拆成两个键空间后不再成立。
+        val target = existing.minByOrNull { key ->
+            val pos = modules.keys.indexOf(key)
+            if (pos < 0) Int.MAX_VALUE else pos
+        } ?: listOfNotNull(idKey, nameKey).first()
         var entry = modules[target] ?: module
-        existing.drop(1).forEach { other ->
+        existing.filter { it != target }.forEach { other ->
             modules.remove(other)?.let { entry = entry.mergedWith(it) }
             // 被折进来的那条已经从 modules 里消失，但它名下的别名键还指着它。下一次碰到只用
             // 该别名的模块时，这条陈旧映射会让人以为条目还在——合并过的模块会被当成新条目
             // 重新追到列表尾部，既重复又错位。所以删除的同时把指向它的键改指到留下的那条。
-            canonicalByKey.entries.filter { it.value == other }.forEach { it.setValue(target) }
+            canonicalById.entries.filter { it.value == other }.forEach { it.setValue(target) }
+            canonicalByName.entries.filter { it.value == other }.forEach { it.setValue(target) }
         }
         entry = entry.mergedWith(module)
         modules[target] = entry
-        keys.forEach { canonicalByKey[it] = target }
+        if (idKey.isNotEmpty()) canonicalById[idKey] = target
+        if (nameKey.isNotEmpty()) canonicalByName[nameKey] = target
     }
 
     sources.forEachIndexed { index, source ->
@@ -117,16 +126,10 @@ fun aggregateModuleSources(
 }
 
 /**
- * The identities a module can be recognised by across repositories: its name and its id, each
- * reduced to lowercase letters and digits. Names matter because sources disagree about ids, ids
- * because a source may rename a module; within one repository neither ever repeats, so a match on
- * either is a match on the module.
+ * 归一化单个去重键：小写、只留字母数字。id 与名称分别归一，各进各的键空间，不互相串。
  */
-internal fun dedupKeys(module: RepoModule): List<String> =
-    listOf(module.moduleName, module.moduleId)
-        .map { key -> key.lowercase().filter { it.isLetterOrDigit() } }
-        .filter { it.isNotEmpty() }
-        .distinct()
+internal fun normalizeDedupKey(raw: String): String =
+    raw.lowercase().filter { it.isLetterOrDigit() }
 
 /**
  * Folds [other] into this entry, keeping whichever of the two is installable and remembering the

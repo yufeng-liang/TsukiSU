@@ -39,7 +39,7 @@ import java.io.File
  */
 class ModuleContributionDialogState internal constructor(
     private val scope: CoroutineScope,
-    private val submit: suspend (File, ModulePropInfo?, String, String, String, String, String) -> SubmitResult,
+    private val submit: suspend (File, ModulePropInfo?, ContributionForm) -> SubmitResult,
     private val lookupUid: suspend (String) -> CoolapkUidLookup,
     private val submittingText: () -> String,
     /**
@@ -101,6 +101,18 @@ class ModuleContributionDialogState internal constructor(
 
     fun updateSource(value: String) {
         form = form.copy(source = value)
+    }
+
+    fun updateRepoUrl(value: String) {
+        form = form.copy(repoUrl = value)
+    }
+
+    fun updateAuthorCoolapkUrl(value: String) {
+        form = form.copy(authorCoolapkUrl = value)
+    }
+
+    fun updateAuthorGithubUrl(value: String) {
+        form = form.copy(authorGithubUrl = value)
     }
 
     /**
@@ -176,10 +188,7 @@ class ModuleContributionDialogState internal constructor(
                 // nonce 一并传下去：与「模块 id + 整包 sha256」拼成所有权口令，服务端拿它比对酷安签名。
                 // form.zipSha256（屏幕上那串口令绑定的哈希）也传下去：网络层对磁盘文件实算后与它对比，
                 // 文件在打开对话框之后变过就本地拒绝并说清原因（见 submitModule 的说明）。
-                submit(
-                    zip, currentMeta, snapshot.source, snapshot.uid, snapshot.nickname,
-                    snapshot.nonce, snapshot.zipSha256,
-                )
+                submit(zip, currentMeta, snapshot)
             }.getOrElse { error ->
                 SubmitResult(
                     false,
@@ -222,7 +231,7 @@ class ModuleContributionDialogState internal constructor(
 fun rememberModuleContributionDialog(
     scope: CoroutineScope,
     submittingText: () -> String,
-    submit: suspend (File, ModulePropInfo?, String, String, String, String, String) -> SubmitResult,
+    submit: suspend (File, ModulePropInfo?, ContributionForm) -> SubmitResult,
     lookupUid: suspend (String) -> CoolapkUidLookup,
 ): ModuleContributionDialogState {
     return remember(scope) {
@@ -240,6 +249,9 @@ fun ModuleContributionHost(state: ModuleContributionDialogState) {
             form = state.form,
             onSourceChange = state::updateSource,
             onUidChange = state::updateUid,
+            onRepoUrlChange = state::updateRepoUrl,
+            onAuthorCoolapkUrlChange = state::updateAuthorCoolapkUrl,
+            onAuthorGithubUrlChange = state::updateAuthorGithubUrl,
             onRetryLookup = state::retryUidLookup,
             onConsentChange = state::updateConsent,
             onSubmit = state::submit,
@@ -251,6 +263,9 @@ fun ModuleContributionHost(state: ModuleContributionDialogState) {
             form = state.form,
             onSourceChange = state::updateSource,
             onUidChange = state::updateUid,
+            onRepoUrlChange = state::updateRepoUrl,
+            onAuthorCoolapkUrlChange = state::updateAuthorCoolapkUrl,
+            onAuthorGithubUrlChange = state::updateAuthorGithubUrl,
             onRetryLookup = state::retryUidLookup,
             onConsentChange = state::updateConsent,
             onSubmit = state::submit,

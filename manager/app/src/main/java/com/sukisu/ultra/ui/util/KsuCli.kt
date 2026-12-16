@@ -38,6 +38,7 @@ import com.sukisu.ultra.ksuApp
 import com.sukisu.ultra.ui.navigation3.ZipType
 import com.sukisu.ultra.ui.navigation3.detectFromZipStream
 import com.sukisu.ultra.ui.screen.susfs.util.SuSFSConfig
+import com.sukisu.ultra.ui.util.module.ZipSafety
 import okhttp3.OkHttpClient
 import org.json.JSONArray
 import org.json.JSONObject
@@ -316,10 +317,15 @@ fun getSuperuserCount(): Int {
 }
 
 fun toggleModule(id: String, enable: Boolean): Boolean {
+    if (!MODULE_ID_REGEX.matches(id)) {
+        Log.w(TAG, "reject unsafe module id: $id")
+        return false
+    }
+    val quoted = id.shellQuote()
     val cmd = if (enable) {
-        "module enable $id"
+        "module enable $quoted"
     } else {
-        "module disable $id"
+        "module disable $quoted"
     }
     val result = execKsud(cmd, true)
     Log.i(TAG, "$cmd result: $result")
@@ -327,14 +333,22 @@ fun toggleModule(id: String, enable: Boolean): Boolean {
 }
 
 fun undoUninstallModule(id: String): Boolean {
-    val cmd = "module undo-uninstall $id"
+    if (!MODULE_ID_REGEX.matches(id)) {
+        Log.w(TAG, "reject unsafe module id: $id")
+        return false
+    }
+    val cmd = "module undo-uninstall ${id.shellQuote()}"
     val result = execKsud(cmd, true)
     Log.i(TAG, "undo uninstall module $id result: $result")
     return result
 }
 
 fun uninstallModule(id: String): Boolean {
-    val cmd = "module uninstall $id"
+    if (!MODULE_ID_REGEX.matches(id)) {
+        Log.w(TAG, "reject unsafe module id: $id")
+        return false
+    }
+    val cmd = "module uninstall ${id.shellQuote()}"
     val result = execKsud(cmd, true)
     Log.i(TAG, "uninstall module $id result: $result")
     return result
@@ -376,6 +390,11 @@ fun flashModule(
      * 也要先白读一遍。由调用方显式决定（见 FlashUtils / KsuModuleRestorer）。
      */
     archiveSource: Boolean,
+    /**
+     * 来源（模块商店）声明的模块 id；非空时必须与 zip 内 module.prop 的 id 一致，
+     * 否则拒绝安装（索引/下载链被换包后的最后一道闸，防装错/覆盖别的模块）。
+     */
+    expectedModuleId: String? = null,
 ): FlashResult {
     // Registry downloads live in app-private storage and carry their expected size + SHA-256;
     // the exact copy handed to ksud is re-hashed right before installing.
@@ -408,9 +427,42 @@ fun flashModule(
             onStderr("! $invalidMessage")
             return FlashResult(1, invalidMessage, false)
         }
+        // zip 条目安全：拒绝路径穿越、盘符、NUL 字节与符号链接条目（App 侧第二道防线）。
+        val unsafeEntry = ZipSafety.firstUnsafeEntryReason(file)
+        if (unsafeEntry != null) {
+            val unsafeMessage = ksuApp.getString(R.string.module_zip_invalid_title) + "\n" +
+                ksuApp.getString(R.string.module_zip_unsafe_entry, unsafeEntry)
+            onStderr("! $unsafeMessage")
+            return FlashResult(1, unsafeMessage, false)
+        }
+        // 解析 module.prop：id 必须合法；与已装同 id 版本比较，拒绝把更低版本覆盖上去。
+        val prop = ModuleProp.parseModuleProp(file)
+        if (prop == null || !MODULE_ID_REGEX.matches(prop.id)) {
+            val invalidMessage = ksuApp.getString(R.string.module_zip_invalid_title) + "\n" +
+                ksuApp.getString(R.string.module_zip_invalid_message)
+            onStderr("! $invalidMessage")
+            return FlashResult(1, invalidMessage, false)
+        }
+        if (!expectedModuleId.isNullOrEmpty() && prop.id != expectedModuleId) {
+            val mismatchMessage = ksuApp.getString(
+                R.string.module_zip_id_mismatch, expectedModuleId, prop.id
+            )
+            onStderr("! $mismatchMessage")
+            return FlashResult(1, mismatchMessage, false)
+        }
+        val installedVersion = installedModuleVersionCode(prop.id)
+        if (installedVersion != null && installedVersion > prop.versionCode) {
+            val downgradeMessage = ksuApp.getString(
+                R.string.module_zip_downgrade, prop.id, prop.versionCode, installedVersion
+            )
+            onStderr("! $downgradeMessage")
+            return FlashResult(1, downgradeMessage, false)
+        }
         val cmd = "module install ${file.absolutePath}"
         val result = flashWithIO("${getKsuDaemonPath()} $cmd", onStdout, onStderr)
         Log.i("KernelSU", "install module $uri result: $result")
+        // 安装失败：清掉 modules_update/<id> 半成品；绝不触碰已装目录 /data/adb/modules。
+        if (!result.isSuccess) cleanFailedModuleUpdate(prop.id, onStderr)
         // 先算「装完要不要重启」再归档：moduleNeedsReboot 还要读这份 zip 里的 module.prop，
         // 而下面的归档可能会把这份临时副本直接搬走。
         val needsReboot = result.isSuccess && moduleNeedsReboot(file)
@@ -463,6 +515,33 @@ private fun moduleNeedsReboot(zip: File): Boolean {
     val dir = "/data/adb/modules/$id"
     // Any failure to check counts as needing a reboot
     return !ShellUtils.fastCmdResult(getRootShell(), "[ -d $dir ] && [ ! -e $dir/update ]")
+}
+
+/** 已装同 id 模块的 versionCode；读不到或列表里没有返回 null。 */
+private fun installedModuleVersionCode(id: String): Long? = runCatching {
+    val array = JSONArray(listModules(requireSuccess = false))
+    for (i in 0 until array.length()) {
+        val obj = array.getJSONObject(i)
+        if (obj.optString("id") == id) return obj.optLong("versionCode", 0L)
+    }
+    null
+}.getOrNull()
+
+/**
+ * 安装失败后清理 `/data/adb/modules_update/<id>` 半成品目录。
+ * 只清更新目录，已装模块目录 `/data/adb/modules/<id>` 不在此操作范围内；
+ * 清理失败要在日志与界面可见，不静默吞掉。
+ */
+private fun cleanFailedModuleUpdate(id: String, onStderr: (String) -> Unit) {
+    val target = "/data/adb/modules_update/${id.shellQuote()}"
+    val res = flashWithIO("rm -rf $target", {}, {})
+    if (res.isSuccess) {
+        Log.i("KernelSU", "cleaned failed module update: $id")
+    } else {
+        val message = "! Failed to clean failed module update: $id"
+        Log.w("KernelSU", message)
+        onStderr(message)
+    }
 }
 
 /**
@@ -1389,7 +1468,7 @@ suspend fun streamFile(path: String): List<String> = withContext(Dispatchers.IO)
         }
     }
 
-    shell.newJob().add("cat $path || true").to(stdoutCallback, stderrCallback).exec()
+    shell.newJob().add("cat ${path.shellQuote()} || true").to(stdoutCallback, stderrCallback).exec()
     outLines
 }
 

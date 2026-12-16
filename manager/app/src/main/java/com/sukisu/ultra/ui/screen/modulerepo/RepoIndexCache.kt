@@ -134,6 +134,7 @@ object RepoIndexCache {
         json.put("authorGithubUrl", m.authorGithubUrl)
         json.put("repoUrl", m.repoUrl)
         json.put("repoVerified", m.repoVerified)
+        json.put("verified", m.verified)
         json.put("repoCheckedAt", m.repoCheckedAt)
         json.put("repoLicense", m.repoLicense)
         json.put("repoCoversLatest", m.repoCoversLatest)
@@ -172,6 +173,7 @@ object RepoIndexCache {
                         .put("size", v.size)
                         .put("repoTag", v.repoTag)
                         .put("repoDigest", v.repoDigest)
+                        .put("sha256", v.sha256)
                         .put("auto", v.auto)
                         .put("autoVia", v.autoVia)
                 )
@@ -242,6 +244,7 @@ object RepoIndexCache {
                         size = v.optLong("size", 0L),
                         repoTag = v.optString("repoTag", ""),
                         repoDigest = v.optString("repoDigest", ""),
+                        sha256 = v.optString("sha256", ""),
                         auto = v.optBoolean("auto", false),
                         autoVia = v.optString("autoVia", ""),
                     )
@@ -288,6 +291,7 @@ object RepoIndexCache {
             authorGithubUrl = j.optString("authorGithubUrl", ""),
             repoUrl = j.optString("repoUrl", ""),
             repoVerified = j.optBoolean("repoVerified", false),
+            verified = j.optBoolean("verified", false),
             repoCheckedAt = j.optLong("repoCheckedAt", 0L),
             repoLicense = j.optString("repoLicense", ""),
             repoCoversLatest = j.optBoolean("repoCoversLatest", false),

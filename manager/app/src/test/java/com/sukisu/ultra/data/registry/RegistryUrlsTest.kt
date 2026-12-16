@@ -154,6 +154,19 @@ class RegistryUrlsTest {
     }
 
     @Test
+    fun unverifiedHopAllowsPublicHttpsButNotPrivateOrPlaintext() {
+        assertTrue(RegistryUrls.isAllowedUnverifiedHop("https://example.com/a.zip"))
+        assertFalse(RegistryUrls.isAllowedUnverifiedHop("http://example.com/a.zip"))
+        assertFalse(RegistryUrls.isAllowedUnverifiedHop("https://localhost/a.zip"))
+        assertFalse(RegistryUrls.isAllowedUnverifiedHop("https://127.0.0.1/a.zip"))
+        assertFalse(RegistryUrls.isAllowedUnverifiedHop("https://10.0.0.5/a.zip"))
+        assertFalse(RegistryUrls.isAllowedUnverifiedHop("https://192.168.1.2/a.zip"))
+        assertFalse(RegistryUrls.isAllowedUnverifiedHop("https://172.20.0.1/a.zip"))
+        assertFalse(RegistryUrls.isAllowedUnverifiedHop("https://user@example.com/a.zip"))
+        assertFalse(RegistryUrls.isAllowedUnverifiedHop("https://example.com:8443/a.zip"))
+    }
+
+    @Test
     fun inPageAnchors() {
         val base = RegistryUrls.DEFAULT_BASE_URL
         assertTrue(RegistryUrls.isInPageAnchor("https://modules.kernelsu.org/#install", base))

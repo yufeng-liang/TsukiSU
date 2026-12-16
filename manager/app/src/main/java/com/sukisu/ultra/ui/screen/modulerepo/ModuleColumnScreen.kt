@@ -833,12 +833,12 @@ private fun TopicCard(
                 }
                 // 「开始执行」紧跟在摘要后面：详情页卡片很长，按钮沉底会让用户翻完 11 个步骤才找到它。
                 if (topic.visibleSteps.isNotEmpty()) {
-                    // 主色容器 + onPrimaryContainer：和商店页其它主按钮同一套配色，不再是紫色调。
+                    // 主色填充 + onPrimary：主操作按钮用 primary 样式，和 Miuix 版的主色按钮对齐。
                     Button(
                         onClick = { onOpenWizard(topic) },
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
                         ),
                         modifier = Modifier.fillMaxWidth(),
                     ) {

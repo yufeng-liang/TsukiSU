@@ -63,7 +63,7 @@ class ModuleContributionDialogStateTest {
     @Test
     fun `open writes the hash of the file it was given into the form`() {
         val zip = zipNamed("a.zip", "SUkISU-WIRING-A")
-        val harness = Harness(submit = { _, _, _, _, _, _, _ -> SubmitResult(true, null, rawText("投稿已提交")) })
+        val harness = Harness(submit = { _, _, _ -> SubmitResult(true, null, rawText("投稿已提交")) })
         val state = harness.state
 
         // 打开之前还没有包体哈希：口令行不显示（判据本身在规则测试里钉着）。
@@ -89,7 +89,7 @@ class ModuleContributionDialogStateTest {
     fun `a second open discards the hash computed for the previous package`() {
         val zipA = zipNamed("a.zip", "SUkISU-WIRING-A")
         val zipB = zipNamed("b.zip", "SUkISU-WIRING-B")
-        val harness = Harness(submit = { _, _, _, _, _, _, _ -> SubmitResult(true, null, rawText("投稿已提交")) })
+        val harness = Harness(submit = { _, _, _ -> SubmitResult(true, null, rawText("投稿已提交")) })
         val state = harness.state
 
         // 第 1 次 open：协程开跑 → 哈希任务排进队列 → 手动跑掉它，于是"A 的写回"这枚续体
@@ -121,8 +121,8 @@ class ModuleContributionDialogStateTest {
     @Test
     fun `the used-passphrase failure rolls a new nonce and submits the one on screen`() {
         val seenNonces = ArrayList<String>()
-        val harness = Harness(submit = { _, _, _, _, _, nonce, _ ->
-            seenNonces += nonce
+        val harness = Harness(submit = { _, _, form ->
+            seenNonces += form.nonce
             SubmitResult(false, null, rawText(proofUsedMessage))
         })
         val state = harness.state
@@ -143,7 +143,7 @@ class ModuleContributionDialogStateTest {
 
     @Test
     fun `a timeout keeps the nonce the user already copied`() {
-        val harness = Harness(submit = { _, _, _, _, _, _, _ ->
+        val harness = Harness(submit = { _, _, _ ->
             SubmitResult(false, null, rawText("投稿超时（20 秒），请稍后再试"))
         })
         val state = harness.state
@@ -169,7 +169,7 @@ class ModuleContributionDialogStateTest {
         // （反方向的漏掷 —— 非 2xx 把 body 里的原因丢了、判据永远拿不到依据 —— 钉在
         // ModuleContributionTest 的那两条网络层测试里，两边合起来才是完整的一条管道。）
         val reason = "这个 UID 的酷安个性签名里没有本次口令（788ef91b-abc123）—— 填好后再提交"
-        val harness = Harness(submit = { _, _, _, _, _, _, _ ->
+        val harness = Harness(submit = { _, _, _ ->
             SubmitResult(false, null, rawText("$reason（服务端返回 HTTP 403）"))
         })
         val state = harness.state
@@ -188,7 +188,7 @@ class ModuleContributionDialogStateTest {
         // 码优先判据的接线复验：文案换成任何话，只要 body.code == "proof_used" 就重掷。
         // 光有 RulesTest 的纯函数断言不够 —— 把 submit() 里传 result.code 的那半个实参删掉，
         // 这条红而纯函数测试全绿（正是"接线"测试要堵的那类洞）。
-        val harness = Harness(submit = { _, _, _, _, _, _, _ ->
+        val harness = Harness(submit = { _, _, _ ->
             SubmitResult(
                 false,
                 null,
@@ -212,8 +212,8 @@ class ModuleContributionDialogStateTest {
         // open() 存进表单的那份整包哈希（= 屏幕上口令绑定的字节）必须原样传下去，
         // 网络层才有东西可比。删掉 submit() 里 snapshot.zipSha256 那个实参，这条红。
         var seenZipSha: String? = null
-        val harness = Harness(submit = { _, _, _, _, _, _, formZipSha ->
-            seenZipSha = formZipSha
+        val harness = Harness(submit = { _, _, form ->
+            seenZipSha = form.zipSha256
             SubmitResult(true, null, rawText("投稿已提交"))
         })
         val state = harness.state
@@ -230,7 +230,7 @@ class ModuleContributionDialogStateTest {
 
     /** 把 [ModuleContributionDialogState] 和驱动它的 [SteppingScope] 绑在一起，省掉成对传参。 */
     private inner class Harness(
-        submit: suspend (File, ModulePropInfo?, String, String, String, String, String) -> SubmitResult,
+        submit: suspend (File, ModulePropInfo?, ContributionForm) -> SubmitResult,
         lookupUid: suspend (String) -> CoolapkUidLookup = { CoolapkUidLookup.Verified("酷友") },
     ) {
         val scope = SteppingScope()

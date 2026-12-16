@@ -4,6 +4,8 @@ import androidx.annotation.StringRes
 import com.sukisu.ultra.R
 import com.sukisu.ultra.data.model.MmrlVersion
 import com.sukisu.ultra.data.model.RepoModule
+import com.sukisu.ultra.data.repository.BUILTIN_SOURCE_ID
+import com.sukisu.ultra.data.repository.COOLAPK_COMMUNITY_SOURCE_ID
 
 /**
  * 列表卡片上那枚「源码状态」标记的状态。
@@ -27,13 +29,24 @@ enum class RepoSourceBadge {
 }
 
 /**
+ * 受信源：内置官方注册表与社区索引。第三方自定义源自报的 `repoVerified` 不能直接当成
+ * 「校验通过」——它可以在自己的索引里把布尔写成 true。
+ */
+internal fun isTrustedRepoSource(sourceId: String): Boolean =
+    sourceId == BUILTIN_SOURCE_ID || sourceId == COOLAPK_COMMUNITY_SOURCE_ID
+
+/**
  * 该显示哪一枚标记；null 表示不显示。
  *
  * 没有 repoUrl 就是 null——「没填仓库」不该在列表上冒出一枚灰标，
  * 详情页会用一句「作者未提供公开源码」把这件事说清楚。
+ *
+ * 非受信源的 `repoVerified` 只当「索引自报」处理：不升绿标，统一落到灰色的未复核态，
+ * 避免第三方源把自己标成「已校验通过」。
  */
 fun repoSourceBadge(module: RepoModule): RepoSourceBadge? {
     if (module.repoUrl.isEmpty()) return null
+    if (!isTrustedRepoSource(module.sourceId)) return RepoSourceBadge.STALE_VERIFICATION
     if (!module.repoVerified) return RepoSourceBadge.STALE_VERIFICATION
     if (!module.repoCoversLatest) return RepoSourceBadge.LATEST_NOT_COVERED
     return if (module.repoLicense.isNotEmpty()) RepoSourceBadge.OPEN_SOURCE else RepoSourceBadge.PUBLIC_SOURCE
@@ -78,6 +91,7 @@ fun RepoModule.repoEvidenceArg(): RepoEvidenceArg {
     val version = evidenceVersion(this)
     return RepoEvidenceArg(
         repoUrl = repoUrl,
+        sourceId = sourceId,
         repoVerified = repoVerified,
         repoCheckedAt = repoCheckedAt,
         repoLicense = repoLicense,

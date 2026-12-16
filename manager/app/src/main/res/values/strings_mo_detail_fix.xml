@@ -4,4 +4,8 @@
     <!-- AAPT2 不接受 &apos;：实体会先被解成 '，随后仍被判为「未转义的撇号」，必须写成 \'。 -->
     <string name="mo_dt_releases_failed">Couldn\'t load the releases. Check your connection and try again.</string>
     <string name="mo_dt_integrity_unchecked">No checksum provided; integrity cannot be verified before installation.</string>
+    <string name="mo_dt_install_unverified_title">Install an unverified package?</string>
+    <string name="mo_dt_install_unverified_content">The source provided no checksum, so the package was not integrity-verified and may have been tampered with. Install anyway?</string>
+    <string name="mo_dt_install_cached_title">Install from stale cache?</string>
+    <string name="mo_dt_install_cached_warning">This list comes from a stale cache and was not revalidated online: entries may have been removed or replaced.</string>
 </resources>

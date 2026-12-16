@@ -317,4 +317,5 @@ fun ModulePager(
     }
 
     ModuleContributionHost(contribution.dialog)
+    com.sukisu.ultra.ui.screen.upload.TurnstileDialog(contribution.turnstile)
 }

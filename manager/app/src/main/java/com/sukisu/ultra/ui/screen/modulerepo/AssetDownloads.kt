@@ -11,7 +11,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import com.sukisu.ultra.data.registry.ExpectedFile
-import com.sukisu.ultra.data.registry.RegistryUrls
 import com.sukisu.ultra.R
 import com.sukisu.ultra.ksuApp
 import com.sukisu.ultra.ui.util.DownloadManager
@@ -104,19 +103,12 @@ class AssetDownloads internal constructor(
         // 的进度数字不会残留在进度胶囊里；下载管理器那边候选链留下的旧记录只服务于代理
         // 测速与对账，这里的展示状态一律从零开始。
         states[url] = AssetDownload(isDownloading = true)
-        // 索引给了整包哈希时才算「可校验」，下载器据此决定能不能走代理；给不出就只走直连。
-        // 这里同时要求地址本身是 GitHub Release：带 expected 的下载会走「只认白名单 host」
-        // 的校验链路，而 registry（modules.kernelsu.org 之类）的资产地址不在那份白名单里，
-        // 传了 expected 反而会被当场拒掉。
-        //
-        // 信任模型：只有这条白名单链路上的字节才被校验（大小 + SHA-256，不符即删、永不落地）。
-        // fallback 地址与非白名单 host 一律不带 expected——这些字节来自未经登记的来源，下载侧
-        // 对它们没有任何完整性背书，装的就是源站当时给出的内容；哈希只能约束被登记的资产，
-        // 约束不了别的主机，所以宁可明示「不校验」，也不能让代理伪装成校验通过。
+        // 索引给了合法 size + sha256 时就算「可校验」：下载器按 host 分流——
+        // GitHub Release 白名单地址走流式校验；非白名单 https 主机落盘后再补算哈希校验
+        // （不符即删、不落地安装）。给不出可信哈希时才落到未校验分支，由 UI 二次确认兜底。
         val expected = ExpectedFile.parse(asset.size, asset.sha256)
-            ?.takeIf { RegistryUrls.isAllowedReleaseDownloadUrl(url) }
         // 索引给了体积就把它作为流式上限（留 20% 余量），超长流/截断流在落盘阶段就被拦住，
-        // 不会一直写到磁盘满；索引没给体积（size <= 0）时不设上限，服务层另有 Content-Length 预检。
+        // 不会一直写到磁盘满；索引没给体积（size <= 0）时服务层用 512MB 硬上限兜底。
         val maxBytes = (asset.size * 6 / 5).takeIf { asset.size > 0 }
         scope.launch(Dispatchers.IO) {
             download(

@@ -175,4 +175,40 @@ object RegistryUrls {
         if (uri.rawUserInfo != null) return false
         return host in DOWNLOAD_HOSTS
     }
+
+    /**
+     * 未校验（或带哈希但非 GitHub 白名单）下载链路允许的跳转 hop 口径。
+     *
+     * 比 [isAllowedDownloadHop] 宽：不限制具体公共 host，但仍然硬性要求：
+     * - https 明文拒绝；
+     * - 无 userinfo；
+     * - 端口只能是默认或 443；
+     * - 拒绝 loopback / 链路本地 / 内网私网地址，避免跳转到本机或局域网服务。
+     * 注意：代理前缀仍由服务层 `proxiedInnerGithubUrl` 单独把关，不会借这里放开任意转发。
+     */
+    fun isAllowedUnverifiedHop(url: String): Boolean {
+        val uri = runCatching { URI(url) }.getOrNull() ?: return false
+        if (!uri.scheme.equals("https", ignoreCase = true)) return false
+        val host = uri.host?.lowercase() ?: return false
+        if (host.isEmpty()) return false
+        if (uri.port != -1 && uri.port != 443) return false
+        if (uri.rawUserInfo != null) return false
+        return !isPrivateOrLoopbackHost(host)
+    }
+
+    /** loopback、链路本地、RFC1918 私网主机名/地址的粗判（不做 DNS 解析）。 */
+    private fun isPrivateOrLoopbackHost(host: String): Boolean {
+        if (host == "localhost" || host == "::1" || host == "0.0.0.0") return true
+        if (host.startsWith("127.")) return true
+        if (host.startsWith("169.254.")) return true
+        if (host.startsWith("10.")) return true
+        if (host.startsWith("192.168.")) return true
+        if (host.startsWith("172.")) {
+            val second = host.removePrefix("172.").substringBefore('.')
+            val n = second.toIntOrNull()
+            if (n != null && n in 16..31) return true
+        }
+        if (host.startsWith("fd") || host.startsWith("fc") || host.startsWith("fe80")) return true
+        return false
+    }
 }

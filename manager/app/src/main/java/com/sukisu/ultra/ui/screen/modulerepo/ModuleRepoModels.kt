@@ -43,6 +43,8 @@ data class AuthorArg(
 @Parcelize
 data class RepoEvidenceArg(
     val repoUrl: String = "",
+    /** 来源 id；证据块据此判断是不是受信源，第三方源不自报「校验通过」绿标。 */
+    val sourceId: String = "",
     val repoVerified: Boolean = false,
     val repoCheckedAt: Long = 0L,
     val repoLicense: String = "",
@@ -61,6 +63,8 @@ data class RepoModuleArg(
     val authorsList: List<AuthorArg>,
     val latestRelease: String,
     val latestReleaseTime: String,
+    /** 索引最新版 versionCode；与本机已装版本号比较，判可更新/已安装。 */
+    val latestVersionCode: Long = 0L,
     val releases: List<ReleaseArg>,
     val sourceId: String = "",
     val sourceName: String = "",
@@ -96,6 +100,13 @@ data class RepoModuleArg(
     val metamodule: Boolean = false,
     /** 索引认定模块带 Zygisk 注入。旧索引没给这个键时默认 false。 */
     val zygisk: Boolean = false,
+    /**
+     * 本条目来自磁盘索引快照（旧缓存、未复核）：进详情安装前需要明示这一点，
+     * 不能把快照条目静默当成在线已复核条目安装。
+     */
+    val cachedSnapshot: Boolean = false,
+    /** 本机已装版本号；-1 表示本机未装。详情页据此回显已安装/可更新。 */
+    val installedVersionCode: Long = -1L,
 ) : Parcelable {
     /**
      * The index listed this module's releases itself, so its readme is markdown that still has to
@@ -137,7 +148,7 @@ internal fun repoModuleReleases(module: RepoModule): List<ReleaseArg> {
                         size = version.size,
                         downloadCount = 0,
                         downloadUrlFallback = version.zipUrlFallback,
-                        sha256 = version.repoDigest,
+                        sha256 = version.sha256.ifBlank { version.repoDigest },
                     )
                 ),
                 changelogUrl = version.changelogUrl,
@@ -175,3 +186,24 @@ internal fun sourceDisplayName(sourceId: String, sourceName: String): String =
     } else {
         sourceName
     }
+
+/** 商店卡片上本机模块的安装/更新状态。 */
+internal enum class RepoInstallState {
+    /** 本机没装。 */
+    NotInstalled,
+    /** 本机已装，索引版本不更新。 */
+    Installed,
+    /** 本机已装，索引版本号更高，可更新。 */
+    UpdateAvailable,
+}
+
+/**
+ * 按本机已装集合（id → versionCode）判定商店条目的安装状态。
+ *
+ * 本地版本号缺省回落（缺省时记 0 还是按名字匹配）由本地模块列表那一侧负责；这里只做
+ * 数值比较：索引 versionCode 大于本地即判可更新，相等或更小视为已装。
+ */
+internal fun repoInstallState(module: RepoModule, installed: Map<String, Long>): RepoInstallState {
+    val local = installed[module.moduleId] ?: return RepoInstallState.NotInstalled
+    return if (module.latestVersionCode > local) RepoInstallState.UpdateAvailable else RepoInstallState.Installed
+}

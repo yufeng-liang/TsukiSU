@@ -62,6 +62,24 @@ fun sanitizeVersionString(version: String): String {
     return version.replace(Regex("[^a-zA-Z0-9.\\-_]"), "_")
 }
 
+/**
+ * 纯 Kotlin 的语义化版本号片段比较：按 `.` / 非数字切出数字段逐段比，
+ * 缺段按 0 补；非数字段（alpha/beta 等）不参与先后。返回 -1/0/1。
+ */
+fun compareSemver(a: String, b: String): Int {
+    val pa = a.parseVersionSegments()
+    val pb = b.parseVersionSegments()
+    for (i in 0 until maxOf(pa.size, pb.size)) {
+        val x = pa.getOrElse(i) { 0L }
+        val y = pb.getOrElse(i) { 0L }
+        if (x != y) return x.compareTo(y)
+    }
+    return 0
+}
+
+private fun String.parseVersionSegments(): List<Long> =
+    split(Regex("[^0-9]+")).filter { it.isNotEmpty() }.map { it.toLongOrNull() ?: 0L }
+
 fun stripTicks(s: String): String {
     val t = s.trim()
     return if (t.startsWith("`") && t.endsWith("`") && t.length >= 2) t.substring(1, t.length - 1) else t
@@ -73,7 +91,7 @@ fun fetchReleaseDescriptionHtml(moduleId: String, latestTag: String): String? {
     return runCatching {
         ksuApp.okhttpClient.newCall(Request.Builder().url(url).build()).execute().use { resp ->
             if (!resp.isSuccessful) null else {
-                val body = resp.body.string()
+                val body = readLimitedText(resp) ?: return@use null
                 val obj = JSONObject(body)
                 val releasesArray = obj.optJSONArray("releases") ?: return@use null
                 var fallbackHtml: String? = null
@@ -318,16 +336,23 @@ private fun registrySiteUrl(baseUrl: String, moduleId: String): String {
 private suspend fun fetchText(url: String): String? = withContext(Dispatchers.IO) {
     try {
         ksuApp.okhttpClient.newCall(Request.Builder().url(url).build()).execute().use { resp ->
-            if (!resp.isSuccessful) null else {
-                val body = resp.body.string()
-                if (body.length > MAX_TEXT_BYTES) body.take(MAX_TEXT_BYTES) else body
-            }
+            if (!resp.isSuccessful) null else readLimitedText(resp)
         }
     } catch (e: kotlin.coroutines.cancellation.CancellationException) {
         throw e
     } catch (e: Exception) {
         null
     }
+}
+
+/**
+ * 限量读取响应体：先 `peekBody(limit + 1)` 再解析，超限直接按失败处理，
+ * 不在整段读进内存之后再截断（避免异常大的响应把内存压垮）。
+ */
+private fun readLimitedText(resp: okhttp3.Response): String? {
+    val body = resp.body ?: return null
+    val text = resp.peekBody((MAX_TEXT_BYTES + 1).toLong()).string()
+    return if (text.length > MAX_TEXT_BYTES) null else text
 }
 
 private const val MAX_TEXT_BYTES = 512 * 1024

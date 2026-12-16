@@ -132,20 +132,20 @@ object RepoModuleParser {
         sourceName: String,
         baseUrl: String?,
     ): RepoModule? {
-        val moduleId = item.optString("id", "").trim()
+        val moduleId = optStringSafe(item, "id").trim()
         if (moduleId.isEmpty()) return null
         val authorsArray = item.optJSONArray("authors")
         val authorList = if (authorsArray != null) {
             (0 until authorsArray.length()).mapNotNull { idx ->
                 val authorObj = authorsArray.optJSONObject(idx) ?: return@mapNotNull null
-                val name = authorObj.optString("name", "").trim()
-                if (name.isEmpty()) null else Author(name = name, link = authorObj.optString("url", "").trim())
+                val name = optStringSafe(authorObj, "name")
+                if (name.isEmpty()) null else Author(name = name, link = optStringSafe(authorObj, "url"))
             }
         } else {
             emptyList()
         }
         val stable = item.optJSONObject("stable")
-        val detailPath = item.optString("detail", "").trim()
+        val detailPath = optStringSafe(item, "detail").trim()
         // A registry's paths are relative to its site root, so without one there is nothing to
         // resolve the document against.
         val registry = if (detailPath.isNotEmpty() && baseUrl != null) {
@@ -159,7 +159,7 @@ object RepoModuleParser {
             moduleName = item.optString("name", "").ifBlank { moduleId },
             authors = authorList.joinToString(", ") { it.name },
             authorList = authorList,
-            summary = item.optString("summary", ""),
+            summary = optStringSafe(item, "summary"),
             metamodule = item.optBoolean("metamodule", false),
             stargazerCount = item.optInt("stars", 0),
             likes = item.optInt("likes", 0),
@@ -176,16 +176,16 @@ object RepoModuleParser {
     }
 
     private fun parseKsuModule(item: JSONObject, sourceId: String, sourceName: String): RepoModule? {
-        val moduleId = item.optString("moduleId", "")
+        val moduleId = optStringSafe(item, "moduleId")
         if (moduleId.isEmpty()) return null
-        val moduleName = item.optString("moduleName", "")
+        val moduleName = optStringSafe(item, "moduleName")
         val authorsArray = item.optJSONArray("authors")
         val authorList = if (authorsArray != null) {
             (0 until authorsArray.length())
                 .mapNotNull { idx ->
                     val authorObj = authorsArray.optJSONObject(idx) ?: return@mapNotNull null
-                    val name = authorObj.optString("name", "").trim()
-                    var link = authorObj.optString("link", "").trim()
+                    val name = optStringSafe(authorObj, "name")
+                    var link = optStringSafe(authorObj, "link")
                     if (link.startsWith("`") && link.endsWith("`") && link.length >= 2) {
                         link = link.substring(1, link.length - 1)
                     }
@@ -194,8 +194,8 @@ object RepoModuleParser {
         } else {
             emptyList()
         }
-        val authors = if (authorList.isNotEmpty()) authorList.joinToString(", ") { it.name } else item.optString("authors", "")
-        val summary = item.optString("summary", "")
+        val authors = if (authorList.isNotEmpty()) authorList.joinToString(", ") { it.name } else optStringSafe(item, "authors")
+        val summary = optStringSafe(item, "summary")
         val metamodule = item.optBoolean("metamodule", false)
         val zygisk = item.optBoolean("zygisk", false)
         val stargazerCount = item.optInt("stargazerCount", 0)
@@ -208,9 +208,10 @@ object RepoModuleParser {
         var latestAsset: ReleaseAsset? = null
         val lr = item.optJSONObject("latestRelease")
         if (lr != null) {
-            val lrName = lr.optString("name", lr.optString("version", ""))
-            val lrTime = lr.optString("time", "")
-            val lrUrl = stripTicks(lr.optString("downloadUrl", "")).trim()
+            val lrName = optStringSafe(lr, "name").ifBlank { optStringSafe(lr, "version") }
+            // `time` 与 `timestamp` 双键读取；秒/毫秒按数量级归一到毫秒，再渲染成 ISO。
+            val lrTime = epochToIso(optEpochMillis(lr, "time", "timestamp"))
+            val lrUrl = stripTicks(optStringSafe(lr, "downloadUrl")).trim()
 
             latestVersionCode = optLongValue(lr, "versionCode")
             latestRelease = lrName
@@ -248,34 +249,37 @@ object RepoModuleParser {
         sourceName: String,
         indexUrl: String,
     ): RepoModule? {
-        val moduleId = item.optString("id", "").trim()
+        val moduleId = optStringSafe(item, "id").trim()
         if (moduleId.isEmpty()) return null
-        val moduleName = item.optString("name", "")
-        val summary = item.optString("description", "")
-        val author = item.optString("author", "").trim()
+        val moduleName = optStringSafe(item, "name").ifBlank { moduleId }
+        val summary = optStringSafe(item, "description")
+        val author = optStringSafe(item, "author")
 
         val versionsJson = item.optJSONArray("versions") ?: JSONArray()
         val versions = (0 until versionsJson.length()).mapNotNull { idx ->
             val v = versionsJson.optJSONObject(idx) ?: return@mapNotNull null
-            val zipUrl = stripTicks(v.optString("zipUrl", "")).trim()
+            val zipUrl = stripTicks(optStringSafe(v, "zipUrl")).trim()
             if (zipUrl.isEmpty()) return@mapNotNull null
-            val timestamp = optSecondsValue(v, "timestamp")
+            // `time`（社区索引契约，毫秒）优先，`timestamp`（旧 MMRL 写法）兜底；秒/毫秒按数量级归一。
+            val timestamp = optEpochMillis(v, "time", "timestamp")
             val auto = v.optBoolean("auto", false)
             MmrlVersion(
-                version = v.optString("version", ""),
+                version = optStringSafe(v, "version"),
                 versionCode = optLongValue(v, "versionCode"),
                 timestamp = timestamp,
                 time = epochToIso(timestamp),
                 zipUrl = zipUrl,
                 zipUrlFallback = sameOriginAssetFallback(zipUrl, indexUrl),
-                changelogUrl = stripTicks(v.optString("changelog", "")).trim().ifEmpty { null },
+                changelogUrl = stripTicks(optStringSafe(v, "changelog")).trim().ifEmpty { null },
                 size = optLongValue(v, "size"),
                 // 版本级证据：缺了就留空，不猜。tag 与 digest 是「这版能不能被核对」的唯一凭据。
-                repoTag = stripTicks(v.optString("repoTag", "")).trim(),
+                repoTag = stripTicks(optStringSafe(v, "repoTag")).trim(),
                 repoDigest = repoDigestOf(v),
+                // 手投版本直接登记的整包摘要（裸 64 位 hex）；与 repoDigest 互补。
+                sha256 = normalizePackageHash(v, "sha256"),
                 auto = auto,
                 autoVia = if (auto) {
-                    stripTicks(v.optString("autoVia", "")).trim()
+                    stripTicks(optStringSafe(v, "autoVia")).trim()
                         .takeIf { it == "repo" || it == "update-json" } ?: ""
                 } else {
                     ""
@@ -285,7 +289,7 @@ object RepoModuleParser {
 
         val latest = versions.firstOrNull()
         val latestTime = epochToIso(latest?.timestamp ?: 0L).ifEmpty {
-            epochToIso(optSecondsValue(item, "timestamp"))
+            epochToIso(optEpochMillis(item, "time", "timestamp"))
         }
 
         return RepoModule(
@@ -308,36 +312,38 @@ object RepoModuleParser {
                     name = it.zipUrl.substringAfterLast('/'),
                     downloadUrl = it.zipUrl,
                     size = it.size,
-                    sha256 = it.repoDigest,
+                    sha256 = it.sha256.ifBlank { it.repoDigest },
                 )
             },
             sourceId = sourceId,
             sourceName = sourceName,
             // 酷安社区索引额外带的出处四字段；其它 MMRL 仓库没有这些键，读完就是空。
-            source = stripTicks(item.optString("source", "")).trim(),
-            uploader = stripTicks(item.optString("uploader", "")).trim(),
-            coolapkUid = stripTicks(item.optString("coolapkUid", "")).trim(),
-            // 索引可能给毫秒也可能给秒；这里只做数值化，单位由展示侧按数量级判断。
-            submittedAt = optSecondsValue(item, "submittedAt"),
+            source = stripTicks(optStringSafe(item, "source")).trim(),
+            uploader = stripTicks(optStringSafe(item, "uploader")).trim(),
+            coolapkUid = stripTicks(optStringSafe(item, "coolapkUid")).trim(),
+            // 提交时间：秒/毫秒按数量级归一到毫秒。
+            submittedAt = optEpochMillis(item, "submittedAt"),
             // 作者主页（不是上传者）：由上传者填写。归一化失败的链接按「没填」处理，
             // 不让一条坏链接把整条模块从列表里踢掉——老索引里这两键本来就不存在。
             authorCoolapkUrl = AuthorLinks.normalizeCoolapk(
-                stripTicks(item.optString("authorCoolapkUrl", "")),
+                stripTicks(optStringSafe(item, "authorCoolapkUrl")),
             ) ?: "",
             authorGithubUrl = AuthorLinks.normalizeGithub(
-                stripTicks(item.optString("authorGithubUrl", "")),
+                stripTicks(optStringSafe(item, "authorGithubUrl")),
             ) ?: "",
             // 源码仓库：归一化失败的地址按「没填」处理，界面据此显示「作者未提供公开源码」。
-            repoUrl = GitHubRepoAddress.normalize(stripTicks(item.optString("repoUrl", ""))) ?: "",
+            repoUrl = GitHubRepoAddress.normalize(stripTicks(optStringSafe(item, "repoUrl"))) ?: "",
             repoVerified = item.optBoolean("repoVerified", false),
+            // 投稿者自报布尔，不是复核标记；界面不得据此打「已认证」绿标。
+            verified = item.optBoolean("verified", false),
             repoCheckedAt = optEpochMillis(item, "repoCheckedAt"),
-            repoLicense = stripTicks(item.optString("repoLicense", "")).trim(),
+            repoLicense = stripTicks(optStringSafe(item, "repoLicense")).trim(),
             // 索引显式给了布尔就按它；没给时按「最新版有没有 repoTag」派生，
             // 免得旧索引只有仓库地址、却被列表说成「最新版未覆盖」。
             repoCoversLatest = repoCoversLatestOf(item, latest),
             mmrl = MmrlModuleInfo(
-                readmeUrl = stripTicks(item.optString("readme", "")).trim().ifEmpty { null },
-                supportUrl = stripTicks(item.optString("support", "")).trim().ifEmpty { null },
+                readmeUrl = stripTicks(optStringSafe(item, "readme")).trim().ifEmpty { null },
+                supportUrl = stripTicks(optStringSafe(item, "support")).trim().ifEmpty { null },
                 versions = versions,
             ),
         )
@@ -351,12 +357,15 @@ object RepoModuleParser {
 
     /**
      * 校验时刻统一成毫秒：索引可能给秒也可能给毫秒，按数量级判断。
-     * 1e11 毫秒约等于 1973 年，比它小的数只可能是秒。
+     * 1e11 毫秒约等于 1973 年，比它小的数只可能是秒。多个键按顺序取第一个有值的。
      */
-    private fun optEpochMillis(obj: JSONObject, key: String): Long {
-        val value = optSecondsValue(obj, key)
-        if (value <= 0L) return 0L
-        return if (value < 100_000_000_000L) value * 1000L else value
+    private fun optEpochMillis(obj: JSONObject, vararg keys: String): Long {
+        for (key in keys) {
+            val value = optSecondsValue(obj, key)
+            if (value <= 0L) continue
+            return if (value < 100_000_000_000L) value * 1000L else value
+        }
+        return 0L
     }
 
     /**
@@ -371,10 +380,30 @@ object RepoModuleParser {
     }
 
     private val REPO_DIGEST_RE = Regex("^sha256:[0-9a-f]{64}$")
+    private val SHA256_HEX_RE = Regex("^[0-9a-f]{64}$")
 
     private fun stripTicks(s: String): String {
         val t = s.trim()
         return if (t.startsWith("`") && t.endsWith("`") && t.length >= 2) t.substring(1, t.length - 1) else t
+    }
+
+    /**
+     * 只在 JSON 类型确实是字符串时取值；object/array 被 `optString` 序列化成原始 JSON 文本，
+     * 那不是给人看的文案，一律按空串处理。
+     */
+    private fun optStringSafe(obj: JSONObject, key: String): String {
+        val value = obj.opt(key) ?: return ""
+        return (value as? String)?.trim().orEmpty()
+    }
+
+    /**
+     * 归一化版本整包哈希：认裸 64 位小写十六进制与 `sha256:` 前缀两种形状，统一成裸 hex；
+     * 其它形状（大写、短哈希、非法字符）按没给处理，交下载侧决定是否只走直连。
+     */
+    private fun normalizePackageHash(obj: JSONObject, key: String): String {
+        val raw = stripTicks(optStringSafe(obj, key)).lowercase(Locale.ROOT)
+        val hex = raw.removePrefix("sha256:")
+        return if (SHA256_HEX_RE.matches(hex)) hex else ""
     }
 
     private fun optLongValue(obj: JSONObject, key: String): Long {
@@ -395,9 +424,10 @@ object RepoModuleParser {
         }
     }
 
-    private fun epochToIso(seconds: Long): String {
-        if (seconds <= 0L) return ""
-        return ISO_FORMAT.format(Instant.ofEpochSecond(seconds))
+    /** [timestamp] 为 epoch 毫秒；0 或负数返回空串。 */
+    private fun epochToIso(ms: Long): String {
+        if (ms <= 0L) return ""
+        return ISO_FORMAT.format(Instant.ofEpochMilli(ms))
     }
 }
 

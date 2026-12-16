@@ -14,6 +14,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.dropUnlessResumed
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
@@ -27,6 +28,8 @@ import com.sukisu.ultra.ui.LocalUiMode
 import com.sukisu.ultra.ui.UiMode
 import com.sukisu.ultra.ui.navigation3.LocalNavigator
 import com.sukisu.ultra.ui.util.reboot
+import com.sukisu.ultra.ui.viewmodel.ModuleRepoViewModel
+import com.sukisu.ultra.ui.viewmodel.ModuleViewModel
 import kotlinx.coroutines.delay
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -49,6 +52,8 @@ fun FlashScreen(flashIt: FlashIt, onBackEnabledChange: (Boolean) -> Unit) {
     var flashingEnabled by rememberSaveable { mutableStateOf(!needJailbreakWarning) }
     val uiMode = LocalUiMode.current
     val snackbarHost = remember { SnackbarHostState() }
+    val moduleViewModel: ModuleViewModel = viewModel()
+    val moduleRepoViewModel: ModuleRepoViewModel = viewModel()
     val backEnabled = flashingStatus != FlashingStatus.FLASHING
 
     SideEffect { onBackEnabledChange(backEnabled) }
@@ -95,6 +100,15 @@ fun FlashScreen(flashIt: FlashIt, onBackEnabledChange: (Boolean) -> Unit) {
                     navigator.pop()
                 }
             }
+        }
+    }
+
+    // 模块刷写成功后主动刷新本机模块列表与商店已装/可更新集合：
+    // 不等到退回模块页才重新拉取，避免商店详情角标滞后、重复安装。
+    LaunchedEffect(flashingStatus, flashIt) {
+        if (flashingStatus == FlashingStatus.SUCCESS && flashIt is FlashIt.FlashModules) {
+            moduleViewModel.fetchModuleList(checkUpdate = true, resort = false)
+            moduleRepoViewModel.reloadInstalledModules()
         }
     }
 

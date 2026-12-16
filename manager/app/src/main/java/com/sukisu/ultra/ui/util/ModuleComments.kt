@@ -62,6 +62,8 @@ object ModuleComments {
 
     /** 服务端单条评论的长度上限（500 字）；客户端先拦一道，省一次注定失败的往返。 */
     const val MAX_COMMENT_LENGTH = 500
+    /** 评论/点赞响应体上限；超限按失败处理，避免异常大响应压内存。 */
+    private const val MAX_COMMENT_BODY_BYTES = 256 * 1024
 
     /** Worker 业务错误键：/likes 404 时模块未被收录（网页侧此时不显示点赞）。 */
     const val ERROR_MODULE_NOT_FOUND = "module_not_found"
@@ -478,7 +480,13 @@ object ModuleComments {
                 withTimeout(timeoutMs) {
                     runCatching { call.timeout().timeout(timeoutMs, TimeUnit.MILLISECONDS) }
                     call.execute().use { response ->
-                        val body = runCatching { response.body.string() }.getOrNull().orEmpty()
+                        // 限量读取：peekBody 超限即按失败处理，不在整段读进内存后再截断。
+                        val body = response
+                            .peekBody((MAX_COMMENT_BODY_BYTES + 1).toLong())
+                            .string()
+                        if (body.length > MAX_COMMENT_BODY_BYTES) {
+                            return@use CommentsResult.Failed("", httpStatus = response.code)
+                        }
                         if (response.code == 401) return@use CommentsResult.NeedVerify
                         if (response.code == 404) {
                             // 404 必须带上状态码出栈：调用方要分开「模块未收录」与「端点未部署」，

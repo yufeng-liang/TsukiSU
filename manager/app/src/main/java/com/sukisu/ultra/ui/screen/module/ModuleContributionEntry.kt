@@ -106,6 +106,10 @@ object ModuleContributionEntry {
         nickname: String,
         nonce: String,
         displayedZipSha256: String = "",
+        repoUrl: String = "",
+        authorCoolapkUrl: String = "",
+        authorGithubUrl: String = "",
+        turnstileToken: String = "",
     ): SubmitResult {
         // 本地那张长期令牌只在「它绑的 uid 就是这次要提交的 uid」时才带上：
         // 令牌是服务端按某个 uid 签的，换了号还带旧令牌只会换来一次「不是本人」，
@@ -124,6 +128,10 @@ object ModuleContributionEntry {
             nonce = nonce,
             displayedZipSha256 = displayedZipSha256,
             sessionToken = token,
+            repoUrl = repoUrl,
+            authorCoolapkUrl = authorCoolapkUrl,
+            authorGithubUrl = authorGithubUrl,
+            turnstileToken = turnstileToken,
         )
         adoptGrant(result.session, submittedUid, nickname)
         return result

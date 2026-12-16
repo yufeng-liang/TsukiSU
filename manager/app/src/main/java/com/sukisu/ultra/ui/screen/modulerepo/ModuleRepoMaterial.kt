@@ -115,7 +115,6 @@ import com.sukisu.ultra.R
 import com.sukisu.ultra.data.model.RepoColumn
 import com.sukisu.ultra.data.model.RepoModule
 import com.sukisu.ultra.data.registry.ExpectedFile
-import com.sukisu.ultra.data.registry.RegistryUrls
 import com.sukisu.ultra.data.repository.RepoSource
 import com.sukisu.ultra.ui.component.ProgressFillCapsule
 import com.sukisu.ultra.ui.component.ScrollToTopOnChange
@@ -279,6 +278,7 @@ fun ModuleRepoScreenMaterial(
                         modifier = Modifier.fillMaxSize(),
                         likeOverrides = state.likeOverrides,
                         likedModuleIds = state.likedModuleIds,
+                        installedModules = state.installedModules,
                         unsupportedLikeIds = state.unsupportedLikeIds,
                         onToggleLike = actions.onToggleLike,
                         onModuleClick = {
@@ -432,6 +432,7 @@ fun ModuleRepoScreenMaterial(
                     } else null,
                     likeOverrides = state.likeOverrides,
                     likedModuleIds = state.likedModuleIds,
+                    installedModules = state.installedModules,
                     unsupportedLikeIds = state.unsupportedLikeIds,
                     onToggleLike = actions.onToggleLike,
                     onModuleClick = actions.onOpenRepoDetail
@@ -480,6 +481,8 @@ private fun RepoModuleList(
     /** 点赞数覆盖与「我点过」集合：卡片底栏按 moduleId 取，见 ModuleRepoUiState。 */
     likeOverrides: Map<String, Int> = emptyMap(),
     likedModuleIds: Set<String> = emptySet(),
+    /** 本机已装模块：id → versionCode；卡片据此回显已安装/可更新角标。 */
+    installedModules: Map<String, Long> = emptyMap(),
     /** 点赞接口 404 的模块：底栏把点赞控件整块收起，不摆一个必然失败的按钮。 */
     unsupportedLikeIds: Set<String> = emptySet(),
     onToggleLike: (RepoModule) -> Unit = {},
@@ -571,6 +574,7 @@ private fun RepoModuleList(
             // 点赞数优先用本次会话的覆盖值（点赞后立即更新），否则用索引快照。
             val likes = likeOverrides[module.moduleId] ?: module.likes
             val liked = module.moduleId in likedModuleIds
+            val installState = repoInstallState(module, installedModules)
             // 点赞接口 404 的模块（未收录或端点未部署）：网页端也不显示点赞，这里整块收起（A8）。
             val likeUnsupported = module.moduleId in unsupportedLikeIds
 
@@ -614,7 +618,9 @@ private fun RepoModuleList(
                         )
                     }
 
-                    if (module.metamodule || module.zygisk || module.sourceName.isNotEmpty() || sourceBadge != null) {
+                    if (module.metamodule || module.zygisk || module.sourceName.isNotEmpty() || sourceBadge != null ||
+                        installState != RepoInstallState.NotInstalled
+                    ) {
                         // FlowRow 而非 Row：徽标多了能折行，避免把卡片撑出横向溢出。
                         FlowRow(
                             modifier = Modifier.padding(vertical = 4.dp),
@@ -654,6 +660,27 @@ private fun RepoModuleList(
                                         MaterialTheme.colorScheme.onSurfaceVariant
                                     },
                                     backgroundColor = if (sourceBadge.isVerified) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceContainerHighest
+                                    },
+                                )
+                            }
+                            if (installState != RepoInstallState.NotInstalled) {
+                                StatusTag(
+                                    label = stringResource(
+                                        if (installState == RepoInstallState.UpdateAvailable) {
+                                            R.string.module_repo_update_available
+                                        } else {
+                                            R.string.module_repo_installed
+                                        }
+                                    ),
+                                    contentColor = if (installState == RepoInstallState.UpdateAvailable) {
+                                        MaterialTheme.colorScheme.onPrimary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    backgroundColor = if (installState == RepoInstallState.UpdateAvailable) {
                                         MaterialTheme.colorScheme.primary
                                     } else {
                                         MaterialTheme.colorScheme.surfaceContainerHighest
@@ -1012,8 +1039,38 @@ fun ModuleRepoDetailScreenMaterial(
 
     ExpressiveScaffold(
         topBar = {
+            val detailInstallState = when {
+                module.installedVersionCode < 0L -> RepoInstallState.NotInstalled
+                module.latestVersionCode > module.installedVersionCode -> RepoInstallState.UpdateAvailable
+                else -> RepoInstallState.Installed
+            }
             LargeFlexibleTopAppBar(
-                title = { Text(text = module.moduleName) },
+                title = {
+                    Column {
+                        Text(text = module.moduleName)
+                        if (detailInstallState != RepoInstallState.NotInstalled) {
+                            StatusTag(
+                                label = stringResource(
+                                    if (detailInstallState == RepoInstallState.UpdateAvailable) {
+                                        R.string.module_repo_update_available
+                                    } else {
+                                        R.string.module_repo_installed
+                                    }
+                                ),
+                                contentColor = if (detailInstallState == RepoInstallState.UpdateAvailable) {
+                                    MaterialTheme.colorScheme.onPrimary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                backgroundColor = if (detailInstallState == RepoInstallState.UpdateAvailable) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainerHighest
+                                },
+                            )
+                        }
+                    }
+                },
                 navigationIcon = {
                     TopBarBackButton(onClick = actions.onBack)
                 },
@@ -1124,6 +1181,7 @@ fun ModuleRepoDetailScreenMaterial(
                         setPendingDownload = { pendingDownload = it },
                         downloads = downloads,
                         onRetry = actions.onRetry,
+                        cachedSnapshot = module.cachedSnapshot,
                     )
 
                     RepoDetailPageKind.INFO -> if (isCoolapkModule) {
@@ -1469,9 +1527,11 @@ private fun LazyListScope.sourceEvidenceItems(
         }
     }
     item {
+        // 第三方自定义源的 repoVerified 只当索引自报：不升绿标，统一落到灰色未复核态。
+        val verified = evidence.repoVerified && isTrustedRepoSource(evidence.sourceId)
         Text(
             text = stringResource(
-                if (evidence.repoVerified) {
+                if (verified) {
                     R.string.module_repo_repo_valid
                 } else {
                     R.string.module_repo_repo_stale
@@ -1479,7 +1539,7 @@ private fun LazyListScope.sourceEvidenceItems(
             ),
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             style = MaterialTheme.typography.labelMedium,
-            color = if (evidence.repoVerified) {
+            color = if (verified) {
                 MaterialTheme.colorScheme.primary
             } else {
                 MaterialTheme.colorScheme.onSurfaceVariant
@@ -1628,6 +1688,8 @@ fun ReleasesPage(
     setPendingDownload: ((() -> Unit)) -> Unit,
     downloads: AssetDownloads,
     onRetry: () -> Unit,
+    /** 条目来自磁盘快照（旧缓存、未复核）：安装前需明示并二次确认。 */
+    cachedSnapshot: Boolean = false,
 ) {
     val layoutDirection = LocalLayoutDirection.current
     LazyColumn(
@@ -1743,6 +1805,7 @@ fun ReleasesPage(
                                 onInstallModule = onInstallModule,
                                 setPendingDownload = setPendingDownload,
                                 downloads = downloads,
+                                cachedSnapshot = cachedSnapshot,
                             )
                         }
                     }
@@ -1763,6 +1826,8 @@ private fun ReleaseAssetSegmentedItem(
     onInstallModule: (Uri) -> Unit,
     setPendingDownload: ((() -> Unit)) -> Unit,
     downloads: AssetDownloads,
+    /** 条目来自磁盘快照（旧缓存、未复核）：安装前需明示并二次确认。 */
+    cachedSnapshot: Boolean = false,
 ) {
    val fileName = asset.name
    val sizeText = remember(asset.size) { formatFileSize(asset.size) }
@@ -1782,10 +1847,9 @@ private fun ReleaseAssetSegmentedItem(
     }
     // 只有 .zip 是可安装包；源码包、文档、图标、checksums 等只摆成文件行，不挂下载/安装入口。
     val installable = asset.isInstallableZip
-    // 完整性校验只在「索引给了可信 size+sha256，且地址在 GitHub release 白名单」时才做；
-    // 两个条件任一不满足，安装前就无法校验，需要在文件行上明说。
-    val integrityChecked = ExpectedFile.parse(asset.size, asset.sha256) != null &&
-        RegistryUrls.isAllowedReleaseDownloadUrl(asset.downloadUrl)
+    // 完整性校验只在「索引给了可信 size+sha256」时才做：白名单 GitHub 地址流式校验，
+    // 其它 https 主机落盘后补算哈希；任一条件不满足即未校验，文件行上明说并拦安装前确认。
+    val integrityChecked = ExpectedFile.parse(asset.size, asset.sha256) != null
     val download = downloads.of(asset.downloadUrl)
     val onClickDownload = {
         val startText = context.getString(R.string.module_start_downloading, fileName)
@@ -1807,18 +1871,32 @@ private fun ReleaseAssetSegmentedItem(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                if (installable && cachedSnapshot) {
+                    Text(
+                        text = stringResource(R.string.mo_dt_install_cached_warning),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         },
         trailingContent = {
             if (!installable) return@SegmentedListItem
+            val installConfirmTitle = stringResource(
+                if (!integrityChecked) R.string.mo_dt_install_unverified_title
+                else R.string.mo_dt_install_cached_title
+            )
+            val installConfirmContent = stringResource(
+                if (!integrityChecked) R.string.mo_dt_install_unverified_content
+                else R.string.mo_dt_install_cached_warning
+            )
+            val installConfirmLabel = stringResource(R.string.install)
             val uri = download.uri
             if (uri != null) {
                 FilledTonalButton(
                     onClick = {
                         scope.launch {
-                            if (isDownloadAvailable(uri)) {
-                                onInstallModule(uri)
-                            } else {
+                            if (!isDownloadAvailable(uri)) {
                                 // 文件可能已被系统清理：提示后回到下载态，
                                 // 别让一个永远点不动的「安装」留在页面上。
                                 Toast.makeText(
@@ -1827,7 +1905,19 @@ private fun ReleaseAssetSegmentedItem(
                                     Toast.LENGTH_SHORT,
                                 ).show()
                                 downloads.forget(asset.downloadUrl)
+                                return@launch
                             }
+                            // 未提供校验值 / 来自旧缓存：安装前必须二次确认，避免把未复核包静默装上。
+                            if (!integrityChecked || cachedSnapshot) {
+                                val result = confirmDialog.awaitConfirm(
+                                    title = installConfirmTitle,
+                                    content = installConfirmContent,
+                                    confirm = installConfirmLabel,
+                                    destructive = true,
+                                )
+                                if (result != ConfirmResult.Confirmed) return@launch
+                            }
+                            onInstallModule(uri)
                         }
                     },
                     contentPadding = ButtonDefaults.TextButtonContentPadding
@@ -2048,12 +2138,12 @@ fun InfoPage(
                                     )
                                 },
                                 trailingContent = {
-                                    // 空链接置灰禁点，与 Miuix 侧行为一致。
-                                    val clickable = author.link.isNotEmpty()
+                                    // 空链接或不安全 scheme 置灰禁点，与 Miuix 侧行为一致。
+                                    val clickable = isSafeRepoUri(author.link)
                                     FilledTonalButton(
                                         modifier = Modifier.defaultMinSize(52.dp, 32.dp),
                                         enabled = clickable,
-                                        onClick = { if (clickable) uriHandler.openUri(author.link) },
+                                        onClick = { if (clickable) uriHandler.safeOpenUri(author.link) },
                                         contentPadding = ButtonDefaults.TextButtonContentPadding
                                     ) {
                                         Icon(
@@ -2088,7 +2178,7 @@ fun InfoPage(
                                 trailingContent = {
                                     FilledTonalButton(
                                         modifier = Modifier.defaultMinSize(52.dp, 32.dp),
-                                        onClick = { uriHandler.openUri(sourceUrl) },
+                                        onClick = { uriHandler.safeOpenUri(sourceUrl) },
                                         contentPadding = ButtonDefaults.TextButtonContentPadding
                                     ) {
                                         Icon(
@@ -2109,7 +2199,7 @@ fun InfoPage(
             evidence = module.repoEvidence,
             includeRepoUrl = module.repoEvidence.repoUrl != sourceUrl,
             hasPublicSource = module.repoEvidence.repoUrl.isNotEmpty() || sourceUrl.isNotEmpty(),
-            onOpenUrl = { uriHandler.openUri(it) },
+            onOpenUrl = { uriHandler.safeOpenUri(it) },
         )
     }
 }

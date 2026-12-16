@@ -40,6 +40,13 @@ data class MmrlVersion(
     val repoTag: String = "",
     /** 整包哈希，`sha256:` + 64 位小写十六进制；空表示索引没给。 */
     val repoDigest: String = "",
+    /**
+     * 整包 SHA-256，裸 64 位小写十六进制；空表示索引没给。
+     *
+     * 与 [repoDigest] 的区别：[repoDigest] 是「仓库证据」形状（带 `sha256:` 前缀），
+     * 本字段是手投版本在索引里直接登记的包摘要。下载侧 `ExpectedFile.parse` 两种形状都认。
+     */
+    val sha256: String = "",
     /** 这一版是机器人从仓库自动发布的。 */
     val auto: Boolean = false,
     /** 自动发布走的通道，`repo` 或 `update-json`；只在 [auto] 为 true 时出现。 */
@@ -128,6 +135,13 @@ data class RepoModule(
      * repoUrl 而没有逐版证据时，不该让列表谎称「最新版未覆盖」。
      */
     val repoCoversLatest: Boolean = false,
+    /**
+     * 投稿者**自报**的布尔，不是复核标记：本站没有「人工复核通过后置 true」这一档。
+     *
+     * 界面不得把它渲染成「已校验/已认证」类绿标；它只代表投稿人自己勾选了这一项。
+     * 空索引缺省 false。
+     */
+    val verified: Boolean = false,
     /**
      * Names of the other repositories that publish this same module and lost the merge, so a
      * deduplicated list can still say where else the module is available.

@@ -192,6 +192,12 @@ data class ContributionForm(
     val submitState: ContributionSubmitState = ContributionSubmitState.Idle,
     val nonce: String = makeNonce(),
     val zipSha256: String = "",
+    /** 可选：公开源码仓库地址（GitHub repo 形状）；空串表示未提供。 */
+    val repoUrl: String = "",
+    /** 可选：作者酷安主页；空串表示未提供。 */
+    val authorCoolapkUrl: String = "",
+    /** 可选：作者 GitHub 主页；空串表示未提供。 */
+    val authorGithubUrl: String = "",
 ) {
 
     /** 核实出来的昵称；没核实通过时为空串（此时也不允许提交）。 */

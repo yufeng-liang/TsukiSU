@@ -99,6 +99,12 @@ class DownloadService : Service() {
         /** 拿不到 Content-Length 时的落盘空间下限：至少留 128 MB 可用再写。 */
         private const val MIN_FALLBACK_FREE_BYTES = 128L * 1024 * 1024
 
+        /**
+         * 索引缺体积、且服务端也不给 Content-Length 时的硬上限：512 MB。
+         * 模块包正常远小于此；超过即中止并删除半成品，防止无限流写满存储。
+         */
+        private const val DEFAULT_MAX_BYTES = 512L * 1024 * 1024
+
         /** WakeLock 最长持有时间兜底：超时后系统自动释放，防止泄漏。 */
         private const val WAKE_LOCK_TIMEOUT_MS = 10L * 60 * 60 * 1000
 
@@ -226,11 +232,24 @@ class DownloadService : Service() {
      * 走加速时代理本身就是被请求的主机，它不在 GitHub 的域名表里，所以额外放行
      * 「[proxyBase] + 白名单内层地址」这种形状，见 [proxiedInnerGithubUrl]。
      */
-    private fun registryClient(proxyBase: String?): OkHttpClient = ksuApp.okhttpClient.newBuilder()
+    private fun registryClient(proxyBase: String?): OkHttpClient = hopCheckedClient(proxyBase, ::isAllowedRegistryHop)
+
+    /**
+     * 未校验 / 非 GitHub 白名单链路的客户端：逐跳只做 https、无 userinfo、非私网的宽口径校验。
+     * 代理前缀仍走 `proxiedInnerGithubUrl` 闸门，不会借宽口径变成任意 URL 转发器。
+     */
+    private fun unverifiedClient(proxyBase: String?): OkHttpClient = hopCheckedClient(proxyBase) { url, base ->
+        RegistryUrls.isAllowedUnverifiedHop(url) || proxiedInnerGithubUrl(url, base) != null
+    }
+
+    private fun hopCheckedClient(
+        proxyBase: String?,
+        hopAllowed: (String, String?) -> Boolean,
+    ): OkHttpClient = ksuApp.okhttpClient.newBuilder()
         .followSslRedirects(false)
         .addNetworkInterceptor { chain ->
             val requestUrl = chain.request().url
-            if (!isAllowedRegistryHop(requestUrl.toString(), proxyBase)) {
+            if (!hopAllowed(requestUrl.toString(), proxyBase)) {
                 throw DownloadVerificationException(
                     DownloadVerificationException.Reason.URL_NOT_ALLOWED,
                     "Download host not allowed: ${requestUrl.host}"
@@ -282,22 +301,44 @@ class DownloadService : Service() {
             val startedAt = System.currentTimeMillis()
             try {
                 val uri = if (expected != null) {
-                    // Already stored under its final name: delete it if cancelled before completion.
-                    downloadVerified(id, url, fileName, expected, proxyBase).also {
-                        pendingUri = it
-                        transferred = expected.size
+                    // 带哈希的下载：GitHub 白名单地址走流式校验；其它 https 主机落盘后补算哈希。
+                    val isGithubWhitelist = RegistryUrls.isAccelerableGithubUrl(url) ||
+                        proxiedInnerGithubUrl(url, proxyBase) != null
+                    if (isGithubWhitelist) {
+                        // Already stored under its final name: delete it if cancelled before completion.
+                        downloadVerified(id, url, fileName, expected, proxyBase).also {
+                            pendingUri = it
+                            transferred = expected.size
+                        }
+                    } else {
+                        if (!RegistryUrls.isHttpsUrl(url)) {
+                            throw DownloadVerificationException(
+                                DownloadVerificationException.Reason.URL_NOT_ALLOWED,
+                                "Download URL must be https"
+                            )
+                        }
+                        downloadHashVerifiedRemote(id, url, fileName, expected, proxyBase).also {
+                            pendingUri = it
+                            transferred = expected.size
+                        }
                     }
                 } else {
-                    // 没有哈希也能走加速：只要「代理前缀 + 白名单内层地址」成立就放行。
-                    // 这里不再要求代理仍出现在最新列表里——清单刷新不该让已在跑的候选作废；
-                    // 但内层必须是 GitHub 下载地址，否则代理就成了任意 URL 转发器。
+                    // 未校验分支：硬性 https 闸门；代理前缀仍必须配 GitHub 内层，不能当任意转发器。
+                    if (!RegistryUrls.isHttpsUrl(url)) {
+                        throw DownloadVerificationException(
+                            DownloadVerificationException.Reason.URL_NOT_ALLOWED,
+                            "Download URL must be https"
+                        )
+                    }
                     if (ProxyUrl.looksLikeProxied(url) && proxiedInnerGithubUrl(url, proxyBase) == null) {
                         throw DownloadVerificationException(
                             DownloadVerificationException.Reason.URL_NOT_ALLOWED,
                             "Download URL not allowed"
                         )
                     }
-                    val call = ksuApp.okhttpClient.newCall(Request.Builder().url(url).apply {
+                    // 索引/服务端都给不出体积时，用 512 MB 硬上限兜底，避免无限流写满存储。
+                    val effectiveMaxBytes = maxBytes ?: DEFAULT_MAX_BYTES
+                    val call = unverifiedClient(proxyBase).newCall(Request.Builder().url(url).apply {
                         cookie?.takeIf { it.isNotEmpty() }?.let { addHeader("Cookie", it) }
                         userAgent?.takeIf { it.isNotEmpty() }?.let { addHeader("User-Agent", it) }
                     }.build())
@@ -308,10 +349,10 @@ class DownloadService : Service() {
                         val body = resp.body
                         val total = body.contentLength()
                         // 先看 Content-Length：能提前拒掉就别把磁盘写满再报错。
-                        if (maxBytes != null && total > maxBytes) {
+                        if (effectiveMaxBytes != null && total > effectiveMaxBytes) {
                             throw DownloadVerificationException(
                                 DownloadVerificationException.Reason.SIZE_MISMATCH,
-                                "Download is larger than the $maxBytes byte limit: $total bytes",
+                                "Download is larger than the $effectiveMaxBytes byte limit: $total bytes",
                             )
                         }
 
@@ -343,10 +384,10 @@ class DownloadService : Service() {
                                 fos.write(buf, 0, read)
                                 soFar += read
                                 // 服务器可以不发 Content-Length，所以边写边卡，超限立刻停。
-                                if (maxBytes != null && soFar > maxBytes) {
+                                if (effectiveMaxBytes != null && soFar > effectiveMaxBytes) {
                                     throw DownloadVerificationException(
                                         DownloadVerificationException.Reason.SIZE_MISMATCH,
-                                        "Download is larger than the $maxBytes byte limit",
+                                        "Download is larger than the $effectiveMaxBytes byte limit",
                                     )
                                 }
                                 progress.report(soFar)
@@ -456,6 +497,32 @@ class DownloadService : Service() {
                 "Download URL not allowed"
             )
         }
+        return downloadToRegistryStore(id, url, fileName, expected, proxyBase, registryClient(proxyBase))
+    }
+
+    /**
+     * 非 GitHub 白名单但索引带了合法 size + sha256 的下载：地址已过 https 闸门，
+     * 逐跳走宽口径校验；落盘进私有目录后由 [RegistryDownloadStore.download] 比对大小与哈希，
+     * 不符即删、不进入安装步骤。
+     */
+    private suspend fun CoroutineScope.downloadHashVerifiedRemote(
+        id: Int,
+        url: String,
+        fileName: String,
+        expected: ExpectedFile,
+        proxyBase: String?,
+    ): Uri = downloadToRegistryStore(
+        id, url, fileName, expected, proxyBase, unverifiedClient(proxyBase)
+    )
+
+    private suspend fun CoroutineScope.downloadToRegistryStore(
+        id: Int,
+        url: String,
+        fileName: String,
+        expected: ExpectedFile,
+        proxyBase: String?,
+        client: OkHttpClient,
+    ): Uri {
         val root = registryStoreRoot()
         runCatching { RegistryDownloadStore.cleanup(root, REGISTRY_DOWNLOAD_MAX_AGE_MS) }
         val progress = ProgressReporter(id, fileName, expected.size)
@@ -474,7 +541,7 @@ class DownloadService : Service() {
             val request = Request.Builder().url(url).apply {
                 if (offset > 0) header("Range", "bytes=$offset-")
             }.build()
-            val call = registryClient(proxyBase).newCall(request)
+            val call = client.newCall(request)
             activeCalls[id] = call
             ensureActive()
             try {

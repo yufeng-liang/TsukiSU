@@ -634,9 +634,8 @@ class ModuleViewModel(
                 fileName = "${module.name}-${updateInfo.version}.zip",
                 // updateJson 声明了 sha256 才带期望值：有哈希时落地后由 Flash 步骤再校验一次；
                 // 没有哈希也照样走 GitHub 加速，只是少一层完整性校验。
-                expected = updateInfo.sha256.trim().takeIf { it.isNotEmpty() }?.let {
-                    ExpectedFile(size = updateInfo.size, sha256 = it)
-                },
+                // 走 ExpectedFile.parse 归一化（去前缀/小写/64 位校验），坏值归 null，不抛异常。
+                expected = ExpectedFile.parse(updateInfo.size, updateInfo.sha256),
             ),
             title = if (changelog.isNotBlank()) res.getString(R.string.module_changelog) else res.getString(R.string.module_update),
             content = changelog.ifBlank { res.getString(R.string.module_start_downloading).format(module.name) },

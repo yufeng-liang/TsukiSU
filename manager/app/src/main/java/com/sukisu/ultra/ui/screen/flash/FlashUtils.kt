@@ -144,6 +144,12 @@ sealed class FlashIt : Parcelable {
     data class FlashModules(
         val uris: List<Uri>,
         val fromExternalIntent: Boolean = false,
+        /**
+         * 来源（模块商店）声明的模块 id；非空时安装前会核对 zip 内 module.prop 的 id，
+         * 不一致直接拒绝，防止索引/下载链被换包后装到另一个模块（或覆盖已装的同名 id）上。
+         * 仅单包安装时透传给 [flashModule]；其它入口（外部 Intent、本地选包、恢复）保持 null。
+         */
+        val expectedModuleId: String? = null,
     ) : FlashIt()
 
     @Parcelize
@@ -158,9 +164,12 @@ fun flashModulesSequentially(
     onStdout: (String) -> Unit,
     onStderr: (String) -> Unit,
     deleteInstalledZips: Boolean = false,
+    expectedModuleId: String? = null,
 ): FlashResult {
     var needsReboot = false
     var successCount = 0
+    // 期望模块 id 只在单包安装时有意义（多包批量来自本地选择/外部 Intent，不携带索引元数据）。
+    val singleExpectedId = expectedModuleId?.takeIf { uris.size == 1 }
     // 失败项保留「文件名/模块名 + 失败原因」，避免单条失败被后面的汇总吞掉。
     val failedItems = mutableListOf<Pair<String, String>>()
     try {
@@ -173,6 +182,7 @@ fun flashModulesSequentially(
                 onStderr,
                 deleteSourceOnSuccess = deleteInstalledZips,
                 archiveSource = isKeepModuleZipEnabled(),
+                expectedModuleId = singleExpectedId,
             ).apply {
                 needsReboot = needsReboot || showReboot
                 if (code == 0) {
@@ -257,6 +267,7 @@ fun flashIt(
                 onStdout = onStdout,
                 onStderr = onStderr,
                 deleteInstalledZips = isAutoDeleteModuleZipEnabled() && !flashIt.fromExternalIntent,
+                expectedModuleId = flashIt.expectedModuleId,
             )
         }
 

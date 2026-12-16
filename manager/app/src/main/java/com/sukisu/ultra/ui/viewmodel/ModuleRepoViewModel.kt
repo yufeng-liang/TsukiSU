@@ -14,6 +14,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.sukisu.ultra.R
+import com.sukisu.ultra.data.repository.ModuleRepository
+import com.sukisu.ultra.data.repository.ModuleRepositoryImpl
 import com.sukisu.ultra.data.repository.ModuleRepoRepository
 import com.sukisu.ultra.data.repository.ModuleRepoRepositoryImpl
 import com.sukisu.ultra.data.repository.RepoColumnRepository
@@ -45,6 +47,7 @@ class ModuleRepoViewModel(
     private val sourceRepo: RepoSourceRepository = RepoSourceRepositoryImpl(),
     private val settingsRepo: SettingsRepository = SettingsRepositoryImpl(),
     private val columnRepo: RepoColumnRepository = RepoColumnRepositoryImpl(),
+    private val moduleRepo: ModuleRepository = ModuleRepositoryImpl(),
 ) : ViewModel() {
 
     companion object {
@@ -143,6 +146,9 @@ class ModuleRepoViewModel(
             }
         }
 
+        // 读取本机已装模块，商店卡片据此回显「已安装 / 可更新」。
+        loadInstalledModules()
+
         // 启动先用磁盘索引快照垫底：断网 / 冷启动不至于对着空列表或错误页。快照只作兜底，
         // 网络回来后的刷新会覆盖它；读快照是 IO，放到协程里不阻塞主线程。
         viewModelScope.launch {
@@ -204,6 +210,23 @@ class ModuleRepoViewModel(
                 }
             }
             if (changed) state.copy(likedModuleIds = liked, likeOverrides = overrides) else state
+        }
+    }
+
+    /**
+     * 读取本机已装模块的 id → versionCode 集合，供商店卡片回显安装/更新状态。
+     *
+     * 读取失败（例如本机模块列表暂不可用）时保持空集合，卡片不画安装角标，不阻断商店浏览。
+     */
+    private fun loadInstalledModules() = reloadInstalledModules()
+
+    /** 重新读取本机已装模块集合：安装/卸载/启停完成后调用，刷新商店卡片的已装/可更新角标。 */
+    fun reloadInstalledModules() {
+        viewModelScope.launch {
+            val installed = withContext(Dispatchers.IO) {
+                moduleRepo.getModules().getOrNull().orEmpty().associate { it.id to it.versionCode }
+            }
+            _uiState.update { it.copy(installedModules = installed) }
         }
     }
 
@@ -478,6 +501,8 @@ class ModuleRepoViewModel(
                     }
                     // 新列表落地后补上详情页缓存过的点赞态，否则刚进过详情的卡片会退回索引计数。
                     applyCachedLikeStates()
+                    // 列表刷新后再核对一遍本机已装状态：用户刚装完/卸完模块回到商店，角标要跟着变。
+                    loadInstalledModules()
                     // 失败原因由列表里的错误卡片逐条给出（哪个源、什么原因），这里不再弹一遍 Toast：
                     // 同一件事说两次，而且 Toast 只带得走一条消息，信息量反而不如卡片。
                     refreshSearchResults()
