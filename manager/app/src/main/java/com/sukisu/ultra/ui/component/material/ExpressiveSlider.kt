@@ -56,8 +56,9 @@ private const val DisabledAlpha = 0.38f
  * An M3 Expressive slider: a thick split track with a pill handle and a stop indicator.
  *
  * [androidx.compose.material3.Slider] still owns the gestures, semantics and RTL handling; only
- * the track and the handle are drawn here. The slider state updates itself, so the caller reads
- * [SliderState.value] for a live value and persists it from [onValueChangeFinished].
+ * the track and the handle are drawn here. The caller reads [SliderState.value] for a live value
+ * and persists it from [onValueChangeFinished]; the state only advances through `onValueChange`,
+ * so the wrapper must write the incoming value back to [SliderState.value].
  */
 @Composable
 fun ExpressiveSlider(
@@ -71,7 +72,7 @@ fun ExpressiveSlider(
         state = state,
         modifier = modifier,
         enabled = enabled,
-        onValueChange = {},
+        onValueChange = { state.value = it },
         onValueChangeFinished = onValueChangeFinished,
         interactionSource = interactionSource,
         thumb = { ExpressiveSliderThumb(interactionSource, enabled) },

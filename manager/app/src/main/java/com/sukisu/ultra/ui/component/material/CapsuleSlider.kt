@@ -75,7 +75,7 @@ fun CapsuleSlider(
         state = state,
         modifier = modifier,
         enabled = enabled,
-        onValueChange = {},
+        onValueChange = { state.value = it },
         onValueChangeFinished = onValueChangeFinished,
         interactionSource = interactionSource,
         thumb = { CapsuleThumb(interactionSource, enabled) },
