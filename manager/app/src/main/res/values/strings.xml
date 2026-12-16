@@ -683,7 +683,8 @@
     <string name="spoof_cpu_core_big">%1$s · big core</string>
     <string name="spoof_cpu_core_prime">%1$s · prime core</string>
     <string name="spoof_cpu_advanced">Advanced parameters</string>
-    <string name="spoof_cpu_cores_all">All cores</string>
+    <string name="spoof_cpu_cores_select_all">Select all</string>
+    <string name="spoof_cpu_cores_deselect_all">Deselect all</string>
     <string name="spoof_cpu_cores_format">CPU %d</string>
     <string name="spoof_cpu_apply_success">CPU spoofing applied successfully</string>
     <string name="spoof_cpu_apply_failed">Failed to apply CPU spoofing</string>

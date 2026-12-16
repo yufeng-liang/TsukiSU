@@ -679,7 +679,8 @@
     <string name="spoof_cpu_core_big">%1$s · 大核</string>
     <string name="spoof_cpu_core_prime">%1$s · 超大核</string>
     <string name="spoof_cpu_advanced">高级参数</string>
-    <string name="spoof_cpu_cores_all">所有核心</string>
+    <string name="spoof_cpu_cores_select_all">全选</string>
+    <string name="spoof_cpu_cores_deselect_all">全不选</string>
     <string name="spoof_cpu_cores_format">CPU %d</string>
     <string name="spoof_cpu_apply_success">CPU 伪装应用成功</string>
     <string name="spoof_cpu_apply_failed">CPU 伪装应用失败</string>

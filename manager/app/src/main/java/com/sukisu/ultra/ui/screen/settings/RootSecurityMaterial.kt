@@ -1,6 +1,6 @@
 package com.sukisu.ultra.ui.screen.settings
 
-import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -49,8 +49,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -66,7 +64,6 @@ import com.sukisu.ultra.ui.component.material.TopBarBackButton
 import com.sukisu.ultra.ui.component.material.expressiveTopAppBarColors
 import com.sukisu.ultra.ui.component.profile.TemporaryRootPreferences
 import com.sukisu.ultra.ui.theme.LocalBackgroundImagePath
-import com.sukisu.ultra.ui.theme.backgroundAwareColor
 import com.sukisu.ultra.ui.util.CustomTextKey
 import com.sukisu.ultra.ui.util.customText
 import kotlinx.coroutines.delay
@@ -139,17 +136,16 @@ internal fun RootSecurityMaterial(
                 ) { highlighted ->
                     Box(modifier = Modifier.fillMaxWidth()) {
                         TemporaryRootPreferences()
-                        // 高亮配方与二级页行底色一致：10% onSurface 混进行底色（颜色混合），
-                        // 不用 onSurface 半透明叠层——叠层会让高亮色随下层卡片底色漂移。
-                        val cardBase = backgroundAwareColor(MaterialTheme.colorScheme.surfaceBright)
-                        val overlayColor by animateColorAsState(
-                            targetValue = if (highlighted) {
-                                lerp(cardBase, MaterialTheme.colorScheme.onSurface, 0.10f)
-                            } else {
-                                Color.Transparent
-                            },
+                        // 高亮改成在卡片上盖一层 10% onSurface 的**半透明**叠层（按压态同款）。
+                        // 覆盖层画在卡片内容之上，不能用 lerp 混成不透明色，否则会把卡片里的
+                        // 文字整个盖住；半透明叠层在卡片底色上的混合结果与 lerp 一致，文字依然清晰。
+                        val highlightProgress by animateFloatAsState(
+                            targetValue = if (highlighted) 1f else 0f,
                             animationSpec = tween(durationMillis = 220),
                             label = "temporaryRootHighlight",
+                        )
+                        val overlayColor = MaterialTheme.colorScheme.onSurface.copy(
+                            alpha = 0.10f * highlightProgress,
                         )
                         Box(
                             modifier = Modifier

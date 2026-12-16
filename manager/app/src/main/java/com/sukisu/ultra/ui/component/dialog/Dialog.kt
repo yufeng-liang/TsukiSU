@@ -36,7 +36,9 @@ interface ConfirmDialogVisuals : Parcelable {
     val confirm: String?
     val dismiss: String?
 
-    
+    /** 内容尚未准备好（例如正在拉取更新日志），弹窗内显示当前主题的 loading 组件。 */
+    val isLoading: Boolean get() = false
+
     val isRestricted: Boolean get() = false
 
     /** 破坏性操作（删除 / 卸载 / 清空 / 重置）的确认按钮用警示红字。 */
@@ -51,6 +53,7 @@ private data class ConfirmDialogVisualsImpl(
     override val isHtml: Boolean,
     override val confirm: String?,
     override val dismiss: String?,
+    override val isLoading: Boolean = false,
     override val isRestricted: Boolean = false,
     override val isDestructive: Boolean = false,
 ) : ConfirmDialogVisuals {
@@ -88,6 +91,7 @@ interface ConfirmDialogHandle : DialogHandle {
         dismiss: String? = null,
         restricted: Boolean = false,
         destructive: Boolean = false,
+        loading: Boolean = false,
     )
 
     suspend fun awaitConfirm(
@@ -99,6 +103,7 @@ interface ConfirmDialogHandle : DialogHandle {
         dismiss: String? = null,
         restricted: Boolean = false,
         destructive: Boolean = false,
+        loading: Boolean = false,
     ): ConfirmResult
 }
 
@@ -268,9 +273,10 @@ private class ConfirmDialogHandleImpl(
         dismiss: String?,
         restricted: Boolean,
         destructive: Boolean,
+        loading: Boolean,
     ) {
         coroutineScope.launch {
-            updateVisuals(ConfirmDialogVisualsImpl(title, content, markdown, html, confirm, dismiss, restricted, destructive))
+            updateVisuals(ConfirmDialogVisualsImpl(title, content, markdown, html, confirm, dismiss, loading, restricted, destructive))
             show()
         }
     }
@@ -284,9 +290,10 @@ private class ConfirmDialogHandleImpl(
         dismiss: String?,
         restricted: Boolean,
         destructive: Boolean,
+        loading: Boolean,
     ): ConfirmResult {
         coroutineScope.launch {
-            updateVisuals(ConfirmDialogVisualsImpl(title, content, markdown, html, confirm, dismiss, restricted, destructive))
+            updateVisuals(ConfirmDialogVisualsImpl(title, content, markdown, html, confirm, dismiss, loading, restricted, destructive))
             show()
         }
         return awaitResult()

@@ -4,6 +4,11 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.*
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -29,7 +35,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
@@ -40,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.util.CustomTextKey
 import com.sukisu.ultra.ui.util.customText
+import com.sukisu.ultra.ui.component.RevealAnimatedVisibility
 import com.sukisu.ultra.ui.component.miuix.AppCard
 import com.sukisu.ultra.ui.component.miuix.AppScaffold
 import com.sukisu.ultra.ui.screen.settings.tools.SpoofCpuParams
@@ -186,6 +195,8 @@ private fun CpuSpoofParamsSectionMiuix(s: CpuSpoofState, a: CpuSpoofActions) {
     var hwcap by remember(info) { mutableStateOf(info?.hwcap ?: "0x0") }
     var hwcap2 by remember(info) { mutableStateOf(info?.hwcap2 ?: "0x0") }
     var selectedCores by remember(info) { mutableStateOf((0 until coreCount).toList()) }
+    val haptic = LocalHapticFeedback.current
+    val allCoresSelected = selectedCores.size == coreCount
     var advancedExpanded by remember { mutableStateOf(false) }
 
     val presetList = spoofCpuPresetList()
@@ -244,13 +255,19 @@ private fun CpuSpoofParamsSectionMiuix(s: CpuSpoofState, a: CpuSpoofActions) {
                     color = colorScheme.onSurfaceVariantSummary,
                     modifier = Modifier.weight(1f),
                 )
-                // 文字按钮归零内边距：字尾正好落在卡片内容区的右边界上，和上面的输入框对齐。
-                // 固定用中性色：全选状态由下面的胶囊表示，这里不再重复一次「蓝底」。
+                // 纯文本按钮：去掉 Miuix TextButton 默认的胶囊底色，只在右侧显示主色文字。
                 TextButton(
-                    text = stringResource(R.string.spoof_cpu_cores_all),
-                    colors = ButtonDefaults.textButtonColors(),
+                    text = stringResource(
+                        if (allCoresSelected) R.string.spoof_cpu_cores_deselect_all
+                        else R.string.spoof_cpu_cores_select_all
+                    ),
+                    colors = ButtonDefaults.textButtonColors(
+                        color = Color.Transparent,
+                        disabledColor = Color.Transparent,
+                        textColor = colorScheme.primary,
+                    ),
                     onClick = {
-                        selectedCores = if (selectedCores.size == coreCount) {
+                        selectedCores = if (allCoresSelected) {
                             emptyList()
                         } else {
                             (0 until coreCount).toList()
@@ -292,21 +309,41 @@ private fun CpuSpoofParamsSectionMiuix(s: CpuSpoofState, a: CpuSpoofActions) {
             }
         }
 
-        TextButton(
-            text = stringResource(R.string.spoof_cpu_advanced),
-            colors = if (advancedExpanded) {
-                ButtonDefaults.textButtonColorsPrimary()
-            } else {
-                ButtonDefaults.textButtonColors()
-            },
-            onClick = { advancedExpanded = !advancedExpanded },
-            enabled = enabled,
-            minWidth = 0.dp,
-            minHeight = 0.dp,
-            insideMargin = PaddingValues(horizontal = 0.dp, vertical = 4.dp),
-        )
+        // 高级参数：整行可点的文本标题 + 右侧展开/收起图标，与 Miuix 其他可折叠区块一致
+        // （收起 ExpandList / 展开 CollapseList，图标随状态直接切换）。
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(enabled = enabled) {
+                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                    advancedExpanded = !advancedExpanded
+                }
+                .padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.spoof_cpu_advanced),
+                style = textStyles.body1,
+                color = colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+            )
+            Icon(
+                painter = rememberSymbolPainter(
+                    if (advancedExpanded) MiuixIcons.Symbol.CollapseList
+                    else MiuixIcons.Symbol.ExpandList
+                ),
+                contentDescription = stringResource(R.string.expand),
+                modifier = Modifier.size(16.dp),
+                tint = colorScheme.onSurfaceVariantActions,
+            )
+        }
 
-        if (advancedExpanded) {
+        RevealAnimatedVisibility(
+            visible = advancedExpanded,
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut(),
+        ) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 TextField(
                     value = bogomips,

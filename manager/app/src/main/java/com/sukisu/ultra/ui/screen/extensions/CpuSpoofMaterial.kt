@@ -1,5 +1,10 @@
 package com.sukisu.ultra.ui.screen.extensions
 
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -16,7 +21,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExposedDropdownMenu
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
@@ -40,7 +49,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
@@ -48,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.util.CustomTextKey
 import com.sukisu.ultra.ui.util.customText
+import com.sukisu.ultra.ui.component.RevealAnimatedVisibility
 import com.sukisu.ultra.ui.component.material.ExpressiveScaffold
 import com.sukisu.ultra.ui.component.material.TopBarBackButton
 import com.sukisu.ultra.ui.component.material.expressiveTopAppBarColors
@@ -143,12 +155,14 @@ private fun CpuSpoofParamsSection(s: CpuSpoofState, a: CpuSpoofActions) {
     val info = s.currentInfo
     val coreCount = info?.coreCount ?: 8
     val enabled = !s.busy
+    val haptic = LocalHapticFeedback.current
     var selectedPreset by remember(info) { mutableStateOf("custom") }
     var midr by remember(info) { mutableStateOf(info?.midrHex ?: "0x0") }
     var bogomips by remember(info) { mutableStateOf(info?.bogomips?.toString() ?: "0") }
     var hwcap by remember(info) { mutableStateOf(info?.hwcap ?: "0x0") }
     var hwcap2 by remember(info) { mutableStateOf(info?.hwcap2 ?: "0x0") }
     var selectedCores by remember(info) { mutableStateOf((0 until coreCount).toList()) }
+    val allCoresSelected = selectedCores.size == coreCount
     var presetExpanded by remember { mutableStateOf(false) }
     var advancedExpanded by rememberSaveable { mutableStateOf(false) }
 
@@ -225,7 +239,7 @@ private fun CpuSpoofParamsSection(s: CpuSpoofState, a: CpuSpoofActions) {
                 )
                 TextButton(
                     onClick = {
-                        selectedCores = if (selectedCores.size == coreCount) {
+                        selectedCores = if (allCoresSelected) {
                             emptyList()
                         } else {
                             (0 until coreCount).toList()
@@ -236,7 +250,10 @@ private fun CpuSpoofParamsSection(s: CpuSpoofState, a: CpuSpoofActions) {
                     contentPadding = PaddingValues(horizontal = 0.dp, vertical = 4.dp),
                 ) {
                     Text(
-                        text = stringResource(R.string.spoof_cpu_cores_all),
+                        text = stringResource(
+                            if (allCoresSelected) R.string.spoof_cpu_cores_deselect_all
+                            else R.string.spoof_cpu_cores_select_all
+                        ),
                         style = MaterialTheme.typography.labelLarge,
                     )
                 }
@@ -265,16 +282,34 @@ private fun CpuSpoofParamsSection(s: CpuSpoofState, a: CpuSpoofActions) {
             }
         }
 
-        TextButton(
-            onClick = { advancedExpanded = !advancedExpanded },
-            enabled = enabled,
-            contentPadding = PaddingValues(horizontal = 0.dp, vertical = 4.dp),
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(enabled = enabled) {
+                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                    advancedExpanded = !advancedExpanded
+                }
+                .padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(stringResource(R.string.spoof_cpu_advanced), style = MaterialTheme.typography.labelLarge)
-            Text(if (advancedExpanded) "−" else "+", style = MaterialTheme.typography.labelLarge)
+            Text(
+                text = stringResource(R.string.spoof_cpu_advanced),
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.weight(1f),
+            )
+            Icon(
+                imageVector = if (advancedExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                contentDescription = stringResource(R.string.expand),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
 
-        if (advancedExpanded) {
+        RevealAnimatedVisibility(
+            visible = advancedExpanded,
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut(),
+        ) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedTextField(
                     value = bogomips,

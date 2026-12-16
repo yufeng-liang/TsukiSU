@@ -5,7 +5,6 @@ import top.yukonga.miuix.kmp.icon.symbol.*
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 
 import androidx.annotation.StringRes
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -396,14 +395,16 @@ internal fun MiuixSettingsSelfCardRow(
         onHighlightConsumed()
     }
 
-    // 高亮配方与 Material 二级页一致：10% onSurface 混进行底色（颜色混合），
-    // 不用 onSurface 半透明叠层——叠层会让高亮色随下层卡片底色漂移。
-    val cardBase = backgroundAwareColor(colorScheme.surfaceContainer)
-    val overlayColor by animateColorAsState(
-        targetValue = if (highlighted) lerp(cardBase, colorScheme.onSurface, 0.10f) else Color.Transparent,
+    // 高亮改成在卡片上盖一层 10% onSurface 的**半透明**叠层（按压态同款）。
+    // 不能像普通行那样用 lerp 混成不透明色：这张卡改不了自身底色，叠层是画在卡片内容之上的，
+    // 不透明色会把卡片里的文字整个盖住。半透明叠层在卡片底色上的混合结果与 lerp 一致，
+    // 文字只是被轻微提亮，依然清晰可读。
+    val highlightProgress by animateFloatAsState(
+        targetValue = if (highlighted) 1f else 0f,
         animationSpec = tween(durationMillis = 220),
         label = "miuixSettingsSelfCardHighlight",
     )
+    val overlayColor = colorScheme.onSurface.copy(alpha = 0.10f * highlightProgress)
     Box(
         modifier = Modifier
             .fillMaxWidth()

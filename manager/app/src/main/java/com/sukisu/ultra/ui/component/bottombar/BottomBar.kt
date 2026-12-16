@@ -110,8 +110,10 @@ internal fun badgeFor(index: Int, state: NavigationBadgeState): NavBadge? = when
 }
 
 @Composable
-fun useNavigationRail(enableFloatingBottomBar: Boolean): Boolean {
-    return shouldShowSplitPane() && !(LocalUiMode.current == UiMode.Miuix && enableFloatingBottomBar)
+fun useNavigationRail(): Boolean {
+    // 宽屏/横屏两套主题统一改用侧栏导航：此前 Miuix 开启悬浮底栏时会一直保留底栏，
+    // 导致横屏下没有像 Material 一样适配；悬浮底栏只决定竖屏底栏样式。
+    return shouldShowSplitPane()
 }
 
 @Composable

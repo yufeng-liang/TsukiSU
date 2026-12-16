@@ -472,7 +472,8 @@
     <string name="spoof_cpu_field_cores">目標 CPU 核心</string>
     <string name="spoof_cpu_midr_preset_label">預設 SoC</string>
     <string name="spoof_cpu_midr_custom">自訂</string>
-    <string name="spoof_cpu_cores_all">所有核心</string>
+    <string name="spoof_cpu_cores_select_all">全選</string>
+    <string name="spoof_cpu_cores_deselect_all">全不選</string>
     <string name="spoof_cpu_cores_format">CPU %d</string>
     <string name="spoof_cpu_apply_success">CPU 偽裝應用成功</string>
     <string name="spoof_cpu_apply_failed">CPU 偽裝應用失敗</string>

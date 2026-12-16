@@ -314,6 +314,7 @@ fun ModulePagerMaterial(
                 dismiss = it.dismiss,
                 restricted = it.restricted,
                 destructive = it.request is ModuleConfirmRequest.Uninstall,
+                loading = it.loading,
             )
         }
     }
@@ -566,12 +567,14 @@ fun ModulePagerMaterial(
         floatingActionButton = {},
         contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
         snackbarHost = {
-            SnackBarHost(hostState = snackBarHost, modifier = Modifier.let {
-                if (!uiState.installButtonVisible) it.padding(
-                    bottom =
-                        bottomInnerPadding
-                ) else it
-            })
+            SnackBarHost(hostState = snackBarHost, modifier = Modifier.padding(
+                bottom = if (uiState.installButtonVisible && !uiState.searchStatus.shouldExpand()) {
+                    // 与 Miuix 分支一致：悬浮按钮在 Scaffold 外绘制，Snackbar 需自己避让按钮和底部导航栏。
+                    bottomInnerPadding + 16.dp + 56.dp + 16.dp
+                } else {
+                    bottomInnerPadding
+                }
+            ))
         }
     ) { innerPadding ->
         Box(modifier = Modifier.fillMaxSize()) {

@@ -818,7 +818,7 @@ private fun SupportLinks(
             summary = stringResource(R.string.home_support_developer_summary),
             startAction = {
                 Icon(
-                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Gift),
+                    painter = rememberSymbolPainter(MiuixIcons.Symbol.FavoritesFill),
                     contentDescription = stringResource(R.string.home_support_developer),
                     modifier = Modifier.padding(end = 6.dp),
                     tint = colorScheme.onBackground,

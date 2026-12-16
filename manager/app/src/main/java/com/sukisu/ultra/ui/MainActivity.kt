@@ -70,6 +70,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -883,7 +884,10 @@ class MainActivity : ComponentActivity() {
                     }
 
                     var appContentReady by remember { mutableStateOf(false) }
-                    var splashDismissed by remember { mutableStateOf(false) }
+                    // 启动页每个任务只播一次：用 rememberSaveable，切到后台后 Activity 被系统回收/重建
+                    // （或进程被杀后从最近任务恢复）时能把「已播过」带回来，避免每次切回 App 重播启动页；
+                    // 从桌面重新冷启动（新任务，无 saved state）仍从 false 开始，正常播放。
+                    var splashDismissed by rememberSaveable { mutableStateOf(false) }
                     // The preview page runs its own renderer for the candidate file. Mute the app
                     // renderer while it is open so two video soundtracks never play at once.
                     val dynamicPreviewOpen = navigator.current() is Route.DynamicWallpaper
@@ -1085,7 +1089,7 @@ fun MainScreen(
     val enableProgressiveBlur = LocalEnableProgressiveBlur.current
     val enableFloatingBottomBar = LocalEnableFloatingBottomBar.current
     val enableFloatingBottomBarBlur = LocalEnableFloatingBottomBarBlur.current
-    val useNavigationRail = useNavigationRail(enableFloatingBottomBar)
+    val useNavigationRail = useNavigationRail()
     // 非完整特性的内核只有首页可用，其余页面的数据源都是空的。上游
     // 1245e23f1 的做法是把分页器也收成一页，避免手势/程序化翻页滑到空白页；
     // 这里 isFullFeatured 必须先于 pagerState 求值。

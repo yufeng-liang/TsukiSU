@@ -92,6 +92,7 @@ class ModuleViewModel(
     private val searchQuery = MutableStateFlow("")
 
     private var fetchJob: Job? = null
+    private var updateConfirmJob: Job? = null
 
     var isNeedRefresh = false
         private set
@@ -493,11 +494,43 @@ class ModuleViewModel(
     }
 
     fun requestUpdateConfirmation(module: Module, updateInfo: ModuleUpdateInfo) {
-        viewModelScope.launch {
-            val dialogState = buildUpdateConfirmDialogState(module, updateInfo)
-            _uiState.update { it.copy(confirmDialogState = dialogState) }
+        updateConfirmJob?.cancel()
+        val request = buildUpdateRequest(module, updateInfo)
+        val res = ksuApp.resources
+        // 先立刻弹出一个加载中的「更新日志」弹窗（对应主题各自显示 loading），
+        // 等远端日志拉回来后再原地替换成渲染好的 markdown / HTML 内容。
+        _uiState.update {
+            it.copy(
+                confirmDialogState = ModuleConfirmDialogState(
+                    request = request,
+                    title = res.getString(R.string.module_changelog),
+                    loading = true,
+                )
+            )
+        }
+        updateConfirmJob = viewModelScope.launch {
+            val dialogState = buildUpdateConfirmDialogState(module, updateInfo, request)
+            _uiState.update { state ->
+                val current = state.confirmDialogState
+                if (current?.request == request && current.loading) {
+                    state.copy(confirmDialogState = dialogState)
+                } else {
+                    state
+                }
+            }
         }
     }
+
+    private fun buildUpdateRequest(module: Module, updateInfo: ModuleUpdateInfo) =
+        ModuleConfirmRequest.Update(
+            module = module,
+            downloadUrl = updateInfo.downloadUrl,
+            fileName = "${module.name}-${updateInfo.version}.zip",
+            // updateJson 声明了 sha256 才带期望值：有哈希时落地后由 Flash 步骤再校验一次；
+            // 没有哈希也照样走 GitHub 加速，只是少一层完整性校验。
+            // 走 ExpectedFile.parse 归一化（去前缀/小写/64 位校验），坏值归 null，不抛异常。
+            expected = ExpectedFile.parse(updateInfo.size, updateInfo.sha256),
+        )
 
     fun requestUninstallConfirmation(module: Module) {
         val res = ksuApp.resources
@@ -519,6 +552,8 @@ class ModuleViewModel(
     }
 
     fun dismissConfirmRequest() {
+        updateConfirmJob?.cancel()
+        updateConfirmJob = null
         _uiState.update { it.copy(confirmDialogState = null) }
     }
 
@@ -584,12 +619,16 @@ class ModuleViewModel(
     private suspend fun buildUpdateConfirmDialogState(
         module: Module,
         updateInfo: ModuleUpdateInfo,
+        request: ModuleConfirmRequest.Update,
     ): ModuleConfirmDialogState {
         val res = ksuApp.resources
         val changelogUrl = updateInfo.changelog
 
         var changelog = ""
         var html = false
+        // 注册表返回的日志要锁定图片/链接的来源域名（restrictedBaseUrl），
+        // 不能按最终是 HTML 还是 Markdown 来决定是否受限。
+        var fromRegistry = false
 
         if (changelogUrl.isNotBlank()) {
             withContext(Dispatchers.IO) {
@@ -598,7 +637,11 @@ class ModuleViewModel(
                     if (parts.size == 2) {
                         fetchReleaseDescriptionHtml(parts[0], parts[1])?.let {
                             changelog = it
-                            html = true
+                            fromRegistry = true
+                            // 注册表通常直接给渲染好的 HTML 片段，但也兼容它返回 markdown 的情况。
+                            // 不能只看“是否出现 HTML 标签”：Markdown 里合法内嵌 <details>/<br> 很常见，
+                            // 这类内容仍要按 Markdown 解析，否则标题、列表等标记会原样显示。
+                            html = looksLikeHtmlFragment(it)
                         }
                     }
                 }
@@ -609,6 +652,8 @@ class ModuleViewModel(
                             Request.Builder().url(changelogUrl).build()
                         ).execute().body.string()
                     }.getOrDefault("")
+                    // 裸 changelog 文件默认按 markdown 渲染，只有整页 HTML 才走 HTML 分支。
+                    html = isHtmlDocument(changelog)
                 }
             }
         }
@@ -620,7 +665,8 @@ class ModuleViewModel(
                     if (latestTag.isNotBlank()) {
                         fetchReleaseDescriptionHtml(module.id, latestTag)?.let {
                             changelog = it
-                            html = true
+                            fromRegistry = true
+                            html = looksLikeHtmlFragment(it)
                         }
                     }
                 }
@@ -628,21 +674,43 @@ class ModuleViewModel(
         }
 
         return ModuleConfirmDialogState(
-            request = ModuleConfirmRequest.Update(
-                module = module,
-                downloadUrl = updateInfo.downloadUrl,
-                fileName = "${module.name}-${updateInfo.version}.zip",
-                // updateJson 声明了 sha256 才带期望值：有哈希时落地后由 Flash 步骤再校验一次；
-                // 没有哈希也照样走 GitHub 加速，只是少一层完整性校验。
-                // 走 ExpectedFile.parse 归一化（去前缀/小写/64 位校验），坏值归 null，不抛异常。
-                expected = ExpectedFile.parse(updateInfo.size, updateInfo.sha256),
-            ),
+            request = request,
             title = if (changelog.isNotBlank()) res.getString(R.string.module_changelog) else res.getString(R.string.module_update),
             content = changelog.ifBlank { res.getString(R.string.module_start_downloading).format(module.name) },
             markdown = changelog.isNotBlank() && !html,
             html = html,
+            restricted = fromRegistry,
             confirm = res.getString(R.string.module_update),
         )
+    }
+
+    private val markdownSyntaxRegex = Regex(
+        """(?m)^[ \t]{0,3}(?:#{1,6}[ \t]|[-*+][ \t]|\d+[.)][ \t]|>[ \t]?|```|~~~)|!?\[[^\]\n]+]\([^)\n]+\)|\*\*[^*\n]+\*\*|__[^_\n]+__|~~[^~\n]+~~|`[^`\n]+`"""
+    )
+
+    /**
+     * 判断一段注册表日志是不是纯 HTML 片段。
+     *
+     * 只出现 HTML 标签不够：Markdown 里可以直接写 <details>/<summary>/<br>/<a>/<img>，
+     * 这种内容交给 CommonMark 渲染即可；如果误判成纯 HTML，会跳过 Markdown 解析，
+     * 导致同一段里的 ## 标题、- 列表、**加粗** 以原始符号显示。
+     * 因此只有“确实含 HTML 标签，且不含任何 Markdown 语法特征”时才按 HTML 处理。
+     */
+    private fun looksLikeHtmlFragment(text: String): Boolean =
+        hasHtmlMarkup(text) && !hasMarkdownSyntax(text)
+
+    private fun hasHtmlMarkup(text: String): Boolean =
+        Regex("""</?(?:p|div|ul|ol|li|h[1-6]|table|strong|em|a|br|img|blockquote|pre|code|hr|details|summary)\b""", RegexOption.IGNORE_CASE)
+            .containsMatchIn(text)
+
+    private fun hasMarkdownSyntax(text: String): Boolean =
+        markdownSyntaxRegex.containsMatchIn(text)
+
+    private fun isHtmlDocument(text: String): Boolean {
+        val trimmed = text.trimStart()
+        return trimmed.startsWith("<!doctype", ignoreCase = true) ||
+            trimmed.startsWith("<html", ignoreCase = true) ||
+            trimmed.startsWith("<body", ignoreCase = true)
     }
 
     private suspend fun checkUpdate(m: Module): ModuleUpdateInfo? {

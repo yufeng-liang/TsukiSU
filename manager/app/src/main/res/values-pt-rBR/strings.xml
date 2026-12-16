@@ -609,7 +609,8 @@
     <string name="spoof_cpu_core_big">%1$s · núcleo grande</string>
     <string name="spoof_cpu_core_prime">%1$s · núcleo principal</string>
     <string name="spoof_cpu_advanced">Parâmetros avançados</string>
-    <string name="spoof_cpu_cores_all">Todos os núcleos</string>
+    <string name="spoof_cpu_cores_select_all">Selecionar tudo</string>
+    <string name="spoof_cpu_cores_deselect_all">Desmarcar tudo</string>
     <string name="spoof_cpu_cores_format">CPU %d</string>
     <string name="spoof_cpu_apply_success">Falsificação de CPU aplicada com sucesso</string>
     <string name="spoof_cpu_apply_failed">Falha ao aplicar a falsificação de CPU</string>

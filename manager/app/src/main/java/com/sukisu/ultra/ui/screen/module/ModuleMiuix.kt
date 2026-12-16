@@ -248,6 +248,7 @@ fun ModulePagerMiuix(
                 dismiss = it.dismiss,
                 restricted = it.restricted,
                 destructive = it.request is ModuleConfirmRequest.Uninstall,
+                loading = it.loading,
             )
         }
     }
@@ -592,12 +593,15 @@ fun ModulePagerMiuix(
         snackbarHost = {
             SnackbarHost(
                 state = snackbarHostState,
-                modifier = if (uiState.installButtonVisible) {
-                    Modifier
-                } else {
-                    // No FAB slot to stack above: keep the snackbar clear of the main bottom bar.
-                    Modifier.padding(bottom = bottomInnerPadding + 20.dp)
-                },
+                modifier = Modifier.padding(
+                    // 扇人类悬浮按钮画在 AppScaffold 之外，Scaffold 不知道它占了多高：
+                    // 必须自己把 Snackbar 抬到悬浮按钮和底部导航栏之上。
+                    bottom = if (uiState.installButtonVisible && !searchStatus.shouldExpand()) {
+                        bottomInnerPadding + 20.dp + 56.dp + 12.dp
+                    } else {
+                        bottomInnerPadding + 20.dp
+                    },
+                ),
             )
         },
         contentWindowInsets = WindowInsets.systemBars.add(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal)

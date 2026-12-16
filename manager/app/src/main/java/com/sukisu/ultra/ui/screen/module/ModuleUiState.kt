@@ -39,7 +39,8 @@ data class ModuleConfirmDialogState(
     val content: String? = null,
     val markdown: Boolean = false,
     val html: Boolean = false,
-    
+    val loading: Boolean = false,
+
     val restricted: Boolean = false,
     val confirm: String? = null,
     val dismiss: String? = null,
