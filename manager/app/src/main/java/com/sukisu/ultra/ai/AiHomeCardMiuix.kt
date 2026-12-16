@@ -3,7 +3,6 @@ package com.sukisu.ultra.ai
 import com.sukisu.ultra.ai.api.AiSettingsTarget
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -22,7 +21,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Chat
@@ -66,6 +64,9 @@ import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
+import top.yukonga.miuix.kmp.squircle.squircleBorder
+import top.yukonga.miuix.kmp.squircle.squircleClip
+import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
@@ -420,7 +421,7 @@ internal fun AiConfigEditorMiuix(
                 currentProvider?.name ?: defaultProviderName,
                 modelLabelOf(selectedModel, draft.model).ifBlank {
                     stringResource(R.string.ai_model_not_selected)
-                },
+                }.localizedModelLabel(),
             ),
             style = MiuixTheme.textStyles.footnote1,
             color = colorScheme.onSurfaceVariantSummary,
@@ -1092,8 +1093,7 @@ internal fun MiuixFormatChip(
     }
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(50))
-            .background(background)
+            .squircleSurface(color = background, cornerRadius = 14.dp)
             .clickable(enabled = enabled) {
                 haptics.tap()
                 onClick()
@@ -1220,10 +1220,9 @@ internal fun AiSelectFieldMiuix(
     val hasValue = value.isNotBlank()
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
-            .background(colorScheme.surfaceContainerHigh)
+            .squircleSurface(color = colorScheme.surfaceContainerHigh, cornerRadius = 16.dp)
             // 描边和输入框对齐：不描边时整块和卡片底色糊在一起，看不出这是可点的控件。
-            .border(1.dp, colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
+            .squircleBorder(width = 1.dp, color = colorScheme.outline.copy(alpha = 0.5f), cornerRadius = 16.dp)
             .clickable {
                 haptics.tap()
                 onClick()
@@ -1239,7 +1238,7 @@ internal fun AiSelectFieldMiuix(
                 color = colorScheme.onSurfaceVariantSummary,
             )
             Text(
-                text = if (hasValue) value else placeholder,
+                text = (if (hasValue) value else placeholder).localizedModelLabel(),
                 style = MiuixTheme.textStyles.body1,
                 color = if (hasValue) colorScheme.onBackground else colorScheme.onSurfaceVariantSummary,
                 maxLines = 1,
@@ -1343,7 +1342,7 @@ private fun AiModelPickerDialogMiuix(
                 }
                 options.forEach { model ->
                     AiModelOptionRow(
-                        text = model.displayLabel(),
+                        text = model.displayLabel().localizedModelLabel(),
                         selected = model.id == selectedId,
                         onClick = { onPick(model.id) },
                     )
@@ -1379,7 +1378,7 @@ private fun AiModelOptionRow(text: String, selected: Boolean, onClick: () -> Uni
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .squircleClip(cornerRadius = 12.dp)
             .clickable {
                 haptics.select()
                 onClick()
@@ -1426,9 +1425,8 @@ private fun AiProviderRowMiuix(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(rowBackground)
-            .border(1.dp, rowBorder, RoundedCornerShape(14.dp))
+            .squircleSurface(color = rowBackground, cornerRadius = 14.dp)
+            .squircleBorder(width = 1.dp, color = rowBorder, cornerRadius = 14.dp)
             .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1436,7 +1434,7 @@ private fun AiProviderRowMiuix(
         Column(
             modifier = Modifier
                 .weight(1f)
-                .clip(RoundedCornerShape(10.dp))
+                .squircleClip(cornerRadius = 10.dp)
                 .clickable {
                     haptics.select()
                     onSelect()
@@ -1474,7 +1472,7 @@ private fun AiProviderRowMiuix(
             style = MiuixTheme.textStyles.body2,
             color = if (isCurrent) colorScheme.onPrimaryContainer else colorScheme.primary,
             modifier = Modifier
-                .clip(RoundedCornerShape(8.dp))
+                .squircleClip(cornerRadius = 8.dp)
                 .clickable {
                     haptics.tap()
                     onEdit()

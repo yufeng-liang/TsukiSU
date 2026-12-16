@@ -110,6 +110,7 @@ class AiChatBackupSource(
         val archived = runCatching { AiBackupCodec.parseChat(text) }.getOrElse { error ->
             return@runCatchingCancellable RestoreOutcome(false, BackupReason.AiChatInvalid(error.message))
         }
+        // 写回前快照本机会话/历史/当前会话；中途失败把已写部分尽量回滚，避免半完成状态。
         val local = read()
         if (mode == RestoreMode.OVERWRITE) {
             // 判空必须**前置**：先写再判的话，一旦判出「没内容可恢复」，history 与当前会话
@@ -118,14 +119,26 @@ class AiChatBackupSource(
                 return@runCatchingCancellable RestoreOutcome(false, BackupReason.NothingToRestore)
             }
             val result = AiSessionStore.applyRestore(archived.sessions, replace = true)
-            result.failedReason()?.let { return@runCatchingCancellable RestoreOutcome(false, it) }
+            result.failedReason()?.let { reason ->
+                rollbackChat(local)
+                return@runCatchingCancellable RestoreOutcome(false, reason)
+            }
             if (result.written == 0 && result.failed > 0) {
                 // 归档里有会话、却一条都没写进去：磁盘写不进去，不是"没内容可恢复"。
+                rollbackChat(local)
                 return@runCatchingCancellable RestoreOutcome(false, BackupReason.RestoreWriteFailed(null))
             }
             // 覆盖连旧版 history 一起换：否则"恢复到这个快照"之后还留着一截本机后来的对话。
-            AiSettings.saveHistory(archived.history)
-            switchActive(archived.activeSessionId)
+            runCatching {
+                AiSettings.saveHistory(archived.history)
+                switchActive(archived.activeSessionId)
+            }.onFailure { error ->
+                rollbackChat(local)
+                return@runCatchingCancellable RestoreOutcome(
+                    false,
+                    BackupReason.RestoreWritePartial(result.written, 2, error.message),
+                )
+            }
             return@runCatchingCancellable RestoreOutcome(
                 true,
                 removed = result.removed,
@@ -139,14 +152,33 @@ class AiChatBackupSource(
             return@runCatchingCancellable RestoreOutcome(false, BackupReason.NothingToRestore)
         }
         val result = AiSessionStore.applyRestore(sessions, replace = false)
-        result.failedReason()?.let { return@runCatchingCancellable RestoreOutcome(false, it) }
+        result.failedReason()?.let { reason ->
+            rollbackChat(local)
+            return@runCatchingCancellable RestoreOutcome(false, reason)
+        }
         if (result.written == 0 && history.isEmpty()) {
             // 该写的都没写进去：这不是「没内容可恢复」，是磁盘写不进去。
+            rollbackChat(local)
             return@runCatchingCancellable RestoreOutcome(false, BackupReason.RestoreWriteFailed(null))
         }
-        if (history.isNotEmpty()) AiSettings.saveHistory(history)
-        switchActive(archived.activeSessionId)
+        runCatching {
+            if (history.isNotEmpty()) AiSettings.saveHistory(history)
+            switchActive(archived.activeSessionId)
+        }.onFailure { error ->
+            rollbackChat(local)
+            return@runCatchingCancellable RestoreOutcome(
+                false,
+                BackupReason.RestoreWritePartial(result.written, 2, error.message),
+            )
+        }
         RestoreOutcome(true, removed = result.removed, dropped = result.dropped)
+    }
+
+    /** 会话/历史/当前会话三样按快照写回；回滚本身的失败只记录，不再二次抛出。 */
+    private suspend fun rollbackChat(snapshot: AiBackupCodec.ChatBundle) {
+        runCatching { AiSessionStore.applyRestore(snapshot.sessions, replace = true) }
+        runCatching { AiSettings.saveHistory(snapshot.history) }
+        snapshot.activeSessionId?.let { runCatching { AiSessionStore.setActiveId(it) } }
     }
 
     /** 队列那一侧的状态码：忙 / 卡住都不是「归档坏了」，各自有各自的文案。 */

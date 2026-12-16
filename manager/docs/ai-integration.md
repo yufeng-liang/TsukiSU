@@ -23,9 +23,9 @@
 
 | 层 | 位置 | 职责 |
 | --- | --- | --- |
-| 能力登记表 | `ai/src/main/java/com/sukisu/ultra/ai/AiCapabilityRegistry.kt` | 授权粒度、默认值、风险等级，单一真值源 |
-| 工具组 | `ai/src/main/java/com/sukisu/ultra/ai/AiToolGroup.kt`（`AiToolGroups.all`） | 工具声明 `AiToolSpec` 与执行 `run` |
-| 宿主 SPI | `ai-api/src/main/java/com/sukisu/ultra/ai/api/AiHost.kt` + `app/src/main/java/com/sukisu/ultra/ai/host/*Controller.kt` | root、权限、文件选择、UI 侧动作 |
+| 能力登记表 | `app/src/main/java/com/sukisu/ultra/ai/AiCapabilityRegistry.kt` | 授权粒度、默认值、风险等级，单一真值源 |
+| 工具组 | `app/src/main/java/com/sukisu/ultra/ai/AiToolGroup.kt`（`AiToolGroups.all`） | 工具声明 `AiToolSpec` 与执行 `run` |
+| 宿主 SPI | `app/src/main/java/com/sukisu/ultra/ai/api/AiHost.kt` + `app/src/main/java/com/sukisu/ultra/ai/host/*Controller.kt` | root、权限、文件选择、UI 侧动作 |
 | 页面目录 | `app/src/main/java/com/sukisu/ultra/ai/host/AiFeatureCatalog.kt` | 助手能说清「有什么页面 / 在哪 / 能不能开」 |
 
 ## 3. 两档成本
@@ -59,7 +59,7 @@
    - **设置项要带锚点**：新加 `SettingsSection` 常量时，目录里给一个 `ManagerAiTarget.Tab(BottomBarDestination.Setting, 新锚点)` 条目；不想单独立条目就在 `AiFeatureCatalogSettingsAnchorCoverageTest.foldedAnchors` 写清「由哪条条目代表 + 原因」。锚点没进 `ALL`、目录用了不存在的锚点，都会被测试拦下。
    - **助手设置分节**：AI 设置页加分组时，`AiSettingsTarget` 加枚举项 → `AiFeatureCatalog.aiSettingsTargetFor` 加锚点别名 → `AiSettingsScreen` 加 `BringIntoViewRequester` 与两套外壳的 `focusXxx` 参数。漏一处，`open_page(ai_settings, section=…)` 只能回到页顶。
 6. **补文案**：label / summary 走字符串资源；工具 `description` 与同域现有工具口径保持一致。
-   - **补指南条目**：新工具写进 `ai/src/main/assets/ai/assistant-guide.json`——工具名加进某条的 `covers.tools`，并在该条 `body.en` / `body.zh` 里出现同一个名字。`AssistantGuideTest` 两条断言分别拦「工具没被任何条目覆盖」与「声明覆盖但正文没写」；中文正文必须 200–400 字。
+   - **补指南条目**：新工具写进 `app/src/main/assets/ai/assistant-guide.json`——工具名加进某条的 `covers.tools`，并在该条 `body.en` / `body.zh` 里出现同一个名字。`AssistantGuideTest` 两条断言分别拦「工具没被任何条目覆盖」与「声明覆盖但正文没写」；中文正文必须 200–450 字。
 
 **不要**再往 `AiTools.kt` 那个大 `when` 里加分支。工具组存在的唯一目的就是以后不再碰它。
 
@@ -75,12 +75,12 @@
 | `MaintenanceToolGroup` | `MAINTENANCE` | `maintenance_status` / `maintenance_read_sulog` / `maintenance_clean_sulog` / `maintenance_delete_sulog` / `maintenance_set_sulog_enabled` / `maintenance_set_selinux` / `maintenance_export_bugreport` / `maintenance_kernel_blocklist` / `maintenance_set_kernel_blocklist` |
 | `SettingsToolGroup` | `SETTINGS` | `settings_keys` / `settings_read` / `settings_write` / `settings_set_dynamic_wallpaper` / `settings_clear_dynamic_wallpaper` |
 | `ThemeStoreToolGroup` | `THEME_STORE_READ`（读）/ `THEME_STORE_WRITE`（写） | `theme_store_overview` / `search` / `downloads` / `history` / `comments` / `my_themes` / `download` / `delete_download` / `post_comment` / `follow` / `withdraw`（实际名均带 `theme_store_` 前缀） |
-| `ModuleFlashToolGroup` | `MODULE_FLASH`（整组一个开关；`module_flash_repo` 另需 `MODULE_DATA` + `MODULES`） | `module_flash_local` / `module_flash_url` / `module_flash_repo` / `module_flash_cancel` / `module_flash_uninstall` / `module_flash_reboot` |
+| `ModuleFlashToolGroup` | `MODULE_FLASH`（整组一个开关；`module_flash_repo` 另需 `MODULE_DATA` + `MODULES`） | `module_flash_local` / `module_flash_url` / `module_flash_repo` / `module_flash_status` / `module_flash_cancel` / `module_flash_uninstall` / `module_flash_reboot` |
 | `McpToolGroup` | 无（纯本地只读元数据） | `mcp_servers`（设置里缓存的服务器清单：id / 名称 / 启停 / 工具数 / 内置本地工具集；不发网络请求，所以不受 `allowWebAccess` 限制；活体工具清单仍用 `mcp_list`） |
 
-表的顺序与 `ai/src/main/java/com/sukisu/ultra/ai/AiToolGroup.kt:107-122` 的 `AiToolGroups.groups` 一致，共 10 组；新工具组要在那里登记一行，否则工具不会被注册。`KmodToolGroup` 是 6 个内核模块工具（`KmodToolGroup.kt:12`），`ModuleFlashToolGroup` 是 6 个刷入工具（`ModuleFlashToolGroup.kt:7-19` 的类注释写明能力开关、root 门槛与「为什么阻塞到收尾」）。
+表的顺序与 `app/src/main/java/com/sukisu/ultra/ai/AiToolGroup.kt:107-122` 的 `AiToolGroups.groups` 一致，共 10 组；新工具组要在那里登记一行，否则工具不会被注册。`KmodToolGroup` 是 6 个内核模块工具（`KmodToolGroup.kt:12`），`ModuleFlashToolGroup` 是 7 个刷入工具（`ModuleFlashToolGroup.kt:12-25` 的类注释写明能力开关、root 门槛与「为什么阻塞到收尾」）。
 
-存量工具（root 查询、超级用户、模块、扩展、主题、问答、导航等）仍在 `AiTools.kt` 的 `when` 里，只作为历史包袱；查某个能力的现有入口用 `grep -n "requireCapability" ai/src/main/java/com/sukisu/ultra/ai/`。
+存量工具（root 查询、超级用户、模块、扩展、主题、问答、导航等）仍在 `AiTools.kt` 的 `when` 里，只作为历史包袱；查某个能力的现有入口用 `grep -n "requireCapability" app/src/main/java/com/sukisu/ultra/ai/`。
 
 ## 6. 异步长任务型能力
 
@@ -90,8 +90,8 @@
 
 | 段 | 谁做 | 做什么 | 证据 |
 | --- | --- | --- | --- |
-| ① 提前交 id | 工具层 `context.onFlash(id)` | `start()` 拿到任务 id 后**先**交给界面，再去阻塞等结果 | `ai/src/main/java/com/sukisu/ultra/ai/ModuleFlashToolGroup.kt:267`；`AiToolContext.onFlash` 定义在 `AiToolGroup.kt:37`，`AiTools.kt:234` 与 `:257` 转发 |
-| ② 工具层阻塞 | `service.await(id)` | 一直挂到任务收尾，把宿主**已经渲染好**的文本原样当工具结果返回 | `ModuleFlashToolGroup.kt:253-274`（`startAndAwait`）、`:270`；契约 `ai-api/src/main/java/com/sukisu/ultra/ai/api/AiHostDomains.kt:295` |
+| ① 提前交 id | 工具层 `context.onFlash(id)` | `start()` 拿到任务 id 后**先**交给界面，再去阻塞等结果 | `app/src/main/java/com/sukisu/ultra/ai/ModuleFlashToolGroup.kt`（`startAndAwait` 里调 `onFlash`）；`AiToolContext.onFlash` 定义在 `AiToolGroup.kt:37`，`AiTools.kt:234` 与 `:257` 转发 |
+| ② 工具层阻塞 | `service.await(id)` | 一直挂到任务收尾，把宿主**已经渲染好**的文本原样当工具结果返回 | `ModuleFlashToolGroup.kt`（`startAndAwait`）；契约 `app/src/main/java/com/sukisu/ultra/ai/api/AiHostDomains.kt`（`AiModuleFlashService.await`） |
 | ③ 界面订阅 | 卡片按 `flashId` 订阅宿主状态 | `observe(listener)` 返回 `AutoCloseable`；ViewModel 只订阅一次，界面销毁时关掉 | 契约 `AiHostDomains.kt:268`；实现 `app/src/main/java/com/sukisu/ultra/ai/host/AiModuleFlashController.kt:26-36`；订阅 `AiChatViewModel.kt:231-243` |
 | ④ 收尾落快照 | 工具收尾时把 `AiModuleFlashState` 转成 `AiFlashSnapshot` 塞进这条助手消息 | 进程被回收后重进会话，卡片按快照原样重画（只读，进度类字段不再变） | `AiSettings.kt:410-430`（快照类型）、`:466-478`（状态→快照）、`:407`（消息字段 `flash`）；落盘时机 `AiChatViewModel.kt:1819`；取快照走 `:265-273` 的 `flashSnapshotOf`（读 `current()` 而不是 `uiState`，运行中的任务不落快照） |
 | ⑤ 前台服务保活 | 刷入期间常驻通知 | 用户切后台 / 锁屏时任务不被回收；`setOngoing(isRunning)` 让结束态的通知可划走 | `app/src/main/java/com/sukisu/ultra/ai/host/ModuleFlashService.kt:70-83`（`onStartCommand`）、`:85-104`（终态收尾）、`:136`（`setOngoing`）；`app/src/main/AndroidManifest.xml:305` 声明 `foregroundServiceType="dataSync"` |
@@ -110,7 +110,7 @@
 
 | 处 | 改什么 | 证据 |
 | --- | --- | --- |
-| 契约 | `ai-api` 加 `XxxService` 接口：状态类带 `phase` 枚举与 `isRunning`，方法返回**已渲染文本**而不是结构化对象 | `AiHostDomains.kt:263-308`、`:193`（`AiModuleFlashPhase`）、`:201-226`（`AiModuleFlashState`） |
+| 契约 | `app/src/main/java/com/sukisu/ultra/ai/api/` 加 `XxxService` 接口：状态类带 `phase` 枚举与 `isRunning`，方法返回**已渲染文本**而不是结构化对象 | `AiHostDomains.kt`（`AiModuleFlashService`、`AiModuleFlashPhase`、`AiModuleFlashState`） |
 | 宿主 SPI | `AiHost` 加可空属性，默认 `null`；宿主没接时工具直接回一句「没接入」 | `AiHost.kt:79-80`；`ModuleFlashToolGroup.kt:23-24`（`NO_SERVICE`） |
 | 控制器 | `object` 实现接口；`observe` 用 `CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)` collect 管理器状态，返回 `AutoCloseable { job.cancel(); scope.cancel() }` | `AiModuleFlashController.kt:26-36` |
 | 工具上下文 | `AiToolContext` 加 `onFlash`（默认空实现，老调用点不用改） | `AiToolGroup.kt:37`；`AiTools.kt:234`、`:257` |
@@ -133,13 +133,13 @@
 
 | 测试 | 挡什么 |
 | --- | --- |
-| `ai/src/test/.../AiCapabilityContractTest.kt` | 能力登记四处漏一处、`prefKey` 与 `AiSettings` 不一致、默认值三处不一致、suggest 白名单越界、工具组重名 |
+| `app/src/test/.../ai/AiCapabilityContractTest.kt` | 能力登记四处漏一处、`prefKey` 与 `AiSettings` 不一致、默认值三处不一致、suggest 白名单越界、工具组重名 |
 | `app/src/test/.../ai/host/AiFeatureCatalogCapabilityTest.kt` | 能力没登记却出现在页面、关掉能力后页面仍可开、`AiSettings` 分节锚点、条目 id 重复 |
 | `app/src/test/.../ai/host/AiFeatureCatalogRoutingCompletenessTest.kt` | `Routes.kt` 新增了路由却没进目录，也没写豁免原因 |
 | `app/src/test/.../ai/host/AiFeatureCatalogSettingsAnchorCoverageTest.kt` | `SettingsSection` 新增锚点没进目录也没写折叠原因、目录锚点不存在、`AiSettingsTarget` 新落点没有锚点、`ai_settings_*` 条目丢了 target |
-| `ai/src/test/.../AssistantGuideTest.kt` | 新工具没进指南（模型不知道它存在）、`covers` 点名的工具/设置没写进正文、中文正文长度越界 |
+| `app/src/test/.../ai/AssistantGuideTest.kt` | 新工具没进指南（模型不知道它存在）、`covers` 点名的工具/设置没写进正文、中文正文长度越界 |
 
-跑法：`cd manager && ./gradlew :ai:test :app:testDebugUnitTest`。
+跑法：`cd manager && ./gradlew :app:testDebugUnitTest --tests "com.sukisu.ultra.ai.*"`。
 
 真机验收（两套 UI 主题各一遍）：
 

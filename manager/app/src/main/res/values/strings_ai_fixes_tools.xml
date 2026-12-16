@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- AI assistant tool-layer fixes (P1-1 / P2-5 / P2-6). Kept separate from strings_ai.xml so this
+         agent's changes stay scoped; do not merge keys back into the shared file. -->
+
+    <!-- column_wizard_run action=select_tier confirmation card -->
+    <string name="ai_fix_tools_select_tier_title">Confirm tier preference</string>
+    <string name="ai_fix_tools_select_tier_detail">Records the chosen topic only; it installs no module and changes nothing on the device.</string>
+
+    <!-- kmod method=custom command warning. %1$s: detected shell metacharacters outside quotes. -->
+    <string name="ai_fix_tools_kmod_custom_warning">Warning: this custom command contains shell separators or substitution (%1$s). It runs as root at boot, so any chained extra command executes with module privileges. Approve only if you recognize the whole command.</string>
+</resources>

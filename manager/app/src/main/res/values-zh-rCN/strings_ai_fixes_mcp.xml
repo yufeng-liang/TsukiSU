@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <!-- MCP / 本地工具加固修复的补充文案；键统一前缀 ai_fix_mcp_，不并入共享 strings_ai.xml -->
+  <string name="ai_fix_mcp_err_protocol_version">服务器返回了不支持的 MCP 协议版本：%1$s</string>
+  <string name="ai_fix_mcp_err_endpoint_not_found">MCP 端点不存在或不可达，请检查服务器地址。</string>
+  <string name="ai_fix_mcp_err_session_expired">MCP 会话已过期，正在重新连接…</string>
+  <string name="ai_fix_mcp_err_too_many_redirects">跳转次数过多，已断开连接。</string>
+  <string name="ai_fix_mcp_import_stdio">暂不支持命令行（stdio）传输方式。</string>
+  <string name="ai_fix_mcp_import_bad_url">服务器地址缺失、不合法或不被允许。</string>
+  <string name="ai_fix_mcp_import_bad_header">请求头「%1$s」不合法：名称须为合法 token，值不能包含回车或换行。</string>
+  <string name="ai_fix_mcp_import_duplicate">同一地址的服务器已导入过。</string>
+</resources>

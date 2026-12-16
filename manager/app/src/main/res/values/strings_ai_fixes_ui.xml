@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <!-- UI fixes: MCP form placeholder -->
+  <string name="ai_fix_ui_mcp_url_placeholder">https://example.com/mcp</string>
+
+  <!-- UI fixes: model group display names (internal enum / id unchanged) -->
+  <string name="ai_fix_ui_model_group_qwenwork_standard">QwenWork Standard</string>
+  <string name="ai_fix_ui_model_group_qwenwork_advanced">QwenWork Advanced</string>
+
+  <!-- UI fixes: attached file description, %1$s is the file name -->
+  <string name="ai_fix_ui_file_attached">Attached file: %1$s</string>
+</resources>

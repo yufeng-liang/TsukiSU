@@ -291,7 +291,7 @@
   <string name="ai_advanced_phrase_hint">ADVANCED</string>
   <string name="ai_advanced_options">高级选项 JSON</string>
   <string name="ai_advanced_options_hint">JSON 对象；支持的键见帮助文本。</string>
-  <string name="ai_advanced_options_help">键：maxOutputTokens、temperature、topP、frequencyPenalty、presencePenalty、seed、stop、maxToolRounds、maxHistoryTurns、maxHistoryChars、connectTimeoutSeconds、readTimeoutSeconds、writeTimeoutSeconds、callTimeoutSeconds、retryCount、parallelToolCalls、headers、extraBody。无效 JSON 会在保存前被拒绝；已存值无法解析时使用安全默认值。</string>
+  <string name="ai_advanced_options_help">键：maxOutputTokens、temperature、topP、frequencyPenalty、presencePenalty、seed、stop、maxToolRounds、maxHistoryTurns、maxHistoryChars、connectTimeoutSeconds、readTimeoutSeconds、writeTimeoutSeconds、callTimeoutSeconds、retryCount、parallelToolCalls、headers、extraBody、proxy、extraCaPem。无效 JSON 会在保存前被拒绝；已存值无法解析时使用安全默认值。</string>
   <string name="ai_advanced_options_invalid">JSON 或数值无效：%1$s</string>
   <string name="ai_advanced_fill_example">填入示例</string>
   <string name="ai_advanced_reset">重置高级选项</string>

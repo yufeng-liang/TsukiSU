@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <!-- AI assistant backup / settings hardening fixes (exclusive file; do not add shared AI strings here) -->
+  <!-- Fallback display name for a provider without a custom name. -->
+  <string name="ai_fix_backup_default_name">Default</string>
+  <!-- Endpoint save validation: plain HTTP is rejected for public-network hosts; HTTPS is required there. -->
+  <string name="ai_fix_backup_endpoint_public_http">Public-network addresses must use HTTPS; plain HTTP is allowed only for localhost and LAN addresses.</string>
+  <!-- Restore/export notice: chat archives carry the full conversation history. -->
+  <string name="ai_fix_backup_chat_archive_warning">This archive contains the full chat history, which may include sensitive information you pasted (passwords, addresses, tokens, and the like).</string>
+</resources>

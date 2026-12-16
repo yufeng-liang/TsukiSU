@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <!-- 运行时修复：错误分类 -->
+  <string name="ai_fix_rt_error_bad_request">请求被服务器拒绝（参数或上下文不合法）。请检查模型与提问内容。</string>
+  <string name="ai_fix_rt_error_not_found">模型或接口地址不存在。请检查模型名称与 API 地址。</string>
+  <string name="ai_fix_rt_error_payload_too_large">内容超出模型处理上限。请精简历史记录或当前消息。</string>
+  <string name="ai_fix_rt_error_unprocessable">请求体被服务器拒绝。请检查工具定义与参数。</string>
+  <string name="ai_fix_rt_error_server">服务端错误，请稍后再试。</string>
+
+  <!-- 运行时修复：提问轮次 / 等待超时 -->
+  <string name="ai_fix_rt_question_rounds">连续追问次数过多。请直接描述你的需求。</string>
+  <string name="ai_fix_rt_question_timeout">提问已超时，本次请求在未收到回答的情况下继续。</string>
+
+  <!-- 运行时修复：进程重建后附件失效 -->
+  <string name="ai_fix_rt_attachments_expired">这条消息的附件已不可用，将不带附件重新发送。</string>
+</resources>

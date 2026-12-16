@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <!-- UI 修复：MCP 表单占位地址 -->
+  <string name="ai_fix_ui_mcp_url_placeholder">https://example.com/mcp</string>
+
+  <!-- UI 修复：模型分组展示名（内部枚举与 id 不变） -->
+  <string name="ai_fix_ui_model_group_qwenwork_standard">QwenWork 标准</string>
+  <string name="ai_fix_ui_model_group_qwenwork_advanced">QwenWork 高级</string>
+
+  <!-- UI 修复：已附文件描述，%1$s 为文件名 -->
+  <string name="ai_fix_ui_file_attached">已附文件：%1$s</string>
+</resources>

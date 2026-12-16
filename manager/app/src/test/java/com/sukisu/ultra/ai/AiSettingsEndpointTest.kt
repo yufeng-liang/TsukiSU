@@ -1,6 +1,8 @@
 package com.sukisu.ultra.ai
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -114,5 +116,19 @@ class AiSettingsEndpointTest {
         // hostOf 只关心主机；带协议的地址照样能判出内网/公网
         assertEquals("http", AiSettings.defaultSchemeFor("192.168.1.20"))
         assertEquals("https", AiSettings.defaultSchemeFor("api.deepseek.com"))
+    }
+
+    @Test
+    fun publicHttpRejectedWhileLocalHttpAndHttpsAllowed() {
+        // 公网明文 http 必须拦下：Key 与对话不能在不可信网络上裸奔。
+        assertFalse(AiSettings.isEndpointUrlAllowed("http://api.openai.com/v1"))
+        assertFalse(AiSettings.isEndpointUrlAllowed("http://8.8.8.8/v1"))
+        // https 一律放行；回环/私网 http 保留给本地推理服务。
+        assertTrue(AiSettings.isEndpointUrlAllowed("https://api.openai.com/v1"))
+        assertTrue(AiSettings.isEndpointUrlAllowed("http://127.0.0.1:11434"))
+        assertTrue(AiSettings.isEndpointUrlAllowed("http://192.168.1.20:11434"))
+        // 非 http(s) scheme 与无法解析的串同样非法。
+        assertFalse(AiSettings.isEndpointUrlAllowed("ftp://example.com"))
+        assertFalse(AiSettings.isEndpointUrlAllowed("not-a-url"))
     }
 }

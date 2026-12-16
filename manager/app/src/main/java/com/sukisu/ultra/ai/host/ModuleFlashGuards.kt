@@ -64,8 +64,11 @@ internal object ModuleFlashGuards {
             address.isAnyLocalAddress ||
             address.isMulticastAddress
 
-    /** 解析 inet_aton 允许的 IPv4 写法：1-4 段，每段可以是十进制、0 开头的八进制或 0x 十六进制。 */
-    private fun parseIpv4(value: String): Long? {
+    /**
+     * 解析 inet_aton 允许的 IPv4 写法：1-4 段，每段可以是十进制、0 开头的八进制或 0x 十六进制。
+     * internal 供 Web/酷安 URL 守卫复用同一套多写法解析，避免两处口径不一致。
+     */
+    internal fun parseIpv4(value: String): Long? {
         val parts = value.split('.')
         if (parts.size !in 1..4) return null
         val numbers = LongArray(parts.size)
@@ -95,7 +98,7 @@ internal object ModuleFlashGuards {
         }
     }
 
-    private fun privateIpv4(address: Long): Boolean {
+    internal fun privateIpv4(address: Long): Boolean {
         val first = ((address shr 24) and 0xFF).toInt()
         val second = ((address shr 16) and 0xFF).toInt()
         return when {
@@ -111,7 +114,7 @@ internal object ModuleFlashGuards {
     }
 
     /** IPv6 解析成 8 组 16 位整数：支持 `::` 展开与末尾内嵌 IPv4。 */
-    private fun parseIpv6(value: String): IntArray? {
+    internal fun parseIpv6(value: String): IntArray? {
         val text = value.substringBefore('%')
         if (!text.contains(':')) return null
         val halves = text.split("::")
@@ -145,7 +148,7 @@ internal object ModuleFlashGuards {
         return groups.toIntArray()
     }
 
-    private fun privateIpv6(groups: IntArray): Boolean {
+    internal fun privateIpv6(groups: IntArray): Boolean {
         val loopback = groups.take(7).all { it == 0 } && groups[7] == 1
         if (loopback || groups.all { it == 0 }) return true
         // IPv4-mapped（::ffff:a.b.c.d）要按内嵌的 IPv4 判，否则 ::ffff:127.0.0.1 会漏过。

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- AI 助手工具层修复（P1-1 / P2-5 / P2-6）。独立于 strings_ai.xml，便于限定本次改动范围。 -->
+
+    <!-- column_wizard_run action=select_tier 确认卡 -->
+    <string name="ai_fix_tools_select_tier_title">确认专栏档位选择</string>
+    <string name="ai_fix_tools_select_tier_detail">只记录所选专题的偏好，不安装模块，也不改动设备上的任何内容。</string>
+
+    <!-- kmod method=custom 命令风险提示。%1$s：引号外命中的 shell 元字符。 -->
+    <string name="ai_fix_tools_kmod_custom_warning">警告：这条自定义命令包含 shell 分隔符或命令替换（%1$s）。它会在开机时以 root 执行，链条上额外拼入的命令都会带上模块权限运行。只有你能认出整条命令时再批准。</string>
+</resources>

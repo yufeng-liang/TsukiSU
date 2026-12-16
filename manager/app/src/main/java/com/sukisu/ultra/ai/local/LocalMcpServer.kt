@@ -69,6 +69,8 @@ object LocalMcpServer {
     private const val MAX_HEADER_BYTES: Int = 64 * 1024
     /** 从连上到读完请求头的总时长预算；比 soTimeout 短，专治每 29 秒发一个字节 */
     private const val HEADER_DEADLINE_MS: Long = 5_000L
+    /** 读完请求体的总时长预算：body 也不能被慢滴连接长期占着 worker 线程 */
+    private const val BODY_DEADLINE_MS: Long = 10_000L
     private const val SOCKET_TIMEOUT_MS: Int = 30_000
     // HTTP 工作线程只做收发，工具在协议层自己的线程池里跑；这里开到 16 是因为协议层
     // 等工具结果时会占住一个 worker（future.get），8 个并发工具调用就能把 ping 一起排队。
@@ -407,20 +409,20 @@ object LocalMcpServer {
      * 读一行请求头。
      *
      * [deadline] 是这里的总时长预算：soTimeout 只管「单次 read」，攻击者每 29 秒丢一个字节
-     * 就能一直占着这条连接不超时，所以每 256 字节校验一次系统时间。
+     * 就能一直占着这条连接不超时，所以每次 read 前都比对一次系统时间。
      */
     private fun readLine(input: InputStream, deadline: Long = Long.MAX_VALUE): String? {
         val buffer = ByteArrayOutputStream()
+        if (System.currentTimeMillis() > deadline) throw IOException("请求头读取超时")
         var read = input.read()
         if (read == -1) return null
-        var count = 0
         while (read != -1) {
+            if (System.currentTimeMillis() > deadline) {
+                throw IOException("请求头读取超时")
+            }
             if (read == '\n'.code) break
             if (read != '\r'.code) buffer.write(read)
             if (buffer.size() > MAX_LINE_BYTES) return null
-            if (++count and 0xFF == 0 && System.currentTimeMillis() > deadline) {
-                throw IOException("请求头读取超时")
-            }
             read = input.read()
         }
         return buffer.toString("UTF-8")
@@ -448,12 +450,17 @@ object LocalMcpServer {
      * 读固定长度的请求体。
      *
      * 读不满就抛 [IOException]：以前会把半截 body 直接交给协议层，客户端看到的是
-     * 「JSON 解析失败」这种误导性错误，实际是对端提前断开。
+     * 「JSON 解析失败」这种误导性错误，实际是对端提前断开。整体还有 [BODY_DEADLINE_MS]
+     * 时长预算，每次 read 前比对 deadline，慢滴连接超时即关连接。
      */
     private fun readBody(input: InputStream, length: Int): String {
         val data = ByteArray(length)
+        val deadline = System.currentTimeMillis() + BODY_DEADLINE_MS
         var offset = 0
         while (offset < length) {
+            if (System.currentTimeMillis() > deadline) {
+                throw IOException("请求体读取超时")
+            }
             val read = input.read(data, offset, length - offset)
             if (read <= 0) break
             offset += read

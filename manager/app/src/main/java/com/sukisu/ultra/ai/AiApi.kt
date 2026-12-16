@@ -1,9 +1,22 @@
 package com.sukisu.ultra.ai
 
 import android.util.Log
+import java.io.ByteArrayInputStream
 import java.io.IOException
+import java.net.InetSocketAddress
+import java.net.Proxy
+import java.security.KeyStore
+import java.security.cert.CertificateException
+import java.security.cert.CertificateFactory
+import java.security.cert.X509Certificate
+import java.text.SimpleDateFormat
 import java.util.Base64
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
+import javax.net.ssl.SSLContext
+import javax.net.ssl.TrustManager
+import javax.net.ssl.TrustManagerFactory
+import javax.net.ssl.X509TrustManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
@@ -196,13 +209,18 @@ object AiApiClient {
         val url = AiSettings.chatEndpointOf(resolved)
         require(url.isNotBlank()) { "API address is invalid" }
         val options = config.advancedOptions()
+        // 记录本轮是否已经产出过增量文本/推理内容：流读取阶段出错时，
+        // 只有尚未产出任何增量才允许重试，避免把同一段内容重复拼接。
+        val progress = RunProgress()
+        val trackedDelta: (String) -> Unit = { progress.mark(); onDelta(it) }
+        val trackedReasoning: (String) -> Unit = { progress.mark(); onReasoning(it) }
         return when (resolved.format) {
             AiProviderFormat.OLLAMA ->
-                ollama(config, resolved, options, url, messages, tools, useTools, maxTokens, onDelta, onReasoning)
+                ollama(config, resolved, options, url, messages, tools, useTools, maxTokens, trackedDelta, trackedReasoning, progress)
             AiProviderFormat.ANTHROPIC ->
-                anthropic(config, resolved, options, url, messages, tools, useTools, maxTokens, onDelta, onReasoning)
+                anthropic(config, resolved, options, url, messages, tools, useTools, maxTokens, trackedDelta, trackedReasoning, progress)
             AiProviderFormat.OPENAI, AiProviderFormat.AUTO ->
-                openAi(config, resolved, options, url, messages, tools, useTools, maxTokens, onDelta, onReasoning)
+                openAi(config, resolved, options, url, messages, tools, useTools, maxTokens, trackedDelta, trackedReasoning, progress)
         }
     }
 
@@ -258,11 +276,11 @@ object AiApiClient {
             builder.header("anthropic-version", "2023-06-01")
         }
         applyCustomHeaders(builder, config)
-        return withCall(builder.build(), config) { response ->
+        return withCall(builder.build(), config, RunProgress()) { response ->
             val root = runCatching {
                 json.parseToJsonElement(response.body.string()) as? JsonObject
             }.getOrNull() ?: throw AiApiException("Unexpected model list response")
-            root["error"]?.let { throw AiApiException(it.errorText()) }
+            root["error"]?.let { throw AiApiException(it.errorText(), it.errorStatusCode()) }
             val array = when (format) {
                 AiProviderFormat.OLLAMA -> root.arr("models")
                 else -> root.arr("data")
@@ -348,6 +366,7 @@ object AiApiClient {
         maxTokens: Int,
         onDelta: (String) -> Unit,
         onReasoning: (String) -> Unit,
+        progress: RunProgress,
     ): AiCompletion {
         // 模型明确不支持推理时不带 reasoning_effort，避免网关 400。
         val thinkingMode = if (resolved.supportsReasoning) config.thinkingMode else AiThinkingMode.AUTO
@@ -360,7 +379,8 @@ object AiApiClient {
                 putJsonObject("stream_options") { put("include_usage", true) }
             }
             put("temperature", if (config.advancedMode) options.temperature else config.temperature)
-            put("max_tokens", maxTokens)
+            // o1/o3/o4 等推理模型只接受 max_completion_tokens；其余模型保持 max_tokens。
+            put(if (isOSeriesModel(resolved.modelId)) "max_completion_tokens" else "max_tokens", maxTokens)
             // 优先使用模型声明的真实档位名，保留 xhigh 等别名。
             // 只有模型没有声明任何 effort 档位时才使用通用映射，避免向只有 xhigh 的网关发送 none。
             val effortOption = resolved.model?.reasoningOptions
@@ -386,7 +406,7 @@ object AiApiClient {
             }
         }.mergeExtraBody(config, options)
         val request = request(url, config, resolved, payload.toString())
-        return withCall(request, config) { response ->
+        return withCall(request, config, progress) { response ->
             val contentType = response.header("Content-Type").orEmpty()
             val readLine = response.readLineSupplier()
             if (config.streaming && contentType.contains("event-stream", ignoreCase = true)) {
@@ -476,7 +496,7 @@ object AiApiClient {
         onUsage: (AiUsage) -> Unit,
     ): String? {
         val root = runCatching { json.parseToJsonElement(raw) as? JsonObject }.getOrNull() ?: return null
-        root["error"]?.let { throw AiApiException(it.errorText()) }
+        root["error"]?.let { throw AiApiException(it.errorText(), it.errorStatusCode()) }
         root.obj("usage")?.toOpenAiUsage()?.let(onUsage)
         val choice = root.arr("choices")?.firstOrNull() as? JsonObject ?: return null
         val delta = (choice["delta"] as? JsonObject) ?: (choice["message"] as? JsonObject)
@@ -535,7 +555,7 @@ object AiApiClient {
         if (body.isBlank()) return AiCompletion("")
         val root = runCatching { json.parseToJsonElement(body) as? JsonObject }.getOrNull()
             ?: throw AiApiException("Unexpected response: ${body.take(300)}")
-        root["error"]?.let { throw AiApiException(it.errorText()) }
+        root["error"]?.let { throw AiApiException(it.errorText(), it.errorStatusCode()) }
         val choice = root.arr("choices")?.firstOrNull() as? JsonObject
             ?: throw AiApiException("No choices in response: ${body.take(300)}")
         val message = choice["message"] as? JsonObject
@@ -647,6 +667,7 @@ object AiApiClient {
         maxTokens: Int,
         onDelta: (String) -> Unit,
         onReasoning: (String) -> Unit,
+        progress: RunProgress,
     ): AiCompletion {
         val thinkingMode = if (resolved.supportsReasoning) config.thinkingMode else AiThinkingMode.AUTO
         val payload = buildJsonObject {
@@ -712,7 +733,7 @@ object AiApiClient {
             }
         }.mergeExtraBody(config, options)
         val request = request(url, config, resolved, payload.toString())
-        return withCall(request, config) { response ->
+        return withCall(request, config, progress) { response ->
             val readLine = response.readLineSupplier()
             if (config.streaming) {
                 parseOllamaStream(readLine, onDelta, onReasoning)
@@ -729,14 +750,14 @@ object AiApiClient {
     ): AiCompletion {
         val text = StringBuilder()
         val reasoning = StringBuilder()
-        val calls = mutableListOf<AiToolCall>()
+        val calls = sortedMapOf<Int, MutableToolCall>()
         var usage: AiUsage? = null
         var line = readLine()
         while (line != null) {
             if (line.isNotBlank()) {
                 val root = runCatching { json.parseToJsonElement(line) as? JsonObject }.getOrNull()
                 if (root != null) {
-                    root["error"]?.let { throw AiApiException(it.errorText()) }
+                    root["error"]?.let { throw AiApiException(it.errorText(), it.errorStatusCode()) }
                     val message = root["message"] as? JsonObject
                     val chunk = message?.str("content").orEmpty()
                     if (chunk.isNotEmpty()) {
@@ -750,16 +771,23 @@ object AiApiClient {
                     }
                     message?.arr("tool_calls")?.forEach { element ->
                         val call = element as? JsonObject ?: return@forEach
-                        val fn = call.obj("function") ?: return@forEach
-                        val name = fn.str("name").orEmpty()
-                        if (name.isNotBlank()) {
-                            calls += AiToolCall(
-                                id = call.str("id")?.takeIf { it.isNotBlank() }
-                                    ?: "tool_${calls.size}",
-                                name = name,
-                                arguments = fn["arguments"]?.toString() ?: "{}",
-                            )
+                        val fn = call["function"] as? JsonObject ?: return@forEach
+                        // 与 OpenAI/Anthropic 路径对齐：按 index（缺失时用工具 id 哈希）累加，
+                        // 参数分片用 StringBuilder 拼接，避免残缺/重复调用。
+                        val index = call.int("index")
+                            ?: call.str("id")?.takeIf { it.isNotBlank() }?.hashCode()
+                            ?: 0
+                        val acc = calls.getOrPut(index) { MutableToolCall() }
+                        call.str("id")?.takeIf { it.isNotBlank() }?.let { acc.id = it }
+                        fn.str("name")?.takeIf { it.isNotBlank() }?.let { name ->
+                            if (acc.name.isBlank()) acc.name = name
                         }
+                        val argsChunk = when (val args = fn["arguments"]) {
+                            null, is JsonNull -> ""
+                            is JsonPrimitive -> args.contentOrNull.orEmpty()
+                            else -> args.toString()
+                        }
+                        if (argsChunk.isNotEmpty()) acc.arguments.append(argsChunk)
                     }
                     root.toOllamaUsage()?.let { usage = it }
                     if (root.bool("done") == true) break
@@ -769,7 +797,7 @@ object AiApiClient {
         }
         return AiCompletion(
             text = text.toString(),
-            toolCalls = calls.distinctBy { it.name to it.arguments },
+            toolCalls = calls.values.map { it.toToolCall() }.filter { it.name.isNotBlank() },
             reasoning = reasoning.toString(),
             usage = usage,
         )
@@ -782,7 +810,7 @@ object AiApiClient {
     ): AiCompletion {
         val root = runCatching { json.parseToJsonElement(body) as? JsonObject }.getOrNull()
             ?: throw AiApiException("Unexpected response: ${body.take(300)}")
-        root["error"]?.let { throw AiApiException(it.errorText()) }
+        root["error"]?.let { throw AiApiException(it.errorText(), it.errorStatusCode()) }
         val message = root["message"] as? JsonObject
             ?: throw AiApiException("No message in response: ${body.take(300)}")
         val text = message.str("content").orEmpty()
@@ -823,6 +851,7 @@ object AiApiClient {
         maxTokens: Int,
         onDelta: (String) -> Unit,
         onReasoning: (String) -> Unit,
+        progress: RunProgress,
     ): AiCompletion {
         val system = messages.filter { it.role == "system" }
             .joinToString("\n\n") { it.content }
@@ -866,7 +895,7 @@ object AiApiClient {
         val request = request(url, config, resolved, payload.toString()).newBuilder()
             .header("anthropic-version", "2023-06-01")
             .build()
-        return withCall(request, config) { response ->
+        return withCall(request, config, progress) { response ->
             val contentType = response.header("Content-Type").orEmpty()
             if (config.streaming && contentType.contains("event-stream", ignoreCase = true)) {
                 parseAnthropicStream(response.readLineSupplier(), onDelta, onReasoning)
@@ -1017,7 +1046,10 @@ object AiApiClient {
                     val root = runCatching { json.parseToJsonElement(data) as? JsonObject }.getOrNull()
                     if (root != null) {
                         when (root.str("type")) {
-                            "error" -> throw AiApiException(root["error"].errorText())
+                            "error" -> throw AiApiException(
+                                root["error"].errorText(),
+                                root["error"].errorStatusCode() ?: root.errorStatusCode(),
+                            )
                             "message_start" -> {
                                 (root["message"] as? JsonObject)?.obj("usage")?.toAnthropicUsage()
                                     ?.let { usage = it }
@@ -1106,7 +1138,7 @@ object AiApiClient {
     ): AiCompletion {
         val root = runCatching { json.parseToJsonElement(body) as? JsonObject }.getOrNull()
             ?: throw AiApiException("Unexpected response: ${body.take(300)}")
-        root["error"]?.let { throw AiApiException(it.errorText()) }
+        root["error"]?.let { throw AiApiException(it.errorText(), it.errorStatusCode()) }
         val text = StringBuilder()
         val reasoning = StringBuilder()
         val calls = mutableListOf<AiToolCall>()
@@ -1166,53 +1198,51 @@ object AiApiClient {
     private suspend fun <T> withCall(
         request: Request,
         config: AiConfig,
+        progress: RunProgress,
         block: (Response) -> T,
     ): T = withContext(Dispatchers.IO) {
         val options = config.advancedOptions()
-        val retries = if (config.advancedMode) options.retryCount else 0
+        // 非高级模式也保留默认重试预算（默认 1 次），覆盖偶发网络抖动；高级模式用用户配置值。
+        val retries = if (config.advancedMode) options.retryCount else AiAdvancedOptions.DEFAULT.retryCount
         val job = currentCoroutineContext()[Job]
         var attempt = 0
-        var response: Response
-        var handle: kotlinx.coroutines.DisposableHandle? = null
         while (true) {
             val call = clientFor(config).newCall(request)
-            handle?.dispose()
+            var handle: kotlinx.coroutines.DisposableHandle? = null
             handle = job?.invokeOnCompletion { cause ->
                 if (cause is kotlinx.coroutines.CancellationException) call.cancel()
             }
             try {
                 val candidate = call.execute()
                 if (!candidate.isSuccessful && candidate.code in RETRYABLE_STATUS && attempt < retries) {
+                    // 429/503 优先遵循响应头 Retry-After（秒数或 HTTP 日期），缺省再用固定退避。
+                    val backoff = retryAfterMillis(candidate.header("Retry-After")) ?: (400L * (attempt + 1))
                     candidate.close()
-                    handle?.dispose()
-                    handle = null
                     attempt++
-                    delay(400L * attempt)
+                    delay(backoff.coerceIn(100, 30_000))
                     continue
                 }
-                response = candidate
-                break
+                candidate.use { result ->
+                    if (!result.isSuccessful) {
+                        throw AiApiException(result.readError(), result.code)
+                    }
+                    return@withContext block(result)
+                }
             } catch (error: IOException) {
                 handle?.dispose()
-                handle = null
-                if (attempt < retries) {
+                // 流/body 读取阶段出错：只有尚未产出任何增量时才在预算内重试，避免重复拼接。
+                if (attempt < retries && !progress.emittedAny) {
                     attempt++
                     delay(400L * attempt)
                     continue
                 }
                 throw error
+            } finally {
+                handle?.dispose()
             }
         }
-        try {
-            response.use { result ->
-                if (!result.isSuccessful) {
-                    throw AiApiException(result.readError(), result.code)
-                }
-                block(result)
-            }
-        } finally {
-            handle?.dispose()
-        }
+        @Suppress("UNREACHABLE_CODE")
+        throw IllegalStateException("withCall exited unexpectedly")
     }
 
     private fun clientFor(config: AiConfig): OkHttpClient {
@@ -1223,6 +1253,8 @@ object AiApiClient {
             options.readTimeoutSeconds,
             options.writeTimeoutSeconds,
             options.callTimeoutSeconds,
+            options.proxy,
+            options.extraCaPem,
         ).joinToString(":")
         return clientCache.getOrPut(key) {
             defaultClient.newBuilder()
@@ -1230,6 +1262,7 @@ object AiApiClient {
                 .readTimeout(options.readTimeoutSeconds.toLong(), TimeUnit.SECONDS)
                 .writeTimeout(options.writeTimeoutSeconds.toLong(), TimeUnit.SECONDS)
                 .callTimeout(options.callTimeoutSeconds.toLong(), TimeUnit.SECONDS)
+                .applyProxyAndTrust(options)
                 .build()
         }
     }
@@ -1260,13 +1293,55 @@ object AiApiClient {
         return "HTTP $code ${errorMessage.ifBlank { message }}".trim()
     }
 
+    /**
+     * 判断模型是否为 o-series（o1 / o3 / o4 及其变体，如 o1-mini、o3-mini）。
+     * 按模型 id 前缀归一化匹配；模型目录若后续提供显式能力标记，应优先用能力标记。
+     */
+    private fun isOSeriesModel(modelId: String): Boolean {
+        val id = modelId.trim().lowercase()
+        if (id.isEmpty()) return false
+        val dash = id.indexOf('-')
+        val prefix = if (dash >= 0) id.substring(0, dash) else id
+        return prefix == "o1" || prefix == "o3" || prefix == "o4"
+    }
+
     private val RETRYABLE_STATUS = setOf(408, 425, 429, 500, 502, 503, 504)
+
+    /**
+     * 解析 `Retry-After` 响应头：支持「延迟秒数」和「HTTP 日期」两种写法；
+     * 解析不到返回 null，调用方回落到固定退避。
+     */
+    private fun retryAfterMillis(header: String?): Long? {
+        if (header.isNullOrBlank()) return null
+        val trimmed = header.trim()
+        trimmed.toLongOrNull()?.let { return (it * 1000L).coerceAtLeast(0) }
+        return runCatching {
+            val parser = SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss z", Locale.US)
+            parser.isLenient = false
+            val date = parser.parse(trimmed) ?: return@runCatching null
+            (date.time - System.currentTimeMillis()).coerceAtLeast(0)
+        }.getOrNull()
+    }
 
     private fun JsonElement?.errorText(): String = when (this) {
         null, is JsonNull -> ""
         is JsonObject -> str("message") ?: str("error") ?: toString()
         is JsonArray -> toString()
         is JsonPrimitive -> contentOrNull ?: toString()
+    }
+
+    /**
+     * 从错误 JSON 里解析 HTTP 状态码：优先 `status`，其次 `code`；
+     * 两者都可能是数值或数字字符串。解析不到返回 null（交给 UI 兜底文案）。
+     */
+    private fun JsonElement?.errorStatusCode(): Int? {
+        val obj = this as? JsonObject ?: return null
+        listOf("status", "code").forEach { key ->
+            val primitive = obj[key] as? JsonPrimitive ?: return@forEach
+            primitive.intOrNull?.let { return it }
+            primitive.contentOrNull?.trim()?.toIntOrNull()?.let { return it }
+        }
+        return null
     }
 
     private fun JsonObject.str(key: String): String? =
@@ -1451,6 +1526,16 @@ object AiApiClient {
         put("input_schema", parameters)
     }
 
+    /** 记录本轮请求是否已经向 UI 产出过增量内容，供读取阶段重试判断使用。 */
+    private class RunProgress {
+        @Volatile
+        var emittedAny: Boolean = false
+
+        fun mark() {
+            emittedAny = true
+        }
+    }
+
     private class MutableToolCall(
         var id: String = "",
         var name: String = "",
@@ -1469,4 +1554,108 @@ object AiApiClient {
             )
         }
     }
+}
+
+/**
+ * 把高级选项里的代理与额外 CA 证书应用到客户端构建器。
+ * 校验失败时保持系统默认代理与系统信任；证书校验永不关闭（禁止 ALLOW_ALL）。
+ * 聊天客户端与图片控制器共用同一套口径。
+ */
+internal fun OkHttpClient.Builder.applyProxyAndTrust(options: AiAdvancedOptions): OkHttpClient.Builder {
+    buildProxy(options.proxy)?.let { proxy(it) }
+    if (options.extraCaPem.isNotBlank()) {
+        val trustManagers = buildTrustManagers(options.extraCaPem)
+        val sslContext = SSLContext.getInstance("TLS").apply {
+            init(null, trustManagers, null)
+        }
+        val trustManager = trustManagers.filterIsInstance<X509TrustManager>().first()
+        sslSocketFactory(sslContext.socketFactory, trustManager)
+    }
+    return this
+}
+
+private fun buildProxy(raw: String): Proxy? {
+    val value = raw.trim()
+    if (value.isEmpty()) return null
+    val scheme: String
+    val hostPort: String
+    if (value.contains("://")) {
+        scheme = value.substringBefore("://").trim()
+        hostPort = value.substringAfter("://").trim()
+        if (scheme !in setOf("http", "https")) return null
+    } else {
+        scheme = "http"
+        hostPort = value
+    }
+    val separator = hostPort.lastIndexOf(':')
+    if (separator <= 0 || separator == hostPort.length - 1) return null
+    val host = hostPort.substring(0, separator).trim()
+    val port = hostPort.substring(separator + 1).toIntOrNull() ?: return null
+    if (host.isEmpty() || port !in 1..65535) return null
+    val type = Proxy.Type.HTTP
+    return Proxy(type, InetSocketAddress(host, port))
+}
+
+/**
+ * 构建信任管理器：系统默认信任集合 + 额外 CA 证书。校验链路先过系统信任，
+ * 失败再用额外 CA 校验；不会接受任意证书。
+ */
+private fun buildTrustManagers(extraCaPem: String): Array<TrustManager> {
+    val defaultFactory = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm())
+    defaultFactory.init(null as KeyStore?)
+    val defaultManagers = defaultFactory.trustManagers
+    val extraCerts = parsePemCertificates(extraCaPem)
+    if (extraCerts.isEmpty()) return defaultManagers
+    val extraStore = KeyStore.getInstance(KeyStore.getDefaultType())
+    extraStore.load(null)
+    extraCerts.forEachIndexed { index, certificate ->
+        extraStore.setCertificateEntry("extra-ca-$index", certificate)
+    }
+    val extraFactory = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm())
+    extraFactory.init(extraStore)
+    val extraManager = extraFactory.trustManagers.filterIsInstance<X509TrustManager>().first()
+    val defaultManager = defaultManagers.filterIsInstance<X509TrustManager>().first()
+    return arrayOf(object : X509TrustManager {
+        override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) {
+            defaultManager.checkClientTrusted(chain, authType)
+        }
+
+        override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) {
+            try {
+                defaultManager.checkServerTrusted(chain, authType)
+            } catch (e: CertificateException) {
+                extraManager.checkServerTrusted(chain, authType)
+            }
+        }
+
+        override fun getAcceptedIssuers(): Array<X509Certificate> =
+            defaultManager.acceptedIssuers + extraManager.acceptedIssuers
+    })
+}
+
+/** 从 PEM 文本里解析每张 CA 证书；坏证书被跳过，全部失败时返回空列表。 */
+private fun parsePemCertificates(pem: String): List<X509Certificate> {
+    val factory = CertificateFactory.getInstance("X.509")
+    val certificates = mutableListOf<X509Certificate>()
+    var inBlock = false
+    val base64 = StringBuilder()
+    pem.lineSequence().forEach { line ->
+        when {
+            "-----BEGIN CERTIFICATE-----" in line -> {
+                inBlock = true
+                base64.clear()
+            }
+            "-----END CERTIFICATE-----" in line -> {
+                inBlock = false
+                runCatching {
+                    val bytes = Base64.getDecoder().decode(base64.toString().trim())
+                    certificates += factory.generateCertificate(
+                        ByteArrayInputStream(bytes),
+                    ) as X509Certificate
+                }
+            }
+            inBlock -> base64.append(line.trim()).append("\n")
+        }
+    }
+    return certificates
 }

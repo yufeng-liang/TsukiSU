@@ -77,23 +77,44 @@ class AiSettingsBackupSource(
         mode: RestoreMode,
     ): Result<RestoreOutcome> = runCatchingCancellable {
         val text = content.readEntryText(entry.fileName)
-        val archived = runCatching { AiBackupCodec.parseSettings(text) }.getOrElse { error ->
+        val parsed = runCatching { AiBackupCodec.parseSettingsWithAudit(text) }.getOrElse { error ->
             return@runCatchingCancellable RestoreOutcome(false, BackupReason.AiSettingsInvalid(error.message))
         }
         val local = read()
+        // 写回前先清洗归档：通不过端点/MCP 校验的条目被跳过并记录原因，不原样落本机；
+        // 归档带来的新 MCP 服务器默认关闭，等用户核对后再手动启用。
+        val sanitized = AiBackupCodec.sanitizeForRestore(parsed.bundle, local)
         // 两种方式都从本机回填被脱敏掉的密钥：恢复设置的目的是换设备继续用，不是让用户重填一遍。
         // 覆盖只多做一件事——归档里没有的 provider / MCP / 搜索键不再保留。
+        val merged = when (mode) {
+            RestoreMode.OVERWRITE -> AiBackupCodec.overwriteSettings(archive = sanitized.bundle, local = local)
+            RestoreMode.MERGE -> AiBackupCodec.mergeSettings(archive = sanitized.bundle, local = local)
+        }
+        // 写回前快照本机现值；任一步失败按整块回滚已写部分，避免停在半完成状态。
+        val snapshot = read()
+        runCatching { write(merged) }.onFailure { error ->
+            rollbackLocal(snapshot)
+            return@runCatchingCancellable RestoreOutcome(
+                false,
+                BackupReason.RestoreWritePartial(
+                    appliedFiles = 0,
+                    failedFiles = 3,
+                    external = error.message ?: "AI settings restore partially failed",
+                ),
+            )
+        }
         if (mode == RestoreMode.OVERWRITE) {
-            // 先算出「覆盖之后会是什么」，再拿它和本机现值比：报数必须等于真实删除数。
-            // 以前是拿归档和本机比，可归档里没有搜索键时 mergeSecrets 会原样保留本机那批，
-            // 于是一个都没删却报「删了 N 项」。
-            val merged = AiBackupCodec.overwriteSettings(archive = archived, local = local)
-            write(merged)
             RestoreOutcome(true, removed = removedCount(local, merged))
         } else {
-            write(AiBackupCodec.mergeSettings(archive = archived, local = local))
             RestoreOutcome(true)
         }
+    }
+
+    /** 把快照里的三块配置原样写回，尽力恢复；回滚本身的失败只记录，不再二次抛出。 */
+    private fun rollbackLocal(snapshot: AiBackupCodec.SettingsBundle) {
+        runCatching { AiSettings.save(snapshot.config) }
+        runCatching { AiMcpSettings.save(snapshot.servers) }
+        runCatching { AiSearchSettings.save(snapshot.search) }
     }
 
     /** 覆盖真正删掉了多少条本机内容：和**覆盖后的结果**比，不跟归档比。 */

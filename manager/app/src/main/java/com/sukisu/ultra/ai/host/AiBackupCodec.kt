@@ -4,9 +4,12 @@ import com.sukisu.ultra.ai.AiConfig
 import com.sukisu.ultra.ai.AiMcpServer
 import com.sukisu.ultra.ai.AiSearchConfig
 import com.sukisu.ultra.ai.AiSession
+import com.sukisu.ultra.ai.AiSettings
 import com.sukisu.ultra.ai.AiTurn
+import java.net.URI
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -36,6 +39,13 @@ object AiBackupCodec {
     const val SETTINGS_SCHEMA = "sukisu.ai-settings.backup"
     const val CHAT_SCHEMA = "sukisu.ai-chat.backup"
     const val VERSION = 1
+
+    /**
+     * 可读取的最旧归档版本。当前版本读自己写出的归档；更老的版本若结构没变，按默认值补齐字段。
+     * 版本号策略：major 拒绝（未来高版本归档可能含当前版本不理解的语义，不能硬读），
+     * minor/旧版本向前兼容；归档里的未知字段一律忽略（json 已开 ignoreUnknownKeys）。
+     */
+    const val MIN_VERSION = 1
 
     private val json = Json {
         prettyPrint = true
@@ -96,6 +106,23 @@ object AiBackupCodec {
     /** 解析结果 + 这份归档里到底有没有密钥（巡检/恢复提示要据此说话）。 */
     data class ParsedSettings(val bundle: SettingsBundle, val hasSecrets: Boolean)
 
+    /** 恢复时被跳过的单条归档条目：非法外联目标不落本机，原因留给确认页/结果文案。 */
+    data class RestoredSkip(
+        /** 条目类别：endpoint / provider / mcp。 */
+        val kind: String,
+        /** 条目展示名或地址，便于用户核对是哪一条被跳过。 */
+        val label: String,
+        /** 跳过原因（内部短文案，不回显凭据）。 */
+        val reason: String,
+    )
+
+    /** 带审计信息的解析结果：除 bundle/是否含密钥外，还带上被校验跳过的条目。 */
+    data class ParsedSettingsWithAudit(
+        val bundle: SettingsBundle,
+        val hasSecrets: Boolean,
+        val skips: List<RestoredSkip>,
+    )
+
     fun parseSettings(text: String): SettingsBundle = parseSettingsWithMeta(text).bundle
 
     fun parseSettingsWithMeta(text: String): ParsedSettings {
@@ -103,9 +130,7 @@ object AiBackupCodec {
         require(root["schema"]?.jsonPrimitive?.content == SETTINGS_SCHEMA) {
             "unknown schema: ${root["schema"]}"
         }
-        require(root["version"]?.jsonPrimitive?.intOrNull == VERSION) {
-            "unknown version: ${root["version"]}"
-        }
+        checkVersion(root)
         val config = root["config"]?.let { json.decodeFromJsonElement(AiConfig.serializer(), it) }
             ?: AiConfig()
         val servers = root["mcpServers"]?.let {
@@ -115,6 +140,96 @@ object AiBackupCodec {
             ?: AiSearchConfig()
         val bundle = SettingsBundle(config = config, servers = servers, search = search)
         return ParsedSettings(bundle = bundle, hasSecrets = containsSecrets(bundle))
+    }
+
+    /** 解析 + 恢复前校验：非法外联目标被过滤并记入 [ParsedSettingsWithAudit.skips]，不原样写回本机。 */
+    fun parseSettingsWithAudit(text: String): ParsedSettingsWithAudit {
+        val meta = parseSettingsWithMeta(text)
+        val sanitized = sanitizeForRestore(meta.bundle, local = SettingsBundle())
+        return ParsedSettingsWithAudit(
+            bundle = sanitized.bundle,
+            hasSecrets = meta.hasSecrets,
+            skips = sanitized.skips,
+        )
+    }
+
+    /** 归档版本兼容检查：[MIN_VERSION]..[VERSION] 可读；未来高版本（>VERSION）明确拒绝。 */
+    private fun checkVersion(root: JsonObject) {
+        val version = root["version"]?.jsonPrimitive?.intOrNull
+        require(version != null && version in MIN_VERSION..VERSION) {
+            "unsupported archive version: ${root["version"] ?: "missing"}"
+        }
+    }
+
+    /**
+     * 恢复前清洗归档：把通不过外联目标校验的 provider / MCP / 主端点剔掉并记录原因；
+     * 归档新增的 MCP 服务器默认置为关闭，等用户在设置页核对后再手动启用。
+     *
+     * 校验口径与保存入口一致：https 一律放行；http 仅回环/私网/CGNAT/内网后缀/短主机名。
+     * 非法条目跳过而不是让整份恢复失败——一份归档里有一条坏地址，不该把其余合法配置一起挡掉。
+     */
+    fun sanitizeForRestore(archive: SettingsBundle, local: SettingsBundle): SanitizedBundle {
+        val skips = mutableListOf<RestoredSkip>()
+
+        val keptEndpoint = if (archive.config.endpoint.isBlank() ||
+            isValidProviderEndpoint(archive.config.endpoint)
+        ) {
+            archive.config.endpoint
+        } else {
+            skips += RestoredSkip("endpoint", archive.config.endpoint, "invalid endpoint URL")
+            ""
+        }
+
+        val keptProviders = archive.config.providers.mapNotNull { provider ->
+            if (provider.endpoint.isBlank() || isValidProviderEndpoint(provider.endpoint)) {
+                provider
+            } else {
+                skips += RestoredSkip(
+                    "provider",
+                    provider.name.ifBlank { provider.id },
+                    "invalid provider endpoint URL",
+                )
+                null
+            }
+        }
+
+        val keptServers = archive.servers.mapNotNull { server ->
+            if (!isValidMcpUrl(server.url)) {
+                skips += RestoredSkip("mcp", server.name.ifBlank { server.id }, "invalid MCP URL")
+                return@mapNotNull null
+            }
+            server
+        }.map { server ->
+            val isNew = local.servers.none { it.id == server.id }
+            // 归档带来的新 MCP 先关闭：不可信地址不会随恢复自动生效，核对后再手动开。
+            if (isNew) server.copy(enabled = false) else server
+        }
+
+        val sanitized = SettingsBundle(
+            config = archive.config.copy(endpoint = keptEndpoint, providers = keptProviders),
+            servers = keptServers,
+            search = archive.search,
+        )
+        return SanitizedBundle(bundle = sanitized, skips = skips)
+    }
+
+    /** 校验后的归档 + 被跳过条目清单。 */
+    data class SanitizedBundle(val bundle: SettingsBundle, val skips: List<RestoredSkip>)
+
+    /** 供应商端点校验：与保存入口 [AiSettings.isEndpointUrlAllowed] 同口径。 */
+    internal fun isValidProviderEndpoint(endpoint: String): Boolean =
+        AiSettings.isEndpointUrlAllowed(endpoint)
+
+    /**
+     * MCP 服务器地址校验：https 一律放行；http 仅回环/私网/CGNAT/内网后缀/短主机名。
+     * 策略面与 [AiMcpClient] 的 validUrl 对齐；这里不依赖宿主上下文，供归档恢复的纯 JVM 侧调用。
+     */
+    internal fun isValidMcpUrl(url: String): Boolean {
+        val uri = runCatching { URI(url.trim()) }.getOrNull() ?: return false
+        if (uri.scheme != "http" && uri.scheme != "https") return false
+        if (uri.host.isNullOrBlank()) return false
+        if (uri.scheme == "http" && !AiSettings.isLocalEndpointHost(uri.host)) return false
+        return true
     }
 
     /** 任一处还带着非空凭据就算「含密钥」：恢复这类归档会覆盖本机的 Key。 */
@@ -142,9 +257,7 @@ object AiBackupCodec {
         require(root["schema"]?.jsonPrimitive?.content == CHAT_SCHEMA) {
             "unknown schema: ${root["schema"]}"
         }
-        require(root["version"]?.jsonPrimitive?.intOrNull == VERSION) {
-            "unknown version: ${root["version"]}"
-        }
+        checkVersion(root)
         // JsonNull 的 jsonPrimitive.content 是字面量 "null"，直接取会让 activeSessionId 变成
         // 一个叫 "null" 的会话 id（下游查不到，但看上去像有值）。只有真正的字符串才算数。
         val active = (root["activeSessionId"] as? JsonPrimitive)
@@ -352,7 +465,8 @@ object AiBackupCodec {
     )
 
     /**
-     * 专家选项脱敏：headers 的值全清空，extraBody 里名字像凭据的键直接删掉。
+     * 专家选项脱敏：headers 的值全清空，extraBody 里名字像凭据的键直接删掉；
+     * headers / extraBody 内部再嵌套的对象、数组同样递归处理，任意层级命中凭据键名都剥离。
      *
      * 解析不出来就整个丢空：读不懂的 JSON 没法保证里面没有 key，而这份归档会落到共享存储、
      * WebDAV 甚至别人的网盘上。
@@ -360,29 +474,50 @@ object AiBackupCodec {
     private fun redactAdvancedOptions(text: String): String {
         if (text.isBlank()) return ""
         val root = runCatching { json.parseToJsonElement(text) as? JsonObject }.getOrNull() ?: return ""
-        val cleaned = buildJsonObject {
-            root.forEach { (name, value) ->
-                val obj = value as? JsonObject
-                when {
-                    name == "headers" && obj != null ->
-                        put(name, buildJsonObject { obj.keys.forEach { key -> put(key, "") } })
-                    name == "extraBody" && obj != null ->
-                        put(name, buildJsonObject { obj.forEach { (key, item) -> if (!isCredentialName(key)) put(key, item) } })
-                    else -> put(name, value)
-                }
-            }
-        }
-        return cleaned.toString()
+        return redactObject(root).toString()
     }
 
-    /** 专家选项里是否还留着凭据：读不懂时按「有」处理，宁可提示用户。 */
+    private fun redactObject(obj: JsonObject): JsonObject = buildJsonObject {
+        obj.forEach { (name, value) ->
+            when (name) {
+                "headers" -> (value as? JsonObject)?.let { headers ->
+                    put(name, buildJsonObject { headers.keys.forEach { h -> put(h, "") } })
+                }
+                "extraBody" -> (value as? JsonObject)?.let { body ->
+                    put(name, buildJsonObject {
+                        body.forEach { (key, item) -> if (!isCredentialName(key)) put(key, redactElement(item)) }
+                    })
+                }
+                else -> if (!isCredentialName(name)) put(name, redactElement(value))
+            }
+        }
+    }
+
+    private fun redactElement(element: JsonElement): JsonElement = when (element) {
+        is JsonObject -> redactObject(element)
+        is JsonArray -> JsonArray(element.map { redactElement(it) })
+        else -> element
+    }
+
+    /** 专家选项里是否还留着凭据：递归到任意层级；读不懂时按「有」处理，宁可提示用户。 */
     private fun advancedOptionsHaveSecrets(text: String): Boolean {
         if (text.isBlank()) return false
         val root = runCatching { json.parseToJsonElement(text) as? JsonObject }.getOrNull() ?: return true
-        val headers = root["headers"] as? JsonObject
-        if (headers != null && headers.values.any { it.jsonPrimitive.contentOrNull?.isNotBlank() == true }) return true
-        val extraBody = root["extraBody"] as? JsonObject
-        return extraBody != null && extraBody.keys.any { isCredentialName(it) }
+        return elementHasSecrets(root)
+    }
+
+    private fun elementHasSecrets(element: JsonElement): Boolean = when (element) {
+        is JsonObject -> element.entries.any { (key, value) ->
+            when {
+                isCredentialName(key) -> true
+                // headers 只看值是否非空：键名可能是任意自定义头，不能按名字判凭据。
+                key == "headers" && value is JsonObject ->
+                    value.values.any { it.jsonPrimitive.contentOrNull?.isNotBlank() == true }
+                else -> elementHasSecrets(value)
+            }
+        }
+        is JsonArray -> element.any { elementHasSecrets(it) }
+        else -> false
     }
 
     private fun redact(server: AiMcpServer): AiMcpServer =

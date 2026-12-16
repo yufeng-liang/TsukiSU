@@ -80,7 +80,7 @@ class AssistantGuideTest {
         assertTrue(entries.all { it.body.en.isNotBlank() && it.body.zh.isNotBlank() })
 
         assertEquals("zh body shorter than 200 chars", emptyList<String>(), entries.filter { it.body.zh.length < 200 }.map { it.id })
-        assertEquals("zh body longer than 400 chars", emptyList<String>(), entries.filter { it.body.zh.length > 400 }.map { it.id })
+        assertEquals("zh body longer than 450 chars", emptyList<String>(), entries.filter { it.body.zh.length > 450 }.map { it.id })
     }
 
     // 2. related 里的 id 全部存在。

@@ -54,26 +54,35 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
  * 这里按 AOSP LoadingIndicator 的动画节奏与七个形状自绘，保证两套主题像素级一致。
  */
 @Composable
-internal fun AiLoadingIndicatorMaterial(modifier: Modifier = Modifier) {
+internal fun AiLoadingIndicatorMaterial(visible: Boolean = true, modifier: Modifier = Modifier) {
     AiMorphLoadingIndicator(
         modifier = modifier,
+        visible = visible,
         containerColor = MaterialTheme.colorScheme.primaryContainer,
         indicatorColor = MaterialTheme.colorScheme.onPrimaryContainer,
     )
 }
 
 @Composable
-internal fun AiLoadingIndicatorMiuix(modifier: Modifier = Modifier) {
+internal fun AiLoadingIndicatorMiuix(visible: Boolean = true, modifier: Modifier = Modifier) {
     AiMorphLoadingIndicator(
         modifier = modifier,
+        visible = visible,
         containerColor = MiuixTheme.colorScheme.primaryContainer,
         indicatorColor = MiuixTheme.colorScheme.onPrimaryContainer,
     )
 }
 
+/**
+ * 双主题共用的七点变形动画。
+ *
+ * [visible] 控制动画是否运行：滚出视口（宿主判断不可见）时传 false，两个循环协程被取消，
+ * 不再占用动画帧与算力；回到可见区域再恢复。默认 true，保持原有首帧行为不变。
+ */
 @Composable
 private fun AiMorphLoadingIndicator(
     modifier: Modifier,
+    visible: Boolean = true,
     containerColor: androidx.compose.ui.graphics.Color,
     indicatorColor: androidx.compose.ui.graphics.Color,
 ) {
@@ -85,7 +94,9 @@ private fun AiMorphLoadingIndicator(
     val globalRotation = remember { Animatable(0f) }
     var currentMorphIndex by remember(polygons) { mutableIntStateOf(0) }
 
-    LaunchedEffect(polygons) {
+    LaunchedEffect(visible, polygons) {
+        // 不可见时不启动循环：协程取消后不再占用动画帧；回到可见区域由 effect 重启。
+        if (!visible) return@LaunchedEffect
         launch {
             val morphAnimationSpec =
                 spring(dampingRatio = 0.6f, stiffness = 200f, visibilityThreshold = 0.1f)

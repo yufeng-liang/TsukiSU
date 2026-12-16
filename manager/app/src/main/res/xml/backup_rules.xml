@@ -64,6 +64,13 @@
     <exclude domain="sharedpref" path="ai_mcp.xml"/>
     <exclude domain="sharedpref" path="ai_search.xml"/>
     <!--
+    SukiSU：AI 主配置文件同样不进云备份/换机传输。
+    ai_assistant.xml 存自定义端点、模型选择、systemPrompt 与专家模式残留字段；
+    systemPrompt 属用户内容，端点配置也可能指向自建网关，整份随系统备份离开本机没有必要。
+    App 自有备份（导出归档）仍走 AiBackupCodec 脱敏 + 密钥回填链路，不受此排除影响。
+    -->
+    <exclude domain="sharedpref" path="ai_assistant.xml"/>
+    <!--
     SukiSU：AI 会话记录同样不进云备份/换机传输。
     · ai_sessions/ 是 filesDir 下的会话目录，每个会话一个 <id>.json（含同目录 .tmp 临时文件），
       里面是完整聊天历史，可能含敏感内容；

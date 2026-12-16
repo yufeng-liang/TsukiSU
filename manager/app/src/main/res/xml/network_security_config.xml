@@ -1,6 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
-    <!-- Local inference servers commonly run over plain HTTP on a LAN address.
-         Registry, update and download traffic stays on HTTPS regardless. -->
+    <!--
+        本地推理服务（Ollama / LM Studio / 局域网自建 llama.cpp）基本没有 TLS，明文 http 必须放行，
+        否则局域网模型直接连不上。
+
+        取舍说明：Android 网络安全配置的 <domain-config> 只能按域名白名单放行，无法表达
+        RFC1918 / CGNAT / 链路本地等私网网段，也不能按 IP 段批量放通；因此这里保留全局
+        cleartextTrafficPermitted="true"，不在 XML 层按网段收紧。
+
+        明文公网 http 的拦截放在运行时严格执行：
+        - 供应商端点保存入口（AiProviderEditDialog / AiSettings.isEndpointUrlAllowed）
+          与归档恢复校验（AiBackupCodec.sanitizeForRestore）都拒绝公网明文 http；
+        - https 端点一律放行；http 仅允许回环、私网、CGNAT、内网后缀与短主机名。
+
+        残余风险：全局开关对 App 内其它模块同样生效；若未来新增外联面，需要在各调用点
+        自行复用上面的运行时校验，不能依赖本 XML 兜底。
+    -->
     <base-config cleartextTrafficPermitted="true" />
 </network-security-config>

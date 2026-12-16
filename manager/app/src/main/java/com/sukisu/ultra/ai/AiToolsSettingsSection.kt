@@ -36,9 +36,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -471,7 +468,6 @@ private fun McpServerAddDialog(
     var name by remember { mutableStateOf(prefill?.name.orEmpty()) }
     var url by remember { mutableStateOf(prefill?.url.orEmpty()) }
     var enabled by remember { mutableStateOf(true) }
-    var transport by remember { mutableStateOf("STREAMABLE_HTTP") }
     var authMode by remember { mutableStateOf(prefilledAuth?.mode ?: McpAuthMode.Bearer) }
     var apiKey by remember { mutableStateOf(prefilledAuth?.key.orEmpty()) }
     var extraHeaders by remember { mutableStateOf(prefilledAuth?.extraHeaders.orEmpty()) }
@@ -504,34 +500,13 @@ private fun McpServerAddDialog(
                     shape = MaterialTheme.shapes.large,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Text(
-                    text = stringResource(R.string.ai_mcp_transport),
-                    style = MaterialTheme.typography.labelMedium,
-                )
-                // SSE（legacy）客户端尚未实现，先只提供 Streamable HTTP，避免选了不生效的选项。
-                val transportOptions = listOf("STREAMABLE_HTTP" to "Streamable HTTP")
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    transportOptions.forEachIndexed { index, (value, label) ->
-                        SegmentedButton(
-                            selected = transport == value,
-                            onClick = {
-                                haptics.tap()
-                                transport = value
-                            },
-                            shape = SegmentedButtonDefaults.itemShape(
-                                index = index,
-                                count = transportOptions.size,
-                            ),
-                        ) {
-                            Text(label)
-                        }
-                    }
-                }
+                // 传输方式：当前客户端只实现 Streamable HTTP（SSE 未实现），表单不再给单选项，
+                // 保存时沿用模型默认值 STREAMABLE_HTTP；等放开第二种传输再补选择行。
                 OutlinedTextField(
                     value = url,
                     onValueChange = { url = it },
                     label = { Text(stringResource(R.string.ai_mcp_url_label) + stringResource(R.string.ai_field_required)) },
-                    placeholder = { Text("https://example.com/mcp") },
+                    placeholder = { Text(stringResource(R.string.ai_fix_ui_mcp_url_placeholder)) },
                     singleLine = true,
                     isError = url.isNotBlank() && !isValidMcpUrl(url),
                     supportingText = {
@@ -563,7 +538,7 @@ private fun McpServerAddDialog(
                             name = name.trim(),
                             url = url.trim(),
                             enabled = enabled,
-                            transport = transport,
+                            transport = "STREAMABLE_HTTP",
                             headers = buildMcpHeaders(authMode, apiKey, extraHeaders),
                         )
                     )

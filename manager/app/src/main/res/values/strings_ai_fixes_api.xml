@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- AI 请求 / 流式 / 重试层本轮修复专用文案；键前缀 ai_fix_api_，勿写入共享 strings_ai.xml。 -->
+    <!-- 本轮状态码细分文案由 AiUiCommon 按状态码映射；本文件预留后续新增静态文案。 -->
+</resources>

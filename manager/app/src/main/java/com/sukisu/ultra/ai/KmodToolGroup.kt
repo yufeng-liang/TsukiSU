@@ -2,6 +2,7 @@ package com.sukisu.ultra.ai
 import com.sukisu.ultra.R
 
 import android.net.Uri
+import com.sukisu.ultra.ai.host.AiKernelModuleController
 
 /**
  * 内核模块（kmod）工具组：安装松散 .ko、查看状态、修改加载方式、加载/卸载/删除。
@@ -44,7 +45,10 @@ internal object KmodToolGroup : AiToolGroup {
                     methods,
                 ),
                 "command" to AiTools.stringSchema(
-                    "Command for method=custom. %s is replaced by the .ko path and %a by the parameters.",
+                    "Command for method=custom. %s is replaced by the .ko path and %a by the parameters. " +
+                        "This command runs as root at boot; do not chain extra commands with ; | & $() backticks " +
+                        "redirects or newlines unless the user explicitly asked for it. The full command is " +
+                        "shown on the confirmation card before anything is loaded.",
                 ),
                 "boot_stage" to AiTools.enumSchema(
                     "When the module loads during boot. Defaults to off.",
@@ -71,7 +75,9 @@ internal object KmodToolGroup : AiToolGroup {
                     methods,
                 ),
                 "command" to AiTools.stringSchema(
-                    "New custom command; only meaningful with method=custom. Omit to keep it.",
+                    "New custom command; only meaningful with method=custom. Omit to keep it. It runs as root " +
+                        "at boot: avoid shell separators or substitution ($(), backticks, pipes, redirects, " +
+                        "newlines) unless the user explicitly asked for it.",
                 ),
                 "params" to AiTools.stringSchema(
                     "New load parameters. Send an empty string to clear them; omit to keep them.",
@@ -159,13 +165,24 @@ internal object KmodToolGroup : AiToolGroup {
             "",
         ) ?: return "User cancelled the file picker."
         val fileName = Uri.decode(uri.lastPathSegment.orEmpty())
+        // custom 命令要在确认卡上原样回显；引号外命中的 shell 元字符单独列风险，
+        // 有风险时不允许把这次同意存下来复用。
+        val customDanger = if (method == "custom") {
+            AiKernelModuleController.customCommandDanger(command.orEmpty())
+        } else {
+            emptyList()
+        }
         val detail = buildList {
             add("file: " + fileName.ifBlank { uri.toString() })
             if (name != null) add("name: " + name)
             add("method: " + (method ?: "ksud"))
+            if (command != null) add("command: " + command)
             add("boot stage: " + (bootStage ?: "off"))
             add("load now: " + loadNow)
             add(aiContext.getString(R.string.ai_kmod_confirm_install))
+            if (customDanger.isNotEmpty()) {
+                add(aiContext.getString(R.string.ai_fix_tools_kmod_custom_warning, customDanger.joinToString(" ")))
+            }
         }.joinToString("\n")
         val approved = context.confirm(
             title = aiContext.getString(R.string.ai_approval_kmod_install),
@@ -195,6 +212,12 @@ internal object KmodToolGroup : AiToolGroup {
         if (bootStage != null && bootStage !in bootStages) {
             return "Error: boot_stage must be one of " + bootStages.joinToString(", ") + "."
         }
+        // custom 命令原样回显；引号外的元字符列风险，有风险时不记住这次同意。
+        val customDanger = if (method == "custom") {
+            AiKernelModuleController.customCommandDanger(command.orEmpty())
+        } else {
+            emptyList()
+        }
         val detail = buildList {
             add("module: " + name)
             if (method != null) add("method -> " + method)
@@ -203,12 +226,15 @@ internal object KmodToolGroup : AiToolGroup {
             if (bootStage != null) add("boot stage -> " + bootStage)
             add("reload now: " + reload)
             add(aiContext.getString(R.string.ai_kmod_confirm_update))
+            if (customDanger.isNotEmpty()) {
+                add(aiContext.getString(R.string.ai_fix_tools_kmod_custom_warning, customDanger.joinToString(" ")))
+            }
         }.joinToString("\n")
         val approved = context.confirm(
             title = aiContext.getString(R.string.ai_approval_kmod_update),
             detail = detail,
             force = true,
-            allowRemember = true,
+            allowRemember = customDanger.isEmpty(),
             scope = "kmod_update:" + name,
         )
         if (!approved) return context.denied()

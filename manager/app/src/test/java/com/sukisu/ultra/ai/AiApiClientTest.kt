@@ -2,15 +2,23 @@ package com.sukisu.ultra.ai
 
 import com.sun.net.httpserver.HttpServer
 import java.net.InetSocketAddress
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonObject
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AiApiClientTest {
 
     private var server: HttpServer? = null
+    private val lastBody = AtomicReference("")
 
     @After
     fun tearDown() {
@@ -30,6 +38,22 @@ class AiApiClientTest {
         server = http
         return http.address.port
     }
+
+    private fun startCapturingServer(contentType: String, reply: String): Int {
+        val http = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        http.createContext("/") { exchange ->
+            lastBody.set(exchange.requestBody.readBytes().toString(Charsets.UTF_8))
+            val bytes = reply.toByteArray(Charsets.UTF_8)
+            exchange.responseHeaders.add("Content-Type", contentType)
+            exchange.sendResponseHeaders(200, bytes.size.toLong())
+            exchange.responseBody.use { it.write(bytes) }
+        }
+        http.start()
+        server = http
+        return http.address.port
+    }
+
+    private fun sentPayload(): JsonObject = Json.parseToJsonElement(lastBody.get()).jsonObject
 
     private fun config(port: Int, format: AiProviderFormat) = AiConfig(
         endpoint = "http://127.0.0.1:$port",
@@ -157,6 +181,56 @@ class AiApiClientTest {
         )
         val result = AiApiClient.complete(
             config = config(port, AiProviderFormat.ANTHROPIC),
+            messages = listOf(AiApiMessage("user", "hi")),
+        )
+        assertEquals("Hi", result.text)
+        assertEquals(1, result.toolCalls.size)
+        assertEquals("get_environment", result.toolCalls.first().name)
+        assertEquals("{\"a\":1}", result.toolCalls.first().arguments)
+    }
+
+    @Test
+    fun oSeriesModelUsesMaxCompletionTokens() = runBlocking {
+        val port = startCapturingServer(
+            "application/json",
+            """{"choices":[{"message":{"content":"ok"},"finish_reason":"stop"}]}""",
+        )
+        AiApiClient.complete(
+            config = config(port, AiProviderFormat.OPENAI).copy(streaming = false, model = "o3-mini"),
+            messages = listOf(AiApiMessage("user", "hi")),
+        )
+        val payload = sentPayload()
+        assertEquals(4096, (payload["max_completion_tokens"] as? JsonPrimitive)?.intOrNull)
+        assertNull(payload["max_tokens"])
+    }
+
+    @Test
+    fun regularModelKeepsMaxTokens() = runBlocking {
+        val port = startCapturingServer(
+            "application/json",
+            """{"choices":[{"message":{"content":"ok"},"finish_reason":"stop"}]}""",
+        )
+        AiApiClient.complete(
+            config = config(port, AiProviderFormat.OPENAI).copy(streaming = false),
+            messages = listOf(AiApiMessage("user", "hi")),
+        )
+        val payload = sentPayload()
+        assertTrue((payload["max_tokens"] as? JsonPrimitive)?.intOrNull != null)
+        assertNull(payload["max_completion_tokens"])
+    }
+
+    @Test
+    fun ollamaStreamAccumulatesSplitToolArguments() = runBlocking {
+        val port = startCapturingServer(
+            "application/x-ndjson",
+            """
+            {"message":{"content":"Hi","tool_calls":[{"index":0,"function":{"name":"get_environment","arguments":"{\"a\":"}}]}}
+            {"message":{"content":"","tool_calls":[{"index":0,"function":{"arguments":"1}"}}]}}
+            {"done":true}
+            """.trimIndent(),
+        )
+        val result = AiApiClient.complete(
+            config = config(port, AiProviderFormat.OLLAMA),
             messages = listOf(AiApiMessage("user", "hi")),
         )
         assertEquals("Hi", result.text)

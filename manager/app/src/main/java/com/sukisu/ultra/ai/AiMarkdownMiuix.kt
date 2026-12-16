@@ -11,7 +11,6 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -23,7 +22,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -34,7 +32,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
@@ -74,6 +71,10 @@ import me.rerere.bettertext.text.BetterText
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.squircle.squircleBackground
+import top.yukonga.miuix.kmp.squircle.squircleBorder
+import top.yukonga.miuix.kmp.squircle.squircleClip
+import top.yukonga.miuix.kmp.squircle.squircleSurface
 
 
 
@@ -214,8 +215,7 @@ private fun MiuixCodeBlock(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(background),
+            .squircleSurface(color = background, cornerRadius = 10.dp),
     ) {
         Row(
             modifier = Modifier
@@ -244,9 +244,9 @@ private fun MiuixCodeBlock(
                         },
                     ),
                     modifier = Modifier
-                        .background(
-                            if (allowCodeExecution) colorScheme.primaryContainer else colorScheme.surfaceContainerHighest,
-                            RoundedCornerShape(5.dp),
+                        .squircleBackground(
+                            color = if (allowCodeExecution) colorScheme.primaryContainer else colorScheme.surfaceContainerHighest,
+                            cornerRadius = 5.dp,
                         )
                         .padding(horizontal = 6.dp, vertical = 2.dp),
                     style = MiuixTheme.textStyles.footnote1,
@@ -347,12 +347,11 @@ private fun MiuixMarkdownTable(table: MarkdownBlock.Table) {
     if (columns == 0) return
     val grid = colorScheme.dividerLine
     val lines = remember { arrayOf(IntArray(0), IntArray(0)) }
-    val shape = RoundedCornerShape(8.dp)
 
     Box(
         modifier = Modifier
-            .border(1.dp, grid, shape)
-            .clip(shape)
+            .squircleBorder(width = 1.dp, color = grid, cornerRadius = 8.dp)
+            .squircleClip(cornerRadius = 8.dp)
             .horizontalScroll(rememberScrollState()),
     ) {
         Layout(
@@ -427,7 +426,7 @@ private fun MiuixMarkdownTable(table: MarkdownBlock.Table) {
 private fun MiuixImagePlaceholder(image: MarkdownInline.Image) {
     Box(
         modifier = Modifier
-            .background(colorScheme.surfaceContainerHigh, RoundedCornerShape(8.dp))
+            .squircleBackground(color = colorScheme.surfaceContainerHigh, cornerRadius = 8.dp)
             .padding(horizontal = 8.dp, vertical = 4.dp),
     ) {
         Text(
@@ -452,7 +451,7 @@ private fun MiuixCollapsibleDetails(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(6.dp))
+                .squircleClip(cornerRadius = 6.dp)
                 .clickable { expanded = !expanded }
                 .padding(vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,

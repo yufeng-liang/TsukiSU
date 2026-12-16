@@ -31,6 +31,9 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
+import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * 一个 MCP 工具。
@@ -87,8 +90,10 @@ data class AiMcpToolResult(
 )
 
 /**
- * MCP（Model Context Protocol）客户端，只实现 Streamable HTTP 传输
- * （协议版本 2025-03-26），不支持 stdio。
+ * MCP（Model Context Protocol）客户端，只实现 Streamable HTTP 传输，不支持 stdio。
+ *
+ * 协议版本：initialize 先提议当前版本，服务器回带已知兼容旧版本时
+ * 按回传版本继续本次会话；未知版本明确报不兼容。
  *
  * 传输要点：
  * - 所有 JSON-RPC 消息都 POST 到同一个服务器 URL；
@@ -102,6 +107,24 @@ object AiMcpClient {
 
     /** MCP 协议版本，与请求的 initialize.params.protocolVersion 保持一致。 */
     private const val PROTOCOL_VERSION = "2025-03-26"
+
+    /**
+     * 客户端接受的协议版本集合。
+     *
+     * initialize 仍先提议最新的 [PROTOCOL_VERSION]；若服务器回带集合内的旧版本（如
+     * 2024-11-05 / 2024-10-07），就按回传版本继续本次会话；回带集合外的未知版本直接报不兼容。
+     */
+    private val SUPPORTED_PROTOCOL_VERSIONS = setOf(
+        PROTOCOL_VERSION,
+        "2024-11-05",
+        "2024-10-07",
+    )
+
+    /** 手动跟随跳转的最大跳数；超过即断开，避免被跳转链拖死。 */
+    private const val MAX_REDIRECT_HOPS = 5
+
+    /** 需要手动逐跳处理的重定向状态码。 */
+    private val REDIRECT_CODES = setOf(301, 302, 303, 307, 308)
 
     private const val SESSION_HEADER = "Mcp-Session-Id"
     private const val PROTOCOL_HEADER = "MCP-Protocol-Version"
@@ -165,6 +188,10 @@ object AiMcpClient {
     private val baseClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .readTimeout(READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            // 关闭 OkHttp 自动重定向：跳转目标必须由我们逐跳复验地址合法性，
+            // 且跨 host 时清掉自定义鉴权头，不能让 OkHttp 默默把头带到第三方站点。
+            .followRedirects(false)
+            .followSslRedirects(false)
             .build()
     }
 
@@ -354,6 +381,9 @@ object AiMcpClient {
      *
      * [retryOnSessionExpired] 为 false 时只清理失效会话并把异常抛给调用方，
      * 用于可能有副作用的请求（如 tools/call），避免重复执行。
+     *
+     * 缓存未命中 / 过期后的握手按服务器 key 单飞：并发请求在同一把 key 锁内二次检查缓存，
+     * 只会真正 initialize 一次，避免 check-then-act 竞态下重复握手。
      */
     private suspend fun <T> withSession(
         server: AiMcpServer,
@@ -361,8 +391,7 @@ object AiMcpClient {
         block: suspend (McpSession) -> T,
     ): T {
         val key = sessionKey(server)
-        val cached = sessions[key]
-        if (cached?.id != null) {
+        sessions[key]?.takeIf { it.id != null }?.let { cached ->
             try {
                 return block(cached)
             } catch (error: McpHttpException) {
@@ -372,8 +401,15 @@ object AiMcpClient {
                 if (!retryOnSessionExpired) throw error
             }
         }
-        val session = initialize(server)
-        if (session.id != null) sessions[key] = session
+        val mutex = handshakeLocks.computeIfAbsent(key) { Mutex() }
+        val session = mutex.withLock {
+            // 拿到锁后再查一次缓存：等待期间可能已有别的协程握好手写完缓存。
+            sessions[key]?.takeIf { it.id != null } ?: run {
+                val fresh = initialize(server)
+                if (fresh.id != null) sessions[key] = fresh
+                fresh
+            }
+        }
         try {
             return block(session)
         } catch (error: McpHttpException) {
@@ -387,9 +423,11 @@ object AiMcpClient {
         }
     }
 
+    /** 每个服务器 key 一把握手锁；key 来自 sessionKey，条目数受 MAX_SESSIONS 同口径约束。 */
+    private val handshakeLocks = ConcurrentHashMap<String, Mutex>()
+
     /** 完整执行 initialize → notifications/initialized，返回可复用的会话。 */
     private suspend fun initialize(server: AiMcpServer): McpSession {
-        val url = validUrl(server.url)
         val payload = buildJsonObject {
             put("jsonrpc", "2.0")
             put("id", 1)
@@ -403,20 +441,34 @@ object AiMcpClient {
                 }
             }
         }
-        val response = executeRpc(buildRequest(server, url, null, payload), payload["id"])
+        val response = executeRpc(server, null, payload, payload["id"])
         val result = response.body.requireResult()
+        val negotiated = negotiateProtocolVersion(result.string("protocolVersion"))
         val session = McpSession(
             id = response.sessionId?.takeIf { it.isNotBlank() },
-            protocolVersion = result.string("protocolVersion")?.takeIf { it.isNotBlank() }
-                ?: PROTOCOL_VERSION,
+            protocolVersion = negotiated,
         )
         // initialize 之后必须发送 initialized 通知；服务器通常返回 202 且无正文。
         val notification = buildJsonObject {
             put("jsonrpc", "2.0")
             put("method", "notifications/initialized")
         }
-        executeRpc(buildRequest(server, url, session, notification), expectedId = null)
+        executeRpc(server, session, notification, expectedId = null)
         return session
+    }
+
+    /**
+     * 协商协议版本：响应里没带版本就用自己提议的；带了已知兼容版本就接受并按它继续；
+     * 集合外的未知 / 不兼容版本明确报错，而不是默认放行。
+     */
+    private fun negotiateProtocolVersion(serverVersion: String?): String {
+        val proposed = serverVersion?.takeIf { it.isNotBlank() } ?: return PROTOCOL_VERSION
+        if (proposed in SUPPORTED_PROTOCOL_VERSIONS) return proposed
+        throw McpException(
+            McpError.PROTOCOL_MISMATCH,
+            R.string.ai_fix_mcp_err_protocol_version,
+            proposed,
+        )
     }
 
     private suspend fun postRpc(
@@ -425,8 +477,7 @@ object AiMcpClient {
         payload: JsonObject,
         toolCall: Boolean = false,
     ): RpcResponse {
-        val url = validUrl(server.url)
-        return executeRpc(buildRequest(server, url, session, payload), payload["id"], toolCall = toolCall)
+        return executeRpc(server, session, payload, payload["id"], toolCall = toolCall)
     }
 
     /**
@@ -458,13 +509,17 @@ object AiMcpClient {
         url: HttpUrl,
         session: McpSession?,
         payload: JsonObject,
+        attachCustomHeaders: Boolean = true,
     ): Request {
         val builder = Request.Builder()
             .url(url)
             .post(payload.toString().toRequestBody(mediaType))
         // 自定义头先加，协议必需的头后加，保证关键头不会被配置项覆盖。
-        server.headers.forEach { (name, value) ->
-            if (name.isNotBlank()) builder.header(name.trim(), value)
+        // 跨 host 跳转时 [attachCustomHeaders] 为 false：Authorization 等自定义头不能跟着到第三方站点。
+        if (attachCustomHeaders) {
+            server.headers.forEach { (name, value) ->
+                if (name.isNotBlank()) builder.header(name.trim(), value)
+            }
         }
         builder.header("Accept", "application/json, text/event-stream")
         builder.header("Content-Type", "application/json")
@@ -476,59 +531,101 @@ object AiMcpClient {
     /**
      * 发送一条 JSON-RPC 消息并读取响应。响应可能是 application/json，
      * 也可能是 text/event-stream。
+     *
+     * 重定向不交给 OkHttp 自动跟随：这里手动逐跳处理，每跳都用 [validUrl] 复验目标地址；
+     * 跳到不同 host 时清掉自定义鉴权头与会话标识，只保留协议必需的 Accept / Content-Type。
      */
     private suspend fun executeRpc(
-        request: Request,
+        server: AiMcpServer,
+        session: McpSession?,
+        payload: JsonObject,
         expectedId: JsonElement?,
         toolCall: Boolean = false,
     ): RpcResponse {
         // tools/call 用放宽了 callTimeout 的客户端，其它请求保持 30s。
         val http = if (toolCall) toolCallClient else client
-        val call = http.newCall(request)
-        // 协程取消时同步取消 OkHttp 调用，避免阻塞的 execute() 拖住取消流程。
-        val job = currentCoroutineContext()[Job]
-        val handle = job?.invokeOnCompletion { cause ->
-            if (cause is CancellationException) call.cancel()
-        }
-        try {
-            return call.execute().use { response ->
-                if (!response.isSuccessful) {
-                    val detail = runCatching { response.body.string() }
-                        .getOrDefault("")
-                        .take(MAX_ERROR_BODY)
-                    // 原始响应体只进日志；界面只看到状态码 + 本地化文案。
-                    Log.w(TAG, "MCP HTTP ${response.code}: $detail")
-                    throw McpHttpException(response.code)
-                }
-                val contentType = response.header("Content-Type").orEmpty().lowercase()
-                val stream = contentType.contains("text/event-stream")
-                val body = when {
-                    // 通知类请求（notifications/initialized 等）没有 id，不该消费事件流：
-                    // 服务器可能一直挂着不关，读下去只会把调用卡到超时。
-                    stream && expectedId == null -> JsonObject(emptyMap())
-                    stream -> readEventStream(response, expectedId)
-                    else -> {
-                        val text = readBoundedJsonBody(response)
-                            ?: throw McpException(
-                                McpError.BODY_TOO_LARGE,
-                                R.string.ai_mcp_err_body_too_large,
+        var currentUrl = validUrl(server.url)
+        var currentSession = session
+        var attachCustom = true
+        var hops = 0
+        redirectLoop@ while (true) {
+            val request = buildRequest(server, currentUrl, currentSession, payload, attachCustom)
+            val requestHadSession = currentSession?.id != null
+            val call = http.newCall(request)
+            // 协程取消时同步取消 OkHttp 调用，避免阻塞的 execute() 拖住取消流程。
+            val job = currentCoroutineContext()[Job]
+            val handle = job?.invokeOnCompletion { cause ->
+                if (cause is CancellationException) call.cancel()
+            }
+            try {
+                call.execute().use { response ->
+                    if (response.code in REDIRECT_CODES) {
+                        if (hops >= MAX_REDIRECT_HOPS) {
+                            throw McpException(
+                                McpError.TOO_MANY_REDIRECTS,
+                                R.string.ai_fix_mcp_err_too_many_redirects,
                             )
-                        if (text.isBlank()) {
-                            // notifications/initialized 等通知的 202 响应没有正文。
-                            JsonObject(emptyMap())
-                        } else {
-                            json.parseToJsonElement(text) as? JsonObject
+                        }
+                        val location = response.header("Location")
+                        val resolved = location?.let { response.request.url.resolve(it) }?.toString()
+                        val target = runCatching { validUrl(resolved ?: "") }.getOrNull()
+                            ?: throw McpException(McpError.INVALID_URL, R.string.ai_mcp_url_invalid)
+                        val crossHost = target.host.lowercase() != response.request.url.host.lowercase()
+                        hops += 1
+                        currentUrl = target
+                        if (crossHost) {
+                            // 跨站跳转：旧服务器的会话 id、协议版本头与自定义鉴权头一律不带过去。
+                            currentSession = null
+                            attachCustom = false
+                        }
+                        continue@redirectLoop
+                    }
+                    if (!response.isSuccessful) {
+                        val detail = runCatching { response.body.string() }
+                            .getOrDefault("")
+                            .take(MAX_ERROR_BODY)
+                        // 原始响应体只进日志；界面只看到状态码 + 本地化文案。
+                        Log.w(TAG, "MCP HTTP ${response.code}: $detail")
+                        // 404 只有在本次请求带了会话 id 时才算会话过期；
+                        // 没有会话的端点 404 是地址不存在 / 不可达，不重握手，直接报不同文案。
+                        if (response.code == 404 && !requestHadSession) {
+                            throw McpException(
+                                McpError.ENDPOINT_NOT_FOUND,
+                                R.string.ai_fix_mcp_err_endpoint_not_found,
+                            )
+                        }
+                        throw McpHttpException(response.code, sessionExpired = response.code == 404)
+                    }
+                    val contentType = response.header("Content-Type").orEmpty().lowercase()
+                    val stream = contentType.contains("text/event-stream")
+                    val body = when {
+                        // 通知类请求（notifications/initialized 等）没有 id，不该消费事件流：
+                        // 服务器可能一直挂着不关，读下去只会把调用卡到超时。
+                        stream && expectedId == null -> JsonObject(emptyMap())
+                        stream -> readEventStream(response, expectedId)
+                        else -> {
+                            val text = readBoundedJsonBody(response)
                                 ?: throw McpException(
-                                    McpError.NON_JSON,
-                                    R.string.ai_mcp_err_non_json,
+                                    McpError.BODY_TOO_LARGE,
+                                    R.string.ai_mcp_err_body_too_large,
                                 )
+                            if (text.isBlank()) {
+                                // notifications/initialized 等通知的 202 响应没有正文。
+                                JsonObject(emptyMap())
+                            } else {
+                                json.parseToJsonElement(text) as? JsonObject
+                                    ?: throw McpException(
+                                        McpError.NON_JSON,
+                                        R.string.ai_mcp_err_non_json,
+                                    )
+                            }
                         }
                     }
+                    return RpcResponse(body, response.header(SESSION_HEADER))
                 }
-                RpcResponse(body, response.header(SESSION_HEADER))
+            } finally {
+                handle?.dispose()
             }
-        } finally {
-            handle?.dispose()
         }
     }
 
@@ -569,10 +666,13 @@ object AiMcpClient {
         var eventName = ""
         var lastResponse: JsonObject? = null
         var totalBytes = 0
+        // 单个事件 data 累计的 UTF-8 字节数；不能用 String.length（那是 UTF-16 码元数，
+        // 多字节中文 / emoji 会被低估，字节上限形同虚设）。
+        var eventBytes = 0
         while (true) {
             val line = source.readUtf8Line() ?: break
             // readUtf8Line 不含换行符，多算一个字节当换行。
-            totalBytes += line.length + 1
+            totalBytes += line.toByteArray(Charsets.UTF_8).size + 1
             if (totalBytes > MAX_SSE_TOTAL_BYTES) {
                 Log.w(TAG, "MCP 事件流累计字节超限（${MAX_SSE_TOTAL_BYTES / (1024 * 1024)}MB），已断开")
                 throw McpException(
@@ -586,6 +686,7 @@ object AiMcpClient {
                     if (data.isNotEmpty()) {
                         val message = parseEventData(data.toString())
                         data.clear()
+                        eventBytes = 0
                         val isResponseEvent = eventName.isEmpty() || eventName == "message"
                         if (message != null && isResponseEvent) {
                             if (expectedId == null || message["id"] == expectedId) return message
@@ -599,9 +700,14 @@ object AiMcpClient {
                 line.startsWith(":") -> Unit
 
                 line.startsWith("data:") -> {
-                    if (data.isNotEmpty()) data.append('\n')
-                    data.append(line.removePrefix("data:").trimStart())
-                    if (data.length > MAX_SSE_EVENT_BYTES) {
+                    val appended = line.removePrefix("data:").trimStart()
+                    if (data.isNotEmpty()) {
+                        data.append('\n')
+                        eventBytes += 1
+                    }
+                    data.append(appended)
+                    eventBytes += appended.toByteArray(Charsets.UTF_8).size
+                    if (eventBytes > MAX_SSE_EVENT_BYTES) {
                         Log.w(TAG, "MCP 单个 SSE 事件超限（${MAX_SSE_EVENT_BYTES / 1024}KB），已断开")
                         throw McpException(
                             McpError.EVENT_TOO_LARGE,
@@ -742,16 +848,19 @@ object AiMcpClient {
         return if (value.startsWith("image/") && value.length <= 64) value else DEFAULT_IMAGE_MIME_TYPE
     }
 
-    /** HTTP 层错误；404 通常表示 Mcp-Session-Id 已失效。 */
+    /** HTTP 层错误；[sessionExpired] 仅在带会话 id 的请求收到 404 时为 true。 */
     private class McpHttpException(
-        val statusCode: Int,
+        statusCode: Int,
+        val sessionExpired: Boolean,
         cause: Throwable? = null,
     ) : IOException(
-        McpException.format(McpError.HTTP_ERROR, R.string.ai_mcp_err_http_error, statusCode),
+        if (sessionExpired) {
+            McpException.format(McpError.SESSION_EXPIRED, R.string.ai_fix_mcp_err_session_expired)
+        } else {
+            McpException.format(McpError.HTTP_ERROR, R.string.ai_mcp_err_http_error, statusCode)
+        },
         cause,
-    ) {
-        val sessionExpired: Boolean = statusCode == 404
-    }
+    )
 
     /** 对外错误码：稳定字符串，和本地化文案一起展示，便于反馈与排查。 */
     internal object McpError {
@@ -767,6 +876,10 @@ object AiMcpClient {
         const val INVALID_TOOL = "MCP_INVALID_TOOL"
         const val HTTP_ERROR = "MCP_HTTP_ERROR"
         const val TOOL_FAILED = "MCP_TOOL_FAILED"
+        const val PROTOCOL_MISMATCH = "MCP_PROTOCOL_MISMATCH"
+        const val ENDPOINT_NOT_FOUND = "MCP_ENDPOINT_NOT_FOUND"
+        const val SESSION_EXPIRED = "MCP_SESSION_EXPIRED"
+        const val TOO_MANY_REDIRECTS = "MCP_TOO_MANY_REDIRECTS"
     }
 
     /**

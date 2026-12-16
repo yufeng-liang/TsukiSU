@@ -133,7 +133,7 @@ fun PendingFilesRow(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Description,
-                        contentDescription = file.name,
+                        contentDescription = stringResource(R.string.ai_fix_ui_file_attached, file.name),
                         modifier = Modifier.size(18.dp),
                     )
                     Spacer(Modifier.width(8.dp))

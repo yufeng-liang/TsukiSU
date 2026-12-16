@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -47,6 +46,8 @@ import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
+import top.yukonga.miuix.kmp.squircle.squircleClip
+import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import androidx.compose.animation.AnimatedContent
@@ -397,8 +398,7 @@ internal fun CoolapkAuthCardMiuix(modifier: Modifier = Modifier) {
                     color = successColor,
                     maxLines = 1,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(successColor.copy(alpha = 0.14f))
+                        .squircleSurface(color = successColor.copy(alpha = 0.14f), cornerRadius = 10.dp)
                         .padding(horizontal = 8.dp, vertical = 2.dp),
                 )
             }
@@ -457,7 +457,7 @@ internal fun CoolapkAuthCardMiuix(modifier: Modifier = Modifier) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp))
+                .squircleClip(cornerRadius = 10.dp)
                 .clickable {
                     haptics.tap()
                     manualExpanded = !manualExpanded
@@ -635,7 +635,7 @@ private fun CoolapkExpandToggleMiuix(text: String, onClick: () -> Unit) {
         style = MiuixTheme.textStyles.footnote1,
         color = colorScheme.primary,
         modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
+            .squircleClip(cornerRadius = 8.dp)
             .clickable(onClick = {
                 haptics.tap()
                 onClick()
@@ -701,7 +701,7 @@ private fun CoolapkTextActionMiuix(
         style = MiuixTheme.textStyles.footnote1,
         color = if (enabled) color else colorScheme.onSurfaceVariantSummary.copy(alpha = 0.4f),
         modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
+            .squircleClip(cornerRadius = 8.dp)
             .clickable(enabled = enabled, onClick = {
                 haptics.tap()
                 onClick()

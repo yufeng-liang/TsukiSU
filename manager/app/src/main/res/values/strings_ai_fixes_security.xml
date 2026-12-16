@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      AI 助手安全加固（2026-12-16 审查）专属文案。
+      这些键只属于本批安全修复，避免与共享 strings_ai.xml 并行改动冲突。
+      命令网关 / URL 守卫是不持有 Context 的纯逻辑，当前文案内联在 Kotlin 中；
+      此处保留对应键，供后续需要经资源层展示时复用。占位符：%1$s = 主机/地址。
+    -->
+
+    <!-- 主机名直接命中本机/内网/云元数据地址，拒绝访问。 -->
+    <string name="ai_fix_sec_reject_internal_host">Access to local or private addresses is restricted: %1$s</string>
+
+    <!-- 主机解析到了受限内网/回环/链路本地地址。 -->
+    <string name="ai_fix_sec_reject_resolved_internal">The host resolves to a restricted private address: %1$s</string>
+
+    <!-- 目标主机名无法解析（DNS 失败），按拒绝处理。 -->
+    <string name="ai_fix_sec_unresolvable_host">Unable to resolve the host: %1$s</string>
+
+    <!-- 命令嵌套包装层数过深，静态看不全，降级人工确认。 -->
+    <string name="ai_fix_sec_nested_too_deep">The command is nested too deeply to verify and needs confirmation.</string>
+
+    <!-- 只读命令试图读取其他应用私有目录，降级人工确认。 -->
+    <string name="ai_fix_sec_other_app_private_dir">Reading another app private directory needs confirmation.</string>
+</resources>

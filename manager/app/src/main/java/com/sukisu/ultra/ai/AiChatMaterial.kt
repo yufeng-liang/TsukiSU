@@ -165,12 +165,7 @@ import androidx.compose.ui.unit.DpOffset
 // 若要改成纯 M3 实现：需要自写一个离屏渲染节点（把背景层画进 Picture/RenderNode），再用
 // RenderEffect.createBlurEffect 做高斯模糊，叠加到前景下；同时自己维护渐变遮罩与背景采样失效
 // 时机，工作量与一套小型玻璃容器相当，当前没有必要为此拆两套。
-import top.yukonga.miuix.kmp.blur.ProgressiveBlur
-import top.yukonga.miuix.kmp.blur.blur
-import top.yukonga.miuix.kmp.blur.drawBackdrop
-import top.yukonga.miuix.kmp.blur.layerBackdrop
-import top.yukonga.miuix.kmp.blur.progressiveTextureBlur
-import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+// 引擎入口已收敛到 AiBackdrop.kt，本文件不再直接 import miuix blur 包。
 import coil.compose.AsyncImage
 import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.component.material.destructiveTextButtonColors
@@ -315,7 +310,7 @@ fun AiChatMaterial(
     // 只在 API 33+ 时挂上还不够，用户关掉开关就该彻底不付这笔 GPU 成本。
     val blurEnabled = blurSupported && LocalAiEnableBlur.current
     val topBarSurface = MaterialTheme.colorScheme.surface
-    val blurBackdrop = rememberLayerBackdrop(backgroundColor = topBarSurface)
+    val blurBackdrop = aiRememberLayerBackdrop(backgroundColor = topBarSurface)
     val topBarInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     // 顶栏不再显示模型名，标题最多两行，行高扩到 64dp。
     val topBarContentBottom = topBarInset + 64.dp
@@ -345,7 +340,7 @@ fun AiChatMaterial(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .then(if (blurEnabled) Modifier.layerBackdrop(blurBackdrop) else Modifier),
+                    .then(if (blurEnabled) Modifier.aiLayerBackdrop(blurBackdrop) else Modifier),
             ) {
                 Column(
                     modifier = Modifier
@@ -409,7 +404,6 @@ fun AiChatMaterial(
                                 // 现在与 miuix 主题保持一致：内容多高就多高，列表自身滚动兜底。
                                 item(key = "welcome") {
                                     AiWelcomeMaterial(
-                                        suggestions = state.suggestions,
                                         onSuggestion = { text ->
                                             actions.onInputChange(text)
                                             // 发送前先收起键盘，保证滚动定位效果
@@ -523,11 +517,11 @@ fun AiChatMaterial(
                         modifier = Modifier
                             .matchParentSize()
                             .padding(top = 4.dp)
-                            .progressiveTextureBlur(
+                            .aiProgressiveTextureBlur(
                                 backdrop = blurBackdrop,
                                 shape = RoundedCornerShape(0.dp),
                                 blurRadius = 22f,
-                                gradient = ProgressiveBlur(
+                                gradient = aiProgressiveBlur(
                                     angle = 270f,
                                     startFraction = 0f,
                                     endFraction = 1f,
@@ -697,10 +691,10 @@ fun AiChatMaterial(
                         )
                         .then(
                             if (blurEnabled) {
-                                Modifier.drawBackdrop(
+                                Modifier.aiDrawBackdrop(
                                     backdrop = blurBackdrop,
                                     shape = { CircleShape },
-                                    effects = { blur(4.dp.toPx(), 4.dp.toPx()) },
+                                    effects = { aiBlur(4.dp.toPx(), 4.dp.toPx()) },
                                     onDrawSurface = { drawRect(jumpSurface) },
                                 )
                             } else {
@@ -2186,7 +2180,6 @@ private fun AiCapabilityCard(
 
 @Composable
 private fun AiWelcomeMaterial(
-    suggestions: List<String>,
     onSuggestion: (String) -> Unit,
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier,

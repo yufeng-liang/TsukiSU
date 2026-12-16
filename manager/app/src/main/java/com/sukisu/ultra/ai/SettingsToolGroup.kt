@@ -51,7 +51,8 @@ internal object SettingsToolGroup : AiToolGroup {
         ),
         AiToolSpec(
             name = "settings_write",
-            description = "Change one manager setting. Needs the settings capability and root, and always " +
+            description = "Change one manager setting. Needs the settings capability; root is required only " +
+                "for the builtin_zygisk key, other keys are plain SharedPreferences writes. Always " +
                 "asks the user first because the change persists. Returns the value read back after " +
                 "writing, which may differ from the requested value when the manager clamps it.",
             parameters = AiTools.objectSchema(
@@ -119,8 +120,11 @@ internal object SettingsToolGroup : AiToolGroup {
         if (key == ROOT_ONLY_KEY) context.requireRoot()
         val value = context.args.requiredString("value").trim()
         // 未知键在弹卡之前就拦掉：不要为一个注定失败的写入去打扰用户。
+        // 结构化判定走宿主的 isWritable，不再匹配回读文本里的自然语言报错，避免文案一改就漏判。
+        if (!service.isWritable(key)) {
+            return "Error: unknown setting key \"$key\". Call settings_keys to list the writable keys."
+        }
         val snapshot = service.read(listOf(key))
-        if (snapshot.startsWith("Error:") || snapshot.contains("not a writable setting")) return snapshot
         val approved = context.confirm(
             title = aiContext.getString(R.string.ai_approval_setting),
             detail = writeDetail(key, snapshot, value),

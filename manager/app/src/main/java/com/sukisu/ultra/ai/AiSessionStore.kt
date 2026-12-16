@@ -12,6 +12,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import android.util.Log
 import java.io.File
 import java.security.MessageDigest
 import java.util.LinkedHashMap
@@ -51,6 +52,38 @@ data class AiSessionMeta(
     val updatedAt: Long = 0L,
     val turnCount: Int = 0,
 )
+
+/**
+ * 一条用户消息随附的图片/文件旁路快照（与落盘轮次按序号对齐）。
+ *
+ * [AiTurn] 不落附件（见 AiSettings.kt），进程重建后内存里的 `images`/`files` 会丢；
+ * 这里把附件按会话单独存一份 JSON，重发（重新生成 / 编辑重发）时按轮次序号取回。
+ * 读不到时调用方保持现状（纯文本重发），不崩。
+ */
+data class AiAttachmentGroup(
+    val images: List<AiImage> = emptyList(),
+    val files: List<AiFileAttachment> = emptyList(),
+)
+
+@Serializable
+private data class StoredAttachmentImage(val mimeType: String = "", val base64: String = "")
+
+@Serializable
+private data class StoredAttachmentFile(
+    val name: String = "",
+    val mimeType: String = "",
+    val base64: String = "",
+    val sizeBytes: Long = 0L,
+)
+
+@Serializable
+private data class StoredAttachmentGroup(
+    val images: List<StoredAttachmentImage> = emptyList(),
+    val files: List<StoredAttachmentFile> = emptyList(),
+)
+
+@Serializable
+private data class StoredAttachmentSnapshot(val groups: List<StoredAttachmentGroup> = emptyList())
 
 /**
  * 一次恢复写回的结果：写了几条、因上限丢了几条、删了几条。
@@ -120,6 +153,17 @@ object AiSessionStore {
     /** 只缓存最近碰过的几个会话：列表靠索引，轮次按需读。 */
     private const val CACHE_SESSIONS = 16
 
+    /** 附件旁路快照目录（位于 filesDir，随会话数据一起清理）。 */
+    private const val ATTACH_DIR = "attachments"
+
+    /**
+     * 单会话附件快照总大小上限（base64 字节）。
+     *
+     * 图片 5×4MB、文件 5×10MB 是发送侧上限；旁路快照不应该把 filesDir 撑爆，
+     * 超过就整体降级为不落盘（重发时按纯文本处理），而不是写半截大文件。
+     */
+    private const val MAX_ATTACHMENT_SNAPSHOT_BYTES = 24L * 1024 * 1024
+
     /**
      * 等恢复队列的上限。
      *
@@ -175,6 +219,12 @@ object AiSessionStore {
 
         data class Put(val session: AiSession, override val generation: Int) : Op
         data class Delete(val id: String, override val generation: Int) : Op
+        /** 附件旁路快照随会话一起走串行队列，避免与会话文件写入交错。 */
+        data class PutAttachments(
+            val sessionId: String,
+            val groups: List<StoredAttachmentGroup>,
+            override val generation: Int,
+        ) : Op
         data class Restore(
             val incoming: List<AiSession>,
             val replace: Boolean,
@@ -205,7 +255,15 @@ object AiSessionStore {
     private fun liveLocked(): List<AiSessionMeta> {
         liveIndex?.let { return it }
         val base = if (prefs().contains(KEY_INDEX)) {
-            decodeIndex(prefs().getString(KEY_INDEX, null))
+            val raw = prefs().getString(KEY_INDEX, null)
+            val decoded = runCatching { json.decodeFromString<List<AiSessionMeta>>(raw.orEmpty()) }.getOrNull()
+            if (decoded != null) {
+                decoded
+            } else {
+                // 索引 JSON 损坏：尝试从磁盘上还在的会话文件重建一份，避免条目整体消失。
+                Log.w("AiSessionStore", "Session index unreadable; rebuilding from session files.")
+                rebuildIndexFromFiles()
+            }
         } else {
             // 迁移还没跑完：直接读旧 blob 的元数据。首读成本与旧版本一致，之后就走索引了。
             emptyList()
@@ -215,6 +273,21 @@ object AiSessionStore {
         val list = (base + pendingLegacyLocked(base)).sortedByDescending { it.updatedAt }
         liveIndex = list
         return list
+    }
+
+    /** 索引损坏时从会话文件重建元数据清单；损坏文件已被 [quarantineCorrupt] 隔离，这里只捡可读的。 */
+    private fun rebuildIndexFromFiles(): List<AiSessionMeta> {
+        val dir = dir()
+        val files = dir.listFiles { f ->
+            f.isFile && f.name.endsWith(".json") &&
+                !f.name.contains(".attachments.") && !f.name.contains(".corrupt-")
+        } ?: return emptyList()
+        return files.mapNotNull { file ->
+            runCatching { json.decodeFromString<AiSession>(file.readText()) }
+                .getOrNull()
+                ?.takeIf { it.id.isNotBlank() }
+                ?.let { metaOf(it) }
+        }.sortedByDescending { it.updatedAt }
     }
 
     /** 必须持锁调用：旧 blob 里还没迁移完的那几条（索引里已有同 id 的以索引为准）。 */
@@ -240,21 +313,59 @@ object AiSessionStore {
     fun list(): List<AiSession> = index().mapNotNull { meta -> load(meta.id) }
 
     fun load(id: String): AiSession? {
-        val cached = synchronized(lock) { cache[id] }
-        if (cached != null) {
-            // 缓存里可能是已经被删掉/被上限淘汰的那条：索引里没有它就不要交出去。
-            val stillListed = synchronized(lock) { liveIndex?.any { it.id == id } }
-            if (stillListed != false) return cached
-            synchronized(lock) { cache.remove(id) }
-        }
-        val file = File(dir(), fileNameFor(id))
-        val session = if (file.isFile) {
-            runCatching { json.decodeFromString<AiSession>(file.readText()) }.getOrNull()
-        } else {
-            null
-        } ?: legacySession(id) ?: return null
+        val cached = cachedListed(id)
+        if (cached != null) return cached
+        val session = readFromDisk(id) ?: legacySession(id) ?: return null
         synchronized(lock) { cache[id] = session }
         return session
+    }
+
+    /**
+     * 异步读会话：缓存命中直接返回；未命中把磁盘读 + JSON 解码放到 [Dispatchers.IO]，
+     * 避免主线程在长历史 / 缓存未命中时做文件 IO 与大 JSON 解析（见审查 P2-7）。
+     * 回到调用线程后结果一次性回填缓存；代数闸门由 ViewModel 在调用前后自行校验。
+     */
+    suspend fun loadAsync(id: String): AiSession? = withContext(Dispatchers.IO) {
+        val cached = cachedListed(id)
+        if (cached != null) return@withContext cached
+        val session = readFromDisk(id) ?: legacySession(id) ?: return@withContext null
+        synchronized(lock) { cache[id] = session }
+        session
+    }
+
+    /** 缓存命中且该会话仍在索引里；已被删除/淘汰的条目从缓存清掉。 */
+    private fun cachedListed(id: String): AiSession? {
+        val cached = synchronized(lock) { cache[id] } ?: return null
+        val stillListed = synchronized(lock) { liveIndex?.any { it.id == id } }
+        if (stillListed != false) return cached
+        synchronized(lock) { cache.remove(id) }
+        return null
+    }
+
+    /**
+     * 读单会话文件；解码失败时把损坏文件改名隔离（保留数据不删），再回落到旧 blob。
+     *
+     * 文件被写一半杀掉、外部改动或字段不兼容都会让反序列化异常；旧写法直接返回 null，
+     * 条目从列表消失且没有恢复途径。改名 `.corrupt-<时间戳>` 后文件仍在磁盘上，
+     * 下次启动不会重复解析失败，用户也能从备份/隔离文件里找回。
+     */
+    private fun readFromDisk(id: String): AiSession? {
+        val file = File(dir(), fileNameFor(id))
+        if (!file.isFile) return null
+        val session = runCatching { json.decodeFromString<AiSession>(file.readText()) }.getOrNull()
+        if (session == null) quarantineCorrupt(file)
+        return session
+    }
+
+    /** 损坏文件改名隔离：保留原始内容，仅追加 `.corrupt-<时间戳>` 后缀，不删除。 */
+    private fun quarantineCorrupt(file: File) {
+        runCatching {
+            val stamp = System.currentTimeMillis().toString()
+            val target = File(file.parentFile, file.nameWithoutExtension + ".corrupt-$stamp.json")
+            if (file.renameTo(target)) {
+                Log.w("AiSessionStore", "Quarantined corrupt session file: ${file.name} -> ${target.name}")
+            }
+        }
     }
 
     /** 迁移失败留下的旧 blob 里的某一条：那条会话的文件还没写出来，只能从这里读。 */
@@ -317,6 +428,54 @@ object AiSessionStore {
         queue.trySend(Op.Delete(id, generation))
         if (activeId() == id) {
             prefs().edit().remove(KEY_ACTIVE).apply()
+        }
+    }
+
+    // ------------------------------------------------- 附件旁路快照
+
+    private fun attachFileFor(sessionId: String): File =
+        File(File(dir(), ATTACH_DIR), fileNameFor(sessionId) + ".attachments.json")
+
+    /**
+     * 保存会话的附件快照，与落盘轮次按序号对齐。
+     *
+     * 走串行 IO 队列：不与会话文件写入交错；tmp + rename 原子写。整体超大小上限时降级为
+     * 不落盘（重发按纯文本处理），不写半截大文件。失败不影响会话历史本身。
+     */
+    fun saveAttachmentGroups(sessionId: String, groups: List<AiAttachmentGroup>) {
+        if (sessionId.isBlank()) return
+        val totalBytes = groups.sumOf { group ->
+            group.images.sumOf { it.base64.length } + group.files.sumOf { it.base64.length }
+        }
+        if (totalBytes > MAX_ATTACHMENT_SNAPSHOT_BYTES) {
+            Log.w("AiSessionStore", "Attachment snapshot too large for session $sessionId; skipped.")
+            return
+        }
+        val stored = groups.map { group ->
+            StoredAttachmentGroup(
+                images = group.images.map { StoredAttachmentImage(it.mimeType, it.base64) },
+                files = group.files.map {
+                    StoredAttachmentFile(it.name, it.mimeType, it.base64, it.sizeBytes)
+                },
+            )
+        }
+        val generation = synchronized(lock) { restoreGeneration }
+        queue.trySend(Op.PutAttachments(sessionId, stored, generation))
+    }
+
+    /** 读回附件快照；文件缺失/损坏时返回空列表，调用方保持现状（纯文本重发）不崩。 */
+    fun loadAttachmentGroups(sessionId: String): List<AiAttachmentGroup> {
+        if (sessionId.isBlank()) return emptyList()
+        val file = attachFileFor(sessionId)
+        if (!file.isFile) return emptyList()
+        val snapshot = runCatching {
+            json.decodeFromString<StoredAttachmentSnapshot>(file.readText())
+        }.getOrNull() ?: return emptyList()
+        return snapshot.groups.map { group ->
+            AiAttachmentGroup(
+                images = group.images.map { AiImage(it.mimeType, it.base64) },
+                files = group.files.map { AiFileAttachment(it.name, it.mimeType, it.base64, it.sizeBytes) },
+            )
         }
     }
 
@@ -449,7 +608,16 @@ object AiSessionStore {
                 }
                 writeIndex(next)
                 File(dir(), fileNameFor(op.id)).delete()
+                // 会话删掉后附件快照一并清理，不留垃圾。
+                runCatching { attachFileFor(op.id).delete() }
                 synchronized(lock) { cache.remove(op.id) }
+            }
+
+            is Op.PutAttachments -> {
+                if (isStale(op.generation)) return
+                val snapshot = StoredAttachmentSnapshot(op.groups)
+                writeSessionFile(attachFileFor(op.sessionId), json.encodeToString(snapshot))
+                pruneOrphanAttachments()
             }
 
             // 队列里抛异常也要让等待方知道：completeExceptionally 会被 applyRestore 折成 STALLED，
@@ -467,11 +635,18 @@ object AiSessionStore {
     private fun restoreNow(op: Op.Restore): SessionRestoreResult {
         // 闸门下沉到这里：`AiChatBackupSource` 入口已经查过一次，这次查的是「检查之后、排队期间
         // 才开始的那一轮」。生成中的一轮收尾时会整条写回；让它先结束，比"恢复了但少最后几条"好。
-        if (AiChatActivity.isGenerating) {
+        //
+        // 「是否在生成」与「恢复代数自增」必须放在同一把锁里：以前先查标志、再单独自增，
+        // 窄窗内入队的 Put 带着旧代数，执行时被判 stale 丢弃，可能丢掉最后几条未落盘消息。
+        val generating = synchronized(lock) {
+            val running = AiChatActivity.isGenerating
+            if (!running) restoreGeneration++
+            running
+        }
+        if (generating) {
             return SessionRestoreResult(written = 0, status = SessionRestoreResult.Status.BUSY)
         }
         // 从这一刻起，任何「现在之前发起」的保存都不能再往盘上写——它们带的是旧快照。
-        synchronized(lock) { restoreGeneration++ }
 
         val current = synchronized(lock) { liveLocked().toList() }
         // 归档恢复进来的会话同样先按单会话上限裁轮次，写盘与索引都用这份裁剪后的快照。
@@ -512,8 +687,11 @@ object AiSessionStore {
         current.forEach { meta ->
             if (meta.id !in keptIds) {
                 File(dir(), fileNameFor(meta.id)).delete()
+                // 被恢复删掉的会话，附件快照一并清理。
+                runCatching { attachFileFor(meta.id).delete() }
             }
         }
+        pruneOrphanAttachments()
         synchronized(lock) {
             liveIndex = finalMetas
             // 恢复之后缓存里可能躺着被删掉的会话（覆盖删掉的本机会话、被上限挤掉的）：
@@ -550,13 +728,16 @@ object AiSessionStore {
     private fun decodeIndex(raw: String?): List<AiSessionMeta> {
         if (raw.isNullOrBlank()) return emptyList()
         return runCatching { json.decodeFromString<List<AiSessionMeta>>(raw) }
+            .onFailure { Log.w("AiSessionStore", "Index JSON unreadable: ${it.message}") }
             .getOrDefault(emptyList())
             .sortedByDescending { it.updatedAt }
     }
 
     private fun decodeLegacy(raw: String?): List<AiSession> {
         if (raw.isNullOrBlank()) return emptyList()
-        return runCatching { json.decodeFromString<List<AiSession>>(raw) }.getOrDefault(emptyList())
+        return runCatching { json.decodeFromString<List<AiSession>>(raw) }
+            .onFailure { Log.w("AiSessionStore", "Legacy blob unreadable: ${it.message}") }
+            .getOrDefault(emptyList())
     }
 
     /**
@@ -567,7 +748,7 @@ object AiSessionStore {
      * system 消息（系统提示每次发送时按配置现算），这里保留 system 只是防御性写法，兼容老数据
      * 或将来可能写入的系统条目。
      */
-    private fun capTurns(turns: List<AiTurn>): List<AiTurn> {
+    internal fun capTurns(turns: List<AiTurn>): List<AiTurn> {
         if (turns.size <= MAX_TURNS_PER_SESSION) return turns
         val first = turns.first()
         val head = if (first.role == "system") listOf(first) else emptyList()
@@ -583,12 +764,24 @@ object AiSessionStore {
     )
 
     /** 会话 id 来自归档（外部可写），落成文件名前必须收窄；认不出的用哈希兜底。 */
-    private fun fileNameFor(id: String): String =
+    internal fun fileNameFor(id: String): String =
         if (SAFE_ID.matches(id)) "$id.json" else sha256Hex(id) + ".json"
 
-    private fun sha256Hex(text: String): String =
+    internal fun sha256Hex(text: String): String =
         MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it) }
+
+    /** 清理索引里已不存在的会话留下的附件快照；只在 IO 串行队列里调用。 */
+    private fun pruneOrphanAttachments() {
+        val dir = File(dir(), ATTACH_DIR)
+        if (!dir.isDirectory) return
+        val expected = synchronized(lock) {
+            persistedLocked().map { attachFileFor(it.id).name }.toSet()
+        }
+        dir.listFiles()?.forEach { file ->
+            if (file.isFile && file.name !in expected) runCatching { file.delete() }
+        }
+    }
 
     /**
      * 会话文件整写：先写同目录的 `.tmp`，再 rename 覆盖。

@@ -85,6 +85,12 @@ interface AiSettingsService {
     /** 写一个键。返回回读后的真实值，不是请求值。 */
     suspend fun write(key: String, value: String): String
 
+    /**
+     * 结构化判断一个键是否在白名单内。工具层用它拦截未知键，不再匹配返回文本里的
+     * 自然语言报错（文案一改就会漏判）；false 表示键不可写，不要走 [write]。
+     */
+    suspend fun isWritable(key: String): Boolean
+
     /** 动态壁纸：从用户选中的文件设置，[fps] 只接受 0/24/30/60，[speed] 会被夹到 0.25..2。 */
     suspend fun setDynamicWallpaper(uri: Uri, fps: Int, speed: Float): String
 

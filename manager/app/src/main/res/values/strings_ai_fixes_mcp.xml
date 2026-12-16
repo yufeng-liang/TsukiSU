@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <!-- MCP / 本地工具加固修复的补充文案；键统一前缀 ai_fix_mcp_，不并入共享 strings_ai.xml -->
+  <string name="ai_fix_mcp_err_protocol_version">Unsupported MCP protocol version returned by the server: %1$s</string>
+  <string name="ai_fix_mcp_err_endpoint_not_found">The MCP endpoint was not found or is unreachable; check the server URL.</string>
+  <string name="ai_fix_mcp_err_session_expired">The MCP session has expired; reconnecting…</string>
+  <string name="ai_fix_mcp_err_too_many_redirects">Too many redirects; the connection was closed.</string>
+  <string name="ai_fix_mcp_import_stdio">Command-line (stdio) transport is not supported yet.</string>
+  <string name="ai_fix_mcp_import_bad_url">The server address is missing, invalid, or not allowed.</string>
+  <string name="ai_fix_mcp_import_bad_header">Header "%1$s" is invalid: the name must be a valid token and the value must not contain CR/LF.</string>
+  <string name="ai_fix_mcp_import_duplicate">A server with the same address has already been imported.</string>
+</resources>

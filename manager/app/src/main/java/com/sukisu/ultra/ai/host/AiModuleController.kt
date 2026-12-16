@@ -29,9 +29,11 @@ import kotlin.time.Duration.Companion.milliseconds
 /**
  * Read the module repository index and install a registry release. This mirrors
  * the module repository detail screen: the ZIP is downloaded from the registry
- * document's asset and handed to ksud through the normal install path. The
- * registry detail document carries no digest, so the download runs without the
- * SHA-256 check (the same trade-off the repo detail screen makes).
+ * document's asset and handed to ksud through the normal install path.
+ *
+ * 注册表条目可选自带 SHA-256（asset.sha256，形如 `sha256:<64hex>`）：能解析出合法摘要时
+ * 下载带上大小 + 哈希校验；来源没给或形状不合法时退回不校验下载，并在安装结果里明示
+ * 「未校验完整性」，口径与仓库详情页一致，不编造字段。
  */
 object AiModuleController {
 
@@ -102,11 +104,15 @@ object AiModuleController {
                     "Available: ${detail.releases.joinToString { it.tagName }}"
             )
             val asset = release.assets.first()
+            // 能解析出合法 SHA-256 就带上大小 + 哈希校验；解析不出（来源没给或形状不对）
+            // 退回不校验下载，结果里要明示「未校验完整性」。
+            val expected = ExpectedFile.parse(asset.size, asset.sha256)
 
             val downloadId = DownloadManager.enqueue(
                 context = ksuApp,
                 url = asset.downloadUrl,
                 fileName = asset.name,
+                expected = expected,
             )
             onProgress("Downloading ${asset.name}…")
             val finalState = withTimeoutOrNull((10 * 60 * 1000L).milliseconds) {
@@ -140,6 +146,10 @@ object AiModuleController {
             buildString {
                 append("Installed ${moduleId.trim()} ${release.tagName}.")
                 if (result.showReboot) append(" Reboot to activate it.")
+                if (expected == null) {
+                    append(" Integrity: the registry published no SHA-256 for this asset, so the ZIP " +
+                        "was installed without hash verification.")
+                }
                 val output = stdout.toString().trim()
                 if (output.isNotEmpty()) append("\n").append(output.take(1200))
             }

@@ -20,6 +20,7 @@ import com.sukisu.ultra.data.backup.ShellPartitionIo
 import com.sukisu.ultra.data.backup.TransferProgress
 import com.sukisu.ultra.data.backup.WebDavBackupStorage
 import com.sukisu.ultra.data.backup.reasonOf
+import com.sukisu.ultra.R
 import com.sukisu.ultra.data.repository.SettingsRepository
 import com.sukisu.ultra.data.repository.SettingsRepositoryImpl
 import com.sukisu.ultra.ksuApp
@@ -411,7 +412,7 @@ object AiBackupController : AiBackupService {
     }
 
     /** 把模型传来的 mode 字符串转成枚举；认不出来按兼容处理（保守的一边）。 */
-    private fun parseMode(raw: String): RestoreMode = RestoreMode.parse(raw) ?: RestoreMode.MERGE
+    internal fun parseMode(raw: String): RestoreMode = RestoreMode.parse(raw) ?: RestoreMode.MERGE
 
     /**
      * 传了一个认不出的 mode 时的说明。
@@ -426,7 +427,10 @@ object AiBackupController : AiBackupService {
         null
     }
 
-    /** AI 设置归档的事实：provider / MCP 数量，以及这份归档带不带 API Key。 */
+    /**
+     * AI 设置归档的事实：主端点、每个供应商端点、每个 MCP 地址、systemPrompt 预览，
+     * 以及被校验跳过的非法条目。恢复确认页必须能对着地址逐条核对，而不是只给数量。
+     */
     private suspend fun aiSettingsFacts(
         repository: BackupRepository,
         origin: BackupOrigin,
@@ -434,21 +438,47 @@ object AiBackupController : AiBackupService {
     ): List<String> {
         val text = repository.readEntryText(origin, entry)
             ?: return listOf("- The archive body cannot be read, so the content cannot be checked; confirm where it came from before restoring.")
-        val parsed = runCatching { AiBackupCodec.parseSettingsWithMeta(text) }.getOrNull()
+        val parsed = runCatching { AiBackupCodec.parseSettingsWithAudit(text) }.getOrNull()
             ?: return listOf("- The archive body cannot be parsed, so a restore would be refused.")
         val bundle = parsed.bundle
-        return listOf(
-            "- Archive content: " + bundle.config.providers.size + " provider(s), " + bundle.servers.size + " MCP server(s).",
-            // 带 Key 的归档会覆盖本机 Key，不带则保留本机 Key：这两句话决定用户点不点恢复。
-            if (parsed.hasSecrets) {
-                "- This archive contains API keys: restoring replaces the keys on this device with the archive's."
-            } else {
-                "- This archive has no API keys: the keys already on this device are kept."
-            },
-        )
+        val facts = mutableListOf<String>()
+        facts += "- Archive content: " + bundle.config.providers.size + " provider(s), " +
+            bundle.servers.size + " MCP server(s)."
+        if (bundle.config.endpoint.isNotBlank()) {
+            facts += "- Main endpoint: " + clamp(bundle.config.endpoint, NAME_CHARS)
+        }
+        bundle.config.providers.forEach { provider ->
+            facts += "- Provider: " + clamp(provider.name.ifBlank { provider.id }, 40) +
+                " | endpoint: " + clamp(provider.endpoint, NAME_CHARS)
+        }
+        bundle.servers.forEach { server ->
+            val disabledNote = if (!server.enabled) " (disabled by the archive; verify it before enabling)" else ""
+            facts += "- MCP server: " + clamp(server.name.ifBlank { server.id }, 40) +
+                " | URL: " + clamp(server.url, NAME_CHARS) + disabledNote
+        }
+        if (bundle.config.systemPrompt.isNotBlank()) {
+            facts += "- System prompt preview: " + clamp(bundle.config.systemPrompt, SYSTEM_PROMPT_CHARS)
+        }
+        if (parsed.skips.isNotEmpty()) {
+            facts += "- Invalid entries skipped (they are not written back to this device):"
+            parsed.skips.forEach { skip ->
+                facts += "  - " + skip.kind + " " + clamp(skip.label, 40) + ": " + skip.reason
+            }
+        }
+        // 供应商模型没有逐供应商开关字段：归档带来的供应商只能靠用户核对端点与模型后再用。
+        if (bundle.config.providers.isNotEmpty()) {
+            facts += "- Providers brought by this archive have no per-provider enable switch; check their endpoints and models before restoring."
+        }
+        // 带 Key 的归档会覆盖本机 Key，不带则保留本机 Key：这两句话决定用户点不点恢复。
+        facts += if (parsed.hasSecrets) {
+            "- This archive contains API keys: restoring replaces the keys on this device with the archive's."
+        } else {
+            "- This archive has no API keys: the keys already on this device are kept."
+        }
+        return facts
     }
 
-    /** AI 聊天归档的事实：会话数，以及旧格式迁移留下的轮次数。 */
+    /** AI 聊天归档的事实：会话数、旧格式轮次数，以及敏感内容提示。 */
     private suspend fun aiChatFacts(
         repository: BackupRepository,
         origin: BackupOrigin,
@@ -460,6 +490,8 @@ object AiBackupController : AiBackupService {
             ?: return listOf("- The archive body cannot be parsed, so a restore would be refused.")
         return listOf(
             "- Archive content: " + parsed.sessions.size + " session(s), " + parsed.history.size + " legacy turn(s).",
+            // 聊天记录是完整对话原文：用户可能粘过密码、地址、会话令牌等敏感信息，确认前必须点明。
+            "- " + ksuApp.getString(R.string.ai_fix_backup_chat_archive_warning),
         )
     }
 
@@ -640,6 +672,9 @@ object AiBackupController : AiBackupService {
                 // 其余两类传 null = 全部——否则 kinds=[module,partition] 时分区侧会被静默过滤成 0 条，
                 // 用户会以为设备上没有分区。
                 val perKindSelection = if (kind == BackupKind.MODULE) selection else null
+                if (kind == BackupKind.AI_CHAT) {
+                    appendLine("- " + ksuApp.getString(R.string.ai_fix_backup_chat_archive_warning))
+                }
                 val results = try {
                     repository.backup(
                         origins = origins,
@@ -967,7 +1002,7 @@ object AiBackupController : AiBackupService {
     // ---------- 参数解析与共用小工具 ----------
 
     /** origin 字符串 → 枚举；不认识返回 null，由调用方给一句可读的提示，不抛异常。 */
-    private fun parseOrigin(raw: String): BackupOrigin? = when (raw.trim().lowercase()) {
+    internal fun parseOrigin(raw: String): BackupOrigin? = when (raw.trim().lowercase()) {
         "local", "local-side" -> BackupOrigin.LOCAL
         "cloud", "cloud-side" -> BackupOrigin.CLOUD
         else -> null
@@ -979,7 +1014,7 @@ object AiBackupController : AiBackupService {
      * 英文 wireName 之外也认中文别名：parseOrigin 那边一直认「本机 / 云端」，类别这边只认英文，
      * 模型换个说法就会突然失效。两边容错程度要对齐，所以这里也补一套中文。
      */
-    private fun parseKind(raw: String): BackupKind? {
+    internal fun parseKind(raw: String): BackupKind? {
         val needle = raw.trim().lowercase()
         if (needle.isEmpty()) return null
         val aliased = when (needle) {
@@ -1083,7 +1118,7 @@ object AiBackupController : AiBackupService {
             basePartition(a).equals(basePartition(b), ignoreCase = true)
     }
 
-    private fun basePartition(name: String): String =
+    internal fun basePartition(name: String): String =
         if (name.length > 2 && (name.endsWith("_a") || name.endsWith("_b"))) {
             name.dropLast(2)
         } else {
@@ -1093,7 +1128,7 @@ object AiBackupController : AiBackupService {
     private fun partitionNames(partitions: List<PartitionInfo>): String =
         if (partitions.isEmpty()) "partition list unavailable" else partitions.joinToString(", ") { it.name }
 
-    private fun shortHash(sha256: String): String = sha256.take(HASH_PREFIX)
+    internal fun shortHash(sha256: String): String = sha256.take(HASH_PREFIX)
 
     /** 结构化失败原因 → 一句话；优先复用 [BackupText] 的既有文案，渲染不出来才退回细节原文。 */
     private fun reasonText(reason: BackupReason): String {
@@ -1126,7 +1161,7 @@ object AiBackupController : AiBackupService {
      * 归档文件名、模块名、第三方报错都是外部内容，原样塞进上下文既可能撑爆长度，
      * 也可能用换行伪造出新的段落结构。
      */
-    private fun clamp(text: String, limit: Int): String {
+    internal fun clamp(text: String, limit: Int): String {
         val flat = text.replace(Regex("[\\u0000-\\u001f\\u007f]+"), " ")
             .replace(Regex("\\s+"), " ")
             .trim()
@@ -1139,7 +1174,7 @@ object AiBackupController : AiBackupService {
      */
     private fun backupSettings(): SettingsRepository = SettingsRepositoryImpl()
 
-    private fun onOff(value: Boolean): String = if (value) "on" else "off"
+    internal fun onOff(value: Boolean): String = if (value) "on" else "off"
 
     /** 自动备份结果：OK 说清「全部成功」，PARTIAL 说清「有失败」，别让用户自己猜枚举名。 */
     private fun outcomeLabel(outcome: AutoBackupOutcome): String = when (outcome) {
@@ -1149,7 +1184,7 @@ object AiBackupController : AiBackupService {
     }
 
     /** 毫秒时间戳 → 本机时区的可读时间；0 或异常值直接说「时间未知」，不打印 1970。 */
-    private fun formatEpoch(epochMs: Long): String {
+    internal fun formatEpoch(epochMs: Long): String {
         if (epochMs <= 0L) return "time unknown"
         return try {
             SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(epochMs))
@@ -1257,6 +1292,7 @@ object AiBackupController : AiBackupService {
     private const val HASH_PREFIX = 12
     private const val NAME_CHARS = 80
     private const val REASON_CHARS = 240
+    private const val SYSTEM_PROMPT_CHARS = 160
     private const val SUPPORTED_ORIGINS = "local, cloud"
     private const val SUPPORTED_KINDS =
         "module, partition, repo, settings, ai_settings, ai_chat"

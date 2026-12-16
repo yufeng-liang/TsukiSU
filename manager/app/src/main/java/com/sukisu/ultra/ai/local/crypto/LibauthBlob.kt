@@ -81,6 +81,9 @@ internal object LibauthBlob {
     @Volatile
     private var memory: ByteArray? = null
 
+    /** 内存缓存双检的锁：并发首次加载只允许一个线程解包 APK，其余线程等结果。 */
+    private val memoryLock = Any()
+
     /** 用户显式指定的酷安 APK 路径，非空时优先使用 */
     @Volatile
     var explicitApkPath: String? = null
@@ -93,41 +96,45 @@ internal object LibauthBlob {
      */
     fun load(context: Context): ByteArray {
         memory?.let { return it }
-        val cached = readCache(context)
-        if (cached != null) {
-            memory = cached
-            memorySource = BlobSource.EXTRACTED
-            return cached
+        synchronized(memoryLock) {
+            // 拿到锁后再查一次：等待期间可能已有别的线程解包完写回缓存。
+            memory?.let { return it }
+            val cached = readCache(context)
+            if (cached != null) {
+                memory = cached
+                memorySource = BlobSource.EXTRACTED
+                return cached
+            }
+            val extracted = try {
+                extractFresh(context)
+            } catch (e: CoolapkAuthException) {
+                lastExtractError = e.message
+                null
+            } catch (e: Exception) {
+                lastExtractError = e.message ?: e.javaClass.simpleName
+                null
+            }
+            if (extracted != null) {
+                writeCache(context, extracted)
+                memory = extracted
+                memorySource = BlobSource.EXTRACTED
+                lastExtractError = null
+                return extracted
+            }
+            val bundled = try {
+                loadBundled(context)
+            } catch (e: CoolapkAuthException) {
+                throw CoolapkAuthException(
+                    e.message.orEmpty() + "；从酷安 APK 提取也不可用：" +
+                        (lastExtractError ?: "原因未知"),
+                    e.kind,
+                )
+            }
+            lastExtractError = lastExtractError ?: "APK 提取不可用"
+            memory = bundled
+            memorySource = BlobSource.BUNDLED
+            return bundled
         }
-        val extracted = try {
-            extractFresh(context)
-        } catch (e: CoolapkAuthException) {
-            lastExtractError = e.message
-            null
-        } catch (e: Exception) {
-            lastExtractError = e.message ?: e.javaClass.simpleName
-            null
-        }
-        if (extracted != null) {
-            writeCache(context, extracted)
-            memory = extracted
-            memorySource = BlobSource.EXTRACTED
-            lastExtractError = null
-            return extracted
-        }
-        val bundled = try {
-            loadBundled(context)
-        } catch (e: CoolapkAuthException) {
-            throw CoolapkAuthException(
-                e.message.orEmpty() + "；从酷安 APK 提取也不可用：" +
-                    (lastExtractError ?: "原因未知"),
-                e.kind,
-            )
-        }
-        lastExtractError = lastExtractError ?: "APK 提取不可用"
-        memory = bundled
-        memorySource = BlobSource.BUNDLED
-        return bundled
     }
 
     /** 当前签名数据从哪来；[BlobSource.NONE] 表示两边都拿不到。 */

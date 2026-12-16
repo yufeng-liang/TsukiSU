@@ -3,6 +3,7 @@ package com.sukisu.ultra.ai
 import java.io.InterruptedIOException
 import java.net.ConnectException
 import java.net.SocketTimeoutException
+import java.net.URI
 import java.net.UnknownHostException
 import java.time.Duration
 import kotlinx.coroutines.CancellationException
@@ -99,7 +100,11 @@ object AiWebSearch {
 
     /** AnySearch 正文提取端点。 */
     private const val ANYSEARCH_EXTRACT_ENDPOINT = "https://api.anysearch.com/v1/extract"
-    private const val MAX_RESULTS = 5
+    /**
+     * 单次搜索最多返回的结果条数。与 [AiWebController] 的上限统一为 10；
+     * 工具层（AiTools）默认传 8，这里只做封顶，不再夹到 5。
+     */
+    internal const val MAX_RESULTS = 10
     private const val MAX_SUMMARY_CHARS = 900
     private const val MAX_OUTPUT_CHARS = 5000
     private const val MAX_ERROR_BODY_CHARS = 300
@@ -137,9 +142,11 @@ object AiWebSearch {
 
     // 宿主 app 已开启 core library desugaring（见 manager/app/build.gradle.kts），
     // java.time.Duration 在 API 24/25 上会被脱糖；这里抑制库模块单独 lint 的 NewApi 误报。
+    // 自定义 Dns 在建连侧复验解析地址，堵住入口校验与建连之间的 DNS 重绑定窗口（P2-1）。
     @Suppress("NewApi")
     private val client = OkHttpClient.Builder()
         .callTimeout(Duration.ofSeconds(30))
+        .dns(AiWebVerifyingDns)
         .build()
 
     private val whitespace = Regex("\\s+")
@@ -562,7 +569,11 @@ object AiWebSearch {
      * 没有任何结果时返回 [NO_WEB_RESULT_TEXT]。
      */
     internal fun formatResults(results: List<SearchResult>, max: Int = MAX_RESULTS): String {
+        // 按规范化 URL 去重：同一链接被服务商重复收录、或不同段落重复同一 URL 时合并，
+        // 保留首次出现的标题与摘要（P3-32）。
+        val seen = HashSet<String>()
         val valid = results.filter { it.url.isNotBlank() }
+            .filter { seen.add(normalizeUrlForDedup(it.url)) }
         if (valid.isEmpty()) return NO_WEB_RESULT_TEXT
         return valid.take(max).mapIndexed { index, item ->
             buildString {
@@ -577,6 +588,19 @@ object AiWebSearch {
             }
         }.joinToString("\n\n").take(MAX_OUTPUT_CHARS)
     }
+    /** 规范化 URL 用于去重：小写 scheme/host、去 fragment、去掉尾部斜杠；解析失败按原文小写。 */
+    private fun normalizeUrlForDedup(url: String): String {
+        val cleaned = url.trim()
+        val uri = runCatching { URI(cleaned) }.getOrNull() ?: return cleaned.lowercase()
+        val scheme = uri.scheme?.lowercase().orEmpty()
+        val host = uri.host?.lowercase()?.trim('[', ']') ?: return cleaned.lowercase()
+        val port = uri.port.takeIf { it != -1 }?.let { ":$it" }.orEmpty()
+        var path = uri.path.orEmpty()
+        if (path.length > 1) path = path.trimEnd('/')
+        val query = uri.query?.let { "?$it" }.orEmpty()
+        return "$scheme://$host$port$path$query"
+    }
+
     private fun JsonObject.string(key: String): String? =
         (this[key] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
 }

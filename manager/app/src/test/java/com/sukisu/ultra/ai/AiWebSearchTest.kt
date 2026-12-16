@@ -76,6 +76,20 @@ class AiWebSearchTest {
     }
 
     @Test
+    fun formatResultsDeduplicatesByNormalizedUrl() {
+        val results = listOf(
+            SearchResult("A", "https://a.example/x", "s1"),
+            // 仅尾部斜杠 / 路径大小写差异视为同一链接，合并并保留首次标题摘要。
+            SearchResult("A dup", "https://a.example/x/", "s2"),
+            SearchResult("B", "https://b.example/y", "s3"),
+        )
+        val out = AiWebSearch.formatResults(results)
+        assertEquals(1, out.split("https://a.example").size - 1)
+        assertTrue(out.contains("https://b.example/y"))
+        assertTrue(out.contains("s1"))
+    }
+
+    @Test
     fun malformedResponseReturnsReadableFailure() {
         assertEquals("响应无法解析为 JSON", failure(AiWebSearch.parseTavilyResponse("oops")))
         assertEquals(

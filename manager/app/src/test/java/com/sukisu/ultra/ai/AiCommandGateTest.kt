@@ -78,20 +78,12 @@ class AiCommandGateTest {
     @Test
     fun needsApprovalCommands() {
         val needsApproval = listOf(
-            "settings put global adb_enabled 0",
-            // -n 是临时写、-p 是持久化写，都不是读取形式。
-            "resetprop -n ro.debuggable 0",
-            "resetprop -p ro.debuggable 0",
-            // 两个参数 = 写入形式（`resetprop <name> <value>`）。
-            "resetprop ro.debuggable 0",
             "mkdir -p /data/local/tmp/x",
             // 删的是应用沙盒/模块目录，不是根目录：风险真实但可控，交给用户决定。
             "rm -rf /data/adb",
             "rm -rf /data/local/tmp/x",
             // dd 写普通文件（做镜像备份）是常见操作，不该硬拦。
             "dd if=/dev/zero of=/data/local/tmp/x.img bs=1M count=1",
-            // remount 改的是挂载状态，没有调系统镜像，仍属「可确认」范围。
-            "mount -o remount,rw /system",
             // 普通的包安装/卸载：用户自己装的东西，值得确认而不是禁止。
             "pm uninstall com.example.app",
             "pm install /data/local/tmp/app.apk",
@@ -175,6 +167,18 @@ class AiCommandGateTest {
         assertDecision(AiCommandDecision.NEEDS_APPROVAL, "dumpsys cpuinfo -o /data/local/tmp/o.txt")
     }
 
+    @Test
+    fun readOnlyCommandsCannotReadOtherAppPrivateDirs() {
+        // 其他应用私有目录（登录态/令牌）即便是只读命令，也必须降级人工确认（P2-3）。
+        assertDecision(AiCommandDecision.NEEDS_APPROVAL, "cat /data/data/com.coolapk.market/shared_prefs/a.xml")
+        assertDecision(AiCommandDecision.NEEDS_APPROVAL, "grep secret /data/user/0/com.coolapk.market/a")
+        assertDecision(AiCommandDecision.NEEDS_APPROVAL, "stat /data/app/com.coolapk.market-xxx/base.apk")
+
+        // 本应用自己的目录、/proc、/sys、/system 等只读查询不受影响。
+        assertDecision(AiCommandDecision.READ_ONLY, "cat /proc/cpuinfo")
+        assertDecision(AiCommandDecision.READ_ONLY, "ls /system/lib")
+    }
+
     // ---------------------------------------------------------------------
     // BLOCKED：永不执行
     // ---------------------------------------------------------------------
@@ -209,6 +213,26 @@ class AiCommandGateTest {
             "busybox rm -rf /",
             // `su -c` 里的载荷也会被递归检查。
             "su -c \"rm -rf /\"",
+            // 写系统属性：setprop / resetprop 写旗标与名称=值。
+            "setprop ro.debuggable 1",
+            "resetprop -n ro.debuggable 0",
+            "resetprop -p ro.debuggable 0",
+            "resetprop ro.debuggable 0",
+            // 重挂分区、改系统设置、改应用权限/状态。
+            "mount -o remount,rw /system",
+            "settings put global adb_enabled 0",
+            "settings delete global adb_enabled",
+            "pm grant com.example.app android.permission.CAMERA",
+            "pm disable com.example.app",
+            // 注入输入、改 app ops、强杀进程、销毁文件、改防火墙。
+            "input tap 500 500",
+            "appops set com.example.app RUN_IN_BACKGROUND ignore",
+            "kill -9 1234",
+            "truncate -s 0 /data/local/tmp/x",
+            "shred /data/local/tmp/x",
+            "iptables -A INPUT -j DROP",
+            // 改关键路径属主。
+            "chown root:root /system/build.prop",
         )
         for (command in blocked) assertDecision(AiCommandDecision.BLOCKED, command)
     }

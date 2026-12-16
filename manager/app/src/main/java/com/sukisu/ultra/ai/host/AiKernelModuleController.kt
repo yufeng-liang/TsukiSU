@@ -311,4 +311,40 @@ object AiKernelModuleController : AiKernelModuleService {
 
     private fun describe(error: Exception): String =
         error.message?.takeIf { it.isNotBlank() } ?: error.javaClass.simpleName
+
+    /**
+     * 识别 custom 命令里未被引号包住的 shell 元字符。
+     *
+     * 执行链（只读排查，未改动 ai 目录之外的文件）：工具层 → 本控制器 →
+     * [KernelModuleInstallerRepository] 把命令作为 `--command` 参数交给 ksud；
+     * 管理器这一侧按 argv 加引号隔离，不直接拼 shell。命令最终由 ksud 守护进程在开机时
+     * 解释执行，`%s`（.ko 路径）与 `%a`（参数）的替换发生在 ksud 内部，本仓库看不到。
+     *
+     * 所以这里只做提示、不做拦截：返回在引号外命中的元字符记号（空列表＝未发现分隔/替换）。
+     * 真正的脚本拼装与替换安全性要在 ksud 侧确认；AI 确认卡据此给出显著风险说明。
+     */
+    internal fun customCommandDanger(command: String): List<String> {
+        val found = mutableSetOf<String>()
+        var inSingle = false
+        var inDouble = false
+        var prev = ' '
+        command.forEach { ch ->
+            when {
+                ch == '\'' && !inDouble -> inSingle = !inSingle
+                ch == '"' && !inSingle -> inDouble = !inDouble
+                !inSingle && !inDouble -> when (ch) {
+                    ';' -> found += ";"
+                    '|' -> if (prev != '|') found += "|"
+                    '&' -> if (prev != '&') found += "&"
+                    '(' -> if (prev == '$') found += "$("
+                    '`' -> found += "`"
+                    '>' -> found += ">"
+                    '<' -> found += "<"
+                    '\n' -> found += "newline"
+                }
+            }
+            prev = ch
+        }
+        return found.toList()
+    }
 }

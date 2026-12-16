@@ -30,11 +30,20 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 
-/** 供应商地址必须是完整的 http(s) URL，保存前即时校验。 */
+/** 供应商地址是否是格式合法的 http(s) URL（只查 scheme 与 host，不区分内网/公网）。 */
 internal fun isHttpEndpoint(value: String): Boolean {
     val uri = runCatching { java.net.URI(value.trim()) }.getOrNull() ?: return false
     return (uri.scheme == "http" || uri.scheme == "https") && !uri.host.isNullOrBlank()
 }
+
+/**
+ * 供应商地址是否可保存：格式合法，且明文 http 只用于本机/局域网。
+ *
+ * 公网 http 会把 API Key 与对话内容暴露在链路中间，保存入口必须拦下；
+ * 判定口径与 [AiSettings.isLocalEndpointHost] 一致。
+ */
+internal fun isEndpointUrlAllowed(value: String): Boolean =
+    AiSettings.isEndpointUrlAllowed(value)
 
 /**
  * Material 版新增/编辑供应商的弹窗（与 [AiProviderEditDialogMiuix] 同构）。
@@ -93,10 +102,12 @@ internal fun AiProviderEditDialogMaterial(
                     label = { Text(stringResource(R.string.ai_endpoint) + stringResource(R.string.ai_field_required)) },
                     placeholder = { Text(stringResource(R.string.ai_endpoint_hint)) },
                     singleLine = true,
-                    isError = endpoint.isNotBlank() && !isHttpEndpoint(endpoint),
+                    isError = endpoint.isNotBlank() && !isEndpointUrlAllowed(endpoint),
                     supportingText = {
-                        if (endpoint.isNotBlank() && !isHttpEndpoint(endpoint)) {
-                            Text(stringResource(R.string.ai_endpoint_invalid))
+                        when {
+                            endpoint.isBlank() -> Unit
+                            !isHttpEndpoint(endpoint) -> Text(stringResource(R.string.ai_endpoint_invalid))
+                            else -> Text(stringResource(R.string.ai_fix_backup_endpoint_public_http))
                         }
                     },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
@@ -129,7 +140,7 @@ internal fun AiProviderEditDialogMaterial(
         },
         confirmButton = {
             TextButton(
-                enabled = isHttpEndpoint(endpoint),
+                enabled = endpoint.isBlank() || isEndpointUrlAllowed(endpoint),
                 onClick = {
                     haptics.tap()
                     val finalName = name.trim().ifBlank { suggestedName }

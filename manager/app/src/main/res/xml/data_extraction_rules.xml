@@ -35,6 +35,8 @@
         <exclude domain="sharedpref" path="ai_secrets.xml"/>
         <exclude domain="sharedpref" path="ai_mcp.xml"/>
         <exclude domain="sharedpref" path="ai_search.xml"/>
+        <!-- AI 主配置文件（端点 / 模型 / systemPrompt / 专家选项残留）不随云备份离开本机。 -->
+        <exclude domain="sharedpref" path="ai_assistant.xml"/>
         <!-- AI 会话目录与索引 prefs 不随云备份离开本机（对应 AiSessionStore 的 DIR/PREFS）。 -->
         <exclude domain="file" path="ai_sessions/"/>
         <exclude domain="sharedpref" path="ai_sessions.xml"/>
@@ -86,6 +88,8 @@
         <exclude domain="sharedpref" path="ai_secrets.xml"/>
         <exclude domain="sharedpref" path="ai_mcp.xml"/>
         <exclude domain="sharedpref" path="ai_search.xml"/>
+        <!-- AI 主配置文件（端点 / 模型 / systemPrompt / 专家选项残留）不随换机传输离开本机。 -->
+        <exclude domain="sharedpref" path="ai_assistant.xml"/>
         <!-- AI 会话目录与索引 prefs 不随换机传输离开本机（对应 AiSessionStore 的 DIR/PREFS）。 -->
         <exclude domain="file" path="ai_sessions/"/>
         <exclude domain="sharedpref" path="ai_sessions.xml"/>

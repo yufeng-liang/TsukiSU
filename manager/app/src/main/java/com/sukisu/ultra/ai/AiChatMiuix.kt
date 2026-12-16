@@ -163,6 +163,9 @@ import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults
 import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.squircle.squircleBorder
+import top.yukonga.miuix.kmp.squircle.squircleClip
+import top.yukonga.miuix.kmp.squircle.squircleSurface
 
 
 
@@ -444,6 +447,8 @@ fun AiChatMiuix(
 
             LazyColumn(
                 state = listState,
+                // 与 Material 侧对齐：欢迎空态禁止拖动，避免空列表被拉出回弹；有消息后才允许滚动。
+                userScrollEnabled = state.messages.isNotEmpty(),
                 modifier = Modifier
                     .fillMaxSize()
                     .overScrollVertical()
@@ -1132,8 +1137,10 @@ fun AiChatMiuix(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(if (active) colorScheme.secondaryContainer else Color.Transparent)
+                                    .squircleSurface(
+                                        color = if (active) colorScheme.secondaryContainer else Color.Transparent,
+                                        cornerRadius = 12.dp,
+                                    )
                                     .clickable {
                                         haptics.select()
                                         actions.onSwitchSession(session.id)
@@ -1337,8 +1344,7 @@ fun AiChatMiuix(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = 8.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(colorScheme.surfaceContainerHighest)
+                        .squircleSurface(color = colorScheme.surfaceContainerHighest, cornerRadius = 12.dp)
                         .padding(12.dp),
                 ) {
                     SelectionContainer {
@@ -1452,8 +1458,7 @@ private fun MiuixSuggestionChip(
 ) {
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(18.dp))
-            .background(colorScheme.secondaryContainer)
+            .squircleSurface(color = colorScheme.secondaryContainer, cornerRadius = 18.dp)
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 6.dp),
     ) {
@@ -1536,15 +1541,13 @@ private fun AiMessageBubbleMiuix(
             ) {
                 Box(
                     modifier = Modifier
-                        .clip(
-                            RoundedCornerShape(
-                                topStart = 22.dp,
-                                topEnd = 22.dp,
-                                bottomStart = 22.dp,
-                                bottomEnd = 8.dp,
-                            )
+                        .squircleSurface(
+                            color = colorScheme.primary,
+                            topStart = 22.dp,
+                            topEnd = 22.dp,
+                            bottomStart = 22.dp,
+                            bottomEnd = 8.dp,
                         )
-                        .background(colorScheme.primary)
                         .padding(horizontal = 14.dp, vertical = 10.dp),
                 ) {
                     Column {
@@ -1774,7 +1777,6 @@ private fun AiMessageBubbleMiuix(
             val bodyScroll = rememberScrollState()
             // 卡片圆角与点击态共用同一个值：水波纹会被裁到这个形状里，四角不会溢出卡片
             val cardCorner = 16.dp
-            val cardShape = RoundedCornerShape(cardCorner)
             AiAppCard(
                 modifier = Modifier.fillMaxWidth(),
                 cornerRadius = cardCorner,
@@ -1789,7 +1791,7 @@ private fun AiMessageBubbleMiuix(
                     modifier = Modifier
                         .fillMaxWidth()
                         .animateContentSize(animationSpec = tween(durationMillis = 220))
-                        .clip(cardShape)
+                        .squircleClip(cornerRadius = cardCorner)
                         .clickable {
                             haptics.tap()
                             toolExpanded = !toolExpanded
@@ -1919,8 +1921,7 @@ private fun AiMessageBubbleMiuix(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(colorScheme.tertiaryContainer)
+                                .squircleSurface(color = colorScheme.tertiaryContainer, cornerRadius = 12.dp)
                                 .padding(10.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
@@ -2142,7 +2143,7 @@ private fun AiWelcomeMiuix(
         ) {
             Icon(
                 imageVector = Icons.Rounded.Refresh,
-                contentDescription = null,
+                contentDescription = stringResource(R.string.ai_suggestions_refresh),
                 modifier = Modifier.size(16.dp),
                 tint = colorScheme.onSecondaryVariant,
             )
@@ -2169,8 +2170,7 @@ private fun AiThinkingCardMiuix(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(colorScheme.surfaceContainerHigh)
+            .squircleSurface(color = colorScheme.surfaceContainerHigh, cornerRadius = 10.dp)
             .animateContentSize(animationSpec = tween(220)),
     ) {
         Row(
@@ -2311,7 +2311,7 @@ internal fun AiUsageLineMiuix(
             style = MiuixTheme.textStyles.footnote1,
             color = colorScheme.onSurfaceVariantSummary,
             modifier = Modifier
-                .clip(RoundedCornerShape(6.dp))
+                .squircleClip(cornerRadius = 6.dp)
                 .clickable {
                     haptics.tap()
                     showUsage = true
@@ -2688,8 +2688,7 @@ private fun AiComposerMiuix(
                             alpha = 0.16f,
                         ),
                     )
-                    .clip(inputShape)
-                    .background(inputSurface)
+                    .squircleSurface(color = inputSurface, cornerRadius = 28.dp)
                     .padding(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -2708,24 +2707,22 @@ private fun AiComposerMiuix(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(22.dp))
-                        // 暗色主题下不能把底色向白色混太多，否则会变成浅灰底配白字，正文难读。
-                        // 亮色保持原来的柔和白，暗色只用极轻的提亮，维持深色输入框。
-                        .background(
-                            lerp(
+                        .squircleSurface(
+                            color = lerp(
                                 colorScheme.surfaceContainerHigh,
                                 Color.White,
                                 if (colorScheme.surface.luminance() < 0.5f) 0.06f else 0.45f,
                             ),
+                            cornerRadius = 22.dp,
                         )
-                        .border(
+                        .squircleBorder(
                             width = if (inputFocused) 1.5.dp else 1.dp,
                             color = if (inputFocused) {
                                 lerp(colorScheme.primary, Color.White, 0.22f)
                             } else {
                                 colorScheme.outline.copy(alpha = 0.10f)
                             },
-                            shape = RoundedCornerShape(22.dp),
+                            cornerRadius = 22.dp,
                         ),
                 ) {
                     Box(
@@ -2861,8 +2858,13 @@ private fun AiFullScreenInputDialogMiuix(
                     .fillMaxWidth()
                     .fillMaxHeight(0.9f)
                     .imePadding()
-                    .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
-                    .background(colorScheme.surface)
+                    .squircleSurface(
+                        color = colorScheme.surface,
+                        topStart = 24.dp,
+                        topEnd = 24.dp,
+                        bottomStart = 0.dp,
+                        bottomEnd = 0.dp,
+                    )
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -2888,12 +2890,11 @@ private fun AiFullScreenInputDialogMiuix(
                         .fillMaxWidth()
                         .weight(1f)
                         .focusRequester(focusRequester)
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(colorScheme.surfaceContainerHigh)
-                        .border(
+                        .squircleSurface(color = colorScheme.surfaceContainerHigh, cornerRadius = 20.dp)
+                        .squircleBorder(
                             width = 1.dp,
                             color = colorScheme.outline.copy(alpha = 0.18f),
-                            shape = RoundedCornerShape(20.dp),
+                            cornerRadius = 20.dp,
                         )
                         .padding(14.dp),
                     textStyle = MiuixTheme.textStyles.body1.copy(color = colorScheme.onSurface),

@@ -205,7 +205,7 @@ private fun AiPlusAddMcpFormMaterial(
         value = url,
         onValueChange = { url = it },
         label = { Text(stringResource(R.string.ai_mcp_url_label) + stringResource(R.string.ai_field_required)) },
-        placeholder = { Text("https://example.com/mcp") },
+        placeholder = { Text(stringResource(R.string.ai_fix_ui_mcp_url_placeholder)) },
         singleLine = true,
         isError = url.isNotBlank() && !urlValid,
         supportingText = {

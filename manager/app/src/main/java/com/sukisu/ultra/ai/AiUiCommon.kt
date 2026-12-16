@@ -55,13 +55,18 @@ data class AiTestState(
 
 /**
  * 把请求层异常翻译成用户可读的分类文案；原始异常信息只进日志，不上屏。
- * 分类：网络超时 / 网络不可达 / 密钥无效或未配置 / 限流 / 服务端错误 / 未知。
+ * 分类：网络超时 / 网络不可达 / 密钥无效或未配置 / 限流 / 按状态码细分的请求或服务端错误 / 未知。
  */
 internal fun mapAiErrorMessage(error: Throwable): String = when (error) {
     is AiApiException -> when (error.statusCode) {
         401, 403 -> aiContext.getString(R.string.ai_error_unauthorized)
         429 -> aiContext.getString(R.string.ai_error_rate_limited)
-        else -> aiContext.getString(R.string.network_server_error)
+        400 -> aiContext.getString(R.string.ai_fix_rt_error_bad_request)
+        404 -> aiContext.getString(R.string.ai_fix_rt_error_not_found)
+        413 -> aiContext.getString(R.string.ai_fix_rt_error_payload_too_large)
+        422 -> aiContext.getString(R.string.ai_fix_rt_error_unprocessable)
+        in 500..599 -> aiContext.getString(R.string.ai_fix_rt_error_server)
+        else -> aiContext.getString(R.string.horizon_unknown_error)
     }
     is SocketTimeoutException, is InterruptedIOException -> aiContext.getString(R.string.network_timeout)
     is UnknownHostException, is ConnectException, is SSLException -> aiContext.getString(R.string.network_offline)

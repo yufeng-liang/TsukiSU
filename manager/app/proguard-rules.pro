@@ -18,7 +18,13 @@
     @android.webkit.JavascriptInterface <methods>;
 }
 
-# AI assistant（已从 :ai 合并进 app）：保留持久化状态用到的序列化器。
+# AI assistant（已合并进 app 模块）：保留持久化 / 会话 / 配置等 kotlinx.serialization 数据类，
+# 避免 R8 收缩或混淆后旧会话、备份在 release 包反序列化失败。规则只覆盖 com.sukisu.ultra.ai 包，不放开整个 app。
+-keepattributes *Annotation*, InnerClasses
+-keep @kotlinx.serialization.Serializable class com.sukisu.ultra.ai.** { *; }
+-keepclassmembers class com.sukisu.ultra.ai.** { *** Companion; }
+-keepclasseswithmembers class com.sukisu.ultra.ai.** { kotlinx.serialization.KSerializer serializer(...); }
+# 生成的序列化器类成员（跨包通用，沿用原有规则）。
 -keepclassmembers class **$* implements kotlinx.serialization.KSerializer { *; }
 
 # AiFeatureBridge 仍按类名创建实现；保留无参构造，避免 R8 改名后查不到。

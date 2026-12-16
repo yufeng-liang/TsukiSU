@@ -1,5 +1,9 @@
 package com.sukisu.ultra.ai
 
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
+import com.sukisu.ultra.R
+
 /**
  * 聊天输入框上方快捷控制需要的最小数据：当前模型、可选模型、推理档位、搜索服务商状态。
  *
@@ -83,3 +87,20 @@ internal fun AiSearchConfig.quickSearchProviders(): List<AiQuickSearchProvider> 
             configured = isConfigured(it),
         )
     }
+
+/**
+ * 模型展示名本地化：[displayLabel] 里少量内置产品名（「QwenWork 标准 / 高级」）先按兜底映射
+ * 生成中文串，真正渲染时在组合层把这两个固定串替换成当前语言文案；逻辑枚举与 id 不变。
+ */
+@Composable
+internal fun String.localizedModelLabel(): String {
+    // displayLabel 可能带「 · 分组」后缀，产品名在「 · 」前，先按前缀替换、再把后缀拼回。
+    val parts = split(" · ", limit = 2)
+    val head = parts[0].trim()
+    val localized = when (head) {
+        "QwenWork 标准" -> stringResource(R.string.ai_fix_ui_model_group_qwenwork_standard)
+        "QwenWork 高级" -> stringResource(R.string.ai_fix_ui_model_group_qwenwork_advanced)
+        else -> head
+    }
+    return if (parts.size == 2) "$localized · ${parts[1]}" else localized
+}

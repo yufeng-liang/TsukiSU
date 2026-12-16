@@ -292,7 +292,7 @@
   <string name="ai_advanced_phrase_hint">ADVANCED</string>
   <string name="ai_advanced_options">Advanced options JSON</string>
   <string name="ai_advanced_options_hint">JSON object; see the help text for supported keys.</string>
-  <string name="ai_advanced_options_help">Keys: maxOutputTokens, temperature, topP, frequencyPenalty, presencePenalty, seed, stop, maxToolRounds, maxHistoryTurns, maxHistoryChars, connectTimeoutSeconds, readTimeoutSeconds, writeTimeoutSeconds, callTimeoutSeconds, retryCount, parallelToolCalls, headers, extraBody. Invalid JSON is rejected before saving; safe defaults are used if a stored value cannot be parsed.</string>
+  <string name="ai_advanced_options_help">Keys: maxOutputTokens, temperature, topP, frequencyPenalty, presencePenalty, seed, stop, maxToolRounds, maxHistoryTurns, maxHistoryChars, connectTimeoutSeconds, readTimeoutSeconds, writeTimeoutSeconds, callTimeoutSeconds, retryCount, parallelToolCalls, headers, extraBody, proxy, extraCaPem. Invalid JSON is rejected before saving; safe defaults are used if a stored value cannot be parsed.</string>
   <string name="ai_advanced_options_invalid">Invalid JSON or value: %1$s</string>
   <string name="ai_advanced_fill_example">Fill example</string>
   <string name="ai_advanced_reset">Reset advanced options</string>

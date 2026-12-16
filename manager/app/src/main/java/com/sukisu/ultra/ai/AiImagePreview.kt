@@ -43,7 +43,7 @@ internal fun AiImageStrip(paths: List<String>, onPreview: (Int) -> Unit) {
     paths.forEachIndexed { index, path ->
         AsyncImage(
             model = File(path),
-            contentDescription = null,
+            contentDescription = stringResource(R.string.ai_image_preview),
             contentScale = ContentScale.Crop,
             modifier = Modifier
                 .fillMaxWidth()
@@ -76,7 +76,7 @@ internal fun AiImagePreviewHost(paths: List<String>, initialIndex: Int?, onDismi
         Box(modifier = modifier) {
             AsyncImage(
                 model = File(paths[page.coerceIn(0, paths.lastIndex)]),
-                contentDescription = null,
+                contentDescription = stringResource(R.string.ai_image_preview),
                 contentScale = ContentScale.Fit,
                 modifier = Modifier.fillMaxSize().padding(8.dp),
             )
@@ -128,7 +128,7 @@ internal fun AiPendingImagePreviewHost(
             if (bitmap != null) {
                 Image(
                     bitmap = bitmap,
-                    contentDescription = null,
+                    contentDescription = stringResource(R.string.ai_image_preview),
                     contentScale = ContentScale.Fit,
                     modifier = Modifier.fillMaxSize().padding(8.dp),
                 )

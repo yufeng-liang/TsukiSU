@@ -403,7 +403,7 @@ internal fun AiConfigEditorMaterial(
                     text = stringResource(
                         R.string.ai_provider_test_hint,
                         currentProvider?.name ?: defaultProviderName,
-                        selectedModel?.displayLabel()
+                        selectedModel?.displayLabel()?.localizedModelLabel()
                             ?: stringResource(R.string.ai_model_not_selected),
                     ),
                     style = MaterialTheme.typography.bodySmall,
@@ -1049,7 +1049,7 @@ internal fun AiDropdownField(
         modifier = modifier,
     ) {
         OutlinedTextField(
-            value = selectedLabel,
+            value = selectedLabel.localizedModelLabel(),
             onValueChange = {},
             readOnly = true,
             singleLine = true,
@@ -1081,7 +1081,7 @@ internal fun AiDropdownField(
             }
             options.forEachIndexed { index, option ->
                 DropdownMenuItem(
-                    text = { Text(option) },
+                    text = { Text(option.localizedModelLabel()) },
                     onClick = {
                         haptics.tap()
                         expanded = false

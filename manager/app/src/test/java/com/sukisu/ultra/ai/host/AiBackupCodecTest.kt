@@ -341,6 +341,87 @@ class AiBackupCodecTest {
         }
     }
 
+    @Test
+    fun `future archive version is rejected with a clear error`() {
+        val raw = """{"schema":"sukisu.ai-settings.backup","version":99}"""
+        val failed = runCatching { AiBackupCodec.parseSettings(raw) }
+        assertTrue(failed.isFailure)
+        assertTrue(failed.exceptionOrNull()?.message.orEmpty().contains("version"))
+    }
+
+    @Test
+    fun `missing archive version is rejected`() {
+        val raw = """{"schema":"sukisu.ai-settings.backup"}"""
+        assertTrue(runCatching { AiBackupCodec.parseSettings(raw) }.isFailure)
+    }
+
+    @Test
+    fun `unknown fields are ignored and missing fields fall back to defaults`() {
+        val raw = """{"schema":"sukisu.ai-settings.backup","version":1,"futureField":{"x":1},"config":{"model":"m1"}}"""
+        val parsed = AiBackupCodec.parseSettings(raw)
+        assertEquals("m1", parsed.config.model)
+        // 没带的字段走默认值，不因为归档缺字段而崩。
+        assertEquals("", parsed.config.apiKey)
+        assertTrue(parsed.servers.isEmpty())
+    }
+
+    @Test
+    fun `sanitize drops public http endpoints and keeps local http`() {
+        val archive = settingsBundle().copy(
+            config = settingsBundle().config.copy(
+                endpoint = "http://public.example.com/v1",
+                providers = listOf(
+                    AiProvider(id = "p1", name = "公网 http", endpoint = "http://public.example.com/v1"),
+                    AiProvider(id = "p2", name = "内网 http", endpoint = "http://192.168.1.10:11434/v1"),
+                ),
+            ),
+            servers = listOf(
+                AiMcpServer(id = "m1", name = "公网 http", url = "http://public.example.com/mcp"),
+                AiMcpServer(id = "m2", name = "回环 http", url = "http://127.0.0.1:9000/mcp"),
+            ),
+        )
+
+        val sanitized = AiBackupCodec.sanitizeForRestore(archive, local = AiBackupCodec.SettingsBundle())
+
+        // 公网明文 http 一律不落本机；回环/私网 http 保留。
+        assertEquals("", sanitized.bundle.config.endpoint)
+        assertEquals(listOf("p2"), sanitized.bundle.config.providers.map { it.id })
+        assertEquals(listOf("m2"), sanitized.bundle.servers.map { it.id })
+        assertEquals(3, sanitized.skips.size)
+        assertEquals(setOf("endpoint", "provider", "mcp"), sanitized.skips.map { it.kind }.toSet())
+    }
+
+    @Test
+    fun `new mcp servers brought by the archive start disabled`() {
+        val local = settingsBundle()
+        val archive = settingsBundle().copy(
+            servers = listOf(
+                AiMcpServer(id = "mcp-1", name = "本机已有", url = "https://example.com/mcp", enabled = true),
+                AiMcpServer(id = "mcp-9", name = "归档新增", url = "https://example.com/mcp2", enabled = true),
+            ),
+        )
+
+        val sanitized = AiBackupCodec.sanitizeForRestore(archive, local)
+
+        assertTrue(sanitized.bundle.servers.single { it.id == "mcp-1" }.enabled)
+        assertFalse(sanitized.bundle.servers.single { it.id == "mcp-9" }.enabled)
+    }
+
+    @Test
+    fun `nested credential keys are redacted at any depth`() {
+        val options = """{"headers":{"Authorization":"Bearer top"},"extraBody":{"nested":{"api_key":"sk-nested","temperature":0.3},"api_key":"sk-top"}}"""
+        val bundle = settingsBundle().copy(config = settingsBundle().config.copy(advancedOptionsJson = options))
+
+        val parsed = AiBackupCodec.parseSettings(AiBackupCodec.renderSettings(bundle, includeSecrets = false))
+        val archived = parsed.config.advancedOptionsJson
+
+        // 任意层级的凭据值/键名都不能进归档；非凭据字段照常留下。
+        assertFalse(archived.contains("sk-nested"))
+        assertFalse(archived.contains("sk-top"))
+        assertFalse(archived.contains("api_key"))
+        assertTrue(archived.contains("temperature"))
+    }
+
     /** 所有能力位一起开/一起关；列表必须与 [CAPABILITY_FIELD_NAMES] 一一对应。 */
     private fun capabilityConfig(enabled: Boolean) = AiConfig(
         allowRootAccess = enabled,

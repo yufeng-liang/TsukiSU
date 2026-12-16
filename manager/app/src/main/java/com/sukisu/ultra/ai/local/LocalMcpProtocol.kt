@@ -166,6 +166,12 @@ internal object LocalMcpProtocol {
      *
      * 名称缺失、工具不存在、参数不符合 schema 时回 [CallOutcome.Err]（JSON-RPC -32602）；
      * 工具自身抛异常、超时、线程池拒绝时回 isError=true 的文本结果，语义是「调用成功但执行失败」。
+     *
+     * 取消路径：超时后 [future.cancel(true)] 会中断工具线程——runBlocking 据此取消在跑的协程，
+     * OkHttp 调用在协程取消时断开连接，RootShell 的进程等待被中断后会强杀 su 子进程。
+     * 残留限制：个别阻塞式 IO（如流读取阻塞、不响应中断的原生调用）不会立刻唤醒，
+     * 这部分只能等 RootShell 自身的 25s 超时兜底回收；要完全闭环需要改 RootShell / 工具实现，
+     * 不在本协议层独占文件范围内。
      */
     private fun callTool(params: JsonObject?): CallOutcome {
         val name = (params?.get("name") as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
@@ -185,13 +191,19 @@ internal object LocalMcpProtocol {
             return CallOutcome.Err(CODE_INVALID_PARAMS, reason)
         }
         val future = runCatching {
-            toolExecutor.submit(Callable { runBlocking { tool.call(arguments) } })
+            toolExecutor.submit(Callable {
+                // 提交后、开跑前若已被取消，直接退出，不再占工具线程。
+                if (Thread.currentThread().isInterrupted) throw InterruptedException("工具已被取消")
+                runBlocking { tool.call(arguments) }
+            })
         }.getOrElse {
             return CallOutcome.Ok(LocalMcpToolResult.fail("工具 $name 未能执行：服务繁忙，请稍后重试"))
         }
         return try {
             CallOutcome.Ok(future.get(TOOL_TIMEOUT_SECONDS, TimeUnit.SECONDS))
         } catch (e: TimeoutException) {
+            // cancel(true) 会中断工具线程：runBlocking 会据此取消在跑的协程，
+            // OkHttp 的 enqueue 调用在协程取消时断开连接；RootShell 的进程等待被中断后也会强杀子进程。
             future.cancel(true)
             CallOutcome.Ok(LocalMcpToolResult.fail("工具 $name 执行超过 $TOOL_TIMEOUT_SECONDS 秒，已取消"))
         } catch (e: InterruptedException) {

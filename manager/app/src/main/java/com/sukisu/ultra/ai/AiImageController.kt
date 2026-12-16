@@ -5,6 +5,7 @@ import android.graphics.BitmapFactory
 import android.util.Base64
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -33,11 +34,20 @@ object AiImageController {
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
     private val jsonMedia = "application/json; charset=utf-8".toMediaType()
 
-    private val client = OkHttpClient.Builder()
-        .connectTimeout(20, TimeUnit.SECONDS)
-        .readTimeout(180, TimeUnit.SECONDS)
-        .writeTimeout(60, TimeUnit.SECONDS)
-        .build()
+    private val clientCache = ConcurrentHashMap<String, OkHttpClient>()
+
+    private fun clientFor(config: AiConfig): OkHttpClient {
+        val options = config.advancedOptions()
+        val key = options.proxy + "|" + options.extraCaPem
+        return clientCache.getOrPut(key) {
+            OkHttpClient.Builder()
+                .connectTimeout(20, TimeUnit.SECONDS)
+                .readTimeout(180, TimeUnit.SECONDS)
+                .writeTimeout(60, TimeUnit.SECONDS)
+                .applyProxyAndTrust(options)
+                .build()
+        }
+    }
 
     suspend fun generate(config: AiConfig, prompt: String, size: String?): File =
         withContext(Dispatchers.IO) {
@@ -56,7 +66,7 @@ object AiImageController {
                 .applyAuth(config)
                 .applyAdvancedHeaders(config)
                 .build()
-            executeImageRequest(request, "image generation")
+            executeImageRequest(config, request, "image generation")
         }
 
     suspend fun edit(
@@ -89,7 +99,7 @@ object AiImageController {
                 .applyAuth(config)
                 .applyAdvancedHeaders(config)
                 .build()
-            executeImageRequest(request, "image editing")
+            executeImageRequest(config, request, "image editing")
         } finally {
             png.delete()
         }
@@ -142,8 +152,8 @@ object AiImageController {
         return this
     }
 
-    private fun executeImageRequest(request: Request, operation: String): File {
-        client.newCall(request).execute().use { response ->
+    private fun executeImageRequest(config: AiConfig, request: Request, operation: String): File {
+        clientFor(config).newCall(request).execute().use { response ->
             val source = response.body.source()
             check(!source.request(MAX_RESPONSE_BYTES + 1)) { "Image response is too large" }
             val body = source.readUtf8()
@@ -181,7 +191,7 @@ object AiImageController {
             }
             val url = (first["url"] as? JsonPrimitive)?.contentOrNull
                 ?: throw IllegalStateException("Image response has neither b64_json nor url")
-            return downloadImage(url)
+            return downloadImage(url, config)
         }
     }
 
@@ -191,10 +201,10 @@ object AiImageController {
         return writeImage(bytes)
     }
 
-    private fun downloadImage(url: String): File {
+    private fun downloadImage(url: String, config: AiConfig): File {
         require(url.startsWith("https://", true)) { "Image URL must use HTTPS" }
         val request = Request.Builder().url(url).build()
-        client.newCall(request).execute().use { response ->
+        clientFor(config).newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw IllegalStateException("HTTP ${response.code} downloading image")
             val body = response.body
             val source = body.source()

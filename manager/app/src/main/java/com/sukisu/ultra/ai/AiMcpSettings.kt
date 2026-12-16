@@ -34,8 +34,8 @@ data class AiMcpServer(
     val url: String,
     val enabled: Boolean = true,
     /**
-     * 传输方式。目前客户端只实现 STREAMABLE_HTTP；SSE（legacy）握手尚未实现，
-     * 设置页已隐藏该选项，这里保留字段仅用于兼容旧配置读取。
+     * 传输方式。客户端只实现 STREAMABLE_HTTP；stdio（命令行）与 legacy SSE 握手尚未实现，
+     * 导入这类条目会被跳过并提示不支持。这里保留字段仅用于兼容旧配置读取。
      */
     val transport: String = "STREAMABLE_HTTP",
     val headers: Map<String, String> = emptyMap(),
@@ -112,8 +112,13 @@ object AiMcpSettings {
         return result
     }
 
-    /** 覆盖保存整个列表，按 id 去重（后出现的覆盖先出现的）。 */
-    fun save(servers: List<AiMcpServer>) {
+    /**
+     * 覆盖保存整个列表，按 id 去重（后出现的覆盖先出现的）。
+     *
+     * @return 落盘是否成功。成功后才刷新内存缓存与订阅回调；失败时保留旧缓存，
+     *   避免进程内列表和磁盘不一致。返回值可被调用方忽略（备份恢复路径就是如此）。
+     */
+    fun save(servers: List<AiMcpServer>): Boolean {
         val unique = LinkedHashMap<String, AiMcpServer>()
         servers.forEach { server ->
             val id = server.id.trim()
@@ -131,11 +136,15 @@ object AiMcpSettings {
         }
         val next = unique.values.toList()
         // Keystore 不可用时硬失败会抛异常；这里收敛成"跳过本次落盘"，不能把设置页点崩。
-        runCatching { AiSecureStore.putString(p, KEY_SERVERS, json.encodeToString(next)) }
-            .onFailure { Log.w("AiMcpSettings", "保存 MCP 服务器列表失败，未写入明文", it) }
+        val stored = runCatching { AiSecureStore.putString(p, KEY_SERVERS, json.encodeToString(next)) }
+        if (stored.isFailure) {
+            Log.w("AiMcpSettings", "保存 MCP 服务器列表失败，保留旧缓存未刷新", stored.exceptionOrNull())
+            return false
+        }
         cache = next
         undecryptable = false
         listeners.forEach { runCatching { it() } }
+        return true
     }
 
     /** 新增服务器；同 id 已存在时替换，避免出现重复项。 */

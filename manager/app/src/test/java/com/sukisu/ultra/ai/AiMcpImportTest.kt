@@ -54,7 +54,24 @@ class AiMcpImportTest {
         """.trimIndent()
         val result = importMcpServers(raw)!!
         assertEquals(listOf("remote"), result.servers.map { it.name })
-        assertEquals(listOf("fs"), result.skipped)
+        // stdio 条目进 skipped 时要带明确原因，不能只列名字。
+        assertEquals(1, result.skipped.size)
+        assertTrue(result.skipped[0].startsWith("fs："))
+        assertTrue(result.skipped[0].contains("stdio", ignoreCase = true) || result.skipped[0].contains("命令行"))
+    }
+
+    @Test
+    fun skipsEntryWithInvalidHeader() {
+        val raw = """
+            {
+              "mcpServers": {
+                "bad": { "url": "https://example.com/mcp", "headers": { "Bad Header!": "x" } }
+              }
+            }
+        """.trimIndent()
+        val result = importMcpServers(raw)
+        // 非法请求头整条条目拒绝，不产生可落库服务器。
+        assertNull(result)
     }
 
     @Test
@@ -62,5 +79,16 @@ class AiMcpImportTest {
         assertNull(importMcpServers(""))
         assertNull(importMcpServers("not json at all"))
         assertNull(importMcpServers("""{"mcpServers":{"fs":{"command":"npx"}}}"""))
+    }
+
+    @Test
+    fun importedIdIsStableSha256Hex() {
+        val first = importMcpServers("""{"url":"https://example.com/mcp"}""")!!
+        val second = importMcpServers("""{"url":"https://example.com/mcp"}""")!!
+        assertEquals(first.servers[0].id, second.servers[0].id)
+        // 新口径：SHA-256 前 8 字节 = 16 位十六进制，不再是 32 位 hashCode。
+        val id = first.servers[0].id.removePrefix("mcp_import_")
+        assertEquals(16, id.length)
+        assertTrue(id.all { it in '0'..'9' || it in 'a'..'f' })
     }
 }

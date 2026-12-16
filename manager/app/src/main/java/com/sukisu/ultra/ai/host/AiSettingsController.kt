@@ -82,6 +82,10 @@ object AiSettingsController : AiSettingsService {
         }
     }
 
+    override suspend fun isWritable(key: String): Boolean = withContext(Dispatchers.IO) {
+        entries.containsKey(normalizeKey(key))
+    }
+
     override suspend fun setDynamicWallpaper(uri: Uri, fps: Int, speed: Float): String =
         withContext(Dispatchers.IO) {
             try {

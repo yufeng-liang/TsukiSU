@@ -451,6 +451,13 @@ class AiChatViewModel : ViewModel() {
      * 现在按格记：专栏常规步骤共用「工具 + 专题 + 内容摘要」这一格，命令类根本不参与。
      */
     private val autoApprovedGrants = mutableSetOf<String>()
+    /**
+     * 每格授权在「放行当时」记下的权限指纹。
+     *
+     * 缓存命中时要重新比对：等待审批期间用户改了权限设置，旧授权不能继续沿用，
+     * 指纹变了就作废缓存、重新走确认（见审查 P3-2）。
+     */
+    private val autoApprovedFingerprints = mutableMapOf<String, String>()
     private var suggestionJob: Job? = null
     private var suggestionGeneration = 0
     private var suggestionRequestedGeneration = -1
@@ -467,7 +474,12 @@ class AiChatViewModel : ViewModel() {
         val config = AiSettings.load()
         val searchConfig = AiSearchSettings.load()
         val session = if (config.keepHistory) AiSessionStore.ensureActive() else AiSessionStore.create()
-        val restored = if (config.keepHistory) restoredMessages(session.turns) else emptyList()
+        // 附件旁路快照与轮次按序号对齐；冷启动首帧这里同步读一次，缓存未命中时由会话文件兜底。
+        val restored = if (config.keepHistory) {
+            restoredMessages(session.turns, AiSessionStore.loadAttachmentGroups(session.id))
+        } else {
+            emptyList()
+        }
         return AiChatUiState(
             config = config,
             searchConfig = searchConfig,
@@ -489,7 +501,12 @@ class AiChatViewModel : ViewModel() {
 
 
     /** 把落盘的轮次还原成界面消息，切会话与删除后回退都用这一套。 */
-    private fun restoredMessages(turns: List<AiTurn>): List<AiChatMessage> = turns.map { turn ->
+    private fun restoredMessages(
+        turns: List<AiTurn>,
+        groups: List<AiAttachmentGroup> = emptyList(),
+    ): List<AiChatMessage> = turns.mapIndexed { index, turn ->
+        // 附件旁路快照与轮次按序号对齐；取不到就按纯文本还原，不崩。
+        val group = groups.getOrNull(index)
         AiChatMessage(
             id = newId(),
             role = when (turn.role) {
@@ -512,6 +529,8 @@ class AiChatViewModel : ViewModel() {
             toolArguments = turn.toolArguments,
             flashId = turn.flashId,
             flashSnapshot = turn.flash,
+            images = group?.images.orEmpty(),
+            files = group?.files.orEmpty(),
         )
     }
 
@@ -577,13 +596,16 @@ class AiChatViewModel : ViewModel() {
         val title = rawTitle.trim()
         if (title.isEmpty()) return R.string.ai_session_name_empty
         if (title.length > AI_SESSION_TITLE_MAX_LENGTH) return R.string.ai_session_name_too_long
-        val existing = AiSessionStore.load(id) ?: return null
-        AiSessionStore.save(existing.copy(title = title, customTitle = true))
-        _uiState.update { state ->
-            state.copy(
-                sessions = AiSessionStore.visible(state.activeSessionId),
-                sessionTitle = if (id == state.activeSessionId) title else state.sessionTitle,
-            )
+        // 会话读取与落盘丢到 IO 协程：缓存未命中时不在主线程做文件 IO 与 JSON 解码。
+        viewModelScope.launch(Dispatchers.IO) {
+            val existing = AiSessionStore.loadAsync(id) ?: return@launch
+            AiSessionStore.save(existing.copy(title = title, customTitle = true))
+            _uiState.update { state ->
+                state.copy(
+                    sessions = AiSessionStore.visible(state.activeSessionId),
+                    sessionTitle = if (id == state.activeSessionId) title else state.sessionTitle,
+                )
+            }
         }
         return null
     }
@@ -593,24 +615,30 @@ class AiChatViewModel : ViewModel() {
         if (id == _uiState.value.activeSessionId) return
         endActiveRunForSessionChange()
         persistHistory()
-        val target = AiSessionStore.load(id) ?: return
-        AiSessionStore.setActiveId(id)
-        _uiState.update {
-            it.copy(
-                messages = restoredMessages(target.turns),
-                sessionTitle = target.title,
-                activeSessionId = id,
-                sessions = AiSessionStore.visible(id),
-                queuedMessages = emptyList(),
-                queuePaused = false,
-                sessionMcpServerIds = target.mcpServerIds,
-                input = "",
-                pendingImages = emptyList(),
-                pendingFiles = emptyList(),
-                flashDialogVisible = false,
-                flashCleanedIds = cleanedIdsOf(target.turns),
-                flashOwnerSessionId = null,
-            )
+        val generation = historyGeneration
+        viewModelScope.launch(Dispatchers.IO) {
+            val target = AiSessionStore.loadAsync(id) ?: return@launch
+            // 载盘期间又切了会话/新建：旧结果不能覆盖新会话（代数闸门不回退）。
+            if (generation != historyGeneration) return@launch
+            AiSessionStore.setActiveId(id)
+            val groups = AiSessionStore.loadAttachmentGroups(id)
+            _uiState.update {
+                it.copy(
+                    messages = restoredMessages(target.turns, groups),
+                    sessionTitle = target.title,
+                    activeSessionId = id,
+                    sessions = AiSessionStore.visible(id),
+                    queuedMessages = emptyList(),
+                    queuePaused = false,
+                    sessionMcpServerIds = target.mcpServerIds,
+                    input = "",
+                    pendingImages = emptyList(),
+                    pendingFiles = emptyList(),
+                    flashDialogVisible = false,
+                    flashCleanedIds = cleanedIdsOf(target.turns),
+                    flashOwnerSessionId = null,
+                )
+            }
         }
     }
 
@@ -628,29 +656,34 @@ class AiChatViewModel : ViewModel() {
             _uiState.update { it.copy(sessions = AiSessionStore.visible(it.activeSessionId)) }
             return
         }
-        // 只读索引挑「最近一个还有内容的」，再单独把那一条读出来：删一个会话不该把
-        // 1000 个会话文件全读一遍（那会卡在主线程上）。第一条读盘失败（文件被删、内容坏了）
-        // 就继续看下一条：以前只试第一条，失败就直接新建空会话，明明还有别的记录在。
-        val fallback = AiSessionStore.visible("")
-            .firstNotNullOfOrNull { meta -> AiSessionStore.load(meta.id) }
-        if (fallback == null) {
-            createNewSession(persistCurrent = false)
-            return
-        }
-        AiSessionStore.setActiveId(fallback.id)
-        _uiState.update {
-            it.copy(
-                messages = restoredMessages(fallback.turns),
-                sessionTitle = fallback.title,
-                activeSessionId = fallback.id,
-                sessions = AiSessionStore.visible(fallback.id),
-                queuedMessages = emptyList(),
-                queuePaused = false,
-                sessionMcpServerIds = fallback.mcpServerIds,
-                flashDialogVisible = false,
-                flashCleanedIds = cleanedIdsOf(fallback.turns),
-                flashOwnerSessionId = null,
-            )
+        val generation = historyGeneration
+        viewModelScope.launch(Dispatchers.IO) {
+            // 只读索引挑「最近一个还有内容的」，再单独把那一条读出来：删一个会话不该把
+            // 1000 个会话文件全读一遍。第一条读盘失败（文件被删、内容坏了）就继续看下一条。
+            val fallback = AiSessionStore.visible("")
+                .firstNotNullOfOrNull { meta -> AiSessionStore.loadAsync(meta.id) }
+            // 载盘期间又切了会话：旧回退结果不能覆盖新会话。
+            if (generation != historyGeneration) return@launch
+            if (fallback == null) {
+                createNewSession(persistCurrent = false)
+                return@launch
+            }
+            AiSessionStore.setActiveId(fallback.id)
+            val groups = AiSessionStore.loadAttachmentGroups(fallback.id)
+            _uiState.update {
+                it.copy(
+                    messages = restoredMessages(fallback.turns, groups),
+                    sessionTitle = fallback.title,
+                    activeSessionId = fallback.id,
+                    sessions = AiSessionStore.visible(fallback.id),
+                    queuedMessages = emptyList(),
+                    queuePaused = false,
+                    sessionMcpServerIds = fallback.mcpServerIds,
+                    flashDialogVisible = false,
+                    flashCleanedIds = cleanedIdsOf(fallback.turns),
+                    flashOwnerSessionId = null,
+                )
+            }
         }
     }
 
@@ -1162,6 +1195,7 @@ class AiChatViewModel : ViewModel() {
         // 即使这个入口被误触，也不会把后续 root shell 写操作变成自动放行。
         _uiState.value.pendingApproval?.request?.takeIf { it.allowRemember }?.let {
             autoApprovedGrants += it.grantKey
+            autoApprovedFingerprints[it.grantKey] = AiPermissionFingerprint.of(AiSettings.load())
         }
         approvalDeferred?.complete(true)
     }
@@ -1236,6 +1270,9 @@ class AiChatViewModel : ViewModel() {
             _uiState.update { it.copy(error = imageInputError(cached)) }
             return
         }
+        // 记录发起时的会话归属与代数：解码/检测期间切了会话或新建，结果丢弃、不写新会话输入。
+        val ownerSessionId = _uiState.value.activeSessionId
+        val ownerGeneration = historyGeneration
         viewModelScope.launch(Dispatchers.IO) {
             val support = if (cached == AiImageInputSupport.Supported) {
                 cached
@@ -1244,6 +1281,10 @@ class AiChatViewModel : ViewModel() {
             }
             imageInputError(support)?.let { error ->
                 _uiState.update { it.copy(error = error) }
+                return@launch
+            }
+            // 解码/检测期间切换了会话：不要把图片挂到新会话上。
+            if (ownerSessionId != _uiState.value.activeSessionId || ownerGeneration != historyGeneration) {
                 return@launch
             }
             // 选图/检测期间切换了模型：不要把图片挂到新模型上。
@@ -1281,6 +1322,9 @@ class AiChatViewModel : ViewModel() {
 
     /** Attach an arbitrary local file (≤10 MB) as base64 for the next message. */
     fun attachFile(uri: Uri) {
+        // 记录发起时的会话归属与代数：读取期间切了会话或新建，结果丢弃、不写新会话输入。
+        val ownerSessionId = _uiState.value.activeSessionId
+        val ownerGeneration = historyGeneration
         viewModelScope.launch(Dispatchers.IO) {
             val resolver = aiContext.contentResolver
             var name = "attachment"
@@ -1306,6 +1350,10 @@ class AiChatViewModel : ViewModel() {
                 }
             if (bytes.size > MAX_FILE_BYTES) {
                 _uiState.update { it.copy(error = aiContext.getString(R.string.ai_file_too_large)) }
+                return@launch
+            }
+            // 读取期间切换了会话：文件归属旧会话，丢弃不写状态。
+            if (ownerSessionId != _uiState.value.activeSessionId || ownerGeneration != historyGeneration) {
                 return@launch
             }
             val mime = resolver.getType(uri)?.takeIf { it.isNotBlank() }
@@ -1341,13 +1389,15 @@ class AiChatViewModel : ViewModel() {
         if (serverId !in global) return
         val current = effectiveSessionMcpIds(state.sessionMcpServerIds, global)
         val next = (if (enabled) current + serverId else current - serverId) intersect global
-        val session = AiSessionStore.load(state.activeSessionId) ?: AiSessionStore.create()
-        AiSessionStore.save(session.copy(mcpServerIds = next))
-        _uiState.update {
-            it.copy(
-                sessionMcpServerIds = next,
-                sessions = AiSessionStore.visible(it.activeSessionId),
-            )
+        viewModelScope.launch(Dispatchers.IO) {
+            val session = AiSessionStore.loadAsync(state.activeSessionId) ?: AiSessionStore.create()
+            AiSessionStore.save(session.copy(mcpServerIds = next))
+            _uiState.update {
+                it.copy(
+                    sessionMcpServerIds = next,
+                    sessions = AiSessionStore.visible(it.activeSessionId),
+                )
+            }
         }
     }
 
@@ -1450,15 +1500,53 @@ class AiChatViewModel : ViewModel() {
         val lastUserIndex = messages.indexOfLast { it.role == AiMessageRole.USER }
         if (lastUserIndex < 0) return
         val lastUser = messages[lastUserIndex]
+        var images = lastUser.images
+        var files = lastUser.files
+        if (images.isEmpty() && files.isEmpty()) {
+            // 进程重建 / 切会话后内存附件已丢：从旁路快照按轮次序号取回；取不到就提示并按纯文本重发。
+            val group = attachmentGroupAt(
+                messages,
+                lastUser.id,
+                AiSessionStore.loadAttachmentGroups(_uiState.value.activeSessionId),
+            )
+            if (group != null) {
+                images = group.images
+                files = group.files
+            } else {
+                showToast(aiContext.getString(R.string.ai_fix_rt_attachments_expired))
+            }
+        }
         val kept = messages.subList(0, lastUserIndex + 1).toList()
         _uiState.update { it.copy(messages = kept, error = null) }
         persistHistory()
         startSend(
             lastUser.content,
-            lastUser.images,
-            lastUser.files,
+            images,
+            files,
             appendUserMessage = false,
         )
+    }
+
+    /**
+     * 按 persistHistory 同样的过滤规则数序号，从附件快照里取目标用户消息的附件组；
+     * 快照与轮次按序号对齐，取不到（进程重建后快照已清理等）返回 null，由调用方降级处理。
+     */
+    private fun attachmentGroupAt(
+        messages: List<AiChatMessage>,
+        messageId: String,
+        snapshot: List<AiAttachmentGroup>,
+    ): AiAttachmentGroup? {
+        var index = -1
+        for (message in messages) {
+            val persisted = message.role == AiMessageRole.USER ||
+                message.role == AiMessageRole.ASSISTANT ||
+                message.role == AiMessageRole.TOOL
+            if (persisted && (message.content.isNotBlank() || message.reasoning.isNotBlank())) {
+                index++
+                if (message.id == messageId) return snapshot.getOrNull(index)
+            }
+        }
+        return null
     }
 
     /** Replaces one user message and re-runs everything after it. */
@@ -1470,14 +1558,30 @@ class AiChatViewModel : ViewModel() {
         val trimmed = newText.trim()
         if (trimmed.isEmpty()) return
         val original = messages[index]
-        val edited = original.copy(content = trimmed, streaming = false)
+        var images = original.images
+        var files = original.files
+        if (images.isEmpty() && files.isEmpty()) {
+            // 进程重建 / 切会话后内存附件已丢：从旁路快照按轮次序号取回；取不到就提示并按纯文本重发。
+            val group = attachmentGroupAt(
+                messages,
+                original.id,
+                AiSessionStore.loadAttachmentGroups(_uiState.value.activeSessionId),
+            )
+            if (group != null) {
+                images = group.images
+                files = group.files
+            } else {
+                showToast(aiContext.getString(R.string.ai_fix_rt_attachments_expired))
+            }
+        }
+        val edited = original.copy(content = trimmed, streaming = false, images = images, files = files)
         val kept = messages.subList(0, index).toList() + edited
         _uiState.update { it.copy(messages = kept, error = null) }
         persistHistory()
         startSend(
             trimmed,
-            edited.images,
-            edited.files,
+            images,
+            files,
             appendUserMessage = false,
         )
     }
@@ -1514,6 +1618,7 @@ class AiChatViewModel : ViewModel() {
             return false
         }
         autoApprovedGrants.clear()
+        autoApprovedFingerprints.clear()
         rootGrantedForRequest = false
         rootRequestDeferred?.cancel()
         rootRequestDeferred = null
@@ -1526,7 +1631,7 @@ class AiChatViewModel : ViewModel() {
         }
         // 本轮之前没有任何用户消息 = 首轮对话；只有首轮才生成会话标题。
         val userMessage = if (appendUserMessage) {
-            AiChatMessage(newId(), AiMessageRole.USER, bubbleText, images = images)
+            AiChatMessage(newId(), AiMessageRole.USER, bubbleText, images = images, files = files)
         } else {
             null
         }
@@ -1601,6 +1706,9 @@ class AiChatViewModel : ViewModel() {
         val apiMessages = buildInitialMessages(config, userText, images, files, appendCurrentUser)
         var round = 0
         var actionRounds = 0
+        // 纯提问（ask_user）轮次单独计数：它不消耗动作工具预算，但也要有兜底，
+        // 防止模型反复追问让外层 while(true) 一直挂住（见审查 P2-8）。
+        var questionRounds = 0
         val turnId = newId()
         var turnUsage: AiUsage? = null
         while (true) {
@@ -1755,7 +1863,14 @@ class AiChatViewModel : ViewModel() {
             // Choosing from ask_user is a conversation turn, not an action.
             // Do not let repeated choices consume the action-tool budget.
             val onlyQuestions = toolCalls.all { it.name == AiTools.ASK_USER_TOOL }
-            if (!onlyQuestions) {
+            if (onlyQuestions) {
+                // 连续纯提问也设软上限：达到后结束本轮并提示，保证主循环一定可退出。
+                if (questionRounds >= MAX_QUESTION_ROUNDS) {
+                    appendErrorMessage(aiContext.getString(R.string.ai_fix_rt_question_rounds))
+                    return
+                }
+                questionRounds++
+            } else {
                 if (actionRounds >= config.advancedOptions().maxToolRounds) {
                     appendErrorMessage(aiContext.getString(R.string.ai_error_tool_rounds))
                     return
@@ -1980,7 +2095,7 @@ class AiChatViewModel : ViewModel() {
         val history = if (config.keepHistory) {
             // 只喂「当前会话」的轮次：AiSettings.loadHistory() 读的是全局键，
             // 新开会话后仍会把上一个会话的上下文喂给模型，用户会以为上下文没清。
-            val turns = AiSessionStore.load(_uiState.value.activeSessionId)?.turns.orEmpty()
+            val turns = AiSessionStore.loadAsync(_uiState.value.activeSessionId)?.turns.orEmpty()
                 .filter { it.role != "tool" }
                 .takeLast(advanced.maxHistoryTurns)
             var characters = 0
@@ -2060,9 +2175,15 @@ class AiChatViewModel : ViewModel() {
             )
         }
         return try {
-            // Wait until the user answers or explicitly dismisses/stops. The
-            // choice panel must not disappear on an arbitrary timer.
-            deferred.await()
+            // 等待用户回答或主动停止；加超时兜底（与审批 / root 申请同口径），
+            // 避免用户一直不点、面板被遮挡时协程永久挂起、队列不续跑。
+            val answer = withTimeoutOrNull(QUESTION_TIMEOUT_MS.milliseconds) { deferred.await() }
+            if (answer == null && !deferred.isCompleted) {
+                // 超时视为放弃：清理提问卡，让后续队列能继续。answerQuestion 有幂等保护，
+                // 超时后的重复回调不会再写状态；stop() 仍会正常取消 deferred。
+                appendErrorMessage(aiContext.getString(R.string.ai_fix_rt_question_timeout))
+            }
+            answer
         } finally {
             questionDeferred = null
             _uiState.update { it.copy(pendingQuestion = null) }
@@ -2103,7 +2224,16 @@ class AiChatViewModel : ViewModel() {
     private suspend fun requestApproval(request: AiApprovalRequest): Boolean {
         // 只认「同一格」的授权：run_shell 的 allowRemember=false 永远进不来；专栏命令类步骤
         // 走 per-step（allowRemember=false + 独立 scope），常规步骤才共享专题那一格。
-        if (request.allowRemember && request.grantKey in autoApprovedGrants) return true
+        if (request.allowRemember) {
+            val cachedFingerprint = autoApprovedFingerprints[request.grantKey]
+            val currentFingerprint = AiPermissionFingerprint.of(AiSettings.load())
+            if (cachedFingerprint != null && cachedFingerprint == currentFingerprint) {
+                return true
+            }
+            // 权限指纹已变：作废本轮缓存，重新走确认，不能沿用旧快照。
+            autoApprovedGrants.remove(request.grantKey)
+            autoApprovedFingerprints.remove(request.grantKey)
+        }
         val deferred = CompletableDeferred<Boolean>()
         approvalDeferred = deferred
         _uiState.update { it.copy(pendingApproval = AiPendingApproval(request)) }
@@ -2459,58 +2589,65 @@ class AiChatViewModel : ViewModel() {
             AiSettings.clearHistory()
             return
         }
-        val turns = _uiState.value.messages
-            .filter {
-                it.role == AiMessageRole.USER ||
-                    it.role == AiMessageRole.ASSISTANT ||
-                    it.role == AiMessageRole.TOOL
-            }
-            .filter { it.content.isNotBlank() || it.reasoning.isNotBlank() }
-            .takeLast(config.advancedOptions().maxHistoryTurns)
-            .map {
-                AiTurn(
-                    role = when (it.role) {
-                        AiMessageRole.ASSISTANT -> "assistant"
-                        AiMessageRole.TOOL -> "tool"
-                        else -> "user"
-                    },
-                    content = it.content,
-                    reasoning = it.reasoning,
-                    reasoningMs = it.reasoningMs,
-                    generationMs = it.generationMs,
-                    firstTokenMs = it.firstTokenMs,
-                    toolName = it.toolName,
-                    startedAt = it.startedAt,
-                    finishedAt = it.finishedAt,
-                    toolArguments = it.toolArguments,
-                    flashId = it.flashId,
-                    flash = it.flashSnapshot,
-                    turnId = it.turnId,
-                    stopped = it.stopped,
-                    usage = it.usage,
-                    roundUsage = it.roundUsage,
-                )
-            }
-        // API 历史只喂 user/assistant；工具卡内容留在会话 JSON 里供界面还原。
-        AiSettings.saveHistory(turns.filter { it.role != "tool" })
+        // 快照当前消息列表；长列表的 filter/map 变换、会话读取与编码一起下沉到 IO，
+        // 避免主线程每轮收尾都跑一遍长列表遍历（见审查 P2-7）。
+        val snapshot = _uiState.value.messages
         val activeId = _uiState.value.activeSessionId
-        if (activeId.isNotEmpty()) {
-            // load 命中 AiSessionStore 的内存缓存；save 只改缓存并把全量编码/落盘丢到
-            // Dispatchers.IO，所以下面两步在主线程都是非阻塞的，这里保持同步调用以免打乱落盘顺序。
-            val existing = AiSessionStore.load(activeId) ?: AiSessionStore.create(numberedSessionTitle())
-            AiSessionStore.save(
-                existing.copy(
-                    turns = turns,
-                    updatedAt = System.currentTimeMillis(),
-                    // 用户手动改过名（customTitle）时保留原标题，不被内存里的旧标题回写覆盖。
-                    title = if (existing.customTitle) {
-                        existing.title
-                    } else {
-                        _uiState.value.sessionTitle.ifBlank { existing.title }
-                    },
+        val sessionTitle = _uiState.value.sessionTitle
+        viewModelScope.launch(Dispatchers.IO) {
+            val persisted = snapshot
+                .filter {
+                    it.role == AiMessageRole.USER ||
+                        it.role == AiMessageRole.ASSISTANT ||
+                        it.role == AiMessageRole.TOOL
+                }
+                .filter { it.content.isNotBlank() || it.reasoning.isNotBlank() }
+                .takeLast(config.advancedOptions().maxHistoryTurns)
+                .map { message ->
+                    AiTurn(
+                        role = when (message.role) {
+                            AiMessageRole.ASSISTANT -> "assistant"
+                            AiMessageRole.TOOL -> "tool"
+                            else -> "user"
+                        },
+                        content = message.content,
+                        reasoning = message.reasoning,
+                        reasoningMs = message.reasoningMs,
+                        generationMs = message.generationMs,
+                        firstTokenMs = message.firstTokenMs,
+                        toolName = message.toolName,
+                        startedAt = message.startedAt,
+                        finishedAt = message.finishedAt,
+                        toolArguments = message.toolArguments,
+                        flashId = message.flashId,
+                        flash = message.flashSnapshot,
+                        turnId = message.turnId,
+                        stopped = message.stopped,
+                        usage = message.usage,
+                        roundUsage = message.roundUsage,
+                    ) to AiAttachmentGroup(message.images, message.files)
+                }
+            val turns = persisted.map { it.first }
+            // API 历史只喂 user/assistant；工具卡内容留在会话 JSON 里供界面还原。
+            AiSettings.saveHistory(turns.filter { it.role != "tool" })
+            if (activeId.isNotEmpty()) {
+                val existing = AiSessionStore.loadAsync(activeId) ?: AiSessionStore.create(numberedSessionTitle())
+                AiSessionStore.save(
+                    existing.copy(
+                        turns = turns,
+                        updatedAt = System.currentTimeMillis(),
+                        // 用户手动改过名（customTitle）时保留原标题，不被内存里的旧标题回写覆盖。
+                        title = if (existing.customTitle) {
+                            existing.title
+                        } else {
+                            sessionTitle.ifBlank { existing.title }
+                        },
+                    )
                 )
-            )
-            _uiState.update { it.copy(sessions = AiSessionStore.visible(activeId)) }
+                // 附件旁路快照与轮次按序号对齐，供重发 / 进程重建后取回；读不到时按纯文本处理。
+                AiSessionStore.saveAttachmentGroups(activeId, persisted.map { it.second })
+                _uiState.update { it.copy(sessions = AiSessionStore.visible(activeId)) }
+            }
         }
     }
 
@@ -2522,9 +2659,6 @@ class AiChatViewModel : ViewModel() {
      * 防止旧结果晚到覆盖新标题。
      */
     private fun maybeRefreshSessionTitle(config: AiConfig) {
-        // 用户手动改过名的会话不再让自动标题回写，避免新一轮回复把自起的名字冲掉。
-        val lockedId = _uiState.value.activeSessionId
-        if (lockedId.isNotEmpty() && AiSessionStore.load(lockedId)?.customTitle == true) return
         val generation = historyGeneration
         val turns = _uiState.value.messages
             .filter { it.role == AiMessageRole.USER || it.role == AiMessageRole.ASSISTANT }
@@ -2540,7 +2674,10 @@ class AiChatViewModel : ViewModel() {
         if (turns.none { it.role == "assistant" }) return
         val previousTitle = _uiState.value.sessionTitle
         titleJob?.cancel()
-        titleJob = viewModelScope.launch {
+        titleJob = viewModelScope.launch(Dispatchers.IO) {
+            // 用户手动改过名的会话不再让自动标题回写；放到 IO 协程里读，避免主线程碰磁盘。
+            val lockedId = _uiState.value.activeSessionId
+            if (lockedId.isNotEmpty() && AiSessionStore.loadAsync(lockedId)?.customTitle == true) return@launch
             val title = AiTitleGenerator.refresh(config, previousTitle, turns) ?: return@launch
             // 生成期间用户可能已清空或切换会话，不要把旧标题写回新会话。
             if (generation != historyGeneration) return@launch
@@ -2550,7 +2687,7 @@ class AiChatViewModel : ViewModel() {
             val activeId = _uiState.value.activeSessionId
             if (activeId.isNotEmpty()) {
                 // 同样只碰内存缓存 + 把落盘丢到 IO 线程，标题刷新不阻塞主线程。
-                AiSessionStore.load(activeId)?.let { session ->
+                AiSessionStore.loadAsync(activeId)?.let { session ->
                     AiSessionStore.save(session.copy(title = title, updatedAt = System.currentTimeMillis()))
                     _uiState.update { it.copy(sessions = AiSessionStore.visible(it.activeSessionId)) }
                 }
@@ -2599,6 +2736,10 @@ class AiChatViewModel : ViewModel() {
         const val SUGGESTION_TIMEOUT_MS = 30_000L
         const val APPROVAL_TIMEOUT_MS = 10 * 60 * 1000L
         const val ROOT_REQUEST_TIMEOUT_MS = 10 * 60 * 1000L
+        /** 提问卡等待超时：与审批 / root 申请同口径，超时视为放弃并让队列续跑。 */
+        const val QUESTION_TIMEOUT_MS = 10 * 60 * 1000L
+        /** 连续纯提问（ask_user）轮次软上限，超过即结束本轮。 */
+        const val MAX_QUESTION_ROUNDS = 6
     }
 }
 

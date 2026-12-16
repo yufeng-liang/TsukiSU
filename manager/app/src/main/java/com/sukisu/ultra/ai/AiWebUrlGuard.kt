@@ -1,12 +1,17 @@
 package com.sukisu.ultra.ai
 
+import com.sukisu.ultra.ai.host.ModuleFlashGuards
 import java.io.ByteArrayOutputStream
-import java.io.IOException
 import java.net.Inet4Address
 import java.net.Inet6Address
 import java.net.InetAddress
 import java.net.URI
 import java.net.UnknownHostException
+import java.nio.charset.Charset
+import java.nio.charset.IllegalCharsetNameException
+import java.nio.charset.UnsupportedCharsetException
+import java.util.Locale
+import okhttp3.Dns
 import okhttp3.Response
 
 /**
@@ -18,6 +23,16 @@ import okhttp3.Response
 object AiWebUrlGuard {
 
     private val ALLOWED_SCHEMES = setOf("http", "https")
+
+    /**
+     * 云元数据入口主机名：这些主机名即使 DNS 暂时解析到公网 IP，也属于不该被助手访问的
+     * 元数据服务（典型如 GCP 的 metadata.google.internal → 169.254.169.254）。
+     * 直接按主机名拦截，不依赖 DNS 结果。
+     */
+    private val CLOUD_METADATA_HOSTS = setOf(
+        "metadata.google.internal",
+        "metadata.goog",
+    )
 
     /**
      * 校验并返回规范化后的 URL；不通过时抛出 [IllegalArgumentException]，
@@ -35,6 +50,8 @@ object AiWebUrlGuard {
         require(!isForbiddenHostname(host)) { "拒绝访问内网地址：$host" }
 
         // 先做 DNS 解析，域名指向内网时直接拒绝。
+        // 注意：这里与真正建连之间仍有 DNS 重绑定（TOCTOU）窗口，因此用于抓取的
+        // OkHttp 客户端必须配上 [AiWebVerifyingDns]，在建连侧对解析结果再复验一次。
         val addresses = try {
             InetAddress.getAllByName(host).toList()
         } catch (error: UnknownHostException) {
@@ -52,13 +69,17 @@ object AiWebUrlGuard {
         return requireSafeUrl(resolved)
     }
 
-    private fun isForbiddenHostname(host: String): Boolean =
-        host == "localhost" ||
-            host.endsWith(".localhost") ||
-            host.endsWith(".local") ||
-            host.endsWith(".internal") ||
-            host.endsWith(".lan") ||
-            host.endsWith(".home")
+    /** 主机名是否命中内网/本机/元数据；公开给连接侧的 Dns 与酷安工具复用。 */
+    fun isForbiddenHostname(host: String): Boolean {
+        val h = host.trim().trim('[', ']').trimEnd('.').lowercase(Locale.ROOT)
+        if (h.isEmpty()) return false
+        if (h in CLOUD_METADATA_HOSTS) return true
+        // 复用刷入链路同一套判定：含十进制/八进制/十六进制多写法 IPv4 与 IPv6 字面量解析。
+        return ModuleFlashGuards.privateHost(h) ||
+            h.endsWith(".internal") ||
+            h.endsWith(".lan") ||
+            h.endsWith(".home")
+    }
 
     /** 判断单个已解析地址是否属于内网/本机范围。 */
     fun isForbiddenAddress(address: InetAddress): Boolean {
@@ -111,10 +132,50 @@ object AiWebUrlGuard {
 }
 
 /**
+ * 建连侧复验 DNS 的 OkHttp [Dns]：在连接真正发起时再解析一次主机，
+ * 并对每个解析出的地址跑 [AiWebUrlGuard.isForbiddenAddress] 复验，
+ * 命中内网/回环/链路本地/元数据地址直接抛异常，堵上校验与建连之间的 DNS 重绑定窗口。
+ *
+ * 与入口 [AiWebUrlGuard.requireSafeUrl] 配合：入口先拦一次，建连侧再拦一次；
+ * 重定向仍由调用方逐跳过 [AiWebUrlGuard.resolveRedirect]。
+ */
+internal object AiWebVerifyingDns : Dns {
+    override fun lookup(hostname: String): List<InetAddress> {
+        if (AiWebUrlGuard.isForbiddenHostname(hostname)) {
+            throw UnknownHostException("该主机属于本机/内网/元数据地址，禁止访问：$hostname")
+        }
+        val resolved = Dns.SYSTEM.lookup(hostname)
+        val allowed = resolved.filterNot { AiWebUrlGuard.isForbiddenAddress(it) }
+        if (allowed.isEmpty()) {
+            throw UnknownHostException("主机解析到了受限内网地址：$hostname")
+        }
+        return allowed
+    }
+}
+
+/**
  * 流式读取响应体并限制原始字节数，避免大页面/大响应把内存打满。
  * 超过 [maxBytes] 时截断，并在末尾追加一段说明。
+ *
+ * 编码口径（P2-15）：先解析 Content-Type 的 charset；缺失时读 HTML `<meta charset>`；
+ * 仍未知回退 UTF-8。截断发生在字节边界时，去掉末尾可能被切一半的多字节字符，
+ * 避免出现半个中文/代理对。
  */
 internal fun Response.readBodyLimited(maxBytes: Int): String {
+    val contentType = header("Content-Type")
+    val raw = readRawBounded(maxBytes)
+    val charset = charsetFromContentType(contentType) ?: charsetFromHtmlMeta(raw.first) ?: Charsets.UTF_8
+    var text = String(raw.first, charset)
+    if (raw.second) text = trimTrailingIncompleteChar(text)
+    return if (raw.second) {
+        "$text\n\n[响应超过 ${maxBytes / 1024} KB，已截断]"
+    } else {
+        text
+    }
+}
+
+/** 按原始字节上限流式读取，返回 (字节数组, 是否被截断)。 */
+private fun Response.readRawBounded(maxBytes: Int): Pair<ByteArray, Boolean> {
     val input = body.byteStream()
     val output = ByteArrayOutputStream()
     val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
@@ -129,10 +190,54 @@ internal fun Response.readBodyLimited(maxBytes: Int): String {
     if (remaining == 0 && input.read() != -1) {
         truncated = true
     }
-    val text = output.toByteArray().toString(Charsets.UTF_8)
-    return if (truncated) {
-        "$text\n\n[响应超过 ${maxBytes / 1024} KB，已截断]"
-    } else {
-        text
-    }
+    return output.toByteArray() to truncated
 }
+
+/** 从 Content-Type 头解析 charset；缺失或不认识时返回 null（交给上层回退）。 */
+internal fun charsetFromContentType(contentType: String?): Charset? {
+    if (contentType.isNullOrEmpty()) return null
+    val match = CHARSET_LABEL_RE.find(contentType) ?: return null
+    return matchCharset(match.groupValues[1])
+}
+
+/** 从 HTML 头部 `<meta charset>` / `<meta http-equiv="Content-Type" ...>` 解析编码。 */
+internal fun charsetFromHtmlMeta(raw: ByteArray): Charset? {
+    // 用 ISO-8859-1 做 1:1 字节映射，只扫前 4KB；meta 声明一般在文档开头。
+    val scanLen = minOf(raw.size, 4096)
+    val head = String(raw, 0, scanLen, Charsets.ISO_8859_1)
+    val match = META_CHARSET_RE.find(head) ?: return null
+    return matchCharset(match.groupValues[1])
+}
+
+private fun matchCharset(label: String): Charset? {
+    val canonical = label.trim().lowercase(Locale.ROOT)
+    if (canonical.isEmpty()) return null
+    return try {
+        Charset.forName(canonical)
+    } catch (_: IllegalCharsetNameException) {
+        null
+    } catch (_: UnsupportedCharsetException) {
+        null }
+}
+
+/** 去掉被截断在末尾的残缺字符：孤立高代理对，以及解码失败留下的尾随替换符。 */
+internal fun trimTrailingIncompleteChar(text: String): String {
+    var result = text
+    while (result.isNotEmpty()) {
+        val last = result[result.length - 1]
+        val trailingReplacement = last == '\uFFFD'
+        val trailingHighSurrogate = last.isHighSurrogate()
+        if (trailingReplacement || trailingHighSurrogate) {
+            result = result.substring(0, result.length - 1)
+        } else {
+            break
+        }
+    }
+    return result
+}
+
+private val CHARSET_LABEL_RE = Regex("""charset\s*=\s*"?([A-Za-z0-9_.:-]+)""", RegexOption.IGNORE_CASE)
+private val META_CHARSET_RE = Regex(
+    """<meta[^>]+charset\s*=\s*"?([A-Za-z0-9_.:-]+)""",
+    RegexOption.IGNORE_CASE,
+)

@@ -1,7 +1,5 @@
 package com.sukisu.ultra.ai
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -42,11 +40,10 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.basic.TextField
-
 
 import top.yukonga.miuix.kmp.squircle.squircleBackground
 import top.yukonga.miuix.kmp.squircle.squircleBorder
+import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 
@@ -57,16 +54,19 @@ fun AiQuestionPanelMiuix(
 ) {
     val haptics = rememberAiHaptics()
     var custom by remember(question.question, question.options) { mutableStateOf("") }
-    val shape = RoundedCornerShape(20.dp)
+    val shadowShape = RoundedCornerShape(20.dp)
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
             // 悬浮层级：卡片自己带阴影与描边，而不是借用输入区的底。
-            .shadow(12.dp, shape, clip = false)
-            .clip(shape)
-            .background(colorScheme.surfaceContainerHigh)
-            .border(1.dp, colorScheme.outline.copy(alpha = 0.45f), shape)
+            .shadow(12.dp, shadowShape, clip = false)
+            .squircleSurface(color = colorScheme.surfaceContainerHigh, cornerRadius = 20.dp)
+            .squircleBorder(
+                width = 1.dp,
+                color = colorScheme.outline.copy(alpha = 0.45f),
+                cornerRadius = 20.dp,
+            )
             .heightIn(max = 280.dp)
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 14.dp, vertical = 8.dp),
@@ -162,12 +162,11 @@ fun AiQuestionPanelMiuix(
                     modifier = Modifier
                         .weight(1f)
                         .height(44.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(colorScheme.surfaceContainerHighest)
-                        .border(
-                            1.dp,
-                            colorScheme.outline.copy(alpha = 0.35f),
-                            RoundedCornerShape(16.dp),
+                        .squircleSurface(color = colorScheme.surfaceContainerHighest, cornerRadius = 16.dp)
+                        .squircleBorder(
+                            width = 1.dp,
+                            color = colorScheme.outline.copy(alpha = 0.35f),
+                            cornerRadius = 16.dp,
                         )
                         .padding(horizontal = 12.dp),
                     contentAlignment = Alignment.CenterStart,

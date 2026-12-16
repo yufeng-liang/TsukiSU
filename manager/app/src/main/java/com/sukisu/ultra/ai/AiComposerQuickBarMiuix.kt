@@ -169,7 +169,7 @@ internal fun AiComposerQuickBarMiuix(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
-                                    text = entry.label,
+                                    text = entry.label.localizedModelLabel(),
                                     style = MiuixTheme.textStyles.body1,
                                     color = if (selected) colorScheme.primary else colorScheme.onSurface,
                                     modifier = Modifier.weight(1f),

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <!-- Runtime fixes: error classification -->
+  <string name="ai_fix_rt_error_bad_request">Request rejected by the server (invalid parameters or context). Check the model and prompt.</string>
+  <string name="ai_fix_rt_error_not_found">Model or endpoint not found. Check the model name and API address.</string>
+  <string name="ai_fix_rt_error_payload_too_large">Content too large for the model. Shorten the history or message.</string>
+  <string name="ai_fix_rt_error_unprocessable">Request body rejected by the server. Check tool definitions and parameters.</string>
+  <string name="ai_fix_rt_error_server">Server error, please try again later.</string>
+
+  <!-- Runtime fixes: ask_user turn / wait -->
+  <string name="ai_fix_rt_question_rounds">Too many follow-up questions in a row. Please describe your request directly.</string>
+  <string name="ai_fix_rt_question_timeout">Question timed out; the request continued without your answer.</string>
+
+  <!-- Runtime fixes: attachments no longer available after process rebuild -->
+  <string name="ai_fix_rt_attachments_expired">Attachments from this message are no longer available; resend without them.</string>
+</resources>

@@ -64,7 +64,8 @@ internal class AiToolContext(
     suspend fun confirm(
         title: String,
         detail: String,
-        force: Boolean = false,
+        // force 必须显式传入：与 AiTools 私有确认帮助函数同一口径，避免写操作漏传后被免确认短路。
+        force: Boolean,
         allowRemember: Boolean = true,
         scope: String = "",
     ): Boolean = (!config.requireConfirmation && !force) ||

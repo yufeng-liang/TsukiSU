@@ -4,7 +4,6 @@ import com.sukisu.ultra.R
 import android.widget.Toast
 import com.sukisu.ultra.ai.local.LocalMcpServer
 import com.sukisu.ultra.ai.local.ui.CoolapkAuthCardMiuix
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -41,7 +40,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
@@ -69,6 +67,9 @@ import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
+import top.yukonga.miuix.kmp.squircle.squircleBackground
+import top.yukonga.miuix.kmp.squircle.squircleClip
+import top.yukonga.miuix.kmp.squircle.squircleSurface
 
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -310,12 +311,15 @@ private fun SearchProviderRowMiuix(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(SearchRowShape)
+            .squircleClip(12.dp)
             .clickable(onClick = {
                 haptics.tap()
                 onOpen()
             })
-            .background(if (dragging) colorScheme.surfaceContainerHigh else Color.Transparent)
+            .squircleBackground(
+                color = if (dragging) colorScheme.surfaceContainerHigh else Color.Transparent,
+                cornerRadius = 12.dp,
+            )
             .padding(horizontal = 2.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -430,7 +434,7 @@ private fun SearchProviderDetailDialogMiuix(
                         style = MiuixTheme.textStyles.footnote1,
                         color = colorScheme.primary,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
+                            .squircleClip(cornerRadius = 8.dp)
                             .clickable {
                                 haptics.tap()
                                 uriHandler.openUri(keyUrl)
@@ -661,7 +665,7 @@ private fun McpServerRowMiuix(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(SearchRowShape)
+            .squircleClip(12.dp)
             .clickable(onClick = {
                 haptics.tap()
                 onOpen()
@@ -799,7 +803,7 @@ internal fun McpAuthFieldsMiuix(
                 style = MiuixTheme.textStyles.footnote1,
                 color = colorScheme.primary,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
+                    .squircleClip(cornerRadius = 8.dp)
                     .clickable {
                         haptics.tap()
                         showExtra = true
@@ -826,8 +830,10 @@ private fun McpAuthChip(
     val haptics = rememberAiHaptics()
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(50))
-            .background(if (selected) colorScheme.primary else colorScheme.secondaryContainer)
+            .squircleSurface(
+                color = if (selected) colorScheme.primary else colorScheme.secondaryContainer,
+                cornerRadius = 14.dp,
+            )
             .clickable(onClick = {
                 haptics.tap()
                 onClick()

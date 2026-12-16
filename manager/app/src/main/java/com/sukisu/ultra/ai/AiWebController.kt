@@ -79,9 +79,13 @@ object AiWebController {
             "Chrome/124.0.0.0 Mobile Safari/537.36"
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
+    // callTimeout 兜底整次调用（含慢滴响应体），与 AiWebSearch.client 口径对齐（P3-37）；
+    // 自定义 Dns 在建连侧复验解析地址，堵 DNS 重绑定窗口（P2-1）。
     private val client = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
+        .callTimeout(25, TimeUnit.SECONDS)
+        .dns(AiWebVerifyingDns)
         .build()
 
     /** Only direct GitHub release downloads are installable. */

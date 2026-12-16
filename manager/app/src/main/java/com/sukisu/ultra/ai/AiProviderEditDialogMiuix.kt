@@ -55,7 +55,7 @@ internal fun AiProviderEditDialogMiuix(
     var apiKey by remember(provider?.id) { mutableStateOf(provider?.apiKey.orEmpty()) }
     var showKey by remember { mutableStateOf(false) }
     val haptics = rememberAiHaptics()
-    val endpointValid = endpoint.isBlank() || isHttpEndpoint(endpoint)
+    val endpointValid = endpoint.isBlank() || isEndpointUrlAllowed(endpoint)
 
     OverlayDialog(surface = aiGlassDialogSurface(), 
     motion = aiGlassDialogMotion(),
@@ -111,7 +111,11 @@ internal fun AiProviderEditDialogMiuix(
                 )
                 if (!endpointValid) {
                     Text(
-                        text = stringResource(R.string.ai_endpoint_invalid),
+                        text = if (isHttpEndpoint(endpoint)) {
+                            stringResource(R.string.ai_fix_backup_endpoint_public_http)
+                        } else {
+                            stringResource(R.string.ai_endpoint_invalid)
+                        },
                         style = MiuixTheme.textStyles.footnote1,
                         color = colorScheme.error,
                     )

@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ai
 
+import com.sukisu.ultra.BuildConfig
 import java.util.Locale
 
 /** 网关对一条待执行命令的判定。 */
@@ -74,13 +75,24 @@ object AiCommandGate {
             )
         }
 
+        // 嵌套包装层数耗尽：内层命令已经超出静态扫描深度，整体按不可信处理，
+        // 不得判只读或放行；保守降级为人工确认（内层已知危险时在第 1 步已 BLOCKED）。
+        val nestedTooDeep = segments.any { wrapperDepthExhausted(it) }
+
         // 4) 只读白名单：必须每个子命令都只读，只要有一条不是就降级。
         //    出现动态展开时白名单整体失效：展开以后真正执行的命令没有经过分级。
-        if (!expansion.found && segments.all { segmentIsReadOnly(it) }) {
+        if (!expansion.found && !nestedTooDeep && segments.all { segmentIsReadOnly(it) }) {
             return AiCommandVerdict(AiCommandDecision.READ_ONLY, "read-only probe")
         }
 
         // 5) 其余一律需要用户确认。
+        if (nestedTooDeep) {
+            return AiCommandVerdict(
+                AiCommandDecision.NEEDS_APPROVAL,
+                "the command is nested beyond $MAX_WRAPPER_DEPTH wrapper layers and cannot be verified," +
+                    " which needs confirmation",
+            )
+        }
         if (expansion.found) {
             return AiCommandVerdict(
                 AiCommandDecision.NEEDS_APPROVAL,
@@ -214,6 +226,78 @@ object AiCommandGate {
             }
         }
 
+        // ---- 提权 / 改系统属性 / 改安全策略 / 注入输入 ----
+        // 这些命令会改变设备状态或提权，命中即硬拦截，不再留给确认卡兜底。
+
+        // setprop 直接写系统属性。
+        if (name == "setprop") return "writing system properties is not allowed (setprop)"
+
+        // resetprop：-n 临时写、-p 持久化写，或「名字 值」两参数写入，都不是只读。
+        if (name == "resetprop") {
+            val writeFlag = args.any {
+                it == "-n" || it == "-p" || it.startsWith("-n") || it.startsWith("-p")
+            }
+            if (writeFlag || args.size >= 2) {
+                return "writing properties with resetprop is not allowed (resetprop -n/-p or a name=value pair)"
+            }
+        }
+
+        // mount -o remount[,rw] 重挂系统/数据分区，属于改挂载状态的写操作。
+        if (name == "mount" && args.any { it.contains("remount", ignoreCase = true) }) {
+            return "remounting a partition is not allowed (mount -o remount); it changes the mounted state"
+        }
+
+        // settings put/delete/reset 改系统设置项。
+        if (name == "settings") {
+            val action = args.firstOrNull()
+            if (action in setOf("put", "delete", "reset")) {
+                return "modifying system settings is not allowed (settings $action)"
+            }
+        }
+
+        // pm grant/revoke/disable/enable/hide 改应用权限或启用状态。
+        if (name == "pm") {
+            val action = args.firstOrNull()
+            if (action in setOf("grant", "revoke", "disable", "disable-user", "enable", "hide")) {
+                return "changing package permissions or enabled state is not allowed (pm $action)"
+            }
+        }
+
+        // input 注入触控/按键/文本事件。
+        if (name == "input") return "injecting input events is not allowed (input)"
+
+        // appops 改应用运营权限。
+        if (name == "appops") return "modifying app ops is not allowed (appops)"
+
+        // kill -9 / -KILL 强杀进程。
+        if (name == "kill" && args.any {
+                it == "-9" || it == "-KILL" || it.equals("-s", true)
+            }) {
+            return "force-killing processes is not allowed (kill -9)"
+        }
+        if (name == "kill" && args.any { it == "KILL" }) {
+            return "force-killing processes is not allowed (kill KILL)"
+        }
+
+        // truncate / shred 直接销毁文件内容。
+        if (name == "truncate" || name == "shred") {
+            return "destroying file content is not allowed ($name)"
+        }
+
+        // iptables / ip6tables 改防火墙规则。
+        if (name == "iptables" || name == "ip6tables") {
+            return "modifying the firewall is not allowed ($name)"
+        }
+
+        // chown 改关键路径属主（与 chmod 同样按关键路径判定）。
+        if (name == "chown") {
+            val operands = args.filterNot { it.startsWith("-") }
+            val target = operands.lastOrNull()
+            if (target != null && isCriticalPath(target)) {
+                return "changing ownership of system/critical paths is not allowed (chown)"
+            }
+        }
+
         return null
     }
 
@@ -281,6 +365,11 @@ object AiCommandGate {
             val targets = redirects.map { command.getOrNull(it + 1) }
             if (targets.any { it != "/dev/null" }) return false
         }
+
+        // 只读命令不能免确认读取其他应用的私有目录（登录态、令牌等）：
+        // 命中 /data/data/<别的包>、/data/user/<id>/<别的包>、/data/app/* 时降级人工确认。
+        // 不影响 /proc、/sys、/system、/vendor、/data/local/tmp、/data/adb/modules 等只读查询。
+        if (touchesOtherAppPrivateDir(args)) return false
 
         return when (name) {
             "getprop" -> true
@@ -455,6 +544,23 @@ object AiCommandGate {
         return null
     }
 
+    /**
+     * 是否嵌套超过 [MAX_WRAPPER_DEPTH] 层包装（`sh -c` / `su -c` / `eval`，剥掉 busybox/toybox 外壳后）。
+     * 超过深度的内层命令静态看不全，按不可信处理，由调用方降级为人工确认。
+     */
+    private fun wrapperDepthExhausted(tokens: List<String>): Boolean {
+        var current = stripMultiplexers(tokens)
+        var depth = 0
+        while (current.isNotEmpty()) {
+            val name = commandName(current[0])
+            val payload = wrapperPayload(name, current.drop(1)) ?: return false
+            depth++
+            if (depth > MAX_WRAPPER_DEPTH) return true
+            current = tokenize(payload)
+        }
+        return false
+    }
+
     /** 去掉 `busybox` / `toybox` 前缀；旗标本身不动，因为 `busybox --install` 也是写操作。 */
     private fun stripMultiplexers(tokens: List<String>): List<String> {
         var result = tokens
@@ -592,6 +698,33 @@ object AiCommandGate {
         val value = token.substringAfter('=', token)
         return value.startsWith("/") || value.startsWith("./") ||
             value.startsWith("../") || value.startsWith("~")
+    }
+
+    /** 参数是否指向其他应用的私有目录（见 [isOtherAppPrivatePath]）。 */
+    private fun touchesOtherAppPrivateDir(args: List<String>): Boolean =
+        args.any { isOtherAppPrivatePath(it) }
+
+    /**
+     * 判定参数是否是「别的应用私有目录」：
+     * - `/data/data/<pkg>`、`/data/user/<id>/<pkg>`：包名不是本应用（[BuildConfig.APPLICATION_ID]）即其他应用；
+     * - `/data/app/<包名>`：其他应用安装目录。
+     * 本应用自己的私有目录、/proc、/sys、/system、/vendor、/data/local/tmp、/data/adb/modules 不在此列。
+     */
+    private fun isOtherAppPrivatePath(token: String): Boolean {
+        val value = token.substringAfter('=', token)
+        if (!value.startsWith("/")) return false
+        val ownPkg = BuildConfig.APPLICATION_ID
+        if (value.startsWith("/data/data/")) {
+            val pkg = value.removePrefix("/data/data/").trim('/').substringBefore('/')
+            return pkg.isNotEmpty() && pkg != ownPkg
+        }
+        if (value.startsWith("/data/user/")) {
+            val rest = value.removePrefix("/data/user/").trim('/')
+            val pkg = rest.substringAfter('/').substringBefore('/')
+            return pkg.isNotEmpty() && pkg != ownPkg
+        }
+        if (value.startsWith("/data/app/")) return true
+        return false
     }
 
     /**

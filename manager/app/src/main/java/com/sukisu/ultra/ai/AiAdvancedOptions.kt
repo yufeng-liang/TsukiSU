@@ -33,12 +33,22 @@ data class AiAdvancedOptions(
     val writeTimeoutSeconds: Int = 60,
     val callTimeoutSeconds: Int = 0,
     /** Retries only for connection failures and retryable HTTP statuses. */
-    val retryCount: Int = 0,
+    val retryCount: Int = 1,
     val parallelToolCalls: Boolean = true,
     /** Extra HTTP headers. Header names and values are validated. */
     val headers: Map<String, String> = emptyMap(),
     /** Merged into the provider request body; advanced keys win. */
     val extraBody: Map<String, JsonElement> = emptyMap(),
+    /**
+     * Optional proxy in `http://host:port` / `https://host:port` / `host:port` form.
+     * Blank keeps the system default proxy; invalid input is dropped on parse.
+     */
+    val proxy: String = "",
+    /**
+     * Optional extra PEM-encoded CA certificate (e.g. a corporate self-signed gateway).
+     * Blank keeps system trust; certificate validation is never disabled.
+     */
+    val extraCaPem: String = "",
 ) {
     fun normalized(): AiAdvancedOptions = copy(
         maxOutputTokens = maxOutputTokens.coerceIn(64, 131_072),
@@ -69,6 +79,8 @@ data class AiAdvancedOptions(
             .filter { (name, _) -> name.isNotBlank() && name.length <= 128 }
             .take(64)
             .associate { it.key to it.value },
+        proxy = normalizeProxy(proxy),
+        extraCaPem = normalizeExtraCaPem(extraCaPem),
     )
 
     fun extraBodyJson(): JsonObject = JsonObject(extraBody)
@@ -97,6 +109,49 @@ data class AiAdvancedOptions(
             return name.all { char ->
                 char.isLetterOrDigit() || char in "!#$%&'*+-.^_`|~"
             }
+        }
+
+        private const val MAX_PROXY_LENGTH = 256
+        private const val MAX_CA_PEM_LENGTH = 16_384
+
+        /**
+         * 归一化代理配置；格式不合法时回落到空串（走系统默认代理），不抛错。
+         * 支持 `http://host:port`、`https://host:port`、`host:port` 三种写法。
+         */
+        private fun normalizeProxy(raw: String): String {
+            val value = raw.trim()
+            if (value.isEmpty() || value.length > MAX_PROXY_LENGTH) return ""
+            if ('\r' in value || '\n' in value) return ""
+            val scheme: String
+            val hostPort: String
+            if (value.contains("://")) {
+                scheme = value.substringBefore("://").trim()
+                hostPort = value.substringAfter("://").trim()
+                if (scheme !in setOf("http", "https")) return ""
+            } else {
+                scheme = "http"
+                hostPort = value
+            }
+            val separator = hostPort.lastIndexOf(':')
+            if (separator <= 0 || separator == hostPort.length - 1) return ""
+            val host = hostPort.substring(0, separator).trim()
+            val port = hostPort.substring(separator + 1).toIntOrNull() ?: return ""
+            if (host.isEmpty() || host.length > 253 || port !in 1..65535) return ""
+            return buildString {
+                append(scheme.lowercase())
+                append("://")
+                append(host)
+                append(':')
+                append(port)
+            }
+        }
+
+        /** 额外 CA PEM 必须成对包含 BEGIN/END 标记；否则丢弃，保持系统信任。 */
+        private fun normalizeExtraCaPem(raw: String): String {
+            val value = raw.trim()
+            if (value.isEmpty() || value.length > MAX_CA_PEM_LENGTH) return ""
+            if ("-----BEGIN CERTIFICATE-----" !in value || "-----END CERTIFICATE-----" !in value) return ""
+            return value
         }
     }
 }

@@ -1,6 +1,11 @@
 package com.sukisu.ultra.ai.local.tools
 
 import android.util.Base64
+import com.sukisu.ultra.ai.AiWebUrlGuard
+import com.sukisu.ultra.ai.AiWebVerifyingDns
+import com.sukisu.ultra.ai.charsetFromContentType
+import com.sukisu.ultra.ai.charsetFromHtmlMeta
+import com.sukisu.ultra.ai.trimTrailingIncompleteChar
 import com.sukisu.ultra.ai.local.CoolapkCredentialsStore
 import com.sukisu.ultra.ai.local.CoolapkException
 import com.sukisu.ultra.ai.local.CoolapkJson
@@ -10,8 +15,9 @@ import com.sukisu.ultra.ai.local.LocalMcpImage
 import com.sukisu.ultra.ai.local.LocalMcpTool
 import com.sukisu.ultra.ai.local.LocalMcpToolResult
 import java.io.ByteArrayOutputStream
+import java.net.InetAddress
 import java.net.URI
-import java.nio.charset.Charset
+import java.net.UnknownHostException
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -90,6 +96,8 @@ private val webClient: OkHttpClient by lazy {
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
         .callTimeout(30, TimeUnit.SECONDS)
+        // 建连侧复验解析地址，堵 DNS 重绑定窗口（P2-1/P3-34）。
+        .dns(AiWebVerifyingDns)
         // 关闭自动重定向：跳转目标必须逐跳过白名单校验，见 fetchWebPage 的手写循环
         .followRedirects(false)
         .followSslRedirects(false)
@@ -115,7 +123,6 @@ private val TITLE_RE =
 private val META_OG_TITLE_RE =
     Regex("""<meta[^>]+property=["og:title"][^>]+content=["]([^"]*)["]""", RegexOption.IGNORE_CASE)
 private val HREF_RE = Regex("""href\s*=\s*(["'])([^"']+)""", RegexOption.IGNORE_CASE)
-private val CHARSET_RE = Regex("""charset\s*=\s*"?([A-Za-z0-9_.\-]+)""", RegexOption.IGNORE_CASE)
 private val ENTITY_NUM_RE = Regex("""&#(\d{1,7});""")
 private val ENTITY_HEX_RE = Regex("""&#[xX]([0-9a-fA-F]{1,6});""")
 private val FEED_ID_RES = listOf(
@@ -512,7 +519,6 @@ private suspend fun fetchWebPage(url: String): WebPage {
                             "network"
                         )
                     }
-                    val charset = charsetOf(contentType)
                     // Content-Length 能提前拦掉大包；OkHttp 会透明解 gzip，压缩炸弹解压后可能远超声明体积
                     val declared = resp.body.contentLength()
                     if (declared > MAX_PAGE_BYTES) {
@@ -539,26 +545,18 @@ private suspend fun fetchWebPage(url: String): WebPage {
                             buffer.write(chunk, 0, read)
                         }
                     }
-                    page = WebPage(finalUrl, String(buffer.toByteArray(), charset), truncated)
+                    // 编码口径与 Web 抓取一致：Content-Type charset → HTML meta charset → UTF-8；
+                    // 截断在字节边界时去掉末尾被切一半的多字节字符（P2-15）。
+                    val raw = buffer.toByteArray()
+                    val charset = charsetFromContentType(contentType) ?: charsetFromHtmlMeta(raw) ?: Charsets.UTF_8
+                    var text = String(raw, charset)
+                    if (truncated) text = trimTrailingIncompleteChar(text)
+                    page = WebPage(finalUrl, text, truncated)
                 }
             }
         }
         page ?: throw CoolapkException("抓取没有拿到任何内容：" + url, "network")
     }
-}
-
-private fun charsetOf(contentType: String): Charset {
-    if (contentType.isNotEmpty()) {
-        val label = CHARSET_RE.find(contentType)?.groupValues?.get(1)
-        if (!label.isNullOrEmpty()) {
-            try {
-                return Charset.forName(label)
-            } catch (e: Exception) {
-                // 编码名不认识就回落 UTF-8，不让抓取失败
-            }
-        }
-    }
-    return Charsets.UTF_8
 }
 
 private fun extractHtmlTitle(html: String): String {
@@ -623,22 +621,14 @@ private fun resolveUrl(baseUrl: String, href: String): String? {
 
 // 网页抓取白名单：只允许酷安三个主域及其子域，防止工具被用来访问本机 MCP 或内网服务
 private val WEB_ALLOWED_HOSTS = listOf("coolapk.com", "coolapk.cn", "coolapkmarket.com")
-// 本机与内网字面量：白名单本身已能挡住，单独识别只为报错更具体
-private val PRIVATE_HOST_RE = Regex("""^(10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.)""")
-
 private fun isAllowedWebHost(host: String): Boolean {
     val h = host.lowercase(Locale.US)
     if (h.isEmpty()) return false
     return WEB_ALLOWED_HOSTS.any { h == it || h.endsWith("." + it) }
 }
 
-private fun isPrivateHostLiteral(host: String): Boolean {
-    val h = host.lowercase(Locale.US).trim('[', ']')
-    if (h == "localhost" || h == "::1" || h == "0:0:0:0:0:0:0:1") return true
-    return PRIVATE_HOST_RE.containsMatchIn(h)
-}
-
-// 抓取前的地址校验：返回 null 表示放行，否则返回中文拒绝原因
+// 抓取前的地址校验：返回 null 表示放行，否则返回中文拒绝原因。
+// 白名单主机也要做 DNS 解析复验（P3-34）：解析到内网/回环地址拒绝，解析失败按拒绝处理。
 private fun rejectReasonOf(url: String): String? {
     val uri = try {
         URI(url)
@@ -649,15 +639,25 @@ private fun rejectReasonOf(url: String): String? {
     if (scheme != "http" && scheme != "https") {
         return "只支持 http 或 https 地址：" + url
     }
-    val host = uri.host?.lowercase(Locale.US)
+    val host = uri.host?.lowercase(Locale.US)?.trim('[', ']')
     if (host.isNullOrEmpty()) {
         return "地址缺少主机名：" + url
     }
-    if (isPrivateHostLiteral(host)) {
+    // 字面量内网/元数据（含十进制/八进制/十六进制 IP 写法）直接拦截。
+    if (AiWebUrlGuard.isForbiddenHostname(host)) {
         return "只允许抓取酷安站点：拒绝访问本机或内网地址 " + host + "。"
     }
     if (!isAllowedWebHost(host)) {
         return "只允许抓取酷安站点（coolapk.com / coolapk.cn / coolapkmarket.com 及其子域）：" + host
+    }
+    // 白名单域名同样可能被解析到内网/回环，这里复验一次；解析不出地址也按拒绝处理。
+    val addresses = try {
+        InetAddress.getAllByName(host)
+    } catch (e: UnknownHostException) {
+        return "无法解析目标主机：" + host
+    }
+    if (addresses.any { AiWebUrlGuard.isForbiddenAddress(it) }) {
+        return "只允许抓取酷安站点：该地址解析到了内网，已拒绝 " + host + "。"
     }
     return null
 }

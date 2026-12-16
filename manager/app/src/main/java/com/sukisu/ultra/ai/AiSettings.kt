@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import androidx.core.content.edit
 import java.net.URI
 import androidx.compose.runtime.Immutable
+import com.sukisu.ultra.R
 import com.sukisu.ultra.ai.api.AiModuleFlashPhase
 import com.sukisu.ultra.ai.api.AiModuleFlashState
 import kotlinx.serialization.Serializable
@@ -503,7 +504,8 @@ object AiSettings {
     private const val KEY_MODEL = "model"
     // 沿用旧键名，升级后已选过的模型不会丢。
     private const val KEY_FAST_MODEL = "title_model"
-    private const val KEY_TITLE_EFFORT = "title_effort"
+    // 旧键 `title_effort`（快速任务推理档位）已停用：加载路径不再读它，这里也不再写。
+    // 老配置里残留的该键值直接忽略，不做迁移。
     private const val KEY_IMAGE_MODEL = "image_model"
     private const val KEY_FORMAT = "format"
     private const val KEY_ENABLED = "enabled"
@@ -683,7 +685,7 @@ object AiSettings {
             temperature = p.getFloat(KEY_TEMPERATURE, 0.7f).coerceIn(0f, 2f),
             systemPrompt = p.getString(KEY_SYSTEM_PROMPT, "").orEmpty(),
             advancedMode = p.getBoolean(KEY_ADVANCED_MODE, false),
-            advancedOptionsJson = p.getString(KEY_ADVANCED_OPTIONS, "").orEmpty(),
+            advancedOptionsJson = loadAdvancedOptionsJson(),
             providers = loadProviders(),
             currentProviderId = loadCurrentProviderId(),
             currentModelId = loadCurrentModelId(),
@@ -715,6 +717,26 @@ object AiSettings {
         return old
     }
 
+    /**
+     * 读取专家选项 JSON：先读加密的 ai_secrets，读不到再回退旧版 ai_assistant 里的明文。
+     *
+     * 与 [loadSecretString] 同一套一次性迁移：老明文读出后尝试加密回写，成功才删普通键；
+     * Keystore 不可用则保留明文本次可用，等恢复后再迁。解密失败返回空串，不抛异常。
+     */
+    private fun loadAdvancedOptionsJson(): String {
+        val secret = secretPrefs()
+        AiSecureStore.getString(secret, KEY_ADVANCED_OPTIONS)?.let { value ->
+            if (prefs().contains(KEY_ADVANCED_OPTIONS)) {
+                prefs().edit().remove(KEY_ADVANCED_OPTIONS).apply()
+            }
+            return value
+        }
+        val old = prefs().getString(KEY_ADVANCED_OPTIONS, null) ?: return ""
+        runCatching { AiSecureStore.putString(secret, KEY_ADVANCED_OPTIONS, old) }
+            .onSuccess { prefs().edit().remove(KEY_ADVANCED_OPTIONS).apply() }
+        return old
+    }
+
     fun save(config: AiConfig) {
         // 敏感字段先写加密的 ai_secrets，再更新 ai_assistant：中途失败时旧明文还在，不会两头都没有。
         // Keystore 不可用时硬失败会抛异常；这里收敛成"标记 + 日志"，既不让保存按钮崩，也不写明文。
@@ -722,12 +744,16 @@ object AiSettings {
             AiSecureStore.putString(secretPrefs(), KEY_API_KEY, config.apiKey.trim())
             AiSecureStore.putString(secretPrefs(), KEY_PROVIDERS, json.encodeToString(config.providers))
         }.isSuccess
-        secureStoreUnavailable = !apiKeySaved
+        // 专家选项 JSON 里可能塞了自定义请求头凭据（Authorization / X-API-Key 等），
+        // 与 API Key 同口径进加密 prefs，不进可被系统备份带走的 ai_assistant.xml。
+        val advancedSaved = runCatching {
+            AiSecureStore.putString(secretPrefs(), KEY_ADVANCED_OPTIONS, config.advancedOptionsJson)
+        }.isSuccess
+        secureStoreUnavailable = !apiKeySaved || !advancedSaved
         prefs().edit {
             putString(KEY_ENDPOINT, config.endpoint.trim())
             putString(KEY_MODEL, config.model.trim())
             putString(KEY_FAST_MODEL, config.fastModel.trim())
-            putString(KEY_TITLE_EFFORT, config.titleEffort.name)
             putString(KEY_IMAGE_MODEL, config.imageModel.trim())
             putString(KEY_FORMAT, config.format.name)
             putBoolean(KEY_ENABLED, config.enabled)
@@ -775,12 +801,18 @@ object AiSettings {
             putFloat(KEY_TEMPERATURE, config.temperature.coerceIn(0f, 2f))
             putString(KEY_SYSTEM_PROMPT, config.systemPrompt)
             putBoolean(KEY_ADVANCED_MODE, config.advancedMode)
-            putString(KEY_ADVANCED_OPTIONS, config.advancedOptionsJson)
             putString(KEY_CURRENT_PROVIDER, config.currentProviderId.trim())
             putString(KEY_CURRENT_MODEL, config.currentModelId.trim())
             // 密钥字段已迁到 ai_secrets；这里顺手清掉旧版留在可备份文件里的明文。
             remove(KEY_API_KEY)
             remove(KEY_PROVIDERS)
+        }
+        // 专家选项 JSON 的落盘收尾：加密写成功后删除旧明文键；失败则降级写回普通 prefs，
+        // 避免已有专家配置在 Keystore 不可用时整体丢失。
+        if (advancedSaved) {
+            prefs().edit { remove(KEY_ADVANCED_OPTIONS) }
+        } else {
+            prefs().edit { putString(KEY_ADVANCED_OPTIONS, config.advancedOptionsJson) }
         }
     }
 
@@ -817,7 +849,7 @@ object AiSettings {
         }
         val provider = AiProvider(
             id = "legacy",
-            name = hostOf(config.endpoint).ifBlank { "默认" },
+            name = hostOf(config.endpoint).ifBlank { defaultProviderName() },
             format = config.format,
             endpoint = config.endpoint,
             apiKey = config.apiKey,
@@ -840,7 +872,7 @@ object AiSettings {
         if (config.endpoint.isBlank() && config.model.isBlank()) return null
         return AiProvider(
             id = "legacy",
-            name = hostOf(config.endpoint).ifBlank { "默认" },
+            name = hostOf(config.endpoint).ifBlank { defaultProviderName() },
             format = config.format,
             endpoint = config.endpoint,
             apiKey = config.apiKey,
@@ -1028,6 +1060,24 @@ object AiSettings {
             // RFC 6598 运营商级 NAT 网段：家庭/机房网络里也常见，同样按内网处理
             (first == 100 && second in 64..127)
     }
+
+    /**
+     * 端点 URL 是否同时满足「格式合法」与「明文仅限内网」。
+     *
+     * https 一律放行；http 只放行回环/私网/CGNAT/内网后缀/短主机名（口径同 [isLocalEndpointHost]）。
+     * 公网 http 在保存入口与恢复入口都按非法处理：避免 API Key 与对话内容在不可信网络上明文传输。
+     */
+    internal fun isEndpointUrlAllowed(value: String): Boolean {
+        val uri = runCatching { URI(value.trim()) }.getOrNull() ?: return false
+        if (uri.scheme != "http" && uri.scheme != "https") return false
+        if (uri.host.isNullOrBlank()) return false
+        if (uri.scheme == "http" && !isLocalEndpointHost(uri.host)) return false
+        return true
+    }
+
+    /** 供应商展示名兜底：按资源文案取，资源取不到时退回英文 Default。 */
+    private fun defaultProviderName(): String =
+        runCatching { aiContext.getString(R.string.ai_fix_backup_default_name) }.getOrDefault("Default")
 
     /** 从 endpoint 主机名或名称推断 models.dev provider key；无法确定时留空，交给按 id 兜底。 */
     fun inferModelsDevProviderKey(endpoint: String, name: String = ""): String {

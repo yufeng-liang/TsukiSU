@@ -371,6 +371,7 @@ object AiTools {
                         config, approve, call.name,
                         aiContext.getString(R.string.ai_approval_generate_image),
                         "$prompt${size?.let { " ($it)" } ?: ""} → $target",
+                        force = true,
                     )
                 ) {
                     return denied()
@@ -404,6 +405,7 @@ object AiTools {
                         config, approve, call.name,
                         aiContext.getString(R.string.ai_approval_edit_image),
                         "$prompt${size?.let { " ($it)" } ?: ""} → $target",
+                        force = true,
                     )
                 ) {
                     return denied()
@@ -431,6 +433,7 @@ object AiTools {
                         config, approve, call.name,
                         aiContext.getString(R.string.ai_approval_set_image),
                         "Replace $target with $name",
+                        force = true,
                     )
                 ) {
                     return denied()
@@ -660,7 +663,12 @@ object AiTools {
                         "Unknown theme key '$key'. Call theme_options for the allowed keys."
                     )
                 requireThemeWrite(config, feature)
-                if (!confirm(config, approve, call.name, aiContext.getString(R.string.ai_approval_theme), "$key = $value")) {
+                if (!confirm(
+                        config, approve, call.name, aiContext.getString(R.string.ai_approval_theme),
+                        "$key = $value",
+                        force = true,
+                    )
+                ) {
                     return denied()
                 }
                 val result = host.theme.set(key, value)
@@ -677,6 +685,7 @@ object AiTools {
                         config, approve, call.name,
                         aiContext.getString(R.string.ai_approval_theme),
                         "Reset card alpha, background blur and scrim",
+                        force = true,
                     )
                 ) {
                     return denied()
@@ -690,6 +699,7 @@ object AiTools {
                         config, approve, call.name,
                         aiContext.getString(R.string.ai_approval_custom_text),
                         "Reset every custom text to the default",
+                        force = true,
                     )
                 ) {
                     return denied()
@@ -707,6 +717,7 @@ object AiTools {
                         config, approve, call.name,
                         aiContext.getString(R.string.ai_approval_set_image),
                         "Clear the $target image",
+                        force = true,
                     )
                 ) {
                     return denied()
@@ -740,6 +751,7 @@ object AiTools {
                 if (!confirm(
                         config, approve, call.name, aiContext.getString(R.string.ai_approval_custom_text),
                         "$key = \"${text.take(120)}\" (empty resets it)",
+                        force = true,
                     )
                 ) {
                     return denied()
@@ -752,7 +764,14 @@ object AiTools {
                 requireRoot(config, rootGranted)
                 val name = args.requiredString("name")
                 val enabled = args.requiredBoolean("enabled")
-                if (!confirm(config, approve, call.name, aiContext.getString(R.string.ai_approval_extension), "$name → ${onOff(enabled)}")) {
+                if (!confirm(
+                        config, approve, call.name, aiContext.getString(R.string.ai_approval_extension),
+                        "$name → ${onOff(enabled)}",
+                        force = true,
+                        // 扩展开关落到内核/持久化配置，一次误点没有撤销路径，不允许记住这次同意。
+                        allowRemember = false,
+                    )
+                ) {
                     return denied()
                 }
                 host.extensions.toggleExtension(name, enabled)
@@ -776,7 +795,13 @@ object AiTools {
                     uapi?.let { add("uapi=$it") }
                     hideWarning?.let { add("hide_home_warning=$it") }
                 }.joinToString(", ")
-                if (!confirm(config, approve, call.name, aiContext.getString(R.string.ai_approval_version_spoof), detail)) return denied()
+                if (!confirm(
+                        config, approve, call.name, aiContext.getString(R.string.ai_approval_version_spoof), detail,
+                        force = true,
+                        // 伪造内核/设备版本信息，影响内核可见面，不允许记住这次同意。
+                        allowRemember = false,
+                    )
+                ) return denied()
                 host.extensions.setVersionSpoof(version, full, uapi, hideWarning, reset)
             }
 
@@ -791,6 +816,9 @@ object AiTools {
                 if (!confirm(
                         config, approve, call.name, aiContext.getString(R.string.ai_approval_cpu_spoof),
                         "cpus=${cpus.joinToString()} midr=$midr bogomips=$bogomips hwcap=$hwcap hwcap2=$hwcap2",
+                        force = true,
+                        // 伪造 CPU 识别信息，影响内核可见面，不允许记住这次同意。
+                        allowRemember = false,
                     )
                 ) {
                     return denied()
@@ -810,6 +838,9 @@ object AiTools {
                     if (!confirm(
                             config, approve, call.name, aiContext.getString(R.string.ai_approval_umount),
                             "action=$action${path?.let { " path=$it" } ?: ""}",
+                            force = true,
+                            // 卸载挂载点直接改动设备挂载状态，误操作没有撤销路径，不允许记住这次同意。
+                            allowRemember = false,
                         )
                     ) {
                         return denied()
@@ -841,6 +872,9 @@ object AiTools {
                             config, approve, call.name,
                             aiContext.getString(R.string.ai_approval_dynamic_manager),
                             detail,
+                            force = true,
+                            // 动态管理器配置影响内核/进程挂载，误操作没有撤销路径，不允许记住这次同意。
+                            allowRemember = false,
                         )
                     ) {
                         return denied()
@@ -929,7 +963,14 @@ object AiTools {
                 requireRoot(config, rootGranted)
                 val action = args.requiredString("action")
                 val enabled = args.requiredBoolean("enabled")
-                if (!confirm(config, approve, call.name, aiContext.getString(R.string.ai_approval_susfs), "$action → ${onOff(enabled)}")) {
+                if (!confirm(
+                        config, approve, call.name, aiContext.getString(R.string.ai_approval_susfs),
+                        "$action → ${onOff(enabled)}",
+                        force = true,
+                        // SUSFS 运行时开关改动内核可见的隐藏环境，不允许记住这次同意。
+                        allowRemember = false,
+                    )
+                ) {
                     return denied()
                 }
                 host.extensions.susfs(action, enabled)
@@ -976,6 +1017,9 @@ object AiTools {
                         config, approve, call.name,
                         aiContext.getString(R.string.ai_approval_susfs),
                         detail,
+                        force = true,
+                        // SUSFS 配置改动启动参数/隐藏环境，不允许记住这次同意。
+                        allowRemember = false,
                     )
                 ) {
                     return denied()
@@ -1008,6 +1052,9 @@ object AiTools {
                 if (!confirm(
                         config, approve, call.name, aiContext.getString(R.string.ai_approval_module_install),
                         "$moduleId${version?.let { " ($it)" } ?: ""}",
+                        force = true,
+                        // 装模块不可撤销，脚本以 root 运行，不允许记住这次同意。
+                        allowRemember = false,
                     )
                 ) {
                     return denied()
@@ -1032,6 +1079,9 @@ object AiTools {
                 if (!confirm(
                         config, approve, call.name, aiContext.getString(R.string.ai_approval_module_install),
                         "${asset.repo}@${asset.tag} · ${asset.name} · ${asset.size} bytes · $verification",
+                        force = true,
+                        // 装模块不可撤销，脚本以 root 运行，不允许记住这次同意。
+                        allowRemember = false,
                     )
                 ) {
                     return denied()
@@ -1071,10 +1121,31 @@ object AiTools {
                 val topicId = args.requiredString("topic_id")
                 when (val action = args.string("action")?.trim()?.lowercase() ?: "run_step") {
                     "select_tier" -> {
+                        // 能力门：选档位要回索引仓核对专题与可选档位，和同组 steps/overview 同口径，
+                        // 走专栏所属的 MODULE_DATA；它只记本机偏好，不装模块、不重启、不碰 root，
+                        // 所以不再叠加 MODULES / ROOT。
+                        requirePermission(config.allowModuleAccess, AiCapability.MODULE_DATA)
                         val tier = args.requiredString("tier").trim()
                         // 先确认专题（档位）在索引里存在、档位值非空且属于该专题，再写偏好；
                         // 校验不过就不落盘，避免模型把一段垃圾值记进偏好显示在列表里。
                         AiColumnController.validateTier(columnId, topicId, tier)?.let { return it }
+                        // 确认卡：档位是会影响后续向导走向的本地选择，scope 锁到专题 + 档位，
+                        // 换专题或换档位都要重新点；detail 把「从什么改到什么」摆出来。
+                        val detail = buildList {
+                            add("column: $columnId/$topicId")
+                            add("tier: $tier")
+                            add(aiContext.getString(R.string.ai_fix_tools_select_tier_detail))
+                        }.joinToString("\n")
+                        if (!confirm(
+                                config, approve, call.name,
+                                aiContext.getString(R.string.ai_fix_tools_select_tier_title),
+                                detail,
+                                force = true,
+                                scope = "column_select_tier:" + columnId + "/" + topicId + "#" + tier,
+                            )
+                        ) {
+                            return denied()
+                        }
                         column.selectTier(columnId, topicId, tier)
                     }
                     "run_step" -> {
@@ -1140,6 +1211,9 @@ object AiTools {
                                     config, approve, call.name,
                                     aiContext.getString(R.string.ai_approval_column_topic),
                                     detail,
+                                    force = true,
+                                    // 常规步骤按专题批量授权：scope 锁到专题 + 内容摘要，索引一改授权自动失效；
+                                    // 这里保留默认 allowRemember，与「本专题常规步骤免逐条问」的设计一致。
                                     scope = batchGrantScope(call.name, columnId, topicId, facts.planDigest),
                                 )
                             ) {
@@ -2353,7 +2427,10 @@ object AiTools {
         tool: String,
         title: String,
         detail: String,
-        force: Boolean = false,
+        // force 必须显式传入、不再给默认值：写操作一旦漏传就会回退成「可被免确认短路」，
+        // 编译期拦住比事后靠代码审查翻卡安全。可逆的普通写传 force=true、allowRemember 默认；
+        // 不可逆/影响内核与设备的动作再显式 allowRemember = false。
+        force: Boolean,
         allowRemember: Boolean = true,
         scope: String = "",
     ): Boolean = (!config.requireConfirmation && !force) ||

@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ai
 
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -103,5 +104,62 @@ class AiAdvancedOptionsTest {
         ).getOrThrow()
         assertEquals(JsonPrimitive(true), options.extraBody["custom_flag"])
         assertEquals(2, options.extraBody.size)
+    }
+
+    @Test
+    fun defaultRetryCountIsOne() {
+        // 普通用户也保留一次偶发抖动重试；高级模式可在 0-5 之间覆盖。
+        assertEquals(1, AiAdvancedOptions.DEFAULT.retryCount)
+    }
+
+    @Test
+    fun proxyIsNormalizedAndInvalidInputDropped() {
+        val valid = AiAdvancedOptions.parse(
+            """{"proxy":"http://127.0.0.1:7890"}"""
+        ).getOrThrow()
+        assertEquals("http://127.0.0.1:7890", valid.proxy)
+
+        val bare = AiAdvancedOptions.parse(
+            """{"proxy":"127.0.0.1:7890"}"""
+        ).getOrThrow()
+        assertEquals("http://127.0.0.1:7890", bare.proxy)
+
+        val invalidScheme = AiAdvancedOptions.parse(
+            """{"proxy":"ftp://127.0.0.1:7890"}"""
+        ).getOrThrow()
+        assertEquals("", invalidScheme.proxy)
+
+        val invalidPort = AiAdvancedOptions.parse(
+            """{"proxy":"127.0.0.1:abc"}"""
+        ).getOrThrow()
+        assertEquals("", invalidPort.proxy)
+    }
+
+    @Test
+    fun extraCaPemRequiresCertificateMarkers() {
+        val pem = "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----"
+        val valid = AiAdvancedOptions.parse(
+            """{"extraCaPem":"-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----"}"""
+        ).getOrThrow()
+        assertEquals(pem, valid.extraCaPem)
+
+        val invalid = AiAdvancedOptions.parse(
+            """{"extraCaPem":"not a pem"}"""
+        ).getOrThrow()
+        assertEquals("", invalid.extraCaPem)
+    }
+
+    @Test
+    fun proxyAndCaPemRoundTripThroughExampleJson() {
+        val base = AiAdvancedOptions.DEFAULT.copy(
+            proxy = "http://proxy.local:8080",
+            extraCaPem = "-----BEGIN CERTIFICATE-----\nBBBB\n-----END CERTIFICATE-----",
+        )
+        val localJson = Json { ignoreUnknownKeys = false; encodeDefaults = true }
+        val parsed = AiAdvancedOptions.parse(
+            localJson.encodeToString(AiAdvancedOptions.serializer(), base)
+        ).getOrThrow()
+        assertEquals(base.proxy, parsed.proxy)
+        assertEquals(base.extraCaPem, parsed.extraCaPem)
     }
 }

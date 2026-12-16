@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Speed
@@ -171,7 +170,7 @@ internal fun AiComposerQuickBarMaterial(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
-                                    text = entry.label,
+                                    text = entry.label.localizedModelLabel(),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = if (selected) {
                                         MaterialTheme.colorScheme.primary

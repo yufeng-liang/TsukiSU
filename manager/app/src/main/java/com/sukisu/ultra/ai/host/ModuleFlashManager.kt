@@ -6,6 +6,7 @@ import android.content.Context
 import android.net.Uri
 import android.util.Log
 import com.sukisu.ultra.Natives
+import com.sukisu.ultra.ai.AiWebVerifyingDns
 import com.sukisu.ultra.ai.api.AiModuleCleanupResult
 import com.sukisu.ultra.ai.api.AiModuleFlashPhase
 import com.sukisu.ultra.ai.api.AiModuleFlashPreview
@@ -147,6 +148,8 @@ object ModuleFlashManager {
         ksuApp.okhttpClient.newBuilder()
             .followRedirects(false)
             .followSslRedirects(false)
+            // 建连侧再复验解析结果，堵住入口校验与实际连接之间的 DNS 重绑定窗口（P2-1 同根因）。
+            .dns(AiWebVerifyingDns)
             .build()
     }
 
@@ -338,7 +341,7 @@ object ModuleFlashManager {
         return hit.target
     }
 
-    private fun cacheKey(query: String, version: String?): String =
+    internal fun cacheKey(query: String, version: String?): String =
         query.trim().lowercase() + "|" + version?.trim().orEmpty().lowercase()
 
     /** 安全模式要按「请求被拒」处理，而不是 IllegalStateException：后者会被工具层加 "Error:" 前缀当成程序故障。 */
@@ -1262,18 +1265,21 @@ object ModuleFlashManager {
         }
     }.getOrDefault(-1)
 
-    private fun shellQuote(path: String): String = "'" + path.replace("'", "'\\''") + "'"
+    internal fun shellQuote(path: String): String = "'" + path.replace("'", "'\\''") + "'"
 
     // ---------- 小工具 ----------
 
     private fun defaultName(uri: Uri): String =
         uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() } ?: "module.zip"
 
-    private fun sanitizeFileName(raw: String): String = raw
-        .substringAfterLast('/')
-        .replace(Regex("[^A-Za-z0-9._-]"), "_")
-        .take(80)
-        .ifBlank { "module.zip" }
+    internal fun sanitizeFileName(raw: String): String {
+        val segment = raw.substringAfterLast('/').trim()
+        if (segment.isEmpty() || segment == "." || segment == "..") return "module.zip"
+        return segment
+            .replace(Regex("[^A-Za-z0-9._-]"), "_")
+            .take(80)
+            .ifBlank { "module.zip" }
+    }
 
     /** 读 module.prop 里的 id；不符合安全字符集的一律当成没有 id（它会被拼进 rm -rf）。 */
     /**

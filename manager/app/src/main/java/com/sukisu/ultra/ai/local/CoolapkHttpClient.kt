@@ -113,6 +113,9 @@ internal class CoolapkHttpClient {
 
         private const val IMAGE_MAX_BYTES = 15L * 1024L * 1024L
 
+        /** 酷安普通 API JSON 响应体的原始字节上限（2MB）；整包读进内存前先卡这道界。 */
+        private const val API_MAX_BODY_BYTES = 2L * 1024L * 1024L
+
         /** 最多跟随的跳转次数（4 跳即最多 4 次 Location） */
         private const val IMAGE_MAX_REDIRECTS = 4
 
@@ -446,7 +449,7 @@ internal class CoolapkHttpClient {
         throw CoolapkException("图片下载失败", CoolapkException.KIND_HTTP, 403)
     }
 
-    /** 分段读响应体：边读边累计，超过上限立刻抛错，避免大图整块灌进内存 */
+    /** 分段读图片响应体：边读边累计，超过上限立刻抛错，避免大图整块灌进内存 */
     private fun readImageBody(response: okhttp3.Response, maxBytes: Long): ByteArray {
         // okhttp 的 Response.body 非空，空体交给下面的读取循环（read<=0 直接返回空数组）处理
         val source = response.body.source()
@@ -467,6 +470,41 @@ internal class CoolapkHttpClient {
             out.write(buffer, 0, read)
         }
         return out.toByteArray()
+    }
+
+    /**
+     * 分段读普通 API 的 JSON 响应体，卡在 [API_MAX_BODY_BYTES] 以内。
+     *
+     * 先看 Content-Length：声明值已超限直接拒绝；否则边读边累计，超限立刻断开。
+     * 与图片路径同一套有界读取口径，避免一个超大响应整包灌进内存。
+     */
+    private fun readApiBody(response: Response): String {
+        val declared = response.header("Content-Length")?.trim()?.toLongOrNull()
+        if (declared != null && declared > API_MAX_BODY_BYTES) {
+            throw CoolapkException(
+                "响应体超过 ${API_MAX_BODY_BYTES / (1024 * 1024)}MB 上限，已中止读取",
+                CoolapkException.KIND_HTTP,
+                413,
+            )
+        }
+        val source = response.body.source()
+        val out = ByteArrayOutputStream()
+        val buffer = ByteArray(16 * 1024)
+        var total = 0L
+        while (true) {
+            val read = source.read(buffer)
+            if (read <= 0) break
+            total += read
+            if (total > API_MAX_BODY_BYTES) {
+                throw CoolapkException(
+                    "响应体超过 ${API_MAX_BODY_BYTES / (1024 * 1024)}MB 上限，已中止读取",
+                    CoolapkException.KIND_HTTP,
+                    413,
+                )
+            }
+            out.write(buffer, 0, read)
+        }
+        return out.toString(Charsets.UTF_8)
     }
 
     // ------------------------------------------------------------ 请求执行
@@ -540,7 +578,7 @@ internal class CoolapkHttpClient {
                 override fun onResponse(call: Call, response: Response) {
                     val loaded = runCatching {
                         response.use { resp ->
-                            Triple(resp.code, resp.header("Retry-After"), resp.body.string())
+                            Triple(resp.code, resp.header("Retry-After"), readApiBody(resp))
                         }
                     }
                     loaded.fold(

@@ -388,6 +388,8 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.org.json)
+    // 供 ViewModel / SessionStore / 状态机类单测使用 runTest 与 TestDispatcher；版本与 coroutines-core 对齐。
+    testImplementation(libs.kotlinx.coroutines.test)
 }
 
 kotlin {
