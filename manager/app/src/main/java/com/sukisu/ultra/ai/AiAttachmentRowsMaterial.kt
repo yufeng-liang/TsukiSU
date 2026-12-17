@@ -3,6 +3,7 @@ package com.sukisu.ultra.ai
 import com.sukisu.ultra.R
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,11 +31,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -42,6 +45,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import android.widget.Toast
+import kotlinx.coroutines.launch
 
 /**
  * Material 主题下待发送图片的缩略图行。
@@ -160,18 +165,22 @@ fun PendingFilesRow(
     }
 }
 
-/** Material 主题下已发送图片的只读缩略图，不提供删除按钮。 */
+/** Material 主题下已发送图片的只读缩略图，不提供删除按钮；点一下打开全屏大图，可左右滑动。 */
 @Composable
 fun SentImagesRow(
     images: List<AiImage>,
     modifier: Modifier = Modifier,
 ) {
     if (images.isEmpty()) return
-    Row(
+    var previewIndex by remember { mutableStateOf<Int?>(null) }
+    val haptics = rememberAiHaptics()
+    // 消息里最多 5 张图，窄屏放不下一行时自动换行，而不是把用户气泡顶出屏幕。
+    FlowRow(
         modifier = modifier,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        images.forEach { image ->
+        images.forEachIndexed { index, image ->
             val bitmap = remember(image.base64) { decodeAiThumbnail(image.base64) }
             if (bitmap != null) {
                 Image(
@@ -179,8 +188,78 @@ fun SentImagesRow(
                     contentDescription = stringResource(R.string.ai_image_preview),
                     modifier = Modifier
                         .size(64.dp)
-                        .clip(RoundedCornerShape(10.dp)),
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable {
+                            haptics.tap()
+                            previewIndex = index
+                        },
                     contentScale = ContentScale.Crop,
+                )
+            } else {
+                // 解码失败也保留占位块，避免附件从消息里“凭空消失”，用户仍知道这里原本有图。
+                Box(
+                    modifier = Modifier
+                        .size(64.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.16f)),
+                )
+            }
+        }
+    }
+    AiPendingImagePreviewHost(images = images, initialIndex = previewIndex, onDismiss = { previewIndex = null })
+}
+
+/**
+ * Material 主题下已发送文件的只读卡片：图标 + 文件名，点一下弹出系统「选择打开方式」。
+ * 卡片在用户气泡（primary 底）里，用 onPrimary 的半透明底和文字色保证明暗主题都清晰。
+ */
+@Composable
+fun SentFilesRow(
+    files: List<AiFileAttachment>,
+    modifier: Modifier = Modifier,
+) {
+    if (files.isEmpty()) return
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val haptics = rememberAiHaptics()
+    val failedText = stringResource(R.string.ai_file_open_failed)
+    // 暂存大文件要几百毫秒，期间忽略重复点击，避免连弹两个选择器；连续打开不同文件也会串写。
+    var opening by remember { mutableStateOf(false) }
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        files.forEach { file ->
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.16f))
+                    .clickable {
+                        if (opening) return@clickable
+                        haptics.tap()
+                        opening = true
+                        scope.launch {
+                            val ok = openAiFileWithChooser(context, file)
+                            opening = false
+                            if (!ok) {
+                                Toast.makeText(context, failedText, Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    }
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Description,
+                    contentDescription = stringResource(R.string.ai_fix_ui_file_attached, file.name),
+                    tint = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.size(20.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = file.name,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
                 )
             }
         }

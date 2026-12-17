@@ -1669,11 +1669,11 @@
     <string name="backup_reason_nothing_to_restore">这份归档里没有需要写回本机的内容——本机现有的已经比它新。</string>
     <string name="backup_app_settings_explain">界面、主题、代理、一键脚本等管理器自己的偏好。密码与令牌类内容不会写进备份，恢复时也不会覆盖备份设置本身。</string>
     <string name="backup_ai_settings_explain">AI 助手的提供商、模型、MCP 服务器与搜索服务配置。密钥默认不写进备份（可在下面打开）。</string>
-    <string name="backup_ai_chat_explain">AI 助手的会话记录（上限 1000 条）。兼容恢复按会话合并，已有的对话保持原样；覆盖恢复会整表替换，本机独有的对话会被删除。</string>
+    <string name="backup_ai_chat_explain">AI 助手的会话记录（上限 1000 条，含对话里的图片与文件附件）。兼容恢复按会话合并，已有的对话保持原样；覆盖恢复会整表替换，本机独有的对话会被删除。</string>
     <string name="backup_ai_secrets_title">备份里包含 API 密钥</string>
     <string name="backup_ai_secrets_summary">关着时密钥不写进备份，恢复时保留本机现值——换新设备需要重新填一次。打开后对之后每一次备份都生效（含自动与云端备份），拷完记得关掉。</string>
     <string name="backup_restore_app_restart">设置将在下次打开管理器时生效。</string>
-    <string name="backup_restore_ai_chat_merged">AI 聊天记录已按所选方式恢复，重新打开 AI 助手即可看到。</string>
+    <string name="backup_restore_ai_chat_merged">AI 聊天记录已按所选方式恢复，回到 AI 助手即可接着聊。</string>
     <string name="backup_partition_row_title">分区快照</string>
     <string name="backup_partition_explain">含 boot、init_boot、vendor_boot（设备上有才抓）</string>
     <string name="backup_partition_compress_title">压缩快照</string>

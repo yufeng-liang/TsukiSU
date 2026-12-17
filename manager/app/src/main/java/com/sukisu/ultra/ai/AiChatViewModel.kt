@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -57,6 +58,14 @@ private const val MAX_FILE_BYTES = 10 * 1024 * 1024
 
 /** 生成中待发送队列的上限；超出后拒绝新入队并给出提示，不静默丢弃已起草的消息。 */
 private const val MAX_QUEUED_MESSAGES = 8
+
+/**
+ * 旧版单会话历史（SharedPreferences 的 chat_history）保留的条数上限。
+ *
+ * 它只是给老版本 / 老归档兼容用的副本：每轮都整段序列化写进 prefs，条数太多会拖慢
+ * 每轮收尾。完整会话由 AiSessionStore 按会话存（最多 500 条）。
+ */
+private const val LEGACY_HISTORY_MAX_TURNS = 100
 
 /**
  * Downscales a picked image and re-encodes it as JPEG/80 before base64.
@@ -184,6 +193,11 @@ data class AiChatUiState(
     val sessionTitle: String = "",
     val input: String = "",
     val isSending: Boolean = false,
+    /**
+     * 备份恢复后正在后台重新载入会话：界面显示加载占位页，期间 [send]/[regenerate] 等
+     * 发送入口一律拦挡，避免拿恢复前的旧消息快照继续聊并写回覆盖恢复结果。
+     */
+    val isRestoring: Boolean = false,
     val pendingApproval: AiPendingApproval? = null,
     /** A multiple-choice question waiting at the bottom of the chat. */
     val pendingQuestion: AiUserQuestion? = null,
@@ -443,6 +457,13 @@ class AiChatViewModel : ViewModel() {
     private var approvalDeferred: CompletableDeferred<Boolean>? = null
     private var questionDeferred: CompletableDeferred<String?>? = null
     private var historyGeneration = 0
+    /** 恢复重载的序号：只有最新一次重载的 IO 结果可以落回界面。 */
+    private var restoreLoadToken = 0
+    /**
+     * 上次同步过的 [AiSessionStore.restoreEpoch]。备份恢复会整体换掉会话表，
+     * 但 ViewModel 挂在 Activity 上不会重建；回到聊天页时比对它发现变化就重载。
+     */
+    private var seenRestoreEpoch = AiSessionStore.restoreEpoch()
     /**
      * 本轮已经「始终允许」过的授权格（[AiApprovalRequest.grantKey]）。
      *
@@ -747,9 +768,13 @@ class AiChatViewModel : ViewModel() {
     }
 
     fun refreshConfig() {
-        val previous = _uiState.value.config
         val config = AiSettings.load()
         val search = AiSearchSettings.load()
+        // 备份恢复在别的页面完成，聊天页的 ViewModel 还活着：存储里的会话表被整体换过时，
+        // 这里按新的当前会话重建界面状态。否则屏幕还显示恢复前的消息，此时再发一条消息，
+        // 收尾保存会把内存里的旧快照写回、把刚恢复的会话盖掉。
+        if (syncAfterRestoreIfNeeded(config, search)) return
+        val previous = _uiState.value.config
         val modelChanged = activeModelIdentity(previous) != activeModelIdentity(config)
         _uiState.update {
             it.copy(
@@ -763,6 +788,85 @@ class AiChatViewModel : ViewModel() {
                     it.error
                 },
             )
+        }
+    }
+
+    /**
+     * 聊天页重新进入组合时调用：只比对 [AiSessionStore.restoreEpoch]，没恢复过时是空操作。
+     *
+     * 和 [refreshConfig] 里的检查共用同一套逻辑：有的导航实现不会让页面重新走一遍
+     * ON_RESUME，所以进入组合时也主动查一次，保证恢复后返回聊天页一定能看到新会话。
+     */
+    fun syncAfterRestore() {
+        val epoch = AiSessionStore.restoreEpoch()
+        if (epoch == seenRestoreEpoch) return
+        syncAfterRestoreIfNeeded(AiSettings.load(), AiSearchSettings.load())
+    }
+
+    /** 恢复版本号变了就按新的会话表重建界面并返回 true；没变返回 false。 */
+    private fun syncAfterRestoreIfNeeded(config: AiConfig, search: AiSearchConfig): Boolean {
+        val restoreEpoch = AiSessionStore.restoreEpoch()
+        if (restoreEpoch == seenRestoreEpoch) return false
+        seenRestoreEpoch = restoreEpoch
+        reloadAfterRestore(config, search)
+        return true
+    }
+
+    /**
+     * 备份恢复写回会话表后重建界面状态。
+     *
+     * 先切到 [AiChatUiState.isRestoring] 让界面显示加载占位页，再在 IO 线程读当前会话
+     * （与 [initialState] 冷启动同一条读取路径），读完一次性换上并结束加载态——恢复的会话
+     * 可能有 500 轮和大量附件，同步读会卡主线程。加载期间界面被占位页盖住，发送入口也
+     * 做了拦挡，不会有人拿旧状态继续聊并覆盖恢复结果。
+     * 旧的排队消息、建议任务、输入框与待发附件都基于恢复前的会话，一并作废。
+     */
+    private fun reloadAfterRestore(config: AiConfig, search: AiSearchConfig) {
+        historyGeneration++
+        suggestionGeneration++
+        suggestionRequestedGeneration = -1
+        val token = ++restoreLoadToken
+        _uiState.update { state ->
+            state.copy(
+                config = config,
+                searchConfig = search,
+                mcpServers = AiMcpSettings.list().filter { server -> server.enabled },
+                isRestoring = true,
+                error = null,
+                // 与切换会话同一套清理：排队消息、输入框和待发附件都属于恢复前的那条会话。
+                queuedMessages = emptyList(),
+                queuePaused = false,
+                input = "",
+                pendingImages = emptyList(),
+                pendingFiles = emptyList(),
+                flashDialogVisible = false,
+                flashOwnerSessionId = null,
+            )
+        }
+        viewModelScope.launch {
+            val loaded = withContext(Dispatchers.IO) {
+                val session = if (config.keepHistory) AiSessionStore.ensureActive() else AiSessionStore.create()
+                val restored = if (config.keepHistory) {
+                    restoredMessages(session.turns, AiSessionStore.loadAttachmentGroups(session.id))
+                } else {
+                    emptyList()
+                }
+                val sessions = if (config.keepHistory) AiSessionStore.visible(session.id) else emptyList()
+                Triple(session, restored, sessions)
+            }
+            if (token != restoreLoadToken) return@launch
+            val (session, restored, sessions) = loaded
+            _uiState.update { state ->
+                state.copy(
+                    messages = restored,
+                    sessions = sessions,
+                    activeSessionId = session.id,
+                    sessionTitle = if (config.keepHistory) session.title else "",
+                    sessionMcpServerIds = session.mcpServerIds,
+                    flashCleanedIds = if (config.keepHistory) cleanedIdsOf(session.turns) else emptySet(),
+                    isRestoring = false,
+                )
+            }
         }
     }
 
@@ -1403,6 +1507,8 @@ class AiChatViewModel : ViewModel() {
 
     fun send() {
         val state = _uiState.value
+        // 恢复后正在重新载入会话：此时界面是加载占位页，也挡掉任何非界面触发的发送。
+        if (state.isRestoring) return
         val text = state.input.trim()
         val images = state.pendingImages
         val files = state.pendingFiles
@@ -1418,6 +1524,7 @@ class AiChatViewModel : ViewModel() {
     /** 把当前输入与待发图片加入队列。 */
     fun enqueue() {
         val state = _uiState.value
+        if (state.isRestoring) return
         val text = state.input.trim()
         val images = state.pendingImages
         val files = state.pendingFiles
@@ -1495,7 +1602,7 @@ class AiChatViewModel : ViewModel() {
 
     /** Re-runs the last user turn, dropping the assistant answer it produced. */
     fun regenerate() {
-        if (_uiState.value.isSending) return
+        if (_uiState.value.isSending || _uiState.value.isRestoring) return
         val messages = _uiState.value.messages
         val lastUserIndex = messages.indexOfLast { it.role == AiMessageRole.USER }
         if (lastUserIndex < 0) return
@@ -1551,7 +1658,7 @@ class AiChatViewModel : ViewModel() {
 
     /** Replaces one user message and re-runs everything after it. */
     fun editAndResend(messageId: String, newText: String) {
-        if (_uiState.value.isSending) return
+        if (_uiState.value.isSending || _uiState.value.isRestoring) return
         val messages = _uiState.value.messages
         val index = messages.indexOfFirst { it.id == messageId && it.role == AiMessageRole.USER }
         if (index < 0) return
@@ -2092,30 +2199,12 @@ class AiChatViewModel : ViewModel() {
             AiApiMessage("system", AiTools.buildSystemPrompt(config, environment))
         )
         val advanced = config.advancedOptions()
-        val history = if (config.keepHistory) {
+        if (config.keepHistory) {
             // 只喂「当前会话」的轮次：AiSettings.loadHistory() 读的是全局键，
             // 新开会话后仍会把上一个会话的上下文喂给模型，用户会以为上下文没清。
+            // 裁剪规则（轮数、字符预算、工具记录摘要）在 AiHistoryWindow 里，有单测兜着。
             val turns = AiSessionStore.loadAsync(_uiState.value.activeSessionId)?.turns.orEmpty()
-                .filter { it.role != "tool" }
-                .takeLast(advanced.maxHistoryTurns)
-            var characters = 0
-            val kept = mutableListOf<AiTurn>()
-            for (turn in turns.asReversed()) {
-                if (characters + turn.content.length > advanced.maxHistoryChars) break
-                kept += turn
-                characters += turn.content.length
-            }
-            kept.asReversed()
-        } else {
-            emptyList()
-        }
-        history.forEach { turn ->
-            if (turn.role != "tool" && turn.content.isNotBlank()) {
-                messages += AiApiMessage(
-                    role = if (turn.role == "assistant") "assistant" else "user",
-                    content = turn.content,
-                )
-            }
+            messages += AiHistoryWindow.build(turns, advanced.maxHistoryTurns, advanced.maxHistoryChars)
         }
         if (appendCurrentUser) {
             messages += AiApiMessage(role = "user", content = userText, images = images, files = files)
@@ -2602,7 +2691,11 @@ class AiChatViewModel : ViewModel() {
                         it.role == AiMessageRole.TOOL
                 }
                 .filter { it.content.isNotBlank() || it.reasoning.isNotBlank() }
-                .takeLast(config.advancedOptions().maxHistoryTurns)
+                // 落盘保留完整会话（最多 500 条，见 AiSessionStore.MAX_TURNS_PER_SESSION）：
+                // 以前这里按 maxHistoryTurns（默认 40）裁，模型上下文窗口把用户看得见的
+                // 历史也一起裁没了，重进会话/恢复备份后翻不到更早的对话。
+                // 发给模型时的轮数/字符预算由 AiHistoryWindow 单独负责。
+                .takeLast(AiSessionStore.MAX_TURNS_PER_SESSION)
                 .map { message ->
                     AiTurn(
                         role = when (message.role) {
@@ -2629,7 +2722,10 @@ class AiChatViewModel : ViewModel() {
                 }
             val turns = persisted.map { it.first }
             // API 历史只喂 user/assistant；工具卡内容留在会话 JSON 里供界面还原。
-            AiSettings.saveHistory(turns.filter { it.role != "tool" })
+            // 旧版全量历史只留最近一部分，避免每轮都把几百轮写进 SharedPreferences。
+            AiSettings.saveHistory(
+                turns.filter { it.role != "tool" }.takeLast(LEGACY_HISTORY_MAX_TURNS)
+            )
             if (activeId.isNotEmpty()) {
                 val existing = AiSessionStore.loadAsync(activeId) ?: AiSessionStore.create(numberedSessionTitle())
                 AiSessionStore.save(

@@ -9,6 +9,9 @@ import com.sukisu.ultra.ai.AiSearchConfig
 import com.sukisu.ultra.ai.AiSession
 import com.sukisu.ultra.ai.AiThemeFeature
 import com.sukisu.ultra.ai.AiTurn
+import com.sukisu.ultra.ai.StoredAttachmentGroup
+import com.sukisu.ultra.ai.StoredAttachmentImage
+import com.sukisu.ultra.ai.StoredAttachmentSnapshot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -134,6 +137,35 @@ class AiBackupCodecTest {
         assertEquals(bundle, parsed)
         assertFalse(parsed.isEmpty)
         assertTrue(AiBackupCodec.ChatBundle().isEmpty)
+    }
+
+    @Test
+    fun `chat archive carries attachment snapshots and drops them for unknown sessions`() {
+        val snapshot = StoredAttachmentSnapshot(
+            groups = listOf(
+                StoredAttachmentGroup(images = listOf(StoredAttachmentImage("image/png", "aGVsbG8="))),
+            ),
+        )
+        val bundle = AiBackupCodec.ChatBundle(
+            activeSessionId = "s1",
+            sessions = listOf(AiSession(id = "s1", title = "带图", updatedAt = 10L)),
+            attachments = mapOf("s1" to snapshot, "ghost" to snapshot),
+        )
+        val parsed = AiBackupCodec.parseChat(AiBackupCodec.renderChat(bundle))
+
+        // 归档带上了附件快照（恢复后对话里的图和文件不会丢）；索引里不存在的会话 id 不保留。
+        assertEquals(mapOf("s1" to snapshot), parsed.attachments)
+    }
+
+    @Test
+    fun `an older chat archive without attachments still parses`() {
+        val raw = """{"schema":"sukisu.ai-chat.backup","version":1,"activeSessionId":"s1",""" +
+            """"sessions":[{"id":"s1","title":"旧版"}],"history":[]}"""
+
+        val parsed = AiBackupCodec.parseChat(raw)
+
+        assertEquals("旧版", parsed.sessions.single().title)
+        assertTrue(parsed.attachments.isEmpty())
     }
 
     @Test

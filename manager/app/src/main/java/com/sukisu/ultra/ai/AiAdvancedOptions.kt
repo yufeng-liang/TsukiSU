@@ -25,8 +25,10 @@ data class AiAdvancedOptions(
     val stop: List<String> = emptyList(),
     /** Chat loop safety limits. */
     val maxToolRounds: Int = 24,
-    val maxHistoryTurns: Int = 40,
-    val maxHistoryChars: Int = 24_000,
+    // 发请求时带入的历史预算：60 条对话轮次（约 30 轮问答）、正文合计 32000 字符。
+    // 以前是 40 / 24000，恢复较长的旧会话接着聊时上下文丢得偏多。
+    val maxHistoryTurns: Int = 60,
+    val maxHistoryChars: Int = 32_000,
     /** OkHttp timeouts. 0 means no timeout for read/call. */
     val connectTimeoutSeconds: Int = 20,
     val readTimeoutSeconds: Int = 0,

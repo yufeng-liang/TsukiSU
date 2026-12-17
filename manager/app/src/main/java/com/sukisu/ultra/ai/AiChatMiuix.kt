@@ -1550,7 +1550,10 @@ private fun AiMessageBubbleMiuix(
                         )
                         .padding(horizontal = 14.dp, vertical = 10.dp),
                 ) {
-                    Column {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        // 附件排在消息文本上面：图片缩略图可点开大图，文件卡片点开走系统「打开方式」。
+                        SentImagesRowMiuix(images = message.images)
+                        SentFilesRowMiuix(files = message.files)
                         if (message.content.isNotBlank()) {
                             Text(
                                 text = message.content,
@@ -1558,7 +1561,6 @@ private fun AiMessageBubbleMiuix(
                                 color = colorScheme.onPrimary,
                             )
                         }
-                        SentImagesRowMiuix(images = message.images)
                     }
                 }
                 // 气泡下方一行操作：编辑、复制

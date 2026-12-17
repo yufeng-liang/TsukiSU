@@ -1683,11 +1683,11 @@
     <string name="backup_reason_nothing_to_restore">Nothing in this archive needed to be written back — what you have here is already up to date.</string>
     <string name="backup_app_settings_explain">Screen, theme, proxy, one-tap scripts and the rest of the manager\'s own preferences. Passwords and tokens are left out, and your backup settings are never overwritten by a restore.</string>
     <string name="backup_ai_settings_explain">Providers, models, MCP servers and search setup of the AI assistant. API keys are not written unless you turn that on below.</string>
-    <string name="backup_ai_chat_explain">Your AI conversations (up to 1000 sessions). Compatible restores merge them by session and keep the chats you already have; overwrite replaces the whole list with the archive and deletes local-only chats.</string>
+    <string name="backup_ai_chat_explain">Your AI conversations (up to 1000 sessions, including images and files attached in chats). Compatible restores merge them by session and keep the chats you already have; overwrite replaces the whole list with the archive and deletes local-only chats.</string>
     <string name="backup_ai_secrets_title">Include API keys</string>
     <string name="backup_ai_secrets_summary">When off, keys stay out of the backup and your current keys are kept on restore — a new device needs them typed in once. When on, every later backup includes them too (automatic and cloud ones), so turn it back off after copying.</string>
     <string name="backup_restore_app_restart">Settings take effect the next time the manager opens.</string>
-    <string name="backup_restore_ai_chat_merged">AI chat history restored; reopen the AI assistant to see it.</string>
+    <string name="backup_restore_ai_chat_merged">AI chat history restored; return to the AI assistant to continue chatting.</string>
     <string name="backup_partition_row_title">Partition snapshot</string>
     <string name="backup_partition_explain">Includes boot, init_boot and vendor_boot where present.</string>
     <string name="backup_partition_compress_title">Compress snapshots</string>

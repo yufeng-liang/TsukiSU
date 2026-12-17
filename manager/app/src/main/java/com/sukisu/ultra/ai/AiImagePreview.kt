@@ -19,17 +19,22 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * 聊天里的图片（AI 生图、MCP 工具图）共用这一层缩略图：竖排、点一下进全屏看图，
@@ -123,11 +128,15 @@ internal fun AiPendingImagePreviewHost(
         onDismiss = onDismiss,
     ) { modifier, page ->
         val image = images[page.coerceIn(0, images.lastIndex)]
-        val bitmap = remember(image.base64) { decodeAiFullImage(image.base64) }
+        // 原图可能有好几 MB，base64 解码放到 IO 线程，避免点开大图时主线程卡一下。
+        val bitmap by produceState<ImageBitmap?>(initialValue = null, key1 = image.base64) {
+            value = withContext(Dispatchers.IO) { decodeAiFullImage(image.base64) }
+        }
+        val shown = bitmap
         Box(modifier = modifier) {
-            if (bitmap != null) {
+            if (shown != null) {
                 Image(
-                    bitmap = bitmap,
+                    bitmap = shown,
                     contentDescription = stringResource(R.string.ai_image_preview),
                     contentScale = ContentScale.Fit,
                     modifier = Modifier.fillMaxSize().padding(8.dp),

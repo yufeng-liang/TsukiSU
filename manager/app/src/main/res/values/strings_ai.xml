@@ -85,6 +85,7 @@
   <string name="ai_queue_save">Save</string>
   <string name="ai_queue_cancel">Cancel</string>
   <string name="ai_queue_image_count">%1$d image(s)</string>
+  <string name="ai_queue_file_count">%1$d file(s)</string>
   <string name="ai_queue_empty">Queue is empty</string>
   <string name="ai_new_chat">New chat</string>
   <string name="ai_clear_history_confirm">Clear</string>
@@ -762,7 +763,10 @@
   <string name="ai_plus_image_unsupported">The current model does not support vision capabilities.</string>
   <string name="ai_plus_image_checking">Checking vision support...</string>
   <string name="ai_plus_image_unknown">Could not determine whether the current model supports vision capabilities.</string>
-  <string name="ai_pending_images_cleared">Model changed; pending images were removed.</string>
+  <string name="ai_session_restoring">Loading chat history…</string>
+    <string name="ai_file_open_with">Open with</string>
+    <string name="ai_file_open_failed">Couldn\'t open this file; no app may support it</string>
+    <string name="ai_pending_images_cleared">Model changed; pending images were removed.</string>
   <string name="ai_image_model_changed">Model changed; the selected image was not added.</string>
   <string name="ai_plus_pick_file">File</string>
   <string name="ai_plus_mcp">MCP servers</string>

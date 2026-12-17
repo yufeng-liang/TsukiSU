@@ -1227,14 +1227,19 @@ private fun AiMessageBubbleMaterial(
                     color = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
                 ) {
-                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        // 附件排在消息文本上面：图片缩略图可点开大图，文件卡片点开走系统「打开方式」。
+                        SentImagesRow(images = message.images)
+                        SentFilesRow(files = message.files)
                         if (message.content.isNotBlank()) {
                             Text(
                                 text = message.content,
                                 style = MaterialTheme.typography.bodyLarge,
                             )
                         }
-                        SentImagesRow(images = message.images)
                     }
                 }
                 Row(

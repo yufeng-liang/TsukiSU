@@ -124,6 +124,16 @@ fun AiQueuedMessagesPanelMaterial(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
+                                if (message.files.isNotEmpty()) {
+                                    Text(
+                                        text = stringResource(
+                                            R.string.ai_queue_file_count,
+                                            message.files.size,
+                                        ),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
                             }
                             IconButton(
                                 onClick = { editing = message },
@@ -187,6 +197,13 @@ private fun AiQueueEditDialogMaterial(
                 if (message.images.isNotEmpty()) {
                     Text(
                         text = stringResource(R.string.ai_queue_image_count, message.images.size),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (message.files.isNotEmpty()) {
+                    Text(
+                        text = stringResource(R.string.ai_queue_file_count, message.files.size),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -279,6 +296,16 @@ fun AiQueuedMessagesPanelMiuix(
                                     color = colorScheme.onSurfaceVariantSummary,
                                 )
                             }
+                            if (message.files.isNotEmpty()) {
+                                MiuixText(
+                                    text = stringResource(
+                                        R.string.ai_queue_file_count,
+                                        message.files.size,
+                                    ),
+                                    style = MiuixTheme.textStyles.footnote1,
+                                    color = colorScheme.onSurfaceVariantSummary,
+                                )
+                            }
                         }
                         MiuixIconButton(
                             onClick = { editing = message },
@@ -344,6 +371,14 @@ private fun AiQueueEditDialogMiuix(
             if (message.images.isNotEmpty()) {
                 MiuixText(
                     text = stringResource(R.string.ai_queue_image_count, message.images.size),
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = colorScheme.onSurfaceVariantSummary,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+            }
+            if (message.files.isNotEmpty()) {
+                MiuixText(
+                    text = stringResource(R.string.ai_queue_file_count, message.files.size),
                     style = MiuixTheme.textStyles.footnote1,
                     color = colorScheme.onSurfaceVariantSummary,
                     modifier = Modifier.padding(top = 6.dp),

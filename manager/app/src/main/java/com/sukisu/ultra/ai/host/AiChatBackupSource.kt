@@ -118,7 +118,7 @@ class AiChatBackupSource(
             if (archived.sessions.isEmpty() && archived.history == local.history) {
                 return@runCatchingCancellable RestoreOutcome(false, BackupReason.NothingToRestore)
             }
-            val result = AiSessionStore.applyRestore(archived.sessions, replace = true)
+            val result = AiSessionStore.applyRestore(archived.sessions, replace = true, attachments = archived.attachments)
             result.failedReason()?.let { reason ->
                 rollbackChat(local)
                 return@runCatchingCancellable RestoreOutcome(false, reason)
@@ -151,7 +151,7 @@ class AiChatBackupSource(
         if (sessions.isEmpty() && history.isEmpty()) {
             return@runCatchingCancellable RestoreOutcome(false, BackupReason.NothingToRestore)
         }
-        val result = AiSessionStore.applyRestore(sessions, replace = false)
+        val result = AiSessionStore.applyRestore(sessions, replace = false, attachments = archived.attachments)
         result.failedReason()?.let { reason ->
             rollbackChat(local)
             return@runCatchingCancellable RestoreOutcome(false, reason)
@@ -176,7 +176,9 @@ class AiChatBackupSource(
 
     /** 会话/历史/当前会话三样按快照写回；回滚本身的失败只记录，不再二次抛出。 */
     private suspend fun rollbackChat(snapshot: AiBackupCodec.ChatBundle) {
-        runCatching { AiSessionStore.applyRestore(snapshot.sessions, replace = true) }
+        runCatching {
+            AiSessionStore.applyRestore(snapshot.sessions, replace = true, attachments = snapshot.attachments)
+        }
         runCatching { AiSettings.saveHistory(snapshot.history) }
         snapshot.activeSessionId?.let { runCatching { AiSessionStore.setActiveId(it) } }
     }
@@ -220,6 +222,8 @@ class AiChatBackupSource(
             activeSessionId = AiSessionStore.activeId().ifBlank { null },
             sessions = AiSessionStore.list(),
             history = AiSettings.loadHistory(),
+            // 附件（图片/文件 base64）与轮次按序号对齐，跟着会话一起备份，恢复后旧对话里的图和文件不会丢。
+            attachments = AiSessionStore.exportAttachmentSnapshots(),
         )
     }
 }

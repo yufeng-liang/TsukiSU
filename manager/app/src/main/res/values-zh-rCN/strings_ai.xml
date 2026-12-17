@@ -84,6 +84,7 @@
   <string name="ai_queue_save">保存</string>
   <string name="ai_queue_cancel">取消</string>
   <string name="ai_queue_image_count">%1$d 张图片</string>
+  <string name="ai_queue_file_count">%1$d 个文件</string>
   <string name="ai_queue_empty">队列为空</string>
   <string name="ai_new_chat">新对话</string>
   <string name="ai_clear_history_confirm">清空</string>
@@ -761,7 +762,10 @@
   <string name="ai_plus_image_unsupported">当前模型不支持识图能力</string>
   <string name="ai_plus_image_checking">正在检测识图能力...</string>
   <string name="ai_plus_image_unknown">无法确认当前模型是否支持识图能力</string>
-  <string name="ai_pending_images_cleared">模型已切换，待发图片已清空</string>
+  <string name="ai_session_restoring">正在载入聊天记录…</string>
+    <string name="ai_file_open_with">选择打开方式</string>
+    <string name="ai_file_open_failed">无法打开该文件，可能没有支持它的应用</string>
+    <string name="ai_pending_images_cleared">模型已切换，待发图片已清空</string>
   <string name="ai_image_model_changed">模型已切换，本次选择的图片未加入</string>
   <string name="ai_plus_pick_file">文件</string>
   <string name="ai_plus_mcp">MCP 服务</string>

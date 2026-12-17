@@ -6,8 +6,11 @@ import com.sukisu.ultra.ai.AiSearchConfig
 import com.sukisu.ultra.ai.AiSession
 import com.sukisu.ultra.ai.AiSettings
 import com.sukisu.ultra.ai.AiTurn
+import com.sukisu.ultra.ai.StoredAttachmentSnapshot
 import java.net.URI
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -55,6 +58,7 @@ object AiBackupCodec {
 
     private val sessionsSerializer = ListSerializer(AiSession.serializer())
     private val historySerializer = ListSerializer(AiTurn.serializer())
+    private val attachmentsSerializer = MapSerializer(String.serializer(), StoredAttachmentSnapshot.serializer())
     private val serversSerializer = ListSerializer(AiMcpServer.serializer())
 
     /** 助手设置：模型/供应商、能力开关、MCP 服务器、联网搜索。 */
@@ -64,11 +68,18 @@ object AiBackupCodec {
         val search: AiSearchConfig = AiSearchConfig(),
     )
 
-    /** 聊天数据：会话列表 + 旧的单会话历史 + 当前选中会话。 */
+    /**
+     * 聊天数据：会话列表 + 旧的单会话历史 + 当前选中会话 + 附件快照（会话 id → 分组）。
+     *
+     * 附件（图片/文件 base64）原先存在会话文件旁边的 `attachments/<id>.json`，不进归档；
+     * 恢复后用户会看到旧对话里的图和文件「消失了」，重发也带不上。现在一并随归档走，
+     * 老归档没有 `attachments` 字段时按空表处理（只是没有附件，正文照常恢复）。
+     */
     data class ChatBundle(
         val activeSessionId: String? = null,
         val sessions: List<AiSession> = emptyList(),
         val history: List<AiTurn> = emptyList(),
+        val attachments: Map<String, StoredAttachmentSnapshot> = emptyMap(),
     ) {
         val isEmpty: Boolean get() = sessions.isEmpty() && history.isEmpty()
     }
@@ -248,6 +259,7 @@ object AiBackupCodec {
             put("activeSessionId", bundle.activeSessionId)
             put("sessions", json.encodeToJsonElement(sessionsSerializer, bundle.sessions))
             put("history", json.encodeToJsonElement(historySerializer, bundle.history))
+            put("attachments", json.encodeToJsonElement(attachmentsSerializer, bundle.attachments))
         }
         return json.encodeToString(JsonElement.serializer(), root)
     }
@@ -264,14 +276,20 @@ object AiBackupCodec {
             ?.takeIf { it.isString }
             ?.content
             ?.ifBlank { null }
-        val sessions = root["sessions"]?.let { json.decodeFromJsonElement(sessionsSerializer, it) }
-            ?: emptyList()
+        val sessions = (root["sessions"]?.let { json.decodeFromJsonElement(sessionsSerializer, it) }
+            ?: emptyList()).filter { it.id.isNotBlank() }
         val history = root["history"]?.let { json.decodeFromJsonElement(historySerializer, it) }
             ?: emptyList()
+        // 老归档没有 attachments 字段：按空表处理，正文恢复不受影响。
+        val sessionIds = sessions.mapTo(mutableSetOf()) { it.id }
+        val attachments = (root["attachments"]?.let {
+            json.decodeFromJsonElement(attachmentsSerializer, it)
+        } ?: emptyMap()).filterKeys { it in sessionIds }
         return ChatBundle(
             activeSessionId = active,
-            sessions = sessions.filter { it.id.isNotBlank() },
+            sessions = sessions,
             history = history,
+            attachments = attachments,
         )
     }
 

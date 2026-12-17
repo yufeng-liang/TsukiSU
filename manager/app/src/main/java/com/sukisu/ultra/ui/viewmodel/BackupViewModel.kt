@@ -843,7 +843,7 @@ class BackupViewModel(application: Application) : AndroidViewModel(application) 
                         restored > 0 && restoredKinds.any { it == BackupKind.MODULE || it == BackupKind.PARTITION } ->
                             add(string(R.string.reboot_to_apply))
                         // 聊天记录不是设置：说成「设置将在下次打开管理器时生效」会让人去找
-                        // 哪个设置被改了。它按会话合并，重新打开助手就能看到。
+                        // 哪个设置被改了。它按会话合并，回到助手时聊天页会自动重载看到最新会话。
                         restored > 0 && restoredKinds.contains(BackupKind.AI_CHAT) ->
                             add(string(R.string.backup_restore_ai_chat_merged))
                         // 设置类只写回偏好：管理器下次启动读到新值就是全部效果，重启设备是多余的。

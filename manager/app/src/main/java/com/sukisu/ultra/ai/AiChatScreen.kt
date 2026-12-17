@@ -73,6 +73,9 @@ fun AiChatScreen(
 ) {
     val model = rememberAiChatViewModel()
     val state by model.uiState.collectAsStateWithLifecycle()
+    // 备份恢复会整体换掉会话表，但 ViewModel 挂在 Activity 上还在：重新进入聊天页时
+    // 查一次恢复版本号，变了就按新会话重建消息列表（没恢复过时是空操作）。
+    LaunchedEffect(model) { model.syncAfterRestore() }
     // 用与实际发送相同的解析路径，避免 currentProviderId 无 key 时检测到别的供应商。
     val activeResolved = AiSettings.resolveActiveProvider(state.config)
     val activeProvider = activeResolved.provider
@@ -326,7 +329,10 @@ fun AiChatScreen(
 
     // 会话切换时重建聊天子树，滚动位置、跟随状态、钉住状态不能跨会话沿用。
     key(state.activeSessionId) {
-        if (miuix) {
+        if (state.isRestoring) {
+            // 恢复后在 IO 线程读会话，读完前用占位页盖住旧消息，避免同步读大会话卡住主线程。
+            AiChatRestoreLoading(miuix = miuix)
+        } else if (miuix) {
             AiChatMiuix(
                 state = state,
                 actions = actions,

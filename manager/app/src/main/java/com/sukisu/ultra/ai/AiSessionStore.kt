@@ -65,11 +65,17 @@ data class AiAttachmentGroup(
     val files: List<AiFileAttachment> = emptyList(),
 )
 
+/**
+ * 附件旁路快照的持久化结构（与 [AiAttachmentGroup] 一一对应）。
+ *
+ * 除了写 `ai_sessions/attachments/<id>.json`，备份归档也直接序列化这几个类型，
+ * 恢复时再写回会话的附件文件——所以它们不能是 private，字段名就是归档格式的一部分。
+ */
 @Serializable
-private data class StoredAttachmentImage(val mimeType: String = "", val base64: String = "")
+data class StoredAttachmentImage(val mimeType: String = "", val base64: String = "")
 
 @Serializable
-private data class StoredAttachmentFile(
+data class StoredAttachmentFile(
     val name: String = "",
     val mimeType: String = "",
     val base64: String = "",
@@ -77,13 +83,13 @@ private data class StoredAttachmentFile(
 )
 
 @Serializable
-private data class StoredAttachmentGroup(
+data class StoredAttachmentGroup(
     val images: List<StoredAttachmentImage> = emptyList(),
     val files: List<StoredAttachmentFile> = emptyList(),
 )
 
 @Serializable
-private data class StoredAttachmentSnapshot(val groups: List<StoredAttachmentGroup> = emptyList())
+data class StoredAttachmentSnapshot(val groups: List<StoredAttachmentGroup> = emptyList())
 
 /**
  * 一次恢复写回的结果：写了几条、因上限丢了几条、删了几条。
@@ -148,7 +154,7 @@ object AiSessionStore {
      * 裁剪只动落盘历史：首条 system 系统提示始终保留（它决定模型人格与工具许可），其余从最旧
      * 开始丢、留最新的；被裁掉的只是更早的历史上下文，最近对话不受影响。
      */
-    private const val MAX_TURNS_PER_SESSION = 500
+    const val MAX_TURNS_PER_SESSION = 500
 
     /** 只缓存最近碰过的几个会话：列表靠索引，轮次按需读。 */
     private const val CACHE_SESSIONS = 16
@@ -201,6 +207,15 @@ object AiSessionStore {
      */
     private var restoreGeneration = 0
 
+    /**
+     * 恢复版本号：每次恢复写回完成后 +1（只有真正动过会话表才加）。
+     *
+     * [restoreGeneration] 是给落盘队列挡旧快照用的；这个是给**活着的界面**看的：
+     * 聊天页的 ViewModel 挂在 Activity 上，备份恢复在别的页面完成后它还留着恢复前的
+     * 消息快照，回到聊天页时比对一下 [restoreEpoch] 就知道要按新会话表重载。
+     */
+    private var restoreEpoch = 0
+
     /** 最近读/写过的会话；按访问顺序淘汰。 */
     private val cache = object : LinkedHashMap<String, AiSession>(CACHE_SESSIONS, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, AiSession>?): Boolean =
@@ -228,6 +243,7 @@ object AiSessionStore {
         data class Restore(
             val incoming: List<AiSession>,
             val replace: Boolean,
+            val attachments: Map<String, StoredAttachmentSnapshot>,
             val done: CompletableDeferred<SessionRestoreResult>,
         ) : Op {
             override val generation: Int get() = 0
@@ -387,6 +403,9 @@ object AiSessionStore {
         updatedAt = System.currentTimeMillis(),
     )
 
+    /** 每次恢复写回都会递增；聊天页在回到前台时比对它，变化了就按新的会话表重载界面。 */
+    fun restoreEpoch(): Int = synchronized(lock) { restoreEpoch }
+
     fun activeId(): String = prefs().getString(KEY_ACTIVE, "").orEmpty()
 
     fun setActiveId(id: String) {
@@ -466,16 +485,32 @@ object AiSessionStore {
     /** 读回附件快照；文件缺失/损坏时返回空列表，调用方保持现状（纯文本重发）不崩。 */
     fun loadAttachmentGroups(sessionId: String): List<AiAttachmentGroup> {
         if (sessionId.isBlank()) return emptyList()
-        val file = attachFileFor(sessionId)
-        if (!file.isFile) return emptyList()
-        val snapshot = runCatching {
-            json.decodeFromString<StoredAttachmentSnapshot>(file.readText())
-        }.getOrNull() ?: return emptyList()
+        val snapshot = readAttachmentSnapshot(sessionId) ?: return emptyList()
         return snapshot.groups.map { group ->
             AiAttachmentGroup(
                 images = group.images.map { AiImage(it.mimeType, it.base64) },
                 files = group.files.map { AiFileAttachment(it.name, it.mimeType, it.base64, it.sizeBytes) },
             )
+        }
+    }
+
+    /** 读附件快照的原始结构；没有文件或解码失败返回 null。 */
+    private fun readAttachmentSnapshot(sessionId: String): StoredAttachmentSnapshot? {
+        val file = attachFileFor(sessionId)
+        if (!file.isFile) return null
+        return runCatching {
+            json.decodeFromString<StoredAttachmentSnapshot>(file.readText())
+        }.getOrNull()
+    }
+
+    /**
+     * 备份导出用：所有仍存在会话的附件快照（只读索引里列出的会话，孤儿文件不算）。
+     * 没有附件的会话不出现在结果里，归档不会多出一堆空对象。
+     */
+    fun exportAttachmentSnapshots(): Map<String, StoredAttachmentSnapshot> = buildMap {
+        index().forEach { meta ->
+            val snapshot = readAttachmentSnapshot(meta.id) ?: return@forEach
+            if (snapshot.groups.isNotEmpty()) put(meta.id, snapshot)
         }
     }
 
@@ -497,10 +532,17 @@ object AiSessionStore {
      * 那些写进来（调用方已经按 id/时间挑过），其余本机会话原样保留。
      *
      * 走串行队列而不是直接写：恢复可能和正在收尾的一轮对话交错，两边同时改索引会丢条目。
+     *
+     * [attachments] 是归档里随会话一起带来的附件快照（会话 id → 快照）。只对本次真正写回的
+     * 会话生效；归档没带某条会话的附件时，会删掉本机同 id 会话残留的附件文件。
      */
-    suspend fun applyRestore(incoming: List<AiSession>, replace: Boolean): SessionRestoreResult {
+    suspend fun applyRestore(
+        incoming: List<AiSession>,
+        replace: Boolean,
+        attachments: Map<String, StoredAttachmentSnapshot> = emptyMap(),
+    ): SessionRestoreResult {
         val done = CompletableDeferred<SessionRestoreResult>()
-        if (queue.trySend(Op.Restore(incoming, replace, done)).isFailure) {
+        if (queue.trySend(Op.Restore(incoming, replace, attachments, done)).isFailure) {
             return SessionRestoreResult(written = 0, status = SessionRestoreResult.Status.STALLED)
         }
         return withContext(Dispatchers.IO) {
@@ -652,9 +694,9 @@ object AiSessionStore {
         // 归档恢复进来的会话同样先按单会话上限裁轮次，写盘与索引都用这份裁剪后的快照。
         val incoming = op.incoming
             .filter { it.id.isNotBlank() }
-            .map { it.copy(turns = capTurns(it.turns)) }
             .sortedByDescending { it.updatedAt }
             .distinctBy { it.id }
+            .map { it.copy(turns = capTurns(it.turns)) }
 
         val target = LinkedHashMap<String, AiSessionMeta>()
         if (!op.replace) current.forEach { target[it.id] = it }
@@ -677,7 +719,20 @@ object AiSessionStore {
             val written = runCatching {
                 writeSessionFile(File(dir(), fileNameFor(session.id)), json.encodeToString(session))
             }.isSuccess
-            if (!written) failedIds += session.id
+            if (!written) {
+                failedIds += session.id
+                return@forEach
+            }
+            // 会话正文写成功才写附件；附件写失败不把会话从索引里拿掉（正文才是主数据）。
+            runCatching {
+                writeRestoredAttachments(
+                    sessionId = session.id,
+                    snapshot = op.attachments[session.id],
+                    turnCount = session.turns.size,
+                )
+            }.onFailure { error ->
+                Log.w("AiSessionStore", "Failed to restore attachments for ${session.id}", error)
+            }
         }
         // 写失败的不能留在索引里：留着等于告诉界面「这条会话在」，点开却是空的。
         val finalMetas = capped.filterNot { it.id in failedIds }
@@ -697,6 +752,8 @@ object AiSessionStore {
             // 恢复之后缓存里可能躺着被删掉的会话（覆盖删掉的本机会话、被上限挤掉的）：
             // 只留最终还在索引里的那些，其余按需重读。
             cache.keys.toList().filter { it !in keptIds }.forEach { cache.remove(it) }
+            // 通知活着的聊天页：内存里的会话快照已经过期，回到前台时按新表重载。
+            restoreEpoch++
         }
         return SessionRestoreResult(
             written = kept.size - failedIds.size,
@@ -704,6 +761,37 @@ object AiSessionStore {
             removed = removed,
             failed = failedIds.size,
         )
+    }
+
+    /**
+     * 恢复时把归档带来的附件快照写回 `attachments/<id>.json`。
+     *
+     * - 归档里有：分组与轮次按序号对齐，只保留和最终落盘轮次一样多的**末尾**分组
+     *   （轮次裁剪丢的是最旧的，附件分组要同步丢最旧的；也兜住旧数据里两边条数对不上的情况）；
+     * - 归档里没有（老归档 / 这条会话本来就没附件）：删掉本机同 id 的旧附件文件。走到这里
+     *   的会话正文刚被归档整条替换，旧的附件分组和新的轮次对不上号，留着只会把旧图配错消息。
+     * 分组为空时同样删掉旧文件。
+     */
+    private fun writeRestoredAttachments(
+        sessionId: String,
+        snapshot: StoredAttachmentSnapshot?,
+        turnCount: Int,
+    ) {
+        val file = attachFileFor(sessionId)
+        if (snapshot == null) {
+            runCatching { file.delete() }
+            return
+        }
+        val groups = if (snapshot.groups.size > turnCount) {
+            snapshot.groups.takeLast(turnCount)
+        } else {
+            snapshot.groups
+        }
+        if (groups.isEmpty()) {
+            runCatching { file.delete() }
+            return
+        }
+        writeSessionFile(file, json.encodeToString(StoredAttachmentSnapshot(groups)))
     }
 
     /** 必须持锁调用；第一次用时把索引文件读进来。 */
@@ -793,6 +881,8 @@ object AiSessionStore {
      * rename 失败（少见：目标被占用、文件系统不支持）时退回直接写，至少内容仍是完整的。
      */
     private fun writeSessionFile(file: File, text: String) {
+        // 附件快照在子目录（ai_sessions/attachments/）里，父目录不先建出来小文件会写失败。
+        file.parentFile?.mkdirs()
         val tmp = File(file.parentFile, file.name + ".tmp")
         try {
             tmp.writeText(text)

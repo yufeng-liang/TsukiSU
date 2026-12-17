@@ -6,6 +6,7 @@ import android.view.HapticFeedbackConstants
 import android.view.View
 import android.graphics.BitmapFactory
 import android.util.Base64
+import android.util.LruCache
 import android.widget.Toast
 import java.io.IOException
 import java.io.InterruptedIOException
@@ -180,20 +181,31 @@ internal fun linkifyAiText(text: String, linkColor: Color): AnnotatedString = bu
 }
 
 
+/**
+ * 缩略图内存缓存：key 直接复用消息里的 base64 字符串（不额外拷贝），值为 ~128px 的小位图。
+ * 聊天列表滚出屏幕再滚回来、或在待发区与已发消息之间切换时，不必在主线程重复解码。
+ */
+private val aiThumbnailCache = LruCache<String, ImageBitmap>(48)
+
 /** 缩略图解码：先读边界再按 128px 目标采样，避免 10MB 图片直接全尺寸进内存。 */
-internal fun decodeAiThumbnail(base64: String): ImageBitmap? = runCatching {
-    val bytes = Base64.decode(base64, Base64.DEFAULT)
-    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
-    val sample = maxOf(1, minOf(bounds.outWidth, bounds.outHeight) / 128)
-    BitmapFactory.decodeByteArray(
-        bytes,
-        0,
-        bytes.size,
-        BitmapFactory.Options().apply { inSampleSize = sample },
-    )?.asImageBitmap()
-}.getOrNull()
+internal fun decodeAiThumbnail(base64: String): ImageBitmap? {
+    aiThumbnailCache.get(base64)?.let { return it }
+    val bitmap = runCatching {
+        val bytes = Base64.decode(base64, Base64.DEFAULT)
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
+        val sample = maxOf(1, minOf(bounds.outWidth, bounds.outHeight) / 128)
+        BitmapFactory.decodeByteArray(
+            bytes,
+            0,
+            bytes.size,
+            BitmapFactory.Options().apply { inSampleSize = sample },
+        )?.asImageBitmap()
+    }.getOrNull() ?: return null
+    aiThumbnailCache.put(base64, bitmap)
+    return bitmap
+}
 
 /** 全屏预览用：按原图解码，不做 128px 采样（待发图片点开看大图）。 */
 internal fun decodeAiFullImage(base64: String): ImageBitmap? = runCatching {
