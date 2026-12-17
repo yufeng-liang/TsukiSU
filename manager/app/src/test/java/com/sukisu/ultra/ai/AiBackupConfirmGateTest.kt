@@ -133,7 +133,7 @@ class AiBackupConfirmGateTest {
         assertEquals("未确认不得写盘", 0, service.restoreCalls)
         assertTrue(shownDetail.contains("Restore mode: compatible"))
         assertTrue(shownDetail.contains("https://main.example.com/v1"))
-        assertTrue(shownDetail.contains("custom request headers: X-Trace"))
+        assertTrue(shownDetail.contains("mcp-header shared / X-Trace: sensitive request header"))
         assertTrue(shownDetail.contains("mcp-header"))
         assertTrue(shownDetail.contains("System prompt override: BLOCKED"))
         assertFalse("确认卡不能包含凭据值", shownDetail.contains("archive-secret"))

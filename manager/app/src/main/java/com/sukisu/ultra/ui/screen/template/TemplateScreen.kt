@@ -85,8 +85,17 @@ fun AppProfileTemplateScreen() {
                     }
                     viewModel.importTemplates(
                         templateText,
-                        onSuccess = {
-                            showMessage(importSuccessText)
+                        onSuccess = { summary ->
+                            val message = if (summary.failed > 0) {
+                                context.getString(
+                                    R.string.app_profile_template_import_partial,
+                                    summary.imported,
+                                    summary.failed,
+                                )
+                            } else {
+                                importSuccessText
+                            }
+                            showMessage(message)
                             viewModel.fetchTemplates(false)
                         },
                         onFailure = { showMessage(it) },

@@ -4,6 +4,7 @@ package com.sukisu.ultra.data.repository
 
 import android.content.ComponentName
 import android.content.Context
+import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.util.Log
 import androidx.core.content.edit
@@ -149,7 +150,27 @@ fun isKeepModuleZipEnabled(): Boolean =
     ksuApp.getSharedPreferences(SETTINGS_PREFS, Context.MODE_PRIVATE)
         .getBoolean(KEY_KEEP_MODULE_ZIP, true)
 
-class SettingsRepositoryImpl : SettingsRepository {
+class SettingsRepositoryImpl internal constructor(
+    private val prefsProvider: () -> SharedPreferences,
+    private val themeAccessPrefsProvider: () -> SharedPreferences,
+    private val themeTokenEncryptor: (String) -> String?,
+    private val themeTokenDecryptor: (String) -> String?,
+) : SettingsRepository {
+
+    constructor() : this(
+        prefsProvider = { ksuApp.getSharedPreferences(SETTINGS_PREFS, Context.MODE_PRIVATE) },
+        themeAccessPrefsProvider = { ksuApp.getSharedPreferences("theme_device_access", Context.MODE_PRIVATE) },
+        themeTokenEncryptor = { plain ->
+            runCatching {
+                CredentialCipher.encrypt(KeystoreKeyProvider.key(THEME_TOKEN_KEY_ALIAS), plain)
+            }.getOrNull()
+        },
+        themeTokenDecryptor = { envelope ->
+            runCatching {
+                CredentialCipher.decrypt(KeystoreKeyProvider.key(THEME_TOKEN_KEY_ALIAS), envelope)
+            }.getOrNull()
+        },
+    )
 
     private companion object {
         private const val INTENT_TOKEN_KEY = "intent_token"
@@ -160,15 +181,11 @@ class SettingsRepositoryImpl : SettingsRepository {
         private val secureRandom = SecureRandom()
     }
 
-    private val prefs by lazy {
-        ksuApp.getSharedPreferences(SETTINGS_PREFS, Context.MODE_PRIVATE)
-    }
+    private val prefs by lazy { prefsProvider() }
 
     // Imported credentials may contain refresh secrets. Keep their original
     // settings alongside generated credentials, outside Android backup/transfer.
-    private val themeAccessPrefs by lazy {
-        ksuApp.getSharedPreferences("theme_device_access", Context.MODE_PRIVATE)
-    }
+    private val themeAccessPrefs by lazy { themeAccessPrefsProvider() }
 
     private fun themeAccessSetting(key: String): String? = synchronized(themeAccessPrefs) {
         if (prefs.contains(key)) {
@@ -205,17 +222,22 @@ class SettingsRepositoryImpl : SettingsRepository {
             migratePlaintextThemeToken(raw)
             return raw
         }
-        val key = runCatching { KeystoreKeyProvider.key(THEME_TOKEN_KEY_ALIAS) }.getOrNull() ?: return ""
-        return runCatching { CredentialCipher.decrypt(key, raw) }.getOrDefault("")
+        return themeTokenDecryptor(raw) ?: ""
     }
 
     /** 旧明文一次性迁移成密文；Keystore 不可用时保留明文，等下次恢复再迁，不在这里崩。 */
     private fun migratePlaintextThemeToken(plain: String) {
-        val envelope = runCatching {
-            CredentialCipher.encrypt(KeystoreKeyProvider.key(THEME_TOKEN_KEY_ALIAS), plain)
-        }.getOrNull() ?: return
+        val envelope = themeTokenEncryptor(plain) ?: return
         themeAccessPrefs.edit { putString(THEME_TOKEN_KEY, envelope) }
-        runCatching { prefs.edit().remove(THEME_TOKEN_KEY) }
+        removeLegacyPlaintextThemeToken()
+    }
+
+    private fun removeLegacyPlaintextThemeToken() {
+        try {
+            prefs.edit { remove(THEME_TOKEN_KEY) }
+        } catch (_: Throwable) {
+            // 旧明文清理失败不影响主流程；读路径下次会重试迁移/清理。
+        }
     }
 
     /**
@@ -225,16 +247,14 @@ class SettingsRepositoryImpl : SettingsRepository {
     private fun saveThemeToken(value: String) {
         if (value.isBlank()) {
             themeAccessPrefs.edit { remove(THEME_TOKEN_KEY) }
-            runCatching { prefs.edit().remove(THEME_TOKEN_KEY) }
+            removeLegacyPlaintextThemeToken()
             return
         }
-        val envelope = runCatching {
-            CredentialCipher.encrypt(KeystoreKeyProvider.key(THEME_TOKEN_KEY_ALIAS), value)
-        }.getOrNull()
+        val envelope = themeTokenEncryptor(value)
         themeAccessPrefs.edit {
             if (envelope == null) remove(THEME_TOKEN_KEY) else putString(THEME_TOKEN_KEY, envelope)
         }
-        runCatching { prefs.edit().remove(THEME_TOKEN_KEY) }
+        removeLegacyPlaintextThemeToken()
     }
 
     override var customBackgroundUri: String

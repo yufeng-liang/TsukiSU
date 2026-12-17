@@ -442,9 +442,16 @@ object AiBackupController : AiBackupService {
             ?: return listOf("- The archive body cannot be read, so the content cannot be checked; confirm where it came from before restoring.")
         // 本机现有提示词决定归档提示词会不会被应用：读不到本机设置时按“已有”保守处理，
         // 宁可告诉用户不会覆盖，也不要让确认页承诺一个实际不会发生的覆盖。
-        val localPrompt = runCatching { AiSettings.load().systemPrompt }.getOrNull().orEmpty()
+        val localPrompt = localPromptForConfirmation { AiSettings.load().systemPrompt }
         return aiSettingsFactsFrom(text, localPrompt)
     }
+
+    /**
+     * 读取本机提示词失败时返回一个非空哨兵，让 [aiSettingsFactsFrom] 走“本机已有提示词、覆盖被阻止”
+     * 的保守分支，而不是误报“本机没有提示词，归档提示词将被应用”。
+     */
+    internal fun localPromptForConfirmation(load: () -> String): String =
+        runCatching(load).getOrElse { LOCAL_PROMPT_READ_FAILED_SENTINEL }
 
     /**
      * 纯函数形式的 AI 设置确认页事实（供单测直接验证，不依赖文件/网络）。
@@ -469,15 +476,9 @@ object AiBackupController : AiBackupService {
         }
         bundle.servers.forEach { server ->
             val disabledNote = if (!server.enabled) " (disabled by the archive; verify it before enabling)" else ""
-            val headerNames = server.headers.keys.sorted()
-            val headerNote = if (headerNames.isEmpty()) {
-                ""
-            } else {
-                " | custom request headers: " + clamp(headerNames.joinToString(", "), NAME_CHARS) +
-                    " (values hidden; confirm before restoring)"
-            }
+            // 归档 MCP 头已被 sanitize 清空；被跳过的头名只通过 skip 清单展示，这里不再重复输出。
             facts += "- MCP server: " + clamp(server.name.ifBlank { server.id }, 40) +
-                " | URL: " + clamp(server.url, NAME_CHARS) + disabledNote + headerNote
+                " | URL: " + clamp(server.url, NAME_CHARS) + disabledNote
         }
         val advancedHeaderNames = AiAdvancedOptions.headerNames(bundle.config.advancedOptionsJson)
         if (advancedHeaderNames.isNotEmpty()) {
@@ -501,7 +502,7 @@ object AiBackupController : AiBackupService {
             }
         }
         if (parsed.skips.isNotEmpty()) {
-            facts += "- Invalid entries skipped (they are not written back to this device):"
+            facts += "- Entries skipped (they are not written back to this device):"
             parsed.skips.forEach { skip ->
                 facts += "  - " + skip.kind + " " + clamp(skip.label, 40) + ": " + skip.reason
             }
@@ -1327,6 +1328,7 @@ object AiBackupController : AiBackupService {
     )
 
     private const val MAX_LIST_ENTRIES = 20
+    private const val LOCAL_PROMPT_READ_FAILED_SENTINEL = "\u0000"
     private const val CLOUD_META_READS = 5
     private const val MAX_FAILURES = 8
     private const val MAX_NAMES = 8

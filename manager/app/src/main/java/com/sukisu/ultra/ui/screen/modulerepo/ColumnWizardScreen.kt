@@ -1015,9 +1015,9 @@ private fun ColumnWizardScreenMiuix(
         scope.launch {
             val bytesResult = runCatching {
                 withContext(Dispatchers.IO) {
-                    context.contentResolver.openInputStream(uri)?.use { input ->
-                        input.readKeyboxLimited()
-                    }
+                    context.contentResolver.openInputStream(uri)
+                        ?.use { input -> input.readKeyboxLimited() }
+                        ?: throw java.io.IOException("openInputStream returned null")
                 }
             }
             val bytes = bytesResult.getOrNull()
@@ -2445,9 +2445,9 @@ private fun ColumnWizardScreenMaterial(
         scope.launch {
             val bytesResult = runCatching {
                 withContext(Dispatchers.IO) {
-                    context.contentResolver.openInputStream(uri)?.use { input ->
-                        input.readKeyboxLimited()
-                    }
+                    context.contentResolver.openInputStream(uri)
+                        ?.use { input -> input.readKeyboxLimited() }
+                        ?: throw java.io.IOException("openInputStream returned null")
                 }
             }
             val bytes = bytesResult.getOrNull()

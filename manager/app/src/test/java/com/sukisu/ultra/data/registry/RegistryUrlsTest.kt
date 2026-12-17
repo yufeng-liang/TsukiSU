@@ -167,6 +167,26 @@ class RegistryUrlsTest {
     }
 
     @Test
+    fun unverifiedHopIpv6PrivateCheckOnlyMatchesIpv6Literals() {
+        // 公网域名不能因 fd/fc/fe80 前缀被误判为私网。
+        for (url in listOf(
+            "https://fc2.com/a.zip",
+            "https://fdic.gov/a.zip",
+            "https://fe80.example.com/a.zip",
+        )) {
+            assertTrue(url, RegistryUrls.isAllowedUnverifiedHop(url))
+        }
+        for (url in listOf(
+            "https://[fd00::1]/a.zip",
+            "https://[fe80::1]/a.zip",
+            "https://[::1]/a.zip",
+        )) {
+            assertFalse(url, RegistryUrls.isAllowedUnverifiedHop(url))
+        }
+        assertTrue(RegistryUrls.isAllowedUnverifiedHop("https://[2001:db8::1]/a.zip"))
+    }
+
+    @Test
     fun inPageAnchors() {
         val base = RegistryUrls.DEFAULT_BASE_URL
         assertTrue(RegistryUrls.isInPageAnchor("https://modules.kernelsu.org/#install", base))

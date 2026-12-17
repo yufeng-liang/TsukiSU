@@ -284,12 +284,4 @@ class AiChatViewModelTest {
         assertEquals("a", vm.uiState.value.activeSessionId)
         assertTrue(vm.uiState.value.sessions.none { it.id == "b" })
     }
-
-    private fun waitUntil(timeoutMs: Long = 3_000L, condition: () -> Boolean) {
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (!condition()) {
-            if (System.currentTimeMillis() > deadline) error("condition not met within ${timeoutMs}ms")
-            Thread.sleep(10)
-        }
-    }
 }

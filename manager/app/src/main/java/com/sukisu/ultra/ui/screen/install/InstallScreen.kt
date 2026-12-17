@@ -20,8 +20,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.dropUnlessResumed
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -65,6 +67,70 @@ import top.yukonga.miuix.kmp.basic.SnackbarHostState as MiuixSnackbarHostState
 
 /** 伪装值输入停止后等待的落盘防抖时长（毫秒）。 */
 private const val SPOOF_SAVE_DEBOUNCE_MS = 400L
+
+/**
+ * 离页 flush：只有仍处于开启/root 可用且输入尚脏（防抖还没成功落盘）时才需要补写。
+ * 返回 null 表示无需写；空串按既有口径写 "default"。
+ */
+internal fun spoofFlushValues(
+    spoofEnabled: Boolean,
+    rootAvailable: Boolean,
+    releaseDirty: Boolean,
+    versionDirty: Boolean,
+    release: String,
+    version: String,
+): Pair<String?, String?> {
+    if (!spoofEnabled || !rootAvailable) return null to null
+    val releaseValue = if (releaseDirty) release.trim().ifBlank { "default" } else null
+    val versionValue = if (versionDirty) version.trim().ifBlank { "default" } else null
+    return releaseValue to versionValue
+}
+
+/** 在互斥锁保护下把非空伪装值落盘；单值写失败不阻断另一个值。 */
+internal fun launchSpoofSave(
+    scope: CoroutineScope,
+    mutex: Mutex,
+    release: String?,
+    version: String?,
+    saveRelease: suspend (String) -> Unit,
+    saveVersion: suspend (String) -> Unit,
+): Job? {
+    if (release == null && version == null) return null
+    return scope.launch {
+        mutex.withLock {
+            if (release != null) runCatching { saveRelease(release) }
+            if (version != null) runCatching { saveVersion(version) }
+        }
+    }
+}
+
+/**
+ * 离开安装页时的实际 flush 接线：按脏标记决定要写的值，再走与防抖/关闭共用的
+ * 互斥落盘入口。单独抽出来便于单测验证 onDispose 的落盘链路。
+ */
+internal fun flushSpoofOnDispose(
+    spoofEnabled: Boolean,
+    rootAvailable: Boolean,
+    releaseDirty: Boolean,
+    versionDirty: Boolean,
+    release: String,
+    version: String,
+    scope: CoroutineScope,
+    mutex: Mutex,
+    saveRelease: suspend (String) -> Unit,
+    saveVersion: suspend (String) -> Unit,
+): Job? {
+
+    val (releaseValue, versionValue) = spoofFlushValues(
+        spoofEnabled = spoofEnabled,
+        rootAvailable = rootAvailable,
+        releaseDirty = releaseDirty,
+        versionDirty = versionDirty,
+        release = release,
+        version = version,
+    )
+    return launchSpoofSave(scope, mutex, releaseValue, versionValue, saveRelease, saveVersion)
+}
 
 @Composable
 fun InstallScreen(
@@ -134,6 +200,22 @@ fun InstallScreen(
     val spoofSaveMutex = remember { Mutex() }
     var spoofReleaseJob by remember { mutableStateOf<Job?>(null) }
     var spoofVersionJob by remember { mutableStateOf<Job?>(null) }
+    var spoofReleaseDirty by remember { mutableStateOf(false) }
+    var spoofVersionDirty by remember { mutableStateOf(false) }
+
+    // 写入使用独立作用域：关闭开关/离开页面时即使 composition scope 已取消，
+    // 已经决定要写的值也能在互斥锁保护下完成落盘。
+    fun persistSpoofValues(release: String?, version: String?) {
+        if (release == null && version == null) return
+        launchSpoofSave(
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+            mutex = spoofSaveMutex,
+            release = release,
+            version = version,
+            saveRelease = { SuSFSManager.saveUnameValue(it) },
+            saveVersion = { SuSFSManager.saveBuildTimeValue(it) },
+        )
+    }
 
     LaunchedEffect(Unit) {
         if (!spoofPrefilled) {
@@ -150,6 +232,18 @@ fun InstallScreen(
         onDispose {
             spoofReleaseJob?.cancel()
             spoofVersionJob?.cancel()
+            flushSpoofOnDispose(
+                spoofEnabled = spoofEnabled,
+                rootAvailable = rootAvailable,
+                releaseDirty = spoofReleaseDirty,
+                versionDirty = spoofVersionDirty,
+                release = spoofRelease,
+                version = spoofVersion,
+                scope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+                mutex = spoofSaveMutex,
+                saveRelease = { SuSFSManager.saveUnameValue(it) },
+                saveVersion = { SuSFSManager.saveBuildTimeValue(it) },
+            )
         }
     }
 
@@ -620,29 +714,32 @@ fun InstallScreen(
         onSpoofEnabledChange = {
             spoofEnabled = it
             if (!it) {
+                spoofReleaseJob?.cancel()
+                spoofVersionJob?.cancel()
+                spoofReleaseJob = null
+                spoofVersionJob = null
+                spoofReleaseDirty = false
+                spoofVersionDirty = false
                 // 关闭开关时清空已填写的值
                 spoofRelease = ""
                 spoofVersion = ""
                 if (rootAvailable) {
-                    scope.launch {
-                        runCatching {
-                            SuSFSManager.saveUnameValue("default")
-                            SuSFSManager.saveBuildTimeValue("default")
-                        }
-                    }
+                    persistSpoofValues("default", "default")
                 }
             }
         },
         onSpoofReleaseChange = {
             spoofRelease = it
             if (rootAvailable) {
+                spoofReleaseDirty = true
                 spoofReleaseJob?.cancel()
                 spoofReleaseJob = scope.launch {
                     delay(SPOOF_SAVE_DEBOUNCE_MS)
                     spoofSaveMutex.withLock {
-                        runCatching {
+                        val saved = runCatching {
                             SuSFSManager.saveUnameValue(it.trim().ifBlank { "default" })
-                        }
+                        }.isSuccess
+                        if (saved) spoofReleaseDirty = false
                     }
                 }
             }
@@ -650,13 +747,15 @@ fun InstallScreen(
         onSpoofVersionChange = {
             spoofVersion = it
             if (rootAvailable) {
+                spoofVersionDirty = true
                 spoofVersionJob?.cancel()
                 spoofVersionJob = scope.launch {
                     delay(SPOOF_SAVE_DEBOUNCE_MS)
                     spoofSaveMutex.withLock {
-                        runCatching {
+                        val saved = runCatching {
                             SuSFSManager.saveBuildTimeValue(it.trim().ifBlank { "default" })
-                        }
+                        }.isSuccess
+                        if (saved) spoofVersionDirty = false
                     }
                 }
             }

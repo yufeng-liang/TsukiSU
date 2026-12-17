@@ -44,7 +44,8 @@ class AiBackupControllerFactsTest {
         assertTrue(joined.contains("Main endpoint: https://main.example.com/v1"))
         assertTrue(joined.contains("MCP server: shared-server"))
         assertTrue(joined.contains("URL: https://mcp.example.com/mcp"))
-        assertTrue(joined.contains("custom request headers: X-Trace"))
+        assertTrue("所有非空 MCP 头只以跳过记录展示名字", joined.contains("mcp-header shared-server / X-Trace"))
+        assertTrue(joined.contains("mcp-header shared-server / Authorization"))
         assertTrue(joined.contains("Advanced option request headers: X-Archive-Key"))
         assertTrue(joined.contains("mcp-header"))
         assertTrue(joined.contains("shared-server / Authorization"))
@@ -52,6 +53,7 @@ class AiBackupControllerFactsTest {
         assertTrue(joined.contains("archive prompt will NOT replace it automatically"))
         assertFalse("确认页绝不能回显请求头值", joined.contains("archive-secret"))
         assertFalse("确认页绝不能回显请求头值", joined.contains("hidden-value"))
+        assertFalse("MCP 头不再走不可达的 custom request headers 展示分支", joined.contains("custom request headers"))
     }
 
     @Test
@@ -66,6 +68,14 @@ class AiBackupControllerFactsTest {
         val joined = AiBackupController.aiSettingsFactsFrom(archiveText(prompt = ""), localPrompt = "local prompt")
             .joinToString("\n")
         assertTrue(joined.contains("the archive has none; this device's custom system prompt is kept"))
+    }
+
+    @Test
+    fun localPromptReadFailureIsTreatedAsExistingPromptForBlocking() {
+        val conservative = AiBackupController.localPromptForConfirmation { error("read failed") }
+        val joined = AiBackupController.aiSettingsFactsFrom(archiveText(), conservative).joinToString("\n")
+        assertTrue(joined.contains("System prompt override: BLOCKED"))
+        assertFalse(joined.contains("no custom prompt"))
     }
 
     @Test

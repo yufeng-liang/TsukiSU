@@ -240,6 +240,12 @@ class RepoSourceRepositoryTest {
         // CGNAT 边界之外：100.128 不属于 100.64.0.0/10，172.32 不属于 172.16/12。
         assertFalse(plaintextHttpAllowed("http://100.128.0.1/index.json"))
         assertFalse(plaintextHttpAllowed("http://172.32.0.1/index.json"))
+        // IPv6 私网判定必须限定字面量，公网域名不能因 fd/fc/fe80 前缀被放行。
+        assertFalse(plaintextHttpAllowed("http://fdic.gov/index.json"))
+        assertFalse(plaintextHttpAllowed("http://fc2.com/index.json"))
+        assertFalse(plaintextHttpAllowed("http://fe80.example.com/index.json"))
+        assertTrue(plaintextHttpAllowed("http://[fd00::1]/index.json"))
+        assertTrue(plaintextHttpAllowed("http://[fe80::1]/index.json"))
         assertTrue(plaintextHttpAllowed("https://example.com/index.json"))
     }
 }

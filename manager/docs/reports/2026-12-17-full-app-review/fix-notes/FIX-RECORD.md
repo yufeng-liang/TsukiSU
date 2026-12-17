@@ -70,7 +70,7 @@
 ### B6 刷机与内核相关（`part-B6-flash-kernel.md`）
 - P1-1 已修：`SuSFSConfig` 增加 16 个已知 key 白名单 + 校验，命令键/值统一 `shellQuote`；还原前过滤未知/注入键并提示；新增单测。
 - P2-1 已修：`SuSFSPathManager` 五处手工引号改 `shellQuote`，扫描其余拼接。
-- P2-2 已修：`InstallScreen` 伪装名/版本输入 400ms 防抖 + 共享 Mutex 串行写，离开页面取消防抖任务。
+- P2-2 已修：`InstallScreen` 伪装名/版本输入 400ms 防抖 + 共享 Mutex 串行写；离开页面取消防抖任务并按脏标记用独立作用域 flush 最新待写值，关闭开关时取消任务并在同一互斥内写 `default`。
 - P3-1 已修：移除不可安全取消的死取消分支（`onCancel` 字段/按钮/调用点，双主题成对）。
 - P3-2 已修：`KstatConfigContentMiuix` 按钮文案与 Material 对齐。
 - P3-3 已修：同 P1-1（配置键引号/白名单）。
@@ -109,7 +109,7 @@
 - F-3 已修：`ChooseKmiDialogMiuix` "Unknown" 改资源（Kmi unknown）。
 - F-4 已修：`SplashScreen` 退出触发后帧循环 break。
 - F-5 已修：启动页两处标语改资源。
-- AI 旧审查复核项（非本轮 Finding，未改代码，记录现状）：P1-1/P1-5 已修；P1-2 本地 Keystore 不可用降级明文仍存在（文件已排除备份）；P1-3 MCP 自定义头随备份写回、systemPrompt 覆盖本机提示词仍存在（确认页已预览）；P1-4 核心编排类直测仍缺（仅有策略单测）。均属 AI 模块专项，不改本轮低风险边界。
+- AI 旧审查复核项（非本轮 Finding，初版仅记录现状，**已由本文件末尾「追加：AI 旧审查残留全修」章节全部修复**）：P1-1/P1-5 已修；P1-2 本地 Keystore 不可用降级明文、P1-3 MCP 自定义头随备份写回与 systemPrompt 覆盖本机提示词、P1-4 核心编排类直测均已在该追加章节处理。以下为追加前历史记录：P1-2 本地 Keystore 不可用降级明文仍存在（文件已排除备份）；P1-3 MCP 自定义头随备份写回、systemPrompt 覆盖本机提示词仍存在（确认页已预览）；P1-4 核心编排类直测仍缺（仅有策略单测）。
 - 横切：28 条跨组 key 合并入 `values/strings.xml` 与 `values-zh-rCN/strings.xml`，无重名/占位符一致；`Color(0xFF…)` 剩余均为主题种子/语法高亮/品牌/预设等合理集中位置。
 
 ## 未修/保留项汇总
@@ -118,7 +118,7 @@
 3. B6 P3-9 自动回滚子项：风险高，保留手动恢复提示。
 4. B8 P3-5 主题包密钥协议：保留兼容，仅补设计边界注释。
 5. 设计/范围外项：`BackupOriginColors`、`ThemeStoreRepository` 中文异常文案、`ModuleUploadPrefs` token、`RegistryUrls` CGNAT 补全（已在 RepoSource 本地覆盖）。
-6. AI 旧审查残留（P1-2/P1-3/P1-4 的残余加固/测试债）：非本轮 Finding，保持现状并记录。
+6. AI 旧审查残留（P1-2/P1-3/P1-4 的残余加固/测试债）：已由末尾「追加：AI 旧审查残留全修」章节全部处理，本项不再保留。
 
 ## 新增/修改单测
 - 新增：`AxmlEditorBoundaryTest`、`KpmFileGuardTest`、`SuSFSConfigTest`、`SuSFSBackupManagerTest`、`TemplateEditorUtilsIdTest`、`WebUIDownloadFileNameTest`。
@@ -130,7 +130,7 @@
 
 ## 追加：AI 旧审查残留全修（用户批注「全修」，2026-12-17）
 
-> 对应 B9 记录中的「AI 旧审查复核项」P1-2 / P1-3 / P1-4 三项残余；本轮已全部处理，不再保持现状。
+> 对应 B9 记录中的「AI 旧审查复核项」P1-2 / P1-3 / P1-4 三项残余；初版记录曾标为「保持现状」，现已按用户批注全部处理，不再保持现状。
 
 ### 1) P1-2：`AiSettings` Keystore 不可用时的明文降级路径
 - **改动**：
@@ -148,7 +148,7 @@
 ### 2) P1-3：`AiBackupCodec` 恢复 MCP headers / systemPrompt
 - **改动**：
   - `ai/host/AiBackupCodec.kt`：
-    - `sanitizeForRestore()` 过滤 MCP 敏感请求头（名字命中凭据关键字，或值非空但名字敏感），记录 `mcp-header` skip，不回显值；非敏感头保留并在确认页按名字展示。归档带来的敏感头不会写回；同 id 合并时保留本机已有的 Authorization 等凭据头，归档只补充/覆盖非敏感头（`cleanNewHeaders` / `mergeMcpHeaders`）。
+    - `sanitizeForRestore()` 对归档带来的**任意非空** MCP 自定义请求头一律不自动采用，记录 `mcp-header` skip（只含头名与原因，不回显值），服务器 `headers` 置空；合并/覆盖时新服务器头为空，同 id 仅保留本机已有非空头（`localNonBlankHeaders`）。归档 MCP 头值不会跨设备写回，头名仅在确认页跳过清单展示。
     - `sanitizeForRestore()` / `mergeSettings()` / `overwriteSettings()`：本机已有自定义 `systemPrompt` 时，归档提示词默认不覆盖（也不能用空串清空），记录 `system-prompt` skip；仅本机提示词为空或调用方显式传 `allowSystemPromptOverride=true` 才应用归档提示词（默认 false，失败关闭）。
   - `ai/host/AiSettingsBackupSource.kt`：新增 `allowSystemPromptOverride: () -> Boolean = { false }` 并传入 sanitize/merge/overwrite；失败回滚改走注入的 `write`（便于 fake 验证，生产默认仍写三块）。
   - `ai/host/AiBackupController.kt`：抽出可直测纯函数 `aiSettingsFactsFrom(text, localPrompt)`；确认页事实新增 MCP 自定义请求头名字（值隐藏）、高级选项请求头名字、提示词覆盖状态（本机已有提示词时明确写 `System prompt override: BLOCKED`，本机无提示词时写将应用，归档无提示词时写保留本机）；敏感头以 `mcp-header ... not restored` 出现在 skipped 列表。
@@ -161,7 +161,7 @@
 - 新增测试文件与覆盖点：
   1. `ai/AiSettingsSecurityTest.kt`（4）：敏感专家选项失败关闭不写明文；保存失败清理遗留敏感明文；非敏感专家选项仍可兼容降级；敏感检测/头名提取边界。
   2. `ai/host/AiBackupRestoreSecurityTest.kt`（6）：sanitize 过滤敏感 MCP 头并记录 skip 且不回显值；merge 恢复保留本机 Authorization/提示词；overwrite 同样保护且归档新 MCP 仍禁用；提示词仅本机为空或显式确认时应用；显式确认覆盖生效；写失败通过注入 writer 回滚快照。
-  3. `ai/host/AiBackupControllerFactsTest.kt`（4）：确认页事实列出端点/头名/skip/提示词 BLOCKED 且不泄露值；本机无提示词时提示将应用；归档无提示词时保留本机；非法归档与未知 origin/kind 错误路径。
+  3. `ai/host/AiBackupControllerFactsTest.kt`（5）：确认页事实列出端点/头名/skip/提示词 BLOCKED 且不泄露值；本机无提示词时提示将应用；归档无提示词时保留本机；本机提示词读取失败按已有保守处理走 BLOCKED；非法归档与未知 origin/kind 错误路径。
   4. `ai/AiBackupConfirmGateTest.kt`（3）：未确认不调用 restore 且确认卡含敏感事实；确认后调用一次并返回闸门事实；缺 entry_id 只列清单不弹卡不恢复。
   5. `ai/AiSessionStoreTest.kt`（8）：持久化/索引/删除；`capTurns`；1000 条淘汰最旧并删文件；覆盖/合并恢复计数/删除文件/epoch；生成中 BUSY；队列阻塞超时 STALLED；调用方取消不被吞；写文件失败计入 failed 且不进索引。
   6. `ai/ModuleFlashManagerTest.kt`（6）：下载阶段取消文案干净；刷入阶段取消提示结果未确认；已终态不被取消覆盖；`await` 超时文案不暴露内部 id；无匹配任务 cancel 返回 false；`uninstallResidue` 空/非法 id 失败路径。

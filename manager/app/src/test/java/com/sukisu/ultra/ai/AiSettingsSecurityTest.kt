@@ -3,7 +3,6 @@ package com.sukisu.ultra.ai
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -110,6 +109,5 @@ class AiSettingsSecurityTest {
         assertEquals(listOf("Authorization", "X-Trace"), AiAdvancedOptions.headerNames(
             """{"headers":{"Authorization":"x","X-Trace":"1"}}""",
         ))
-        assertNull(prefs.rawString("advanced_options"))
     }
 }

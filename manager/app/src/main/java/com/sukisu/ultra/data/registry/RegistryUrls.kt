@@ -198,17 +198,22 @@ object RegistryUrls {
 
     /** loopback、链路本地、RFC1918 私网主机名/地址的粗判（不做 DNS 解析）。 */
     private fun isPrivateOrLoopbackHost(host: String): Boolean {
-        if (host == "localhost" || host == "::1" || host == "0.0.0.0") return true
-        if (host.startsWith("127.")) return true
-        if (host.startsWith("169.254.")) return true
-        if (host.startsWith("10.")) return true
-        if (host.startsWith("192.168.")) return true
-        if (host.startsWith("172.")) {
-            val second = host.removePrefix("172.").substringBefore('.')
+        val normalized = host.removePrefix("[").removeSuffix("]")
+        if (normalized == "localhost" || normalized == "::1" || normalized == "0.0.0.0") return true
+        if (normalized.startsWith("127.")) return true
+        if (normalized.startsWith("169.254.")) return true
+        if (normalized.startsWith("10.")) return true
+        if (normalized.startsWith("192.168.")) return true
+        if (normalized.startsWith("172.")) {
+            val second = normalized.removePrefix("172.").substringBefore('.')
             val n = second.toIntOrNull()
             if (n != null && n in 16..31) return true
         }
-        if (host.startsWith("fd") || host.startsWith("fc") || host.startsWith("fe80")) return true
-        return false
+        // 只有 IPv6 字面量才判 ULA fc00::/7 与链路本地 fe80::/10；
+        // 公网域名（如 fdic.gov / fc2.com / fe80.example.com）不能按前缀误判私网。
+        if (!normalized.contains(':')) return false
+        val literal = normalized.substringBefore('%')
+        val firstHextet = literal.substringBefore(':').toIntOrNull(16) ?: return false
+        return firstHextet in 0xfc00..0xfdff || firstHextet in 0xfe80..0xfebf
     }
 }

@@ -276,22 +276,33 @@ internal fun plaintextHttpAllowed(url: String): Boolean {
 
 /** loopback、链路本地、RFC1918 私网、CGNAT 与 IPv6 ULA/链路本地的字面粗判（不解析 DNS）。 */
 internal fun isPrivateOrLoopbackHost(host: String): Boolean {
-    if (host == "localhost" || host == "::1" || host == "0.0.0.0") return true
-    if (host.startsWith("127.")) return true
-    if (host.startsWith("169.254.")) return true
-    if (host.startsWith("10.")) return true
-    if (host.startsWith("192.168.")) return true
-    if (host.startsWith("172.")) {
-        val second = host.removePrefix("172.").substringBefore('.').toIntOrNull()
+    val normalized = host.removePrefix("[").removeSuffix("]")
+    if (normalized == "localhost" || normalized == "::1" || normalized == "0.0.0.0") return true
+    if (normalized.startsWith("127.")) return true
+    if (normalized.startsWith("169.254.")) return true
+    if (normalized.startsWith("10.")) return true
+    if (normalized.startsWith("192.168.")) return true
+    if (normalized.startsWith("172.")) {
+        val second = normalized.removePrefix("172.").substringBefore('.').toIntOrNull()
         if (second != null && second in 16..31) return true
     }
     // CGNAT（RFC 6598）：100.64.0.0 – 100.127.255.255。
-    if (host.startsWith("100.")) {
-        val second = host.removePrefix("100.").substringBefore('.').toIntOrNull()
+    if (normalized.startsWith("100.")) {
+        val second = normalized.removePrefix("100.").substringBefore('.').toIntOrNull()
         if (second != null && second in 64..127) return true
     }
-    if (host.startsWith("fd") || host.startsWith("fc") || host.startsWith("fe80")) return true
-    return false
+    return isIpv6PrivateOrLinkLocal(normalized)
+}
+
+/**
+ * 仅匹配 IPv6 字面量（必须含冒号），避免 `fdic.gov` / `fc2.com` 之类公网域名因前缀被误判为私网。
+ * ULA 为 fc00::/7，链路本地为 fe80::/10。
+ */
+private fun isIpv6PrivateOrLinkLocal(host: String): Boolean {
+    if (!host.contains(':')) return false
+    val literal = host.substringBefore('%')
+    val firstHextet = literal.substringBefore(':').toIntOrNull(16) ?: return false
+    return firstHextet in 0xfc00..0xfdff || firstHextet in 0xfe80..0xfebf
 }
 
 /**

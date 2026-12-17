@@ -14,9 +14,9 @@
 -dontwarn com.materialkolor.**
 
 # WebView reflects into @JavascriptInterface methods.
-# 动态壁纸桥接类是 DynamicWallpaperBackground 的私有嵌套类（源码包名 com.sukisu.ultra，
+# 动态壁纸桥接类是 DynamicWallpaperBackground.kt 中的顶层类（源码包名 com.sukisu.ultra，
 # 不是旧版遗留的 com.sukisu.nova），R8 看不到 JS 反射调用点，必须显式保留。
--keepclassmembers class com.sukisu.ultra.ui.component.background.DynamicWallpaperBackground$DynamicWallpaperBridge {
+-keepclassmembers class com.sukisu.ultra.ui.component.background.DynamicWallpaperBridge {
     @android.webkit.JavascriptInterface <methods>;
 }
 # 通用兜底：以后新增任何 WebView 桥接方法，按注解即可保留，避免再因类名/包名漂移漏掉。

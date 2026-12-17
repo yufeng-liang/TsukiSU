@@ -235,9 +235,9 @@ class DataSourceChannel private constructor(
                     throw IOException("Expected HTTP 206 for byte range, got ${response.code}")
                 }
                 val contentRange = response.header("Content-Range")
-                val size = contentRange?.let {
-                    SIZE_CONTENT_RANGE.matchEntire(it.trim())?.groupValues?.get(1)?.toLongOrNull()
-                } ?: response.header("Content-Length")?.toLongOrNull()
+                    ?: throw IOException("Could not determine file size: missing Content-Range")
+                val size = SIZE_CONTENT_RANGE.matchEntire(contentRange.trim())
+                    ?.groupValues?.get(1)?.toLongOrNull()
                 if (size == null || size <= 0) {
                     throw IOException("Invalid Content-Range: $contentRange")
                 }

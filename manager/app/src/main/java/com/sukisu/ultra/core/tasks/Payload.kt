@@ -298,9 +298,10 @@ class Payload(private val channel: DataSourceChannel) {
 
         when (dataType) {
             InstallOperation.Type.REPLACE -> {
-                // FileChannel.write 允许短写，必须循环写到 buffer 耗尽，避免留下空洞/错位。
-                while (dataBuffer.hasRemaining()) {
-                    outChannel.write(dataBuffer, outOffset)
+                // FileChannel.write 允许短写，必须循环写到 buffer 耗尽并按已写量推进偏移，
+                // 否则第二次定位写会覆盖已写头部；返回 0 时直接失败避免死循环。
+                writeBufferFully(dataBuffer, outOffset) { buffer, position ->
+                    outChannel.write(buffer, position)
                 }
             }
 
@@ -335,5 +336,23 @@ class Payload(private val channel: DataSourceChannel) {
         )
         private const val KMI_PROBE_LIMIT = 24L * 1024 * 1024
         private const val HEADER_PROBE_LIMIT = 64L * 1024
+    }
+}
+
+/**
+ * 把 [buffer] 从 [startOffset] 起完整写出：底层 write 允许短写，按实际写出字节推进定位偏移；
+ * 返回非正字节数直接判失败，避免死循环或原地覆盖。
+ */
+internal fun writeBufferFully(
+    buffer: ByteBuffer,
+    startOffset: Long,
+    writeAt: (ByteBuffer, Long) -> Int,
+) {
+    var written = 0L
+    while (buffer.hasRemaining()) {
+        val position = startOffset + written
+        val count = writeAt(buffer, position)
+        if (count <= 0) throw IOException("Failed to write buffer at offset $position")
+        written += count
     }
 }

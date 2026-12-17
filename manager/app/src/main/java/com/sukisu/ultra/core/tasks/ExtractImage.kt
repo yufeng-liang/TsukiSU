@@ -149,7 +149,7 @@ class ExtractImage(
         zipFile.getRawInputStream(entry)
         when (entry.method) {
             ZipMethod.STORED.code -> {
-                if (entry.size <= 0) {
+                if (entry.size < 0) {
                     throw IOException("STORED entry ${entry.name} has invalid size: ${entry.size}")
                 }
                 FileChannel.open(
@@ -159,6 +159,8 @@ class ExtractImage(
                     StandardOpenOption.READ,
                     StandardOpenOption.TRUNCATE_EXISTING
                 ).use { fileChannel ->
+                    // 合法的空 STORED 文件（size=0）只需创建空文件，不能 map(0)/slice(0)。
+                    if (entry.size == 0L) return@use
                     val mapped = fileChannel.map(FileChannel.MapMode.READ_WRITE, 0, entry.size)
                     channel.slice(entry.dataOffset, entry.size).use { sourceChannel ->
                         // 单次 read 允许短读，必须循环读到映射区耗尽；读不到完整内容直接报错。

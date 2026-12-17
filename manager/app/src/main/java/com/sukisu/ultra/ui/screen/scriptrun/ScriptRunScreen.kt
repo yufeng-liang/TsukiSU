@@ -64,7 +64,7 @@ fun ScriptRunScreen(arg: ScriptRunArg, onBackEnabledChange: (Boolean) -> Unit) {
 
     val visit = rememberSaveable { UUID.randomUUID().toString() }
     LaunchedEffect(arg, visit) { viewModel.load(arg, visit) }
-    // 运行期间手势返回被锁住：不能误退导致页面重建；要退出走顶栏的「取消」入口，取消后协程收尾到终态即可返回。
+    // 运行期间手势返回被锁住：不能误退导致页面重建；需等待脚本执行完成到终态后才能返回。
     val running = state.phase == ScriptRunPhase.RUNNING
     SideEffect { onBackEnabledChange(!running) }
     NavigationBackHandler(

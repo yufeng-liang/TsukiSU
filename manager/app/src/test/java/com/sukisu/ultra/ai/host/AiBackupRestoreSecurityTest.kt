@@ -62,13 +62,16 @@ class AiBackupRestoreSecurityTest {
     )
 
     @Test
-    fun sanitizeDropsSensitiveMcpHeadersAndRecordsAuditSkipWithoutValues() {
+    fun sanitizeDropsAllNonBlankMcpHeadersAndRecordsAuditSkipWithoutValues() {
         val sanitized = AiBackupCodec.sanitizeForRestore(archiveBundle(), AiBackupCodec.SettingsBundle())
 
         val headers = sanitized.bundle.servers.single().headers
-        assertEquals(mapOf("X-Trace" to "trace-1"), headers)
+        assertTrue("归档带来的 MCP 自定义头值一律不自动采用", headers.isEmpty())
         val headerSkips = sanitized.skips.filter { it.kind == "mcp-header" }
-        assertEquals(setOf("Authorization", "X-API-Key", "Cookie"), headerSkips.map { it.label.substringAfterLast(" / ") }.toSet())
+        assertEquals(
+            setOf("Authorization", "X-API-Key", "Cookie", "X-Trace"),
+            headerSkips.map { it.label.substringAfterLast(" / ") }.toSet(),
+        )
         assertTrue(headerSkips.all { it.reason.contains("sensitive request header") })
         assertTrue("跳过记录不能回显凭据值", sanitized.skips.none { it.label.contains("secret") || it.reason.contains("secret") })
     }
@@ -91,8 +94,8 @@ class AiBackupRestoreSecurityTest {
         val saved = requireNotNull(written)
         val server = saved.servers.single { it.id == "mcp-1" }
         assertEquals("本机已有 Authorization 必须保留", "Bearer local-secret", server.headers["Authorization"])
-        assertEquals("归档的非敏感头可以合并", "trace-1", server.headers["X-Trace"])
         assertEquals("本机额外头不该被归档抹掉", "1", server.headers["X-Local"])
+        assertFalse("归档里的任意非空自定义头（含非关键字命名）不得自动采用", server.headers.containsKey("X-Trace"))
         assertFalse("归档的凭据头绝不能进本机", saved.servers.any { server ->
             server.headers.values.any { it.contains("archive-secret") || it == "archive-key" || it.contains("session=abc") }
         })
@@ -108,7 +111,7 @@ class AiBackupRestoreSecurityTest {
         val server = merged.servers.single()
         assertEquals("Bearer local-secret", server.headers["Authorization"])
         assertEquals("1", server.headers["X-Local"])
-        assertEquals("trace-1", server.headers["X-Trace"])
+        assertFalse("覆盖模式也不自动采用归档 MCP 头", server.headers.containsKey("X-Trace"))
         assertEquals("local prompt", merged.config.systemPrompt)
 
         // 归档带来的新 MCP 没有本机凭据可保留，也不能从归档带进凭据头
@@ -127,7 +130,7 @@ class AiBackupRestoreSecurityTest {
             local,
         )
         val newServer = overwritten.servers.single()
-        assertEquals("归档新服务器的凭据头必须过滤", mapOf("X-Trace" to "2"), newServer.headers)
+        assertTrue("归档新服务器的全部自定义头不得自动采用", newServer.headers.isEmpty())
         assertFalse("归档新 MCP 仍应默认禁用", newServer.enabled)
     }
 

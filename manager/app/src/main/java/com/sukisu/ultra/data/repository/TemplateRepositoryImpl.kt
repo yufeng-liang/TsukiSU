@@ -18,7 +18,9 @@ import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 
-class TemplateRepositoryImpl : TemplateRepository {
+class TemplateRepositoryImpl(
+    private val writeTemplate: (String, String) -> Boolean = ::setAppProfileTemplate,
+) : TemplateRepository {
 
     companion object {
         private const val TAG = "TemplateRepository"
@@ -72,7 +74,9 @@ class TemplateRepositoryImpl : TemplateRepository {
                             throw IllegalArgumentException("invalid template id: $id")
                         }
                         template.put("local", true)
-                        setAppProfileTemplate(id, template.toString())
+                        if (!writeTemplate(id, template.toString())) {
+                            throw IOException("failed to save template: $id")
+                        }
                     }
                     if (item.isSuccess) {
                         imported++
@@ -138,7 +142,7 @@ class TemplateRepositoryImpl : TemplateRepository {
                     TemplateInfo.fromJSON(json)?.let {
                         // force local template
                         json.put("local", false)
-                        setAppProfileTemplate(id, json.toString())
+                        writeTemplate(id, json.toString())
                     }
                 }.onFailure {
                     Log.e(TAG, "ignore invalid template: $it", it)

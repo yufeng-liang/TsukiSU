@@ -1,6 +1,5 @@
 package com.sukisu.ultra.ai.host
 
-import com.sukisu.ultra.ai.AiAdvancedOptions
 import com.sukisu.ultra.ai.AiConfig
 import com.sukisu.ultra.ai.AiMcpServer
 import com.sukisu.ultra.ai.AiSearchConfig
@@ -236,22 +235,17 @@ object AiBackupCodec {
                 return@mapNotNull null
             }
             val serverLabel = server.name.ifBlank { server.id }
-            val safeHeaders = LinkedHashMap<String, String>()
+            // MCP 自定义头名是自由文本，任何非空值都可能是凭据（与导出脱敏/containsSecrets 口径一致），
+            // 恢复时一律不自动采用归档头值；需要的请求头由用户在本机重新填写。
             server.headers.forEach { (name, value) ->
                 if (value.isBlank()) return@forEach
-                if (isSensitiveHeaderName(name)) {
-                    // 自定义鉴权头不随归档跨设备写回：归档可能是别人的/放共享网盘上的，
-                    // 敏感请求头只能由用户在本机重新填写。
-                    skips += RestoredSkip(
-                        "mcp-header",
-                        serverLabel + " / " + name,
-                        "sensitive request header not restored",
-                    )
-                } else {
-                    safeHeaders[name] = value
-                }
+                skips += RestoredSkip(
+                    "mcp-header",
+                    serverLabel + " / " + name,
+                    "sensitive request header not restored",
+                )
             }
-            server.copy(headers = safeHeaders)
+            server.copy(headers = emptyMap())
         }.map { server ->
             val isNew = local.servers.none { it.id == server.id }
             // 归档带来的新 MCP 先关闭：不可信地址不会随恢复自动生效，核对后再手动开。
@@ -269,9 +263,6 @@ object AiBackupCodec {
         )
         return SanitizedBundle(bundle = sanitized, skips = skips)
     }
-
-    /** MCP 自定义请求头里名字像凭据的（Authorization / X-API-Key / Cookie 等）一律拦截。 */
-    internal fun isSensitiveHeaderName(name: String): Boolean = AiAdvancedOptions.isCredentialName(name)
 
     /** 校验后的归档 + 被跳过条目清单。 */
     data class SanitizedBundle(val bundle: SettingsBundle, val skips: List<RestoredSkip>)
@@ -354,14 +345,13 @@ object AiBackupCodec {
     ): SettingsBundle = SettingsBundle(
         config = mergeConfig(archive.config, local.config, allowSystemPromptOverride),
         // 按 id 合并，不整批替换：一份旧归档不该把用户后来新加的 MCP 服务器抹掉。
-        // 归档里有、本机没有的照写，但敏感请求头必须剔除，空 header 值直接丢掉——留着会
-        // 变成 `Authorization: ""`，那台服务器从此每次请求都 401，用户根本看不出原因。
+        // 归档请求头值可能是任意命名的凭据，恢复侧一律不从归档采用，只保留本机已有头。
         servers = archive.servers.map { server ->
             val current = local.servers.firstOrNull { it.id == server.id }
             if (current == null) {
-                server.copy(headers = cleanNewHeaders(server.headers))
+                server.copy(headers = emptyMap())
             } else {
-                server.copy(headers = mergeMcpHeaders(server.headers, current.headers))
+                server.copy(headers = localNonBlankHeaders(current.headers))
             }
         } + local.servers.filter { current -> archive.servers.none { it.id == current.id } },
         search = mergeSearch(archive.search, local.search),
@@ -383,9 +373,9 @@ object AiBackupCodec {
         servers = archive.servers.map { server ->
             val current = local.servers.firstOrNull { it.id == server.id }
             if (current == null) {
-                server.copy(headers = cleanNewHeaders(server.headers))
+                server.copy(headers = emptyMap())
             } else {
-                server.copy(headers = mergeMcpHeaders(server.headers, current.headers))
+                server.copy(headers = localNonBlankHeaders(current.headers))
             }
         },
         search = mergeSearch(archive.search, local.search),
@@ -492,23 +482,10 @@ object AiBackupCodec {
         archivePrompt
     }
 
-    /** 归档新增 MCP：只保留非空、非敏感的自定义头。 */
-    private fun cleanNewHeaders(headers: Map<String, String>): Map<String, String> =
-        headers.filter { (name, value) -> value.isNotBlank() && !isSensitiveHeaderName(name) }
-
-    /**
-     * 同一 id 的 MCP 头合并：本机已有头（尤其 Authorization 等）必须保留；
-     * 归档只能补充/覆盖非敏感头，敏感头永远不从归档写回。
-     */
-    private fun mergeMcpHeaders(
-        archiveHeaders: Map<String, String>,
-        localHeaders: Map<String, String>,
-    ): Map<String, String> {
+    /** 只保留本机已有非空头；归档带来的 MCP 头值一律不自动采用。 */
+    private fun localNonBlankHeaders(localHeaders: Map<String, String>): Map<String, String> {
         val merged = LinkedHashMap<String, String>()
         localHeaders.forEach { (name, value) -> if (value.isNotBlank()) merged[name] = value }
-        archiveHeaders.forEach { (name, value) ->
-            if (value.isNotBlank() && !isSensitiveHeaderName(name)) merged[name] = value
-        }
         return merged
     }
 

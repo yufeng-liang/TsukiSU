@@ -172,18 +172,6 @@ class ScriptRunViewModel : ViewModel() {
     }
 
     /**
-     * 取消正在执行的脚本。
-     *
-     * 只取消后续执行与收尾：阻塞中的 root shell 可能已经发出、无法回滚，但解压目录与令牌
-     * 仍由 [run] 的 finally 释放；已经产生的输出保留在日志里。
-     */
-    fun cancelRun() {
-        val job = runJob ?: return
-        if (!job.isActive) return
-        job.cancel()
-    }
-
-    /**
      * The page is gone (not just recreated): drop the extraction and start over on the next
      * visit. A running script cleans up when it ends, even after the page is gone.
      */

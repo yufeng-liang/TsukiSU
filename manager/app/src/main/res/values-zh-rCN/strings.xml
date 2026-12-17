@@ -236,6 +236,7 @@
     <string name="app_profile_export_to_clipboard">导出到剪贴板</string>
     <string name="app_profile_template_export_empty">没有可以导出的本地模板！</string>
     <string name="app_profile_template_import_success">导入成功</string>
+    <string name="app_profile_template_import_partial">已导入 %1$d 条，跳过 %2$d 条</string>
     <string name="app_profile_template_save_failed">模板保存失败</string>
     <string name="app_profile_template_import_empty">剪贴板为空！</string>
     <string name="app_profile_affects_following_apps">影响以下应用</string>
