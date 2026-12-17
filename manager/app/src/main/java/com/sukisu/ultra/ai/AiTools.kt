@@ -2118,7 +2118,7 @@ object AiTools {
         description = "Change one appearance/theme setting. Allowed keys: ui_mode (material|miuix), " +
             "color_mode (system|light|dark|amoled|monet_system|monet_light|monet_dark), miuix_monet (bool), " +
             "key_color (#RRGGBB), color_style (PaletteStyle name), color_spec (SPEC_2021|SPEC_2025), " +
-            "custom_home_title (string), app_icon (default|kernelsu|sukisu_logo|zako), " +
+            "custom_home_title (string), app_icon (default|kernelsu), " +
             "app_icon_dynamic_color (bool), card_background_alpha (10-91), background_blur (0-100), " +
             "background_scrim (-100..100), extract_color_from_background (bool), use_system_wallpaper (bool), " +
             "blur (bool), floating_bottom_bar (bool), floating_bottom_bar_blur (bool), " +

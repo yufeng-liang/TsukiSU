@@ -1732,7 +1732,7 @@
     <string name="susfs_sdcard_path_label">SD Card Path</string>
     <string name="module_upload_title">Module upload</string>
     <string name="module_upload_entry_title">Module upload</string>
-    <string name="module_upload_entry_summary">Upload good modules to help build the module ecosystem</string>
+    <string name="module_upload_entry_summary">Upload (submit) good modules to help build the module ecosystem</string>
     <string name="module_upload_after_install_title">Prompt to upload after install</string>
     <string name="module_upload_after_install_summary">After installing a local module, offer to upload modules that are not listed yet</string>
     <string name="module_upload_filter_all">All</string>
@@ -3075,6 +3075,7 @@
     <string name="kmod_unmanaged_remove_dependents">\n\nLoaded modules that depend on it: %1$s.</string>
     <!-- 关于页：提需求 / Bug 反馈入口 -->
     <string name="about_issue_feedback">Feature requests and bug reports</string>
+    <string name="about_module_upload_site">Module upload (submission) website</string>
     <string name="donate_title">Support development</string>
     <string name="donate_back">Back</string>
     <string name="donate_subtitle">If TsukiSU has been useful to you, you can treat the developer here.</string>

@@ -3,9 +3,11 @@ import com.sukisu.ultra.R
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color as AndroidColor
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.text.Layout
@@ -28,11 +30,15 @@ import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextDecoration
+import android.util.Base64
+import com.sukisu.ultra.ksuApp
 import java.io.File
 import java.io.FileOutputStream
 import java.util.UUID
+import java.util.concurrent.TimeUnit
 import kotlin.math.max
 import kotlin.math.min
+import okhttp3.Request
 
 private const val SHARE_BRAND = "TsukiSU"
 private const val SHARE_PAGE_WIDTH = 1080
@@ -47,6 +53,10 @@ private const val SHARE_BODY_TOP = 198
 private const val SHARE_FOOTER_HEIGHT = 140
 private const val SHARE_BOTTOM_MARGIN = 36
 private const val SHARE_BODY_MAX = SHARE_PAGE_MAX_HEIGHT - SHARE_BODY_TOP - SHARE_FOOTER_HEIGHT - SHARE_BOTTOM_MARGIN
+private const val SHARE_IMAGE_MAX_HEIGHT = 1200
+private const val SHARE_IMAGE_MAX_DECODE_SIDE = 1600
+private const val SHARE_IMAGE_MAX_BYTES = 12L * 1024 * 1024
+private const val SHARE_IMAGE_MAX_URL = 4096
 
 internal data class AiShareResult(
     val files: List<File>,
@@ -144,6 +154,33 @@ private class ShareRectOp(
     }
 }
 
+private class ShareImageOp(
+    private val bitmap: Bitmap,
+    private val left: Int,
+    override val top: Int,
+    private val width: Int,
+    private val height: Int,
+    private val radius: Float,
+) : ShareOp {
+    override val bottom: Int = top + height
+    override fun draw(canvas: Canvas, offset: Int) {
+        val rect = RectF(
+            left.toFloat(),
+            (top - offset).toFloat(),
+            (left + width).toFloat(),
+            (top - offset + height).toFloat(),
+        )
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            flags = flags or Paint.FILTER_BITMAP_FLAG
+        }
+        canvas.save()
+        val clip = Path().apply { addRoundRect(rect, radius, radius, Path.Direction.CW) }
+        canvas.clipPath(clip)
+        canvas.drawBitmap(bitmap, null, rect, paint)
+        canvas.restore()
+    }
+}
+
 private class ShareLineOp(
     private val x1: Float,
     private val y1: Float,
@@ -175,6 +212,7 @@ private class ShareContentBuilder(
 ) {
     private val ops = mutableListOf<ShareOp>()
     private val breaks = sortedSetOf<Int>()
+    private val imageCache = HashMap<String, Bitmap?>()
 
     fun build(): ShareContent {
         var cursor = 0
@@ -217,6 +255,7 @@ private class ShareContentBuilder(
                 is AiMarkdownBlock.ListBlock -> addList(block, x, cursor, width)
                 is AiMarkdownBlock.Quote -> addQuote(block, x, cursor, width)
                 is AiMarkdownBlock.Table -> addTable(block, x, cursor, width)
+                is AiMarkdownBlock.Image -> addImage(block, x, cursor, width)
                 AiMarkdownBlock.Divider -> addDivider(x, cursor, width)
             }
         }
@@ -244,6 +283,44 @@ private class ShareContentBuilder(
         ops += ShareLineOp(x.toFloat(), (y + 8).toFloat(), (x + width).toFloat(), (y + 8).toFloat(), palette.border, 2f)
         breaks += y + 9
         return y + 34
+    }
+
+    private fun addImage(block: AiMarkdownBlock.Image, x: Int, y: Int, width: Int): Int {
+        val bitmap = imageCache.getOrPut(block.url) {
+            runCatching { loadShareImage(block.url) }.getOrNull()
+        }
+        if (bitmap == null) return addImagePlaceholder(block, x, y, width)
+        val scale = min(
+            width.toFloat() / bitmap.width.coerceAtLeast(1),
+            SHARE_IMAGE_MAX_HEIGHT.toFloat() / bitmap.height.coerceAtLeast(1),
+        ).coerceAtMost(1f)
+        val displayW = max(1, (bitmap.width * scale).toInt())
+        val displayH = max(1, (bitmap.height * scale).toInt())
+        val left = x + (width - displayW) / 2
+        ops += ShareImageOp(bitmap, left, y, displayW, displayH, radius = 20f)
+        // 图片本身不可拆行，上下各记一个断点，分页时整张图落到下一页而不是被腰斩。
+        breaks += y
+        breaks += y + displayH
+        return y + displayH + 24
+    }
+
+    private fun addImagePlaceholder(block: AiMarkdownBlock.Image, x: Int, y: Int, width: Int): Int {
+        val raw = block.url.trim()
+        val label = "🖼 " + (block.alt?.takeIf { it.isNotBlank() } ?: when {
+            raw.startsWith("data:", ignoreCase = true) -> "图片"
+            raw.isNotEmpty() -> raw.take(160)
+            else -> ""
+        })
+        val paint = textPaint(26f, palette.muted)
+        val padding = 16
+        val layout = layoutOf(label, paint, width - padding * 2, 1.35f)
+        val height = layout.height + padding * 2
+        ops += ShareRectOp(x, y, x + width, y + height, palette.codeBg, 14f, palette.border, 2f)
+        ops += ShareTextOp(layout, x + padding, y + padding)
+        breaks += y
+        for (line in 0 until layout.lineCount) breaks += y + padding + layout.getLineBottom(line)
+        breaks += y + height
+        return y + height + 24
     }
 
     private fun addCode(block: AiMarkdownBlock.Code, x: Int, y: Int, width: Int): Int {
@@ -545,6 +622,63 @@ internal fun renderAiShareImages(
         files += file
     }
     return AiShareResult(files, SHARE_PAGE_WIDTH, heights)
+}
+
+/** 分享长图里 Markdown 图片的支持：http(s) 下载或 data:image base64，失败时由调用方画占位胶囊。 */
+private fun loadShareImage(raw: String): Bitmap? {
+    val url = raw.trim()
+    if (url.isEmpty()) return null
+    val bytes: ByteArray = when {
+        url.startsWith("data:", ignoreCase = true) -> decodeShareDataUri(url)
+        url.startsWith("https://", ignoreCase = true) || url.startsWith("http://", ignoreCase = true) -> {
+            if (url.length > SHARE_IMAGE_MAX_URL) null else downloadShareImage(url)
+        }
+        else -> null
+    } ?: return null
+    return decodeShareBitmap(bytes)
+}
+
+private fun decodeShareDataUri(url: String): ByteArray? {
+    val comma = url.indexOf(',')
+    if (comma <= 0) return null
+    val meta = url.substring(5, comma)
+    if (!meta.endsWith(";base64", ignoreCase = true)) return null
+    val mime = meta.dropLast(7).substringBefore(';').trim().lowercase()
+    if (!mime.startsWith("image/")) return null
+    val data = url.substring(comma + 1)
+    if (data.isBlank()) return null
+    return runCatching { Base64.decode(data, Base64.DEFAULT) }.getOrNull()
+}
+
+private fun downloadShareImage(url: String): ByteArray? {
+    val client = ksuApp.okhttpClient.newBuilder()
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(20, TimeUnit.SECONDS)
+        .build()
+    val request = Request.Builder().url(url).build()
+    return runCatching {
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) return@use null
+            val body = response.body ?: return@use null
+            val source = body.source()
+            if (source.request(SHARE_IMAGE_MAX_BYTES + 1)) return@use null
+            source.readByteArray()
+        }
+    }.getOrNull()
+}
+
+private fun decodeShareBitmap(bytes: ByteArray): Bitmap? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+    var sample = 1
+    while (maxOf(bounds.outWidth, bounds.outHeight) / sample > SHARE_IMAGE_MAX_DECODE_SIDE) sample *= 2
+    return BitmapFactory.decodeByteArray(
+        bytes,
+        0,
+        bytes.size,
+        BitmapFactory.Options().apply { inSampleSize = sample },
+    )
 }
 
 internal fun cleanupAiShareCache(context: Context) {

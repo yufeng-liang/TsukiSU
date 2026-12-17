@@ -394,6 +394,7 @@
   <string name="ai_mcp_tool_images">%1$s 返回了 %2$d 张图片</string>
   <string name="ai_image_close">关闭</string>
   <string name="ai_image_save_to_gallery">保存到相册</string>
+  <string name="ai_image_saving">正在保存…</string>
   <string name="ai_image_saved">已保存到相册</string>
   <string name="ai_image_save_failed">保存失败</string>
   <string name="ai_mcp_remove_confirm">删除后，该服务器的工具将从助手可用列表中移除。</string>

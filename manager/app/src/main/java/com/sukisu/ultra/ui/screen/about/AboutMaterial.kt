@@ -1,6 +1,5 @@
 package com.sukisu.ultra.ui.screen.about
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,7 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -104,12 +103,21 @@ fun AboutScreenMaterial(
                             modifier = Modifier
                                 .size(64.dp)
                                 .clip(RoundedCornerShape(20.dp))
-                                .background(Color.White)
                         ) {
+                            // 直接画自适应图标（背景 + 前景），再按桌面实际裁剪比例放大：
+                            // 自适应图标画布 108dp，桌面只露出中间 72dp，即放大 108/72 = 1.5 倍，
+                            // 超出部分由外层 Box 的圆角裁剪掉。这样背景渐变和月牙占比都跟桌面图标一致。
+                            // 注意不能用 painterResource 加载 iconRes：自适应图标是 adaptive-icon XML，
+                            // Compose 的 painterResource 只接受 <vector>，会直接抛异常；这里沿用
+                            // BuiltinAppIconPreview 的 Drawable -> Bitmap 路线画出完整 108dp 画布。
                             BuiltinAppIconPreview(
                                 icon = state.icon,
-                                modifier = Modifier.fillMaxSize(),
-                                foregroundOnly = true,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer {
+                                        scaleX = 1.5f
+                                        scaleY = 1.5f
+                                    },
                             )
                         }
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {

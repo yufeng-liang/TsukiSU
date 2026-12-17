@@ -1,55 +1,51 @@
 package com.sukisu.ultra.ai
-import com.sukisu.ultra.R
 
 import android.content.ContentValues
 import android.content.Context
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
-import android.widget.Toast
-import androidx.compose.foundation.Image
+import android.util.Base64
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import coil.compose.AsyncImagePainter
+import coil.request.ImageRequest
+import com.sukisu.ultra.R
+import com.sukisu.ultra.ksuApp
 import java.io.File
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.Request
 
 /**
- * 聊天里的图片（AI 生图、MCP 工具图）共用这一层缩略图：竖排、点一下进全屏看图，
- * 全屏浮层复用 [AiFullscreenPagerDialog]（与主题预览、主题商店同一个看图组件），同一条消息里的多张图可左右滑动。
+ * 聊天里的图片（AI 生图、MCP 工具图）共用这一层缩略图：竖排、加载中流光占位、点一下进全屏看图。
+ * 全屏看图复用 [AiImagePagerDialog]（底层是 rikkahub 同款 image-viewer 库），同一条消息里的多张图可左右滑动。
  */
 @Composable
 internal fun AiImageStrip(paths: List<String>, onPreview: (Int) -> Unit) {
-    // 预留最小高度：Coil 解码完成前图片没有内在尺寸、高度为 0，解码完再撑开会把
-    // 整条消息顶下去（流式滚动时尤其明显）。先占 160dp，真实高度落在 160~240dp 之间，跳动幅度被压小。
     val haptics = rememberAiHaptics()
+    val context = LocalContext.current
     paths.forEachIndexed { index, path ->
-        AsyncImage(
-            model = File(path),
-            contentDescription = stringResource(R.string.ai_image_preview),
-            contentScale = ContentScale.Crop,
+        var loading by remember(path) { mutableStateOf(true) }
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 160.dp, max = 240.dp)
@@ -58,61 +54,51 @@ internal fun AiImageStrip(paths: List<String>, onPreview: (Int) -> Unit) {
                     haptics.tap()
                     onPreview(index)
                 },
-        )
-    }
-}
-
-/** 全屏看图浮层的宿主：initialIndex 为 null 时什么都不显示，非 null 时打开对应那一页。 */
-@Composable
-internal fun AiImagePreviewHost(paths: List<String>, initialIndex: Int?, onDismiss: () -> Unit) {
-    if (initialIndex == null || paths.isEmpty()) return
-    val context = LocalContext.current
-    val haptics = rememberAiHaptics()
-    val saveLabel = stringResource(R.string.ai_image_save_to_gallery)
-    val savedText = stringResource(R.string.ai_image_saved)
-    val failedText = stringResource(R.string.ai_image_save_failed)
-    AiFullscreenPagerDialog(
-        show = true,
-        pageCount = paths.size,
-        initialPage = initialIndex,
-        closeLabel = stringResource(R.string.ai_image_close),
-        onDismiss = onDismiss,
-    ) { modifier, page ->
-        Box(modifier = modifier) {
+        ) {
             AsyncImage(
-                model = File(paths[page.coerceIn(0, paths.lastIndex)]),
+                model = ImageRequest.Builder(context)
+                    .data(File(path))
+                    .crossfade(false)
+                    .build(),
                 contentDescription = stringResource(R.string.ai_image_preview),
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxSize().padding(8.dp),
-            )
-            // 保存按钮自绘胶囊：这是覆盖在图片上的浮层控件，不该套任何一套主题的按钮样式。
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 56.dp)
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.18f))
-                    .clickable {
-                        haptics.tap()
-                        val ok = saveImageToGallery(context, paths[page.coerceIn(0, paths.lastIndex)])
-                        Toast.makeText(
-                            context,
-                            if (ok) savedText else failedText,
-                            Toast.LENGTH_SHORT,
-                        ).show()
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 160.dp, max = 240.dp),
+                onState = { state ->
+                    when (state) {
+                        is AsyncImagePainter.State.Success -> loading = false
+                        is AsyncImagePainter.State.Error -> loading = false
+                        else -> Unit
                     }
-                    .padding(horizontal = 24.dp, vertical = 12.dp),
-            ) {
-                Text(text = saveLabel, color = Color.White)
+                },
+            )
+            if (loading) {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .aiShimmer(
+                            isLoading = true,
+                            baseColor = ImageShimmerBase,
+                            shimmerColor = ImageShimmerHighlight,
+                        ),
+                )
             }
         }
     }
 }
 
-/**
- * 待发送图片的全屏预览宿主：base64 直接解码显示，复用同一个 [AiFullscreenPagerDialog]，
- * 同一条待发消息里的多张图可左右滑动，与已发送图片的看图体验一致。
- */
+/** 已发送的工具图 / AI 生图的全屏看图宿主：initialIndex 为 null 时不显示，非 null 时打开对应那一页。 */
+@Composable
+internal fun AiImagePreviewHost(paths: List<String>, initialIndex: Int?, onDismiss: () -> Unit) {
+    if (initialIndex == null || paths.isEmpty()) return
+    AiImagePagerDialog(
+        images = paths.map { AiPreviewImage.LocalFile(it) },
+        initialPage = initialIndex,
+        closeLabel = stringResource(R.string.ai_image_close),
+        onDismiss = onDismiss,
+    )
+}
+
+/** 待发送图片的全屏看图宿主：base64 走统一看图浮层，多条待发图片可左右滑动、缩放与保存。 */
 @Composable
 internal fun AiPendingImagePreviewHost(
     images: List<AiImage>,
@@ -120,30 +106,12 @@ internal fun AiPendingImagePreviewHost(
     onDismiss: () -> Unit,
 ) {
     if (initialIndex == null || images.isEmpty()) return
-    AiFullscreenPagerDialog(
-        show = true,
-        pageCount = images.size,
+    AiImagePagerDialog(
+        images = images.map(AiPreviewImage::fromAiImage),
         initialPage = initialIndex,
         closeLabel = stringResource(R.string.ai_image_close),
         onDismiss = onDismiss,
-    ) { modifier, page ->
-        val image = images[page.coerceIn(0, images.lastIndex)]
-        // 原图可能有好几 MB，base64 解码放到 IO 线程，避免点开大图时主线程卡一下。
-        val bitmap by produceState<ImageBitmap?>(initialValue = null, key1 = image.base64) {
-            value = withContext(Dispatchers.IO) { decodeAiFullImage(image.base64) }
-        }
-        val shown = bitmap
-        Box(modifier = modifier) {
-            if (shown != null) {
-                Image(
-                    bitmap = shown,
-                    contentDescription = stringResource(R.string.ai_image_preview),
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxSize().padding(8.dp),
-                )
-            }
-        }
-    }
+    )
 }
 
 /**
@@ -176,6 +144,70 @@ internal fun saveImageToGallery(context: Context, path: String): Boolean = runCa
     }
 }.getOrDefault(false)
 
+/**
+ * Markdown 图片 / base64 图片存相册：支持 data:image base64 与 http(s) 网络图。
+ * 对应 rikkahub FilesManager.saveMessageImage 的多种来源，额外做了 20MB 大小上限与 10s/20s 超时保护。
+ */
+internal suspend fun saveAiUrlImageToGallery(context: Context, rawUrl: String): Boolean =
+    withContext(Dispatchers.IO) {
+        runCatching {
+            val url = rawUrl.trim()
+            val bytes = when {
+                url.startsWith("data:", ignoreCase = true) -> {
+                    val base64 = extractBase64FromDataUri(url) ?: return@runCatching false
+                    Base64.decode(base64, Base64.DEFAULT)
+                }
+
+                url.startsWith("http://", ignoreCase = true) ||
+                    url.startsWith("https://", ignoreCase = true) -> {
+                    if (url.length > MAX_REMOTE_IMAGE_URL_LENGTH) return@runCatching false
+                    downloadRemoteImageBytes(url) ?: return@runCatching false
+                }
+
+                else -> return@runCatching false
+            }
+            val file = writeTempImageFile(context, bytes)
+            try {
+                saveImageToGallery(context, file.absolutePath)
+            } finally {
+                file.delete()
+            }
+        }.getOrDefault(false)
+    }
+
+private fun downloadRemoteImageBytes(url: String): ByteArray? {
+    val client = ksuApp.okhttpClient.newBuilder()
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(20, TimeUnit.SECONDS)
+        .build()
+    val request = Request.Builder().url(url).build()
+    return runCatching {
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) return@use null
+            val body = response.body ?: return@use null
+            val source = body.source()
+            if (source.request(MAX_REMOTE_IMAGE_BYTES + 1)) return@use null
+            source.readByteArray()
+        }
+    }.getOrNull()
+}
+
+private fun writeTempImageFile(context: Context, bytes: ByteArray): File {
+    val ext = when {
+        bytes.size >= 3 && bytes[0] == 0xFF.toByte() && bytes[1] == 0xD8.toByte() -> "jpg"
+        bytes.size >= 4 && bytes[0] == 0x89.toByte() && bytes[1] == 0x50.toByte() -> "png"
+        bytes.size >= 6 && bytes[0] == 'G'.code.toByte() && bytes[1] == 'I'.code.toByte() -> "gif"
+        bytes.size >= 12 && bytes[0] == 'R'.code.toByte() && bytes[8] == 'W'.code.toByte() -> "webp"
+        else -> "png"
+    }
+    val file = File(context.cacheDir, "ai-gallery-${System.currentTimeMillis()}.$ext")
+    file.writeBytes(bytes)
+    return file
+}
+
+private const val MAX_REMOTE_IMAGE_BYTES = 20L * 1024 * 1024
+private const val MAX_REMOTE_IMAGE_URL_LENGTH = 4096
+
 /** 按扩展名猜 MIME；工具图目前只会有 png/jpeg/webp/gif 这几种。 */
 private fun mimeOf(name: String): String = when (name.substringAfterLast('.', "").lowercase()) {
     "jpg", "jpeg" -> "image/jpeg"
@@ -183,3 +215,7 @@ private fun mimeOf(name: String): String = when (name.substringAfterLast('.', ""
     "gif" -> "image/gif"
     else -> "image/png"
 }
+
+// 无主题上下文依赖的占位流光配色：暗色聊天背景上都能看清的一层浅灰扫光。
+private val ImageShimmerBase = Color(0xFF808080).copy(alpha = 0.28f)
+private val ImageShimmerHighlight = Color(0xFFB0B0B0).copy(alpha = 0.50f)

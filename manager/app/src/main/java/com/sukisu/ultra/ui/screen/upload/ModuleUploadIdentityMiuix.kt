@@ -6,6 +6,7 @@ import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 
 import android.content.ClipData
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
@@ -63,6 +64,7 @@ import com.sukisu.ultra.ui.component.miuix.GlassBarSurface
 import com.sukisu.ultra.ui.component.rendered
 import com.sukisu.ultra.ui.component.CoolapkUidState
 import com.sukisu.ultra.ui.theme.LocalEnableBlur
+import com.sukisu.ultra.ui.theme.backgroundAwareColor
 import com.sukisu.ultra.ui.theme.miuixSuccessColor
 import com.sukisu.ultra.ui.util.BlurredBar
 import com.sukisu.ultra.ui.component.TopBarVeil
@@ -426,12 +428,15 @@ fun ModuleUploadIdentityMiuix(
                                                 }
                                             }
                                         },
-                                    color = colorScheme.surfaceContainer,
+                                    // 和卡片底色错开一档（surfaceContainer -> surfaceContainerHighest），
+                                    // 跟 Material 的 TonalCard + 内嵌 Surface 一样把这串验证码框出来；
+                                    // backgroundAwareColor 保证自定义背景时透明度也跟着卡片走。
+                                    color = backgroundAwareColor(colorScheme.surfaceContainerHighest),
                                     shape = RoundedCornerShape(12.dp),
                                 ) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth()
-                                            .padding(horizontal = 12.dp, vertical = 4.dp),
+                                            .padding(horizontal = 12.dp, vertical = 10.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     ) {
@@ -444,20 +449,27 @@ fun ModuleUploadIdentityMiuix(
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
-                                        TextButton(
+                                        // 复制不用 Miuix TextButton（它自带按钮底色和最小尺寸），
+                                        // 改成纯文本点击样式，跟验证码同在这块底色区域里。
+                                        Text(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .clickable(role = Role.Button) {
+                                                    scope.launch {
+                                                        clipboard.setClipEntry(
+                                                            ClipEntry(ClipData.newPlainText("identity", commit)),
+                                                        )
+                                                        copied = true
+                                                    }
+                                                }
+                                                .padding(horizontal = 4.dp, vertical = 6.dp),
                                             text = stringResource(
                                                 if (copied) R.string.module_upload_identity_commit_copied
                                                 else R.string.module_upload_identity_commit_copy,
                                             ),
-                                            colors = ButtonDefaults.textButtonColorsPrimary(),
-                                            onClick = {
-                                                scope.launch {
-                                                    clipboard.setClipEntry(
-                                                        ClipEntry(ClipData.newPlainText("identity", commit)),
-                                                    )
-                                                    copied = true
-                                                }
-                                            },
+                                            style = MiuixTheme.textStyles.body1,
+                                            fontWeight = FontWeight.Medium,
+                                            color = colorScheme.primary,
                                         )
                                     }
                                 }

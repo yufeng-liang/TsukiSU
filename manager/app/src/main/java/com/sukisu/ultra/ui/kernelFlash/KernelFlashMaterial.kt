@@ -10,7 +10,6 @@ import androidx.compose.material3.SmallExtendedFloatingActionButton
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.foundation.BorderStroke
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -68,10 +67,8 @@ fun KernelFlashMaterial(
 ) {
     val scrollState = rememberScrollState()
 
-    BackHandler {
-        actions.onBack()
-    }
-
+    // 返回统一交给 KernelFlashScreen 的 NavigationBackHandler + 宿主 NavDisplay：
+    // 这里再挂 activity 的 BackHandler 会吞掉系统返回，预测性返回的预览动画就没了。
     KeyEventBlocker {
         it.key == Key.VolumeDown || it.key == Key.VolumeUp
     }

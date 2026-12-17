@@ -395,6 +395,7 @@
   <string name="ai_mcp_tool_images">%1$s returned %2$d pictures</string>
   <string name="ai_image_close">Close</string>
   <string name="ai_image_save_to_gallery">Save to gallery</string>
+  <string name="ai_image_saving">Saving…</string>
   <string name="ai_image_saved">Saved to gallery</string>
   <string name="ai_image_save_failed">Failed to save</string>
   <string name="ai_mcp_remove_confirm">The tools of this server will be removed from the assistant after deletion.</string>

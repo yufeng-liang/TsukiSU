@@ -40,6 +40,8 @@ commons-compress = "1.28.0"
 xz = "1.12"
 documentfile = "1.1.0"
 coil-compose = "2.7.0"
+# 与 rikkahub 同一套全屏看图库：惯性滑动、双击缩放、旋转手势、翻页与缩放协同。
+image-viewer = "1.1.0-alpha.7"
 exifinterface = "1.4.2"
 desugarJdkLibs = "2.1.5"
 # 庆祝动画的彩带粒子：纯 Kotlin 粒子系统，比手写 Canvas 物理更自然，APK 只多几十 KB。
@@ -135,6 +137,7 @@ xz = { module = "org.tukaani:xz", version.ref = "xz" }
 
 androidx-documentfile = { group = "androidx.documentfile", name = "documentfile", version.ref = "documentfile" }
 coil-compose = { module = "io.coil-kt:coil-compose", version.ref = "coil-compose" }
+image-viewer = { module = "com.jvziyaoyao.scale:image-viewer", version.ref = "image-viewer" }
 konfetti-compose = { module = "nl.dionsegijn:konfetti-compose", version.ref = "konfetti" }
 androidx-exifinterface = { group = "androidx.exifinterface", name = "exifinterface", version.ref = "exifinterface" }
 

@@ -338,7 +338,7 @@
     <string name="settings_navigation_badge_summary">在底部欄顯示已授權 App 及已啟用模組數量</string>
     <string name="module_upload_title">模組上傳</string>
     <string name="module_upload_entry_title">模組上傳</string>
-    <string name="module_upload_entry_summary">上傳好模組，共建模組生態</string>
+    <string name="module_upload_entry_summary">上傳（投稿）好模組，共建模組生態</string>
     <string name="module_upload_after_install_title">安裝後提示上傳</string>
     <string name="module_upload_after_install_summary">安裝本機模組後，提示上傳尚未收錄的模組</string>
     <string name="module_upload_filter_all">全部</string>
@@ -1038,6 +1038,7 @@
     <string name="install_kpm_inactive_unsupported">附加 KPM 操作目前僅支援安裝到目前槽位；如需安裝到非使用中槽位，請先關閉 KPM。</string>
     <!-- 关于页：提需求 / Bug 反馈入口 -->
     <string name="about_issue_feedback">提需求 / Bug 回報</string>
+    <string name="about_module_upload_site">模組上傳（投稿）網頁端</string>
     <string name="ai_page_kernel_module_installer">核心模組安裝器</string>
     <string name="donate_title">支持開發者</string>
     <string name="donate_back">返回</string>
