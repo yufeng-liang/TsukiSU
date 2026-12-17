@@ -21,3 +21,7 @@ test-artifacts/
 
 # JVM 崩溃日志（构建/运行异常时生成，不入库）
 hs_err_pid*.log
+
+# 管理器本地测试日志与图标生成预览中间产物（随时可再生成，不入库）
+manager/docs/reports/*.log
+manager/tools/dist/
