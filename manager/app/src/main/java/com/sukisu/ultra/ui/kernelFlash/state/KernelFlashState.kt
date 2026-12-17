@@ -5,6 +5,7 @@ import android.content.Context
 import android.net.Uri
 import android.os.PowerManager
 import com.sukisu.ultra.R
+import com.sukisu.ultra.ui.kernelFlash.KernelFlashGlobalLock
 import com.sukisu.ultra.ui.kernelFlash.KernelFlashSessionStore
 import com.sukisu.ultra.ui.kernelFlash.util.AnyKernelPatcher
 import com.sukisu.ultra.ui.kernelFlash.util.BootBackup
@@ -320,6 +321,8 @@ class HorizonKernelWorker(
                     KernelFlashSessionStore.markSuccess(context)
                 }
             }
+            // 刷写会话结束（成功 / 失败 / 取消）后释放进程级互斥锁，避免死锁。
+            KernelFlashGlobalLock.release(state)
         }
     }
 
@@ -383,7 +386,7 @@ class HorizonKernelWorker(
             repackZipFolder(extractDir, patchedFilePath)
 
             // 替换原始文件
-            requireCommand(true, "mv \"$patchedFilePath\" \"$filePath\"")
+            requireCommand(true, "mv ${shellQuote(patchedFilePath)} ${shellQuote(filePath)}")
 
             state.addLog(context.getString(R.string.kpm_file_repacked))
 
@@ -392,7 +395,7 @@ class HorizonKernelWorker(
             throw e
         } finally {
             // 清理临时文件
-            runCommand(true, "rm -rf $workDir")
+            runCommand(true, "rm -rf ${shellQuote(workDir)}")
         }
     }
 

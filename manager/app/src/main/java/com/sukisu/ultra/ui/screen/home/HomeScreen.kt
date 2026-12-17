@@ -82,9 +82,11 @@ fun HomePager(
 
     LaunchedEffect(uiState.error, isCurrentPage) {
         if (isCurrentPage && uiState.content != null && uiState.error != null) {
+            // 原始异常细节（可能含 URL/堆栈片段）只进日志，界面只展示通用失败文案。
+            android.util.Log.w("HomeScreen", "home refresh failed: ${uiState.error}")
             Toast.makeText(
                 context,
-                "${context.getString(R.string.operation_failed)}: ${uiState.error}",
+                context.getString(R.string.operation_failed),
                 Toast.LENGTH_LONG,
             ).show()
         }
@@ -182,6 +184,10 @@ private fun HomeLoadingContent(
     bottomInnerPadding: Dp,
     onRetry: () -> Unit,
 ) {
+    // 原始错误细节只进日志，不直接上屏（界面用通用失败文案兜底）。
+    LaunchedEffect(state.error) {
+        state.error?.let { android.util.Log.w("HomeScreen", "home load failed: $it") }
+    }
     Column(
         modifier = Modifier.fillMaxSize().padding(bottom = bottomInnerPadding).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
@@ -192,7 +198,6 @@ private fun HomeLoadingContent(
                 androidx.compose.material3.LoadingIndicator()
             } else {
                 androidx.compose.material3.Text(stringResource(R.string.operation_failed))
-                state.error?.let { androidx.compose.material3.Text(it) }
                 androidx.compose.material3.TextButton(onClick = onRetry) {
                     androidx.compose.material3.Text(stringResource(R.string.network_retry))
                 }
@@ -202,7 +207,6 @@ private fun HomeLoadingContent(
                 top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator()
             } else {
                 top.yukonga.miuix.kmp.basic.Text(stringResource(R.string.operation_failed))
-                state.error?.let { top.yukonga.miuix.kmp.basic.Text(it) }
                 top.yukonga.miuix.kmp.basic.TextButton(
                     text = stringResource(R.string.network_retry),
                     onClick = onRetry,

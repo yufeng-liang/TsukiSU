@@ -39,6 +39,7 @@ import com.sukisu.ultra.data.model.ThemeCommentCreateRequest
 import com.sukisu.ultra.data.model.ThemeCommentCreatedResponse
 import com.sukisu.ultra.data.model.ThemeCommentsResponse
 import com.sukisu.ultra.data.security.AccountTokenStore
+import com.sukisu.ultra.data.backup.runCatchingCancellable
 import com.sukisu.ultra.ksuApp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -81,6 +82,12 @@ class AccountRepository(
          * 引导重新登录。服务端没有 refresh token 接口，这里只做「识别过期 + 优雅重登」，不续期。
          */
         const val DEFAULT_TTL_MILLIS = 7L * 24 * 60 * 60 * 1000
+
+        /**
+         * 账号侧下载（主题包 / 预览图 / 头像）响应体上限。主题包一般几 MB、预览图几百 KB，
+         * 64 MiB 留了几十倍余量；响应被塞成超大文件时当场拒绝，不先整份读进内存 OOM。
+         */
+        const val MAX_ACCOUNT_DOWNLOAD_BYTES = 64L * 1024 * 1024
     }
 
     private val appContext = context.applicationContext
@@ -286,9 +293,12 @@ class AccountRepository(
             ?: appContext.getString(R.string.account_http_error, code)
     }
 
+    /** 查询参数 / 路径段编码：拼进 URL 前必须过一遍，不能把原文直接接上。 */
+    private fun encodeUrlPart(value: String): String = java.net.URLEncoder.encode(value, "UTF-8")
+
     suspend fun login(baseUrl: String, login: String, password: String): Result<AccountSession> =
         withContext(Dispatchers.IO) {
-            runCatching {
+            runCatchingCancellable {
                 val api = apiBase(baseUrl) ?: throw IOException(appContext.getString(R.string.theme_store_invalid_url))
                 val body = json.encodeToString(AccountLoginRequest.serializer(), AccountLoginRequest(login, password))
                     .toRequestBody(JSON_MEDIA)
@@ -323,7 +333,7 @@ class AccountRepository(
         email: String,
         password: String,
     ): Result<AccountSimpleResponse> = withContext(Dispatchers.IO) {
-        runCatching {
+        runCatchingCancellable {
             val api = apiBase(baseUrl) ?: throw IOException(appContext.getString(R.string.theme_store_invalid_url))
             val body = json.encodeToString(
                 AccountRegisterRequest.serializer(),
@@ -344,9 +354,9 @@ class AccountRepository(
     }
 
     suspend fun refreshProfile(baseUrl: String): Result<AccountSession?> = withContext(Dispatchers.IO) {
-        runCatching {
-            val current = sessionFor(baseUrl) ?: return@runCatching null
-            val api = apiBase(current.baseUrl) ?: return@runCatching null
+        runCatchingCancellable {
+            val current = sessionFor(baseUrl) ?: return@runCatchingCancellable null
+            val api = apiBase(current.baseUrl) ?: return@runCatchingCancellable null
             val request = Request.Builder()
                 .url(api + "profile")
                 .header("Authorization", "Bearer ${current.token}")
@@ -375,7 +385,7 @@ class AccountRepository(
     }
 
     suspend fun config(baseUrl: String): Result<AccountConfigResponse> = withContext(Dispatchers.IO) {
-        runCatching {
+        runCatchingCancellable {
             val api = apiBase(baseUrl) ?: throw IOException(appContext.getString(R.string.theme_store_invalid_url))
             val request = Request.Builder()
                 .url(api + "config")
@@ -392,7 +402,7 @@ class AccountRepository(
 
     suspend fun forgotPassword(baseUrl: String, login: String): Result<AccountSimpleResponse> =
         withContext(Dispatchers.IO) {
-            runCatching {
+            runCatchingCancellable {
                 val api = apiBase(baseUrl) ?: throw IOException(appContext.getString(R.string.theme_store_invalid_url))
                 val body = json.encodeToString(
                     AccountForgotPasswordRequest.serializer(),
@@ -416,7 +426,7 @@ class AccountRepository(
         baseUrl: String,
         deviceName: String? = null,
     ): Result<AccountDeviceStartResponse> = withContext(Dispatchers.IO) {
-        runCatching {
+        runCatchingCancellable {
             val api = apiBase(baseUrl) ?: throw IOException(appContext.getString(R.string.theme_store_invalid_url))
             val resolvedName = deviceName ?: appContext.getString(R.string.account_device_name)
             val body = """{"deviceName":${json.encodeToString(String.serializer(), resolvedName)}}"""
@@ -441,10 +451,10 @@ class AccountRepository(
 
     suspend fun pollDeviceLogin(baseUrl: String, deviceCode: String): Result<AccountDevicePollResponse> =
         withContext(Dispatchers.IO) {
-            runCatching {
+            runCatchingCancellable {
                 val api = apiBase(baseUrl) ?: throw IOException(appContext.getString(R.string.theme_store_invalid_url))
                 val request = Request.Builder()
-                    .url(api + "auth/device/poll?deviceCode=" + deviceCode)
+                    .url(api + "auth/device/poll?deviceCode=" + encodeUrlPart(deviceCode))
                     .header(CSRF_HEADER, CSRF_VALUE)
                     .get()
                     .build()
@@ -471,7 +481,7 @@ class AccountRepository(
         }
 
     suspend fun follows(baseUrl: String): Result<AccountFollowsResponse> = withContext(Dispatchers.IO) {
-        runCatching {
+        runCatchingCancellable {
             val current = sessionFor(baseUrl) ?: throw IOException(appContext.getString(R.string.account_login_required))
             val api = apiBase(current.baseUrl) ?: throw IOException(appContext.getString(R.string.theme_store_invalid_url))
             val request = Request.Builder()
@@ -497,7 +507,7 @@ class AccountRepository(
         authorHash: String,
         follow: Boolean,
     ): Result<AccountFollowChangeResponse> = withContext(Dispatchers.IO) {
-        runCatching {
+        runCatchingCancellable {
             val current = sessionFor(baseUrl) ?: throw IOException(appContext.getString(R.string.account_login_required))
             val api = apiBase(current.baseUrl) ?: throw IOException(appContext.getString(R.string.theme_store_invalid_url))
             val body = json.encodeToString(
@@ -524,7 +534,7 @@ class AccountRepository(
 
     suspend fun getPreferences(baseUrl: String): Result<AccountPreferencesResponse> =
         withContext(Dispatchers.IO) {
-            runCatching {
+            runCatchingCancellable {
                 val current = sessionFor(baseUrl)
                     ?: throw IOException(appContext.getString(R.string.account_login_required))
                 val api = apiBase(current.baseUrl)
@@ -552,7 +562,7 @@ class AccountRepository(
         showR18: Boolean?,
         consentVersion: Long?,
     ): Result<AccountPreferencesResponse> = withContext(Dispatchers.IO) {
-        runCatching {
+        runCatchingCancellable {
             val current = sessionFor(baseUrl) ?: throw IOException(appContext.getString(R.string.account_login_required))
             val api = apiBase(current.baseUrl) ?: throw IOException(appContext.getString(R.string.theme_store_invalid_url))
             val body = json.encodeToString(
@@ -578,7 +588,7 @@ class AccountRepository(
     }
 
     suspend fun nextThemeId(baseUrl: String): Result<AccountThemeIdResponse> = withContext(Dispatchers.IO) {
-        runCatching {
+        runCatchingCancellable {
             val current = requireSession(baseUrl)
             val api = apiBase(current.baseUrl) ?: throw IOException(appContext.getString(R.string.theme_store_invalid_url))
             val request = Request.Builder()
@@ -600,7 +610,7 @@ class AccountRepository(
     }
 
     suspend fun myThemes(baseUrl: String): Result<List<AccountThemeSummary>> = withContext(Dispatchers.IO) {
-        runCatching {
+        runCatchingCancellable {
             val current = requireSession(baseUrl)
             val api = apiBase(current.baseUrl) ?: throw IOException(appContext.getString(R.string.theme_store_invalid_url))
             val request = Request.Builder()
@@ -622,7 +632,7 @@ class AccountRepository(
     }
 
     suspend fun mySubmissions(baseUrl: String): Result<List<AccountSubmission>> = withContext(Dispatchers.IO) {
-        runCatching {
+        runCatchingCancellable {
             val current = requireSession(baseUrl)
             val api = apiBase(current.baseUrl) ?: throw IOException(appContext.getString(R.string.theme_store_invalid_url))
             val request = Request.Builder()
@@ -644,7 +654,7 @@ class AccountRepository(
     }
 
     suspend fun withdrawTheme(id: String, baseUrl: String): Result<String> = withContext(Dispatchers.IO) {
-        runCatching {
+        runCatchingCancellable {
             val current = requireSession(baseUrl)
             val api = apiBase(current.baseUrl) ?: throw IOException(appContext.getString(R.string.theme_store_invalid_url))
             val body = json.encodeToString(
@@ -669,7 +679,7 @@ class AccountRepository(
     }
 
     suspend fun restoreTheme(id: String, baseUrl: String): Result<String> = withContext(Dispatchers.IO) {
-        runCatching {
+        runCatchingCancellable {
             val current = requireSession(baseUrl)
             val api = apiBase(current.baseUrl) ?: throw IOException(appContext.getString(R.string.theme_store_invalid_url))
             val body = json.encodeToString(
@@ -695,7 +705,7 @@ class AccountRepository(
 
     suspend fun comments(baseUrl: String, themeId: String): Result<ThemeCommentsResponse> =
         withContext(Dispatchers.IO) {
-            runCatching {
+            runCatchingCancellable {
                 val api = apiBase(baseUrl)
                     ?: throw IOException(appContext.getString(R.string.theme_store_invalid_url))
                 val current = sessionFor(baseUrl)
@@ -725,7 +735,7 @@ class AccountRepository(
         visibility: String,
         parentId: String?,
     ): Result<ThemeComment> = withContext(Dispatchers.IO) {
-        runCatching {
+        runCatchingCancellable {
             val current = requireSession(baseUrl)
             val api = apiBase(current.baseUrl)
                 ?: throw IOException(appContext.getString(R.string.theme_store_invalid_url))
@@ -754,7 +764,7 @@ class AccountRepository(
 
     suspend fun deleteComment(baseUrl: String, id: String): Result<Unit> =
         withContext(Dispatchers.IO) {
-            runCatching {
+            runCatchingCancellable {
                 val current = requireSession(baseUrl)
                 val api = apiBase(current.baseUrl)
                     ?: throw IOException(appContext.getString(R.string.theme_store_invalid_url))
@@ -782,7 +792,7 @@ class AccountRepository(
 
     suspend fun messages(baseUrl: String): Result<AccountMessagesResponse> =
         withContext(Dispatchers.IO) {
-            runCatching {
+            runCatchingCancellable {
                 val current = requireSession(baseUrl)
                 val api = apiBase(current.baseUrl)
                     ?: throw IOException(appContext.getString(R.string.theme_store_invalid_url))
@@ -806,7 +816,7 @@ class AccountRepository(
 
     suspend fun searchUsers(baseUrl: String, query: String): Result<List<AccountUserSummary>> =
         withContext(Dispatchers.IO) {
-            runCatching {
+            runCatchingCancellable {
                 val current = requireSession(baseUrl)
                 val api = apiBase(current.baseUrl)
                     ?: throw IOException(appContext.getString(R.string.theme_store_invalid_url))
@@ -843,12 +853,12 @@ class AccountRepository(
         kind: String,
         limit: Int = 100,
     ): Result<List<AccountHistoryItem>> = withContext(Dispatchers.IO) {
-        runCatching {
+        runCatchingCancellable {
             val current = requireSession(baseUrl)
             val api = apiBase(current.baseUrl)
                 ?: throw IOException(appContext.getString(R.string.theme_store_invalid_url))
             val request = Request.Builder()
-                .url(api + "history?kind=" + kind + "&limit=" + limit)
+                .url(api + "history?kind=" + encodeUrlPart(kind) + "&limit=" + limit)
                 .header("Authorization", "Bearer ${current.token}")
                 .header(CSRF_HEADER, CSRF_VALUE)
                 .get()
@@ -870,7 +880,7 @@ class AccountRepository(
         kind: String,
         themeId: String,
     ): Result<Unit> = withContext(Dispatchers.IO) {
-        runCatching {
+        runCatchingCancellable {
             val current = requireSession(baseUrl)
             val api = apiBase(current.baseUrl)
                 ?: throw IOException(appContext.getString(R.string.theme_store_invalid_url))
@@ -903,7 +913,7 @@ class AccountRepository(
         ids: List<Long> = emptyList(),
         all: Boolean = false,
     ): Result<Unit> = withContext(Dispatchers.IO) {
-        runCatching {
+        runCatchingCancellable {
             val current = requireSession(baseUrl)
             val api = apiBase(current.baseUrl)
                 ?: throw IOException(appContext.getString(R.string.theme_store_invalid_url))
@@ -938,11 +948,11 @@ class AccountRepository(
     /** Fetches the current package of an owned theme for the edit form. */
     suspend fun downloadMyThemePackage(baseUrl: String, id: String): Result<File> =
         withContext(Dispatchers.IO) {
-            runCatching {
+            runCatchingCancellable {
                 val current = requireSession(baseUrl)
                 val api = apiBase(current.baseUrl)
                     ?: throw IOException(appContext.getString(R.string.theme_store_invalid_url))
-                val url = api + "my-themes/" + id + "/download?history=0"
+                val url = api + "my-themes/" + encodeUrlPart(id) + "/download?history=0"
                 downloadToFile(current, url, editDir(id), "package.sukisu")
             }
         }
@@ -954,7 +964,7 @@ class AccountRepository(
         filename: String,
         cacheKey: String,
     ): Result<File> = withContext(Dispatchers.IO) {
-        runCatching {
+        runCatchingCancellable {
             val current = requireSession(baseUrl)
             val api = apiBase(current.baseUrl)
                 ?: throw IOException(appContext.getString(R.string.theme_store_invalid_url))
@@ -989,15 +999,35 @@ class AccountRepository(
                 throw IOException(parseError(response.body.string(), response.code))
             }
             val file = File(directory, filename)
-            response.body.byteStream().use { input ->
-                file.outputStream().use { output -> input.copyTo(output) }
+            try {
+                response.body.byteStream().use { input ->
+                    file.outputStream().use { output ->
+                        val chunk = ByteArray(64 * 1024)
+                        var copied = 0L
+                        while (true) {
+                            val read = input.read(chunk)
+                            if (read < 0) break
+                            if (copied > MAX_ACCOUNT_DOWNLOAD_BYTES - read) {
+                                throw IOException(
+                                    "download exceeds ${MAX_ACCOUNT_DOWNLOAD_BYTES / (1024 * 1024)} MiB",
+                                )
+                            }
+                            output.write(chunk, 0, read)
+                            copied += read
+                        }
+                    }
+                }
+            } catch (e: Throwable) {
+                // 拷贝失败/超限：删掉半截文件，别在缓存里留一个装了一半的包。
+                runCatching { file.delete() }
+                throw e
             }
             return file
         }
     }
 
     suspend fun logout(baseUrl: String): Result<Unit> = withContext(Dispatchers.IO) {
-        runCatching {
+        runCatchingCancellable {
             val current = sessionFor(baseUrl)
             if (current != null) {
                 val api = apiBase(current.baseUrl)

@@ -50,6 +50,10 @@ import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogMotion
 
+/** 取色器兜底前景色 ARGB：令牌未覆盖（继承主题）时使用；深色模式默认白字，浅色模式默认黑字。 */
+private const val FALLBACK_TEXT_BLACK_ARGB: Int = 0xFF000000.toInt()
+private const val FALLBACK_TEXT_WHITE_ARGB: Int = 0xFFFFFFFF.toInt()
+
 @Immutable
 data class OverlayColorTarget(
     val mode: AppearanceColorMode,
@@ -95,9 +99,9 @@ fun AppearanceOverlayScreen(onBack: () -> Unit) {
     if (target != null) {
         val effective = data.effectiveColorToken(target.mode, target.token)
         val defaultArgb = when (target.mode) {
-            AppearanceColorMode.LIGHT -> 0xFF000000.toInt()
-            AppearanceColorMode.DARK -> 0xFFFFFFFF.toInt()
-            AppearanceColorMode.SHARED -> if (isDark) 0xFFFFFFFF.toInt() else 0xFF000000.toInt()
+            AppearanceColorMode.LIGHT -> FALLBACK_TEXT_BLACK_ARGB
+            AppearanceColorMode.DARK -> FALLBACK_TEXT_WHITE_ARGB
+            AppearanceColorMode.SHARED -> if (isDark) FALLBACK_TEXT_WHITE_ARGB else FALLBACK_TEXT_BLACK_ARGB
         }
         val initialArgb = effective?.second
             ?.let(AppearanceOverlayStore::parseColorValue)

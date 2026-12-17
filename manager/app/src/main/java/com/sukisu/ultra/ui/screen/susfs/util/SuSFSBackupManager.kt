@@ -2,6 +2,7 @@ package com.sukisu.ultra.ui.screen.susfs.util
 
 import android.content.Context
 import android.os.Build
+import android.util.Log
 import android.widget.Toast
 import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.util.getSuSFSVersion
@@ -176,7 +177,10 @@ object SuSFSBackupManager {
             }
 
             // 4. 覆盖
-            restoreConfigurations(configurations)
+            val skippedKeys = restoreConfigurations(configurations)
+            if (skippedKeys > 0) {
+                showToast(context, context.getString(R.string.susfs_restore_skipped_unknown_keys))
+            }
             if (SuSFSRepository.isAutoStartEnabled()) SuSFSCommands.updateMagiskModule()
 
             val df = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault())
@@ -194,8 +198,27 @@ object SuSFSBackupManager {
         }
     }
 
-    private suspend fun restoreConfigurations(configurations: Map<String, Any>) {
+    /**
+     * 还原前把外部备份里的键名限定在 [SuSFSConfig.CONFIG_KEYS] 白名单内；
+     * 未知键直接跳过并记录，避免恶意备份的键名经 root 命令注入。
+     * @return 被跳过的未知键数量。
+     */
+    internal fun filterRestorableConfigurations(configurations: Map<String, Any>): Map<String, Any> {
+        val accepted = mutableMapOf<String, Any>()
         configurations.forEach { (key, value) ->
+            if (SuSFSConfig.isValidKey(key)) {
+                accepted[key] = value
+            } else {
+                Log.e("SuSFSBackupManager", "Skipping unknown SUSFS config key from backup: $key")
+            }
+        }
+        return accepted
+    }
+
+    private suspend fun restoreConfigurations(configurations: Map<String, Any>): Int {
+        val accepted = filterRestorableConfigurations(configurations)
+        val skipped = configurations.size - accepted.size
+        accepted.forEach { (key, value) ->
             when (value) {
                 is String -> SuSFSConfig.set(key, value)
                 is Boolean -> SuSFSConfig.set(key, if (value) "true" else "false")
@@ -206,6 +229,7 @@ object SuSFSBackupManager {
                 }
             }
         }
+        return skipped
     }
 
     suspend fun validateBackupFile(backupFilePath: String): BackupData? = withContext(Dispatchers.IO) {

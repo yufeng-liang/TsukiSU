@@ -149,7 +149,14 @@ class ModuleBackupSource(
         staging.cleanupStale()
         val staged = staging.newFile("restore-", ".zip")
         try {
-            content.use { input -> staged.outputStream().use { input.copyTo(it) } }
+            // 暂存拷贝带上限（与 WebDAV 下载、SAF 导入同一口径 [BackupLimits.MAX_IMPORT_BYTES]）：
+            // 流里塞进来超大归档时当场抛 ImportTooLarge，不把 staging 写到没有上限；半截文件由
+            // finally 的 staged.delete() 清掉，不会留在临时区里。
+            content.use { input ->
+                staged.outputStream().use { output ->
+                    input.copyBoundedTo(output, BackupLimits.MAX_IMPORT_BYTES, entry.entryId)
+                }
+            }
             // 装之前先认包：条目里的 entryId 来自索引（共享存储 / 远端 / 导入的归档，都可写），
             // 而 ksud 只认包里的 module.prop.id。两者不一致时，「恢复 A」会实际装上 B，
             // 紧接着 setDisabled 还会照着 A 的 id 去执行——所以这里必须先把关。

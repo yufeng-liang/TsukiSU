@@ -214,6 +214,34 @@ class RepoSourceRepositoryTest {
         repository.removeSource("coolapk-community-modules")
         assertFalse(repository.loadSources().any { it.id == "coolapk-community-modules" })
     }
+
+    @Test
+    fun `plaintext http is rejected for public hosts but kept for loopback and private LAN`() {
+        // 公网明文 http 不进候选，避免带着明文地址去探测。
+        assertTrue(candidateSourceUrls("http://example.com/repo/index.json").isEmpty())
+        // 本机 / 私网 / CGNAT 自建源保留 http，方便局域网调试。
+        assertTrue(candidateSourceUrls("http://127.0.0.1:8080/index.json").isNotEmpty())
+        assertTrue(candidateSourceUrls("http://localhost/index.json").isNotEmpty())
+        assertTrue(candidateSourceUrls("http://192.168.1.10/repo").isNotEmpty())
+        assertTrue(candidateSourceUrls("http://10.0.0.5/repo").isNotEmpty())
+        assertTrue(candidateSourceUrls("http://172.16.9.8/repo").isNotEmpty())
+        assertTrue(candidateSourceUrls("http://100.64.0.10/repo").isNotEmpty())
+        // https 不区分公私网。
+        assertTrue(candidateSourceUrls("https://example.com/repo").isNotEmpty())
+    }
+
+    @Test
+    fun `plaintextHttpAllowed only permits loopback and private hosts over http`() {
+        assertFalse(plaintextHttpAllowed("http://example.com/index.json"))
+        assertTrue(plaintextHttpAllowed("http://127.0.0.1/index.json"))
+        assertTrue(plaintextHttpAllowed("http://169.254.1.1/index.json"))
+        assertTrue(plaintextHttpAllowed("http://100.64.0.10/index.json"))
+        assertTrue(plaintextHttpAllowed("http://100.127.255.255/index.json"))
+        // CGNAT 边界之外：100.128 不属于 100.64.0.0/10，172.32 不属于 172.16/12。
+        assertFalse(plaintextHttpAllowed("http://100.128.0.1/index.json"))
+        assertFalse(plaintextHttpAllowed("http://172.32.0.1/index.json"))
+        assertTrue(plaintextHttpAllowed("https://example.com/index.json"))
+    }
 }
 
 private fun responseWithBody(body: String) = Response.Builder()

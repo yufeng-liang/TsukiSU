@@ -241,12 +241,15 @@ fun SplashScreen(
     var exitTriggered by remember { mutableStateOf(false) }
     var splashDismissed by remember { mutableStateOf(false) }
     val currentOnDismissed by rememberUpdatedState(onDismissed)
+    val exitTriggeredState by rememberUpdatedState(exitTriggered)
 
     var elapsedMs by remember { mutableLongStateOf(0L) }
     LaunchedEffect(Unit) {
         contentVisible = true
         val start = withFrameMillis { it }
         while (true) {
+            // 退出触发后停止逐帧刷新：退出动画期间不再每帧重组，避免空转耗 GPU。
+            if (exitTriggeredState) break
             elapsedMs = withFrameMillis { it } - start
         }
     }
@@ -313,7 +316,7 @@ fun SplashScreen(
                         )
                         Spacer(modifier = Modifier.height(3.dp))
                         Text(
-                            text = "Kernel-based Root Solution",
+                            text = stringResource(id = R.string.splash_krs_expansion),
                             color = Color.White.copy(alpha = 0.55f),
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium,
@@ -333,7 +336,7 @@ fun SplashScreen(
                     .padding(bottom = 30.dp, start = 16.dp, end = 16.dp),
             ) {
                 Text(
-                    text = "What you like, you permit; what you permit, you govern.",
+                    text = stringResource(id = R.string.splash_slogan),
                     color = Color.White.copy(alpha = 0.55f),
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium,

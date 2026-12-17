@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ui.screen.kernelmodules
 
+import android.util.Log
 import android.content.res.Resources
 import android.net.Uri
 import android.widget.Toast
@@ -191,9 +192,12 @@ fun KernelModuleInstallerScreen() {
     suspend fun reloadSnapshot() {
         try {
             applySnapshot(repository.snapshot())
-        } catch (_: Exception) {
-            // A refresh right after an operation must not replace the visible
-            // failure with a generic error state; the next manual refresh will.
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // 操作后的刷新不得用通用错误态覆盖可见失败；下一次手动刷新会重拉。
+            // 留一条观测线索便于排查，可见失败态保持不变。
+            Log.w("KmodInstaller", "reloadSnapshot failed; keeping the visible state", e)
         }
     }
 

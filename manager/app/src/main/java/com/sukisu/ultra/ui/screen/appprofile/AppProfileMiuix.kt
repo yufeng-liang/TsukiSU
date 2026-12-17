@@ -41,9 +41,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -56,6 +58,7 @@ import androidx.compose.ui.res.stringResource
 import com.sukisu.ultra.ui.util.customText
 import com.sukisu.ultra.ui.util.CustomTextKey
 import androidx.compose.ui.semantics.Role
+import kotlinx.coroutines.launch
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
@@ -68,6 +71,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sukisu.ultra.Natives
 import com.sukisu.ultra.R
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.sukisu.ultra.ui.component.AppIconImage
 import com.sukisu.ultra.ui.component.ListPopupDefaults
 import com.sukisu.ultra.ui.component.miuix.GlassActionMenuOrFallback
@@ -229,7 +235,14 @@ private fun AppProfileInner(
     val isRootGranted = !isSpecialApp && profile.allowSu
     val userId = appUid / 100000
     val appId = appUid % 100000
-    val templates = remember { listAppProfileTemplates() }
+    val scope = rememberCoroutineScope()
+    // 模板列表来自 root shell，不能在组合期同步拉；放 IO 协程取回后再回灌状态。
+    var templates by remember { mutableStateOf<List<String>>(emptyList()) }
+    LaunchedEffect(Unit) {
+        templates = withContext(Dispatchers.IO) {
+            try { listAppProfileTemplates() } catch (e: CancellationException) { throw e } catch (_: Throwable) { emptyList() }
+        }
+    }
 
     val initialRootMode = if (profile.rootUseDefault) {
         Mode.Default
@@ -297,13 +310,13 @@ private fun AppProfileInner(
             ) {
                 if (userId != 0) {
                     StatusTag(
-                        label = "USER $userId",
+                        label = stringResource(R.string.app_profile_user_tag, userId),
                         backgroundColor = colorScheme.primary.copy(alpha = 0.8f),
                         contentColor = colorScheme.onPrimary
                     )
                 }
                 StatusTag(
-                    label = "UID ${if (userId != 0) appId else appUid}",
+                    label = stringResource(R.string.app_profile_uid_tag, if (userId != 0) appId else appUid),
                     backgroundColor = colorScheme.primary.copy(alpha = 0.8f),
                     contentColor = colorScheme.onPrimary
                 )
@@ -381,29 +394,32 @@ private fun AppProfileInner(
                     Mode.Template -> {
                         if (templates.isNotEmpty()) {
                             val selected = profile.rootTemplate ?: templates[0]
-                            val info = getTemplateInfoById(selected)
-                            if (info != null && setSepolicy(selected, info.rules.joinToString("\n"))) {
-                                onProfileChange(
-                                    profile.copy(
-                                        rootUseDefault = false,
-                                        rootTemplate = selected,
-                                        uid = info.uid,
-                                        gid = info.gid,
-                                        groups = info.groups,
-                                        capabilities = info.capabilities,
-                                        context = info.context,
-                                        namespace = info.namespace,
+                            // 模板详情读取与 sepolicy 写入都是 root shell 调用，挪到 IO 协程，结果回灌状态。
+                            scope.launch {
+                                val info = withContext(Dispatchers.IO) { getTemplateInfoById(selected) }
+                                if (info != null && withContext(Dispatchers.IO) { setSepolicy(selected, info.rules.joinToString("\n")) }) {
+                                    onProfileChange(
+                                        profile.copy(
+                                            rootUseDefault = false,
+                                            rootTemplate = selected,
+                                            uid = info.uid,
+                                            gid = info.gid,
+                                            groups = info.groups,
+                                            capabilities = info.capabilities,
+                                            context = info.context,
+                                            namespace = info.namespace,
+                                        )
                                     )
-                                )
-                            } else if (profile.rootTemplate != selected || profile.rootUseDefault) {
-                                onProfileChange(
-                                    profile.copy(
-                                        rootUseDefault = false,
-                                        rootTemplate = selected
+                                } else if (profile.rootTemplate != selected || profile.rootUseDefault) {
+                                    onProfileChange(
+                                        profile.copy(
+                                            rootUseDefault = false,
+                                            rootTemplate = selected
+                                        )
                                     )
-                                )
+                                }
+                                rootMode = Mode.Template
                             }
-                            rootMode = Mode.Template
                         }
                     }
                 }

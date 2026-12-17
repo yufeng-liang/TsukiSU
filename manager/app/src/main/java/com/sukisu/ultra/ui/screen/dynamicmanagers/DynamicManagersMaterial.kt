@@ -171,7 +171,7 @@ internal fun DynamicManagersMaterial(
                     item(key = "current", contentType = "manager") {
                         val currentDetail = state?.entries
                             ?.firstOrNull { it.packageName == app.packageName }
-                            ?.let { "${it.certSize} bytes · ${it.hash}" }
+                            ?.let { stringResource(R.string.dynamic_manager_signature_bytes, it.certSize, it.hash) }
                         ManagerCard(
                             app = app,
                             packageName = app.packageName,
@@ -198,7 +198,7 @@ internal fun DynamicManagersMaterial(
                             app = app,
                             packageName = entry.packageName,
                             uid = entry.uid,
-                            detail = "${entry.certSize} bytes · ${entry.hash}",
+                            detail = stringResource(R.string.dynamic_manager_signature_bytes, entry.certSize, entry.hash),
                             current = false,
                         ) {
                             actions.onRemove(entry.packageName)
@@ -422,7 +422,7 @@ private fun ManagerCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = "UID $uid",
+                        text = stringResource(R.string.dynamic_manager_uid_tag, uid),
                         color = colors.onSurfaceVariant,
                         style = MaterialTheme.typography.labelSmall,
                         fontFamily = FontFamily.Monospace,

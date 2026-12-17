@@ -240,7 +240,11 @@ private fun TemplateItem(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    listOf("UID ${template.uid}", "GID ${template.gid}", template.context).forEach {
+                    listOf(
+                        stringResource(R.string.template_uid_chip, template.uid),
+                        stringResource(R.string.template_gid_chip, template.gid),
+                        template.context
+                    ).forEach {
                         StatusTag(
                             label = it,
                             contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -248,7 +252,8 @@ private fun TemplateItem(
                         )
                     }
                     StatusTag(
-                        label = if (template.local) "local" else "remote",
+                        label = if (template.local) stringResource(R.string.template_badge_local)
+                        else stringResource(R.string.template_badge_remote),
                         contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
                         backgroundColor = MaterialTheme.colorScheme.tertiaryContainer
                     )

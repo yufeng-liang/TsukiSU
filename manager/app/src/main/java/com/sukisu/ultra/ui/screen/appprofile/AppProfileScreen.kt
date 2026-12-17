@@ -153,10 +153,12 @@ fun AppProfileScreen(uid: Int) {
         scope.launch {
             try {
                 val profileToSave = if (primaryAppInfo.special) updatedProfile.copy(allowSu = false) else updatedProfile
+                // Natives.getAppProfile 是原生/ksud 读取，挪到 IO 线程，避免阻塞主线程。
+                val fresh = withContext(Dispatchers.IO) { Natives.getAppProfile(packageName, uid) }
                 if (profileToSave.allowSu && profile.allowSu
-                    && !Natives.getAppProfile(packageName, uid).allowSu) {
+                    && !fresh.allowSu) {
                     // Never regrant from a stale editor after ksud has revoked a lease.
-                    profile = Natives.getAppProfile(packageName, uid)
+                    profile = fresh
                     showMessage(failToUpdateAppProfile)
                     return@launch
                 }
@@ -174,7 +176,7 @@ fun AppProfileScreen(uid: Int) {
                 }
                 if (!TemporaryRoot.saveProfile(profileToSave, profile.allowSu, updateLease, seconds)) {
                     // The watcher may have revoked while the editor was open.
-                    profile = Natives.getAppProfile(packageName, uid)
+                    profile = withContext(Dispatchers.IO) { Natives.getAppProfile(packageName, uid) }
                     temporaryEnabled = TemporaryRoot.status(uid) in listOf("timed", "boot")
                     showMessage(failToUpdateAppProfile)
                 } else {

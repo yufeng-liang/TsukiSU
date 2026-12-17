@@ -93,13 +93,21 @@ class DataSourceChannel private constructor(
     }
 
     
+    /**
+     * 从 [position] 循环读到 [length] 字节；底层通道在填满前返回 EOF/短读则整体判失败返回 null，
+     * 保持既有调用方「拿不到完整块就当包损坏」的语义，不返回不完整切片。
+     */
     fun readFully(position: Long, length: Long): ByteArray? {
-        if (length > Int.MAX_VALUE) return null
+        if (length > Int.MAX_VALUE || length <= 0) return null
         val buffer = ByteBuffer.allocate(length.toInt())
-        val bytesRead = read(buffer, position)
-        if (bytesRead <= 0) return null
+        var totalRead = 0
+        while (buffer.hasRemaining()) {
+            val bytesRead = read(buffer, position + totalRead)
+            if (bytesRead <= 0) return null
+            totalRead += bytesRead
+        }
         buffer.flip()
-        val data = ByteArray(bytesRead)
+        val data = ByteArray(totalRead)
         buffer.get(data)
         return data
     }
@@ -213,7 +221,8 @@ class DataSourceChannel private constructor(
         private const val SEQ_READ_CACHE_SIZE = 1024 * 1024
         private const val SEQ_READ_THRESHOLD = 1024
         private const val DIRECT_READ_THRESHOLD = 512 * 1024
-        private val SIZE_CONTENT_RANGE = Regex("bytes 0-0/(\\d+)", RegexOption.IGNORE_CASE)
+        // 同时接受 `bytes start-end/<size>` 与个别源返回的 `bytes */<size>`。
+        private val SIZE_CONTENT_RANGE = Regex("bytes\\s+\\S+/(\\d+)", RegexOption.IGNORE_CASE)
 
         private fun fetchTotalSize(client: OkHttpClient, url: String): Long {
             val request = Request.Builder()
@@ -226,10 +235,13 @@ class DataSourceChannel private constructor(
                     throw IOException("Expected HTTP 206 for byte range, got ${response.code}")
                 }
                 val contentRange = response.header("Content-Range")
-                    ?: throw IOException("Could not determine file size: missing Content-Range")
-                return SIZE_CONTENT_RANGE.matchEntire(contentRange.trim())
-                    ?.groupValues?.get(1)?.toLongOrNull()?.takeIf { it > 0 }
-                    ?: throw IOException("Invalid Content-Range: $contentRange")
+                val size = contentRange?.let {
+                    SIZE_CONTENT_RANGE.matchEntire(it.trim())?.groupValues?.get(1)?.toLongOrNull()
+                } ?: response.header("Content-Length")?.toLongOrNull()
+                if (size == null || size <= 0) {
+                    throw IOException("Invalid Content-Range: $contentRange")
+                }
+                return size
             }
         }
     }

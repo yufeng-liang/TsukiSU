@@ -119,21 +119,29 @@ internal fun SuSFSMiuix(
                             onSelectedIndexChange = { onSelectTab(SuSFSTab.entries[it]) },
                         )
                     }
+                }
+                item {
                     Box(Modifier.fillMaxWidth().height(4.dp)) {
                         if (uiState.isLoading || uiState.isLoadingFeatures && uiState.selectedTab == SuSFSTab.ENABLED_FEATURES) {
                             LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                         }
                     }
+                }
+                item {
                     uiState.error?.let {
                         AppCard(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
                             Text(it.localizedMessage ?: stringResource(R.string.operation_failed), Modifier.padding(16.dp), color = colorScheme.error)
                         }
                     }
+                }
+                item {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         MiuixTheme(colors = contentColors) {
                             content()
                         }
                     }
+                }
+                item {
                     Spacer(Modifier.height(24.dp))
                 }
             }

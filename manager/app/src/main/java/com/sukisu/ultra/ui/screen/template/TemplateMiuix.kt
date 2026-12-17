@@ -314,14 +314,14 @@ private fun TemplateItem(
                 Spacer(modifier = Modifier.weight(1f))
                 if (template.local) {
                     Text(
-                        text = "LOCAL",
+                        text = stringResource(R.string.template_badge_local),
                         color = colorScheme.onTertiaryContainer,
                         fontWeight = FontWeight.Bold,
                         style = MiuixTheme.textStyles.footnote1
                     )
                 } else {
                     Text(
-                        text = "REMOTE",
+                        text = stringResource(R.string.template_badge_remote),
                         color = colorScheme.onSurfaceSecondary,
                         fontWeight = FontWeight.Bold,
                         style = MiuixTheme.textStyles.footnote1
@@ -356,11 +356,11 @@ private fun TemplateItem(
             ) {
                 InfoChip(
                     icon = Icons.Rounded.Fingerprint,
-                    text = "UID: ${template.uid}"
+                    text = stringResource(R.string.template_uid_chip, template.uid)
                 )
                 InfoChip(
                     icon = Icons.Rounded.Group,
-                    text = "GID: ${template.gid}"
+                    text = stringResource(R.string.template_gid_chip, template.gid)
                 )
                 InfoChip(
                     icon = Icons.Rounded.Shield,

@@ -152,9 +152,15 @@ private fun ScriptInfo(state: ScriptRunUiState, prepared: PreparedScript, action
                     headlineContent = { Text(manifest.name) },
                     supportingContent = {
                         Column {
-                            Text(scriptSubtitle(manifest.id, manifest.version, manifest.versionCode))
+                            Text(scriptSubtitle(context, manifest.id, manifest.version, manifest.versionCode))
                             if (manifest.author.isNotBlank()) {
-                                Text("${stringResource(R.string.module_author)}: ${manifest.author}")
+                                Text(
+                                    stringResource(
+                                        R.string.script_author_line,
+                                        stringResource(R.string.module_author),
+                                        manifest.author
+                                    )
+                                )
                             }
                         }
                     },

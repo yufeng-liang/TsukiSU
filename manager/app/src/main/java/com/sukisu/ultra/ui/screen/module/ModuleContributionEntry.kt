@@ -12,6 +12,7 @@ import com.sukisu.ultra.ui.util.ModulePropInfo
 import com.sukisu.ultra.ui.util.SessionGrant
 import com.sukisu.ultra.ui.util.SubmitResult
 import com.sukisu.ultra.ui.util.UploadSession
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -51,7 +52,7 @@ object ModuleContributionEntry {
      * 调用方按"静默失败"处理。
      */
     suspend fun stageZip(module: Module): File? = withContext(Dispatchers.IO) {
-        runCatching {
+        try {
             val staging = staging()
             staging.cleanupStale()
             val archived = com.sukisu.ultra.data.backup.ZipModuleArchiver(staging)
@@ -60,7 +61,11 @@ object ModuleContributionEntry {
             val target = File(archived.file.parentFile, zipNameFor(module.id, module.versionCode))
             if (target.exists()) target.delete()
             if (archived.file.renameTo(target)) target else archived.file
-        }.getOrNull()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
     }
 
     /** 从待投稿的 zip 里读出 module.prop（用于预填表单）。 */
@@ -81,7 +86,13 @@ object ModuleContributionEntry {
      */
     suspend fun check(module: Module): CheckStatus? = withContext(Dispatchers.IO) {
         val versionCode = checkableVersionCode(module.versionCode) ?: return@withContext null
-        runCatching { ModuleContribution.checkRecorded(module.id, versionCode).status }.getOrNull()
+        try {
+            ModuleContribution.checkRecorded(module.id, versionCode).status
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
     }
 
     /**

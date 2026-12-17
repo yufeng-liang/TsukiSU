@@ -1,6 +1,7 @@
 package com.sukisu.ultra.ui.screen.susfs.util
 
 import android.annotation.SuppressLint
+import android.util.Log
 import com.sukisu.ultra.ui.util.getKsuDaemonPath
 import com.topjohnwu.superuser.Shell
 import kotlinx.coroutines.Dispatchers
@@ -37,9 +38,46 @@ object SuSFSConfig {
     const val MEDIA_DATA_PATH = "/data/media/0/Android/data"
     const val CGROUP_BASE_PATH = "/sys/fs/cgroup"
 
+    /**
+     * 允许经 root 命令读写的配置键白名单，与 Rust 侧 `susfs_config.rs` 对齐。
+     * 备份还原等外部来源的键名必须先命中这里，否则直接拒绝写入，避免键名注入 shell。
+     */
+    val CONFIG_KEYS: Set<String> = setOf(
+        KEY_UNAME_VALUE,
+        KEY_BUILD_TIME_VALUE,
+        KEY_AUTO_START_ENABLED,
+        KEY_SUS_PATHS,
+        KEY_SUS_LOOP_PATHS,
+        KEY_PRIORITY_UID_FILTER,
+        KEY_SUS_PATH_UID_FILTER,
+        KEY_SUS_MAPS,
+        KEY_ENABLE_LOG,
+        KEY_EXECUTE_IN_POST_FS_DATA,
+        KEY_KSTAT_CONFIGS,
+        KEY_ADD_KSTAT_PATHS,
+        KEY_HIDE_SUS_MOUNTS_FOR_ALL_PROCS,
+        KEY_ENABLE_CLEANUP_RESIDUE,
+        KEY_ENABLE_HIDE_BL,
+        KEY_ENABLE_AVC_LOG_SPOOFING,
+        KEY_CMDLINE_OR_BOOTCONFIG_PATH,
+    )
+
+    /** 键名字符口径：字母 / 数字 / 下划线，作为成员白名单之外的第二道防线。 */
+    private val KEY_NAME_REGEX = Regex("[A-Za-z0-9_]+")
+
+    /** 键名是否允许进入 root 命令拼装。 */
+    fun isValidKey(key: String): Boolean = key in CONFIG_KEYS && KEY_NAME_REGEX.matches(key)
+
+    private fun requireValidKey(key: String): Boolean {
+        if (isValidKey(key)) return true
+        Log.e("SuSFSConfig", "Rejecting unsupported SUSFS config key: $key")
+        return false
+    }
+
     private suspend fun configGet(key: String): String = withContext(Dispatchers.IO) {
+        if (!requireValidKey(key)) return@withContext ""
         val shell = Shell.getShell()
-        runCmd(shell, "${getKsuDaemonPath()} susfs config get $key").trim()
+        runCmd(shell, "${getKsuDaemonPath()} susfs config get ${shellQuote(key)}").trim()
     }
 
     suspend fun get(key: String): String = configGet(key)
@@ -58,24 +96,27 @@ object SuSFSConfig {
     }
 
     suspend fun configSet(key: String, value: String): Boolean = withContext(Dispatchers.IO) {
+        if (!requireValidKey(key)) return@withContext false
         val shell = Shell.getShell()
-        shell.newJob().add("${getKsuDaemonPath()} susfs config set $key ${shellQuote(value)}").exec().isSuccess
+        shell.newJob().add("${getKsuDaemonPath()} susfs config set ${shellQuote(key)} ${shellQuote(value)}").exec().isSuccess
     }
 
     suspend fun set(key: String, value: String): Boolean = configSet(key, value)
 
     suspend fun configSetMulti(key: String, values: Set<String>, separator: String): Boolean = withContext(Dispatchers.IO) {
+        if (!requireValidKey(key)) return@withContext false
         val shell = Shell.getShell()
         val raw = values.joinToString(separator)
-        shell.newJob().add("${getKsuDaemonPath()} susfs config set $key ${shellQuote(raw)}").exec().isSuccess
+        shell.newJob().add("${getKsuDaemonPath()} susfs config set ${shellQuote(key)} ${shellQuote(raw)}").exec().isSuccess
     }
 
     suspend fun setMulti(key: String, values: Set<String>, separator: String): Boolean =
         configSetMulti(key, values, separator)
 
     private suspend fun configGetMulti(key: String, separator: String = ";"): Set<String> = withContext(Dispatchers.IO) {
+        if (!requireValidKey(key)) return@withContext emptySet()
         val shell = Shell.getShell()
-        val raw = runCmd(shell, "${getKsuDaemonPath()} susfs config get $key")
+        val raw = runCmd(shell, "${getKsuDaemonPath()} susfs config get ${shellQuote(key)}")
         if (raw.isBlank()) emptySet() else raw.split(separator).filter { it.isNotBlank() }.toSet()
     }
 

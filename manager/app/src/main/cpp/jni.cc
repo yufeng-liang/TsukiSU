@@ -139,22 +139,44 @@ static void fillArrayWithList(JNIEnv *env, jobject list, int *data, int count) {
     }
 }
 
+// 把 src 拷进有界缓冲区；src 为 nullptr 或长度 >= dstSize 时直接拒绝，绝不截断。
+// 截断后的字符串可能恰好满足内核侧的长度/格式校验，等于把非法参数洗成合法参数
+// （与 dynamicManagerCall 里对 pkg/hash 的处理同一思路）。
+static bool copyBounded(char *dst, size_t dstSize, const char *src) {
+    if (src == nullptr || dstSize == 0) return false;
+    size_t len = strlen(src);
+    if (len >= dstSize) return false;
+    memcpy(dst, src, len);
+    dst[len] = '\0';
+    return true;
+}
+
 extern "C"
 JNIEXPORT jobject JNICALL
 Java_com_sukisu_ultra_Natives_getAppProfile(JNIEnv *env, jobject, jstring pkg, jint uid) {
-    if (env->GetStringLength(pkg) > KSU_MAX_PACKAGE_NAME) {
+    // pkg 可能为 null（Kotlin 签名 key: String?），先判空再取 UTF-8 字节长度。
+    // 注意：GetStringLength 是 UTF-16 码元数，多字节字符的 UTF-8 字节数可能更大，
+    // 长度上限必须用 GetStringUTFLength 比对，否则存在越界写窗口。
+    if (pkg == nullptr || env->GetStringUTFLength(pkg) >= KSU_MAX_PACKAGE_NAME) {
+        return nullptr;
+    }
+
+    auto cpkg = env->GetStringUTFChars(pkg, nullptr);
+    if (cpkg == nullptr) {
         return nullptr;
     }
 
     p_key_t key = {};
-    auto cpkg = env->GetStringUTFChars(pkg, nullptr);
-    strcpy(key, cpkg);
+    if (!copyBounded(key, sizeof(key), cpkg)) {
+        env->ReleaseStringUTFChars(pkg, cpkg);
+        return nullptr;
+    }
     env->ReleaseStringUTFChars(pkg, cpkg);
 
     app_profile profile = {};
     profile.version = KSU_APP_PROFILE_VER;
 
-    strcpy(profile.key, key);
+    copyBounded(profile.key, sizeof(profile.key), key);
     profile.curr_uid = uid;
 
     bool useDefaultProfile = get_app_profile(&profile) != 0;
@@ -264,13 +286,19 @@ Java_com_sukisu_ultra_Natives_setAppProfile(JNIEnv *env, jobject clazz, jobject 
     if (!key) {
         return false;
     }
-    if (env->GetStringLength((jstring) key) > KSU_MAX_PACKAGE_NAME) {
+    if (env->GetStringUTFLength((jstring) key) >= KSU_MAX_PACKAGE_NAME) {
         return false;
     }
 
     auto cpkg = env->GetStringUTFChars((jstring) key, nullptr);
+    if (cpkg == nullptr) {
+        return false;
+    }
     p_key_t p_key = {};
-    strcpy(p_key, cpkg);
+    if (!copyBounded(p_key, sizeof(p_key), cpkg)) {
+        env->ReleaseStringUTFChars((jstring) key, cpkg);
+        return false;
+    }
     env->ReleaseStringUTFChars((jstring) key, cpkg);
 
     auto currentUid = env->GetIntField(profile, currentUidField);
@@ -286,7 +314,7 @@ Java_com_sukisu_ultra_Natives_setAppProfile(JNIEnv *env, jobject clazz, jobject 
     app_profile p = {};
     p.version = KSU_APP_PROFILE_VER;
 
-    strcpy(p.key, p_key);
+    copyBounded(p.key, sizeof(p.key), p_key);
     p.allow_su = allowSu;
     p.curr_uid = currentUid;
 
@@ -295,7 +323,11 @@ Java_com_sukisu_ultra_Natives_setAppProfile(JNIEnv *env, jobject clazz, jobject 
         auto templateName = env->GetObjectField(profile, rootTemplateField);
         if (templateName) {
             auto ctemplateName = env->GetStringUTFChars((jstring) templateName, nullptr);
-            strcpy(p.rp_config.template_name, ctemplateName);
+            if (ctemplateName == nullptr) return false;
+            if (!copyBounded(p.rp_config.template_name, sizeof(p.rp_config.template_name), ctemplateName)) {
+                env->ReleaseStringUTFChars((jstring) templateName, ctemplateName);
+                return false;
+            }
             env->ReleaseStringUTFChars((jstring) templateName, ctemplateName);
         }
 
@@ -312,8 +344,14 @@ Java_com_sukisu_ultra_Natives_setAppProfile(JNIEnv *env, jobject clazz, jobject 
 
         p.rp_config.profile.capabilities.effective = capListToBits(env, capabilities);
 
+        if (domain == nullptr) return false;
         auto cdomain = env->GetStringUTFChars((jstring) domain, nullptr);
-        strcpy(p.rp_config.profile.selinux_domain, cdomain);
+        if (cdomain == nullptr) return false;
+        if (!copyBounded(p.rp_config.profile.selinux_domain,
+                         sizeof(p.rp_config.profile.selinux_domain), cdomain)) {
+            env->ReleaseStringUTFChars((jstring) domain, cdomain);
+            return false;
+        }
         env->ReleaseStringUTFChars((jstring) domain, cdomain);
 
         p.rp_config.profile.namespaces = env->GetIntField(profile, namespacesField);
@@ -499,6 +537,11 @@ Java_com_sukisu_ultra_magica_AppZygotePreload_forkDontCareAndExecKsud(JNIEnv *en
                                                                         jstring ksud_path, jstring pkg_name) {
     auto path = env->GetStringUTFChars(ksud_path, nullptr);
     auto pkg = env->GetStringUTFChars(pkg_name, nullptr);
+    if (path == nullptr || pkg == nullptr) {
+        if (path != nullptr) env->ReleaseStringUTFChars(ksud_path, path);
+        if (pkg != nullptr) env->ReleaseStringUTFChars(pkg_name, pkg);
+        return;
+    }
     LOGD("executing magica %s (pkg %s)", path, pkg);
     fork_dont_care_and_exec_ksud(path, pkg);
     env->ReleaseStringUTFChars(ksud_path, path);

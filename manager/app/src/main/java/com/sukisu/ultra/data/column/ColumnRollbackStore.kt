@@ -543,9 +543,10 @@ class ColumnRollbackStore(
                     return@forEach
                 }
                 val uninstalled = try {
-                    // 这一层转义是「防御纵深」：KsuCli 那边仍然拼的是 `module uninstall <参数>`，
-                    // 加上 shell 引号后，即使将来有人在 id 里塞了 `;`，也只会是一个普通参数。
-                    uninstallModule(ColumnRootIo.shellQuote(moduleId))
+                    // 校验已在上面（isValidColumnModuleId）把关；uninstallModule 内部还会再做一次
+                    // id 正则校验并自行 shellQuote，这里传原始 id 即可——再包一层引号会让内层正则
+                    // 把带引号的 id 判成非法，导致每条卸载都被拒绝。
+                    uninstallModule(moduleId)
                 } catch (e: Exception) {
                     Log.w(TAG, "卸载模块失败：$moduleId", e)
                     false

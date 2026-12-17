@@ -50,6 +50,10 @@ class ZipModuleArchiver(private val staging: StagingArea) : ModuleArchiver {
     }
 
     private fun addEntry(zip: ZipOutputStream, file: SuFile, entryPath: String) {
+        // 跳过符号链接：目录链接一旦递归跟随，会把模块目录外（或循环内）的内容卷进归档；
+        // 文件链接指向的也不是模块自身内容。libsu 的 SuFile 经 root stat 提供 isSymlink；
+        // 判读失败时按保守口径——不把它当目录递归，避免跟随链接。
+        if (runCatching { file.isSymlink }.getOrDefault(false)) return
         if (file.isDirectory) {
             zip.putNextEntry(DeterministicZip.newEntry("$entryPath/"))
             zip.closeEntry()

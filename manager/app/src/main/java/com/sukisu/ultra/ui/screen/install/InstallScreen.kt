@@ -7,6 +7,7 @@ import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -21,7 +22,10 @@ import androidx.lifecycle.compose.dropUnlessResumed
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import com.sukisu.ultra.R
 import com.sukisu.ultra.getKernelVersion
 import com.sukisu.ultra.ksuApp
@@ -58,6 +62,9 @@ import androidx.compose.ui.platform.LocalResources
 import com.sukisu.ultra.ui.component.dialog.DownloadDialog
 import com.sukisu.ultra.ui.util.*
 import top.yukonga.miuix.kmp.basic.SnackbarHostState as MiuixSnackbarHostState
+
+/** 伪装值输入停止后等待的落盘防抖时长（毫秒）。 */
+private const val SPOOF_SAVE_DEBOUNCE_MS = 400L
 
 @Composable
 fun InstallScreen(
@@ -123,6 +130,10 @@ fun InstallScreen(
     var spoofRelease by rememberSaveable { mutableStateOf("") }
     var spoofVersion by rememberSaveable { mutableStateOf("") }
     var spoofPrefilled by rememberSaveable { mutableStateOf(false) }
+    // 伪装值落盘：防抖期间取消上一个待写入任务；互斥锁保证两次写入串行，避免快速打字产生乱序陈旧写入。
+    val spoofSaveMutex = remember { Mutex() }
+    var spoofReleaseJob by remember { mutableStateOf<Job?>(null) }
+    var spoofVersionJob by remember { mutableStateOf<Job?>(null) }
 
     LaunchedEffect(Unit) {
         if (!spoofPrefilled) {
@@ -132,6 +143,13 @@ fun InstallScreen(
             }
             if (spoofRelease.isEmpty()) spoofRelease = release
             if (spoofVersion.isEmpty()) spoofVersion = version
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            spoofReleaseJob?.cancel()
+            spoofVersionJob?.cancel()
         }
     }
 
@@ -457,7 +475,11 @@ fun InstallScreen(
     ) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
             result.data?.data?.let { uri ->
-                kpmBootUri = uri
+                if (isBootImageCandidate(context, uri)) {
+                    kpmBootUri = uri
+                } else {
+                    showMessage(context.resources.getString(R.string.install_kpm_boot_invalid))
+                }
             }
         }
     }
@@ -614,9 +636,13 @@ fun InstallScreen(
         onSpoofReleaseChange = {
             spoofRelease = it
             if (rootAvailable) {
-                scope.launch {
-                    runCatching {
-                        SuSFSManager.saveUnameValue(it.trim().ifBlank { "default" })
+                spoofReleaseJob?.cancel()
+                spoofReleaseJob = scope.launch {
+                    delay(SPOOF_SAVE_DEBOUNCE_MS)
+                    spoofSaveMutex.withLock {
+                        runCatching {
+                            SuSFSManager.saveUnameValue(it.trim().ifBlank { "default" })
+                        }
                     }
                 }
             }
@@ -624,9 +650,13 @@ fun InstallScreen(
         onSpoofVersionChange = {
             spoofVersion = it
             if (rootAvailable) {
-                scope.launch {
-                    runCatching {
-                        SuSFSManager.saveBuildTimeValue(it.trim().ifBlank { "default" })
+                spoofVersionJob?.cancel()
+                spoofVersionJob = scope.launch {
+                    delay(SPOOF_SAVE_DEBOUNCE_MS)
+                    spoofSaveMutex.withLock {
+                        runCatching {
+                            SuSFSManager.saveBuildTimeValue(it.trim().ifBlank { "default" })
+                        }
                     }
                 }
             }

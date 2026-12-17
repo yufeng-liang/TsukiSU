@@ -34,11 +34,15 @@ internal object FlashPreflight {
     fun checkArchive(context: Context, zipFile: File): PreflightCheck {
         return try {
             ZipFile(zipFile).use { zip ->
-                val hasAnykernel = zip.entries().toList().any { entry ->
+                val entries = zip.entries().toList()
+                // Zip Slip 兜底：条目名含 `../`、绝对路径或 NUL 时直接判无效，
+                // 避免解压阶段写出包目录。
+                val hasUnsafeEntry = entries.any { unsafeArchiveEntry(it.name) }
+                val hasAnykernel = entries.any { entry ->
                     !entry.isDirectory && entry.name.substringAfterLast('/') == "anykernel.sh"
                 }
                 val hasUpdateBinary = zip.getEntry("META-INF/com/google/android/update-binary") != null
-                if (hasAnykernel && hasUpdateBinary) {
+                if (!hasUnsafeEntry && hasAnykernel && hasUpdateBinary) {
                     PreflightCheck(ok = true)
                 } else {
                     PreflightCheck(ok = false, messageRes = R.string.kernel_flash_check_package_invalid)
@@ -48,6 +52,13 @@ internal object FlashPreflight {
             // 压缩包打不开 / 已损坏，按无效包处理
             PreflightCheck(ok = false, messageRes = R.string.kernel_flash_check_package_invalid)
         }
+    }
+
+    /** 归档条目名是否含路径穿越 / 绝对路径 / NUL 等不安全特征。 */
+    private fun unsafeArchiveEntry(name: String): Boolean {
+        if (name.indexOf('\u0000') >= 0) return true
+        val normalized = name.replace('\\', '/')
+        return normalized.startsWith("/") || normalized.contains("../")
     }
 
     /**

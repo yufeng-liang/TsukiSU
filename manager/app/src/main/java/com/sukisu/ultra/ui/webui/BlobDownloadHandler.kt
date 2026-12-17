@@ -35,14 +35,17 @@ object BlobDownloadHandler {
         val outputStream: OutputStream,
         val createdAt: Long = System.currentTimeMillis(),
         @Volatile var completed: Boolean = false,
+        /** 已写入字节数；writeChunk 内逐块累加，超过总闸即中止。 */
+        var writtenBytes: Long = 0L,
     )
 
-    
+
     fun registerBlobDownload(fileName: String, mimeType: String?, cacheDir: File): String {
         val downloadId = UUID.randomUUID().toString()
         val tempFile = File.createTempFile("ksu-blob-", ".download", cacheDir)
         pendingDownloads[downloadId] = PendingDownload(
-            fileName = fileName,
+            // 文件名先过清洗：Content-Disposition 头用双引号包裹，残留引号/控制字符会打断头。
+            fileName = sanitizeWebUIDownloadFileName(fileName),
             mimeType = mimeType,
             tempFile = tempFile,
             outputStream = tempFile.outputStream().buffered(64 * 1024),
@@ -61,9 +64,16 @@ object BlobDownloadHandler {
     fun writeChunk(downloadId: String, base64Chunk: String): Boolean {
         val download = pendingDownloads[downloadId] ?: return false
         return try {
+            val decoded = Base64.decode(base64Chunk, Base64.DEFAULT)
             synchronized(download) {
                 if (download.completed) return false
-                download.outputStream.write(Base64.decode(base64Chunk, Base64.DEFAULT))
+                download.writtenBytes += decoded.size
+                if (download.writtenBytes > WEBUI_DOWNLOAD_MAX_BYTES) {
+                    Log.w("BlobDownloadHandler", "Download $downloadId exceeded ${WEBUI_DOWNLOAD_MAX_BYTES} byte limit")
+                    closeDownload(downloadId)
+                    return false
+                }
+                download.outputStream.write(decoded)
             }
             true
         } catch (e: Exception) {
@@ -114,8 +124,10 @@ object BlobDownloadHandler {
             null,
             CleanupInputStream(input) { closeDownload(downloadId) },
         ).apply {
+            // 文件名在注册时已清洗；这里再兜一层：把残留双引号换成单引号，避免打断响应头。
+            val headerFileName = download.fileName.replace("\"", "'")
             responseHeaders = mapOf(
-                "Content-Disposition" to "attachment; filename=\"${download.fileName}\"",
+                "Content-Disposition" to "attachment; filename=\"$headerFileName\"",
                 "Access-Control-Allow-Origin" to "*",
             )
         }

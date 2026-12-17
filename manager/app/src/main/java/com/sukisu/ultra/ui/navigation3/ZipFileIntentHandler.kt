@@ -244,6 +244,13 @@ private fun cleanupStaleExternalZipCache(cacheDir: File) {
     }
 }
 
+/**
+ * 外部文件拷进缓存的字节上限：与 WebUI 下载（[com.sukisu.ultra.ui.webui.WEBUI_DOWNLOAD_MAX_BYTES]）
+ * 同一道兜底。模块包/主题包正常体积远小于此值；异常大（或数据源流不受限）的文件边读边量，
+ * 超限即删掉半截副本并返回失败，避免占满存储。
+ */
+private const val EXTERNAL_CACHE_MAX_BYTES = 512L * 1024 * 1024
+
 private fun copyUriToCache(context: Context, uri: Uri): Uri? {
     return try {
         cleanupStaleExternalZipCache(context.cacheDir)
@@ -252,10 +259,29 @@ private fun copyUriToCache(context: Context, uri: Uri): Uri? {
         val suffix = if (safeName.endsWith(".apk", ignoreCase = true)) ".apk" else ".zip"
         val destFile = File.createTempFile(EXTERNAL_ZIP_CACHE_PREFIX, suffix, context.cacheDir)
 
+        var copied = 0L
+        var overLimit = false
         context.contentResolver.openInputStream(uri)?.use { input ->
-            destFile.outputStream().use { output -> input.copyTo(output) }
+            destFile.outputStream().use { output ->
+                val buffer = ByteArray(64 * 1024)
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read == -1) break
+                    copied += read
+                    if (copied > EXTERNAL_CACHE_MAX_BYTES) {
+                        overLimit = true
+                        break
+                    }
+                    output.write(buffer, 0, read)
+                }
+            }
         } ?: return null
 
+        if (overLimit) {
+            runCatching { destFile.delete() }
+            Log.w(TAG, "ZIP cache copy exceeded ${EXTERNAL_CACHE_MAX_BYTES} bytes: $uri")
+            return null
+        }
         Uri.fromFile(destFile)
     } catch (exception: Exception) {
         Log.w(TAG, "Unable to cache ZIP file: $uri", exception)

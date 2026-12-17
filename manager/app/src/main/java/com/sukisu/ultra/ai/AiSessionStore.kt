@@ -178,6 +178,26 @@ object AiSessionStore {
      */
     private const val RESTORE_TIMEOUT_MS = 30_000L
 
+    /** 单测可调短超时（默认与生产一致 30s），只应在测试里改并复位。 */
+    @Volatile
+    internal var restoreTimeoutMsForTest: Long = RESTORE_TIMEOUT_MS
+
+    /**
+     * 单测用：清空进程内缓存/索引/代数，让下一个测试从给定 fake prefs + filesDir 重新加载。
+     * 不碰串行队列；测试在调用前应确保上一轮队列已落完。
+     */
+    internal fun resetForTest() {
+        synchronized(lock) {
+            liveIndex = null
+            persistedIndex = mutableListOf()
+            persistedReady = false
+            cache.clear()
+            restoreGeneration = 0
+            restoreEpoch = 0
+            restoreTimeoutMsForTest = RESTORE_TIMEOUT_MS
+        }
+    }
+
     private val json = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
@@ -248,6 +268,10 @@ object AiSessionStore {
         ) : Op {
             override val generation: Int get() = 0
         }
+        /** 单测栅栏：前面的写/恢复都处理完才 complete，保证测试切换环境前队列已空。 */
+        data class Barrier(val done: CompletableDeferred<Unit>) : Op {
+            override val generation: Int get() = 0
+        }
     }
 
     init {
@@ -259,6 +283,13 @@ object AiSessionStore {
                 runCatching { handle(op) }
             }
         }
+    }
+
+    /** 单测用栅栏：等串行队列把之前排队的写/恢复处理完（含 init 迁移）。 */
+    internal suspend fun awaitIdleForTest() {
+        val done = CompletableDeferred<Unit>()
+        queue.trySend(Op.Barrier(done))
+        withTimeout(15_000L) { done.await() }
     }
 
     private fun prefs() = aiContext.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
@@ -548,7 +579,7 @@ object AiSessionStore {
         return withContext(Dispatchers.IO) {
             try {
                 // 超时兜底：队列里真卡住（写索引被堵、后台线程被占）时不能让恢复界面一直转圈。
-                withTimeout(RESTORE_TIMEOUT_MS) { done.await() }
+                withTimeout(restoreTimeoutMsForTest) { done.await() }
             } catch (cancelled: CancellationException) {
                 // withTimeout 抛的是 CancellationException 的子类；调用方自己取消要照原样抛出去，
                 // 否则「用户点了取消」会被当成「恢复卡住了」。
@@ -667,6 +698,8 @@ object AiSessionStore {
             is Op.Restore -> runCatching { restoreNow(op) }
                 .onSuccess { result -> op.done.complete(result) }
                 .onFailure { error -> op.done.completeExceptionally(error) }
+
+            is Op.Barrier -> op.done.complete(Unit)
         }
     }
 

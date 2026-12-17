@@ -1103,7 +1103,7 @@ fun ModuleItem(
                                 ) {
                                     if (module.metamodule) {
                                         Text(
-                                            text = "META",
+                                            text = stringResource(R.string.module_card_tag_meta),
                                             style = MiuixTheme.textStyles.footnote1,
                                             color = updateTint,
                                             modifier = Modifier
@@ -1117,7 +1117,7 @@ fun ModuleItem(
                                     }
                                     if (module.zygisk) {
                                         Text(
-                                            text = "ZYGISK",
+                                            text = stringResource(R.string.module_card_tag_zygisk),
                                             style = MiuixTheme.textStyles.footnote1,
                                             color = updateTint,
                                             modifier = Modifier

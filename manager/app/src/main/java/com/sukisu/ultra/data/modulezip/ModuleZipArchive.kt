@@ -284,17 +284,25 @@ class ModuleZipArchive(
         /** 顶掉旧包时的备份名后缀，同上。 */
         private const val BACKUP_SUFFIX = ".bak"
 
+        /** id 洗不出合法文件名时的兜底名字（与备份归档命名的兜底口径一致）。 */
+        private const val MODULE_FALLBACK_ID = "module"
+
         /**
          * 把 id 里不能进文件名的字符压成 `_`。
          *
          * module id 本来就被 ksud 限定在 `[a-zA-Z][a-zA-Z0-9._-]+`，这里只是防御——
          * 万一将来放宽，也不能让 `../` 之类的 id 把文件写到目录外去。
          *
+         * 洗干净后只剩 `.` / `..` 时同样退回 [MODULE_FALLBACK_ID]：这两个名字本身就是路径穿越
+         * 段（与 `ArchiveNaming.safeFileName` 的口径一致），不能落盘成文件名。
+         *
          * [ids] 返回的就是这个形态，调用方比对 id 时也得先过一遍它，否则遇到被替换过
          * 字符的 id 会「文件明明在、却判定没留存」。
          */
-        fun safeId(id: String): String =
-            id.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "module" }
+        fun safeId(id: String): String {
+            val cleaned = id.replace(Regex("[^A-Za-z0-9._-]"), "_")
+            return if (cleaned.isBlank() || cleaned == "." || cleaned == "..") MODULE_FALLBACK_ID else cleaned
+        }
 
         /** 留存文件名：`{safeId}.zip`。 */
         fun fileNameFor(id: String): String = "${safeId(id)}.zip"

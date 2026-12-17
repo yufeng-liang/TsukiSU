@@ -1,0 +1,97 @@
+Type-safe project accessors is an incubating feature.
+
+> Configure project :app
+WARNING: The option setting 'android.overridePathCheck=true' is experimental.
+The current default is 'false'.
+Add android.sync.suppressAgpWarnings=UNSUPPORTED_PROJECT_OPTION_USE to the gradle.properties file to suppress this warning.
+WARNING: The option setting 'android.r8.maxWorkers=4' is experimental.
+The current default is '1'.
+Add android.sync.suppressAgpWarnings=UNSUPPORTED_PROJECT_OPTION_USE to the gradle.properties file to suppress this warning.
+Apksign fallbacks to use debug signature as null does not exist
+
+> Task :app:downloadKpmTools UP-TO-DATE
+> Task :app:preBuild UP-TO-DATE
+> Task :app:preDebugBuild UP-TO-DATE
+> Task :app:compileDebugAidl UP-TO-DATE
+> Task :app:generateDebugBuildConfig
+> Task :app:protobufDummy UP-TO-DATE
+> Task :app:extractDebugProto UP-TO-DATE
+> Task :app:extractIncludeDebugProto UP-TO-DATE
+> Task :app:extractProto UP-TO-DATE
+> Task :app:generateDebugProto UP-TO-DATE
+> Task :app:generateDebugResValues UP-TO-DATE
+> Task :app:extractDebugSupportedLocales UP-TO-DATE
+> Task :app:mapDebugSourceSetPaths UP-TO-DATE
+> Task :app:generateDebugLocaleConfig UP-TO-DATE
+> Task :app:generateDebugResources UP-TO-DATE
+> Task :app:packageDebugResources UP-TO-DATE
+> Task :app:processDebugNavigationResources UP-TO-DATE
+> Task :app:parseDebugLocalResources UP-TO-DATE
+> Task :app:generateDebugRFile UP-TO-DATE
+> Task :app:javaPreCompileDebug UP-TO-DATE
+> Task :app:checkDebugAarMetadata UP-TO-DATE
+> Task :app:compileDebugNavigationResources UP-TO-DATE
+> Task :app:mergeDebugResources UP-TO-DATE
+> Task :app:createDebugCompatibleScreenManifests UP-TO-DATE
+> Task :app:extractDeepLinksDebug UP-TO-DATE
+> Task :app:processDebugMainManifest UP-TO-DATE
+> Task :app:processDebugManifest UP-TO-DATE
+> Task :app:processDebugManifestForPackage UP-TO-DATE
+> Task :app:processDebugResources UP-TO-DATE
+> Task :app:extractTestProto UP-TO-DATE
+> Task :app:preDebugUnitTestBuild UP-TO-DATE
+> Task :app:javaPreCompileDebugUnitTest UP-TO-DATE
+> Task :app:compileDebugKotlin
+> Task :app:compileDebugJavaWithJavac
+> Task :app:compressDebugJavaRes
+> Task :app:bundleDebugClassesToRuntimeJar
+> Task :app:bundleDebugClassesToCompileJar
+> Task :app:extractIncludeDebugUnitTestProto
+> Task :app:generateDebugUnitTestProto NO-SOURCE
+
+> Task :app:compileDebugUnitTestKotlin
+w: file:///H:/sukisu/SukiSU-Ultra/manager/app/src/test/java/com/sukisu/ultra/ui/screen/settings/backup/RestoreGateTest.kt:83:9 Name contains character(s) that can cause problems on Windows: "
+w: file:///H:/sukisu/SukiSU-Ultra/manager/app/src/test/java/com/sukisu/ultra/ui/util/ContributionBatchTest.kt:172:41 Unnecessary safe call on a receiver of non-null type 'RequestBody'.
+
+> Task :app:compileDebugUnitTestJavaWithJavac NO-SOURCE
+> Task :app:compressDebugUnitTestJavaRes
+> Task :app:extractDebugUnitTestJavaRes UP-TO-DATE
+
+> Task :app:testDebugUnitTest
+
+AxmlEditorBoundaryTest > listStrings_tooShort_throwsControlledException FAILED
+    java.lang.AssertionError at AxmlEditorBoundaryTest.kt:59
+        Caused by: java.lang.ArrayIndexOutOfBoundsException at AxmlEditorBoundaryTest.kt:60
+
+KpmFileGuardTest > copy exceeding the capped limit fails and removes the staged target FAILED
+    java.lang.AssertionError at KpmFileGuardTest.kt:87
+
+KpmFileGuardTest > a valid ELF64 LE file is accepted FAILED
+    java.lang.AssertionError at KpmFileGuardTest.kt:37
+
+WebUIDownloadFileNameTest > control characters are replaced FAILED
+    org.junit.ComparisonFailure at WebUIDownloadFileNameTest.kt:36
+
+1520 tests completed, 4 failed, 4 skipped
+
+> Task :app:testDebugUnitTest FAILED
+
+[Incubating] Problems report is available at: file:///H:/sukisu/SukiSU-Ultra/manager/build/reports/problems/problems-report.html
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':app:testDebugUnitTest'.
+> There were failing tests. See the report at: file:///H:/sukisu/SukiSU-Ultra/manager/app/build/reports/tests/testDebugUnitTest/index.html
+
+* Try:
+> Run with --scan to get full insights from a Build Scan (powered by Develocity).
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 10.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/9.9.2/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD FAILED in 3m 52s
+38 actionable tasks: 10 executed, 28 up-to-date

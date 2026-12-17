@@ -149,14 +149,15 @@ class WebViewInterface(private val state: WebUIState) {
 
         processOptions(finalCommand, options)
 
+        // 程序名与每个位置参数都用 shellQuote 包裹：args 数组本应作为独立 argv 传递，
+        // 不能被 shell 按空白/元字符拆词；引号同时挡住 `;`、`$()`、`|`、反引号等注入面。
+        finalCommand.append(command.shellQuote())
         if (args.isNotEmpty()) {
-            finalCommand.append(command).append(" ")
+            finalCommand.append(" ")
             val argsArray = JSONArray(args)
             for (i in 0 until argsArray.length()) {
-                finalCommand.append(argsArray.getString(i)).append(" ")
+                finalCommand.append(argsArray.getString(i).shellQuote()).append(" ")
             }
-        } else {
-            finalCommand.append(command)
         }
 
         state.spawn { page ->

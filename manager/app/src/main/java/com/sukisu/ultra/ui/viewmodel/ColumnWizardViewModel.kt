@@ -139,7 +139,7 @@ class ColumnWizardViewModel(
         viewModelScope.launch {
             runCatching { rollbackStore.adoptLegacyLedgerIfNeeded() }
                 .onSuccess { notice -> notice?.let { appendLog(it) } }
-                .onFailure { appendLog(ksuApp.getString(R.string.mo_col_legacy_migrate_failed, it.message ?: "未知错误")) }
+                .onFailure { appendLog(ksuApp.getString(R.string.mo_col_legacy_migrate_failed, it.message ?: ksuApp.getString(R.string.common_unknown_error))) }
         }
         this.keyboxContent = null
         val restored = restoreProgress(topic.id)
@@ -222,7 +222,7 @@ class ColumnWizardViewModel(
             val item = _uiState.value.stepStates.firstOrNull { it.step.id == pending.lastStepId }
             if (item != null && !item.status.isSettled) {
                 updateStep(pending.lastStepId) {
-                    it.copy(status = ColumnStepStatus.SUCCESS, message = "设备已重启（自动续跑）")
+                    it.copy(status = ColumnStepStatus.SUCCESS, message = ksuApp.getString(R.string.column_wizard_resume_rebooted))
                 }
                 appendLog(ksuApp.getString(R.string.mo_col_resume_step_done, item.step.title))
             }
@@ -283,7 +283,7 @@ class ColumnWizardViewModel(
             } catch (error: kotlinx.coroutines.CancellationException) {
                 throw error
             } catch (error: Exception) {
-                appendLog(ksuApp.getString(R.string.mo_col_health_failed, error.message ?: "未知错误"))
+                appendLog(ksuApp.getString(R.string.mo_col_health_failed, error.message ?: ksuApp.getString(R.string.common_unknown_error)))
             } finally {
                 healthRunning = false
                 // 无论成功还是失败都要结束扫描态，否则骨架会一直转。
@@ -355,7 +355,7 @@ class ColumnWizardViewModel(
     fun updateKeybox(auto: Boolean = false) {
         if (keyboxUpdateRunning || _uiState.value.keyboxUpdating) return
         if (!auto && _uiState.value.running) {
-            appendLog("正在执行步骤，等这轮跑完再更新密钥")
+            appendLog(ksuApp.getString(R.string.column_wizard_keybox_updating_busy))
             return
         }
         keyboxUpdateRunning = true
@@ -368,7 +368,7 @@ class ColumnWizardViewModel(
                 // 这样「更新密钥」不会悄悄用镜像源覆盖用户自己的文件。
                 val content = keyboxContent?.takeIf { it.isNotBlank() }
                 val fetched = content ?: keyboxFetcher.fetchAuto().getOrElse { error ->
-                    appendLog(ksuApp.getString(R.string.mo_col_keybox_update_failed, error.message ?: "未知错误"))
+                    appendLog(ksuApp.getString(R.string.mo_col_keybox_update_failed, error.message ?: ksuApp.getString(R.string.common_unknown_error)))
                     return@launch
                 }
                 val written = withContext(Dispatchers.IO) { writeKeyboxToDevice(fetched) }
@@ -385,7 +385,7 @@ class ColumnWizardViewModel(
             } catch (error: kotlinx.coroutines.CancellationException) {
                 throw error
             } catch (error: Exception) {
-                appendLog(ksuApp.getString(R.string.mo_col_keybox_update_failed, error.message ?: "未知错误"))
+                appendLog(ksuApp.getString(R.string.mo_col_keybox_update_failed, error.message ?: ksuApp.getString(R.string.common_unknown_error)))
             } finally {
                 _uiState.update { it.copy(keyboxUpdating = false) }
                 keyboxUpdateRunning = false
@@ -404,9 +404,9 @@ class ColumnWizardViewModel(
             // 写入前先记账：文件不存在也要记（回滚时才知道该删掉），空文件/读失败也不能漏记。
             try {
                 rollbackStore.recordWrittenFile(path)
-                appendLog("已记录 keybox 回滚点：$path")
+                appendLog(ksuApp.getString(R.string.column_wizard_keybox_rollback_recorded, path))
             } catch (error: Exception) {
-                appendLog("记录 keybox 回滚点失败，已跳过写入：${error.message ?: "未知错误"}")
+                appendLog(ksuApp.getString(R.string.column_wizard_keybox_rollback_record_failed, error.message ?: ksuApp.getString(R.string.common_unknown_error)))
                 return@mapNotNull null
             }
             // 覆盖前先备份：自动更新可能发生在用户不知情的时候，至少保留上一份可恢复的副本。
@@ -417,13 +417,13 @@ class ColumnWizardViewModel(
                     "keybox-backup-${System.currentTimeMillis()}-$label.xml",
                 )
                 runCatching { backup.writeText(oldContent) }
-                    .onSuccess { appendLog("原 ${path} 已备份到 ${backup.absolutePath}") }
-                    .onFailure { appendLog("备份原 keybox 到应用缓存失败：${it.message ?: "未知错误"}") }
+                    .onSuccess { appendLog(ksuApp.getString(R.string.column_wizard_keybox_backed_up, path, backup.absolutePath)) }
+                    .onFailure { appendLog(ksuApp.getString(R.string.column_wizard_keybox_backup_failed, it.message ?: ksuApp.getString(R.string.common_unknown_error))) }
             }
             ColumnRootIo.writeText(path, content, newFileMode = "644")
             // keybox 会被模块进程以非 root 身份读取，600 权限（writeText 的默认）不够。
             if (!ColumnRootIo.exec("chmod 644 ${ColumnRootIo.shellQuote(path)}").isSuccess) {
-                appendLog("已写入 $path，但 chmod 644 失败，模块可能读不到这份密钥")
+                appendLog(ksuApp.getString(R.string.column_wizard_keybox_chmod_failed, path))
             }
             label
         }
@@ -445,7 +445,7 @@ class ColumnWizardViewModel(
             } catch (error: kotlinx.coroutines.CancellationException) {
                 throw error
             } catch (error: Exception) {
-                appendLog(ksuApp.getString(R.string.mo_col_preflight_failed, error.message ?: "未知错误"))
+                appendLog(ksuApp.getString(R.string.mo_col_preflight_failed, error.message ?: ksuApp.getString(R.string.common_unknown_error)))
                 return@launch
             }
             if (plan.needsConfirmation) {
@@ -484,7 +484,7 @@ class ColumnWizardViewModel(
                         stepId = step.id,
                         title = step.title,
                         action = ColumnPreflightAction.MANUAL,
-                        reason = if (step.optional) "可选项，需要你自己决定" else "需要你手动完成",
+                        reason = if (step.optional) ksuApp.getString(R.string.column_wizard_preflight_reason_optional_self) else ksuApp.getString(R.string.column_wizard_preflight_reason_manual),
                     )
                     continue
                 }
@@ -492,9 +492,9 @@ class ColumnWizardViewModel(
                     "installmodule" -> {
                         val id = step.source.moduleId.trim()
                         if (isValidColumnModuleId(id) && ColumnRootIo.isDirectory("/data/adb/modules/$id")) {
-                            ColumnPreflightAction.SKIP to "模块 $id 已安装，会跳过"
+                            ColumnPreflightAction.SKIP to ksuApp.getString(R.string.column_wizard_preflight_module_installed, id)
                         } else {
-                            ColumnPreflightAction.NEW to "会下载并安装"
+                            ColumnPreflightAction.NEW to ksuApp.getString(R.string.column_wizard_preflight_download_install)
                         }
                     }
                     "installapp" -> {
@@ -502,20 +502,20 @@ class ColumnWizardViewModel(
                         // 预检必须用同一字段；旧数据可能只填了 moduleId，所以留作兜底。
                         val pkg = step.source.packageName.trim().ifEmpty { step.source.moduleId.trim() }
                         if (pkg.isNotEmpty() && packageInstalled(pkg)) {
-                            ColumnPreflightAction.SKIP to "应用已安装，会跳过"
+                            ColumnPreflightAction.SKIP to ksuApp.getString(R.string.column_wizard_preflight_app_installed)
                         } else {
-                            ColumnPreflightAction.NEW to "会下载并交给系统安装器"
+                            ColumnPreflightAction.NEW to ksuApp.getString(R.string.column_wizard_preflight_download_app_installer)
                         }
                     }
                     "writefile", "writeconfig" -> {
                         val path = step.filePath.trim()
                         val current = runCatching { ColumnRootIo.readText(path) }.getOrNull()
                         when {
-                            current == null -> ColumnPreflightAction.NEW to "会新建 $path"
+                            current == null -> ColumnPreflightAction.NEW to ksuApp.getString(R.string.column_wizard_preflight_create_file, path)
                             step.fileContent.contains("\${keybox}") ->
-                                ColumnPreflightAction.OVERWRITE to "会覆盖 $path（先备份到回滚账本）"
-                            current == step.fileContent -> ColumnPreflightAction.SKIP to "内容一致，会跳过"
-                            else -> ColumnPreflightAction.OVERWRITE to "会覆盖 $path（先备份到回滚账本）"
+                                ColumnPreflightAction.OVERWRITE to ksuApp.getString(R.string.column_wizard_preflight_overwrite_backup, path)
+                            current == step.fileContent -> ColumnPreflightAction.SKIP to ksuApp.getString(R.string.column_wizard_preflight_content_same)
+                            else -> ColumnPreflightAction.OVERWRITE to ksuApp.getString(R.string.column_wizard_preflight_overwrite_backup, path)
                         }
                     }
                     "writehmaconfig" -> {
@@ -527,13 +527,13 @@ class ColumnWizardViewModel(
                             ).out.any { it.trim().startsWith("/") }
                         }.getOrDefault(false)
                         if (hasConfig) {
-                            ColumnPreflightAction.OVERWRITE to "会在现有 HMA 配置上合并（保留你已有的模板与目标）"
+                            ColumnPreflightAction.OVERWRITE to ksuApp.getString(R.string.column_wizard_preflight_merge_hma)
                         } else {
-                            ColumnPreflightAction.NEW to "会写入新的 HMA 配置"
+                            ColumnPreflightAction.NEW to ksuApp.getString(R.string.column_wizard_preflight_new_hma)
                         }
                     }
-                    "runcommand" -> ColumnPreflightAction.NEW to "会执行一条命令"
-                    else -> ColumnPreflightAction.MANUAL to "需要你手动完成"
+                    "runcommand" -> ColumnPreflightAction.NEW to ksuApp.getString(R.string.column_wizard_preflight_run_command)
+                    else -> ColumnPreflightAction.MANUAL to ksuApp.getString(R.string.column_wizard_preflight_reason_manual)
                 }
                 items += ColumnPreflightItem(
                     stepId = step.id,
@@ -599,21 +599,23 @@ class ColumnWizardViewModel(
                         val isApp = _uiState.value.stepStates
                             .firstOrNull { it.step.id == stepId }?.step?.kind
                             ?.trim()?.equals("installApp", ignoreCase = true) == true
-                        val what = if (isApp) "应用" else "模块"
+                        val what = if (isApp) ksuApp.getString(R.string.column_wizard_app_word) else ksuApp.getString(R.string.column_wizard_module_word)
                         updateStep(stepId) {
                             it.copy(
                                 status = ColumnStepStatus.PENDING,
                                 message = ksuApp.getString(R.string.mo_col_missing_module_app, what, verdict.moduleId),
                             )
                         }
-                        appendLog("恢复进度：${what}「${verdict.moduleId}」已不存在，该步骤退回待执行")
+                        appendLog(ksuApp.getString(R.string.column_wizard_log_missing_module_app, what, verdict.moduleId))
                         downgraded = true
                     }
                     is RestoreVerdict.Unverifiable -> {
                         updateStep(stepId) { it.copy(message = markAsStale(it.message)) }
                         appendLog(
-                            "恢复进度：无法复核模块「${verdict.moduleId.ifEmpty { "（未知）" }}」的安装状态" +
-                                "（root 不可用或模块 id 无法校验），保留上次记录并标注",
+                            ksuApp.getString(
+                                R.string.column_wizard_log_unverifiable,
+                                verdict.moduleId.ifEmpty { ksuApp.getString(R.string.column_wizard_unknown_parenthetical) },
+                            ),
                         )
                     }
                 }
@@ -657,29 +659,29 @@ class ColumnWizardViewModel(
             // NEEDS_USER 是「等你动手」：前面的步骤没处理完，后面的步骤不能越过它继续跑，
             // 否则一键执行会假装成功、把没装好的东西留到最后自检才暴露。
             if (status == ColumnStepStatus.NEEDS_USER) {
-                stopReason = "「${step.title}」需要你手动处理后点「我已处理」"
+                stopReason = ksuApp.getString(R.string.column_wizard_stop_needs_user, step.title)
                 break
             }
             if (step.optIn && step.id !in state.optedIn) continue
             // 可选但用户已经勾了「纳入一键执行」的，就当作要执行；只有没勾的才停下来问。
             if (step.optional && step.id !in state.optedIn) {
-                stopReason = "「${step.title}」是可选项，装不装由你决定"
+                stopReason = ksuApp.getString(R.string.column_wizard_stop_optional, step.title)
                 break
             }
             if (!step.isAutoRunnable()) {
-                stopReason = "「${step.title}」需要你手动做"
+                stopReason = ksuApp.getString(R.string.column_wizard_stop_manual, step.title)
                 break
             }
             planned += step
         }
         if (planned.isEmpty()) {
-            appendLog(stopReason ?: "没有可以自动执行的步骤了；剩下的都需要你手动处理")
+            appendLog(stopReason ?: ksuApp.getString(R.string.column_wizard_no_auto_steps))
             maybeFinish()
             return
         }
         runningStep = true
         _uiState.update { it.copy(running = true, error = "") }
-        appendLog("一键执行：本次自动处理 ${planned.size} 个步骤")
+        appendLog(ksuApp.getString(R.string.column_wizard_run_all_planned, planned.size))
         runAllJob = viewModelScope.launch {
             try {
                 // 等密钥预取完成再开始，避免需要 keybox 的步骤因为「还没拉到」直接失败。
@@ -697,7 +699,7 @@ class ColumnWizardViewModel(
                         }
                         // 手机突然黑屏重启会吓到人：先倒计时并在界面上说清楚「回来后会自动接着跑」。
                         if (!confirmRebootBeforeRunning()) {
-                            appendLog("已暂停：等你手动重启设备。回来后打开 App 会自动接着跑剩下的步骤")
+                            appendLog(ksuApp.getString(R.string.column_wizard_paused_reboot_manual))
                             return@launch
                         }
                     }
@@ -707,7 +709,7 @@ class ColumnWizardViewModel(
                         step.confirm.isNotBlank() &&
                         !confirmStepBeforeRunning(step)
                     ) {
-                        appendLog("已暂停：「" + step.title + "」没有确认，剩下的步骤没有执行")
+                        appendLog(ksuApp.getString(R.string.column_wizard_paused_confirm_missing, step.title))
                         break
                     }
                     val result = executeStep(step, force = false)
@@ -726,48 +728,48 @@ class ColumnWizardViewModel(
                             null
                         }
                         if (fallback != null) {
-                            appendLog("「${step.title}」没装上，改用备选方案「${fallback.title}」")
+                            appendLog(ksuApp.getString(R.string.column_wizard_fallback_used, step.title, fallback.title))
                             val retry = executeStep(fallback, force = false)
                             if (retry.isFailure) {
                                 _uiState.update { it.copy(error = retry.message) }
-                                appendLog("备选方案也失败，一键执行停在这里")
+                                appendLog(ksuApp.getString(R.string.column_wizard_fallback_failed))
                                 return@launch
                             }
-                            appendLog("备选方案已装好：${fallback.title}")
+                            appendLog(ksuApp.getString(R.string.column_wizard_fallback_installed, fallback.title))
                             // 主步骤已经由备选方案替代，不能让它继续以 FAILED 卡住「专题完成」判定。
                             updateStep(step.id) {
                                 it.copy(
                                     status = ColumnStepStatus.SKIPPED,
-                                    message = "已由备选方案替代：${fallback.title}",
+                                    message = ksuApp.getString(R.string.column_wizard_replaced_by_fallback, fallback.title),
                                 )
                             }
                             continue
                         }
                         _uiState.update { it.copy(error = result.message) }
-                        appendLog("步骤「${step.title}」失败，一键执行停在这里（修正后可以重试这一步）")
+                        appendLog(ksuApp.getString(R.string.column_wizard_step_failed_stopped_log, step.title))
                         return@launch
                     }
                     // NEEDS_USER 不是成功：必须停下来等用户处理，不能继续跑后面的步骤。
                     if (result.status == ColumnStepStatus.NEEDS_USER) {
-                        appendLog("「${step.title}」需要你手动处理后点「我已处理」，一键执行先停在这里")
+                        appendLog(ksuApp.getString(R.string.column_wizard_stop_needs_user_runall, step.title))
                         return@launch
                     }
                     // 重启命令已经发出去：进程马上会被杀掉，后面的步骤要等设备回来后由续跑逻辑接着做。
                     if (step.kind.trim().equals("reboot", ignoreCase = true) &&
                         result.status == ColumnStepStatus.SUCCESS
                     ) {
-                        appendLog("设备正在重启，回来后会自动接着跑剩下的步骤")
+                        appendLog(ksuApp.getString(R.string.column_wizard_rebooting_resume))
                         return@launch
                     }
-                    appendLog("进度：${index + 1}/${planned.size}")
+                    appendLog(ksuApp.getString(R.string.column_wizard_progress_detail, index + 1, planned.size))
                 }
                 maybeFinish()
                 appendLog(
-                    if (stopReason != null) "自动步骤都执行完了；接下来：$stopReason"
-                    else "自动步骤都执行完了；剩下的需要你手动确认",
+                    if (stopReason != null) ksuApp.getString(R.string.column_wizard_done_remaining_stop, stopReason)
+                    else ksuApp.getString(R.string.column_wizard_done_remaining_manual),
                 )
             } finally {
-                if (!isActive) appendLog("已停止一键执行，已经跑完的步骤会保留")
+                if (!isActive) appendLog(ksuApp.getString(R.string.column_wizard_run_stopped_kept))
                 runAllJob = null
                 runningStep = false
                 _uiState.update { it.copy(running = false) }
@@ -786,7 +788,7 @@ class ColumnWizardViewModel(
     fun cancelRunAll() {
         val job = runAllJob ?: return
         if (!job.isActive) return
-        appendLog("正在停止一键执行…")
+        appendLog(ksuApp.getString(R.string.column_wizard_stopping_run_all))
         job.cancel()
     }
 
@@ -830,11 +832,11 @@ class ColumnWizardViewModel(
                     if (keyboxContent != null) return@onSuccess
                     keyboxContent = content
                     _uiState.update { it.copy(keyboxReady = true) }
-                    appendLog("密钥材料已就绪（${content.length} 字节），sha256 与专栏登记的指纹一致")
+                    appendLog(ksuApp.getString(R.string.column_wizard_keybox_prefetch_fingerprint_ready, content.length))
                     return@launch
                 }.onFailure { reason = it.message }
             }
-            appendLog("没能自动获取密钥材料：${reason ?: "未知原因"}；涉及密钥的步骤会要求你自己选择文件")
+            appendLog(ksuApp.getString(R.string.column_wizard_keybox_prefetch_failed, reason ?: ksuApp.getString(R.string.common_unknown_reason)))
             // 预取有了结论（失败）才让「选文件」卡片出现：成功或还在路上都不该闪一下。
             _uiState.update { it.copy(keyboxPrefetchDone = true) }
         }
@@ -850,19 +852,19 @@ class ColumnWizardViewModel(
     fun provideKeybox(content: String): String? {
         val text = content.trim()
         if (text.length < MIN_KEYBOX_LENGTH) {
-            return "这个文件太小了（${text.length} 字符），看起来不是完整的 keybox.xml"
+            return ksuApp.getString(R.string.column_wizard_keybox_too_small, text.length)
         }
         if (!text.contains("BEGIN CERTIFICATE")) {
-            return "没找到证书段（BEGIN CERTIFICATE），这不是 keybox.xml"
+            return ksuApp.getString(R.string.column_wizard_keybox_no_cert)
         }
         if (!text.contains("PRIVATE KEY")) {
-            return "没找到私钥段（PRIVATE KEY），这不是 keybox.xml"
+            return ksuApp.getString(R.string.column_wizard_keybox_no_private_key)
         }
         keyboxContent = text
         // 用户自己选的本地材料替换了预取内容：远程那份缓存不要再被下一次进入复用。
         ColumnKeyboxCache.invalidate()
         _uiState.update { it.copy(keyboxReady = true) }
-        appendLog("已载入本地密钥材料（${text.length} 字符），只用于本次向导，商店不会保存")
+        appendLog(ksuApp.getString(R.string.column_wizard_keybox_local_loaded, text.length))
         return null
     }
 
@@ -896,7 +898,7 @@ class ColumnWizardViewModel(
                         ColumnProgressStore.markPendingResume(ksuApp, runningColumn, runningTopic.id, step.id)
                     }
                     if (!confirmRebootBeforeRunning()) {
-                        appendLog("已暂停：等你手动重启设备")
+                        appendLog(ksuApp.getString(R.string.column_wizard_paused_reboot_manual_step))
                         return@launch
                     }
                 }
@@ -919,7 +921,7 @@ class ColumnWizardViewModel(
     /** 真正执行一步并把结果写回状态；[runStep] 与 [runAll] 共用。异常一律收敛成失败结果。 */
     private suspend fun CoroutineScope.executeStep(step: RepoColumnStep, force: Boolean): ColumnStepResult {
         val topic = this@ColumnWizardViewModel.topic
-            ?: return ColumnStepResult(ColumnStepStatus.SKIPPED, "向导还没启动")
+            ?: return ColumnStepResult(ColumnStepStatus.SKIPPED, ksuApp.getString(R.string.column_wizard_wizard_not_started))
         updateStep(step.id) { it.copy(status = ColumnStepStatus.RUNNING, message = "", upgrade = null) }
         val context = ColumnRunContext(
             keyboxContent = keyboxContent,
@@ -934,7 +936,7 @@ class ColumnWizardViewModel(
         } catch (error: Exception) {
             ColumnStepResult(
                 status = ColumnStepStatus.FAILED,
-                message = "执行异常：${error.message ?: "未知错误"}",
+                message = ksuApp.getString(R.string.column_wizard_step_exception, error.message ?: ksuApp.getString(R.string.common_unknown_error)),
             )
         }
         updateStep(step.id) {
@@ -964,12 +966,12 @@ class ColumnWizardViewModel(
         if (_uiState.value.done) return
         // 非可选项不许跳过：跳过等于「假装做了」，重启和验收会被糊弄过去，最后自检一片红。
         if (!step.optional) {
-            appendLog("「${step.title}」不是可选项，不能跳过；确实做过了请点「标记为已完成」")
+            appendLog(ksuApp.getString(R.string.column_wizard_skip_not_optional, step.title))
             return
         }
         // 状态标签已经显示「已跳过」，这里不再重复写一遍。
         updateStep(step.id) { it.copy(status = ColumnStepStatus.SKIPPED, message = "") }
-        appendLog("跳过步骤「${step.title}」")
+        appendLog(ksuApp.getString(R.string.column_wizard_step_skipped, step.title))
         maybeFinish()
     }
 
@@ -978,7 +980,7 @@ class ColumnWizardViewModel(
         if (runningStep) return
         // 状态标签同样已显示完成，不再重复。
         updateStep(step.id) { it.copy(status = ColumnStepStatus.SUCCESS, message = "") }
-        appendLog("「${step.title}」已标记为完成")
+        appendLog(ksuApp.getString(R.string.column_wizard_step_marked_done, step.title))
         maybeFinish()
     }
 
@@ -995,7 +997,7 @@ class ColumnWizardViewModel(
                     throw error
                 } catch (error: Exception) {
                     ColumnRollbackReport(
-                        listOf(ksuApp.getString(R.string.mo_col_rollback_failed, error.message ?: "未知错误")),
+                        listOf(ksuApp.getString(R.string.mo_col_rollback_failed, error.message ?: ksuApp.getString(R.string.common_unknown_error))),
                         complete = false,
                     )
                 }
@@ -1025,10 +1027,10 @@ class ColumnWizardViewModel(
                             },
                         )
                     }
-                    appendLog("已回滚到开始前的状态，可以重新执行")
+                    appendLog(ksuApp.getString(R.string.column_wizard_rollback_done))
                 } else {
                     // 还有失败项留在账本里：进度不能清，否则用户看不到刚才撤了什么、也没法再点一次回滚。
-                    val message = "回滚未全部完成，失败项已保留在账本里，修复后可再次回滚"
+                    val message = ksuApp.getString(R.string.column_wizard_rollback_incomplete)
                     _uiState.update { it.copy(error = message) }
                     appendLog(message)
                 }
@@ -1046,12 +1048,19 @@ class ColumnWizardViewModel(
                 val checks = selfCheck.check(ColumnCheckIds.ALL)
                 _uiState.update { it.copy(checks = checks) }
                 checks.forEach { result ->
-                    appendLog("自检 ${result.id}：${if (result.passed) "通过" else "未通过"} — ${result.detail}")
+                    appendLog(
+                        ksuApp.getString(
+                            R.string.column_wizard_selfcheck_log,
+                            result.id,
+                            if (result.passed) ksuApp.getString(R.string.column_wizard_check_pass) else ksuApp.getString(R.string.column_wizard_check_fail),
+                            result.detail,
+                        ),
+                    )
                 }
             } catch (error: kotlinx.coroutines.CancellationException) {
                 throw error
             } catch (error: Exception) {
-                appendLog("自检失败：${error.message ?: "未知错误"}")
+                appendLog(ksuApp.getString(R.string.column_wizard_selfcheck_failed, error.message ?: ksuApp.getString(R.string.common_unknown_error)))
             }
         }
     }
@@ -1094,7 +1103,7 @@ class ColumnWizardViewModel(
                 _uiState.update { it.copy(selfCheckHint = false) }
             }
         }
-        appendLog("全部步骤已处理完毕，下面是当前环境的自检结果")
+        appendLog(ksuApp.getString(R.string.column_wizard_all_steps_done))
     }
 
     /** 用户关掉庆祝 overlay。 */
@@ -1115,7 +1124,7 @@ class ColumnWizardViewModel(
         try {
             var left = REBOOT_COUNTDOWN_SECONDS
             _uiState.update { it.copy(rebootCountdown = left) }
-            appendLog("${left} 秒后重启设备；回来后会自动接着跑剩下的步骤，不用再点一次")
+            appendLog(ksuApp.getString(R.string.column_wizard_reboot_countdown, left))
             while (left > 0) {
                 // 每秒看一次用户有没有点按钮；没点就继续倒数。
                 val answered = withTimeoutOrNull(1_000L) { decision.await() }

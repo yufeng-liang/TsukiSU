@@ -251,7 +251,7 @@ internal object BackupToolGroup : AiToolGroup {
         // force = true：spec 承诺「总是弹确认卡」；scope 把授权锁到这一条条目 + 这个模式，
         // 用户点「本次请求始终允许」也只对这一条生效，换一条或换一种模式都要重新点。
         if (!context.confirm(
-                aiContext.getString(R.string.ai_approval_backup_restore),
+                aiContext.getString(R.string.ai_approval_backup_restore).orEmpty(),
                 modeLine + "\n" + facts,
                 force = true,
                 scope = "backup_restore:" + origin + "/" + kind + "#" + entryId + "/" + mode,

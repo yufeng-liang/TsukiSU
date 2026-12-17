@@ -441,7 +441,7 @@ fun ModuleRepoScreenMiuix(
                                         )
                                         if (module.metamodule) {
                                             Text(
-                                                text = "META",
+                                                text = stringResource(R.string.module_card_tag_meta),
                                                 style = MiuixTheme.textStyles.footnote1,
                                                 color = metaTint,
                                                 modifier = Modifier
@@ -455,7 +455,7 @@ fun ModuleRepoScreenMiuix(
                                         }
                                         if (module.zygisk) {
                                             Text(
-                                                text = "ZYGISK",
+                                                text = stringResource(R.string.module_card_tag_zygisk),
                                                 style = MiuixTheme.textStyles.footnote1,
                                                 color = metaTint,
                                                 modifier = Modifier
@@ -583,7 +583,7 @@ fun ModuleRepoScreenMiuix(
                                 }
                                 if (module.moduleId.isNotEmpty()) {
                                     Text(
-                                        text = "ID: ${module.moduleId}",
+                                        text = stringResource(R.string.module_repo_id_prefix, module.moduleId),
                                         style = MiuixTheme.textStyles.footnote1,
                                         fontWeight = FontWeight.Medium,
                                         color = colorScheme.onSurfaceVariantSummary,
@@ -882,7 +882,7 @@ fun ModuleRepoScreenMiuix(
                                                 )
                                                 if (module.metamodule) {
                                                     Text(
-                                                        text = "META",
+                                                        text = stringResource(R.string.module_card_tag_meta),
                                                         style = MiuixTheme.textStyles.footnote1,
                                                         color = metaTint,
                                                         modifier = Modifier
@@ -896,7 +896,7 @@ fun ModuleRepoScreenMiuix(
                                                 }
                                                 if (module.zygisk) {
                                                     Text(
-                                                        text = "ZYGISK",
+                                                        text = stringResource(R.string.module_card_tag_zygisk),
                                                         style = MiuixTheme.textStyles.footnote1,
                                                         color = metaTint,
                                                         modifier = Modifier
@@ -953,7 +953,7 @@ fun ModuleRepoScreenMiuix(
                                         }
                                         if (module.moduleId.isNotEmpty()) {
                                             Text(
-                                                text = "ID: ${module.moduleId}",
+                                                text = stringResource(R.string.module_repo_id_prefix, module.moduleId),
                                                 style = MiuixTheme.textStyles.footnote1,
                                                 fontWeight = FontWeight.Medium,
                                                 color = colorScheme.onSurfaceVariantSummary,
@@ -1850,7 +1850,7 @@ fun InfoPage(
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             if (module.metamodule) {
                                 Text(
-                                    text = "META",
+                                    text = stringResource(R.string.module_card_tag_meta),
                                     style = MiuixTheme.textStyles.footnote1,
                                     color = metaTint,
                                     modifier = Modifier
@@ -1863,7 +1863,7 @@ fun InfoPage(
                             }
                             if (module.zygisk) {
                                 Text(
-                                    text = "ZYGISK",
+                                    text = stringResource(R.string.module_card_tag_zygisk),
                                     style = MiuixTheme.textStyles.footnote1,
                                     color = metaTint,
                                     modifier = Modifier

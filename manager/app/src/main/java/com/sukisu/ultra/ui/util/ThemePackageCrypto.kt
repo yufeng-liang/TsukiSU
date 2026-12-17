@@ -8,6 +8,15 @@ import javax.crypto.Cipher
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
+/**
+ * 主题包流式加解密（AES/GCM）。
+ *
+ * **设计边界（务必先读）**：这里的密钥是编译进 APK 的硬编码常量，逆向后可被提取，因此：
+ * - 本加密只用于**结构防篡改 / 混淆**（让改包、拼包、伪造主题包变得不直接），**不提供机密性**；
+ * - **绝不能**把凭据、令牌、隐私内容写进主题包；任何需要保密的数据应走设备绑定的 Keystore
+ *   信封（参考 AccountTokenStore / ModuleUploadPrefs），而不是本类；
+ * - 改密钥会破坏与已分享主题包的兼容，属于协议级变更，不能随手调整。
+ */
 object ThemePackageCrypto {
     private val MAGIC = byteArrayOf('S'.code.toByte(), 'K'.code.toByte(), 'T'.code.toByte(), 'H'.code.toByte())
     const val HEADER_SIZE = 4
@@ -21,7 +30,8 @@ object ThemePackageCrypto {
      */
     private const val STREAM_BUFFER_SIZE = 256 * 1024
 
-    // 48-byte precomputed hash of theme key
+    // 48-byte precomputed hash of theme key（硬编码在 APK 内，仅防篡改/混淆，见 object KDoc；
+    // 不要据此存放任何机密内容）
     private val HASH_BYTES = byteArrayOf(
         0x41.toByte(), 0xdc.toByte(), 0x17.toByte(), 0x4e.toByte(), 0x50.toByte(), 0x96.toByte(), 0xb4.toByte(), 0xee.toByte(),
         0x93.toByte(), 0x31.toByte(), 0x1c.toByte(), 0xc8.toByte(), 0x92.toByte(), 0xb1.toByte(), 0x32.toByte(), 0xe2.toByte(),

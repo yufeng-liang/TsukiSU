@@ -1127,7 +1127,7 @@ private fun ModuleItem(
                 ) {
                     if (module.metamodule) {
                         StatusTag(
-                            "META",
+                            stringResource(R.string.module_card_tag_meta),
                             modifier = Modifier.padding(bottom = 4.dp),
                             contentColor = MaterialTheme.colorScheme.onPrimary,
                             backgroundColor = MaterialTheme.colorScheme.primary
@@ -1135,7 +1135,7 @@ private fun ModuleItem(
                     }
                     if (module.zygisk) {
                         StatusTag(
-                            "ZYGISK",
+                            stringResource(R.string.module_card_tag_zygisk),
                             modifier = Modifier.padding(bottom = 4.dp),
                             contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
                             backgroundColor = MaterialTheme.colorScheme.tertiaryContainer

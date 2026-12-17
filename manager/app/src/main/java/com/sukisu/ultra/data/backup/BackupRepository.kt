@@ -129,17 +129,29 @@ class BackupRepository(private val context: Context = ksuApp) {
     /** 云端是否已配置：开关打开且地址非空。 */
     fun cloudConfigured(): Boolean = settings.backupCloudEnabled && settings.webDavUrl.isNotBlank()
 
-    /** 每次调用按当前设置重新装配一个后端（OkHttp 客户端 + staging 目录）。 */
+    /**
+     * 云端后端共用的 OkHttp 客户端。
+     *
+     * 以前每次装配云端后端都新建一个 client：每个 client 自带一套连接池与调度线程，备份页、
+     * 自动备份、测连接各建一次，短时间内就会留下多套空闲池。这里收敛成进程级一份，按需惰性
+     * 创建；超时口径统一（连接 15s / 读写 60s），调用方不再各自配。复用同一个 client 不会泄漏
+     * 连接池——池随 client 存活，进程结束才释放；也不改变调用方行为：请求仍按各自后端发出。
+     */
+    private val sharedCloudClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(60, TimeUnit.SECONDS)
+            .writeTimeout(60, TimeUnit.SECONDS)
+            .build()
+    }
+
+    /** 每次调用按当前设置重新装配一个后端（凭据 + staging 目录）；客户端复用 [sharedCloudClient]。 */
     private fun cloudStorage(
         url: String = settings.webDavUrl,
         user: String = settings.webDavUser,
         pass: String = settings.webDavPassword,
     ): WebDavBackupStorage = WebDavBackupStorage(
-        client = OkHttpClient.Builder()
-            .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(60, TimeUnit.SECONDS)
-            .writeTimeout(60, TimeUnit.SECONDS)
-            .build(),
+        client = sharedCloudClient,
         baseUrl = url,
         username = user,
         password = pass,

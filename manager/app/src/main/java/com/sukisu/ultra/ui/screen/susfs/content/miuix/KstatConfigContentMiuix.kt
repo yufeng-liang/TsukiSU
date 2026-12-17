@@ -89,9 +89,9 @@ fun KstatConfigContentMiuix(
     }
 
     BottomActionButtonsMiuix(
-        primaryButtonText = stringResource(R.string.add),
+        primaryButtonText = stringResource(R.string.add_kstat_path_title),
         onPrimaryClick = onAddKstat,
-        secondaryButtonText = stringResource(R.string.add),
+        secondaryButtonText = stringResource(R.string.add_kstat_statically_title),
         onSecondaryClick = onAddKstatStatically,
         isLoading = isLoading
     )

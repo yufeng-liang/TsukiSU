@@ -277,6 +277,9 @@
             </intent-filter>
         </activity-alias>
 
+        <!-- 保留 exported="true"：桌面图标快捷方式（动态 + 固定，见 ui/util/module/Shortcut.kt）
+             的 Intent 显式指向本 Activity，由系统/Launcher 在本应用之外拉起；改成不导出会导致
+             快捷方式点击无法启动。实现内部只做 launcher 入口解析后转发到 MainActivity，无提权动作。 -->
         <activity
             android:name=".ui.AppIconShortcutActivity"
             android:exported="true"

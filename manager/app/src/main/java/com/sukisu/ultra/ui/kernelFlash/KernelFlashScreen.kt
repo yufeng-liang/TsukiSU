@@ -138,7 +138,15 @@ fun KernelFlashScreen(
             destructive = true,
         )
         if (confirmed != ConfirmResult.Confirmed) return@LaunchedEffect
-        if (!horizonKernelState.tryStartFlashing()) return@LaunchedEffect
+        // 进程级单飞锁：已有另一个刷写会话在跑时，拒绝再发起第二个并发刷写。
+        if (!KernelFlashGlobalLock.tryAcquire(horizonKernelState)) {
+            horizonKernelState.setError(context.getString(R.string.kernel_flash_already_running))
+            return@LaunchedEffect
+        }
+        if (!horizonKernelState.tryStartFlashing()) {
+            KernelFlashGlobalLock.release(horizonKernelState)
+            return@LaunchedEffect
+        }
         try {
             HorizonKernelWorker(
                 context = context.applicationContext,
@@ -149,6 +157,7 @@ fun KernelFlashScreen(
                 kpmUndoPatch = kpmUndoPatch,
             ).also { horizonKernelState.attach(it) }.start()
         } catch (e: Exception) {
+            KernelFlashGlobalLock.release(horizonKernelState)
             horizonKernelState.setError(e.message ?: context.getString(R.string.horizon_unknown_error))
         }
     }

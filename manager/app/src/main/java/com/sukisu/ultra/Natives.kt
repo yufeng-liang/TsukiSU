@@ -213,8 +213,8 @@ object Natives {
         val rootTemplate: String? = null,
         val uid: Int = ROOT_UID,
         val gid: Int = ROOT_GID,
-        val groups: List<Int> = mutableListOf(),
-        val capabilities: List<Int> = mutableListOf(),
+        val groups: List<Int> = listOf(),
+        val capabilities: List<Int> = listOf(),
         val context: String = KERNEL_SU_DOMAIN,
         val namespace: Int = Namespace.INHERITED.ordinal,
 

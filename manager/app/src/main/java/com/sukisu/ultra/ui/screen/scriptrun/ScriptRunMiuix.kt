@@ -176,9 +176,15 @@ private fun ScriptInfoMiuix(state: ScriptRunUiState, prepared: PreparedScript, a
         BasicComponent(
             title = manifest.name,
             summary = buildString {
-                append(scriptSubtitle(manifest.id, manifest.version, manifest.versionCode))
+                append(scriptSubtitle(context, manifest.id, manifest.version, manifest.versionCode))
                 if (manifest.author.isNotBlank()) {
-                    append('\n').append(stringResource(R.string.module_author)).append(": ").append(manifest.author)
+                    append('\n').append(
+                        stringResource(
+                            R.string.script_author_line,
+                            stringResource(R.string.module_author),
+                            manifest.author
+                        )
+                    )
                 }
                 if (manifest.description.isNotBlank()) append('\n').append(manifest.description)
             },

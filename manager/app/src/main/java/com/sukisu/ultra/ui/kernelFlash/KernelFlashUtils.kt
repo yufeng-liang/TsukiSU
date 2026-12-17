@@ -3,6 +3,7 @@ package com.sukisu.ultra.ui.kernelFlash
 import android.content.Context
 import android.net.Uri
 import com.sukisu.ultra.ui.kernelFlash.state.HorizonKernelState
+import java.util.concurrent.atomic.AtomicReference
 
 object KernelFlashStateHolder {
     var currentState: HorizonKernelState? = null
@@ -106,5 +107,22 @@ object KernelFlashSessionStore {
             prefs(context).getString(KEY_STATE, null)
         }.getOrNull() ?: return false
         return raw == STATE_RUNNING
+    }
+}
+
+/**
+ * 进程级刷写互斥锁：单飞（single-flight）兜底，防止旧 worker 尚未结束时
+ * 重进页面再发起一个并发刷写会话。锁只在内存中，进程被回收后随进程一起消失，
+ * 磁盘侧的中断残留仍由 [KernelFlashSessionStore] 负责提示。
+ */
+object KernelFlashGlobalLock {
+    private val holder = AtomicReference<HorizonKernelState?>(null)
+
+    /** 尝试获取锁；已有其他刷写会话持锁时返回 false。 */
+    fun tryAcquire(state: HorizonKernelState): Boolean = holder.compareAndSet(null, state)
+
+    /** 释放锁；仅当持有者匹配时才清空，避免误释放后续会话持有的锁。 */
+    fun release(state: HorizonKernelState) {
+        holder.compareAndSet(state, null)
     }
 }

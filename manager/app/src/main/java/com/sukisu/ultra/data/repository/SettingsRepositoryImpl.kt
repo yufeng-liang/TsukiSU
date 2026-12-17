@@ -153,6 +153,10 @@ class SettingsRepositoryImpl : SettingsRepository {
 
     private companion object {
         private const val INTENT_TOKEN_KEY = "intent_token"
+        private const val THEME_TOKEN_KEY = "theme_store_token"
+        /** 主题商店令牌的 Keystore 别名，与 WebDAV / 账号令牌各自独立，互不连坐。 */
+        private const val THEME_TOKEN_KEY_ALIAS = "tsukisu_theme_token"
+        private const val ENVELOPE_PREFIX = "v1:"
         private val secureRandom = SecureRandom()
     }
 
@@ -187,6 +191,50 @@ class SettingsRepositoryImpl : SettingsRepository {
             runCatching { prefs.edit().remove(key).apply() }
                 .onFailure { Log.w("Settings", "failed to remove plaintext access setting $key", it) }
         }
+    }
+
+    /**
+     * 读主题商店令牌：信封走 Keystore 解密；读到升级前的旧版明文时先用它（不逼用户重登），
+     * 并在成功后 best-effort 迁移成密文。解密失败按空串处理（失败关闭），不把裸令牌带出来。
+     */
+    private fun readThemeToken(): String {
+        val raw = themeAccessPrefs.getString(THEME_TOKEN_KEY, null)
+            ?: prefs.getString(THEME_TOKEN_KEY, null)
+            ?: return ""
+        if (!raw.startsWith(ENVELOPE_PREFIX)) {
+            migratePlaintextThemeToken(raw)
+            return raw
+        }
+        val key = runCatching { KeystoreKeyProvider.key(THEME_TOKEN_KEY_ALIAS) }.getOrNull() ?: return ""
+        return runCatching { CredentialCipher.decrypt(key, raw) }.getOrDefault("")
+    }
+
+    /** 旧明文一次性迁移成密文；Keystore 不可用时保留明文，等下次恢复再迁，不在这里崩。 */
+    private fun migratePlaintextThemeToken(plain: String) {
+        val envelope = runCatching {
+            CredentialCipher.encrypt(KeystoreKeyProvider.key(THEME_TOKEN_KEY_ALIAS), plain)
+        }.getOrNull() ?: return
+        themeAccessPrefs.edit { putString(THEME_TOKEN_KEY, envelope) }
+        runCatching { prefs.edit().remove(THEME_TOKEN_KEY) }
+    }
+
+    /**
+     * 写令牌：有 Keystore 就落密文；加密失败（系统密钥库不可用）失败关闭——撤掉旧令牌、
+     * 绝不写明文，读回即为空，与"没配令牌"一致。空值直接清掉令牌。
+     */
+    private fun saveThemeToken(value: String) {
+        if (value.isBlank()) {
+            themeAccessPrefs.edit { remove(THEME_TOKEN_KEY) }
+            runCatching { prefs.edit().remove(THEME_TOKEN_KEY) }
+            return
+        }
+        val envelope = runCatching {
+            CredentialCipher.encrypt(KeystoreKeyProvider.key(THEME_TOKEN_KEY_ALIAS), value)
+        }.getOrNull()
+        themeAccessPrefs.edit {
+            if (envelope == null) remove(THEME_TOKEN_KEY) else putString(THEME_TOKEN_KEY, envelope)
+        }
+        runCatching { prefs.edit().remove(THEME_TOKEN_KEY) }
     }
 
     override var customBackgroundUri: String
@@ -352,8 +400,8 @@ class SettingsRepositoryImpl : SettingsRepository {
         set(value) = prefs.edit { putString("theme_store_base_url", value.trim()) }
 
     override var themeStoreToken: String
-        get() = themeAccessSetting("theme_store_token") ?: ""
-        set(value) = saveThemeAccessSetting("theme_store_token", value.trim())
+        get() = readThemeToken()
+        set(value) = saveThemeToken(value.trim())
 
     override var themeStoreAuthorId: String
         get() = prefs.getString("theme_store_author_id", "") ?: ""

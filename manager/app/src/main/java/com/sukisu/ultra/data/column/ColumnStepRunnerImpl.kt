@@ -992,16 +992,34 @@ class ColumnStepRunnerImpl(
     private fun reboot(step: RepoColumnStep, log: StepLog): ColumnStepResult {
         // 同上：note 已经在说明区展示，message 只讲这一步现在要做什么。
         log.line("执行重启命令：reboot（${step.title}）")
-        return try {
-            val process = ProcessBuilder("su", "-c", "reboot").start()
+        val process = ProcessBuilder("su", "-c", "reboot").start()
+        try {
             // 独立进程通常来不及返回就被重启杀掉；能等到退出码时检查一下，避免把权限错误当成功。
-            if (process.waitFor(3, java.util.concurrent.TimeUnit.SECONDS) && process.exitValue() != 0) {
+            val finished = process.waitFor(3, java.util.concurrent.TimeUnit.SECONDS)
+            if (finished && process.exitValue() != 0) {
                 return failed("重启命令退出码 ${process.exitValue()}，请手动重启设备后回来继续", log)
             }
-            ColumnStepResult(ColumnStepStatus.SUCCESS, "设备正在重启…", log.text())
+            if (!finished) {
+                // 超时没退出：进程多半卡在权限/握手，destroy 回收，不留一个挂住的子进程。
+                process.destroy()
+            }
+            return ColumnStepResult(ColumnStepStatus.SUCCESS, "设备正在重启…", log.text())
         } catch (e: Exception) {
-            failed("重启失败：${e.message ?: e.javaClass.simpleName}，请手动重启设备后回来继续", log)
+            process.destroy()
+            return failed("重启失败：${e.message ?: e.javaClass.simpleName}，请手动重启设备后回来继续", log)
+        } finally {
+            // 消费/关闭 stdout/stderr：管道缓冲区塞满会让子进程写阻塞，句柄不关也会泄漏。
+            // 读到 EOF 即丢弃内容（reboot 本身不写输出），不用 Java 11 的 nullOutputStream，
+            // 避免老版本 Android 上缺这个 API。
+            runCatching { process.inputStream.use { drain(it) } }
+            runCatching { process.errorStream.use { drain(it) } }
         }
+    }
+
+    /** 读完并丢弃一条进程输出流，避免管道缓冲区塞满反压子进程。 */
+    private fun drain(stream: java.io.InputStream) {
+        val buffer = ByteArray(256)
+        while (stream.read(buffer) >= 0) { /* 丢弃 */ }
     }
 
     private fun askUser(step: RepoColumnStep): ColumnStepResult {

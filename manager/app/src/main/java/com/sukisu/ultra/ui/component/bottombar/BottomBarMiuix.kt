@@ -1,32 +1,21 @@
 package com.sukisu.ultra.ui.component.bottombar
 
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Cottage
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -38,20 +27,14 @@ import com.sukisu.ultra.ui.theme.LocalEnableFloatingBottomBar
 import com.sukisu.ultra.ui.theme.LocalEnableFloatingBottomBarBlur
 import com.sukisu.ultra.ui.theme.LocalEnableBlur
 import com.sukisu.ultra.ui.theme.LocalEnableProgressiveBlur
-import com.sukisu.ultra.ui.theme.backgroundAwareColor
-import com.sukisu.ultra.ui.util.BlurredBar
 import com.sukisu.ultra.ui.util.CustomTextKey
 import com.sukisu.ultra.ui.util.customText
 import com.sukisu.ultra.ui.util.rememberBackdropWithAppBackground
 import top.yukonga.miuix.kmp.basic.Badge
 import top.yukonga.miuix.kmp.basic.BadgedBox
-import top.yukonga.miuix.kmp.basic.NavigationBar
-import top.yukonga.miuix.kmp.basic.NavigationBarDefaults
-import top.yukonga.miuix.kmp.basic.NavigationBarItem
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
-import top.yukonga.miuix.kmp.blur.ProgressiveBlur
 import top.yukonga.miuix.kmp.glass.GlassNavigationBar
 import top.yukonga.miuix.kmp.glass.GlassNavigationItem
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
@@ -185,64 +168,6 @@ fun BottomBarMiuix(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun androidx.compose.foundation.layout.RowScope.MiuixCustomNavigationBarItem(
-    selected: Boolean,
-    onClick: () -> Unit,
-    icon: ImageVector,
-    iconPath: String,
-    label: String,
-    badge: (@Composable () -> Unit)?,
-) {
-    val tint = MiuixTheme.colorScheme.onSurfaceContainer.copy(
-        alpha = if (selected) 1f else NavigationBarDefaults.UnselectedAlpha,
-    )
-    val interactionSource = remember { MutableInteractionSource() }
-    Column(
-        modifier = Modifier
-            .height(NavigationBarDefaults.ItemHeight)
-            .weight(1f)
-            .selectable(
-                selected = selected,
-                interactionSource = interactionSource,
-                indication = null,
-                role = Role.Tab,
-                onClick = onClick,
-            ),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Top,
-    ) {
-        Box(modifier = Modifier.padding(top = NavigationBarDefaults.IconTopPadding)) {
-            if (badge != null) {
-                BadgedBox(badge = { badge() }) {
-                    BottomBarIconContent(
-                        icon = icon,
-                        iconPath = iconPath,
-                        contentDescription = null,
-                        tint = tint,
-                        size = NavigationBarDefaults.IconSize,
-                    )
-                }
-            } else {
-                BottomBarIconContent(
-                    icon = icon,
-                    iconPath = iconPath,
-                    contentDescription = null,
-                    tint = tint,
-                    size = NavigationBarDefaults.IconSize,
-                )
-            }
-        }
-        Text(
-            text = label,
-            color = tint,
-            fontSize = NavigationBarDefaults.LabelFontSize,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-            modifier = Modifier.padding(bottom = NavigationBarDefaults.BottomPadding),
-        )
     }
 }
 

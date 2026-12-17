@@ -49,7 +49,7 @@ fun ChooseKmiDialogMiuix(
     motion = miuixGlassDialogMotion(),
         show = show,
         title = stringResource(R.string.select_kmi),
-        summary = stringResource(R.string.current_kmi, currentKmi.let { it.ifBlank { "Unknown" } }),
+        summary = stringResource(R.string.current_kmi, currentKmi.let { it.ifBlank { stringResource(R.string.kmi_unknown) } }),
         onDismissRequest = {
             onDismissRequest()
             currentSelection.value = currentKmi

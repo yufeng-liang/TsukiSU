@@ -57,6 +57,8 @@ object DownloadManager {
     val downloads: StateFlow<Map<Int, DownloadState>> = _downloads.asStateFlow()
 
     private val completionCallbacks = ConcurrentHashMap<Int, (Uri) -> Unit>()
+    /** 失败回调，与 [completionCallbacks] 并列：markFailed 时把终态投给注册方，不再静默丢弃。 */
+    private val failureCallbacks = ConcurrentHashMap<Int, (DownloadState) -> Unit>()
     private val mainHandler = Handler(Looper.getMainLooper())
 
     internal fun registerLocalSave(
@@ -88,6 +90,7 @@ object DownloadManager {
         userAgent: String? = null,
         completionAction: DownloadCompletionAction = DownloadCompletionAction.INSTALL_MODULE,
         onCompleted: ((Uri) -> Unit)? = null,
+        onFailed: ((DownloadState) -> Unit)? = null,
         expected: ExpectedFile? = null,
         /** 这个候选所属的代理基址（直连为 null）；服务层据此授权，不再重新读远程清单。 */
         proxyBase: String? = null,
@@ -116,6 +119,16 @@ object DownloadManager {
                     completionCallbacks.remove(existing.id)
                 }
             }
+            if (onFailed != null) {
+                failureCallbacks.merge(existing.id, onFailed) { a, b -> { state -> a(state); b(state) } }
+                // 已终态（失败）的记录：补投失败回调，随后清掉，避免重复触发。
+                val now = _downloads.value[existing.id]
+                if (now == null || now.status == Status.FAILED) {
+                    failureCallbacks.remove(existing.id)?.let { cb ->
+                        if (now != null) mainHandler.post { cb(now) }
+                    }
+                }
+            }
             return existing.id
         }
 
@@ -138,6 +151,9 @@ object DownloadManager {
 
         if (onCompleted != null) {
             completionCallbacks[id] = onCompleted
+        }
+        if (onFailed != null) {
+            failureCallbacks[id] = onFailed
         }
 
         val intent = Intent(context, DownloadService::class.java).apply {
@@ -198,6 +214,8 @@ object DownloadManager {
         if (callback != null) {
             mainHandler.post { callback(uri) }
         }
+        // 成功路径清掉可能残留的失败回调，避免后续失败误投。
+        failureCallbacks.remove(id)
     }
 
     internal fun markFailed(
@@ -216,7 +234,11 @@ object DownloadManager {
                 ))
             )
         }
+        // 回投已注册的失败回调：原先这里直接 remove，基于回调的联动（刷新列表/解锁按钮）收不到失败。
         completionCallbacks.remove(id)
+        failureCallbacks.remove(id)?.let { callback ->
+            _downloads.value[id]?.let { state -> mainHandler.post { callback(state) } }
+        }
     }
 
     /**

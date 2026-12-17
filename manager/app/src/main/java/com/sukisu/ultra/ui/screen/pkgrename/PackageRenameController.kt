@@ -161,12 +161,14 @@ internal object PackageRenameController {
         if (busy || _state.value.unregisteredPackage != null || _state.value.finishedPackage != null) return
         val appContext = context.applicationContext
 
-        val completed = RenameJournal.readCompleted(appContext)
-        if (completed != null) {
-            scope.launch {
-                // 新包可能已经被用户自己卸掉了：记录留着会让「打开新管理器」必然失败。
-                if (!isPackageInstalled(completed.newPackage)) {
-                    if (!busy) RenameJournal.clear(appContext)
+        // 记录读取、包是否已安装的判断都是 IO/PM 查询，不能在 Main.immediate 上跑；
+        // 统一包进 withContext(IO)，协程取消随 withContext 自动向上传播，不在这里吞 CancellationException。
+        scope.launch {
+            val completed = withContext(Dispatchers.IO) { RenameJournal.readCompleted(appContext) }
+            if (completed != null) {
+                val installed = withContext(Dispatchers.IO) { isPackageInstalled(completed.newPackage) }
+                if (!installed) {
+                    if (!busy) withContext(Dispatchers.IO) { RenameJournal.clear(appContext) }
                     return@launch
                 }
                 if (busy || _state.value.unregisteredPackage != null || _state.value.finishedPackage != null) {
@@ -176,16 +178,13 @@ internal object PackageRenameController {
                     finishedPackage = completed.newPackage,
                     previousPackage = completed.oldPackage.ifBlank { null },
                 )
+                return@launch
             }
-            return
-        }
 
-        val pending = RenameJournal.read(appContext) ?: return
-        scope.launch {
-            // 用户在安装器上点了取消：journal 已经写下但包根本没装上，
-            // 不清掉的话每次进页面都报「已装未登记」，还会反复跑无效的登记尝试
-            if (!isPackageInstalled(pending.newPackage)) {
-                if (!busy) RenameJournal.clear(appContext)
+            val pending = withContext(Dispatchers.IO) { RenameJournal.read(appContext) } ?: return@launch
+            val installed = withContext(Dispatchers.IO) { isPackageInstalled(pending.newPackage) }
+            if (!installed) {
+                if (!busy) withContext(Dispatchers.IO) { RenameJournal.clear(appContext) }
                 return@launch
             }
             if (busy || _state.value.unregisteredPackage != null || _state.value.finishedPackage != null) {

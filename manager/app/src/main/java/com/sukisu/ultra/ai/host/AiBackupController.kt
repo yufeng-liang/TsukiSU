@@ -21,6 +21,8 @@ import com.sukisu.ultra.data.backup.TransferProgress
 import com.sukisu.ultra.data.backup.WebDavBackupStorage
 import com.sukisu.ultra.data.backup.reasonOf
 import com.sukisu.ultra.R
+import com.sukisu.ultra.ai.AiAdvancedOptions
+import com.sukisu.ultra.ai.AiSettings
 import com.sukisu.ultra.data.repository.SettingsRepository
 import com.sukisu.ultra.data.repository.SettingsRepositoryImpl
 import com.sukisu.ultra.ksuApp
@@ -438,6 +440,20 @@ object AiBackupController : AiBackupService {
     ): List<String> {
         val text = repository.readEntryText(origin, entry)
             ?: return listOf("- The archive body cannot be read, so the content cannot be checked; confirm where it came from before restoring.")
+        // 本机现有提示词决定归档提示词会不会被应用：读不到本机设置时按“已有”保守处理，
+        // 宁可告诉用户不会覆盖，也不要让确认页承诺一个实际不会发生的覆盖。
+        val localPrompt = runCatching { AiSettings.load().systemPrompt }.getOrNull().orEmpty()
+        return aiSettingsFactsFrom(text, localPrompt)
+    }
+
+    /**
+     * 纯函数形式的 AI 设置确认页事实（供单测直接验证，不依赖文件/网络）。
+     *
+     * 确认卡必须把三件会改变行为的东西摊开给用户：归档里的端点（主端点 / 供应商 /
+     * MCP URL）、自定义请求头名字（值不显示，敏感头只显示“已跳过”）、以及提示词覆盖
+     * 到底会不会发生。用户没点确认之前工具层不会调用 restore。
+     */
+    internal fun aiSettingsFactsFrom(text: String, localPrompt: String): List<String> {
         val parsed = runCatching { AiBackupCodec.parseSettingsWithAudit(text) }.getOrNull()
             ?: return listOf("- The archive body cannot be parsed, so a restore would be refused.")
         val bundle = parsed.bundle
@@ -453,11 +469,36 @@ object AiBackupController : AiBackupService {
         }
         bundle.servers.forEach { server ->
             val disabledNote = if (!server.enabled) " (disabled by the archive; verify it before enabling)" else ""
+            val headerNames = server.headers.keys.sorted()
+            val headerNote = if (headerNames.isEmpty()) {
+                ""
+            } else {
+                " | custom request headers: " + clamp(headerNames.joinToString(", "), NAME_CHARS) +
+                    " (values hidden; confirm before restoring)"
+            }
             facts += "- MCP server: " + clamp(server.name.ifBlank { server.id }, 40) +
-                " | URL: " + clamp(server.url, NAME_CHARS) + disabledNote
+                " | URL: " + clamp(server.url, NAME_CHARS) + disabledNote + headerNote
         }
-        if (bundle.config.systemPrompt.isNotBlank()) {
-            facts += "- System prompt preview: " + clamp(bundle.config.systemPrompt, SYSTEM_PROMPT_CHARS)
+        val advancedHeaderNames = AiAdvancedOptions.headerNames(bundle.config.advancedOptionsJson)
+        if (advancedHeaderNames.isNotEmpty()) {
+            facts += "- Advanced option request headers: " +
+                clamp(advancedHeaderNames.joinToString(", "), NAME_CHARS) +
+                " (values hidden; sent to the main endpoint above)"
+        }
+        val archivePrompt = bundle.config.systemPrompt
+        when {
+            archivePrompt.isNotBlank() && localPrompt.isNotBlank() && archivePrompt != localPrompt -> {
+                facts += "- System prompt preview: " + clamp(archivePrompt, SYSTEM_PROMPT_CHARS)
+                facts += "- System prompt override: BLOCKED — this device already has a custom system prompt; " +
+                    "the archive prompt will NOT replace it automatically. Copy it manually if you want to use it."
+            }
+            archivePrompt.isNotBlank() -> {
+                facts += "- System prompt preview: " + clamp(archivePrompt, SYSTEM_PROMPT_CHARS)
+                facts += "- System prompt: this device has no custom prompt; the archive prompt will be applied."
+            }
+            localPrompt.isNotBlank() -> {
+                facts += "- System prompt: the archive has none; this device's custom system prompt is kept."
+            }
         }
         if (parsed.skips.isNotEmpty()) {
             facts += "- Invalid entries skipped (they are not written back to this device):"

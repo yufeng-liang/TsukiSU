@@ -732,8 +732,14 @@ object AiSettings {
             return value
         }
         val old = prefs().getString(KEY_ADVANCED_OPTIONS, null) ?: return ""
-        runCatching { AiSecureStore.putString(secret, KEY_ADVANCED_OPTIONS, old) }
-            .onSuccess { prefs().edit().remove(KEY_ADVANCED_OPTIONS).apply() }
+        val migrated = runCatching { AiSecureStore.putString(secret, KEY_ADVANCED_OPTIONS, old) }.isSuccess
+        if (migrated) {
+            prefs().edit().remove(KEY_ADVANCED_OPTIONS).apply()
+        } else if (AiAdvancedOptions.containsSensitiveData(old)) {
+            // 老明文里含请求头等凭据但 Keystore 不可用：本次仍读出来保证老用户可用，
+            // 同时标记“安全存储不可用”让界面提示，后续保存不会再写回明文。
+            secureStoreUnavailable = true
+        }
         return old
     }
 
@@ -746,10 +752,14 @@ object AiSettings {
         }.isSuccess
         // 专家选项 JSON 里可能塞了自定义请求头凭据（Authorization / X-API-Key 等），
         // 与 API Key 同口径进加密 prefs，不进可被系统备份带走的 ai_assistant.xml。
+        val advancedJson = config.advancedOptionsJson
+        val advancedHasSecrets = AiAdvancedOptions.containsSensitiveData(advancedJson)
         val advancedSaved = runCatching {
-            AiSecureStore.putString(secretPrefs(), KEY_ADVANCED_OPTIONS, config.advancedOptionsJson)
+            AiSecureStore.putString(secretPrefs(), KEY_ADVANCED_OPTIONS, advancedJson)
         }.isSuccess
-        secureStoreUnavailable = !apiKeySaved || !advancedSaved
+        // 安全存储不可用且新值是凭据：失败关闭，不降级明文；调用方/界面据标记提示。
+        // 不含凭据的高级选项（超时、代理、采样参数等）允许降级到普通 prefs，避免设置整体丢。
+        secureStoreUnavailable = !apiKeySaved || (!advancedSaved && advancedHasSecrets)
         prefs().edit {
             putString(KEY_ENDPOINT, config.endpoint.trim())
             putString(KEY_MODEL, config.model.trim())
@@ -807,12 +817,18 @@ object AiSettings {
             remove(KEY_API_KEY)
             remove(KEY_PROVIDERS)
         }
-        // 专家选项 JSON 的落盘收尾：加密写成功后删除旧明文键；失败则降级写回普通 prefs，
-        // 避免已有专家配置在 Keystore 不可用时整体丢失。
+        // 专家选项 JSON 的落盘收尾：加密写成功后删除旧明文键；失败时只有“不含凭据”的
+        // 高级选项才允许降级落普通 prefs（超时/代理等设置不丢）；含凭据的必须失败关闭，
+        // 不把请求头明文写进 ai_assistant.xml。遗留的敏感明文也不能在失败时继续留着。
         if (advancedSaved) {
             prefs().edit { remove(KEY_ADVANCED_OPTIONS) }
+        } else if (advancedHasSecrets) {
+            val legacy = prefs().getString(KEY_ADVANCED_OPTIONS, null)
+            if (legacy != null && AiAdvancedOptions.containsSensitiveData(legacy)) {
+                prefs().edit { remove(KEY_ADVANCED_OPTIONS) }
+            }
         } else {
-            prefs().edit { putString(KEY_ADVANCED_OPTIONS, config.advancedOptionsJson) }
+            prefs().edit { putString(KEY_ADVANCED_OPTIONS, advancedJson) }
         }
     }
 
@@ -1077,7 +1093,10 @@ object AiSettings {
 
     /** 供应商展示名兜底：按资源文案取，资源取不到时退回英文 Default。 */
     private fun defaultProviderName(): String =
-        runCatching { aiContext.getString(R.string.ai_fix_backup_default_name) }.getOrDefault("Default")
+        runCatching { aiContext.getString(R.string.ai_fix_backup_default_name) }
+            .getOrNull()
+            ?.takeIf { it.isNotBlank() }
+            ?: "Default"
 
     /** 从 endpoint 主机名或名称推断 models.dev provider key；无法确定时留空，交给按 id 兜底。 */
     fun inferModelsDevProviderKey(endpoint: String, name: String = ""): String {

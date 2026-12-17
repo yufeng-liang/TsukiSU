@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -81,6 +82,7 @@ import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.Slider
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TextButton
 import com.sukisu.ultra.ui.component.miuix.TopAppBar
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
@@ -555,13 +557,12 @@ private fun OverlaySliderRow(
                 color = colorScheme.onSurfaceVariantSummary,
                 modifier = Modifier.padding(end = 6.dp),
             )
-            IconButton(onClick = onReset) {
-                Icon(
-                    imageVector = Icons.Rounded.RestartAlt,
-                    contentDescription = stringResource(R.string.appearance_effect_reset),
-                    tint = colorScheme.onSurfaceVariantSummary,
-                )
-            }
+            TextButton(
+                text = stringResource(R.string.appearance_effect_reset),
+                onClick = onReset,
+                minWidth = 0.dp,
+                insideMargin = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+            )
         }
         Slider(
             value = value,

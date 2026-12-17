@@ -560,6 +560,29 @@ object ModuleFlashManager {
         }
     }
 
+    /**
+     * 取消到达时如何收尾：下载阶段取消是干净的（无额外错误）；
+     * 刷入阶段是阻塞 JNI，ksud 可能已经装完，必须用「结果未确认」文案。
+     * 已经写完终态（成功/失败）的任务原样保留，不能被 CANCELLED 覆盖。
+     */
+    internal fun cancelledStateAfter(
+        current: AiModuleFlashState,
+        phaseAtCancel: AiModuleFlashPhase?,
+        now: Long,
+    ): AiModuleFlashState {
+        if (!current.isRunning) return current
+        return current.copy(
+            phase = AiModuleFlashPhase.CANCELLED,
+            error = if (phaseAtCancel == AiModuleFlashPhase.FLASHING) {
+                "Cancelled during flashing: the installer may already have finished. " +
+                    "Check the module list before flashing again."
+            } else {
+                ""
+            },
+            finishedAt = now,
+        )
+    }
+
     fun cancel(id: String): Boolean {
         val snapshot = _state.value ?: return false
         if (snapshot.id != id) return false
@@ -744,20 +767,7 @@ object ModuleFlashManager {
                 finish(id) {
                     // 刷入是阻塞 JNI：取消到达时 runFlash 可能已经写完终态（成功或失败）。
                     // 这时不能拿 CANCELLED 覆盖它，否则用户看到「已取消」，重启后模块却生效了。
-                    if (!it.isRunning) {
-                        it
-                    } else {
-                        it.copy(
-                            phase = AiModuleFlashPhase.CANCELLED,
-                            error = if (phase == AiModuleFlashPhase.FLASHING) {
-                                "Cancelled during flashing: the installer may already have finished. " +
-                                    "Check the module list before flashing again."
-                            } else {
-                                ""
-                            },
-                            finishedAt = System.currentTimeMillis(),
-                        )
-                    }
+                    cancelledStateAfter(it, phase, System.currentTimeMillis())
                 }
                 throw e
             } catch (e: Throwable) {

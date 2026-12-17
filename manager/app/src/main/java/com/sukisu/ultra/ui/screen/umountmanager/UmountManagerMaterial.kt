@@ -216,7 +216,11 @@ fun UmountPathCardMaterial(
                     fontFamily = FontFamily.Monospace,
                 )
                 StatusTag(
-                    label = "${stringResource(R.string.flags)}: ${entry.flags.toUmountFlagName(context)}",
+                    label = stringResource(
+                        R.string.umount_flag_label,
+                        stringResource(R.string.flags),
+                        entry.flags.toUmountFlagName(context)
+                    ),
                     contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                     backgroundColor = MaterialTheme.colorScheme.secondaryContainer,
                 )

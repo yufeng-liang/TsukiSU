@@ -285,6 +285,10 @@ class Payload(private val channel: DataSourceChannel) {
             return
         }
 
+        // dataLength 是 uint64 语义，先拒绝超过 Int 上限的异常值，避免 toInt 截断。
+        if (operation.dataLength > Int.MAX_VALUE) {
+            throw IOException("Operation dataLength too large: ${operation.dataLength}")
+        }
         val dataBuffer = ByteBuffer.allocate(operation.dataLength.toInt())
         channel.read(dataBuffer, dataBase + operation.dataOffset)
         dataBuffer.flip()
@@ -294,7 +298,10 @@ class Payload(private val channel: DataSourceChannel) {
 
         when (dataType) {
             InstallOperation.Type.REPLACE -> {
-                outChannel.write(dataBuffer, outOffset)
+                // FileChannel.write 允许短写，必须循环写到 buffer 耗尽，避免留下空洞/错位。
+                while (dataBuffer.hasRemaining()) {
+                    outChannel.write(dataBuffer, outOffset)
+                }
             }
 
             InstallOperation.Type.REPLACE_BZ, InstallOperation.Type.REPLACE_XZ -> {

@@ -42,20 +42,42 @@ fun miuixWarningContent(): Color = when {
     else -> UiSemanticColors.WarningContentLight
 }
 
+/**
+ * 固定种子色板：用户手动挑选主题主色时展示的候选强调色。
+ *
+ * 这些是写死的常用品牌/强调色，不跟随动态取色（Material You）派生；
+ * 调整本列表只会影响候选色板，不会改动运行时主题令牌。色值按红→粉→紫→蓝→青→绿→黄→橙→棕→灰的色相顺序排列。
+ */
+private val SeedColorRed = Color(0xFFF44336)
+private val SeedColorPink = Color(0xFFE91E63)
+private val SeedColorPurple = Color(0xFF9C27B0)
+private val SeedColorDeepPurple = Color(0xFF673AB7)
+private val SeedColorIndigo = Color(0xFF3F51B5)
+private val SeedColorBlue = Color(0xFF2196F3)
+private val SeedColorCyan = Color(0xFF00BCD4)
+private val SeedColorTeal = Color(0xFF009688)
+private val SeedColorGreen = Color(0xFF4FAF50)
+private val SeedColorYellow = Color(0xFFFFEB3B)
+private val SeedColorAmber = Color(0xFFFFC107)
+private val SeedColorOrange = Color(0xFFFF9800)
+private val SeedColorBrown = Color(0xFF795548)
+private val SeedColorBlueGrey = Color(0xFF607D8F)
+private val SeedColorLightPink = Color(0xFFFF9CA8)
+
 val keyColorOptions = listOf(
-    Color(0xFFF44336).toArgb(),
-    Color(0xFFE91E63).toArgb(),
-    Color(0xFF9C27B0).toArgb(),
-    Color(0xFF673AB7).toArgb(),
-    Color(0xFF3F51B5).toArgb(),
-    Color(0xFF2196F3).toArgb(),
-    Color(0xFF00BCD4).toArgb(),
-    Color(0xFF009688).toArgb(),
-    Color(0xFF4FAF50).toArgb(),
-    Color(0xFFFFEB3B).toArgb(),
-    Color(0xFFFFC107).toArgb(),
-    Color(0xFFFF9800).toArgb(),
-    Color(0xFF795548).toArgb(),
-    Color(0xFF607D8F).toArgb(),
-    Color(0xFFFF9CA8).toArgb(),
+    SeedColorRed.toArgb(),
+    SeedColorPink.toArgb(),
+    SeedColorPurple.toArgb(),
+    SeedColorDeepPurple.toArgb(),
+    SeedColorIndigo.toArgb(),
+    SeedColorBlue.toArgb(),
+    SeedColorCyan.toArgb(),
+    SeedColorTeal.toArgb(),
+    SeedColorGreen.toArgb(),
+    SeedColorYellow.toArgb(),
+    SeedColorAmber.toArgb(),
+    SeedColorOrange.toArgb(),
+    SeedColorBrown.toArgb(),
+    SeedColorBlueGrey.toArgb(),
+    SeedColorLightPink.toArgb(),
 )

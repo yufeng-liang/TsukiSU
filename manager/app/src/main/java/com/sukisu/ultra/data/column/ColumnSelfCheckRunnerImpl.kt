@@ -113,8 +113,11 @@ class ColumnSelfCheckRunnerImpl : ColumnSelfCheckRunner {
     ): ColumnCheckResult {
         val dir = shell.execCmd(probe).nonBlankLines.firstOrNull()
             ?: return failed(id, missing)
+        // dir 来自上一条 shell 命令的输出（外部可影响）：拼进命令前先 shellQuote，
+        // 不能把未转义的路径直接插进 `[ -f ... ]`。
+        val quotedDir = ColumnRootIo.shellQuote(dir)
         val version = shell.execCmd(
-            "if [ -f \"$dir/module.prop\" ]; then sed -n 's/^version=//p' \"$dir/module.prop\" | head -n 1; fi"
+            "if [ -f $quotedDir/module.prop ]; then sed -n 's/^version=//p' $quotedDir/module.prop | head -n 1; fi"
         ).text.trim().trimStart('v', 'V')
         return if (version.isEmpty()) {
             passed(id, "已安装（$label，未读到版本号）")

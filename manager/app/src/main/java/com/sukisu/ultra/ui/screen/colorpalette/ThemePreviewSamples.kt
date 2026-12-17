@@ -4,9 +4,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.materialkolor.PaletteStyle
@@ -17,6 +17,7 @@ import com.sukisu.ultra.ui.theme.ColorMode
 import com.sukisu.ultra.ui.theme.KernelSUTheme
 import com.sukisu.ultra.ui.util.HomeCardImageStyle
 import com.sukisu.ultra.ui.util.HomeLayout
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
  * Design-time previews for [ThemePreviewMiuix] and [ThemePreviewMaterial].
@@ -25,6 +26,7 @@ import com.sukisu.ultra.ui.util.HomeLayout
  * `android preview render`); the runtime screens build the same composables from live settings.
  */
 
+/** 预览用固定种子主色（静态设计态样本，不读取运行时主题令牌）。 */
 private val SampleKeyColor = 0xFF6750A4.toInt()
 
 @Preview(name = "Theme preview - Miuix light", widthDp = 412, heightDp = 915, showBackground = true)
@@ -155,10 +157,14 @@ private fun ThemePreviewSample(
         ),
         uiMode = uiMode,
     ) {
+        val surface = when (uiMode) {
+            UiMode.Miuix -> MiuixTheme.colorScheme.surface
+            UiMode.Material -> MaterialTheme.colorScheme.surface
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(if (isDark) Color(0xFF1C1B1F) else Color(0xFFE7E0EC))
+                .background(surface)
                 .padding(top = 20.dp)
         ) {
             content()

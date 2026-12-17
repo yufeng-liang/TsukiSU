@@ -73,7 +73,9 @@ fun KpmScreen(bottomInnerPadding: Dp = 0.dp) {
                     val file = File.createTempFile("kpm-", ".kpm", appContext.cacheDir)
                     stagedFile = file
                     val input = requireNotNull(appContext.contentResolver.openInputStream(uri))
-                    input.use { source -> file.outputStream().use { source.copyTo(it) } }
+                    // 流式拷贝并带体积上限：超限即中止、删掉临时文件，不把超大文件整份落盘。
+                    val copied = input.use { source -> copyCapped(source, file, MAX_KPM_BYTES) }
+                    require(copied) { appContext.getString(R.string.kpm_file_too_large) }
                     require(isValidKpmFile(file)) { appContext.getString(R.string.invalid_file_type) }
                     val name = requireNotNull(extractModuleName(file)) {
                         appContext.getString(R.string.kpm_install_failed)

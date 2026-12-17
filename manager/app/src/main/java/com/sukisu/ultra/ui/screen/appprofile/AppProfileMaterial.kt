@@ -47,6 +47,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -71,6 +72,9 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.sukisu.ultra.Natives
 import com.sukisu.ultra.R
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.sukisu.ultra.ui.component.AppIconImage
 import com.sukisu.ultra.ui.component.material.ExpressiveScaffold
 import com.sukisu.ultra.ui.component.material.ExpressiveToggleButton
@@ -181,8 +185,13 @@ private fun AppProfileInner(
     onProfileChange: (Natives.Profile) -> Unit,
 ) {
     val isRootGranted = !isSpecialApp && profile.allowSu
-    // 模板模式是否存在可选项要看真实模板列表，不能拿"已授权"顶替（否则会出现选了模板却无模板可选）。
-    val templates = remember { listAppProfileTemplates() }
+    // 模板列表来自 root shell，不能在组合期同步拉；放 IO 协程取回后再回灌状态。
+    var templates by remember { mutableStateOf<List<String>>(emptyList()) }
+    LaunchedEffect(Unit) {
+        templates = withContext(Dispatchers.IO) {
+            try { listAppProfileTemplates() } catch (e: CancellationException) { throw e } catch (_: Throwable) { emptyList() }
+        }
+    }
     val userId = appUid / 100000
     val appId = appUid % 100000
 
@@ -243,13 +252,13 @@ private fun AppProfileInner(
             ) {
                 if (userId != 0) {
                     StatusTag(
-                        label = "USER $userId",
+                        label = stringResource(R.string.app_profile_user_tag, userId),
                         contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
                         backgroundColor = MaterialTheme.colorScheme.tertiaryContainer
                     )
                 }
                 StatusTag(
-                    label = "UID ${if (userId != 0) appId else appUid}",
+                    label = stringResource(R.string.app_profile_uid_tag, if (userId != 0) appId else appUid),
                     contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
                     backgroundColor = MaterialTheme.colorScheme.tertiaryContainer
                 )

@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ai.host
 
+import com.sukisu.ultra.ai.AiAdvancedOptions
 import com.sukisu.ultra.ai.AiConfig
 import com.sukisu.ultra.ai.AiMcpServer
 import com.sukisu.ultra.ai.AiSearchConfig
@@ -179,8 +180,33 @@ object AiBackupCodec {
      * 校验口径与保存入口一致：https 一律放行；http 仅回环/私网/CGNAT/内网后缀/短主机名。
      * 非法条目跳过而不是让整份恢复失败——一份归档里有一条坏地址，不该把其余合法配置一起挡掉。
      */
-    fun sanitizeForRestore(archive: SettingsBundle, local: SettingsBundle): SanitizedBundle {
+    fun sanitizeForRestore(
+        archive: SettingsBundle,
+        local: SettingsBundle,
+        allowSystemPromptOverride: Boolean = false,
+    ): SanitizedBundle {
         val skips = mutableListOf<RestoredSkip>()
+
+        // systemPrompt 是会影响 AI 行为的一段指令：本机已有自定义提示词时，归档不能静默覆盖
+        // （也不能用空串把本机提示词清掉）。只有本机没有提示词，或调用方明确确认要采用归档提示词
+        // 时才应用归档值。
+        val archivePrompt = archive.config.systemPrompt
+        val localPrompt = local.config.systemPrompt
+        val skipArchivePrompt = !allowSystemPromptOverride &&
+            localPrompt.isNotBlank() &&
+            archivePrompt != localPrompt
+        if (skipArchivePrompt) {
+            skips += RestoredSkip(
+                "system-prompt",
+                "System prompt",
+                if (archivePrompt.isBlank()) {
+                    "local system prompt kept; archive has no custom prompt"
+                } else {
+                    "local system prompt kept; archive prompt not applied without explicit confirmation"
+                },
+            )
+        }
+        val keptPrompt = if (skipArchivePrompt) localPrompt else archivePrompt
 
         val keptEndpoint = if (archive.config.endpoint.isBlank() ||
             isValidProviderEndpoint(archive.config.endpoint)
@@ -209,7 +235,23 @@ object AiBackupCodec {
                 skips += RestoredSkip("mcp", server.name.ifBlank { server.id }, "invalid MCP URL")
                 return@mapNotNull null
             }
-            server
+            val serverLabel = server.name.ifBlank { server.id }
+            val safeHeaders = LinkedHashMap<String, String>()
+            server.headers.forEach { (name, value) ->
+                if (value.isBlank()) return@forEach
+                if (isSensitiveHeaderName(name)) {
+                    // 自定义鉴权头不随归档跨设备写回：归档可能是别人的/放共享网盘上的，
+                    // 敏感请求头只能由用户在本机重新填写。
+                    skips += RestoredSkip(
+                        "mcp-header",
+                        serverLabel + " / " + name,
+                        "sensitive request header not restored",
+                    )
+                } else {
+                    safeHeaders[name] = value
+                }
+            }
+            server.copy(headers = safeHeaders)
         }.map { server ->
             val isNew = local.servers.none { it.id == server.id }
             // 归档带来的新 MCP 先关闭：不可信地址不会随恢复自动生效，核对后再手动开。
@@ -217,12 +259,19 @@ object AiBackupCodec {
         }
 
         val sanitized = SettingsBundle(
-            config = archive.config.copy(endpoint = keptEndpoint, providers = keptProviders),
+            config = archive.config.copy(
+                endpoint = keptEndpoint,
+                providers = keptProviders,
+                systemPrompt = keptPrompt,
+            ),
             servers = keptServers,
             search = archive.search,
         )
         return SanitizedBundle(bundle = sanitized, skips = skips)
     }
+
+    /** MCP 自定义请求头里名字像凭据的（Authorization / X-API-Key / Cookie 等）一律拦截。 */
+    internal fun isSensitiveHeaderName(name: String): Boolean = AiAdvancedOptions.isCredentialName(name)
 
     /** 校验后的归档 + 被跳过条目清单。 */
     data class SanitizedBundle(val bundle: SettingsBundle, val skips: List<RestoredSkip>)
@@ -298,17 +347,21 @@ object AiBackupCodec {
      *
      * 只在归档值为空时补：用户在归档里明确写了一个新 key，就该用新的。
      */
-    fun mergeSettings(archive: SettingsBundle, local: SettingsBundle): SettingsBundle = SettingsBundle(
-        config = mergeConfig(archive.config, local.config),
+    fun mergeSettings(
+        archive: SettingsBundle,
+        local: SettingsBundle,
+        allowSystemPromptOverride: Boolean = false,
+    ): SettingsBundle = SettingsBundle(
+        config = mergeConfig(archive.config, local.config, allowSystemPromptOverride),
         // 按 id 合并，不整批替换：一份旧归档不该把用户后来新加的 MCP 服务器抹掉。
-        // 归档里有、本机没有的照写，但凭据已脱敏，空 header 值直接丢掉——留着会变成
-        // `Authorization: ""`，那台服务器从此每次请求都 401，用户根本看不出原因。
+        // 归档里有、本机没有的照写，但敏感请求头必须剔除，空 header 值直接丢掉——留着会
+        // 变成 `Authorization: ""`，那台服务器从此每次请求都 401，用户根本看不出原因。
         servers = archive.servers.map { server ->
             val current = local.servers.firstOrNull { it.id == server.id }
             if (current == null) {
-                server.copy(headers = server.headers.filterValues { it.isNotBlank() })
+                server.copy(headers = cleanNewHeaders(server.headers))
             } else {
-                server.copy(headers = mergeSecrets(server.headers, current.headers))
+                server.copy(headers = mergeMcpHeaders(server.headers, current.headers))
             }
         } + local.servers.filter { current -> archive.servers.none { it.id == current.id } },
         search = mergeSearch(archive.search, local.search),
@@ -321,20 +374,28 @@ object AiBackupCodec {
      * （归档是被脱敏过的，空值代表「这份归档没有这个 key」，不代表「要把本机的删掉」），
      * 能力位照旧锁本机。
      */
-    fun overwriteSettings(archive: SettingsBundle, local: SettingsBundle): SettingsBundle = SettingsBundle(
-        config = overwriteConfig(archive.config, local.config),
+    fun overwriteSettings(
+        archive: SettingsBundle,
+        local: SettingsBundle,
+        allowSystemPromptOverride: Boolean = false,
+    ): SettingsBundle = SettingsBundle(
+        config = overwriteConfig(archive.config, local.config, allowSystemPromptOverride),
         servers = archive.servers.map { server ->
             val current = local.servers.firstOrNull { it.id == server.id }
             if (current == null) {
-                server.copy(headers = server.headers.filterValues { it.isNotBlank() })
+                server.copy(headers = cleanNewHeaders(server.headers))
             } else {
-                server.copy(headers = mergeSecrets(server.headers, current.headers))
+                server.copy(headers = mergeMcpHeaders(server.headers, current.headers))
             }
         },
         search = mergeSearch(archive.search, local.search),
     )
 
-    private fun overwriteConfig(archive: AiConfig, local: AiConfig): AiConfig = withLocalCapabilities(
+    private fun overwriteConfig(
+        archive: AiConfig,
+        local: AiConfig,
+        allowSystemPromptOverride: Boolean,
+    ): AiConfig = withLocalCapabilities(
         archive.copy(
             apiKey = archive.apiKey.ifBlank { local.apiKey },
             providers = archive.providers.map { provider ->
@@ -345,6 +406,11 @@ object AiBackupCodec {
                     provider.copy(apiKey = current.apiKey)
                 }
             },
+            systemPrompt = keepLocalSystemPrompt(
+                archive.systemPrompt,
+                local.systemPrompt,
+                allowSystemPromptOverride,
+            ),
         ),
         local,
     )
@@ -383,7 +449,11 @@ object AiBackupCodec {
     fun historyToWrite(archive: List<AiTurn>, local: List<AiTurn>): List<AiTurn> =
         if (local.isEmpty()) archive else emptyList()
 
-    private fun mergeConfig(archive: AiConfig, local: AiConfig): AiConfig {
+    private fun mergeConfig(
+        archive: AiConfig,
+        local: AiConfig,
+        allowSystemPromptOverride: Boolean,
+    ): AiConfig {
         val providers = if (archive.providers.isEmpty()) {
             local.providers
         } else {
@@ -401,9 +471,45 @@ object AiBackupCodec {
             archive.copy(
                 apiKey = archive.apiKey.ifBlank { local.apiKey },
                 providers = providers,
+                systemPrompt = keepLocalSystemPrompt(
+                    archive.systemPrompt,
+                    local.systemPrompt,
+                    allowSystemPromptOverride,
+                ),
             ),
             local,
         )
+    }
+
+    /** 归档提示词只能在本机没有提示词，或用户明确确认覆盖时应用；不能静默覆盖/清空本机提示词。 */
+    private fun keepLocalSystemPrompt(
+        archivePrompt: String,
+        localPrompt: String,
+        allowOverride: Boolean,
+    ): String = if (!allowOverride && localPrompt.isNotBlank() && archivePrompt != localPrompt) {
+        localPrompt
+    } else {
+        archivePrompt
+    }
+
+    /** 归档新增 MCP：只保留非空、非敏感的自定义头。 */
+    private fun cleanNewHeaders(headers: Map<String, String>): Map<String, String> =
+        headers.filter { (name, value) -> value.isNotBlank() && !isSensitiveHeaderName(name) }
+
+    /**
+     * 同一 id 的 MCP 头合并：本机已有头（尤其 Authorization 等）必须保留；
+     * 归档只能补充/覆盖非敏感头，敏感头永远不从归档写回。
+     */
+    private fun mergeMcpHeaders(
+        archiveHeaders: Map<String, String>,
+        localHeaders: Map<String, String>,
+    ): Map<String, String> {
+        val merged = LinkedHashMap<String, String>()
+        localHeaders.forEach { (name, value) -> if (value.isNotBlank()) merged[name] = value }
+        archiveHeaders.forEach { (name, value) ->
+            if (value.isNotBlank() && !isSensitiveHeaderName(name)) merged[name] = value
+        }
+        return merged
     }
 
     /**

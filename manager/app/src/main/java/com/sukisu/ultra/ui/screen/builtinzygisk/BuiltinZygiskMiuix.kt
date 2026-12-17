@@ -466,7 +466,7 @@ private fun PidTagMiuix(pid: Int) {
             .padding(horizontal = 8.dp, vertical = 3.dp)
     ) {
         Text(
-            text = "PID $pid",
+            text = stringResource(R.string.builtin_zygisk_pid_tag, pid),
             style = textStyles.footnote1,
             color = colorScheme.onSurfaceVariantSummary
         )

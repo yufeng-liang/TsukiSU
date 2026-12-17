@@ -108,6 +108,11 @@ class RepoSourceRepositoryImpl(
         runCatching {
             val trimmed = rawUrl.trim()
             require(trimmed.isNotEmpty()) { ksuApp.getString(com.sukisu.ultra.R.string.module_repo_source_bad_url) }
+            if (trimmed.startsWith("http://") && !plaintextHttpAllowed(trimmed)) {
+                throw IllegalStateException(
+                    ksuApp.getString(com.sukisu.ultra.R.string.module_repo_source_http_requires_https),
+                )
+            }
             val candidates = candidateSourceUrls(trimmed)
             require(candidates.isNotEmpty()) { ksuApp.getString(com.sukisu.ultra.R.string.module_repo_source_bad_url) }
 
@@ -256,6 +261,40 @@ internal fun isSameSource(existingUrl: String, inputUrl: String): Boolean {
 private fun String.normalizedSourceUrl(): String = trim().trimEnd('/').lowercase()
 
 /**
+ * 明文 http 是否允许用于这个地址。
+ *
+ * 公网仓库必须走 https：明文链路下索引与模块包都可能被中间人替换。仅 loopback、链路本地、
+ * RFC1918 私网与 CGNAT（100.64.0.0/10）这类本机/局域网地址保留 http，方便自建源与调试；
+ * 不做 DNS 解析，只按地址字面粗判。
+ */
+internal fun plaintextHttpAllowed(url: String): Boolean {
+    val uri = runCatching { java.net.URI(url) }.getOrNull() ?: return false
+    if (!uri.scheme.equals("http", ignoreCase = true)) return true
+    val host = uri.host?.lowercase() ?: return false
+    return isPrivateOrLoopbackHost(host)
+}
+
+/** loopback、链路本地、RFC1918 私网、CGNAT 与 IPv6 ULA/链路本地的字面粗判（不解析 DNS）。 */
+internal fun isPrivateOrLoopbackHost(host: String): Boolean {
+    if (host == "localhost" || host == "::1" || host == "0.0.0.0") return true
+    if (host.startsWith("127.")) return true
+    if (host.startsWith("169.254.")) return true
+    if (host.startsWith("10.")) return true
+    if (host.startsWith("192.168.")) return true
+    if (host.startsWith("172.")) {
+        val second = host.removePrefix("172.").substringBefore('.').toIntOrNull()
+        if (second != null && second in 16..31) return true
+    }
+    // CGNAT（RFC 6598）：100.64.0.0 – 100.127.255.255。
+    if (host.startsWith("100.")) {
+        val second = host.removePrefix("100.").substringBefore('.').toIntOrNull()
+        if (second != null && second in 64..127) return true
+    }
+    if (host.startsWith("fd") || host.startsWith("fc") || host.startsWith("fe80")) return true
+    return false
+}
+
+/**
  * The identity of a GitHub-hosted index file: `github:<owner>/<repo>/<path>`, with the host and
  * the branch left out, so that the same file reached through GitHub Pages, the raw host or
  * jsDelivr compares equal. Null when the address is not a GitHub index file, where no such
@@ -320,6 +359,9 @@ internal fun indexIdentity(url: String): String? {
 fun candidateSourceUrls(raw: String): List<String> {
     val trimmed = raw.trim().trimEnd('/')
     if (!trimmed.startsWith("http://") && !trimmed.startsWith("https://")) return emptyList()
+    // 明文 http 只放行 loopback / 私网（含 CGNAT）；公网地址必须 https，否则在 addSource 里
+    // 直接报明确错误，不带着明文地址去探测。
+    if (trimmed.startsWith("http://") && !plaintextHttpAllowed(trimmed)) return emptyList()
 
     // A repository page is recognised before the .json rule below: the address of a file on
     // github.com is an HTML page, not the file, so it has to be resolved through the raw host.

@@ -149,6 +149,9 @@ class ExtractImage(
         zipFile.getRawInputStream(entry)
         when (entry.method) {
             ZipMethod.STORED.code -> {
+                if (entry.size <= 0) {
+                    throw IOException("STORED entry ${entry.name} has invalid size: ${entry.size}")
+                }
                 FileChannel.open(
                     outFile.toPath(),
                     StandardOpenOption.CREATE,
@@ -157,8 +160,15 @@ class ExtractImage(
                     StandardOpenOption.TRUNCATE_EXISTING
                 ).use { fileChannel ->
                     val mapped = fileChannel.map(FileChannel.MapMode.READ_WRITE, 0, entry.size)
-                    val sourceChannel = channel.slice(entry.dataOffset, entry.size)
-                    sourceChannel.read(mapped)
+                    channel.slice(entry.dataOffset, entry.size).use { sourceChannel ->
+                        // 单次 read 允许短读，必须循环读到映射区耗尽；读不到完整内容直接报错。
+                        while (mapped.hasRemaining()) {
+                            val read = sourceChannel.read(mapped)
+                            if (read <= 0) {
+                                throw IOException("Failed to read STORED entry ${entry.name}")
+                            }
+                        }
+                    }
                 }
             }
 

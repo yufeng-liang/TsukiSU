@@ -1,0 +1,295 @@
+package com.sukisu.ultra.ai
+
+import com.sukisu.ultra.R
+import com.sukisu.ultra.ai.api.AiModuleFlashPhase
+import com.sukisu.ultra.ai.api.AiModuleFlashState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+/**
+ * P1-4：AiChatViewModel 直接单测。
+ *
+ * 用 fake host / 内存 prefs / 临时目录驱动真实 ViewModel，不联网：
+ * 失败路径用「禁用」「未配置端点」；队列/取消用禁止执行的 TestDispatcher 把生成任务卡在启动前。
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class AiChatViewModelTest {
+
+    private lateinit var host: FakeAiHost
+
+    @Before
+    fun setUp() {
+        host = installFakeAiHost()
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+        runBlocking { AiSessionStore.awaitIdleForTest() }
+    }
+
+    @After
+    fun tearDown() {
+        runBlocking { runCatching { AiSessionStore.awaitIdleForTest() } }
+        Dispatchers.resetMain()
+        AiAssistant.resetForTest()
+    }
+
+    @Test
+    fun initialStateLoadsActiveSessionHistoryAndConfig() {
+        AiSettings.save(AiConfig(endpoint = "https://e.example.com", model = "m1", keepHistory = true))
+        val s = AiSession(
+            id = "s1",
+            title = "既有会话",
+            updatedAt = 10L,
+            turns = listOf(AiTurn(role = "user", content = "你好"), AiTurn(role = "assistant", content = "你好呀")),
+        )
+        AiSessionStore.save(s)
+        AiSessionStore.setActiveId("s1")
+        runBlocking { AiSessionStore.awaitIdleForTest() }
+
+        val vm = AiChatViewModel()
+        val state = vm.uiState.value
+
+        assertEquals("s1", state.activeSessionId)
+        assertEquals("既有会话", state.sessionTitle)
+        assertEquals("m1", state.config.model)
+        assertEquals(listOf("你好", "你好呀"), state.messages.map { it.content })
+        assertEquals(listOf(AiMessageRole.USER, AiMessageRole.ASSISTANT), state.messages.map { it.role })
+    }
+
+    @Test
+    fun sendWhenDisabledReportsErrorAndKeepsInput() {
+        AiSettings.save(AiConfig(enabled = false))
+        val vm = AiChatViewModel()
+
+        vm.onInputChange("  hello  ")
+        vm.send()
+
+        // JVM 单测里 Context.getString 是 android.jar 桩（返回 null，或被我们转成空串），
+        // 这里只断言失败路径的状态契约：不进入生成、不追加消息、输入框保留、有错误位。
+        assertNotNull("禁用时应有错误提示", vm.uiState.value.error)
+        assertFalse(vm.uiState.value.isSending)
+        assertEquals("  hello  ", vm.uiState.value.input)
+        assertTrue(vm.uiState.value.messages.isEmpty())
+        vm.clearError()
+        assertNull(vm.uiState.value.error)
+    }
+
+    @Test
+    fun sendWhenEndpointOrModelMissingReportsNotConfigured() {
+        AiSettings.save(AiConfig(enabled = true, endpoint = "", model = ""))
+        val vm = AiChatViewModel()
+
+        vm.onInputChange("hello")
+        vm.send()
+
+        assertNotNull("未配置端点/模型时应有错误提示", vm.uiState.value.error)
+        assertFalse(vm.uiState.value.isSending)
+        assertTrue(vm.uiState.value.messages.isEmpty())
+    }
+
+    @Test
+    fun queueDuringSendingAndStopPausesQueueWithoutRunningChat() {
+        // 这个测试要把发送协程卡在启动前，才能稳定验证 isSending 期间的排队与用户停止
+        val dispatcher = StandardTestDispatcher()
+        Dispatchers.setMain(dispatcher)
+        AiSettings.save(AiConfig(endpoint = "https://invalid host", model = "m", enabled = true))
+        val vm = AiChatViewModel()
+
+        vm.onInputChange("first")
+        vm.send()
+        assertTrue("startSend 同步进入生成态", vm.uiState.value.isSending)
+        assertEquals(1, vm.uiState.value.messages.size)
+        assertEquals("first", vm.uiState.value.messages.single().content)
+        assertEquals(AiMessageRole.USER, vm.uiState.value.messages.single().role)
+        assertEquals("", vm.uiState.value.input)
+
+        vm.onInputChange("second")
+        vm.send() // isSending → im
+        vm.onInputChange("third")
+        vm.send()
+        assertEquals(listOf("second", "third"), vm.uiState.value.queuedMessages.map { it.text })
+        assertEquals("", vm.uiState.value.input)
+
+        vm.stop()
+        val stopped = vm.uiState.value
+        assertFalse(stopped.isSending)
+        assertTrue("用户停止后保留队列并暂停", stopped.queuePaused)
+        assertEquals(listOf("second", "third"), stopped.queuedMessages.map { it.text })
+        assertFalse(stopped.messages.any { it.role == AiMessageRole.ASSISTANT && it.streaming })
+
+        // 再点一次停止：没有生成任务时队列空才复位 paused；有队列则保持 paused
+        vm.stop()
+        assertTrue(vm.uiState.value.queuePaused)
+
+        // 摘掉队列项 / 编辑队列项
+        val queued = vm.uiState.value.queuedMessages
+        vm.editQueued(queued.first().id, "second-edited")
+        assertEquals("second-edited", vm.uiState.value.queuedMessages.first().text)
+        vm.removeQueued(queued.first().id)
+        assertEquals(listOf("third"), vm.uiState.value.queuedMessages.map { it.text })
+    }
+
+    @Test
+    fun updateConfigPersistsAndRefreshesState() {
+        val vm = AiChatViewModel()
+        val updated = vm.currentConfig().copy(
+            endpoint = "https://new.example.com",
+            model = "new-model",
+            temperature = 0.3f,
+            systemPrompt = "be brief",
+        )
+
+        vm.updateConfig(updated)
+
+        assertEquals("new-model", vm.uiState.value.config.model)
+        assertEquals(0.3f, vm.uiState.value.config.temperature)
+        val reloaded = AiSettings.load()
+        assertEquals("https://new.example.com", reloaded.endpoint)
+        assertEquals("be brief", reloaded.systemPrompt)
+
+        // 外部（如设置页另一次保存）改完 prefs 后 refreshConfig 重新读入
+        AiSettings.save(reloaded.copy(model = "other-model"))
+        vm.refreshConfig()
+        assertEquals("other-model", vm.uiState.value.config.model)
+    }
+
+    @Test
+    fun newSessionClearsMessagesAndSwitchesActiveSession() {
+        AiSettings.save(AiConfig(keepHistory = true))
+        AiSessionStore.save(AiSession(id = "s1", updatedAt = 1L, turns = listOf(AiTurn("user", "old"))))
+        AiSessionStore.setActiveId("s1")
+        runBlocking { AiSessionStore.awaitIdleForTest() }
+        val vm = AiChatViewModel()
+        assertEquals(listOf("old"), vm.uiState.value.messages.map { it.content })
+
+        vm.newSession()
+
+        val state = vm.uiState.value
+        assertNotEquals("s1", state.activeSessionId)
+        assertTrue(state.messages.isEmpty())
+        assertTrue(state.sessionTitle.isNotEmpty())
+        assertTrue(state.sessions.any { it.id == state.activeSessionId })
+        assertEquals(state.activeSessionId, AiSessionStore.activeId())
+    }
+
+    @Test
+    fun renameSessionValidatesEmptyAndTooLongTitles() {
+        val vm = AiChatViewModel()
+        val id = vm.uiState.value.activeSessionId
+
+        assertEquals(R.string.ai_session_name_empty, vm.renameSession(id, "   "))
+        assertEquals(R.string.ai_session_name_too_long, vm.renameSession(id, "x".repeat(AI_SESSION_TITLE_MAX_LENGTH + 1)))
+        assertNull(vm.renameSession(id, "合法标题"))
+    }
+
+    @Test
+    fun syncAfterRestoreReloadsSessionAndBlocksSendWhileRestoring() {
+        val dispatcher = StandardTestDispatcher()
+        Dispatchers.setMain(dispatcher)
+        AiSettings.save(AiConfig(keepHistory = true))
+        AiSessionStore.save(AiSession(id = "old", updatedAt = 1L, turns = listOf(AiTurn("user", "old-msg"))))
+        AiSessionStore.setActiveId("old")
+        runBlocking { AiSessionStore.awaitIdleForTest() }
+        val vm = AiChatViewModel()
+        assertEquals("old", vm.uiState.value.activeSessionId)
+
+        val restored = AiSession(
+            id = "restored",
+            title = "恢复的会话",
+            updatedAt = 99L,
+            turns = listOf(AiTurn("user", "new-msg")),
+        )
+        val result = runBlocking { AiSessionStore.applyRestore(listOf(restored), replace = true) }
+        assertTrue(result.status == SessionRestoreResult.Status.DONE)
+        // 覆盖恢复会清掉旧 activeId 指向的会话；这里显式选回恢复出来的会话再触发重载。
+        AiSessionStore.setActiveId("restored")
+
+        vm.syncAfterRestore()
+        assertTrue("恢复重载期间应显示占位并拦发送", vm.uiState.value.isRestoring)
+        vm.onInputChange("blocked")
+        vm.send()
+        assertFalse("isRestoring 时 send 不得启动生成", vm.uiState.value.isSending)
+        assertEquals("blocked", vm.uiState.value.input)
+
+        val deadline = System.currentTimeMillis() + 3_000L
+        while (true) {
+            dispatcher.scheduler.advanceUntilIdle()
+            if (!vm.uiState.value.isRestoring) break
+            if (System.currentTimeMillis() > deadline) error("restore reload did not finish")
+            Thread.sleep(10)
+        }
+        val state = vm.uiState.value
+        assertEquals("restored", state.activeSessionId)
+        assertEquals("恢复的会话", state.sessionTitle)
+        assertEquals(listOf("new-msg"), state.messages.map { it.content })
+        // 重载开始时会清掉旧输入框；重载期间新敲进去的字不再被 send 发走，但也不该被吞掉
+        assertEquals("blocked", state.input)
+    }
+
+    @Test
+    fun adoptFlashStateScopesOverlayToOwningSession() {
+        AiSettings.save(AiConfig(keepHistory = true))
+        AiSessionStore.save(AiSession(id = "s1", updatedAt = 1L, turns = listOf(AiTurn("user", "old"))))
+        AiSessionStore.setActiveId("s1")
+        runBlocking { AiSessionStore.awaitIdleForTest() }
+        val vm = AiChatViewModel()
+        val ownerSession = vm.uiState.value.activeSessionId
+        val done = AiModuleFlashState(
+            id = "flash-1",
+            phase = AiModuleFlashPhase.SUCCESS,
+            displayName = "demo.zip",
+            moduleId = "demo",
+        )
+
+        vm.adoptFlashState(done)
+        assertEquals(done, vm.uiState.value.flashState)
+        assertEquals(ownerSession, vm.uiState.value.flashOwnerSessionId)
+
+        vm.openFlashDialog()
+        assertTrue(vm.uiState.value.flashDialogVisible)
+        vm.closeFlashDialog()
+        assertFalse(vm.uiState.value.flashDialogVisible)
+
+        // 切会话后旧会话的刷入状态不能再把浮层弹出来
+        vm.newSession()
+        vm.openFlashDialog()
+        assertFalse(vm.uiState.value.flashDialogVisible)
+        assertNotNull(vm.uiState.value.flashState)
+    }
+
+    @Test
+    fun deleteNonActiveSessionOnlyUpdatesList() {
+        AiSettings.save(AiConfig(keepHistory = true))
+        AiSessionStore.save(AiSession(id = "a", updatedAt = 2L, turns = listOf(AiTurn("user", "a"))))
+        AiSessionStore.save(AiSession(id = "b", updatedAt = 3L, turns = listOf(AiTurn("user", "b"))))
+        AiSessionStore.setActiveId("a")
+        runBlocking { AiSessionStore.awaitIdleForTest() }
+        val vm = AiChatViewModel()
+        assertEquals("a", vm.uiState.value.activeSessionId)
+
+        vm.deleteSession("b")
+
+        assertEquals("a", vm.uiState.value.activeSessionId)
+        assertTrue(vm.uiState.value.sessions.none { it.id == "b" })
+    }
+
+    private fun waitUntil(timeoutMs: Long = 3_000L, condition: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (!condition()) {
+            if (System.currentTimeMillis() > deadline) error("condition not met within ${timeoutMs}ms")
+            Thread.sleep(10)
+        }
+    }
+}

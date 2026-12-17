@@ -120,7 +120,11 @@ fun BackgroundCropScreen(sourcePath: String) {
     BackHandler(enabled = saving) {}
 
     DisposableEffect(sourcePath) {
-        onDispose { ImageStorage.discardStaged(sourcePath) }
+        onDispose {
+            ImageStorage.discardStaged(sourcePath)
+            // 离开页面时回收当前源位图；输出位图此前已另存为文件，回收不影响保存结果。
+            bitmap?.takeIf { !it.isRecycled }?.recycle()
+        }
     }
 
     LaunchedEffect(sourcePath) {
@@ -130,7 +134,10 @@ fun BackgroundCropScreen(sourcePath: String) {
             Toast.makeText(context, R.string.background_crop_failed, Toast.LENGTH_SHORT).show()
             navigator.pop()
         } else {
+            val previous = bitmap
             bitmap = loaded
+            // 替换源位图前回收旧图；旧图此刻不再被视口组合引用。
+            previous?.takeIf { it !== loaded && !it.isRecycled }?.recycle()
         }
     }
 

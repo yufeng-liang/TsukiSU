@@ -178,6 +178,12 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import com.sukisu.ultra.ui.component.miuix.AppScaffold
 import com.sukisu.ultra.ui.theme.LocalBackgroundImagePath
+import com.sukisu.ultra.ui.theme.CodeBlockBackgroundDark
+import com.sukisu.ultra.ui.theme.CodeBlockBackgroundLight
+import com.sukisu.ultra.ui.theme.CodeBlockBorderLight
+import com.sukisu.ultra.ui.theme.CommandHighlightColors
+import com.sukisu.ultra.ui.theme.CommandHighlightColorsDark
+import com.sukisu.ultra.ui.theme.CommandHighlightColorsLight
 import com.sukisu.ultra.ui.theme.LocalEnableBlur
 import com.sukisu.ultra.ui.theme.miuixSuccessColor
 import com.sukisu.ultra.ui.theme.isInDarkTheme
@@ -221,6 +227,25 @@ private const val LOG_COLLAPSED_LINES = 5
 
 /** 步骤 link 写成这个协议时表示「进 AI 助手」，不跳浏览器。 */
 private const val COLUMN_LINK_AI = "sukisu://ai"
+
+/** 本地选择 keybox.xml 的大小上限：完整证书链私钥通常在 KiB 级，1 MiB 已留足余量。 */
+private const val KEYBOX_MAX_BYTES = 1024 * 1024
+
+/**
+ * 读取输入流，最多 [KEYBOX_MAX_BYTES] 字节；返回 null 表示文件超过上限。
+ * 不一次性 `readBytes()` 全量读入，避免误选超大文件把内存顶爆。
+ */
+private fun java.io.InputStream.readKeyboxLimited(): ByteArray? {
+    val limit = KEYBOX_MAX_BYTES
+    val buffer = ByteArray(limit + 1)
+    var read = 0
+    while (read <= limit) {
+        val n = read(buffer, read, buffer.size - read)
+        if (n <= 0) break
+        read += n
+    }
+    return if (read > limit) null else buffer.copyOf(read)
+}
 
 /** 过银行 / 金融 App 专题的 id，与索引 json/columns.json 保持一致。 */
 private const val COLUMN_TOPIC_PASS_BANK = "pass-bank"
@@ -988,18 +1013,30 @@ private fun ColumnWizardScreenMiuix(
     val keyboxPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
-            val text = runCatching {
+            val bytesResult = runCatching {
                 withContext(Dispatchers.IO) {
                     context.contentResolver.openInputStream(uri)?.use { input ->
-                        input.readBytes().toString(Charsets.UTF_8)
+                        input.readKeyboxLimited()
                     }
                 }
-            }.getOrNull()
-            if (text.isNullOrBlank()) {
-                keyboxError = "读取失败：文件是空的，或者没有读取权限"
-                return@launch
             }
-            keyboxError = onProvideKeybox(text) ?: ""
+            val bytes = bytesResult.getOrNull()
+            when {
+                bytes == null && bytesResult.isFailure ->
+                    keyboxError = context.getString(R.string.column_wizard_keybox_read_failed_empty_or_permission)
+                bytes == null ->
+                    keyboxError = context.getString(R.string.column_wizard_keybox_too_large)
+                bytes.isEmpty() ->
+                    keyboxError = context.getString(R.string.column_wizard_keybox_read_failed_empty_or_permission)
+                else -> {
+                    val text = bytes.toString(Charsets.UTF_8)
+                    keyboxError = if (text.isBlank()) {
+                        context.getString(R.string.column_wizard_keybox_read_failed_empty_or_permission)
+                    } else {
+                        onProvideKeybox(text) ?: ""
+                    }
+                }
+            }
         }
     }
 
@@ -1978,44 +2015,7 @@ private fun StepBadgeMiuix(index: Int, status: ColumnStepStatus, installed: Bool
     }
 }
 
-/** 代码块底色：深色主题用近黑底，浅色主题用浅灰底并配深色语法高亮。 */
-private val CodeBlockBackground = Color(0xFF11151C)
-private val CodeBlockBackgroundLight = Color(0xFFF5F7FA)
-private val CodeBlockBorderLight = Color(0xFFD8DEE9)
-
-/**
- * shell 高亮的调色板。
- *
- * 底色跟随明暗主题：深色主题是近黑底 + 亮色高亮，浅色主题是浅灰底 + 深色高亮。
- * 两档颜色都按各自底色调过对比度，不能只换背景不换字色，否则浅色模式下会出现深灰字压黑底。
- *
- * 顺序：命令名 / 管道与重定向 / 选项 / 路径 / 普通文本。
- */
-private data class CommandHighlightColors(
-    val command: Color,
-    val operator: Color,
-    val option: Color,
-    val path: Color,
-    val plain: Color,
-)
-
-/** 亮色主题下的一档：文字整体压深，保证在浅底上可读。 */
-private val CommandHighlightLight = CommandHighlightColors(
-    command = Color(0xFF0369A1),
-    operator = Color(0xFF475569),
-    option = Color(0xFFB91C1C),
-    path = Color(0xFF15803D),
-    plain = Color(0xFF1F2937),
-)
-
-/** 暗色主题下的一档：保持原有深底高亮观感。 */
-private val CommandHighlightDark = CommandHighlightColors(
-    command = Color(0xFF7DD3FC),
-    operator = Color(0xFF94A3B8),
-    option = Color(0xFFFCA5A5),
-    path = Color(0xFF86EFAC),
-    plain = Color(0xFFE5E7EB),
-)
+/** 命令高亮的调色板与代码块底色集中在 theme 层 [com.sukisu.ultra.ui.theme.CodeBlockPalette] 定义。 */
 
 /**
  * 给 shell 命令做简单高亮：命令名、选项、路径、管道符分别用不同颜色。
@@ -2040,8 +2040,8 @@ private fun highlightCommand(command: String, colors: CommandHighlightColors): A
 @Composable
 private fun CommandBlockMiuix(command: String) {
     val isDark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
-    val palette = if (isDark) CommandHighlightDark else CommandHighlightLight
-    val background = if (isDark) CodeBlockBackground else CodeBlockBackgroundLight
+    val palette = if (isDark) CommandHighlightColorsDark else CommandHighlightColorsLight
+    val background = if (isDark) CodeBlockBackgroundDark else CodeBlockBackgroundLight
     SelectionContainer {
         Column(
             modifier = Modifier
@@ -2443,18 +2443,30 @@ private fun ColumnWizardScreenMaterial(
     val keyboxPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
-            val text = runCatching {
+            val bytesResult = runCatching {
                 withContext(Dispatchers.IO) {
                     context.contentResolver.openInputStream(uri)?.use { input ->
-                        input.readBytes().toString(Charsets.UTF_8)
+                        input.readKeyboxLimited()
                     }
                 }
-            }.getOrNull()
-            if (text.isNullOrBlank()) {
-                keyboxError = "读取失败：文件是空的，或者没有读取权限"
-                return@launch
             }
-            keyboxError = onProvideKeybox(text) ?: ""
+            val bytes = bytesResult.getOrNull()
+            when {
+                bytes == null && bytesResult.isFailure ->
+                    keyboxError = context.getString(R.string.column_wizard_keybox_read_failed_empty_or_permission)
+                bytes == null ->
+                    keyboxError = context.getString(R.string.column_wizard_keybox_too_large)
+                bytes.isEmpty() ->
+                    keyboxError = context.getString(R.string.column_wizard_keybox_read_failed_empty_or_permission)
+                else -> {
+                    val text = bytes.toString(Charsets.UTF_8)
+                    keyboxError = if (text.isBlank()) {
+                        context.getString(R.string.column_wizard_keybox_read_failed_empty_or_permission)
+                    } else {
+                        onProvideKeybox(text) ?: ""
+                    }
+                }
+            }
         }
     }
 
@@ -3203,8 +3215,8 @@ private fun StepBadge(index: Int, status: ColumnStepStatus, installed: Boolean =
 @Composable
 private fun CommandBlock(command: String) {
     val isDark = MaterialTheme.colorScheme.surfaceBright.luminance() < 0.5f
-    val palette = if (isDark) CommandHighlightDark else CommandHighlightLight
-    val background = if (isDark) CodeBlockBackground else CodeBlockBackgroundLight
+    val palette = if (isDark) CommandHighlightColorsDark else CommandHighlightColorsLight
+    val background = if (isDark) CodeBlockBackgroundDark else CodeBlockBackgroundLight
     SelectionContainer {
         Column(
             modifier = Modifier

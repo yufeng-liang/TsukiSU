@@ -57,6 +57,12 @@ import java.util.concurrent.atomic.AtomicBoolean
 private const val TAG = "DynamicWallpaper"
 private const val BRIDGE_NAME = "DWBridge"
 
+/** 单帧 data URL 解码后允许的最大字节数（8MB）；与主题预览图上限对齐，超限帧丢弃并回调 onError。 */
+private const val MAX_FRAME_PAYLOAD_BYTES = 8L * 1024 * 1024
+
+/** 单帧位图允许的最大边长（像素）；畸形/超大帧先拦截，避免在原生层一次性占满位图内存。 */
+private const val MAX_FRAME_DIMENSION = 4096
+
 /**
  * Renders an MP4 or animated WebP behind the app through a WebGL canvas in a WebView.
  *
@@ -311,18 +317,40 @@ private class DynamicWallpaperBridge(
 
     @JavascriptInterface
     fun onFrame(dataUrl: String) {
+        // 解码前先按 base64 长度预估拦截超限负载；预估超限时丢弃该帧并走 onError，避免大块内存先解码再回收。
+        if (isFramePayloadOversized(dataUrl)) {
+            onErrorCallback("frame-too-large")
+            return
+        }
         onFrameCallback(dataUrl)
     }
 }
 
-/** Decodes the page's small data-URL frame copy; null when the payload is not a valid image. */
+/** data URL 的 base64 负载按 3/4 比例预估，解码字节是否超出 [MAX_FRAME_PAYLOAD_BYTES]。 */
+private fun isFramePayloadOversized(dataUrl: String): Boolean {
+    val separator = dataUrl.indexOf(',')
+    if (separator <= 0) return false
+    val payload = dataUrl.substring(separator + 1)
+    return payload.length * 3L / 4L > MAX_FRAME_PAYLOAD_BYTES
+}
+
+/** Decodes the page's small data-URL frame copy; null when the payload is invalid or oversized. */
 private fun decodeDynamicWallpaperFrame(dataUrl: String): Bitmap? = runCatching {
     val separator = dataUrl.indexOf(',')
     if (separator <= 0) {
         null
     } else {
-        val bytes = Base64.decode(dataUrl.substring(separator + 1), Base64.DEFAULT)
-        if (bytes.isEmpty()) null else BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+        val payload = dataUrl.substring(separator + 1)
+        val bytes = Base64.decode(payload, Base64.DEFAULT)
+        if (bytes.isEmpty() || bytes.size > MAX_FRAME_PAYLOAD_BYTES) return@runCatching null
+
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0 ||
+            bounds.outWidth > MAX_FRAME_DIMENSION || bounds.outHeight > MAX_FRAME_DIMENSION
+        ) return@runCatching null
+
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
     }
 }.getOrNull()
 

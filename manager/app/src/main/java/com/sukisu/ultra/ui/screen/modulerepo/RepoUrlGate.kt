@@ -25,3 +25,36 @@ internal fun isSafeRepoUri(uri: String): Boolean {
 internal fun UriHandler.safeOpenUri(uri: String) {
     if (isSafeRepoUri(uri)) openUri(uri)
 }
+
+/**
+ * 远程横幅图 URL 门禁：复用商店外链的 scheme + host 口径（http/https、绝对地址、非空 host、
+ * 无 userinfo），额外拒绝回环 / 链路本地 / RFC1918 私网主机，避免横幅请求指向本机或局域网服务。
+ *
+ * 与 [isSafeRepoUri] 的差别只在私网主机这一道：外链可以是任意公网域名，横幅这种图片加载更
+ * 收口一些。判定不做 DNS 解析，只按主机名 / 字面地址粗判。
+ */
+internal fun isSafeBannerUrl(url: String): Boolean {
+    if (!isSafeRepoUri(url)) return false
+    val host = RegistryUrls.hostOf(url) ?: return false
+    return !isPrivateOrLoopbackHost(host)
+}
+
+/**
+ * 回环、链路本地、RFC1918 私网主机名 / 地址粗判（不做 DNS 解析）。
+ * 口径与 [RegistryUrls] 内部的私网判定保持一致；该辅助方法在 RegistryUrls 中为 private，
+ * 这里在同一门禁层复制一份，避免反向修改 data/registry。
+ */
+private fun isPrivateOrLoopbackHost(host: String): Boolean {
+    if (host == "localhost" || host == "::1" || host == "0.0.0.0") return true
+    if (host.startsWith("127.")) return true
+    if (host.startsWith("169.254.")) return true
+    if (host.startsWith("10.")) return true
+    if (host.startsWith("192.168.")) return true
+    if (host.startsWith("172.")) {
+        val second = host.removePrefix("172.").substringBefore('.')
+        val n = second.toIntOrNull()
+        if (n != null && n in 16..31) return true
+    }
+    if (host.startsWith("fd") || host.startsWith("fc") || host.startsWith("fe80")) return true
+    return false
+}

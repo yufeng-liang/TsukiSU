@@ -3,6 +3,7 @@ package com.sukisu.ultra.core.pkgrename
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
+import android.util.Log
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
@@ -36,6 +37,7 @@ internal object LocalSigningKeyProvider {
     private const val VERSION_PLAIN = 0
     private const val VERSION_WRAP = 1
     private const val GCM_IV_SIZE = 12
+    private const val TAG = "LocalSigningKey"
 
     @Volatile
     private var cached: ManagerKeyMaterial? = null
@@ -85,16 +87,24 @@ internal object LocalSigningKeyProvider {
             writeU32(certDer.size)
             write(certDer)
         }.toByteArray()
+        val wrapKey = runCatching { wrapKey() }.getOrNull()
+        val bytes = if (wrapKey != null) {
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.ENCRYPT_MODE, wrapKey)
+            byteArrayOf(VERSION_WRAP.toByte()) + cipher.iv + cipher.doFinal(payload)
+        } else {
+            // 安全等级下降：Keystore 包装不可用，私钥只能落进 App 私有目录明文文件（仅 root 可读）。
+            // 这里显式打日志，避免静默降级；等 Keystore 恢复后 read() 会把明文记录迁回硬件保护。
+            Log.w(TAG, "Keystore wrap unavailable: signing key downgraded to plaintext private file (app-private, root-only).")
+            byteArrayOf(VERSION_PLAIN.toByte()) + payload
+        }
+        writeBytes(file, bytes)
+    }
+
+    /** 原子写：同目录先写 .tmp 并 fsync 再改名，避免掉电留下半截文件。 */
+    private fun writeBytes(file: File, bytes: ByteArray) {
         val tmp = File(file.parentFile, file.name + ".tmp")
         try {
-            val wrapKey = runCatching { wrapKey() }.getOrNull()
-            val bytes = if (wrapKey != null) {
-                val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-                cipher.init(Cipher.ENCRYPT_MODE, wrapKey)
-                byteArrayOf(VERSION_WRAP.toByte()) + cipher.iv + cipher.doFinal(payload)
-            } else {
-                byteArrayOf(VERSION_PLAIN.toByte()) + payload
-            }
             FileOutputStream(tmp).use { out ->
                 out.write(bytes)
                 out.fd.sync()
@@ -111,7 +121,8 @@ internal object LocalSigningKeyProvider {
     private fun read(file: File): ManagerKeyMaterial {
         val bytes = FileInputStream(file).use { it.readBytes() }
         if (bytes.size < 2) throw ManagerKeyException("本机密钥文件为空")
-        val payload = when (bytes[0].toInt()) {
+        val version = bytes[0].toInt()
+        val payload = when (version) {
             VERSION_PLAIN -> bytes.copyOfRange(1, bytes.size)
             VERSION_WRAP -> {
                 val wrapKey = wrapKey()
@@ -129,7 +140,23 @@ internal object LocalSigningKeyProvider {
         val certLen = readU32(payload, p); p += 4
         if (certLen <= 0 || p + certLen > payload.size) throw ManagerKeyException("本机证书长度异常")
         val certDer = payload.copyOfRange(p, p + certLen)
-        return ManagerKeyProvider.parse(pk8, certDer)
+        val material = ManagerKeyProvider.parse(pk8, certDer)
+
+        // 迁移回硬件保护：旧版本在 Keystore 不可用时落成了明文文件，现在 Keystore 可用就重新包装落盘。
+        // 失败不影响本次读密钥：下次写入仍会按当前 Keystore 状态决定包装方式。
+        if (version == VERSION_PLAIN) {
+            runCatching {
+                val wrapKey = wrapKey()
+                val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+                cipher.init(Cipher.ENCRYPT_MODE, wrapKey)
+                val upgraded = byteArrayOf(VERSION_WRAP.toByte()) + cipher.iv + cipher.doFinal(payload)
+                writeBytes(file, upgraded)
+                Log.i(TAG, "Plaintext signing key migrated to Keystore-wrapped storage.")
+            }.onFailure {
+                Log.w(TAG, "Keystore still unavailable; signing key remains plaintext private file.", it)
+            }
+        }
+        return material
     }
 
     /** Android Keystore 里不可导出的 AES-256 包装密钥，首次使用时创建。 */

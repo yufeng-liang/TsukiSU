@@ -11,6 +11,7 @@ import android.content.pm.ApplicationInfo
 import android.os.Build
 import android.os.UserManager
 import android.system.Os
+import android.util.Log
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
@@ -24,6 +25,7 @@ import com.sukisu.ultra.ui.util.BuiltinAppIcons
 import com.sukisu.ultra.ui.viewmodel.SuperUserViewModel
 import com.sukisu.ultra.data.repository.ThemeMediaInterceptor
 import com.sukisu.ultra.data.repository.protectThemeStoreRedirectCredentials
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -73,11 +75,30 @@ class KernelSUApplication : Application(), ViewModelStoreOwner, coil.ImageLoader
      *
      * 给「刷入完成后跑一次自动备份」这类必须比页面活得久的任务用。之前那处用的是临时
      * `CoroutineScope(Dispatchers.IO)`——没有父 Job，没人能取消、也没人观察失败；
-     * 换成统一入口后，至少作用域只有一个，失败栈也能落到同一个名字上。
+     * 换成统一入口后，至少作用域只有一个。SupervisorJob 不会向上抛子异常，
+     * 这里再挂一个统一的异常处理器，把未捕获异常落到日志里，避免静默半成品状态。
      */
-    val appScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val appScopeExceptionHandler = CoroutineExceptionHandler { _, throwable ->
+        Log.e("KernelSUApplication", "Uncaught exception in appScope", throwable)
+    }
+    val appScope: CoroutineScope =
+        CoroutineScope(SupervisorJob() + Dispatchers.IO + appScopeExceptionHandler)
 
     private val appViewModelStore by lazy { ViewModelStore() }
+
+    /** 解锁态初始化是否已完成；保证 `ensureUnlockedInit()` 可重入、只跑一次。 */
+    @Volatile
+    private var unlockedInitDone = false
+
+    /** 锁定态下注册的解锁接收器；补做初始化完成后注销。 */
+    private var unlockedReceiver: BroadcastReceiver? = null
+
+    /** 应用列表变化接收器：进程生命周期内常驻，原实现保持不变。 */
+    private val appListReceiver: BroadcastReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            SuperUserRepositoryImpl.invalidateAppList()
+        }
+    }
 
     override fun attachBaseContext(base: Context) {
         super.attachBaseContext(com.sukisu.ultra.ui.util.LocaleHelper.wrap(base))
@@ -115,34 +136,103 @@ class KernelSUApplication : Application(), ViewModelStoreOwner, coil.ImageLoader
         ksuApp = this
         if (AiFeatureBridge.isAvailable) AiFeatureBridge.install(ManagerAiHost(this))
 
-        if (!isUserUnlocked()) {
-            return
+        if (isUserUnlocked()) {
+            ensureUnlockedInit()
+        } else {
+            // 设备/工作资料未解锁：Android 在用户解锁后不会重跑 Application.onCreate，
+            // 必须先挂上 USER_UNLOCKED 接收器，等解锁回调里再补做全部解锁态初始化，
+            // 否则改名恢复、图标、预测返回、应用列表、webroot/TMPDIR、okhttp 都会缺失。
+            registerUnlockedReceiver()
         }
+    }
 
-        // 上次换包名如果死在「已提交安装、还没内核登记」这一步，这里幂等补做。
-        PackageRenameRecovery.recoverAsync(this)
-
-        SettingsRepositoryImpl().let { settings ->
-            // Only touch launcher components when the state actually drifted; re-applying an
-            // unchanged alias can restart the process on some ROMs right as we are starting.
-            BuiltinAppIcons.applyIfNeeded(
-                context = this,
-                icon = BuiltinAppIcons.find(settings.appIconId),
-                dynamicColor = settings.appIconDynamicColor,
-            )
-        }
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            val enable = SettingsRepositoryImpl().enablePredictiveBack
-            HiddenApiBypass.addHiddenApiExemptions("Landroid/content/pm/ApplicationInfo;->setEnableOnBackInvokedCallback")
-            setEnableOnBackInvokedCallback(applicationInfo, enable)
-        }
-
-        val appListReceiver = object : BroadcastReceiver() {
+    private fun registerUnlockedReceiver() {
+        if (unlockedReceiver != null) return
+        val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
-                SuperUserRepositoryImpl.invalidateAppList()
+                if (intent.action == Intent.ACTION_USER_UNLOCKED) {
+                    ensureUnlockedInit()
+                }
             }
         }
+        ContextCompat.registerReceiver(
+            this,
+            receiver,
+            IntentFilter(Intent.ACTION_USER_UNLOCKED),
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+        unlockedReceiver = receiver
+    }
+
+    /**
+     * 解锁态必须完成的初始化，可重入、只跑一次。
+     *
+     * 直接在解锁态 onCreate 调用；锁定态由 [registerUnlockedReceiver] 的接收器在
+     * USER_UNLOCKED 后回调。内部用 `unlockedInitDone` + 同步块保证并发/重复触发下
+     * 不会装配两份 okhttp 或重复注册接收器。
+     */
+    private fun ensureUnlockedInit() {
+        if (unlockedInitDone) return
+        synchronized(this) {
+            if (unlockedInitDone) return
+
+            // 上次换包名如果死在「已提交安装、还没内核登记」这一步，这里幂等补做。
+            PackageRenameRecovery.recoverAsync(this)
+
+            SettingsRepositoryImpl().let { settings ->
+                // Only touch launcher components when the state actually drifted; re-applying an
+                // unchanged alias can restart the process on some ROMs right as we are starting.
+                BuiltinAppIcons.applyIfNeeded(
+                    context = this,
+                    icon = BuiltinAppIcons.find(settings.appIconId),
+                    dynamicColor = settings.appIconDynamicColor,
+                )
+            }
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                val enable = SettingsRepositoryImpl().enablePredictiveBack
+                HiddenApiBypass.addHiddenApiExemptions("Landroid/content/pm/ApplicationInfo;->setEnableOnBackInvokedCallback")
+                setEnableOnBackInvokedCallback(applicationInfo, enable)
+            }
+
+            registerAppListReceiver()
+
+            val superUserViewModel = ViewModelProvider(this)[SuperUserViewModel::class.java]
+            superUserViewModel.loadAppList()
+
+            val webroot = File(dataDir, "webroot")
+            if (!webroot.exists()) {
+                webroot.mkdir()
+            }
+
+            // Provide working env for rust's temp_dir()
+            Os.setenv("TMPDIR", cacheDir.absolutePath, true)
+
+            okhttpClient =
+                OkHttpClient.Builder().cache(Cache(File(cacheDir, "okhttp"), 10 * 1024 * 1024))
+                    // 兜底超时：连接 15s、读/写各 30s，避免某个慢地址把请求无限挂起。
+                    // 这里刻意不设 callTimeout（整次调用上限）：主题/模块大包下载链路本来就不设整次上限，
+                    // 靠 readTimeout 做「两次收包之间停顿多久」的检测；若在全局加整次上限，
+                    // 慢速镜像上的大文件会读到一半被掐断。需要整次封顶的短请求由各链路自行 newBuilder 设置。
+                    .connectTimeout(15, TimeUnit.SECONDS)
+                    .readTimeout(30, TimeUnit.SECONDS)
+                    .writeTimeout(30, TimeUnit.SECONDS)
+                    .addInterceptor { block ->
+                        block.proceed(
+                            block.request().newBuilder()
+                                .header("User-Agent", "SukiSU/${BuildConfig.VERSION_CODE}")
+                                .header("Accept-Language", Locale.getDefault().toLanguageTag()).build()
+                        )
+                    }.build()
+
+            unlockedInitDone = true
+            // 解锁态初始化已补做，接收器不再需要；注销避免长期持有与重复回调。
+            unlockedReceiver?.let { runCatching { unregisterReceiver(it) } }
+            unlockedReceiver = null
+        }
+    }
+
+    private fun registerAppListReceiver() {
         ContextCompat.registerReceiver(this, appListReceiver, IntentFilter().apply {
             addAction(Intent.ACTION_PACKAGE_ADDED)
             addAction(Intent.ACTION_PACKAGE_REMOVED)
@@ -160,36 +250,8 @@ class KernelSUApplication : Application(), ViewModelStoreOwner, coil.ImageLoader
             addAction(Intent.ACTION_MANAGED_PROFILE_UNAVAILABLE)
             addAction("android.intent.action.USER_ADDED")
             addAction("android.intent.action.USER_REMOVED")
-            addAction("android.intent.action.USER_UNLOCKED")
+            addAction(Intent.ACTION_USER_UNLOCKED)
         }, ContextCompat.RECEIVER_NOT_EXPORTED)
-
-        val superUserViewModel = ViewModelProvider(this)[SuperUserViewModel::class.java]
-        superUserViewModel.loadAppList()
-
-        val webroot = File(dataDir, "webroot")
-        if (!webroot.exists()) {
-            webroot.mkdir()
-        }
-
-        // Provide working env for rust's temp_dir()
-        Os.setenv("TMPDIR", cacheDir.absolutePath, true)
-
-        okhttpClient =
-            OkHttpClient.Builder().cache(Cache(File(cacheDir, "okhttp"), 10 * 1024 * 1024))
-                // 兜底超时：连接 15s、读/写各 30s，避免某个慢地址把请求无限挂起。
-                // 这里刻意不设 callTimeout（整次调用上限）：主题/模块大包下载链路本来就不设整次上限，
-                // 靠 readTimeout 做「两次收包之间停顿多久」的检测；若在全局加整次上限，
-                // 慢速镜像上的大文件会读到一半被掐断。需要整次封顶的短请求由各链路自行 newBuilder 设置。
-                .connectTimeout(15, TimeUnit.SECONDS)
-                .readTimeout(30, TimeUnit.SECONDS)
-                .writeTimeout(30, TimeUnit.SECONDS)
-                .addInterceptor { block ->
-                    block.proceed(
-                        block.request().newBuilder()
-                            .header("User-Agent", "SukiSU/${BuildConfig.VERSION_CODE}")
-                            .header("Accept-Language", Locale.getDefault().toLanguageTag()).build()
-                    )
-                }.build()
     }
 
     override val viewModelStore: ViewModelStore

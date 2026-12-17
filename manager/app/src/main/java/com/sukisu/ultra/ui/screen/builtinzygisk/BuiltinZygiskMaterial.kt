@@ -581,7 +581,7 @@ private fun PidTag(pid: Int) {
             .padding(horizontal = 10.dp, vertical = 4.dp)
     ) {
         Text(
-            text = "PID $pid",
+            text = stringResource(R.string.builtin_zygisk_pid_tag, pid),
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )

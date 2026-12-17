@@ -1,5 +1,7 @@
 package com.sukisu.ultra.ui.screen.susfs.component.miuix
 
+import android.util.Log
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -84,7 +86,12 @@ fun BackupRestoreComponentMiuix(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    e.printStackTrace()
+                    Log.e("BackupRestoreMiuix", "Backup export failed", e)
+                    Toast.makeText(
+                        context,
+                        context.getString(R.string.susfs_backup_failed, e.message ?: ""),
+                        Toast.LENGTH_SHORT
+                    ).show()
                 } finally {
                     internalLoading = false
                     onLoadingChange(false)
@@ -126,7 +133,12 @@ fun BackupRestoreComponentMiuix(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    e.printStackTrace()
+                    Log.e("BackupRestoreMiuix", "Restore file validation failed", e)
+                    Toast.makeText(
+                        context,
+                        context.getString(R.string.susfs_restore_failed, e.message ?: ""),
+                        Toast.LENGTH_SHORT
+                    ).show()
                 } finally {
                     internalLoading = false
                     onLoadingChange(false)
@@ -193,7 +205,12 @@ fun BackupRestoreComponentMiuix(
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        e.printStackTrace()
+                        Log.e("BackupRestoreMiuix", "Restore from backup failed", e)
+                        Toast.makeText(
+                            context,
+                            context.getString(R.string.susfs_restore_failed, e.message ?: ""),
+                            Toast.LENGTH_SHORT
+                        ).show()
                     } finally {
                         internalLoading = false
                         onLoadingChange(false)

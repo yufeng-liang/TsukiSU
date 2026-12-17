@@ -36,6 +36,11 @@ class AiSettingsBackupSource(
     private val write: (AiBackupCodec.SettingsBundle) -> Unit = { writeLocal(it) },
     private val includeSecrets: () -> Boolean = { AiBackupSecrets.includeSecrets() },
     private val clock: () -> Instant = { Instant.now() },
+    /**
+     * 只有明确确认“用归档提示词覆盖本机提示词”的调用方才返回 true；默认 false，
+     * 避免恢复时静默改掉用户本机的 system prompt。
+     */
+    private val allowSystemPromptOverride: () -> Boolean = { false },
 ) : BackupSource {
 
     override val kind: BackupKind = BackupKind.AI_SETTINGS
@@ -82,13 +87,23 @@ class AiSettingsBackupSource(
         }
         val local = read()
         // 写回前先清洗归档：通不过端点/MCP 校验的条目被跳过并记录原因，不原样落本机；
-        // 归档带来的新 MCP 服务器默认关闭，等用户核对后再手动启用。
-        val sanitized = AiBackupCodec.sanitizeForRestore(parsed.bundle, local)
+        // 归档带来的新 MCP 服务器默认关闭，等用户核对后再手动启用；敏感请求头过滤掉，
+        // 本机已有提示词时归档提示词默认不覆盖（除非调用方明确确认）。
+        val allowPromptOverride = allowSystemPromptOverride()
+        val sanitized = AiBackupCodec.sanitizeForRestore(parsed.bundle, local, allowPromptOverride)
         // 两种方式都从本机回填被脱敏掉的密钥：恢复设置的目的是换设备继续用，不是让用户重填一遍。
         // 覆盖只多做一件事——归档里没有的 provider / MCP / 搜索键不再保留。
         val merged = when (mode) {
-            RestoreMode.OVERWRITE -> AiBackupCodec.overwriteSettings(archive = sanitized.bundle, local = local)
-            RestoreMode.MERGE -> AiBackupCodec.mergeSettings(archive = sanitized.bundle, local = local)
+            RestoreMode.OVERWRITE -> AiBackupCodec.overwriteSettings(
+                archive = sanitized.bundle,
+                local = local,
+                allowSystemPromptOverride = allowPromptOverride,
+            )
+            RestoreMode.MERGE -> AiBackupCodec.mergeSettings(
+                archive = sanitized.bundle,
+                local = local,
+                allowSystemPromptOverride = allowPromptOverride,
+            )
         }
         // 写回前快照本机现值；任一步失败按整块回滚已写部分，避免停在半完成状态。
         val snapshot = read()
@@ -112,9 +127,9 @@ class AiSettingsBackupSource(
 
     /** 把快照里的三块配置原样写回，尽力恢复；回滚本身的失败只记录，不再二次抛出。 */
     private fun rollbackLocal(snapshot: AiBackupCodec.SettingsBundle) {
-        runCatching { AiSettings.save(snapshot.config) }
-        runCatching { AiMcpSettings.save(snapshot.servers) }
-        runCatching { AiSearchSettings.save(snapshot.search) }
+        // 走注入的 write，而不是直接调全局 AiSettings/AiMcp/AiSearch：这样测试替身下的
+        // 失败回滚也能被验证，生产环境 write 默认就是 writeLocal（三块一起写回）。
+        runCatching { write(snapshot) }
     }
 
     /** 覆盖真正删掉了多少条本机内容：和**覆盖后的结果**比，不跟归档比。 */

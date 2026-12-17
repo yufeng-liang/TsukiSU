@@ -2,8 +2,11 @@ package com.sukisu.ultra.ai
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 
 /**
  * Expert-only API request options. They are stored as JSON so new provider
@@ -104,6 +107,55 @@ data class AiAdvancedOptions(
         }
 
         fun exampleJson(): String = json.encodeToString(serializer(), DEFAULT)
+
+        /**
+         * 判断一个 JSON 字段名是否像凭据（Authorization / API Key / Cookie 等）。
+         *
+         * 规则与归档脱敏保持一致：宁可多判，不可漏判。自定义请求头名字可能任意起，
+         * 所以 headers 里任意非空值也算敏感（不是只按名字筛）。
+         */
+        fun isCredentialName(name: String): Boolean {
+            val lower = name.lowercase()
+            return CREDENTIAL_MARKERS.any { lower.contains(it) }
+        }
+
+        /**
+         * 专家选项 JSON 里是否含凭据类内容（自定义请求头值、名字像凭据的字段）。
+         *
+         * 解析不出来的 JSON 无法保证不含凭据，按「有」处理。用于 Keystore 不可用时决定
+         * 能不能降级明文落盘：非敏感选项可以保留兼容，含凭据的必须失败关闭。
+         */
+        fun containsSensitiveData(raw: String): Boolean {
+            if (raw.isBlank()) return false
+            val root = runCatching { json.parseToJsonElement(raw) as? JsonObject }.getOrNull() ?: return true
+            return elementHasSensitiveData(root)
+        }
+
+        /** 专家选项 JSON 里的自定义请求头名字（只取名字，不返回值；用于恢复确认页展示）。 */
+        fun headerNames(raw: String): List<String> {
+            if (raw.isBlank()) return emptyList()
+            val root = runCatching { json.parseToJsonElement(raw) as? JsonObject }.getOrNull() ?: return emptyList()
+            val headers = root["headers"] as? JsonObject ?: return emptyList()
+            return headers.keys.toList()
+        }
+
+        private fun elementHasSensitiveData(element: JsonElement): Boolean = when (element) {
+            is JsonObject -> element.entries.any { (name, value) ->
+                when {
+                    isCredentialName(name) -> true
+                    // headers 的键名可以任意起，不能靠名字筛：任意非空值都按凭据处理。
+                    name == "headers" && value is JsonObject ->
+                        value.values.any { (it as? JsonPrimitive)?.contentOrNull?.isNotBlank() == true }
+                    else -> elementHasSensitiveData(value)
+                }
+            }
+            is JsonArray -> element.any(::elementHasSensitiveData)
+            else -> false
+        }
+
+        private val CREDENTIAL_MARKERS = listOf(
+            "key", "token", "secret", "auth", "password", "passwd", "credential", "cookie", "session",
+        )
 
         private fun isValidHeader(name: String, value: String): Boolean {
             if (name.isEmpty() || name.length > 64) return false

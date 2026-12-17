@@ -133,12 +133,10 @@ fun ScriptRunScreen(arg: ScriptRunArg, onBackEnabledChange: (Boolean) -> Unit) {
             resultNotice = notice,
         )
         val outputActions = ExecuteModuleActionScreenActions(
-            // 运行中可取消；结束后取消入口不再展示。取消后协程收尾会把终态落到 FINISHED，
-            // 此时返回/关闭都可退出页面。
+            // 脚本执行期间不可安全中断 root shell，取消入口已移除；运行中通过返回拦截留在页面。
             onBack = dropUnlessResumed { if (finished) navigator.pop() },
             onSaveLog = saveLog(viewModel.logContent, scope, "KernelSU_script_log") { showMessage(it) },
             onClose = { navigator.pop() },
-            onCancel = if (!finished) viewModel::cancelRun else null,
         )
         when (uiMode) {
             UiMode.Miuix -> ExecuteModuleActionScreenMiuix(outputState, outputActions)
@@ -203,11 +201,12 @@ internal fun lastRunText(context: Context, record: ScriptRunRecord?): String {
 }
 
 
-internal fun scriptSubtitle(id: String, version: String, versionCode: Int?): String = buildString {
-    append("ID: ").append(id)
-    if (version.isNotBlank()) append(" · ").append(version)
-    if (versionCode != null) append(" (").append(versionCode).append(')')
-}
+internal fun scriptSubtitle(context: Context, id: String, version: String, versionCode: Int?): String =
+    when {
+        versionCode != null -> context.getString(R.string.script_subtitle_full, id, version, versionCode)
+        version.isNotBlank() -> context.getString(R.string.script_subtitle_version, id, version)
+        else -> context.getString(R.string.script_subtitle_id_only, id)
+    }
 
 
 internal fun integerKeyboardType(param: ScriptParam.Integer): KeyboardType =

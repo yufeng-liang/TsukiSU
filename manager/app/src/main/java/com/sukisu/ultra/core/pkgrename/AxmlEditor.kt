@@ -35,11 +35,19 @@ internal object AxmlEditor {
         }
         val fileHeaderSize = u16(data, 2)
         val fileSize = u32(data, 4)
+        if (fileHeaderSize < 8 || fileSize > data.size) {
+            throw AxmlException("AXML 文件头越界：headerSize=$fileHeaderSize, fileSize=$fileSize, data.size=${data.size}")
+        }
         var off = fileHeaderSize
         while (off < fileSize) {
+            // 与 listStrings 同一口径：块头 8 字节必须在文件内，否则 u16/u32 会直接越界崩溃。
+            if (off + 8 > data.size) throw AxmlException("AXML 块头越界 @ $off")
             val chunkType = u16(data, off)
             val chunkSize = u32(data, off + 4)
-            if (chunkSize <= 0) throw AxmlException("块长度非法：$chunkSize @ $off")
+            // 损坏清单可能给 0、负数或超出文件的长度，不拦住就会越界读写或死循环。
+            if (chunkSize <= 0 || off + chunkSize > data.size) {
+                throw AxmlException("AXML 块长度异常 @ $off：$chunkSize")
+            }
             if (chunkType == RES_STRING_POOL_TYPE) {
                 val (pool, oldSize) = StringPool.parse(data, off)
                 val replaced = pool.strings.map(transform)
@@ -61,8 +69,16 @@ internal object AxmlEditor {
 
     /** 列出字符串池内容，调试用。 */
     fun listStrings(data: ByteArray): List<String> {
+        if (data.size < 8) throw AxmlException("AXML 太短")
+        val type = u16(data, 0)
+        if (type != RES_XML_TYPE) {
+            throw AxmlException("不是 AXML 文件（type=0x%04x）".format(type))
+        }
         val fileHeaderSize = u16(data, 2)
         val fileSize = u32(data, 4)
+        if (fileHeaderSize < 8 || fileSize > data.size) {
+            throw AxmlException("AXML 文件头越界：headerSize=$fileHeaderSize, fileSize=$fileSize, data.size=${data.size}")
+        }
         var off = fileHeaderSize
         while (off < fileSize) {
             if (off + 8 > data.size) throw AxmlException("AXML 块头越界 @ $off")

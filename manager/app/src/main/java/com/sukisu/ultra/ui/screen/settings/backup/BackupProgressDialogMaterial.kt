@@ -265,14 +265,14 @@ private fun ResultCardsMaterial(table: BackupResult) {
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                rows.forEachIndexed { rowIndex, row ->
+                rows.forEach { row ->
                     val toneColor = toneColorMaterial(row.tone)
                     // 一行一条竖向排：内容与结果各占一行。两列并排时"模块商店源配置"会被挤成
                     // "模块商店源配 / 置"，长一点的结果也会从中间断开，读起来像排错了版。
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = if (rowIndex == 0) 10.dp else 10.dp),
+                            .padding(top = 10.dp),
                         verticalAlignment = Alignment.Top,
                     ) {
                         Box(

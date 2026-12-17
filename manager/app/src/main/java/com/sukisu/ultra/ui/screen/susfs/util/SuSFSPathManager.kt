@@ -40,7 +40,9 @@ object SuSFSPathManager {
                             isSystemApp = false
                         )
                     }
-                } catch (_: Exception) {}
+                } catch (e: Exception) {
+                    Log.e("SuSFSPathManager", "Failed to inspect app ${superUserApp.packageName}", e)
+                }
             }
 
             val directories = mutableListOf<String>()
@@ -64,7 +66,10 @@ object SuSFSPathManager {
             val packageManager = context.packageManager
             val packageInfo = packageManager.getPackageInfo(packageName, 0)
             packageInfo.applicationInfo?.uid
-        } catch (_: Exception) { null }
+        } catch (e: Exception) {
+            Log.e("SuSFSPathManager", "Failed to resolve UID for $packageName", e)
+            null
+        }
     }
 
     private fun checkPathExists(path: String): Boolean {
@@ -72,7 +77,10 @@ object SuSFSPathManager {
             val shell = try { getRootShell() } catch (_: Exception) { null }
             val file = if (shell != null) SuFile(path).apply { setShell(shell) } else File(path)
             file.exists() && file.isDirectory
-        } catch (_: Exception) { false }
+        } catch (e: Exception) {
+            Log.e("SuSFSPathManager", "Failed to check path existence: $path", e)
+            false
+        }
     }
 
     private fun buildUidPath(uid: Int): String {
@@ -171,7 +179,7 @@ object SuSFSPathManager {
             if (showToast) showToast(context, context.getString(R.string.susfs_invalid_loop_path))
             return false
         }
-        val result = SuSFSCommands.executeSusfsCommandWithOutput("add-sus-path-loop '$path'")
+        val result = SuSFSCommands.executeSusfsCommandWithOutput("add-sus-path-loop ${SuSFSConfig.shellQuote(path)}")
         val isActuallySuccessful = result.isSuccess && !result.output.contains("not found, skip adding")
         if (isActuallySuccessful) {
             SuSFSRepository.saveSusLoopPaths(SuSFSRepository.getSusLoopPaths() + path)
@@ -218,7 +226,7 @@ object SuSFSPathManager {
     }
 
     private suspend fun addSusMapInternal(context: Context, map: String, showToast: Boolean = true): Boolean {
-        val result = SuSFSCommands.executeSusfsCommandWithOutput("add-sus-map '$map'")
+        val result = SuSFSCommands.executeSusfsCommandWithOutput("add-sus-map ${SuSFSConfig.shellQuote(map)}")
         val success = result.isSuccess
         if (success) {
             SuSFSRepository.saveSusMaps(SuSFSRepository.getSusMaps() + map)
@@ -305,11 +313,15 @@ object SuSFSPathManager {
                 if (SuSFSRepository.isAutoStartEnabled()) SuSFSCommands.updateMagiskModule()
             }
             success
-        } catch (_: Exception) { false }
+        } catch (e: Exception) {
+            Log.e("SuSFSPathManager", "Exception editing kstat config", e)
+            showToast(context, context.getString(R.string.susfs_command_failed))
+            false
+        }
     }
 
     private suspend fun addKstatInternal(context: Context, path: String): Boolean {
-        val success = SuSFSCommands.executeSusfsCommand(context, "add-sus-kstat '$path'")
+        val success = SuSFSCommands.executeSusfsCommand(context, "add-sus-kstat ${SuSFSConfig.shellQuote(path)}")
         if (success) {
             SuSFSRepository.saveAddKstatPaths(SuSFSRepository.getAddKstatPaths() + path)
             if (SuSFSRepository.isAutoStartEnabled()) SuSFSCommands.updateMagiskModule()
@@ -338,12 +350,16 @@ object SuSFSPathManager {
                 if (SuSFSRepository.isAutoStartEnabled()) SuSFSCommands.updateMagiskModule()
             }
             success
-        } catch (_: Exception) { false }
+        } catch (e: Exception) {
+            Log.e("SuSFSPathManager", "Exception editing add-kstat path", e)
+            showToast(context, context.getString(R.string.susfs_command_failed))
+            false
+        }
     }
 
     suspend fun updateKstat(context: Context, path: String): Boolean =
-        SuSFSCommands.executeSusfsCommand(context, "update-sus-kstat '$path'")
+        SuSFSCommands.executeSusfsCommand(context, "update-sus-kstat ${SuSFSConfig.shellQuote(path)}")
 
     suspend fun updateKstatFullClone(context: Context, path: String): Boolean =
-        SuSFSCommands.executeSusfsCommand(context, "update-sus-kstat-full-clone '$path'")
+        SuSFSCommands.executeSusfsCommand(context, "update-sus-kstat-full-clone ${SuSFSConfig.shellQuote(path)}")
 }

@@ -1,0 +1,157 @@
+Type-safe project accessors is an incubating feature.
+
+> Configure project :app
+WARNING: The option setting 'android.overridePathCheck=true' is experimental.
+The current default is 'false'.
+Add android.sync.suppressAgpWarnings=UNSUPPORTED_PROJECT_OPTION_USE to the gradle.properties file to suppress this warning.
+WARNING: The option setting 'android.r8.maxWorkers=4' is experimental.
+The current default is '1'.
+Add android.sync.suppressAgpWarnings=UNSUPPORTED_PROJECT_OPTION_USE to the gradle.properties file to suppress this warning.
+Apksign fallbacks to use debug signature as null does not exist
+
+> Task :app:downloadKpmTools UP-TO-DATE
+> Task :app:preBuild UP-TO-DATE
+> Task :app:preDebugBuild UP-TO-DATE
+> Task :app:compileDebugAidl UP-TO-DATE
+> Task :app:generateDebugBuildConfig
+> Task :app:protobufDummy UP-TO-DATE
+> Task :app:extractDebugProto UP-TO-DATE
+> Task :app:extractIncludeDebugProto UP-TO-DATE
+> Task :app:extractProto UP-TO-DATE
+> Task :app:generateDebugProto UP-TO-DATE
+> Task :app:generateDebugResValues UP-TO-DATE
+> Task :app:extractDebugSupportedLocales UP-TO-DATE
+> Task :app:mapDebugSourceSetPaths UP-TO-DATE
+> Task :app:generateDebugLocaleConfig UP-TO-DATE
+> Task :app:generateDebugResources UP-TO-DATE
+> Task :app:packageDebugResources UP-TO-DATE
+> Task :app:processDebugNavigationResources UP-TO-DATE
+> Task :app:parseDebugLocalResources UP-TO-DATE
+> Task :app:generateDebugRFile UP-TO-DATE
+> Task :app:javaPreCompileDebug UP-TO-DATE
+> Task :app:checkDebugAarMetadata UP-TO-DATE
+> Task :app:compileDebugNavigationResources UP-TO-DATE
+> Task :app:mergeDebugResources UP-TO-DATE
+> Task :app:createDebugCompatibleScreenManifests UP-TO-DATE
+> Task :app:extractDeepLinksDebug UP-TO-DATE
+> Task :app:processDebugMainManifest UP-TO-DATE
+> Task :app:processDebugManifest UP-TO-DATE
+> Task :app:processDebugManifestForPackage UP-TO-DATE
+> Task :app:processDebugResources UP-TO-DATE
+> Task :app:extractTestProto UP-TO-DATE
+> Task :app:preDebugUnitTestBuild UP-TO-DATE
+> Task :app:javaPreCompileDebugUnitTest UP-TO-DATE
+> Task :app:compileDebugKotlin
+> Task :app:compileDebugJavaWithJavac
+> Task :app:compressDebugJavaRes UP-TO-DATE
+> Task :app:bundleDebugClassesToCompileJar
+> Task :app:bundleDebugClassesToRuntimeJar
+> Task :app:extractIncludeDebugUnitTestProto
+> Task :app:generateDebugUnitTestProto NO-SOURCE
+
+> Task :app:compileDebugUnitTestKotlin
+w: file:///H:/sukisu/SukiSU-Ultra/manager/app/src/test/java/com/sukisu/ultra/ai/AiApiImageTest.kt:76:40 Unnecessary non-null assertion (!!) on a non-null receiver of type 'JsonElement'.
+w: file:///H:/sukisu/SukiSU-Ultra/manager/app/src/test/java/com/sukisu/ultra/ai/AiApiImageTest.kt:81:38 Unnecessary non-null assertion (!!) on a non-null receiver of type 'JsonElement'.
+w: file:///H:/sukisu/SukiSU-Ultra/manager/app/src/test/java/com/sukisu/ultra/ai/AiApiImageTest.kt:82:46 Unnecessary non-null assertion (!!) on a non-null receiver of type 'JsonElement'.
+w: file:///H:/sukisu/SukiSU-Ultra/manager/app/src/test/java/com/sukisu/ultra/ai/AiApiImageTest.kt:83:43 Unnecessary non-null assertion (!!) on a non-null receiver of type 'JsonElement'.
+w: file:///H:/sukisu/SukiSU-Ultra/manager/app/src/test/java/com/sukisu/ultra/ai/AiApiImageTest.kt:86:21 Unnecessary non-null assertion (!!) on a non-null receiver of type 'JsonElement'.
+w: file:///H:/sukisu/SukiSU-Ultra/manager/app/src/test/java/com/sukisu/ultra/ai/AiApiImageTest.kt:105:31 Unnecessary non-null assertion (!!) on a non-null receiver of type 'JsonElement'.
+w: file:///H:/sukisu/SukiSU-Ultra/manager/app/src/test/java/com/sukisu/ultra/ai/AiApiImageTest.kt:106:39 Unnecessary non-null assertion (!!) on a non-null receiver of type 'JsonElement'.
+w: file:///H:/sukisu/SukiSU-Ultra/manager/app/src/test/java/com/sukisu/ultra/ai/AiApiImageTest.kt:108:36 Unnecessary non-null assertion (!!) on a non-null receiver of type 'JsonElement'.
+w: file:///H:/sukisu/SukiSU-Ultra/manager/app/src/test/java/com/sukisu/ultra/ai/AiApiImageTest.kt:110:59 Unnecessary non-null assertion (!!) on a non-null receiver of type 'JsonElement'.
+w: file:///H:/sukisu/SukiSU-Ultra/manager/app/src/test/java/com/sukisu/ultra/ai/AiApiImageTest.kt:129:42 Unnecessary non-null assertion (!!) on a non-null receiver of type 'JsonElement'.
+w: file:///H:/sukisu/SukiSU-Ultra/manager/app/src/test/java/com/sukisu/ultra/ai/AiApiImageTest.kt:152:32 Unnecessary non-null assertion (!!) on a non-null receiver of type 'JsonElement'.
+w: file:///H:/sukisu/SukiSU-Ultra/manager/app/src/test/java/com/sukisu/ultra/ai/AiApiImageTest.kt:154:39 Unnecessary non-null assertion (!!) on a non-null receiver of type 'JsonElement'.
+w: file:///H:/sukisu/SukiSU-Ultra/manager/app/src/test/java/com/sukisu/ultra/ai/AiApiImageTest.kt:156:36 Unnecessary non-null assertion (!!) on a non-null receiver of type 'JsonElement'.
+w: file:///H:/sukisu/SukiSU-Ultra/manager/app/src/test/java/com/sukisu/ultra/ai/AiApiImageTest.kt:159:43 Unnecessary non-null assertion (!!) on a non-null receiver of type 'JsonElement'.
+w: file:///H:/sukisu/SukiSU-Ultra/manager/app/src/test/java/com/sukisu/ultra/ai/AiApiImageTest.kt:160:34 Unnecessary non-null assertion (!!) on a non-null receiver of type 'JsonElement'.
+w: file:///H:/sukisu/SukiSU-Ultra/manager/app/src/test/java/com/sukisu/ultra/ai/AiApiImageTest.kt:164:42 Unnecessary non-null assertion (!!) on a non-null receiver of type 'JsonElement'.
+w: file:///H:/sukisu/SukiSU-Ultra/manager/app/src/test/java/com/sukisu/ultra/ai/AiApiImageTest.kt:165:48 Unnecessary non-null assertion (!!) on a non-null receiver of type 'JsonElement'.
+w: file:///H:/sukisu/SukiSU-Ultra/manager/app/src/test/java/com/sukisu/ultra/ai/AiApiImageTest.kt:167:32 Unnecessary non-null assertion (!!) on a non-null receiver of type 'JsonElement'.
+w: file:///H:/sukisu/SukiSU-Ultra/manager/app/src/test/java/com/sukisu/ultra/ai/AiApiImageTest.kt:168:39 Unnecessary non-null assertion (!!) on a non-null receiver of type 'JsonElement'.
+w: file:///H:/sukisu/SukiSU-Ultra/manager/app/src/test/java/com/sukisu/ultra/ai/AiApiImageTest.kt:180:40 Unnecessary non-null assertion (!!) on a non-null receiver of type 'JsonElement'.
+w: file:///H:/sukisu/SukiSU-Ultra/manager/app/src/test/java/com/sukisu/ultra/ai/AiApiImageTest.kt:202:40 Unnecessary non-null assertion (!!) on a non-null receiver of type 'JsonElement'.
+w: file:///H:/sukisu/SukiSU-Ultra/manager/app/src/test/java/com/sukisu/ultra/ai/AiApiImageTest.kt:215:38 Unnecessary non-null assertion (!!) on a non-null receiver of type 'JsonElement'.
+w: file:///H:/sukisu/SukiSU-Ultra/manager/app/src/test/java/com/sukisu/ultra/ai/AiApiImageTest.kt:246:40 Unnecessary non-null assertion (!!) on a non-null receiver of type 'JsonElement'.
+w: file:///H:/sukisu/SukiSU-Ultra/manager/app/src/test/java/com/sukisu/ultra/ai/AiTestSupport.kt:136:5 'constructor(p0: AssetManager!, p1: DisplayMetrics!, p2: Configuration!): Resources' is deprecated. Deprecated in Java.
+w: file:///H:/sukisu/SukiSU-Ultra/manager/app/src/test/java/com/sukisu/ultra/data/backup/BackupEngineTest.kt:138:17 Unused return value of 'readBytes'.
+w: file:///H:/sukisu/SukiSU-Ultra/manager/app/src/test/java/com/sukisu/ultra/data/backup/BackupLimitsTest.kt:47:63 Cast is redundant.
+w: file:///H:/sukisu/SukiSU-Ultra/manager/app/src/test/java/com/sukisu/ultra/data/backup/LocalBackupStorageTest.kt:99:45 Unused return value of 'readBytes'.
+w: file:///H:/sukisu/SukiSU-Ultra/manager/app/src/test/java/com/sukisu/ultra/data/backup/WebDavBackupStorageTest.kt:283:45 Unused return value of 'readBytes'.
+w: file:///H:/sukisu/SukiSU-Ultra/manager/app/src/test/java/com/sukisu/ultra/data/repository/ThemeStoreDistributedUploadTest.kt:171:67 Unused return value of 'readBytes'.
+w: file:///H:/sukisu/SukiSU-Ultra/manager/app/src/test/java/com/sukisu/ultra/data/repository/ThemeStoreDistributedUploadTest.kt:177:56 Unused return value of 'readBytes'.
+w: file:///H:/sukisu/SukiSU-Ultra/manager/app/src/test/java/com/sukisu/ultra/data/repository/ThemeStoreDistributedUploadTest.kt:200:67 Unused return value of 'readBytes'.
+w: file:///H:/sukisu/SukiSU-Ultra/manager/app/src/test/java/com/sukisu/ultra/data/repository/ThemeStoreDistributedUploadTest.kt:207:50 Unused return value of 'readBytes'.
+w: file:///H:/sukisu/SukiSU-Ultra/manager/app/src/test/java/com/sukisu/ultra/data/repository/ThemeStoreDistributedUploadTest.kt:225:38 Unused return value of 'readBytes'.
+w: file:///H:/sukisu/SukiSU-Ultra/manager/app/src/test/java/com/sukisu/ultra/data/repository/ThemeStoreDistributedUploadTest.kt:250:48 Unused return value of 'readBytes'.
+w: file:///H:/sukisu/SukiSU-Ultra/manager/app/src/test/java/com/sukisu/ultra/data/repository/ThemeStoreDistributedUploadTest.kt:267:38 Unused return value of 'readBytes'.
+w: file:///H:/sukisu/SukiSU-Ultra/manager/app/src/test/java/com/sukisu/ultra/data/repository/ThemeStoreDistributedUploadTest.kt:288:48 Unused return value of 'readBytes'.
+w: file:///H:/sukisu/SukiSU-Ultra/manager/app/src/test/java/com/sukisu/ultra/data/repository/ThemeStoreDistributedUploadTest.kt:322:38 Unused return value of 'readBytes'.
+w: file:///H:/sukisu/SukiSU-Ultra/manager/app/src/test/java/com/sukisu/ultra/data/repository/ThemeStoreDistributedUploadTest.kt:329:56 Unused return value of 'readBytes'.
+w: file:///H:/sukisu/SukiSU-Ultra/manager/app/src/test/java/com/sukisu/ultra/data/repository/ThemeStoreDistributedUploadTest.kt:360:52 Unused return value of 'readBytes'.
+w: file:///H:/sukisu/SukiSU-Ultra/manager/app/src/test/java/com/sukisu/ultra/data/repository/ThemeStoreDistributedUploadTest.kt:382:52 Unused return value of 'readBytes'.
+w: file:///H:/sukisu/SukiSU-Ultra/manager/app/src/test/java/com/sukisu/ultra/data/repository/ThemeStoreDistributedUploadTest.kt:407:48 Unused return value of 'readBytes'.
+w: file:///H:/sukisu/SukiSU-Ultra/manager/app/src/test/java/com/sukisu/ultra/data/script/ScriptPackageTest.kt:236:118 Unused return value of 'readBytes'. It was coerced to 'Unit' due to a functional parameter type.
+w: file:///H:/sukisu/SukiSU-Ultra/manager/app/src/test/java/com/sukisu/ultra/ui/screen/settings/backup/RestoreGateTest.kt:83:9 Name contains character(s) that can cause problems on Windows: "
+w: file:///H:/sukisu/SukiSU-Ultra/manager/app/src/test/java/com/sukisu/ultra/ui/screen/themestore/ThemeStoreBrowseTest.kt:54:24 Redundant creation of Json format. Creating instances for each use can be slow.
+w: file:///H:/sukisu/SukiSU-Ultra/manager/app/src/test/java/com/sukisu/ultra/ui/util/ContributionBatchTest.kt:172:41 Unnecessary safe call on a receiver of non-null type 'RequestBody'.
+w: file:///H:/sukisu/SukiSU-Ultra/manager/app/src/test/java/com/sukisu/ultra/ui/util/ThemePackageExportTest.kt:42:18 Unused return value of 'getOrThrow'.
+w: file:///H:/sukisu/SukiSU-Ultra/manager/app/src/test/java/com/sukisu/ultra/ui/util/ThemePackageExportTest.kt:89:18 Unused return value of 'getOrThrow'.
+w: file:///H:/sukisu/SukiSU-Ultra/manager/app/src/test/java/com/sukisu/ultra/ui/util/ThemePackageExportTest.kt:142:15 Unused return value of 'getOrThrow'.
+
+> Task :app:compileDebugUnitTestJavaWithJavac NO-SOURCE
+> Task :app:compressDebugUnitTestJavaRes
+> Task :app:extractDebugUnitTestJavaRes UP-TO-DATE
+
+> Task :app:testDebugUnitTest
+
+AiBackupConfirmGateTest > confirmedRestoreCallsServiceAndReturnsGateFacts FAILED
+    java.lang.IllegalStateException at AiBackupConfirmGateTest.kt:133
+
+AiBackupConfirmGateTest > restoreIsBlockedWhenUserDoesNotConfirmAndCardListsSensitiveFacts FAILED
+    java.lang.IllegalStateException at AiBackupConfirmGateTest.kt:87
+
+AiChatViewModelTest > sendWhenEndpointOrModelMissingReportsNotConfigured FAILED
+    java.lang.AssertionError at AiChatViewModelTest.kt:96
+
+AiChatViewModelTest > sendWhenDisabledReportsErrorAndKeepsInput FAILED
+    java.lang.AssertionError at AiChatViewModelTest.kt:79
+
+AiChatViewModelTest > queueDuringSendingAndStopPausesQueueWithoutRunningChat FAILED
+    java.lang.NullPointerException at AiChatViewModelTest.kt:107
+
+AiChatViewModelTest > adoptFlashStateScopesOverlayToOwningSession FAILED
+    java.lang.AssertionError at AiChatViewModelTest.kt:260
+
+AiChatViewModelTest > newSessionClearsMessagesAndSwitchesActiveSession FAILED
+    java.lang.NullPointerException at AiChatViewModelTest.kt:176
+
+AiChatViewModelTest > syncAfterRestoreReloadsSessionAndBlocksSendWhileRestoring FAILED
+    org.junit.ComparisonFailure at AiChatViewModelTest.kt:231
+
+AiMcpImportTest > skipsStdioEntriesButKeepsTheHttpOnes FAILED
+    java.lang.AssertionError at AiMcpImportTest.kt:60
+
+460 tests completed, 9 failed
+
+> Task :app:testDebugUnitTest FAILED
+
+[Incubating] Problems report is available at: file:///H:/sukisu/SukiSU-Ultra/manager/build/reports/problems/problems-report.html
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':app:testDebugUnitTest'.
+> There were failing tests. See the report at: file:///H:/sukisu/SukiSU-Ultra/manager/app/build/reports/tests/testDebugUnitTest/index.html
+
+* Try:
+> Run with --scan to get full insights from a Build Scan (powered by Develocity).
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 10.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/9.9.2/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD FAILED in 3m 19s
+38 actionable tasks: 9 executed, 29 up-to-date

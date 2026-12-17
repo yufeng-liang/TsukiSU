@@ -49,8 +49,6 @@ import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import com.sukisu.ultra.ui.component.miuix.SmallTopAppBar
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
-
 
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
@@ -92,12 +90,6 @@ fun BackgroundCropScreenMiuix(
                             tint = colorScheme.onSurface,
                         )
                     }
-                    TextButton(
-                        text = stringResource(R.string.background_crop_done),
-                        onClick = actions.onConfirm,
-                        enabled = !state.saving && state.bitmap != null,
-                        colors = ButtonDefaults.textButtonColorsPrimary(),
-                    )
                 },
             )
         },
@@ -203,6 +195,18 @@ fun BackgroundCropScreenMiuix(
                         }
                     }
                 }
+            }
+
+            Button(
+                onClick = actions.onConfirm,
+                enabled = !state.saving && state.bitmap != null,
+                colors = ButtonDefaults.buttonColorsPrimary(),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = stringResource(R.string.background_crop_done),
+                    style = MiuixTheme.textStyles.body1,
+                )
             }
 
             Spacer(Modifier.height(12.dp))

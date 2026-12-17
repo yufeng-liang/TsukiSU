@@ -35,6 +35,16 @@ class KpmRepositoryImpl : KpmRepository {
 
     companion object {
         private const val TAG = "KpmRepository"
+
+        /** 配置临时文件前缀 / 后缀，只清理本应用 cacheDir 下该前缀的文件。 */
+        private const val CONFIG_TEMP_PREFIX = "kpm-config-"
+        private const val CONFIG_TEMP_SUFFIX = ".conf"
+
+        /**
+         * 只清理存留超过该阈值的临时文件：避免删掉另一个并发 setConfig 正在写入的文件。
+         * 正常路径 `finally` 会自己删；这里兜底进程被回收 / 根命令中断后遗留的陈旧文件。
+         */
+        private const val STALE_CONFIG_TEMP_AGE_MS = 5 * 60_000L
     }
 
     override suspend fun getModuleOverview(): Result<KpmOverview> = withContext(Dispatchers.IO) {
@@ -128,7 +138,8 @@ class KpmRepositoryImpl : KpmRepository {
             require(text.toByteArray(Charsets.UTF_8).size <= 64 * 1024) {
                 "KPM configuration exceeds the 64 KiB limit"
             }
-            val temp = File.createTempFile("kpm-config-", ".conf", context.cacheDir)
+            cleanStaleConfigTempFiles(context.cacheDir)
+            val temp = File.createTempFile(CONFIG_TEMP_PREFIX, CONFIG_TEMP_SUFFIX, context.cacheDir)
             try {
                 temp.writeText(text)
                 if (!setKpmConfig(moduleId, temp.absolutePath, apply)) {
@@ -136,6 +147,27 @@ class KpmRepositoryImpl : KpmRepository {
                 }
             } finally {
                 temp.delete()
+            }
+        }
+    }
+
+    /**
+     * 清理上次进程 / 根命令中断后遗留的 `kpm-config-*.conf` 临时文件。
+     *
+     * 范围限定本应用 cacheDir、本前缀；带年龄阈值，不碰另一个并发操作刚创建、正在写入的文件。
+     * 单个文件删除失败不影响本次保存，只按陈旧残留忽略。
+     */
+    private fun cleanStaleConfigTempFiles(cacheDir: File) {
+        val now = System.currentTimeMillis()
+        runCatching {
+            cacheDir.listFiles()?.forEach { file ->
+                if (file.isFile &&
+                    file.name.startsWith(CONFIG_TEMP_PREFIX) &&
+                    file.name.endsWith(CONFIG_TEMP_SUFFIX) &&
+                    now - file.lastModified() >= STALE_CONFIG_TEMP_AGE_MS
+                ) {
+                    file.delete()
+                }
             }
         }
     }

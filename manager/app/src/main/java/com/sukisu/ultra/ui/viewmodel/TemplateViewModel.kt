@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import com.sukisu.ultra.Natives
 import com.sukisu.ultra.data.model.TemplateInfo
+import com.sukisu.ultra.data.repository.TemplateImportSummary
 import com.sukisu.ultra.data.repository.TemplateRepository
 import com.sukisu.ultra.data.repository.TemplateRepositoryImpl
 import com.sukisu.ultra.profile.Capabilities
@@ -66,11 +67,11 @@ class TemplateViewModel(
 
     suspend fun importTemplates(
         templates: String,
-        onSuccess: suspend () -> Unit,
+        onSuccess: suspend (TemplateImportSummary) -> Unit,
         onFailure: suspend (String) -> Unit
     ) {
         repo.importTemplates(templates)
-            .onSuccess { onSuccess() }
+            .onSuccess { summary -> onSuccess(summary) }
             .onFailure { onFailure(it.message ?: "Unknown error") }
     }
 

@@ -60,11 +60,13 @@ fun moduleInfoRows(
     }.joinToString(" · ")
     add("status", R.string.module_info_status, status)
 
+    // 特性标签走资源：这些是模块协议里的品牌 / 技术标识（WebUI、Action、MetaModule、Zygisk），
+    // 默认保留英文原词，将来需要本地化时只改字符串资源，不用动这里的拼装。
     val features = buildList {
-        if (module.hasWebUi) add("WebUI")
-        if (module.hasActionScript) add("Action")
-        if (module.metamodule) add("MetaModule")
-        if (module.zygisk) add("Zygisk")
+        if (module.hasWebUi) add(resources.getString(R.string.module_info_feature_webui))
+        if (module.hasActionScript) add(resources.getString(R.string.module_info_feature_action))
+        if (module.metamodule) add(resources.getString(R.string.module_info_feature_meta_module))
+        if (module.zygisk) add(resources.getString(R.string.module_info_feature_zygisk))
     }.joinToString(", ")
     add("features", R.string.module_info_features, features)
 

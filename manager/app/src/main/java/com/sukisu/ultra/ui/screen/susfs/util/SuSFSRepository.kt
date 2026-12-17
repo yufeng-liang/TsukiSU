@@ -205,7 +205,7 @@ object SuSFSRepository {
 
         // Make sure /data/adb/ksu exists and the perms are sane.
         shell.newJob()
-            .add("mkdir -p '$targetDir' && chmod 755 '$targetDir'")
+            .add("mkdir -p ${SuSFSConfig.shellQuote(targetDir)} && chmod 755 ${SuSFSConfig.shellQuote(targetDir)}")
             .exec()
 
         // Single-quote the payload + pipe through base64 → avoid any
@@ -213,7 +213,7 @@ object SuSFSRepository {
         // quotes, NUL bytes, etc.).
         val b64 = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
         val writeOk = shell.newJob()
-            .add("echo '$b64' | base64 -d > '$targetPath' && chmod 644 '$targetPath'")
+            .add("echo ${SuSFSConfig.shellQuote(b64)} | base64 -d > ${SuSFSConfig.shellQuote(targetPath)} && chmod 644 ${SuSFSConfig.shellQuote(targetPath)}")
             .exec()
             .isSuccess
         if (!writeOk) {
@@ -223,7 +223,7 @@ object SuSFSRepository {
 
         // Hand the file off to the kernel.
         val result = SuSFSCommands.executeSusfsCommandDirect(
-            "set-cmdline-or-bootconfig '${SuSFSConfig.shellQuote(targetPath)}'"
+            "set-cmdline-or-bootconfig ${SuSFSConfig.shellQuote(targetPath)}"
         )
         if (!result.isSuccess) {
             withContext(Dispatchers.Main) {

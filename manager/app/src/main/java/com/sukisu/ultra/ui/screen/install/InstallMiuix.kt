@@ -175,6 +175,8 @@ internal fun InstallScreenMiuix(
                             onSelectBootImage = actions.onSelectBootImage,
                         )
                     }
+                }
+                item {
                     RevealAnimatedVisibility(
                         visible = isGkiDevice && uiState.canSelectPartition,
                         enter = expandVertically(),
@@ -217,6 +219,8 @@ internal fun InstallScreenMiuix(
                             )
                         }
                     }
+                }
+                item {
                     RevealAnimatedVisibility(
                         visible = uiState.canForceBackup,
                         enter = expandVertically(),
@@ -235,7 +239,8 @@ internal fun InstallScreenMiuix(
                             )
                         }
                     }
-
+                }
+                item {
                     // LKM 上传（仅 GKI）
                     if (isGkiDevice && uiState.installMethod !is InstallMethod.HorizonKernel) {
                         AppCard(
@@ -322,7 +327,8 @@ internal fun InstallScreenMiuix(
                             }
                         }
                     }
-
+                }
+                item {
                     if (uiState.canPatchKpm) {
                         AppCard(
                             modifier = Modifier
@@ -441,7 +447,8 @@ internal fun InstallScreenMiuix(
                             }
                         }
                     }
-
+                }
+                item {
                     AppCard(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -552,6 +559,8 @@ internal fun InstallScreenMiuix(
                         }
                     }
 
+                }
+                item {
                     // AnyKernel3 刷写
                     (uiState.installMethod as? InstallMethod.HorizonKernel)?.let { method ->
                         if (isAbDevice && method.slot != null) {
@@ -582,7 +591,8 @@ internal fun InstallScreenMiuix(
                             }
                         }
                     }
-                    
+                }
+                item {
                     TextButton(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -595,6 +605,8 @@ internal fun InstallScreenMiuix(
                                 actions.onNext()
                             }
                         )
+                }
+                item {
                     Spacer(
                         Modifier.height(
                             WindowInsets.navigationBars.asPaddingValues()

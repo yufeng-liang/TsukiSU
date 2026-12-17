@@ -238,7 +238,11 @@ private fun UmountPathCardMiuix(
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 StatusTag(
-                    label = "${stringResource(R.string.flags)}: ${entry.flags.toUmountFlagName(context)}",
+                    label = stringResource(
+                        R.string.umount_flag_label,
+                        stringResource(R.string.flags),
+                        entry.flags.toUmountFlagName(context)
+                    ),
                     contentColor = colorScheme.onSecondaryContainer,
                     backgroundColor = colorScheme.secondaryContainer,
                 )

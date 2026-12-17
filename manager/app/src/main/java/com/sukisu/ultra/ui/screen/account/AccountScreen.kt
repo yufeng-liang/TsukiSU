@@ -596,7 +596,8 @@ private fun ProfileCard(
                         "email_pending" -> stringResource(R.string.account_status_email_pending)
                         "rejected" -> stringResource(R.string.account_status_rejected)
                         "disabled" -> stringResource(R.string.account_status_disabled)
-                        else -> user.status
+                        // 服务端返回了客户端未识别的 status：不把原始状态串上屏，用通用兜底文案。
+                        else -> stringResource(R.string.account_status_unknown)
                     },
                     color = if (user.status == "active") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.labelLarge,

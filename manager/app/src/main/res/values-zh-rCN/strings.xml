@@ -3224,4 +3224,110 @@
     <string name="module_comments_chars_left">还可输入 %1$s 字</string>
     <string name="module_my_comments_delete">删除</string>
     <string name="module_my_comments_delete_confirm_title">删除这条评论？</string>
-    <string name="module_my_comments_delete_confirm_body">删除后不可恢复，确定要删掉这条评论吗？</string></resources>
+    <string name="module_my_comments_delete_confirm_body">删除后不可恢复，确定要删掉这条评论吗？</string>
+
+    <!-- 通用兜底文案 -->
+    <string name="common_unknown_error">未知错误</string>
+    <string name="common_unknown_reason">未知原因</string>
+
+    <!-- KMI 选择对话框兜底 -->
+    <string name="kmi_unknown">未知</string>
+
+    <!-- 启动页标语 -->
+    <string name="splash_krs_expansion">Kernel-based Root Solution</string>
+    <string name="splash_slogan">你所认可的，方才准许；你所准许的，由你掌控。</string>
+
+    <!-- 专栏执行向导：keybox 读取/写入与预检清单 -->
+    <string name="column_wizard_keybox_read_failed_empty_or_permission">读取失败：文件是空的，或者没有读取权限</string>
+    <string name="column_wizard_keybox_too_large">密钥文件过大（超过 1 MiB），请选择有效的 keybox.xml</string>
+    <string name="column_wizard_keybox_updating_busy">正在执行步骤，等这轮跑完再更新密钥</string>
+    <string name="column_wizard_keybox_rollback_recorded">已记录 keybox 回滚点：%1$s</string>
+    <string name="column_wizard_keybox_rollback_record_failed">记录 keybox 回滚点失败，已跳过写入：%1$s</string>
+    <string name="column_wizard_keybox_backed_up">原 %1$s 已备份到 %2$s</string>
+    <string name="column_wizard_keybox_backup_failed">备份原 keybox 到应用缓存失败：%1$s</string>
+    <string name="column_wizard_keybox_chmod_failed">已写入 %1$s，但 chmod 644 失败，模块可能读不到这份密钥</string>
+    <string name="column_wizard_preflight_reason_optional_self">可选项，需要你自己决定</string>
+    <string name="column_wizard_preflight_reason_manual">需要你手动完成</string>
+    <string name="column_wizard_preflight_module_installed">模块 %1$s 已安装，会跳过</string>
+    <string name="column_wizard_preflight_download_install">会下载并安装</string>
+    <string name="column_wizard_preflight_app_installed">应用已安装，会跳过</string>
+    <string name="column_wizard_preflight_download_app_installer">会下载并交给系统安装器</string>
+    <string name="column_wizard_preflight_create_file">会新建 %1$s</string>
+    <string name="column_wizard_preflight_overwrite_backup">会覆盖 %1$s（先备份到回滚账本）</string>
+    <string name="column_wizard_preflight_content_same">内容一致，会跳过</string>
+    <string name="column_wizard_preflight_merge_hma">会在现有 HMA 配置上合并（保留你已有的模板与目标）</string>
+    <string name="column_wizard_preflight_new_hma">会写入新的 HMA 配置</string>
+    <string name="column_wizard_preflight_run_command">会执行一条命令</string>
+    <string name="column_wizard_module_word">模块</string>
+    <string name="column_wizard_app_word">应用</string>
+    <string name="column_wizard_log_missing_module_app">恢复进度：%1$s「%2$s」已不存在，该步骤退回待执行</string>
+    <string name="column_wizard_log_unverifiable">恢复进度：无法复核模块「%1$s」的安装状态（root 不可用或模块 id 无法校验），保留上次记录并标注</string>
+    <string name="column_wizard_unknown_parenthetical">（未知）</string>
+    <string name="column_wizard_stop_needs_user">「%1$s」需要你手动处理后点「我已处理」</string>
+    <string name="column_wizard_stop_optional">「%1$s」是可选项，装不装由你决定</string>
+    <string name="column_wizard_stop_manual">「%1$s」需要你手动做</string>
+    <string name="column_wizard_no_auto_steps">没有可以自动执行的步骤了；剩下的都需要你手动处理</string>
+    <string name="column_wizard_run_all_planned">一键执行：本次自动处理 %1$d 个步骤</string>
+    <string name="column_wizard_paused_reboot_manual">已暂停：等你手动重启设备。回来后打开 App 会自动接着跑剩下的步骤</string>
+    <string name="column_wizard_paused_confirm_missing">已暂停：「%1$s」没有确认，剩下的步骤没有执行</string>
+    <string name="column_wizard_fallback_used">「%1$s」没装上，改用备选方案「%2$s」</string>
+    <string name="column_wizard_fallback_failed">备选方案也失败，一键执行停在这里</string>
+    <string name="column_wizard_fallback_installed">备选方案已装好：%1$s</string>
+    <string name="column_wizard_replaced_by_fallback">已由备选方案替代：%1$s</string>
+    <string name="column_wizard_step_failed_stopped_log">步骤「%1$s」失败，一键执行停在这里（修正后可以重试这一步）</string>
+    <string name="column_wizard_stop_needs_user_runall">「%1$s」需要你手动处理后点「我已处理」，一键执行先停在这里</string>
+    <string name="column_wizard_rebooting_resume">设备正在重启，回来后会自动接着跑剩下的步骤</string>
+    <string name="column_wizard_progress_detail">进度：%1$d/%2$d</string>
+    <string name="column_wizard_done_remaining_stop">自动步骤都执行完了；接下来：%1$s</string>
+    <string name="column_wizard_done_remaining_manual">自动步骤都执行完了；剩下的需要你手动确认</string>
+    <string name="column_wizard_run_stopped_kept">已停止一键执行，已经跑完的步骤会保留</string>
+    <string name="column_wizard_stopping_run_all">正在停止一键执行…</string>
+    <string name="column_wizard_keybox_prefetch_fingerprint_ready">密钥材料已就绪（%1$d 字节），sha256 与专栏登记的指纹一致</string>
+    <string name="column_wizard_keybox_prefetch_failed">没能自动获取密钥材料：%1$s；涉及密钥的步骤会要求你自己选择文件</string>
+    <string name="column_wizard_keybox_too_small">这个文件太小了（%1$d 字符），看起来不是完整的 keybox.xml</string>
+    <string name="column_wizard_keybox_no_cert">没找到证书段（BEGIN CERTIFICATE），这不是 keybox.xml</string>
+    <string name="column_wizard_keybox_no_private_key">没找到私钥段（PRIVATE KEY），这不是 keybox.xml</string>
+    <string name="column_wizard_keybox_local_loaded">已载入本地密钥材料（%1$d 字符），只用于本次向导，商店不会保存</string>
+    <string name="column_wizard_paused_reboot_manual_step">已暂停：等你手动重启设备</string>
+    <string name="column_wizard_wizard_not_started">向导还没启动</string>
+    <string name="column_wizard_step_exception">执行异常：%1$s</string>
+    <string name="column_wizard_skip_not_optional">「%1$s」不是可选项，不能跳过；确实做过了请点「标记为已完成」</string>
+    <string name="column_wizard_step_skipped">跳过步骤「%1$s」</string>
+    <string name="column_wizard_step_marked_done">「%1$s」已标记为完成</string>
+    <string name="column_wizard_rollback_done">已回滚到开始前的状态，可以重新执行</string>
+    <string name="column_wizard_rollback_incomplete">回滚未全部完成，失败项已保留在账本里，修复后可再次回滚</string>
+    <string name="column_wizard_selfcheck_log">自检 %1$s：%2$s — %3$s</string>
+    <string name="column_wizard_selfcheck_failed">自检失败：%1$s</string>
+    <string name="column_wizard_all_steps_done">全部步骤已处理完毕，下面是当前环境的自检结果</string>
+    <string name="column_wizard_reboot_countdown">%1$d 秒后重启设备；回来后会自动接着跑剩下的步骤，不用再点一次</string>
+    <string name="column_wizard_resume_rebooted">设备已重启（自动续跑）</string>
+
+    <!-- 其他分组提案合并（keys-B/D/F/G/H） -->
+    <string name="module_repo_source_http_requires_https">公网仓库必须使用 HTTPS；明文 http 仅允许用于本机/局域网地址。</string>
+    <string name="app_profile_user_tag">USER %1$d</string>
+    <string name="app_profile_uid_tag">UID %1$d</string>
+    <string name="builtin_zygisk_pid_tag">PID %1$d</string>
+    <string name="dynamic_manager_uid_tag">UID %1$d</string>
+    <string name="dynamic_manager_signature_bytes">%1$d 字节 · %2$s</string>
+    <string name="dynamic_manager_signature_unknown">未知</string>
+    <string name="template_badge_local">本地</string>
+    <string name="template_badge_remote">远程</string>
+    <string name="template_uid_chip">UID: %1$d</string>
+    <string name="template_gid_chip">GID: %1$d</string>
+    <string name="script_subtitle_id_only">ID: %1$s</string>
+    <string name="script_subtitle_version">ID: %1$s · %2$s</string>
+    <string name="script_subtitle_full">ID: %1$s · %2$s (%3$d)</string>
+    <string name="script_author_line">%1$s：%2$s</string>
+    <string name="umount_flag_label">%1$s：%2$s</string>
+    <string name="susfs_restore_skipped_unknown_keys">备份中有部分未知配置键已跳过</string>
+    <string name="install_kpm_boot_invalid">所选文件不是有效的 boot 镜像</string>
+    <string name="kernel_flash_already_running">已有内核刷写正在进行中</string>
+    <string name="kpm_file_too_large">所选 KPM 文件超过大小上限，已拒绝安装。</string>
+    <string name="module_info_feature_webui">WebUI</string>
+    <string name="module_info_feature_action">Action</string>
+    <string name="module_info_feature_meta_module">MetaModule</string>
+    <string name="module_info_feature_zygisk">Zygisk</string>
+    <string name="module_card_tag_meta">META</string>
+    <string name="module_card_tag_zygisk">ZYGISK</string>
+    <string name="module_repo_id_prefix">ID: %1$s</string>
+    <string name="account_status_unknown">状态未知</string></resources>

@@ -576,7 +576,7 @@ fun runModuleAction(
     }
 
     val result = withNewRootShell(true) {
-        newJob().add("${getKsuDaemonPath()} module action '$moduleId'")
+        newJob().add("${getKsuDaemonPath()} module action ${moduleId.shellQuote()}")
             .to(stdoutCallback, stderrCallback).exec()
     }
 
@@ -711,7 +711,7 @@ fun installBoot(
         // no boot.img, use -f to flash
         " -f"
     } else {
-        " -b ${bootFile.absolutePath}"
+        " -b ${bootFile.absolutePath.shellArg()}"
     }
     cmd += bootPatchFlags(allowShell, enableAdb, forceBackup, blockModules)
 
@@ -724,9 +724,9 @@ fun installBoot(
 
     val lkmFile = writeLkmFile(lkm)
     if (lkmFile != null) {
-        cmd += " -m ${lkmFile.absolutePath}"
+        cmd += " -m ${lkmFile.absolutePath.shellArg()}"
     } else if (lkm is LkmSelection.KmiString) {
-        cmd += " --kmi ${lkm.value}"
+        cmd += " --kmi ${lkm.value.shellArg()}"
     }
 
     if (bootFile != null) {
@@ -738,7 +738,7 @@ fun installBoot(
     }
 
     partition?.let { part ->
-        cmd += " --partition $part"
+        cmd += " --partition ${part.shellArg()}"
     }
 
     val result = flashWithIO("${getKsuDaemonPath()} $cmd", onStdout, onStderr)
@@ -849,7 +849,7 @@ fun downloadBoot(
         }
     }
 
-    var cmd = "${getKsuDaemonPath()} boot-patch -b ${bootFile.absolutePath}"
+    var cmd = "${getKsuDaemonPath()} boot-patch -b ${bootFile.absolutePath.shellArg()}"
     cmd += bootPatchFlags(allowShell, enableAdb, forceBackup, blockModules)
 
     cmd += " --spoof-release ${spoofRelease.trim().shellArg()}"
@@ -857,12 +857,12 @@ fun downloadBoot(
 
     val lkmFile = writeLkmFile(lkm)
     if (lkmFile != null) {
-        cmd += " -m ${lkmFile.absolutePath}"
+        cmd += " -m ${lkmFile.absolutePath.shellArg()}"
     } else if (lkm is LkmSelection.KmiString) {
-        cmd += " --kmi ${lkm.value}"
+        cmd += " --kmi ${lkm.value.shellArg()}"
     }
-    if (autoKmi != null) cmd += " --kmi $autoKmi"
-    cmd += " --partition $partition"
+    if (autoKmi != null) cmd += " --kmi ${autoKmi.shellArg()}"
+    cmd += " --partition ${partition.shellArg()}"
     // ksud defaults to cwd, which is read-only in the su session; use Downloads.
     val downloadsDir =
         Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
@@ -1004,7 +1004,8 @@ fun getSepolicy(pkg: String): String {
     val result =
         shell.newJob().add("${getKsuDaemonPath()} profile get-sepolicy ${pkg.shellQuote()}").to(ArrayList(), null)
             .exec()
-    Log.i(TAG, "code: ${result.code}, out: ${result.out}, err: ${result.err}")
+    // sepolicy 规则正文属于脚本配置，不整段打进 logcat；只留退出码与行数摘要便于排查。
+    Log.i(TAG, "sepolicy read: code=${result.code}, outLines=${result.out.size}, errLines=${result.err.size}")
     return result.out.joinToString("\n")
 }
 
@@ -1044,7 +1045,7 @@ fun deleteAppProfileTemplate(id: String): Boolean {
 fun forceStopApp(packageName: String, userId: Int? = null) {
     val shell = getRootShell()
     val userArg = userId?.let { " --user $it" } ?: ""
-    val result = shell.newJob().add("am force-stop$userArg $packageName").exec()
+    val result = shell.newJob().add("am force-stop$userArg ${packageName.shellQuote()}").exec()
     Log.i(TAG, "force stop $packageName result: $result")
 }
 
@@ -1053,7 +1054,7 @@ fun launchApp(packageName: String, userId: Int? = null) {
     val userArg = userId?.let { " --user $it" } ?: ""
     val result =
         shell.newJob()
-            .add("cmd package resolve-activity --brief$userArg $packageName | tail -n 1 | xargs cmd activity start-activity$userArg -n")
+            .add("cmd package resolve-activity --brief$userArg ${packageName.shellQuote()} | tail -n 1 | xargs cmd activity start-activity$userArg -n")
             .exec()
     Log.i(TAG, "launch $packageName result: $result")
 }
@@ -1913,10 +1914,8 @@ private suspend fun lookupAppId(packageName: String): Int? = withContext(Dispatc
     val dataDir = "/data/data/" + packageName
     val viaStat = runCmdWithErr(shell, "/system/bin/stat -c %u " + dataDir.ksudShellArg())
     val viaList = if (viaStat.trim().toIntOrNull() == null) {
-        runCmdWithErr(
-            shell,
-            "/system/bin/grep -m1 " + ("\"^" + packageName + " \"") + " /data/system/packages.list",
-        )
+        val grepPattern = ("^" + packageName + " ").ksudShellArg()
+        runCmdWithErr(shell, "/system/bin/grep -m1 $grepPattern /data/system/packages.list")
     } else {
         ""
     }
@@ -2196,7 +2195,7 @@ fun getBuiltinZygiskConfig(): BuiltinZygiskConfig {
 fun setBuiltinZygiskConfig(key: String, value: String): Boolean {
     return runCatching {
         val shell = getRootShell()
-        val out = ShellUtils.fastCmd(shell, "${getKsuDaemonPath()} zygisk config set $key $value").trim()
+        val out = ShellUtils.fastCmd(shell, "${getKsuDaemonPath()} zygisk config set ${key.shellQuote()} ${value.shellQuote()}").trim()
         out == "true"
     }.getOrDefault(false)
 }

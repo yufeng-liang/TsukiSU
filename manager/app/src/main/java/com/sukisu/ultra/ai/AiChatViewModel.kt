@@ -564,7 +564,7 @@ class AiChatViewModel : ViewModel() {
     /** 新会话默认名带序号（会话 1、会话 2……），与提供商新增共用一套编号规则。 */
     private fun numberedSessionTitle(): String = nextNumberedName(
         AiSessionStore.titles(),
-        aiContext.getString(R.string.ai_session_default_name),
+        aiContext.getString(R.string.ai_session_default_name).orEmpty().ifBlank { "Session %1\$d" },
     )
 
     /** 真正创建一个新会话（删除当前会话时也要强制创建）。 */
@@ -1702,13 +1702,13 @@ class AiChatViewModel : ViewModel() {
     ): Boolean {
         val config = AiSettings.load()
         if (!config.enabled) {
-            _uiState.update { it.copy(error = aiContext.getString(R.string.ai_error_disabled)) }
+            _uiState.update { it.copy(error = aiContext.getString(R.string.ai_error_disabled).orEmpty()) }
             return false
         }
         // 显式解析当前供应商：多供应商配置下 endpoint/model 可能都不在 AiConfig 旧字段上。
         val resolved = AiSettings.resolveActiveProvider(config)
         if (resolved.endpoint.isBlank() || resolved.modelId.isBlank()) {
-            _uiState.update { it.copy(error = aiContext.getString(R.string.ai_error_not_configured)) }
+            _uiState.update { it.copy(error = aiContext.getString(R.string.ai_error_not_configured).orEmpty()) }
             return false
         }
         if (images.isNotEmpty()) {

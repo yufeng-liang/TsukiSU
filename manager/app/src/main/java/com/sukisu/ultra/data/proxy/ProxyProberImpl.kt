@@ -206,6 +206,9 @@ class ProxyProberImpl(
                 response.isSuccessful && response.body.byteStream().read() >= 0
             }
             if (readable) System.currentTimeMillis() - startedAt else null
+        } catch (e: CancellationException) {
+            // 调用方取消（页面关了）要照常往外抛，不能记成「这个选手这次没跑出来」。
+            throw e
         } catch (e: Exception) {
             // 连不上、被限流、4xx/5xx 都只是「这个选手这次没跑出来」，不影响别人的名次。
             null

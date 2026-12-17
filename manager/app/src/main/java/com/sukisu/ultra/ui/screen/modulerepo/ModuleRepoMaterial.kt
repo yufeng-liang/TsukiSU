@@ -628,14 +628,14 @@ private fun RepoModuleList(
                         ) {
                             if (module.metamodule) {
                                 StatusTag(
-                                    "META",
+                                    stringResource(R.string.module_card_tag_meta),
                                     contentColor = MaterialTheme.colorScheme.onPrimary,
                                     backgroundColor = MaterialTheme.colorScheme.primary
                                 )
                             }
                             if (module.zygisk) {
                                 StatusTag(
-                                    "ZYGISK",
+                                    stringResource(R.string.module_card_tag_zygisk),
                                     contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
                                     backgroundColor = MaterialTheme.colorScheme.tertiaryContainer
                                 )
@@ -2044,7 +2044,7 @@ fun InfoPage(
                                 SegmentedListItem(
                                     headlineContent = {
                                         StatusTag(
-                                            "META",
+                                            stringResource(R.string.module_card_tag_meta),
                                             contentColor = MaterialTheme.colorScheme.onPrimary,
                                             backgroundColor = MaterialTheme.colorScheme.primary,
                                         )
@@ -2057,7 +2057,7 @@ fun InfoPage(
                                 SegmentedListItem(
                                     headlineContent = {
                                         StatusTag(
-                                            "ZYGISK",
+                                            stringResource(R.string.module_card_tag_zygisk),
                                             contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
                                             backgroundColor = MaterialTheme.colorScheme.tertiaryContainer,
                                         )

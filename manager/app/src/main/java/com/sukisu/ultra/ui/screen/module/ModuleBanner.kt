@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.exifinterface.media.ExifInterface
 import com.sukisu.ultra.data.model.Module
 import com.sukisu.ultra.ksuApp
+import com.sukisu.ultra.ui.screen.modulerepo.isSafeBannerUrl
 import com.sukisu.ultra.ui.util.getRootShell
 import com.topjohnwu.superuser.io.SuFile
 import com.topjohnwu.superuser.io.SuFileInputStream
@@ -33,6 +34,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.Request
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.io.InputStream
 import kotlin.math.max
 import kotlin.math.roundToInt
 import androidx.core.graphics.scale
@@ -59,6 +61,8 @@ fun invalidateModuleBanner(moduleId: String) {
 
 private fun readBanner(moduleId: String, banner: String): ByteArray? {
     if (banner.startsWith("http://", true) || banner.startsWith("https://", true)) {
+        // 远程横幅先过 scheme+host 门禁：白名单外（含本机 / 私网地址）直接不加载，体积守卫保留。
+        if (!isSafeBannerUrl(banner)) return null
         return ksuApp.okhttpClient.newCall(Request.Builder().url(banner).build()).execute().use { resp ->
             if (!resp.isSuccessful) return null
             val source = resp.body.source()
@@ -76,6 +80,23 @@ private fun readBanner(moduleId: String, banner: String): ByteArray? {
     val file = candidates.map { SuFile(it).apply { this.shell = shell } }.firstOrNull { it.isFile } ?: return null
     if (file.length() > MAX_BANNER_BYTES) return null
     return SuFileInputStream.open(file).use { it.readBytes() }
+}
+
+/** 读到 [maxBytes] 即中止并返回 null；正常读完返回字节（空内容同样返回 null）。 */
+private fun readCappedBytes(input: InputStream, maxBytes: Long): ByteArray? {
+    val buffer = ByteArrayOutputStream()
+    val chunk = ByteArray(64 * 1024)
+    var total = 0L
+    input.use { stream ->
+        while (true) {
+            val read = stream.read(chunk)
+            if (read < 0) break
+            total += read
+            if (total > maxBytes) return null
+            buffer.write(chunk, 0, read)
+        }
+    }
+    return buffer.toByteArray().takeIf { it.isNotEmpty() }
 }
 
 private fun loadModuleBanner(moduleId: String, banner: String): ImageBitmap? = runCatching {
@@ -140,9 +161,11 @@ object ModuleBannerEditor {
         module.bannerPath?.substringAfterLast('/')?.startsWith(CUSTOM_BANNER_PREFIX) == true
 
     fun import(context: Context, module: Module, uri: Uri): Result<Unit> = runCatching {
-        val raw = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+        val stream = context.contentResolver.openInputStream(uri)
             ?: error("Unable to read the selected image")
-        require(raw.isNotEmpty() && raw.size <= MAX_SOURCE_BYTES) { "Image is empty or too large" }
+        // 流式读取并带上限：超限即中止，不先把整份大图读进内存再判大小。
+        val raw = readCappedBytes(stream, MAX_SOURCE_BYTES)
+            ?: error("Image is empty or too large")
 
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(raw, 0, raw.size, bounds)

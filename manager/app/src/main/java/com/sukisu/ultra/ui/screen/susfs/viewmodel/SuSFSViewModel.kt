@@ -436,7 +436,7 @@ class SuSFSViewModel(
         report(context, context.getString(R.string.susfs_tab_basic_settings)) {
             SuSFSManager.setUname(context, current.unameValue.trim(), current.buildTimeValue.trim())
         }
-        report(context, "post-fs-data") {
+        report(context, context.getString(R.string.susfs_execution_location_post_fs_data)) {
             SuSFSManager.saveExecuteInPostFsData(current.executeInPostFsData)
             true
         }

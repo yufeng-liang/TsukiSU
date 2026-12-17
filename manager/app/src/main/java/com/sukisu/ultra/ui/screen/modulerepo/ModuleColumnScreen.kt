@@ -985,6 +985,8 @@ private fun Section(title: String, lines: List<String>) {
 private fun guideDisplayCopy(item: RepoColumnGuide): Pair<String, String> {
     // 日用级标题把「日用级：说明」拆成短标题与下方小字，原 body 不再显示；其他档位保持原样。
     // 索引里这张引导卡还叫「三项全绿」，但专题页统一用「谷歌三绿」，在展示层做一次归一。
+    // 注意耦合：这里按中文原文做字符串替换，若远端索引改了措辞 / 切了语言 / 把该卡标题改成
+    // 「谷歌三绿」，这个 replaceFirst 会静默失配（保留原文），改动索引时需同步核对此处。
     val displayTitle = if (item.tier == "integrity") {
         item.title.replaceFirst("三项全绿", "谷歌三绿")
     } else {

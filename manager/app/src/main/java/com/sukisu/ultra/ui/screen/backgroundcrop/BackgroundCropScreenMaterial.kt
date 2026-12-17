@@ -4,7 +4,6 @@ import com.sukisu.ultra.ui.component.material.TopBarActionIcon
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -84,14 +83,6 @@ fun BackgroundCropScreenMaterial(
                             imageVector = Icons.Rounded.Image,
                             contentDescription = stringResource(R.string.background_crop_use_original),
                         )
-                    }
-                    Button(
-                        onClick = actions.onConfirm,
-                        enabled = !state.saving && state.bitmap != null,
-                        modifier = Modifier.padding(start = 4.dp, end = 12.dp),
-                        contentPadding = PaddingValues(horizontal = 20.dp),
-                    ) {
-                        Text(stringResource(R.string.background_crop_done))
                     }
                 },
                 colors = expressiveTopAppBarColors(
@@ -210,6 +201,14 @@ fun BackgroundCropScreenMaterial(
                         }
                     }
                 }
+            }
+
+            Button(
+                onClick = actions.onConfirm,
+                enabled = !state.saving && state.bitmap != null,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(stringResource(R.string.background_crop_done))
             }
 
             Spacer(Modifier.height(16.dp))

@@ -1,0 +1,98 @@
+Type-safe project accessors is an incubating feature.
+
+> Configure project :app
+WARNING: The option setting 'android.overridePathCheck=true' is experimental.
+The current default is 'false'.
+Add android.sync.suppressAgpWarnings=UNSUPPORTED_PROJECT_OPTION_USE to the gradle.properties file to suppress this warning.
+WARNING: The option setting 'android.r8.maxWorkers=4' is experimental.
+The current default is '1'.
+Add android.sync.suppressAgpWarnings=UNSUPPORTED_PROJECT_OPTION_USE to the gradle.properties file to suppress this warning.
+Apksign fallbacks to use debug signature as null does not exist
+
+> Task :app:downloadKpmTools UP-TO-DATE
+> Task :app:preBuild UP-TO-DATE
+> Task :app:preDebugBuild UP-TO-DATE
+> Task :app:compileDebugAidl UP-TO-DATE
+> Task :app:generateDebugBuildConfig
+> Task :app:protobufDummy UP-TO-DATE
+> Task :app:extractDebugProto UP-TO-DATE
+> Task :app:extractIncludeDebugProto UP-TO-DATE
+> Task :app:extractProto UP-TO-DATE
+> Task :app:generateDebugProto UP-TO-DATE
+> Task :app:generateDebugResValues UP-TO-DATE
+> Task :app:extractDebugSupportedLocales UP-TO-DATE
+> Task :app:mapDebugSourceSetPaths UP-TO-DATE
+> Task :app:generateDebugLocaleConfig UP-TO-DATE
+> Task :app:generateDebugResources UP-TO-DATE
+> Task :app:packageDebugResources UP-TO-DATE
+> Task :app:processDebugNavigationResources UP-TO-DATE
+> Task :app:parseDebugLocalResources UP-TO-DATE
+> Task :app:generateDebugRFile UP-TO-DATE
+> Task :app:javaPreCompileDebug UP-TO-DATE
+> Task :app:checkDebugAarMetadata UP-TO-DATE
+> Task :app:compileDebugNavigationResources UP-TO-DATE
+> Task :app:mergeDebugResources UP-TO-DATE
+> Task :app:createDebugCompatibleScreenManifests UP-TO-DATE
+> Task :app:extractDeepLinksDebug UP-TO-DATE
+> Task :app:processDebugMainManifest UP-TO-DATE
+> Task :app:processDebugManifest UP-TO-DATE
+> Task :app:processDebugManifestForPackage UP-TO-DATE
+> Task :app:processDebugResources UP-TO-DATE
+> Task :app:extractTestProto UP-TO-DATE
+> Task :app:preDebugUnitTestBuild UP-TO-DATE
+> Task :app:javaPreCompileDebugUnitTest UP-TO-DATE
+
+> Task :app:compileDebugKotlin
+w: file:///H:/sukisu/SukiSU-Ultra/manager/app/src/main/java/com/sukisu/ultra/ai/AiSessionStore.kt:281:13 Unused return value of 'runCatching'.
+w: file:///H:/sukisu/SukiSU-Ultra/manager/app/src/main/java/com/sukisu/ultra/ai/AiSessionStore.kt:283:17 Unused return value of 'runCatching'.
+w: file:///H:/sukisu/SukiSU-Ultra/manager/app/src/main/java/com/sukisu/ultra/ai/AiSessionStore.kt:409:9 Unused return value of 'runCatching'.
+w: file:///H:/sukisu/SukiSU-Ultra/manager/app/src/main/java/com/sukisu/ultra/ai/AiSessionStore.kt:685:17 Unused return value of 'runCatching'.
+w: file:///H:/sukisu/SukiSU-Ultra/manager/app/src/main/java/com/sukisu/ultra/ai/AiSessionStore.kt:779:17 Unused return value of 'runCatching'. It was coerced to 'Unit' due to a functional parameter type.
+w: file:///H:/sukisu/SukiSU-Ultra/manager/app/src/main/java/com/sukisu/ultra/ai/AiSessionStore.kt:815:13 Unused return value of 'runCatching'.
+w: file:///H:/sukisu/SukiSU-Ultra/manager/app/src/main/java/com/sukisu/ultra/ai/AiSessionStore.kt:824:13 Unused return value of 'runCatching'.
+w: file:///H:/sukisu/SukiSU-Ultra/manager/app/src/main/java/com/sukisu/ultra/ai/AiSessionStore.kt:903:56 Unused return value of 'runCatching'. It was coerced to 'Unit' due to a functional parameter type.
+w: file:///H:/sukisu/SukiSU-Ultra/manager/app/src/main/java/com/sukisu/ultra/ai/host/ModuleFlashManager.kt:891:19 Elvis operator (?:) always returns the left operand of non-nullable type 'ByteArray'.
+
+> Task :app:compileDebugJavaWithJavac
+> Task :app:compressDebugJavaRes UP-TO-DATE
+> Task :app:bundleDebugClassesToRuntimeJar
+> Task :app:bundleDebugClassesToCompileJar
+> Task :app:extractIncludeDebugUnitTestProto
+> Task :app:generateDebugUnitTestProto NO-SOURCE
+
+> Task :app:compileDebugUnitTestKotlin
+e: file:///H:/sukisu/SukiSU-Ultra/manager/app/src/test/java/com/sukisu/ultra/ai/AiBackupConfirmGateTest.kt:86:21 Unresolved reference 'AiBackupController'.
+e: file:///H:/sukisu/SukiSU-Ultra/manager/app/src/test/java/com/sukisu/ultra/ai/AiBackupConfirmGateTest.kt:87:13 Unresolved reference 'AiBackupCodec'.
+e: file:///H:/sukisu/SukiSU-Ultra/manager/app/src/test/java/com/sukisu/ultra/ai/AiBackupConfirmGateTest.kt:88:17 Unresolved reference 'AiBackupCodec'.
+e: file:///H:/sukisu/SukiSU-Ultra/manager/app/src/test/java/com/sukisu/ultra/ai/AiTestSupport.kt:149:5 'getString' in 'Context' is final and cannot be overridden.
+e: file:///H:/sukisu/SukiSU-Ultra/manager/app/src/test/java/com/sukisu/ultra/ai/AiTestSupport.kt:151:5 'getString' in 'Context' is final and cannot be overridden.
+e: file:///H:/sukisu/SukiSU-Ultra/manager/app/src/test/java/com/sukisu/ultra/ai/AiTestSupport.kt:166:5 'backupService' overrides nothing.
+
+> Task :app:compileDebugUnitTestKotlin FAILED
+
+[Incubating] Problems report is available at: file:///H:/sukisu/SukiSU-Ultra/manager/build/reports/problems/problems-report.html
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':app:compileDebugUnitTestKotlin' (registered by plugin 'com.android.internal.application').
+> A failure occurred while executing org.jetbrains.kotlin.compilerRunner.btapi.BuildToolsApiCompilationWork
+   > Kotlin compiler: UNRESOLVED_REFERENCE
+       Kotlin compiler error
+         Unresolved reference 'AiBackupController'.
+         Location: H:/sukisu/SukiSU-Ultra/manager/app/src/test/java/com/sukisu/ultra/ai/AiBackupConfirmGateTest.kt:86
+
+* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --info or --debug option to get more log output.
+> Run with --scan to get full insights from a Build Scan (powered by Develocity).
+> Get more help at https://help.gradle.org.
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 10.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/9.9.2/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+35 actionable tasks: 7 executed, 28 up-to-date
+BUILD FAILED in 3m

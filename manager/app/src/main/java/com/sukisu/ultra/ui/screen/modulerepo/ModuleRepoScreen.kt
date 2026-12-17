@@ -10,6 +10,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.sukisu.ultra.R
@@ -178,7 +179,8 @@ fun ModuleRepoDetailScreen(module: RepoModuleArg) {
                     // detail == null 也算失败：网络不可达或注册表文档抓不下来/解析不了。
                     detailFailed = fetched == null
                     readmeLoaded = true
-                }.onFailure {
+                }.onFailure { e ->
+                    if (e is CancellationException) throw e
                     detailFailed = true
                     readmeLoaded = true
                     detailReleases = emptyList()

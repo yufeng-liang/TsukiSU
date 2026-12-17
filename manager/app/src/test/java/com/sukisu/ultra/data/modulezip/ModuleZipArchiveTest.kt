@@ -156,8 +156,8 @@ class ModuleZipArchiveTest {
         val root = root()
         val archive = ModuleZipArchive(root)
         // 防御性检查：万一 id 放宽到能带 ../，文件名也必须落在 root 里。
-        // 注意 `.` 本身是合法字符（id 里允许），所以 `..` 会留下来——真正要保证的是
-        // 不含路径分隔符、且拼出来的文件父目录仍是 root。
+        // 纯 `.` / `..` 会被 safeId 回退成兜底名；真正要保证的是不含路径分隔符、
+        // 且拼出来的文件父目录仍是 root。
         val name = ModuleZipArchive.fileNameFor("../../evil")
 
         assertFalse(name.contains('/'))
@@ -165,6 +165,15 @@ class ModuleZipArchiveTest {
         assertEquals(root.absolutePath, File(root, name).parentFile!!.absolutePath)
         assertTrue(name.endsWith(".zip"))
         assertNull(archive.entry("../../evil"))
+    }
+
+    @Test
+    fun `dot and dot-dot ids fall back to module instead of surviving`() {
+        assertEquals("module", ModuleZipArchive.safeId("."))
+        assertEquals("module", ModuleZipArchive.safeId(".."))
+        assertEquals("module", ModuleZipArchive.safeId(""))
+        // 普通点号段（带其他字符）仍保留，点号本身是合法字符。
+        assertEquals("a.b", ModuleZipArchive.safeId("a.b"))
     }
 
     @Test

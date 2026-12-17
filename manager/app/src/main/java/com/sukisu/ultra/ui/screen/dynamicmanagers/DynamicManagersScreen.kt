@@ -116,11 +116,15 @@ fun DynamicManagersScreen() {
     val addConfirmTitle = stringResource(R.string.dynamic_manager_add_confirm_title)
     val removeConfirmTitle = stringResource(R.string.dynamic_manager_remove_confirm_title)
 
-    val currentManager = remember {
-        runCatching {
-            val packageInfo = ksuApp.packageManager.getPackageInfo(ksuApp.packageName, 0)
-            InstalledApp(ksuApp.applicationInfo.loadLabel(ksuApp.packageManager).toString(), packageInfo, null)
-        }.getOrNull()
+    // PM 查询放 IO 协程，不能在组合期同步阻塞主线程。
+    var currentManager by remember { mutableStateOf<InstalledApp?>(null) }
+    LaunchedEffect(Unit) {
+        currentManager = withContext(Dispatchers.IO) {
+            runCatching {
+                val packageInfo = ksuApp.packageManager.getPackageInfo(ksuApp.packageName, 0)
+                InstalledApp(ksuApp.applicationInfo.loadLabel(ksuApp.packageManager).toString(), packageInfo, null)
+            }.getOrNull()
+        }
     }
 
     val actions = DynamicManagersActions(
@@ -146,7 +150,9 @@ fun DynamicManagersScreen() {
                 val signature = runCatching {
                     getDynamicManagerSignature(app.packageInfo.applicationInfo?.sourceDir ?: error("APK path unavailable"))
                 }.getOrNull()
-                val signatureLabel = signature?.let { "${it.certSize} bytes · ${it.hash}" } ?: "unknown"
+                val signatureLabel = signature?.let {
+                    context.getString(R.string.dynamic_manager_signature_bytes, it.certSize, it.hash)
+                } ?: context.getString(R.string.dynamic_manager_signature_unknown)
                 val confirmed = confirmDialog.awaitConfirm(
                     title = addConfirmTitle,
                     content = context.getString(

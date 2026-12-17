@@ -120,7 +120,6 @@ fun ExecuteModuleActionScreenMiuix(
             TopBar(
                 onBack = actions.onBack,
                 onSave = actions.onSaveLog,
-                onCancel = actions.onCancel,
                 title = state.title ?: stringResource(R.string.action),
                 backdrop = backdrop,
                 barColor = barColor,
@@ -194,7 +193,6 @@ fun ExecuteModuleActionScreenMiuix(
 private fun TopBar(
     onBack: () -> Unit = {},
     onSave: () -> Unit = {},
-    onCancel: (() -> Unit)? = null,
     title: String,
     backdrop: LayerBackdrop?,
     barColor: Color,
@@ -219,17 +217,6 @@ private fun TopBar(
                 }
             },
             actions = {
-                // 运行中才展示取消按钮；已结束时入口置空、不渲染。
-                onCancel?.let { onCancel ->
-                    IconButton(onClick = onCancel) {
-                        Icon(
-                            Icons.Rounded.Close,
-                            stringResource(id = R.string.cancel),
-                            Modifier.size(22.dp),
-                            tint = colorScheme.onBackground
-                        )
-                    }
-                }
                 IconButton(
                     onClick = onSave
                 ) {
