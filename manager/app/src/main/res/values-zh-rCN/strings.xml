@@ -1715,7 +1715,7 @@
     <string name="susfs_sdcard_path_label">SDCard 路径</string>
     <string name="module_upload_title">模块上传</string>
     <string name="module_upload_entry_title">模块上传</string>
-    <string name="module_upload_entry_summary">上传好模块，共建模块生态</string>
+    <string name="module_upload_entry_summary">上传（投稿）好模块，共建模块生态</string>
     <string name="module_upload_after_install_title">安装后提示上传</string>
     <string name="module_upload_after_install_summary">安装本地模块后，提示上传尚未收录的模块</string>
     <string name="module_upload_filter_all">全部</string>

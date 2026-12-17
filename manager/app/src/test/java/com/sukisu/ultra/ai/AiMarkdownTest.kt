@@ -100,4 +100,51 @@ class AiMarkdownTest {
         assertEquals(3, list.start)
         assertEquals(2, list.items.size)
     }
+
+    @Test
+    fun splitsParagraphImagesIntoImageBlocks() {
+        val blocks = parse(
+            """
+            前文
+
+            ![月亮](https://example.com/moon.png)
+
+            中间 ![图标](data:image/png;base64,AAAA) 后文
+            """.trimIndent()
+        )
+        assertTrue(blocks[0] is AiMarkdownBlock.Paragraph)
+        val image = blocks[1] as AiMarkdownBlock.Image
+        assertEquals("https://example.com/moon.png", image.url)
+        assertEquals("月亮", image.alt)
+        assertTrue(blocks[2] is AiMarkdownBlock.Paragraph)
+        assertEquals("中间", (blocks[2] as AiMarkdownBlock.Paragraph).text.text.trim())
+        val inlineImage = blocks[3] as AiMarkdownBlock.Image
+        assertTrue(inlineImage.url.startsWith("data:image/png;base64,"))
+        assertEquals("图标", inlineImage.alt)
+        assertTrue(blocks[4] is AiMarkdownBlock.Paragraph)
+        assertEquals("后文", (blocks[4] as AiMarkdownBlock.Paragraph).text.text.trim())
+    }
+
+    @Test
+    fun keepsTextAfterImageInsideEmphasisAndLink() {
+        val bold = parse("**前 ![x](https://example.com/x.png) 后**")
+        assertEquals(3, bold.size)
+        assertEquals("前", (bold[0] as AiMarkdownBlock.Paragraph).text.text.trim())
+        assertTrue(bold[1] is AiMarkdownBlock.Image)
+        val boldTail = bold[2] as AiMarkdownBlock.Paragraph
+        assertEquals("后", boldTail.text.text.trim())
+        assertTrue(boldTail.text.spanStyles.any { it.item.fontWeight != null })
+
+        val linked = parse("[前 ![x](https://example.com/x.png) 后](https://example.com)")
+        assertEquals(3, linked.size)
+        assertEquals("前", (linked[0] as AiMarkdownBlock.Paragraph).text.text.trim())
+        assertTrue(linked[1] is AiMarkdownBlock.Image)
+        val linkTail = linked[2] as AiMarkdownBlock.Paragraph
+        assertEquals("后", linkTail.text.text.trim())
+        assertTrue(
+            linkTail.text.getLinkAnnotations(0, linkTail.text.length).any {
+                (it.item as? LinkAnnotation.Url)?.url == "https://example.com"
+            }
+        )
+    }
 }

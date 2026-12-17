@@ -175,7 +175,14 @@ private fun materialMarkdownComponents(
             )
         },
         table = { table -> MaterialMarkdownTable(table) },
-        image = { image, _ -> MaterialImagePlaceholder(image) },
+        image = { image, _ ->
+            AiMarkdownImage(
+                image = image,
+                placeholderBackground = colors.surfaceContainerHigh,
+                placeholderTextColor = colors.onSurfaceVariant,
+                placeholderStyle = typography.labelMedium,
+            )
+        },
         mathBlock = { formula ->
             val style = LocalMarkdownTextStyle.current
             LatexBlock(
@@ -430,24 +437,6 @@ private fun MaterialMarkdownTable(table: MarkdownBlock.Table) {
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun MaterialImagePlaceholder(image: MarkdownInline.Image) {
-    val colors = MaterialTheme.colorScheme
-    Surface(
-        shape = RoundedCornerShape(8.dp),
-        color = colors.surfaceContainerHigh,
-    ) {
-        Text(
-            text = "🖼 " + (image.alt?.takeIf { it.isNotBlank() } ?: image.url),
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-            style = MaterialTheme.typography.labelMedium,
-            color = colors.onSurfaceVariant,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
     }
 }
 

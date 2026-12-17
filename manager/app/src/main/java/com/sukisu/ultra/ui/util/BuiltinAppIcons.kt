@@ -24,11 +24,18 @@ data class BuiltinAppIcon(
 object BuiltinAppIcons {
     const val DEFAULT_ID = "default"
     const val KERNELSU_ID = "kernelsu"
-    const val LOGO_ID = "sukisu_logo"
-    const val ZAKO_ID = "zako"
 
     private const val TAG = "BuiltinAppIcons"
     private val mainActivityName = MainActivity::class.java.name
+
+    // 已下架的内置图标（TsukiSU 标志 / 线稿）：不再出现在选择列表里，但清单里的 alias 还在，
+    // 老用户如果之前选过它们，切换图标时仍要把这些 alias 关掉，否则桌面会多出一枚图标。
+    private val legacyAliasClassNames = listOf(
+        mainActivityName + "AliasLogo",
+        mainActivityName + "AliasLogoStatic",
+        mainActivityName + "AliasZako",
+        mainActivityName + "AliasZakoStatic",
+    )
 
     val all: List<BuiltinAppIcon> = listOf(
         BuiltinAppIcon(
@@ -44,20 +51,6 @@ object BuiltinAppIcons {
             iconRes = R.mipmap.ic_launcher_alt,
             foregroundRes = R.drawable.ic_launcher_foreground_alt,
             aliasClassName = mainActivityName + "Alias",
-        ),
-        BuiltinAppIcon(
-            id = LOGO_ID,
-            nameRes = R.string.app_icon_builtin_logo,
-            iconRes = R.mipmap.ic_launcher_logo,
-            foregroundRes = R.drawable.ic_launcher_foreground_logo,
-            aliasClassName = mainActivityName + "AliasLogo",
-        ),
-        BuiltinAppIcon(
-            id = ZAKO_ID,
-            nameRes = R.string.app_icon_builtin_zako,
-            iconRes = R.mipmap.ic_launcher_zako,
-            foregroundRes = R.drawable.ic_launcher_foreground_zako,
-            aliasClassName = mainActivityName + "AliasZako",
         ),
     )
 
@@ -152,13 +145,12 @@ object BuiltinAppIcons {
             add(icon.aliasClassName ?: (mainActivityName + "AliasDefault"))
             add(base + "Static")
         }
+        addAll(legacyAliasClassNames)
     }
 
     private fun aliasSuffix(icon: BuiltinAppIcon): String = when (icon.id) {
         DEFAULT_ID -> "Default"
         KERNELSU_ID -> ""
-        LOGO_ID -> "Logo"
-        ZAKO_ID -> "Zako"
         else -> "Default"
     }
 

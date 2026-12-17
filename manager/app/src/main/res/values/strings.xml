@@ -1732,7 +1732,7 @@
     <string name="susfs_sdcard_path_label">SD Card Path</string>
     <string name="module_upload_title">Module upload</string>
     <string name="module_upload_entry_title">Module upload</string>
-    <string name="module_upload_entry_summary">Upload good modules to help build the module ecosystem</string>
+    <string name="module_upload_entry_summary">Upload (submit) good modules to help build the module ecosystem</string>
     <string name="module_upload_after_install_title">Prompt to upload after install</string>
     <string name="module_upload_after_install_summary">After installing a local module, offer to upload modules that are not listed yet</string>
     <string name="module_upload_filter_all">All</string>

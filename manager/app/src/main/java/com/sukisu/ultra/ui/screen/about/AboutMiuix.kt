@@ -325,8 +325,11 @@ private fun AboutContent(
                     },
             ) {
                 Image(
+                    // ic_launcher_foreground 的 512 视口里月牙只占中间约 237 高（46%），
+                    // 外面 Box 是 100dp 且 clipToBounds；按 245dp 渲染月牙高约 113dp 会被上下裁掉，
+                    // 200dp 时约 93dp，四周都留有余量不再被裁。
                     modifier = Modifier
-                        .requiredSize(245.dp)
+                        .requiredSize(200.dp)
                         .then(
                             if (enableBlur) {
                                 Modifier.textureBlur(

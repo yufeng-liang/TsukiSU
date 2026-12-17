@@ -71,6 +71,9 @@ sealed interface AiMarkdownBlock {
         val rows: List<List<AnnotatedString>>,
     ) : AiMarkdownBlock
 
+    /** 独立成段的图片（分享长图渲染用）；文字段落中夹带的图片会按顺序拆成 Paragraph + Image。 */
+    data class Image(val url: String, val alt: String?) : AiMarkdownBlock
+
     data object Divider : AiMarkdownBlock
 }
 
@@ -112,9 +115,59 @@ private class AiMarkdownRenderer(
     fun blocks(parent: Node): List<AiMarkdownBlock> {
         val result = mutableListOf<AiMarkdownBlock>()
         parent.forEachChild { child ->
-            blockOf(child)?.let(result::add)
+            if (child is Paragraph) {
+                result += paragraphBlocks(child)
+            } else {
+                blockOf(child)?.let(result::add)
+            }
         }
         return result
+    }
+
+    /**
+     * 段落里可能混着文字和图片：把文字片段收成 Paragraph，遇到图片就单独拆成 Image 块，
+     * 保持原来的先后顺序。纯文字段落的结果与以前完全一致（仍是单个 Paragraph）。
+     */
+    private fun paragraphBlocks(node: Paragraph): List<AiMarkdownBlock> {
+        val result = mutableListOf<AiMarkdownBlock>()
+        // 整个段落只用一个 builder，图片处按位置截取已追加的片段。
+        // 不能在图后重新赋值 builder：强调查/斜体/删除线/链接的递归调用仍持有旧 receiver，
+        // 图后文字会继续写进旧 builder 而丢失。
+        val builder = AnnotatedString.Builder()
+        var flushedUpTo = 0
+        fun flushText() {
+            if (builder.length > flushedUpTo) {
+                val text = builder.toAnnotatedString().subSequence(flushedUpTo, builder.length)
+                if (text.text.isNotBlank()) result += AiMarkdownBlock.Paragraph(text)
+                flushedUpTo = builder.length
+            }
+        }
+        node.forEachChild { child ->
+            builder.appendInline(child, SpanStyle(), onImage = { image ->
+                flushText()
+                val url = image.destination?.trim().orEmpty()
+                if (url.isNotEmpty()) {
+                    result += AiMarkdownBlock.Image(url = url, alt = imageAltText(image))
+                }
+            })
+        }
+        flushText()
+        return result
+    }
+
+    private fun imageAltText(node: Image): String? {
+        val out = StringBuilder()
+        fun visit(parent: Node) {
+            parent.forEachChild { child ->
+                when (child) {
+                    is MarkdownText -> out.append(child.literal.orEmpty())
+                    is Code -> out.append(child.literal.orEmpty())
+                    else -> visit(child)
+                }
+            }
+        }
+        visit(node)
+        return out.toString().trim().ifEmpty { null }
     }
 
     private fun blockOf(node: Node): AiMarkdownBlock? = when (node) {
@@ -124,6 +177,7 @@ private class AiMarkdownRenderer(
         }
 
         is Paragraph -> {
+            // 段落块由 blocks() 统一走 paragraphBlocks 拆分；这里只作兜底。
             val text = inline(node)
             if (text.isBlank()) null else AiMarkdownBlock.Paragraph(text)
         }
@@ -213,13 +267,18 @@ private class AiMarkdownRenderer(
     private fun AnnotatedString.Builder.appendInlineChildren(
         parent: Node,
         style: SpanStyle,
+        onImage: ((Image) -> Unit)? = null,
     ) {
         parent.forEachChild { child ->
-            appendInline(child, style)
+            appendInline(child, style, onImage)
         }
     }
 
-    private fun AnnotatedString.Builder.appendInline(node: Node, style: SpanStyle) {
+    private fun AnnotatedString.Builder.appendInline(
+        node: Node,
+        style: SpanStyle,
+        onImage: ((Image) -> Unit)? = null,
+    ) {
         when (node) {
             is MarkdownText -> withStyle(style) { append(node.literal.orEmpty()) }
 
@@ -235,11 +294,11 @@ private class AiMarkdownRenderer(
             }
 
             is Emphasis -> withStyle(style.merge(SpanStyle(fontStyle = FontStyle.Italic))) {
-                appendInlineChildren(node, style.merge(SpanStyle(fontStyle = FontStyle.Italic)))
+                appendInlineChildren(node, style.merge(SpanStyle(fontStyle = FontStyle.Italic)), onImage)
             }
 
             is StrongEmphasis -> withStyle(style.merge(SpanStyle(fontWeight = FontWeight.Bold))) {
-                appendInlineChildren(node, style.merge(SpanStyle(fontWeight = FontWeight.Bold)))
+                appendInlineChildren(node, style.merge(SpanStyle(fontWeight = FontWeight.Bold)), onImage)
             }
 
             is Strikethrough -> withStyle(
@@ -248,16 +307,17 @@ private class AiMarkdownRenderer(
                 appendInlineChildren(
                     node,
                     style.merge(SpanStyle(textDecoration = TextDecoration.LineThrough)),
+                    onImage,
                 )
             }
 
             is Link -> {
                 val destination = node.destination
                 if (destination.isNullOrBlank()) {
-                    appendInlineChildren(node, style)
+                    appendInlineChildren(node, style, onImage)
                 } else {
                     withLink(LinkAnnotation.Url(destination)) {
-                        appendInlineChildren(node, style.merge(linkStyle))
+                        appendInlineChildren(node, style.merge(linkStyle), onImage)
                     }
                 }
             }
@@ -265,8 +325,12 @@ private class AiMarkdownRenderer(
             is Image -> {
                 val destination = node.destination
                 if (destination.isNullOrBlank()) {
-                    appendInlineChildren(node, style)
+                    appendInlineChildren(node, style, onImage)
+                } else if (onImage != null) {
+                    // 段落级图片：交给调用方拆成独立 Image 块，不往文字里塞链接。
+                    onImage(node)
                 } else {
+                    // 行内上下文（标题、表格单元格）仍保留原来的 alt 链接兜底文字。
                     withLink(LinkAnnotation.Url(destination)) {
                         appendInlineChildren(node, style.merge(linkStyle))
                     }
@@ -279,7 +343,7 @@ private class AiMarkdownRenderer(
 
             is HtmlInline -> withStyle(style) { append(node.literal.orEmpty()) }
 
-            else -> appendInlineChildren(node, style)
+            else -> appendInlineChildren(node, style, onImage)
         }
     }
 }

@@ -4,7 +4,6 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.*
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -83,10 +82,8 @@ fun KernelFlashMiuix(
     val blurActive = backdrop != null
     val barColor = if (blurActive || hasCustomBackground) Color.Transparent else colorScheme.surface
 
-    BackHandler {
-        actions.onBack()
-    }
-
+    // 返回统一交给 KernelFlashScreen 的 NavigationBackHandler + 宿主 NavDisplay：
+    // 这里再挂 activity 的 BackHandler 会吞掉系统返回，预测性返回的预览动画就没了。
     KeyEventBlocker {
         it.key == Key.VolumeDown || it.key == Key.VolumeUp
     }

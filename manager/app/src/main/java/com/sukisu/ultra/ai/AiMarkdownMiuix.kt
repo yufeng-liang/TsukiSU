@@ -170,7 +170,14 @@ private fun miuixMarkdownComponents(
             )
         },
         table = { table -> MiuixMarkdownTable(table) },
-        image = { image, _ -> MiuixImagePlaceholder(image) },
+        image = { image, _ ->
+            AiMarkdownImage(
+                image = image,
+                placeholderBackground = colorScheme.surfaceContainerHigh,
+                placeholderTextColor = colorScheme.onSurfaceVariantSummary,
+                placeholderStyle = MiuixTheme.textStyles.footnote1,
+            )
+        },
         mathBlock = { formula ->
             val style = LocalMarkdownTextStyle.current
             LatexBlock(
@@ -419,23 +426,6 @@ private fun MiuixMarkdownTable(table: MarkdownBlock.Table) {
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun MiuixImagePlaceholder(image: MarkdownInline.Image) {
-    Box(
-        modifier = Modifier
-            .squircleBackground(color = colorScheme.surfaceContainerHigh, cornerRadius = 8.dp)
-            .padding(horizontal = 8.dp, vertical = 4.dp),
-    ) {
-        Text(
-            text = "🖼 " + (image.alt?.takeIf { it.isNotBlank() } ?: image.url),
-            style = MiuixTheme.textStyles.footnote1,
-            color = colorScheme.onSurfaceVariantSummary,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
     }
 }
 

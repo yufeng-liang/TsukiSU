@@ -550,14 +550,9 @@ class SettingsRepositoryImpl internal constructor(
         }
         set(value) = prefs.edit { putString("ui_mode", value) }
 
-    // Fresh installs default to Material; upgrades that never picked a mode keep the previous Miuix default.
-    private fun initialUiMode(): String {
-        val freshInstall = runCatching {
-            val info = ksuApp.packageManager.getPackageInfo(ksuApp.packageName, 0)
-            info.firstInstallTime == info.lastUpdateTime
-        }.getOrDefault(false)
-        return if (freshInstall) UiMode.DEFAULT_VALUE else UiMode.Miuix.value
-    }
+    // 新安装和升级后没选过风格的都默认 Miuix（UiMode.DEFAULT_VALUE 已改为 miuix）；
+    // 老用户之前手动选过的 ui_mode 在 SharedPreferences 里已有值，不受影响。
+    private fun initialUiMode(): String = UiMode.DEFAULT_VALUE
 
     override var appLanguage: String
         get() = LocaleHelper.getCurrentLanguage(ksuApp)
@@ -584,12 +579,16 @@ class SettingsRepositoryImpl internal constructor(
         set(value) = prefs.edit { putBoolean(KEY_AUTO_DELETE_UPDATE_APK, value) }
 
     override var appIconId: String
-        get() = prefs.getString("app_icon_id", null)
-            ?: if (prefs.getBoolean("use_alt_icon", false)) {
-                BuiltinAppIcons.KERNELSU_ID
-            } else {
-                BuiltinAppIcons.DEFAULT_ID
-            }
+        get() {
+            val stored = prefs.getString("app_icon_id", null)
+                ?: if (prefs.getBoolean("use_alt_icon", false)) {
+                    BuiltinAppIcons.KERNELSU_ID
+                } else {
+                    BuiltinAppIcons.DEFAULT_ID
+                }
+            // 下架图标（TsukiSU 标志 / 线稿）残留在偏好里时回落到默认图标
+            return if (BuiltinAppIcons.all.any { it.id == stored }) stored else BuiltinAppIcons.DEFAULT_ID
+        }
         // Commit synchronously: changing components can restart the process before an async write lands.
         set(value) = prefs.edit(commit = true) {
             putString("app_icon_id", value)

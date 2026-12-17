@@ -384,6 +384,7 @@ dependencies {
     implementation(libs.xz)
     implementation(libs.protobuf.kotlin.lite)
     implementation(libs.coil.compose)
+    implementation(libs.image.viewer)
     implementation(libs.konfetti.compose)
 
     testImplementation(libs.junit)

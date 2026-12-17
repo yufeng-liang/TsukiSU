@@ -5,7 +5,9 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.*
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 
-import androidx.activity.compose.BackHandler
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
 import com.sukisu.ultra.ui.component.RevealAnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
@@ -24,15 +26,18 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -65,10 +70,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -87,10 +96,12 @@ import com.sukisu.ultra.ai.local.ui.CoolapkReadyStep
 import com.sukisu.ultra.ai.local.ui.coolapkReasonText
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
+import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import top.yukonga.miuix.kmp.basic.TextField as MiuixTextField
 import top.yukonga.miuix.kmp.basic.TextButton as MiuixTextButton
 import top.yukonga.miuix.kmp.basic.TopAppBar as MiuixTopAppBar
+import top.yukonga.miuix.kmp.basic.TopAppBarDefaults as MiuixTopAppBarDefaults
 import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
 import top.yukonga.miuix.kmp.basic.IconButton as MiuixIconButton
 import top.yukonga.miuix.kmp.basic.Switch as MiuixSwitch
@@ -241,14 +252,15 @@ fun McpServerDetailScreen(
     var busyGate by remember { mutableStateOf(false) }
     val busyToast = stringResource(R.string.ai_mcp_ready_running)
     val context = LocalContext.current
-    // 系统返回键同样受 busy 拦截；转场由宿主处理，这里不再自己算位移。
-    BackHandler {
-        if (busyGate) {
+    // 平时不拦返回，交给宿主 NavDisplay 处理，AOSP 的预测性返回才能跟手缩放/揭示上一页；
+    // 只有耗时操作（一键就绪 / 重新连接）进行中才用 NavigationBackHandler 临时拦截并提示。
+    NavigationBackHandler(
+        state = rememberNavigationEventState(NavigationEventInfo.None),
+        isBackEnabled = busyGate,
+        onBackCompleted = {
             Toast.makeText(context, busyToast, Toast.LENGTH_SHORT).show()
-        } else {
-            onBack()
-        }
-    }
+        },
+    )
     Box(modifier = Modifier.fillMaxSize()) {
         if (miuix) {
             McpServerDetailPageMiuix(
@@ -351,9 +363,9 @@ internal fun McpBuiltinBadgeMaterial() {
 
 /** 内置条目徽章（Miuix）：Miuix 没有同款 Surface，用主色 12% 底 + 主色字。 */
 @Composable
-internal fun McpBuiltinBadgeMiuix() {
+internal fun McpBuiltinBadgeMiuix(modifier: Modifier = Modifier) {
     Box(
-        modifier = Modifier
+        modifier = modifier
             .clip(RoundedCornerShape(8.dp))
             .background(colorScheme.primary.copy(alpha = 0.12f))
             .padding(horizontal = 8.dp, vertical = 2.dp),
@@ -364,6 +376,48 @@ internal fun McpBuiltinBadgeMiuix() {
             color = colorScheme.primary,
         )
     }
+}
+
+/**
+ * Miuix 版顶栏大标题右侧的内置徽章覆盖层。
+ *
+ * miuix 的 TopAppBar 标题槽只收 String（0.9.4），塞不进 composable，所以照 HomeMiuix 的
+ * EcoBadgeOverlay 做法贴在标题结尾：水平从 TitlePadding 起量出标题宽度，垂直在
+ * CollapsedHeight 下方与大标题行居中对齐；滚动时跟着大标题的位移与淡出曲线，折叠后隐藏。
+ * 升级 miuix 时需核对这几条布局约定。
+ */
+@Composable
+private fun McpBuiltinTitleBadgeMiuix(title: String, scrollBehavior: ScrollBehavior) {
+    val tag = stringResource(R.string.ai_mcp_builtin_tag)
+    val textMeasurer = rememberTextMeasurer()
+    // 与 TopAppBar 大标题一致：title1 字号 + Normal 字重
+    val titleStyle = MiuixTheme.textStyles.title1.copy(fontWeight = FontWeight.Normal)
+    val badgeStyle = MiuixTheme.textStyles.footnote1
+    val titleLayout = remember(title, titleStyle) {
+        textMeasurer.measure(AnnotatedString(title), titleStyle)
+    }
+    val badgeLayout = remember(tag, badgeStyle) {
+        textMeasurer.measure(AnnotatedString(tag), badgeStyle)
+    }
+    val density = LocalDensity.current
+    val badgeHeight = with(density) { badgeLayout.size.height.toDp() + 4.dp }
+    val badgeOffsetX = with(density) {
+        MiuixTopAppBarDefaults.TitlePadding + titleLayout.size.width.toDp() + 10.dp
+    }
+    val badgeOffsetY = with(density) {
+        // TopAppBar 自己吃掉了 systemBars 顶部 inset，大标题顶 = 状态栏高 + CollapsedHeight
+        WindowInsets.systemBars.asPaddingValues().calculateTopPadding() +
+            MiuixTopAppBarDefaults.CollapsedHeight +
+            ((titleLayout.size.height.toDp() - badgeHeight).coerceAtLeast(0.dp) / 2)
+    }
+    McpBuiltinBadgeMiuix(
+        modifier = Modifier
+            .offset(x = badgeOffsetX, y = badgeOffsetY)
+            .graphicsLayer {
+                alpha = 1f - ((scrollBehavior.state.collapsedFraction * 3f).coerceIn(0f, 1f))
+                translationY = scrollBehavior.state.heightOffset
+            },
+    )
 }
 
 /** 内置条目的只读字段（Material3）：用两行文本代替不可编辑的输入框。 */
@@ -943,7 +997,21 @@ private fun McpServerDetailPageMaterial(
         topBar = {
             TopAppBar(
                 title = {
-                    Text(text = titleText, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    // 内置徽章跟标题同一行，放在「酷安 MCP」右边；标题过长时先截断标题，徽章始终可见
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = titleText,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        if (builtin) {
+                            McpBuiltinBadgeMaterial()
+                        }
+                    }
                 },
                 navigationIcon = { AiTopBarBackButton(onClick = onDismiss) },
                 actions = {
@@ -981,13 +1049,7 @@ private fun McpServerDetailPageMaterial(
                 .navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (builtin) {
-                // 顶部标识：一眼看出这条是 App 自带的本机服务
-                // 徽标左边缘与顶栏标题对齐：页面内容边距 16dp 再补 12dp，抵消标题自带的内缩
-                Box(modifier = Modifier.padding(start = 12.dp)) {
-                    McpBuiltinBadgeMaterial()
-                }
-            }
+            // 内置条目标题栏的「内置 · 本机运行」徽章已并入顶栏标题行，这里不再单独占一行。
             // 内置条目登录态没齐时给一条可点提示：整条点击即一键就绪，但不禁用下面的开关
             // 状态条常驻：初值就是「检测中」，读完之后再变成提醒或已就绪
             if (builtin) {
@@ -1354,32 +1416,38 @@ private fun McpServerDetailPageMiuix(
             }
         },
         topBar = {
-            MiuixTopAppBar(
-                title = titleText,
-                color = colorScheme.surface,
-                navigationIcon = {
-                    MiuixIconButton(onClick = { haptics.tap(); onDismiss() }) {
-                        MiuixIcon(
-                            painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
-                            contentDescription = null,
-                            tint = colorScheme.onBackground,
-                        )
-                    }
-                },
-                actions = {
-                    // 内置条目既没有删除也没有重置入口，只用页面上的启用开关控制
-                    if (!builtin) {
-                        MiuixIconButton(onClick = { haptics.tap(); showRemove = true }) {
+            Box {
+                MiuixTopAppBar(
+                    title = titleText,
+                    color = colorScheme.surface,
+                    navigationIcon = {
+                        MiuixIconButton(onClick = { haptics.tap(); onDismiss() }) {
                             MiuixIcon(
-                                imageVector = Icons.Rounded.DeleteOutline,
-                                contentDescription = stringResource(R.string.ai_mcp_detail_delete),
-                                tint = colorScheme.error,
+                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
+                                contentDescription = null,
+                                tint = colorScheme.onBackground,
                             )
                         }
-                    }
-                },
-                scrollBehavior = scrollBehavior,
-            )
+                    },
+                    actions = {
+                        // 内置条目既没有删除也没有重置入口，只用页面上的启用开关控制
+                        if (!builtin) {
+                            MiuixIconButton(onClick = { haptics.tap(); showRemove = true }) {
+                                MiuixIcon(
+                                    imageVector = Icons.Rounded.DeleteOutline,
+                                    contentDescription = stringResource(R.string.ai_mcp_detail_delete),
+                                    tint = colorScheme.error,
+                                )
+                            }
+                        }
+                    },
+                    scrollBehavior = scrollBehavior,
+                )
+                // Miuix 顶栏标题槽只收 String，内置徽章用覆盖层贴在大标题「酷安 MCP」右边
+                if (builtin) {
+                    McpBuiltinTitleBadgeMiuix(title = titleText, scrollBehavior = scrollBehavior)
+                }
+            }
         },
     ) { padding ->
         Column(
@@ -1394,13 +1462,7 @@ private fun McpServerDetailPageMiuix(
                 .navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (builtin) {
-                // 顶部标识：一眼看出这条是 App 自带的本机服务
-                // 徽标左边缘与顶栏标题对齐：页面内容边距 12dp 再补 16dp，抵消标题自带的内缩
-                Box(modifier = Modifier.padding(start = 16.dp)) {
-                    McpBuiltinBadgeMiuix()
-                }
-            }
+            // 内置条目标题栏的「内置 · 本机运行」徽章已并入顶栏大标题右侧，这里不再单独占一行。
             // 内置条目登录态没齐时给一条可点提示：整条点击即一键就绪，但不禁用下面的开关
             // 状态条常驻：初值就是「检测中」，读完之后再变成提醒或已就绪
             if (builtin) {

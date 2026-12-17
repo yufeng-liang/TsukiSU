@@ -822,7 +822,7 @@
     <string name="susfs_sdcard_path_label">SDCard 路徑</string>
     <string name="module_upload_title">模組上傳</string>
     <string name="module_upload_entry_title">模組上傳</string>
-    <string name="module_upload_entry_summary">上傳好模組，共建模組生態</string>
+    <string name="module_upload_entry_summary">上傳（投稿）好模組，共建模組生態</string>
     <string name="module_upload_after_install_title">安裝後提示上傳</string>
     <string name="module_upload_after_install_summary">安裝本機模組後，提示上傳尚未收錄的模組</string>
     <string name="module_upload_filter_all">全部</string>
