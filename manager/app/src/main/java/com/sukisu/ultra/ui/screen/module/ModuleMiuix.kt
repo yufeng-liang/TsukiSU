@@ -198,6 +198,10 @@ fun ModulePagerMiuix(
 ) {
     val modules = uiState.moduleList
     val searchStatus = uiState.searchStatus.copy(label = stringResource(R.string.module_upload_search_hint))
+    val enabledModuleCount = remember(modules) { modules.count { it.enabled } }
+    val updatableModuleCount = remember(uiState.updateInfo) {
+        uiState.updateInfo.count { it.value.downloadUrl.isNotBlank() }
+    }
 
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
@@ -712,8 +716,8 @@ fun ModulePagerMiuix(
                             updateProgress = updateProgress,
                             summary = if (uiState.moduleList.isEmpty()) null else stringResource(
                                 R.string.module_summary,
-                                uiState.moduleList.count { it.enabled },
-                                uiState.updateInfo.count { it.value.downloadUrl.isNotBlank() },
+                                enabledModuleCount,
+                                updatableModuleCount,
                             ),
                         )
                     }

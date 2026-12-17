@@ -47,7 +47,7 @@ import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -115,7 +115,7 @@ fun MyCommentsScreen(viewModel: ModuleMyCommentsViewModel = viewModel()) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MyCommentsScreenMaterial(viewModel: ModuleMyCommentsViewModel) {
-    val state by viewModel.uiState.collectAsState()
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
     val navigator = LocalNavigator.current
     val context = LocalContext.current
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
@@ -432,7 +432,7 @@ private fun MyCommentsVerifyPaneMaterial(onGoVerify: () -> Unit, innerPadding: P
 /** Miuix 皮肤：AppScaffold + BlurredBar 顶栏 + AppCard 列表。 */
 @Composable
 private fun MyCommentsScreenMiuix(viewModel: ModuleMyCommentsViewModel) {
-    val state by viewModel.uiState.collectAsState()
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
     val navigator = LocalNavigator.current
     val context = LocalContext.current
     val enableBlur = LocalEnableBlur.current

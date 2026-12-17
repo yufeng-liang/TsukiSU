@@ -167,93 +167,125 @@ fun HomePagerMiuix(
                     .padding(horizontal = 12.dp),
                 contentPadding = innerPadding,
                 overscrollEffect = null,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                item {
-                    Column(
-                        modifier = Modifier.padding(top = 12.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
+                item(key = "status") {
+                    Box(modifier = Modifier.padding(top = 12.dp)) {
                         StatusCard(
                             state = state,
                             actions = actions,
                         )
-                        // 与 Material 分支保持一致的区块顺序：状态卡之后紧跟自更新进度卡；
-                        // 卡片内部在 updateProgress 为 null 时自动 return 隐藏，无进度时不占位置。
+                    }
+                }
+                // 与 Material 分支保持一致的区块顺序：状态卡之后紧跟自更新进度卡；
+                // 卡片内部在 updateProgress 为 null 时自动 return 隐藏，无进度时不占位置。
+                // UpdateProgressCard 在没有进度时直接 return（不产生任何布局节点）；
+                // 放在无条件 item 里会留下一个 0 高度条目，让 spacedBy 多出一段空隙。
+                if (state.updateProgress != null) {
+                    item(key = "updateProgress") {
                         UpdateProgressCard(state = state)
-                        if (state.showVersionMismatchWarning) {
-                            WarningCard(
-                                customText(CustomTextKey.HOME_WARN_VERSION_SPOOF),
-                                onClick = actions.onOpenVersionSpoof,
-                            )
-                        }
-                        if (state.checkUpdateEnabled) {
-                            UpdateCard(state = state, actions = actions)
-                        }
-                        if (!state.hideHomeWarnings) {
-                            if (state.showManagerPrBuildWarning && state.showFullStatus) {
-                                WarningCard(customText(CustomTextKey.HOME_WARN_PR_BUILD), level = WarningLevel.Notice)
-                            }
-                            if (state.requiresNewKernel && state.showFullStatus) {
-                                WarningCard(
-                                    customText(
-                                        if (state.canInstallKernelUpdate) CustomTextKey.HOME_WARN_REQUIRE_KERNEL
-                                        else CustomTextKey.HOME_WARN_REQUIRE_KERNEL_GKI
-                                    ),
-                                    onClick = if (state.canInstallKernelUpdate) actions.onInstallClick else null
-                                )
-                            }
-                            if (state.requiresNewManager) {
-                                WarningCard(
-                                    customText(CustomTextKey.HOME_WARN_REQUIRE_MANAGER)
-                                )
-                            }
-                            if (state.showLkmUpdate && state.showFullStatus) {
-                                WarningCard(
-                                    message = customText(CustomTextKey.HOME_WARN_LKM_UPDATE),
-                                    level = WarningLevel.Notice,
-                                    onClick = actions.onInstallClick,
-                                )
-                            }
-                        }
-                        if (state.showRootWarning) {
-                            WarningCard(customText(CustomTextKey.HOME_WARN_ROOT_FAILED))
-                        }
-                        if (state.isPreviewMode && !state.hideHomeWarnings) {
-                            WarningCard(customText(CustomTextKey.HOME_WARN_PREVIEW_MODE), level = WarningLevel.Notice)
-                        }
-                        if (state.showAiHomeCard && AiFeatureBridge.isAvailable) {
-                            // Miuix 页面用 Miuix 变体：卡片圆角、底色、按钮都跟随 MiuixTheme。
-                            AiFeatureBridge.HomeCardMiuix(onOpenChat = actions.onOpenAi)
-                        }
-                        if (state.hideEnvCard != null) {
-                            // Miuix 专属实现：外壳用 AppCard（跟其它 miuix 卡片同一套圆角与底色），
-                            // 文字与进度条用 miuix 的颜色令牌，不再借用 MD3 卡片。
-                            HideEnvCardMiuix(
-                                entry = state.hideEnvCard,
-                                runningCount = state.hideEnvRunningCount,
-                                done = state.hideEnvCardDone,
-                                onClick = actions.onOpenHideEnv,
-                            )
-                        }
-                        StatsRow(state = state, actions = actions)
-                        InfoCard(
-                            systemInfo = state.systemInfo,
-                            showFullStatus = state.showFullStatus,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        SupportLinks(
-                            onOpenUrl = actions.onOpenUrl,
-                            onOpenDonate = actions.onOpenDonate,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        Spacer(
-                            Modifier.height(
-                                bottomInnerPadding + if (!Natives.isFullFeatured())
-                                    WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() else 0.dp
-                            )
+                    }
+                }
+                if (state.showVersionMismatchWarning) {
+                    item(key = "warnVersionSpoof") {
+                        WarningCard(
+                            customText(CustomTextKey.HOME_WARN_VERSION_SPOOF),
+                            onClick = actions.onOpenVersionSpoof,
                         )
                     }
+                }
+                if (state.checkUpdateEnabled) {
+                    item(key = "updateCard") {
+                        UpdateCard(state = state, actions = actions)
+                    }
+                }
+                if (!state.hideHomeWarnings) {
+                    if (state.showManagerPrBuildWarning && state.showFullStatus) {
+                        item(key = "warnPrBuild") {
+                            WarningCard(customText(CustomTextKey.HOME_WARN_PR_BUILD), level = WarningLevel.Notice)
+                        }
+                    }
+                    if (state.requiresNewKernel && state.showFullStatus) {
+                        item(key = "warnRequireKernel") {
+                            WarningCard(
+                                customText(
+                                    if (state.canInstallKernelUpdate) CustomTextKey.HOME_WARN_REQUIRE_KERNEL
+                                    else CustomTextKey.HOME_WARN_REQUIRE_KERNEL_GKI
+                                ),
+                                onClick = if (state.canInstallKernelUpdate) actions.onInstallClick else null
+                            )
+                        }
+                    }
+                    if (state.requiresNewManager) {
+                        item(key = "warnRequireManager") {
+                            WarningCard(
+                                customText(CustomTextKey.HOME_WARN_REQUIRE_MANAGER)
+                            )
+                        }
+                    }
+                    if (state.showLkmUpdate && state.showFullStatus) {
+                        item(key = "warnLkmUpdate") {
+                            WarningCard(
+                                message = customText(CustomTextKey.HOME_WARN_LKM_UPDATE),
+                                level = WarningLevel.Notice,
+                                onClick = actions.onInstallClick,
+                            )
+                        }
+                    }
+                }
+                if (state.showRootWarning) {
+                    item(key = "warnRootFailed") {
+                        WarningCard(customText(CustomTextKey.HOME_WARN_ROOT_FAILED))
+                    }
+                }
+                if (state.isPreviewMode && !state.hideHomeWarnings) {
+                    item(key = "warnPreviewMode") {
+                        WarningCard(customText(CustomTextKey.HOME_WARN_PREVIEW_MODE), level = WarningLevel.Notice)
+                    }
+                }
+                if (state.showAiHomeCard && AiFeatureBridge.isAvailable) {
+                    item(key = "aiHomeCard") {
+                        // Miuix 页面用 Miuix 变体：卡片圆角、底色、按钮都跟随 MiuixTheme。
+                        AiFeatureBridge.HomeCardMiuix(onOpenChat = actions.onOpenAi)
+                    }
+                }
+                if (state.hideEnvCard != null) {
+                    item(key = "hideEnvCard") {
+                        // Miuix 专属实现：外壳用 AppCard（跟其它 miuix 卡片同一套圆角与底色），
+                        // 文字与进度条用 miuix 的颜色令牌，不再借用 MD3 卡片。
+                        HideEnvCardMiuix(
+                            entry = state.hideEnvCard,
+                            runningCount = state.hideEnvRunningCount,
+                            done = state.hideEnvCardDone,
+                            onClick = actions.onOpenHideEnv,
+                        )
+                    }
+                }
+                item(key = "statsRow") {
+                    StatsRow(state = state, actions = actions)
+                }
+                item(key = "infoCard") {
+                    InfoCard(
+                        systemInfo = state.systemInfo,
+                        showFullStatus = state.showFullStatus,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                item(key = "supportLinks") {
+                    SupportLinks(
+                        onOpenUrl = actions.onOpenUrl,
+                        onOpenDonate = actions.onOpenDonate,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                item(key = "bottomSpacer") {
+                    Spacer(
+                        Modifier.height(
+                            bottomInnerPadding + if (!Natives.isFullFeatured())
+                                WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() else 0.dp
+                        )
+                    )
                 }
             }
         }

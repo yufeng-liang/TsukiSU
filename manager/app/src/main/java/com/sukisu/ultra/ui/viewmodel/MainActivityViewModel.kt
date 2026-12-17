@@ -17,10 +17,13 @@ import com.sukisu.ultra.ui.util.AdaptiveThemeStore
 import com.sukisu.ultra.ui.util.ImageStorage
 import java.io.File
 import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.parcelize.Parcelize
 
 class MainActivityViewModel(
@@ -31,6 +34,14 @@ class MainActivityViewModel(
     private val settingRepo: SettingsRepository = SettingsRepositoryImpl()
     private val mainPageState = MainPageState(savedStateHandle)
     @Volatile private var systemWallpaperCacheValidated = false
+
+    /**
+     * 偏好变化只在主线程发一个"需要重读"的信号，真正的 readUiState()（含几个 File.isFile
+     * 与主题覆盖配置解析）放到 IO 线程做，避免 SharedPreferences 回调里直接做文件 IO。
+     * 用 StateFlow 计数做合并：连续多次写入只保留最新一次重读。
+     */
+    private val refreshTicks = MutableStateFlow(0)
+
     private val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == null || key in observedKeys) {
             if (key == "use_system_wallpaper") {
@@ -40,7 +51,7 @@ class MainActivityViewModel(
                     systemWallpaperCacheValidated = false
                 }
             }
-            _uiState.value = readUiState()
+            refreshTicks.value += 1
         }
     }
 
@@ -54,6 +65,11 @@ class MainActivityViewModel(
 
     init {
         prefs.registerOnSharedPreferenceChangeListener(listener)
+        viewModelScope.launch {
+            refreshTicks.drop(1).collect {
+                _uiState.value = withContext(Dispatchers.IO) { readUiState() }
+            }
+        }
     }
 
     override fun onCleared() {
@@ -110,7 +126,7 @@ class MainActivityViewModel(
             if (result.path == null) {
                 settingRepo.useSystemWallpaper = false
             }
-            _uiState.value = readUiState()
+            _uiState.value = withContext(Dispatchers.IO) { readUiState() }
         }
     }
 
@@ -121,7 +137,7 @@ class MainActivityViewModel(
     fun syncAdaptiveTheme(dark: Boolean) {
         viewModelScope.launch {
             if (AdaptiveThemeStore.sync(settingRepo, dark)) {
-                _uiState.value = readUiState()
+                _uiState.value = withContext(Dispatchers.IO) { readUiState() }
             }
         }
     }
@@ -226,13 +242,11 @@ class MainActivityViewModel(
             KEY_COLOR_PENDING,
             "ui_mode",
             "custom_texts",
-            "adaptive_theme",
-            "adaptive_applied_mode",
             KEY_CUSTOM_APPEARANCE,
-            "home_card_image_path",
-            "home_card_stickers",
-            "hide_home_card_status_text",
-            "hide_home_card_decoration",
+            // 注意：这里只放真正会改变 MainActivityUiState 的 key。
+            // adaptive_theme / adaptive_applied_mode / home_card_* / hide_home_card_* 不在
+            // MainActivityUiState 里，写它们时不需要重读整份状态（也避免主线程白跑文件校验）。
+            // use_system_wallpaper 需要保留：上面有专门的分支处理缓存失效与刷新。
         )
     }
 }

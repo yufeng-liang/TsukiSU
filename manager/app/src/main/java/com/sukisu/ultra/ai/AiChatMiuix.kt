@@ -1788,11 +1788,15 @@ private fun AiMessageBubbleMiuix(
             ) {
                 Column(
                     // 执行卡片上下内边距统一为 10.dp
-                    // animateContentSize：展开/收起时卡片高度平滑过渡，不靠插入空节点占位
+                    // animateContentSize：展开/收起时卡片高度平滑过渡，不靠插入空节点占位。
+                    // 流式输出时内容每 50ms 长高一次，高度动画会一直重启，因此 streaming 期间关掉。
                     // 整张卡片可点：点标题或卡片空白处都能展开/收起；clip 在 clickable 之前，水波纹按卡片圆角裁剪
                     modifier = Modifier
                         .fillMaxWidth()
-                        .animateContentSize(animationSpec = tween(durationMillis = 220))
+                        .then(
+                            if (message.streaming) Modifier
+                            else Modifier.animateContentSize(animationSpec = tween(durationMillis = 220))
+                        )
                         .squircleClip(cornerRadius = cardCorner)
                         .clickable {
                             haptics.tap()

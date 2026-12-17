@@ -11,7 +11,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -56,6 +55,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
@@ -754,11 +754,10 @@ private fun GroupItem(
             ) {
                 Text(
                     text = if (group.apps.size > 1) ownerNameForUid(group.uid) else group.primary.label,
-                    modifier = Modifier.basicMarquee(),
                     fontWeight = FontWeight.Medium,
                     color = colorScheme.onSurface,
                     maxLines = 1,
-                    softWrap = false
+                    overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = if (group.apps.size > 1) {
@@ -766,14 +765,12 @@ private fun GroupItem(
                     } else {
                         group.primary.displayIdentifier
                     },
-                    modifier = Modifier
-                        .basicMarquee(),
                     style = MiuixTheme.textStyles.footnote1,
                     fontWeight = FontWeight.Medium,
                     fontFamily = if (group.apps.size > 1) null else FontFamily.Monospace,
                     color = colorScheme.onSurfaceVariantSummary,
                     maxLines = 1,
-                    softWrap = false
+                    overflow = TextOverflow.Ellipsis
                 )
             }
             if (tags.isNotEmpty()) {

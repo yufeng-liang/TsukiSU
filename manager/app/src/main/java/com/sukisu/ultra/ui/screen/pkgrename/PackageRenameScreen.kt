@@ -7,7 +7,7 @@ import android.os.Build
 import android.provider.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -68,7 +68,7 @@ internal fun renameStageLabel(stage: RenameStage): String = when (stage) {
 fun PackageRenameScreen(onBackEnabledChange: (Boolean) -> Unit = {}) {
     val navigator = LocalNavigator.current
     val context = LocalContext.current
-    val state by PackageRenameController.state.collectAsState()
+    val state by PackageRenameController.state.collectAsStateWithLifecycle()
 
     // 流程进行中禁止返回：安装会话已交给系统，此时退出只会留下「装了没登记」的孤儿包。
     // 上次改名死在「已装未登记」时，启动续登记可能已经静默失败，这里把它摆到界面上

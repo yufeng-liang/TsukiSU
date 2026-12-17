@@ -23,7 +23,6 @@ import com.sukisu.ultra.ui.LocalUiMode
 import com.sukisu.ultra.ui.UiMode
 import com.sukisu.ultra.ui.util.shouldShowSplitPane
 import top.yukonga.miuix.kmp.blur.Backdrop
-import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.utils.springAnimateToPage
 
 class MainPagerState(
@@ -124,8 +123,7 @@ internal fun rememberBottomBarIconPaths(): Map<String, String> {
 
 @Composable
 fun BottomBar(
-    blurBackdrop: LayerBackdrop?,
-    backdrop: Backdrop,
+    backdrop: Backdrop?,
     navigationBadge: NavigationBadgeState,
     modifier: Modifier = Modifier,
 ) {
@@ -134,8 +132,8 @@ fun BottomBar(
     val rootShellGeneration by KsuCli.rootShellGeneration.collectAsStateWithLifecycle()
     key(rootShellGeneration) {
         when (LocalUiMode.current) {
-            UiMode.Miuix -> BottomBarMiuix(blurBackdrop, backdrop, navigationBadge, modifier)
-            UiMode.Material -> BottomBarMaterial(backdrop, navigationBadge, modifier)
+            UiMode.Miuix -> BottomBarMiuix(backdrop, navigationBadge, modifier)
+            UiMode.Material -> if (backdrop != null) BottomBarMaterial(backdrop, navigationBadge, modifier)
         }
     }
 }

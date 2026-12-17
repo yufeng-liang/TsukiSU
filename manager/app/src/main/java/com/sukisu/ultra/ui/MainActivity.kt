@@ -138,6 +138,8 @@ import com.sukisu.ultra.ai.LocalAiProgressiveBlur
 import com.sukisu.ultra.ui.component.miuix.GlassBackdropHolder
 import com.sukisu.ultra.ui.component.miuix.LocalGlassBackdropHolder
 import com.sukisu.ultra.ui.component.miuix.LocalNavBackdropGate
+import com.sukisu.ultra.ui.component.miuix.LocalMainPagerBackdropHolder
+import com.sukisu.ultra.ui.component.miuix.MainPagerBackdropHolder
 import com.sukisu.ultra.ai.api.AiFeatureBridge
 import com.sukisu.ultra.ai.host.ManagerAiTarget
 import com.sukisu.ultra.ui.screen.appicon.AppIconScreen
@@ -212,7 +214,7 @@ import com.sukisu.ultra.ui.util.NavTransitionStyle
 import com.sukisu.ultra.ui.util.ThemeTrialManager
 import com.sukisu.ultra.ui.util.getSuperuserCount
 import com.sukisu.ultra.ui.util.install
-import com.sukisu.ultra.ui.util.rememberBlurBackdrop
+import com.sukisu.ultra.ui.util.rememberBackdropWithAppBackground
 import com.sukisu.ultra.ui.util.rememberContentReady
 import com.sukisu.ultra.ui.viewmodel.ColumnWizardViewModel
 import com.sukisu.ultra.ui.viewmodel.MainActivityViewModel
@@ -948,14 +950,19 @@ class MainActivity : ComponentActivity() {
                                 ) { (path, _) ->
                                     if (path.isNotEmpty()) {
                                         val context = LocalContext.current
-                                        val stamp = File(path).lastModified()
-                                        AsyncImage(
-                                            model = ImageRequest.Builder(context)
+                                        // 文件 stat 和 ImageRequest 都不便宜：只在路径变化时读取一次，
+                                        // 不要每次根部重组都重做（否则任何设置变化都会在组合里做一次磁盘 IO）。
+                                        val stamp = remember(path) { File(path).lastModified() }
+                                        val request = remember(context, path, stamp) {
+                                            ImageRequest.Builder(context)
                                                 .data(File(path))
                                                 .crossfade(true)
                                                 .memoryCacheKey("$path@$stamp")
                                                 .diskCacheKey("$path@$stamp")
-                                                .build(),
+                                                .build()
+                                        }
+                                        AsyncImage(
+                                            model = request,
                                             contentDescription = null,
                                             contentScale = ContentScale.Crop,
                                             modifier = Modifier
@@ -1182,26 +1189,21 @@ fun MainScreen(
         UiMode.Material -> MaterialTheme.colorScheme.surfaceContainer // Matches the Material page background behind the glass bar
         UiMode.Miuix -> MiuixTheme.colorScheme.surface
     }
-    // This backdrop only feeds the standard Miuix navigation bar. The floating bars use
-    // `backdrop` for their liquid glass or progressive band, so the pager is only recorded into
-    // a full-screen layer when one of those readers is active.
-    val needsStandardMiuixBarBackdrop = uiMode == UiMode.Miuix && !enableFloatingBottomBar &&
-        !useNavigationRail
-    val blurBackdrop = rememberBlurBackdrop(
-        enableBlur = enableBlur && needsStandardMiuixBarBackdrop,
-        allowProgressive = needsStandardMiuixBarBackdrop,
-    )
-    // The floating bars (Material bar, Miuix liquid glass, and official GlassNavigationBar) sample
-    // this pager layer. Rail layouts show no bottom bar at all.
-    val needsBottomBarBackdrop = !useNavigationRail &&
-        (uiMode == UiMode.Material || enableFloatingBottomBar) &&
+    // Material 的底栏采样 pager 外层这一层（Material 页面自己不会录整页层）。
+    // Miuix 的底栏改采样当前页已经录好的整页层（见下方 pagerPageBackdropHolder），
+    // pager 外层不再叠第二层全屏录制。
+    val needsBottomBarBackdrop = uiMode == UiMode.Material &&
+        !useNavigationRail &&
         enableBlur &&
-        (enableFloatingBottomBarBlur || enableProgressiveBlur ||
-            (uiMode == UiMode.Miuix && enableFloatingBottomBar))
+        (enableFloatingBottomBarBlur || enableProgressiveBlur)
 
     val backdrop = rememberLayerBackdrop(
         backgroundColor = if (hasCustomBackground) surfaceColor.copy(alpha = cardAlpha) else surfaceColor,
     )
+    // Miuix 主页（首页/超级用户/模块/设置）各自录制整页内容给顶栏/FAB 的玻璃采样，
+    // 这里收集当前可见 tab 的那一层，交给独立槽位里的底栏采样：全屏只录一层；
+    // 底栏本身在页面录制子树之外，不会形成「采样层包含自己」的自采样递归。
+    val pagerPageBackdropHolder = remember { MainPagerBackdropHolder() }
 
     // 玻璃侧栏的采样层与展开状态只在 Miuix 宽屏导航栏模式下创建；
     // 玻璃条件不成立时继续使用原有的 SideRail + NavigationRail 布局。
@@ -1253,11 +1255,10 @@ fun MainScreen(
     ) {
         val contentReady = rememberContentReady()
         val pagerContent = @Composable { bottomInnerPadding: Dp ->
-            Box(modifier = if (blurBackdrop != null) Modifier.layerBackdrop(blurBackdrop) else Modifier) {
-                HorizontalPager(
-                    modifier = Modifier
-                        // Material always floats its bar, so only the glass/progressive band matters there.
-                        .then(if (needsBottomBarBackdrop) Modifier.layerBackdrop(backdrop) else Modifier),
+            HorizontalPager(
+                modifier = Modifier
+                    // Material 的底栏采样 pager 这一层；Miuix 由页面各自录制整页层，pager 不再叠第二层录制。
+                    .then(if (needsBottomBarBackdrop) Modifier.layerBackdrop(backdrop) else Modifier),
                     state = mainPagerState.pagerState,
                     // 只常驻当前页的左右邻居：四页全留（3）会把「设置」这种重页面一直挂在
                     // 组合树里，转场和滑动时都要陪跑布局与绘制，官方 demo 用 1。
@@ -1279,15 +1280,16 @@ fun MainScreen(
                         pagerState = mainPagerState.pagerState,
                         railState = if (glassRailEnabled) glassRailState else null,
                     ) {
-                        when (page) {
-                            0 -> if (contentReady || isCurrentPage) HomePager(navController, bottomInnerPadding, isCurrentPage)
-                            1 -> if (contentReady || isCurrentPage) SuperUserPager(navController, bottomInnerPadding, isCurrentPage)
-                            2 -> if (contentReady || isCurrentPage) ModulePager(bottomInnerPadding, isCurrentPage)
-                            3 -> if (contentReady || isCurrentPage) SettingPager(navController, bottomInnerPadding, isCurrentPage)
+                        CompositionLocalProvider(LocalMainPagerBackdropHolder provides pagerPageBackdropHolder) {
+                            when (page) {
+                                0 -> if (contentReady || isCurrentPage) HomePager(navController, bottomInnerPadding, isCurrentPage)
+                                1 -> if (contentReady || isCurrentPage) SuperUserPager(navController, bottomInnerPadding, isCurrentPage)
+                                2 -> if (contentReady || isCurrentPage) ModulePager(bottomInnerPadding, isCurrentPage)
+                                3 -> if (contentReady || isCurrentPage) SettingPager(navController, bottomInnerPadding, isCurrentPage)
+                            }
                         }
                     }
                 }
-            }
         }
 
         if (useNavigationRail) {
@@ -1352,12 +1354,18 @@ fun MainScreen(
             }
         } else {
             val bottomBar = @Composable {
+                // 在底栏自己的组合作用域里读 pagerPageBackdropHolder：页面登记/注销采样层
+                // （切 tab、首帧登记）只让底栏这一小段重组，不带着整个 MainScreen 重来一遍。
+                val bottomBarBackdrop = if (uiMode == UiMode.Miuix) {
+                    rememberBackdropWithAppBackground(pagerPageBackdropHolder.backdrop)
+                } else {
+                    backdrop
+                }
                 Box(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     BottomBar(
-                        blurBackdrop = blurBackdrop,
-                        backdrop = backdrop,
+                        backdrop = bottomBarBackdrop,
                         navigationBadge = navigationBadge,
                         modifier = Modifier.align(Alignment.BottomCenter),
                     )

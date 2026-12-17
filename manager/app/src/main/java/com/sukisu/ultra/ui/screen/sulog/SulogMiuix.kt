@@ -5,7 +5,6 @@ import top.yukonga.miuix.kmp.icon.symbol.*
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -495,11 +494,10 @@ private fun SulogEntryCard(
             ) {
                 Text(
                     text = sulogEntryTitle(entry),
-                    modifier = Modifier.basicMarquee(),
                     fontWeight = FontWeight.Medium,
                     color = colorScheme.onSurface,
                     maxLines = 1,
-                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 sulogEntryDescription(entry)?.let {
                     Text(
@@ -513,12 +511,11 @@ private fun SulogEntryCard(
                 entry.timestampText?.let {
                     Text(
                         text = it,
-                        modifier = Modifier.basicMarquee(),
                         style = MiuixTheme.textStyles.footnote1,
                         fontWeight = FontWeight.Medium,
                         color = colorScheme.onSurfaceVariantSummary,
                         maxLines = 1,
-                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {

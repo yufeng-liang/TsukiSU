@@ -13,6 +13,7 @@ import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -29,12 +30,11 @@ import com.sukisu.ultra.ui.theme.LocalEnableBlur
 import com.sukisu.ultra.ui.theme.LocalEnableProgressiveBlur
 import com.sukisu.ultra.ui.util.CustomTextKey
 import com.sukisu.ultra.ui.util.customText
-import com.sukisu.ultra.ui.util.rememberBackdropWithAppBackground
 import top.yukonga.miuix.kmp.basic.Badge
 import top.yukonga.miuix.kmp.basic.BadgedBox
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
-import top.yukonga.miuix.kmp.blur.LayerBackdrop
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassNavigationBar
 import top.yukonga.miuix.kmp.glass.GlassNavigationItem
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
@@ -43,8 +43,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
 fun BottomBarMiuix(
-    blurBackdrop: LayerBackdrop?,
-    backdrop: Backdrop,
+    backdrop: Backdrop?,
     navigationBadge: NavigationBadgeState,
     modifier: Modifier,
 ) {
@@ -65,16 +64,22 @@ fun BottomBarMiuix(
     val useGlassNavigationBar = enableFloatingBottomBar && !enableFloatingBottomBarBlur
 
     val bottomBarIcons = rememberBottomBarIconPaths()
-    val items = BottomBarDestination.entries.map { destination ->
-        Triple(
-            destination,
-            customText(destination.textKey),
-            bottomBarIcons[destination.key],
-        )
+    val bottomBarLabels = BottomBarDestination.entries.map { destination -> customText(destination.textKey) }
+    val items = remember(bottomBarIcons, bottomBarLabels) {
+        BottomBarDestination.entries.mapIndexed { index, destination ->
+            Triple(
+                destination,
+                bottomBarLabels[index],
+                bottomBarIcons[destination.key],
+            )
+        }
     }
-    // Both bars sample this capture; stacking the wallpaper sources under the page layer is what
-    // keeps the glass correct over a custom background and over a dynamic wallpaper.
-    val glassBackdrop = rememberBackdropWithAppBackground(blurBackdrop)
+    // 采样源已由 MainScreen 按「应用背景 + 当前页整页层」叠好传进来：底栏直接复用它，
+    // 不再让 pager 外层单独录一层全屏内容。
+    val glassBackdrop = backdrop
+    // 「模糊」开关关掉（或页面还没登记采样层）时兜底用的空层：没有节点往它录内容，
+    // 采样结果为空，玻璃组件自动退回不透明底，避免给 FloatingBottomBar 传 null。
+    val emptyBackdrop = rememberLayerBackdrop()
     // The bar sits in its own bottom slot, so a tap that misses a destination must not reach the
     // page behind it.
     val guardedModifier = modifier.pointerInput(Unit) {
@@ -113,7 +118,7 @@ fun BottomBarMiuix(
             items = glassNavigationItems,
             selectedIndex = mainState.selectedPage,
             onSelect = { mainState.animateToPage(it) },
-            backdrop = if (blurEnabled) backdrop else null,
+            backdrop = if (blurEnabled) glassBackdrop else null,
             modifier = modifier.padding(horizontal = 28.dp),
             selectedColor = MiuixTheme.colorScheme.primary,
         )
@@ -128,7 +133,7 @@ fun BottomBarMiuix(
                 .padding(start = 28.dp, end = 28.dp, bottom = bottomPadding),
             selectedIndex = mainState.selectedPage,
             onSelected = { mainState.animateToPage(it) },
-            backdrop = backdrop,
+            backdrop = glassBackdrop ?: emptyBackdrop,
             tabsCount = items.size,
             isBlurEnabled = enableFloatingBottomBarBlur,
             progressiveBlur = progressiveBlur,

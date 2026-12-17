@@ -35,9 +35,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.MenuBook
@@ -144,83 +143,118 @@ fun HomePagerMaterial(
         topBar = { TopBar(scrollBehavior = scrollBehavior, onOpenModuleStore = actions.onOpenModuleStore) },
         contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
     ) { innerPadding ->
-        Column(
+        LazyColumn(
             modifier = Modifier
                 .padding(innerPadding)
                 .nestedScroll(scrollBehavior.nestedScrollConnection)
-                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            StatusCard(
-                state = state,
-                actions = actions,
-            )
-            UpdateProgressCard(state)
-            if (state.showVersionMismatchWarning) {
-                WarningCard(
-                    customText(CustomTextKey.HOME_WARN_VERSION_SPOOF),
-                    onClick = actions.onOpenVersionSpoof,
+            item(key = "status") {
+                StatusCard(
+                    state = state,
+                    actions = actions,
                 )
             }
+            // UpdateProgressCard 在没有进度时直接 return（不产生任何布局节点）；
+            // 放在无条件 item 里会留下一个 0 高度条目，让 spacedBy 多出一段空隙。
+            if (state.updateProgress != null) {
+                item(key = "updateProgress") {
+                    UpdateProgressCard(state)
+                }
+            }
+            if (state.showVersionMismatchWarning) {
+                item(key = "warnVersionSpoof") {
+                    WarningCard(
+                        customText(CustomTextKey.HOME_WARN_VERSION_SPOOF),
+                        onClick = actions.onOpenVersionSpoof,
+                    )
+                }
+            }
             if (state.checkUpdateEnabled) {
-                UpdateCard(state = state, actions = actions)
+                item(key = "updateCard") {
+                    UpdateCard(state = state, actions = actions)
+                }
             }
             if (!state.hideHomeWarnings) {
                 if (state.showManagerPrBuildWarning && state.showFullStatus) {
-                    WarningCard(customText(CustomTextKey.HOME_WARN_PR_BUILD), level = WarningLevel.Notice)
+                    item(key = "warnPrBuild") {
+                        WarningCard(customText(CustomTextKey.HOME_WARN_PR_BUILD), level = WarningLevel.Notice)
+                    }
                 }
                 if (state.requiresNewKernel && state.showFullStatus) {
-                    WarningCard(
-                        customText(
-                            if (state.canInstallKernelUpdate) CustomTextKey.HOME_WARN_REQUIRE_KERNEL
-                            else CustomTextKey.HOME_WARN_REQUIRE_KERNEL_GKI
-                        ),
-                        onClick = if (state.canInstallKernelUpdate) actions.onInstallClick else null
-                    )
+                    item(key = "warnRequireKernel") {
+                        WarningCard(
+                            customText(
+                                if (state.canInstallKernelUpdate) CustomTextKey.HOME_WARN_REQUIRE_KERNEL
+                                else CustomTextKey.HOME_WARN_REQUIRE_KERNEL_GKI
+                            ),
+                            onClick = if (state.canInstallKernelUpdate) actions.onInstallClick else null
+                        )
+                    }
                 }
                 if (state.requiresNewManager) {
-                    WarningCard(
-                        customText(CustomTextKey.HOME_WARN_REQUIRE_MANAGER)
-                    )
+                    item(key = "warnRequireManager") {
+                        WarningCard(
+                            customText(CustomTextKey.HOME_WARN_REQUIRE_MANAGER)
+                        )
+                    }
                 }
                 if (state.showLkmUpdate && state.showFullStatus) {
-                    WarningCard(
-                        message = customText(CustomTextKey.HOME_WARN_LKM_UPDATE),
-                        level = WarningLevel.Notice,
-                        onClick = actions.onInstallClick,
-                    )
+                    item(key = "warnLkmUpdate") {
+                        WarningCard(
+                            message = customText(CustomTextKey.HOME_WARN_LKM_UPDATE),
+                            level = WarningLevel.Notice,
+                            onClick = actions.onInstallClick,
+                        )
+                    }
                 }
             }
             if (state.showRootWarning) {
-                WarningCard(customText(CustomTextKey.HOME_WARN_ROOT_FAILED))
+                item(key = "warnRootFailed") {
+                    WarningCard(customText(CustomTextKey.HOME_WARN_ROOT_FAILED))
+                }
             }
             if (state.isPreviewMode && !state.hideHomeWarnings) {
-                WarningCard(customText(CustomTextKey.HOME_WARN_PREVIEW_MODE), level = WarningLevel.Notice)
+                item(key = "warnPreviewMode") {
+                    WarningCard(customText(CustomTextKey.HOME_WARN_PREVIEW_MODE), level = WarningLevel.Notice)
+                }
             }
             if (state.showAiHomeCard && AiFeatureBridge.isAvailable) {
-                AiFeatureBridge.HomeCard(onOpenChat = actions.onOpenAi)
+                item(key = "aiHomeCard") {
+                    AiFeatureBridge.HomeCard(onOpenChat = actions.onOpenAi)
+                }
             }
             if (state.hideEnvCard != null) {
-                HideEnvCard(
-                    entry = state.hideEnvCard,
-                    runningCount = state.hideEnvRunningCount,
-                    done = state.hideEnvCardDone,
-                    onClick = actions.onOpenHideEnv,
+                item(key = "hideEnvCard") {
+                    HideEnvCard(
+                        entry = state.hideEnvCard,
+                        runningCount = state.hideEnvRunningCount,
+                        done = state.hideEnvCardDone,
+                        onClick = actions.onOpenHideEnv,
+                    )
+                }
+            }
+            item(key = "statsRow") {
+                StatsRow(state = state, actions = actions)
+            }
+            item(key = "infoCard") {
+                InfoCard(systemInfo = state.systemInfo, showFullStatus = state.showFullStatus)
+            }
+            item(key = "supportLinks") {
+                SupportLinks(
+                    onOpenUrl = actions.onOpenUrl,
+                    onOpenDonate = actions.onOpenDonate,
                 )
             }
-            StatsRow(state = state, actions = actions)
-            InfoCard(systemInfo = state.systemInfo, showFullStatus = state.showFullStatus)
-            SupportLinks(
-                onOpenUrl = actions.onOpenUrl,
-                onOpenDonate = actions.onOpenDonate,
-            )
-            Spacer(
-                Modifier.height(
-                    bottomInnerPadding + if (!Natives.isFullFeatured())
-                        WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() else 0.dp
+            item(key = "bottomSpacer") {
+                Spacer(
+                    Modifier.height(
+                        bottomInnerPadding + if (!Natives.isFullFeatured())
+                            WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() else 0.dp
+                    )
                 )
-            )
+            }
         }
     }
 }

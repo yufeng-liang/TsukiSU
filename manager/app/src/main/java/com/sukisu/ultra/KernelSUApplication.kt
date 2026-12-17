@@ -55,7 +55,31 @@ class KernelSUApplication : Application(), ViewModelStoreOwner, coil.ImageLoader
         }
     }
 
-    lateinit var okhttpClient: OkHttpClient
+    /**
+     * 全局 OkHttp 客户端。
+     *
+     * 必须是 lazy：构造时会同步读磁盘上 10MB 缓存的 journal（DiskLruCache），还会触发
+     * OkHttp 的平台探测等类加载，放在 Application.onCreate 主线程会直接拖慢冷启动首帧。
+     * 改成首次真正发请求时才初始化；`newImageLoader` 里也会在这时补上主题拦截器。
+     */
+    val okhttpClient: OkHttpClient by lazy {
+        OkHttpClient.Builder().cache(Cache(File(cacheDir, "okhttp"), 10 * 1024 * 1024))
+            // 兜底超时：连接 15s、读/写各 30s，避免某个慢地址把请求无限挂起。
+            // 这里刻意不设 callTimeout（整次调用上限）：主题/模块大包下载链路本来就不设整次上限，
+            // 靠 readTimeout 做「两次收包之间停顿多久」的检测；在全局加整次上限会让慢速镜像下载被掐断。
+            // 需要整次封顶的短请求由各链路自行 newBuilder 设置。
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .writeTimeout(30, TimeUnit.SECONDS)
+            .addInterceptor { block ->
+                block.proceed(
+                    block.request().newBuilder()
+                        .header("User-Agent", "SukiSU/${BuildConfig.VERSION_CODE}")
+                        .header("Accept-Language", Locale.getDefault().toLanguageTag()).build()
+                )
+            }
+            .build()
+    }
 
     /**
      * 查模块更新专用客户端。
@@ -115,16 +139,14 @@ class KernelSUApplication : Application(), ViewModelStoreOwner, coil.ImageLoader
             // Shares the theme preview loader's memory cache so a cover decoded for the store
             // grid is reused by the detail screen instead of being decoded a second time.
             .memoryCache { com.sukisu.ultra.data.repository.ThemeStorePreviewLoader.sharedMemoryCache(this) }
-        if (::okhttpClient.isInitialized) {
-            val client = okhttpClient.newBuilder()
-                .addInterceptor(ThemeMediaInterceptor)
-                .protectThemeStoreRedirectCredentials()
-                // Screenshots are loaded through this loader; send them straight to the
-                // CNB prefix once a store redirect has revealed it.
-                .addInterceptor(com.sukisu.ultra.data.repository.ThemeStoreMediaOffload)
-                .build()
-            builder.okHttpClient(client)
-        }
+        val client = okhttpClient.newBuilder()
+            .addInterceptor(ThemeMediaInterceptor)
+            .protectThemeStoreRedirectCredentials()
+            // Screenshots are loaded through this loader; send them straight to the
+            // CNB prefix once a store redirect has revealed it.
+            .addInterceptor(com.sukisu.ultra.data.repository.ThemeStoreMediaOffload)
+            .build()
+        builder.okHttpClient(client)
         return builder.build()
     }
 
@@ -169,7 +191,7 @@ class KernelSUApplication : Application(), ViewModelStoreOwner, coil.ImageLoader
      *
      * 直接在解锁态 onCreate 调用；锁定态由 [registerUnlockedReceiver] 的接收器在
      * USER_UNLOCKED 后回调。内部用 `unlockedInitDone` + 同步块保证并发/重复触发下
-     * 不会装配两份 okhttp 或重复注册接收器。
+     * 不会重复注册接收器或应用初始化。
      */
     private fun ensureUnlockedInit() {
         if (unlockedInitDone) return
@@ -200,30 +222,14 @@ class KernelSUApplication : Application(), ViewModelStoreOwner, coil.ImageLoader
             val superUserViewModel = ViewModelProvider(this)[SuperUserViewModel::class.java]
             superUserViewModel.loadAppList()
 
-            val webroot = File(dataDir, "webroot")
-            if (!webroot.exists()) {
-                webroot.mkdir()
+            // webroot 只在首次或清数据后缺失，放到后台线程建，不占主线程首帧。
+            appScope.launch {
+                val webroot = File(dataDir, "webroot")
+                if (!webroot.exists()) webroot.mkdir()
             }
 
             // Provide working env for rust's temp_dir()
             Os.setenv("TMPDIR", cacheDir.absolutePath, true)
-
-            okhttpClient =
-                OkHttpClient.Builder().cache(Cache(File(cacheDir, "okhttp"), 10 * 1024 * 1024))
-                    // 兜底超时：连接 15s、读/写各 30s，避免某个慢地址把请求无限挂起。
-                    // 这里刻意不设 callTimeout（整次调用上限）：主题/模块大包下载链路本来就不设整次上限，
-                    // 靠 readTimeout 做「两次收包之间停顿多久」的检测；若在全局加整次上限，
-                    // 慢速镜像上的大文件会读到一半被掐断。需要整次封顶的短请求由各链路自行 newBuilder 设置。
-                    .connectTimeout(15, TimeUnit.SECONDS)
-                    .readTimeout(30, TimeUnit.SECONDS)
-                    .writeTimeout(30, TimeUnit.SECONDS)
-                    .addInterceptor { block ->
-                        block.proceed(
-                            block.request().newBuilder()
-                                .header("User-Agent", "SukiSU/${BuildConfig.VERSION_CODE}")
-                                .header("Accept-Language", Locale.getDefault().toLanguageTag()).build()
-                        )
-                    }.build()
 
             unlockedInitDone = true
             // 解锁态初始化已补做，接收器不再需要；注销避免长期持有与重复回调。

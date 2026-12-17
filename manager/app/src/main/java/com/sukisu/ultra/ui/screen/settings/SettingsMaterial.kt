@@ -19,9 +19,9 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.BugReport
@@ -106,6 +106,7 @@ fun SettingPagerMaterial(
     onSectionConsumed: (Long) -> Unit = {},
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
+    val listState = rememberLazyListState()
     val anchorRequesters = remember { mutableMapOf<String, BringIntoViewRequester>() }
     var highlightedAnchor by remember { mutableStateOf<String?>(null) }
 
@@ -116,8 +117,20 @@ fun SettingPagerMaterial(
         val anchor = SettingsSection.normalize(request.section)
         // cardFor 兜底到 APPEARANCE（一级页唯一既有外观卡），没有锚点就什么都不滚
         val requesterAnchor = SettingsSection.cardFor(anchor)
-        val requester = anchorRequesters[requesterAnchor]
-        requester?.bringIntoView()
+        // LazyColumn 只组合可见项：目标卡片在屏幕外时 anchorRequesters 里还没有它的 requester，
+        // 必须先按卡片下标滚过去，等目标卡片进入组合后再精确 bringIntoView（与 Miuix 设置页一致）。
+        val itemIndex = when (requesterAnchor) {
+            SettingsSection.APPEARANCE, SettingsSection.UI_MODE, SettingsSection.LANGUAGE,
+            SettingsSection.THEME, SettingsSection.THEME_STORE, SettingsSection.BACKUP -> 0
+            SettingsSection.MODULE_UPLOAD -> 1
+            SettingsSection.MODULE_SETTINGS_ENTRY, SettingsSection.ROOT_SECURITY_ENTRY,
+            SettingsSection.MAINTENANCE_ENTRY -> 2
+            SettingsSection.ABOUT -> 3
+            else -> 0
+        }
+        listState.scrollToItem(itemIndex)
+        delay(80)
+        anchorRequesters[requesterAnchor]?.bringIntoView()
         // 目标行已在屏幕内时也播放一次两秒高亮，避免“跳转后没有反馈”
         // 高亮用卡片级锚点：GENERAL/别名会先经 cardFor 归并到实际渲染的卡片或行
         highlightedAnchor = requesterAnchor
@@ -139,24 +152,36 @@ fun SettingPagerMaterial(
         },
         contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
     ) { paddingValues ->
-        Column(
+        // 一级页拆成按卡片的 LazyColumn item：滚动时只组合/测量视口附近的卡片，
+        // 不再每次重组都把四张卡和全部行一起过一遍（与 Miuix 设置页的 LazyColumn 对齐）。
+        LazyColumn(
+            state = listState,
             modifier = Modifier
                 .padding(paddingValues)
                 .nestedScroll(scrollBehavior.nestedScrollConnection)
-                .verticalScroll(rememberScrollState())
         ) {
-            SettingsAnchor(SettingsSection.APPEARANCE, anchorRequesters, highlightedAnchor) {
-                AppearanceColumn(
-                    uiState = uiState,
-                    actions = actions,
-                    registry = anchorRequesters,
-                    highlightedAnchor = highlightedAnchor,
-                )
+            item(key = "appearance") {
+                SettingsAnchor(SettingsSection.APPEARANCE, anchorRequesters, highlightedAnchor) {
+                    AppearanceColumn(
+                        uiState = uiState,
+                        actions = actions,
+                        registry = anchorRequesters,
+                        highlightedAnchor = highlightedAnchor,
+                    )
+                }
             }
-            ModuleUploadColumn(actions = actions, registry = anchorRequesters, highlightedAnchor = highlightedAnchor)
-            GroupEntryColumn(actions = actions, registry = anchorRequesters, highlightedAnchor = highlightedAnchor)
-            AboutColumn(actions = actions, registry = anchorRequesters, highlightedAnchor = highlightedAnchor)
-            Spacer(modifier = Modifier.height(bottomInnerPadding))
+            item(key = "moduleUpload") {
+                ModuleUploadColumn(actions = actions, registry = anchorRequesters, highlightedAnchor = highlightedAnchor)
+            }
+            item(key = "groupEntry") {
+                GroupEntryColumn(actions = actions, registry = anchorRequesters, highlightedAnchor = highlightedAnchor)
+            }
+            item(key = "about") {
+                AboutColumn(actions = actions, registry = anchorRequesters, highlightedAnchor = highlightedAnchor)
+            }
+            item(key = "bottomSpacer") {
+                Spacer(modifier = Modifier.height(bottomInnerPadding))
+            }
         }
     }
 }
