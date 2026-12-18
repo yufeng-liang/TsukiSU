@@ -23,18 +23,19 @@
 
 - `windowSplashScreenBackground` = `@color/splash_window_background`（`#141A44`，明暗主题一致）。
 - `windowSplashScreenAnimatedIcon` 直接引用静态矢量 `@drawable/ic_launcher_splash_foreground`（不再用 animated-vector，已删除 `ic_launcher_splash.xml`、`anim_splash_main.xml`、`interpolator_splash_main.xml` 与 `windowSplashScreenAnimationDuration`）。
-- 由真机（1080×2400 @ 420dpi）冷启动录屏逐帧测算，系统图标框约 288dp（756px）居中在窗口正中，可见圆形遮罩半径约 170.5/512；月牙最远点距画布中心 152.7/512，故取 `SPLASH_MOON_SCALE = 1.10`（167.9/512，圆内不裁切但余量仅约 1.4dp），即外圆半径 ≈ 85.4dp、圆心相对屏幕中心右偏 ≈ 13.6dp。
+- 由真机（1080×2400 @ 420dpi）冷启动录屏逐帧测算，系统图标框约 288dp（756px）居中在窗口正中，可见圆形遮罩半径约 170.5/512。
+  2026-12-18 再次调整：月牙缩放由 `1.10` 改为 `SPLASH_MOON_SCALE = 0.88`（缩小 20%），并在画布内向上偏移 `SPLASH_MOON_SHIFT_UP = 42`（≈23.6dp）。此时月牙最远点距画布中心 167.7/512，距 170.5 的圆形遮罩约 1.6dp 余量；外圆半径 ≈ 68.3dp、圆心相对屏幕中心右偏 ≈ 10.9dp、上移 ≈ 23.6dp。系统 Splash 图标框本身固定居中，无法再大幅上移，否则会被圆形遮罩裁边。
 
 ### 3.2 App 全屏沉浸启动页（`ui/component/splash/SplashScreen.kt`）
 
-- 月牙几何与系统 Splash 完全相同（288dp 图标框居中、1.10 倍缩放、圆心在屏幕正中），**全程静止，不缩放不位移**。
+- 月牙几何与系统 Splash 完全相同（288dp 图标框居中、0.88 倍缩放、画布内上移 42/512），**全程静止，不缩放不位移**。
 - 背景：渐变夜空（中心 `#242C68` → 边缘 `#0C1026`）；第一帧先盖一层与系统 Splash 相同的纯色 `#141A44`，420ms 内淡出露出渐变，实现背景无闪变交接。
 - 唯一一颗星：四角星芒，位于缺口弧线中点——把月牙补成完整外圆时要补的那段右半边弧的中点，即外圆圆心正右方 1.00R 的圆周上（垂直居中 dy=0），尺寸 0.155R、柔光外圈 1.55× / 14% 亮度；延迟 80ms 后由 16% 亮度经 520ms 缓出升到 100% 并永久停住（不旋转、不缩放、不循环）。
 - 时间轴：0–420ms 背景纯色→渐变；80–600ms 星星点亮；200–620ms App 名淡入；260–620ms 底部 slogan 淡入（到 850ms 最短展示结束前可完整停留约 230ms）；月牙与星星 600ms 后不再变化，停止逐帧刷新（`ANIM_DRAW_END`）；最短展示 850ms 后仅淡出 360ms（去掉原来的放大退出）。
 
 ### 3.3 系统 Splash → 全屏启动页的衔接（2026-12-18 修订）
 
-- 两层月牙使用同一套常量（`SYS_SPLASH_ICON_DP=288`、`SPLASH_MOON_SCALE=1.10`、月牙比例 `138/112/56`），中心都取屏幕/window 正中，因此交接时月牙「原地不动」，只有背景从纯色平滑过渡到渐变。
+- 两层月牙使用同一套常量（`SYS_SPLASH_ICON_DP=288`、`SPLASH_MOON_SCALE=0.88`、`SPLASH_MOON_SHIFT_UP=42`、月牙比例 `138/112/56`），都在屏幕/window 正中基础上做相同的右偏与上移，因此交接时月牙「原地不动」，只有背景从纯色平滑过渡到渐变。
 - 根节点 `enter = EnterTransition.None`（直接不透明呈现，系统退出淡出自带过渡），避免两层交叉淡入导致重影/变暗。
 - 若后续实测该系统层的月牙与按 288dp 计算的数值存在偏差，只需调整 `SplashScreen.kt` 中 `drawNightSky` 里的几何或 `SYS_SPLASH_ICON_DP`（须与矢量一致）。
 

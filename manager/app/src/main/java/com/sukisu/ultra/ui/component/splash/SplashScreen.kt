@@ -75,10 +75,12 @@ private const val CUT_DX = 56f / 138f
 private const val CUT_R = 112f / 138f
 
 // 系统 Splash（Android 12+ SplashScreen）在真机上是 288dp 图标框居中在窗口正中，
-// 可见范围是半径约 170.5（512 坐标）的圆。ic_launcher_splash_foreground.xml 里月牙按 1.10 倍放大（贴近圆边不裁切）。
+// 可见范围是半径约 170.5（512 坐标）的圆。ic_launcher_splash_foreground.xml 里月牙按 0.88 倍缩放
+// （较 1.10 缩小 20%）并在画布内上移 42/512（≈23.6dp），距圆形遮罩仍留约 1.6dp 余量。
 // 全屏启动页的月牙必须与这个落点完全重合（不放大、不位移），两层衔接才不会「跳一下」。
 private const val SYS_SPLASH_ICON_DP = 288f
-private const val SPLASH_MOON_SCALE = 1.10f
+private const val SPLASH_MOON_SCALE = 0.88f
+private const val SPLASH_MOON_SHIFT_UP = 42f
 private const val ICON_VIEW = 512f
 private const val ICON_MOON_R = 138f
 private const val ICON_MOON_CX = 278f
@@ -132,13 +134,14 @@ private fun DrawScope.drawNightSky(
         drawRect(color = COLOR_SYS_SPLASH_BG_COMPOSE.copy(alpha = bgFade), size = size)
     }
 
-    // 2. 月牙：与系统 Splash 完全一致的几何（288dp 图标框居中在 w/2, h/2，月牙按 1.10 倍缩放），全程静止不缩放不位移
-    //    - 外圆半径 r = 1.10 × 138 / 512 × 288dp ≈ 85.4dp
-    //    - 外圆圆心相对屏幕中心右偏 (278 - 256) × 1.10 / 512 × 288dp ≈ 13.6dp
+    // 2. 月牙：与系统 Splash 完全一致的几何（288dp 图标框居中在 w/2, h/2，月牙按 0.88 倍缩放并上移 42/512 画布单位），全程静止不缩放不位移
+    //    - 外圆半径 r = 0.88 × 138 / 512 × 288dp ≈ 68.3dp
+    //    - 外圆圆心相对屏幕中心右偏 (278 - 256) × 0.88 / 512 × 288dp ≈ 10.9dp
+    //    - 外圆圆心相对屏幕中心上移 42 / 512 × 288dp ≈ 23.6dp（系统 Splash 的画布内偏移）
     val iconPx = SYS_SPLASH_ICON_DP.dp.toPx()
     val r = SPLASH_MOON_SCALE * ICON_MOON_R / ICON_VIEW * iconPx
     val mx = w / 2f + (ICON_MOON_CX - ICON_CENTER) * SPLASH_MOON_SCALE / ICON_VIEW * iconPx
-    val my = h / 2f
+    val my = h / 2f - SPLASH_MOON_SHIFT_UP / ICON_VIEW * iconPx
     val cutR = r * CUT_R
     val cutCx = mx + r * CUT_DX
 
@@ -241,10 +244,10 @@ fun SplashScreen(
                     }
             )
 
-            // App 名放在月牙下方：竖屏约 55.6% 高度处；横屏/矮屏时自动避让月牙底部（与脚本预览同一公式）
+            // App 名放在月牙下方：竖屏约 57.4% 高度处；横屏/矮屏时自动避让月牙底部（与脚本预览同一公式）
             val iconPx = with(density) { SYS_SPLASH_ICON_DP.dp.toPx() }
             val rPx = SPLASH_MOON_SCALE * ICON_MOON_R / ICON_VIEW * iconPx
-            val moonCenterPx = constraints.maxHeight / 2f
+            val moonCenterPx = constraints.maxHeight / 2f - SPLASH_MOON_SHIFT_UP / ICON_VIEW * iconPx
             val titleTopPx = maxOf(
                 constraints.maxHeight * 0.556f,
                 moonCenterPx + rPx + with(density) { 18.dp.toPx() },

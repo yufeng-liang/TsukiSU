@@ -5,7 +5,7 @@
   - res/drawable/ic_launcher_foreground.xml       （自适应图标前景：只有月牙）
   - res/drawable/ic_launcher_monochrome_moon.xml  （系统主题单色剪影：只有月牙）
   - res/drawable/ic_launcher_background.xml       （夜空径向渐变，无星星）
-  - res/drawable/ic_launcher_splash_foreground.xml（系统启动页静态图标：只有放大到 1.10 倍的月牙，无星星无动画）
+  - res/drawable/ic_launcher_splash_foreground.xml（系统启动页静态图标：只有缩小到 0.88 倍并上移的月牙，无星星无动画）
   - 预览页 tools/dist/icon-preview/preview.html / preview.png（含系统 Splash 与全屏启动页的单星动画模拟）
   - 仅当显式传 --bitmaps 时：旧版 launcher 兜底位图 mipmap-*/ic_launcher*.webp、ic_launcher-playstore.png（用 Chrome + ffmpeg 导出）
 
@@ -46,9 +46,11 @@ CUT_CX, CUT_CY = MOON_CX + CUT_DX, MOON_CY
 ICON_MOON_SCALE = 0.86
 
 # 系统启动页（Android 12+ SplashScreen）的图标框按 288dp 居中显示（实测真机 420dpi：756px），
-# 可见范围是半径 170.5/512 的圆形遮罩。月牙最远点到画布中心为 152.7/512，
-# 所以最多可放大到 170.5 / 152.7 ≈ 1.11 倍；取 1.10 留一点余量，让月牙尽量大又不被裁边。
-SPLASH_MOON_SCALE = 1.10
+# 可见范围是半径 170.5/512 的圆形遮罩，图标框本身被系统固定在屏幕正中，图案只能靠画布内偏移上移。
+# 月牙在 1.10 倍的基础上缩小 20% → 0.88 倍；再在画布内上移 42/512（≈23.6dp），
+# 此时月牙最远点距画布中心 167.7/512，距 170.5 的圆形遮罩仍留约 1.6dp 余量，不会被裁边。
+SPLASH_MOON_SCALE = 0.88
+SPLASH_MOON_SHIFT_UP = 42.0  # 512 画布坐标，向上偏移；系统 Splash 与全屏启动页共用同一偏移
 SYS_SPLASH_ICON_DP = 288.0
 SYS_SPLASH_VISIBLE_R = 170.5
 
@@ -67,7 +69,7 @@ MIN_DURATION_MS = 850
 ANIM_BG_FADE = 420  # 系统 Splash 的纯色背景 → 渐变夜空 的交叉淡入时长（第一帧仍是纯色，衔接不闪变）
 
 # ---- 全屏沉浸启动页（Compose）坐标系：以 390×844 的手机屏幕为基准 ----
-# 月牙几何直接复刻系统 Splash：288dp 图标框居中（屏幕正中），月牙按 SPLASH_MOON_SCALE 缩放
+# 月牙几何直接复刻系统 Splash：288dp 图标框居中（屏幕正中），月牙按 SPLASH_MOON_SCALE 缩放后整体上移 SPLASH_MOON_SHIFT_UP
 FS_W, FS_H = 390.0, 844.0
 FS_CUT_DX = 56.0 / 138.0
 FS_CUT_R = 112.0 / 138.0
@@ -77,7 +79,7 @@ def fs_moon_geom(w=FS_W, h=FS_H):
     """月牙（外圆）圆心与半径，屏幕坐标（单位与 w/h 相同）。"""
     r = SPLASH_MOON_SCALE * MOON_R / VIEW * SYS_SPLASH_ICON_DP
     cx = w / 2.0 + (MOON_CX - 256.0) * SPLASH_MOON_SCALE / VIEW * SYS_SPLASH_ICON_DP
-    cy = h / 2.0
+    cy = h / 2.0 - SPLASH_MOON_SHIFT_UP / VIEW * SYS_SPLASH_ICON_DP
     return (cx, cy), r
 
 
@@ -181,10 +183,11 @@ def icon_moon_path() -> str:
 
 
 def splash_moon_geom():
-    """启动页里缩小后的月牙几何（围绕画布中心 (256,256) 缩放）。"""
+    """启动页里缩小后的月牙几何（围绕画布中心 (256,256) 缩放，再整体上移 SPLASH_MOON_SHIFT_UP）。"""
     s = SPLASH_MOON_SCALE
-    o = (256 + s * (MOON_CX - 256), 256 + s * (MOON_CY - 256))
-    c = (256 + s * (CUT_CX - 256), 256 + s * (CUT_CY - 256))
+    dy = -SPLASH_MOON_SHIFT_UP
+    o = (256 + s * (MOON_CX - 256), 256 + s * (MOON_CY - 256) + dy)
+    c = (256 + s * (CUT_CX - 256), 256 + s * (CUT_CY - 256) + dy)
     return o, MOON_R * s, c, CUT_R * s
 
 
@@ -270,7 +273,7 @@ def background_xml() -> str:
 
 def splash_foreground_xml() -> str:
     """系统启动页专用图标：静态月牙（不做任何动画，避免系统层到 App 启动页时位置/大小跳变）。
-    只放月牙、不放星星；月牙放大到圆形可见区内的最大尺寸（SPLASH_MOON_SCALE = 1.10）。
+    只放月牙、不放星星；月牙按 SPLASH_MOON_SCALE = 0.88 缩放并上移 SPLASH_MOON_SHIFT_UP，仍在圆形可见区内。
     Compose 全屏启动页（SplashScreen.kt）按同一套几何绘制月牙，保证两层完全重合。"""
     return f"""{HEADER}<vector {ANDROID_NS}
     android:width="108dp"
@@ -510,7 +513,7 @@ def preview_html(static: bool = False) -> str:
         <div class="cap" style="width:320px">② App 全屏沉浸启动页（Compose · 真机效果模拟）</div>
       </div>
       <div class="live-note">
-        <b>① 系统 Splash</b>：深蓝背景 + 屏幕正中的静态月牙（外圆半径 85.4dp = 288dp 图标框的 1.10 倍，圆内可见不裁切）。这一层不做任何缩放/位移动画。<br><br>
+        <b>① 系统 Splash</b>：深蓝背景 + 静态月牙（外圆半径 68.3dp = 288dp 图标框的 0.88 倍，相对屏幕中心上移约 23.6dp；仍在圆形可见区内不裁切）。这一层不做任何缩放/位移动画。<br><br>
         <b>② App 全屏启动页</b>：月牙位置、大小与①完全相同（同一圆心、同一半径），交接时月牙“原地不动”，只有背景从系统同款纯色 #141A44 平滑过渡为同色系的渐变夜空（约 0.42 秒）；随后月牙缺口弧线的中点（把月牙补成完整外圆，要补的那段右半边弧的中点，即外圆圆心正右方圆周处）那一颗星星，从较暗（16% 亮度）平滑变亮到满亮后停住，不旋转、不循环；同时 App 名与 slogan 依次淡入，最后整屏淡入淡出进入主界面。演示页每 2.6 秒循环重播一次，便于反复观察节奏。
       </div>
     </div>
