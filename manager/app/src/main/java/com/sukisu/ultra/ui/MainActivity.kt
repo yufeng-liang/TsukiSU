@@ -29,6 +29,7 @@ import androidx.compose.ui.layout.layout
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import androidx.compose.ui.platform.LocalContext
+import com.sukisu.ultra.ui.component.splash.SplashGate
 import com.sukisu.ultra.ui.component.splash.SplashScreen
 import com.sukisu.ultra.ui.theme.LocalAppBackgroundBackdrop
 import com.sukisu.ultra.ui.theme.LocalAppSettings
@@ -70,7 +71,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -266,6 +266,12 @@ class MainActivity : ComponentActivity() {
         if (isManager && Natives.kernelUAPIVersion == Natives.managerUAPIVersion) install()
 
         if (savedInstanceState == null) intent?.let { intentChannel.trySend(it) }
+
+        // 启动页每个进程只播一次。桌面图标每次点击都会新建一个 Activity 实例（默认 standard 启动模式），
+        // 新实例没有 savedInstanceState，组合里的 rememberSaveable 带不回「已播过」，于是切回前台就重播。
+        // 判定放在进程级闸门里：进程内播过、或本次是带着保存状态重建（配置变更 / 后台被杀后恢复）都不再播。
+        val showSplash = SplashGate.shouldShow(savedInstanceState != null)
+        if (showSplash) SplashGate.markShown()
 
         setContent {
             val viewModel = viewModel<MainActivityViewModel>()
@@ -884,10 +890,8 @@ class MainActivity : ComponentActivity() {
                     }
 
                     var appContentReady by remember { mutableStateOf(false) }
-                    // 启动页每个任务只播一次：用 rememberSaveable，切到后台后 Activity 被系统回收/重建
-                    // （或进程被杀后从最近任务恢复）时能把「已播过」带回来，避免每次切回 App 重播启动页；
-                    // 从桌面重新冷启动（新任务，无 saved state）仍从 false 开始，正常播放。
-                    var splashDismissed by rememberSaveable { mutableStateOf(false) }
+                    // 启动页播不播由进程级闸门（SplashGate）决定；这里只管本次实例内的淡出收尾。
+                    var splashDismissed by remember { mutableStateOf(false) }
                     // The preview page runs its own renderer for the candidate file. Mute the app
                     // renderer while it is open so two video soundtracks never play at once.
                     val dynamicPreviewOpen = navigator.current() is Route.DynamicWallpaper
@@ -1060,7 +1064,7 @@ class MainActivity : ComponentActivity() {
                                 .padding(top = 8.dp, start = 16.dp, end = 16.dp),
                         )
 
-                        if (!splashDismissed) {
+                        if (showSplash && !splashDismissed) {
                             SplashScreen(
                                 isReady = appContentReady,
                                 onDismissed = { splashDismissed = true }
@@ -1076,6 +1080,13 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         intentChannel.trySend(intent)
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        // 只有任务真的结束了（返回键退出 / 从最近任务划掉）才放行下次重播；配置变更重建、后台被杀
+        // 都不重置，这样切回前台不会重播启动页。
+        if (isFinishing && !isChangingConfigurations) SplashGate.reset()
     }
 }
 
