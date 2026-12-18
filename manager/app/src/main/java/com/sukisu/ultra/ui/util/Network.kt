@@ -4,8 +4,10 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import kotlinx.coroutines.suspendCancellableCoroutine
+import com.sukisu.ultra.ksuApp
 import okhttp3.Call
 import okhttp3.Callback
+import okhttp3.OkHttpClient
 import okhttp3.Response
 import okhttp3.ResponseBody
 import java.io.IOException
@@ -43,6 +45,21 @@ fun hasAnyNetwork(context: Context): Boolean {
             caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
 
     return hasTransport && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+}
+
+/**
+ * 创建一个共享全局 OkHttp 连接池与调度线程池的 Builder。
+ *
+ * 只复用 TCP/TLS 长连接和线程资源，不继承全局客户端的拦截器、缓存和超时设置；
+ * 这样各功能不用各自维护一套连接池，减少重复握手、空闲 socket 与后台线程。
+ * 应用尚未初始化时（预览/单测）退回普通 Builder。
+ */
+fun sharedOkHttpBuilder(): OkHttpClient.Builder {
+    val shared = runCatching { ksuApp.okhttpClient }.getOrNull()
+        ?: return OkHttpClient.Builder()
+    return OkHttpClient.Builder()
+        .connectionPool(shared.connectionPool)
+        .dispatcher(shared.dispatcher)
 }
 
 /**

@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ai
 
+import com.sukisu.ultra.ui.util.sharedOkHttpBuilder
 import android.util.Log
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -54,11 +55,11 @@ internal object ModelCatalog {
     }
 
     /**
-     * 模块内共享的 OkHttp 客户端。`newBuilder()` 会复用连接池和线程池，
+     * 模块内共享的 OkHttp 客户端，并复用全局连接池和调度线程池，
      * 每次请求只覆盖 callTimeout，不额外创建连接资源。
      */
     private val httpClient: OkHttpClient by lazy {
-        OkHttpClient.Builder()
+        sharedOkHttpBuilder()
             .connectTimeout(CONNECT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .readTimeout(READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .build()

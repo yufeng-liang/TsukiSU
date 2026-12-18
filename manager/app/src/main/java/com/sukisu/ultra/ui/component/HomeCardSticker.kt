@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ui.component
 
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -121,11 +122,13 @@ private fun HomeCardStickerOverlay(
     } else {
         (cardWidth - size) / 2 + cardWidth * transform.offsetY
     }
+    val stickerSizePx = with(LocalDensity.current) { size.roundToPx().coerceAtLeast(1) }
     Image(
         painter = rememberAsyncImagePainter(
             model = ImageRequest.Builder(LocalContext.current)
                 .data(File(path))
                 .crossfade(true)
+                .size(stickerSizePx, stickerSizePx)
                 .build()
         ),
         contentDescription = null,
@@ -148,11 +151,13 @@ fun HomeCardStickerThumbnail(
     modifier: Modifier = Modifier,
 ) {
     val shape = RoundedCornerShape(12.dp)
+    val thumbnailPx = with(LocalDensity.current) { 44.dp.roundToPx().coerceAtLeast(1) }
     Image(
         painter = rememberAsyncImagePainter(
             model = ImageRequest.Builder(LocalContext.current)
                 .data(File(path))
                 .crossfade(true)
+                .size(thumbnailPx, thumbnailPx)
                 .build()
         ),
         contentDescription = stringResource(R.string.settings_home_card_sticker),
@@ -190,11 +195,20 @@ fun HomeCardStickerStage(
     pillScale: Float = HomeStatusStyle.PILL_SCALE_DEFAULT,
     statusAlignment: HomeStatusAlignment = HomeStatusAlignment.START,
 ) {
+    val editorConfiguration = LocalConfiguration.current
+    val editorDensity = LocalDensity.current
+    val editorMaxWidthPx = with(editorDensity) {
+        editorConfiguration.screenWidthDp.dp.roundToPx().coerceAtLeast(1)
+    }
+    val editorMaxHeightPx = with(editorDensity) {
+        editorConfiguration.screenHeightDp.dp.roundToPx().coerceAtLeast(1)
+    }
     val backgroundPainter = backgroundImagePath.takeIf { it.isNotBlank() && File(it).isFile }?.let { path ->
         rememberAsyncImagePainter(
             model = ImageRequest.Builder(LocalContext.current)
                 .data(File(path))
                 .crossfade(true)
+                .size(editorMaxWidthPx, editorMaxHeightPx)
                 .build()
         )
     }
@@ -285,6 +299,9 @@ fun HomeCardStickerStage(
                     val transform = sticker.transform
                     val size = cardWidth * transform.size
                     val base = (cardWidth - size) / 2
+                    val stickerSizePx = with(LocalDensity.current) {
+                        size.roundToPx().coerceAtLeast(1)
+                    }
                     // The drag target stays an unrotated square: rotating the layer inside it
                     // keeps pointer hit-testing stable after the rotation slider changes.
                     val gestureModifier = if (index == selectedIndex) {
@@ -338,6 +355,7 @@ fun HomeCardStickerStage(
                                 model = ImageRequest.Builder(LocalContext.current)
                                     .data(File(sticker.path))
                                     .crossfade(true)
+                                    .size(stickerSizePx, stickerSizePx)
                                     .build()
                             ),
                             contentDescription = null,
@@ -469,6 +487,9 @@ private fun ImmersiveBannerStickerStage(
                             transform.maxSizeFor(cardWidth.value, cardHeight.value)
                         )
                         val size = cardWidth * sizeFraction
+                        val stickerSizePx = with(LocalDensity.current) {
+                            size.roundToPx().coerceAtLeast(1)
+                        }
                         val x = ((cardWidth - size) / 2 + cardWidth * transform.offsetX)
                             .coerceIn(0.dp, (cardWidth - size).coerceAtLeast(0.dp))
                         val y = ((cardHeight - size) / 2 + cardHeight * transform.resolvedOffsetYPct())
@@ -530,6 +551,7 @@ private fun ImmersiveBannerStickerStage(
                                     model = ImageRequest.Builder(LocalContext.current)
                                         .data(File(sticker.path))
                                         .crossfade(true)
+                                        .size(stickerSizePx, stickerSizePx)
                                         .build()
                                 ),
                                 contentDescription = null,

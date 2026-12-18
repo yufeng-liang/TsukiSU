@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ui.screen.home
 
+import androidx.compose.ui.platform.LocalConfiguration
 import com.sukisu.ultra.data.column.ColumnProgressEntry
 import androidx.compose.foundation.background
 import androidx.compose.material.icons.Icons
@@ -545,11 +546,20 @@ private fun ActiveStatusCard(
     val tagContent = if (isDark) UiSemanticColors.OnSuccessTagDark else UiSemanticColors.OnSuccessTagLight
     val workingMode = state.workingModeLabel.takeIf { it.isNotEmpty() }
 
+    val heroConfiguration = LocalConfiguration.current
+    val heroDensity = LocalDensity.current
+    val heroMaxWidthPx = with(heroDensity) {
+        heroConfiguration.screenWidthDp.dp.roundToPx().coerceAtLeast(1)
+    }
+    val heroMaxHeightPx = with(heroDensity) {
+        heroConfiguration.screenHeightDp.dp.roundToPx().coerceAtLeast(1)
+    }
     val cardImagePainter = state.homeCardImagePath.takeIf { it.isNotEmpty() }?.let { path ->
         rememberAsyncImagePainter(
             model = ImageRequest.Builder(LocalContext.current)
                 .data(File(path))
                 .crossfade(true)
+                .size(heroMaxWidthPx, heroMaxHeightPx)
                 .build(),
             contentScale = ContentScale.Crop,
         )

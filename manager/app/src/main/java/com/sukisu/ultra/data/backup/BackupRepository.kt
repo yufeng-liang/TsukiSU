@@ -1,5 +1,6 @@
 package com.sukisu.ultra.data.backup
 
+import com.sukisu.ultra.ui.util.sharedOkHttpBuilder
 import android.content.Context
 import android.net.Uri
 import com.sukisu.ultra.data.repository.ModuleRepositoryImpl
@@ -138,7 +139,7 @@ class BackupRepository(private val context: Context = ksuApp) {
      * 连接池——池随 client 存活，进程结束才释放；也不改变调用方行为：请求仍按各自后端发出。
      */
     private val sharedCloudClient: OkHttpClient by lazy {
-        OkHttpClient.Builder()
+        sharedOkHttpBuilder()
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(60, TimeUnit.SECONDS)
             .writeTimeout(60, TimeUnit.SECONDS)

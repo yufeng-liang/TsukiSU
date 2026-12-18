@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ai
 
+import com.sukisu.ultra.ui.util.sharedOkHttpBuilder
 import java.io.InterruptedIOException
 import java.net.ConnectException
 import java.net.SocketTimeoutException
@@ -144,7 +145,7 @@ object AiWebSearch {
     // java.time.Duration 在 API 24/25 上会被脱糖；这里抑制库模块单独 lint 的 NewApi 误报。
     // 自定义 Dns 在建连侧复验解析地址，堵住入口校验与建连之间的 DNS 重绑定窗口（P2-1）。
     @Suppress("NewApi")
-    private val client = OkHttpClient.Builder()
+    private val client = sharedOkHttpBuilder()
         .callTimeout(Duration.ofSeconds(30))
         .dns(AiWebVerifyingDns)
         .build()

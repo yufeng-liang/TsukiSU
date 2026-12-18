@@ -130,11 +130,13 @@ fun AppProfileScreen(uid: Int) {
     var saving by remember { mutableStateOf(false) }
     // 离开页面时 LaunchedEffect 协程自动取消，轮询随之停止，不会泄漏；
     // 轮询间隔从 1s 放宽到 5s，原生读取 getAppProfile 放到 IO 线程，避免阻塞主线程。
-    LaunchedEffect(uid, packageName) {
+    LaunchedEffect(uid, packageName, profile.allowSu) {
         temporaryEnabled = TemporaryRoot.status(uid) in listOf("timed", "boot")
+        // 没有 root 权限就没有临时授权可以回收，不必定时唤醒去读配置。
+        if (!profile.allowSu) return@LaunchedEffect
         while (true) {
             delay(PROFILE_POLL_INTERVAL_MS)
-            if (!saving && profile.allowSu) {
+            if (!saving) {
                 val current = withContext(Dispatchers.IO) {
                     Natives.getAppProfile(packageName, uid)
                 }

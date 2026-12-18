@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ui.screen.themestore
 
+import androidx.compose.ui.platform.LocalDensity
 import com.sukisu.ultra.ui.component.RevealAnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.expandVertically
@@ -712,7 +713,14 @@ private fun ThemeGalleryImage(
     onClick: () -> Unit,
 ) {
     val context = LocalContext.current
-    val painter = rememberAsyncImagePainter(themeImageRequest(context, url, token))
+    val density = LocalDensity.current
+    // 竖图最大显示为 portraitWidth x 2.2，横图最大 width 为 landscapeWidth；
+    // 用这个外接框作为解码上限（FIT 缩放），既保持宽高比又避免按原图解码。
+    val boundWidthPx = with(density) { landscapeWidth.roundToPx() }.coerceAtLeast(1)
+    val boundHeightPx = with(density) { (portraitWidth * 2.2f).roundToPx() }.coerceAtLeast(1)
+    val painter = rememberAsyncImagePainter(
+        themeImageRequest(context, url, token, boundWidthPx, boundHeightPx)
+    )
     val intrinsic = painter.intrinsicSize
     val rawAspectRatio = if (intrinsic.width > 0f && intrinsic.height > 0f) {
         intrinsic.height / intrinsic.width
@@ -846,11 +854,21 @@ internal fun ThemeBannerImage(
     )
 }
 
-internal fun themeImageRequest(context: android.content.Context, url: String, token: String): ImageRequest =
+internal fun themeImageRequest(
+    context: android.content.Context,
+    url: String,
+    token: String,
+    widthPx: Int? = null,
+    heightPx: Int? = null,
+): ImageRequest =
     ImageRequest.Builder(context)
         .data(url)
         .crossfade(true)
         .apply {
+            // rememberAsyncImagePainter 不会按控件大小自动缩图，列表/画廊必须显式给解码上限。
+            if (widthPx != null && heightPx != null) {
+                size(widthPx, heightPx)
+            }
             val current = com.sukisu.ultra.data.repository.ThemeStoreAccessRepository.currentForUrl(url, token)
             if (current.isNotBlank()) {
                 addHeader(ThemeStoreRepository.TOKEN_HEADER, current)

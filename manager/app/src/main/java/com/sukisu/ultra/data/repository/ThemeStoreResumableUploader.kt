@@ -2,6 +2,7 @@
 
 package com.sukisu.ultra.data.repository
 
+import com.sukisu.ultra.ui.util.sharedOkHttpBuilder
 import com.sukisu.ultra.data.model.ThemeStoreUploadAck
 import com.sukisu.ultra.data.model.ThemeStoreUploadComplete
 import com.sukisu.ultra.data.model.ThemeStoreUploadInitRequest
@@ -109,8 +110,9 @@ internal class ThemeStoreResumableUploader(
         private val json = Json { ignoreUnknownKeys = true }
 
         // Do not clone the account client: cookies, interceptors and authenticators
-        // must never cross this boundary. Redirects cannot forward a capability either.
-        private fun edgeClient(): OkHttpClient = OkHttpClient.Builder()
+        // must never cross this boundary. Only the global connection pool/dispatcher
+        // are shared. Redirects cannot forward a capability either.
+        private fun edgeClient(): OkHttpClient = sharedOkHttpBuilder()
             .protocols(listOf(Protocol.HTTP_1_1))
             .followRedirects(false)
             .followSslRedirects(false)
@@ -152,7 +154,7 @@ internal class ThemeStoreResumableUploader(
      * bearer token, no chunk protocol. One request carries the whole package,
      * which is why the site's uplink is no longer in the path.
      */
-    private val direct = OkHttpClient.Builder()
+    private val direct = sharedOkHttpBuilder()
         .protocols(listOf(Protocol.HTTP_1_1))
         .connectTimeout(20, TimeUnit.SECONDS)
         .writeTimeout(120, TimeUnit.SECONDS)

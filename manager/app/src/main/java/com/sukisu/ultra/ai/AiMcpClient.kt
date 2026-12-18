@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ai
 
+import com.sukisu.ultra.ui.util.sharedOkHttpBuilder
 import android.content.pm.ApplicationInfo
 import android.util.Log
 import androidx.annotation.StringRes
@@ -186,7 +187,7 @@ object AiMcpClient {
 
     /** 公共客户端：只设读超时，具体请求再按用途叠加 callTimeout。 */
     private val baseClient: OkHttpClient by lazy {
-        OkHttpClient.Builder()
+        sharedOkHttpBuilder()
             .readTimeout(READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             // 关闭 OkHttp 自动重定向：跳转目标必须由我们逐跳复验地址合法性，
             // 且跨 host 时清掉自定义鉴权头，不能让 OkHttp 默默把头带到第三方站点。

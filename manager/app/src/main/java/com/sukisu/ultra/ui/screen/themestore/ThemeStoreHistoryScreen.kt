@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ui.screen.themestore
 
+import androidx.compose.ui.platform.LocalDensity
 import com.sukisu.ultra.ui.component.RevealAnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.expandVertically
@@ -379,12 +380,13 @@ private fun HistoryCard(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val thumbPx = with(LocalDensity.current) { 64.dp.roundToPx().coerceAtLeast(1) }
     val imageUrl = source
         ?.takeIf { entry.previewPath.isNotBlank() }
         ?.let { ThemeStoreRepository.assetUrl(it.baseUrl, entry.previewPath) }
     val painter = if (imageUrl != null) {
         rememberAsyncImagePainter(
-            themeImageRequest(context, imageUrl, source.token),
+            themeImageRequest(context, imageUrl, source.token, thumbPx, thumbPx),
         )
     } else {
         null

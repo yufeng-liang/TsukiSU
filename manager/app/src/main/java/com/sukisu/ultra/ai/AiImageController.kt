@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ai
 
+import com.sukisu.ultra.ui.util.sharedOkHttpBuilder
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.Base64
@@ -40,7 +41,7 @@ object AiImageController {
         val options = config.advancedOptions()
         val key = options.proxy + "|" + options.extraCaPem
         return clientCache.getOrPut(key) {
-            OkHttpClient.Builder()
+            sharedOkHttpBuilder()
                 .connectTimeout(20, TimeUnit.SECONDS)
                 .readTimeout(180, TimeUnit.SECONDS)
                 .writeTimeout(60, TimeUnit.SECONDS)

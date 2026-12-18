@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ai.local
 
+import com.sukisu.ultra.ui.util.sharedOkHttpBuilder
 import com.sukisu.ultra.ai.local.crypto.CoolapkAuth
 import com.sukisu.ultra.ai.local.crypto.LibauthBlob
 import kotlinx.coroutines.Dispatchers
@@ -142,7 +143,7 @@ internal class CoolapkHttpClient {
 
         /** 进程级 OkHttp 单例，懒加载；所有 CoolapkHttpClient 实例共享连接池 */
         private val sharedClient: OkHttpClient by lazy {
-            OkHttpClient.Builder()
+            sharedOkHttpBuilder()
                 .connectTimeout(CONNECT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                 .readTimeout(READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                 .callTimeout(CALL_TIMEOUT_SECONDS, TimeUnit.SECONDS)

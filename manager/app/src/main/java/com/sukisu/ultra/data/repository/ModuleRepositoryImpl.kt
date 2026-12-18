@@ -1,5 +1,6 @@
 package com.sukisu.ultra.data.repository
 
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -152,18 +153,31 @@ class ModuleRepositoryImpl : ModuleRepository {
         } catch (_: Exception) {
             null
         }
-        val candidates = GithubProxyRouter.candidates(url, mode, proxies, pinnedId, lastGoodId)
+        // 有同网络下测过的排序就直接用，少走慢代理；没有排序也不额外触发测速，省流量。
+        val ranking = try {
+            if (ProxyRuntime.prefs.isRankingFresh()) ProxyRuntime.prefs.ranking() else emptyList()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            emptyList()
+        }
+        val candidates = GithubProxyRouter.candidates(url, mode, proxies, pinnedId, lastGoodId, ranking)
         var lastFailure: Exception? = null
         for (candidate in candidates) {
             try {
                 // 更新描述不能吃 HTTP 缓存：缓存里可能还是上一版，导致「有新版本」一直不出现。
-                // 走独立的 updateHttpClient，顺带拿到一个 15s 的整体超时（对应上游 b5291a799）。
-                val body = ksuApp.updateHttpClient.newCall(
-                    Request.Builder()
-                        .url(candidate)
-                        .cacheControl(CacheControl.Builder().noCache().build())
-                        .build()
-                ).awaitModuleUpdateBody()
+                // 单候选限时 2.5s：调用方给每个模块总共 5s，不能全耗在第一个坏代理上。
+                val body = withTimeoutOrNull(UPDATE_CANDIDATE_TIMEOUT_MS) {
+                    ksuApp.updateHttpClient.newCall(
+                        Request.Builder()
+                            .url(candidate)
+                            .cacheControl(CacheControl.Builder().noCache().build())
+                            .build()
+                    ).awaitModuleUpdateBody()
+                } ?: run {
+                    lastFailure = IOException("update check timed out: $candidate")
+                    continue
+                }
                 val parsed = runCatching { JSONObject(body) }.getOrNull()
                 if (body.isNotEmpty() && parsed != null &&
                     (parsed.has("version") || parsed.has("versionCode") || parsed.has("zipUrl"))
@@ -183,6 +197,9 @@ class ModuleRepositoryImpl : ModuleRepository {
 
 /** updateJson 响应体限量：超过即判失败，不整份读入内存。 */
 private const val MAX_UPDATE_BODY_BYTES = 512L * 1024
+
+/** 单个加速候选的超时；外层每个模块总共给 5s，保证至少能轮到第二个候选。 */
+private const val UPDATE_CANDIDATE_TIMEOUT_MS = 2_500L
 
 internal suspend fun Call.awaitModuleUpdateBody(): String = suspendCancellableCoroutine { continuation ->
     continuation.invokeOnCancellation { cancel() }

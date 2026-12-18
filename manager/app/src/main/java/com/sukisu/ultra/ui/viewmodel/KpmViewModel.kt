@@ -199,7 +199,7 @@ class KpmViewModel(
                         if (!current.visible || current.moduleId != moduleId) state
                         else state.copy(inputDialogState = current.copy(logLines = lines))
                     }
-                    delay(800)
+                    delay(1500)
                 }
             }
             val result: KpmRunResult = repo.runModule(moduleId, commandArgs).getOrElse { e ->

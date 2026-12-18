@@ -1,5 +1,10 @@
 package com.sukisu.ultra.data.repository
 
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.async
 import android.util.Log
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -118,24 +123,37 @@ class TemplateRepositoryImpl(
             ).readBody(TEMPLATE_TIMEOUT_MS) { it.readBoundedString() }
             val remoteTemplateIds = JSONArray(indexText)
             Log.i(TAG, "fetchRemoteTemplates: $remoteTemplateIds")
-            (0 until remoteTemplateIds.length()).forEach { i ->
-                val id = remoteTemplateIds.getString(i)
-                // 远端 id 同样先过白名单再拼下载地址，非法 id 不进 URL 模板。
-                if (!isValidTemplateId(id)) {
-                    Log.w(TAG, "skip remote template with invalid id: $id")
-                    return@forEach
+            val ids = buildList {
+                for (i in 0 until remoteTemplateIds.length()) {
+                    val id = remoteTemplateIds.getString(i)
+                    // 远端 id 同样先过白名单再拼下载地址，非法 id 不进 URL 模板。
+                    if (!isValidTemplateId(id)) {
+                        Log.w(TAG, "skip remote template with invalid id: $id")
+                        continue
+                    }
+                    add(id)
                 }
-                Log.i(TAG, "fetch template: $id")
-                val templateJson = ksuApp.okhttpClient.newCall(
-                    Request.Builder().url(TEMPLATE_URL.format(id)).build()
-                ).runCatching {
-                    readBody(TEMPLATE_TIMEOUT_MS) { it.readBoundedString() }
-                }.onFailure {
-                    // 取消要往外抛，否则会继续给剩下的模板发请求，页面退了还在下载。
-                    if (it is CancellationException) throw it
-                }.getOrNull() ?: return@forEach
-                Log.i(TAG, "template: $templateJson")
-
+            }
+            // 最多 4 路并发下载，缩短首次加载等待；写回 root 配置仍按原顺序串行做。
+            val permits = Semaphore(4)
+            val downloaded = coroutineScope {
+                ids.map { id ->
+                    async {
+                        permits.withPermit {
+                            Log.i(TAG, "fetch template: $id")
+                            ksuApp.okhttpClient.newCall(
+                                Request.Builder().url(TEMPLATE_URL.format(id)).build()
+                            ).runCatching {
+                                readBody(TEMPLATE_TIMEOUT_MS) { it.readBoundedString() }
+                            }.onFailure {
+                                // 取消要往外抛，否则会继续给剩下的模板发请求，页面退了还在下载。
+                                if (it is CancellationException) throw it
+                            }.getOrNull()?.let { id to it }
+                        }
+                    }
+                }.awaitAll()
+            }
+            for ((id, templateJson) in downloaded.filterNotNull()) {
                 // validate remote template
                 runCatching {
                     val json = JSONObject(templateJson)
@@ -146,7 +164,6 @@ class TemplateRepositoryImpl(
                     }
                 }.onFailure {
                     Log.e(TAG, "ignore invalid template: $it", it)
-                    return@forEach
                 }
             }
         }.onFailure {

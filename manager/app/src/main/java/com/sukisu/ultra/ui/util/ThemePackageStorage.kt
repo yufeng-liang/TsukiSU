@@ -1177,7 +1177,7 @@ object ThemePackageStorage {
 
     private fun readLimited(input: InputStream, maxBytes: Long): ByteArray {
         val output = ByteArrayOutputStream()
-        val buffer = ByteArray(8 * 1024)
+        val buffer = ByteArray(64 * 1024)
         var total = 0L
         while (true) {
             val read = input.read(buffer)

@@ -1,5 +1,6 @@
 package com.sukisu.ultra.data.repository
 
+import com.sukisu.ultra.ui.util.sharedOkHttpBuilder
 import android.content.Context
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -56,7 +57,7 @@ class ThemeStoreAccessRepository internal constructor(
         private val latest=ConcurrentHashMap<String,String>()
         private val json=Json { ignoreUnknownKeys=true; encodeDefaults=true }
         private val transport: OkHttpClient by lazy {
-            OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
+            sharedOkHttpBuilder().followRedirects(false).followSslRedirects(false)
                 .connectTimeout(10,TimeUnit.SECONDS).readTimeout(20,TimeUnit.SECONDS)
                 .callTimeout(30,TimeUnit.SECONDS).build()
         }

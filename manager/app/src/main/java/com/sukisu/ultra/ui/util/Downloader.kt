@@ -269,24 +269,51 @@ internal fun updateCheckUrls(): List<String> {
     )
 }
 
-/** 单次检查的超时；三个地址串行试，最坏约 24s，不会把首页刷新卡太久。 */
+/** 单次检查的超时；三个地址串行试，最坏约 20s。 */
 private const val UPDATE_CHECK_TIMEOUT_MS = 8_000L
+
+/** 直连 api.github.com 在国内经常被 RST/丢包，超时更短，尽快切到镜像。 */
+private const val UPDATE_CHECK_DIRECT_TIMEOUT_MS = 4_000L
 
 /** 检查结果缓存时长：首页与设置页可能连着查，没必要每次都打网络。 */
 private const val UPDATE_CHECK_CACHE_MS = 5 * 60 * 1000L
 
+/** 所有通道都失败后短暂记住失败，避免每次刷新首页都重新等一轮超时。 */
+private const val UPDATE_CHECK_FAILURE_TTL_MS = 2 * 60 * 1000L
+
 @Volatile
 private var updateCheckCache: Pair<Long, LatestVersionInfo>? = null
+
+@Volatile
+private var updateCheckFailedAt = 0L
+
+/** 上次成功的检查通道下标，下次优先走它，避免又先撞直连超时。 */
+@Volatile
+private var lastWorkingUpdateCheckIndex = -1
 
 private fun checkLatestRelease(): LatestVersionInfo {
     if (!isNetworkAvailable(ksuApp)) return LatestVersionInfo()
     val now = System.currentTimeMillis()
     updateCheckCache?.takeIf { now - it.first in 0L until UPDATE_CHECK_CACHE_MS }?.let { return it.second }
-    for ((index, url) in updateCheckUrls().withIndex()) {
-        val info = fetchLatestRelease(url, index > 0) ?: continue
+    if (now - updateCheckFailedAt in 0L until UPDATE_CHECK_FAILURE_TTL_MS) return LatestVersionInfo()
+    val urls = updateCheckUrls()
+    val order = if (lastWorkingUpdateCheckIndex in urls.indices) {
+        listOf(lastWorkingUpdateCheckIndex) + urls.indices.filterNot { it == lastWorkingUpdateCheckIndex }
+    } else {
+        urls.indices.toList()
+    }
+    for (index in order) {
+        val info = fetchLatestRelease(
+            url = urls[index],
+            viaMirror = index > 0,
+            timeoutMs = if (index == 0) UPDATE_CHECK_DIRECT_TIMEOUT_MS else UPDATE_CHECK_TIMEOUT_MS,
+        ) ?: continue
         updateCheckCache = now to info
+        updateCheckFailedAt = 0L
+        lastWorkingUpdateCheckIndex = index
         return info
     }
+    updateCheckFailedAt = now
     Log.w("UpdateCheck", "latest: 直连与镜像都没能取到 release 信息")
     return LatestVersionInfo()
 }
@@ -296,9 +323,9 @@ private fun checkLatestRelease(): LatestVersionInfo {
  *
  * 返回空 [LatestVersionInfo] 表示「查到了但目前没有可用的 APK 资产」，属于成功结果，会被缓存。
  */
-private fun fetchLatestRelease(url: String, viaMirror: Boolean): LatestVersionInfo? = runCatching {
+private fun fetchLatestRelease(url: String, viaMirror: Boolean, timeoutMs: Long): LatestVersionInfo? = runCatching {
     val call = ksuApp.okhttpClient.newCall(Request.Builder().url(url).build())
-    call.timeout().timeout(UPDATE_CHECK_TIMEOUT_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
+    call.timeout().timeout(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS)
     call.execute().use { response ->
         if (!response.isSuccessful) {
             Log.w("UpdateCheck", "latest: HTTP ${response.code} via ${if (viaMirror) "mirror" else "direct"}")

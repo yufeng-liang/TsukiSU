@@ -1,5 +1,8 @@
 package com.sukisu.ultra.ui.screen.themestore
 
+import coil.request.ImageRequest
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalContext
 import com.sukisu.ultra.ui.component.RevealAnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.expandVertically
@@ -383,6 +386,8 @@ private fun DownloadCard(
     val date = remember(record.downloadedAt) {
         SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(record.downloadedAt))
     }
+    val context = LocalContext.current
+    val thumbPx = with(LocalDensity.current) { 64.dp.roundToPx().coerceAtLeast(1) }
     val meta = listOf(
         record.author,
         "v${record.version}",
@@ -450,7 +455,13 @@ private fun DownloadCard(
             ) {
                 if (preview != null) {
                     Image(
-                        painter = rememberAsyncImagePainter(preview),
+                        painter = rememberAsyncImagePainter(
+                            model = ImageRequest.Builder(context)
+                                .data(preview)
+                                .crossfade(true)
+                                .size(thumbPx, thumbPx)
+                                .build()
+                        ),
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),

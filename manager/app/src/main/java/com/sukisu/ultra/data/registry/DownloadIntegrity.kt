@@ -201,7 +201,7 @@ object RegistryDownloadStore {
             if (resumeFrom != null) {
                 // 先把已落盘的字节补进摘要，否则续传后的哈希永远对不上
                 FileInputStream(resumeFrom).use { existing ->
-                    val buf = ByteArray(8 * 1024)
+                    val buf = ByteArray(64 * 1024)
                     while (true) {
                         checkActive()
                         val read = existing.read(buf)
@@ -212,7 +212,7 @@ object RegistryDownloadStore {
                 onProgress(verifier.bytesSeen)
             }
             FileOutputStream(part, resumeFrom != null).use { out ->
-                val buf = ByteArray(8 * 1024)
+                val buf = ByteArray(64 * 1024)
                 while (true) {
                     checkActive()
                     val read = input.read(buf)

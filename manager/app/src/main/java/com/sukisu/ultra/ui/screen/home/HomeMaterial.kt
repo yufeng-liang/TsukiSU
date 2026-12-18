@@ -1,5 +1,7 @@
 package com.sukisu.ultra.ui.screen.home
 
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalConfiguration
 import com.sukisu.ultra.ui.component.material.TopBarActionIcon
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.foundation.shape.CircleShape
@@ -450,11 +452,20 @@ private fun ActiveStatusCard(
     val contentColor = MaterialTheme.colorScheme.onPrimary
     val workingMode = state.workingModeLabel
 
+    val heroConfiguration = LocalConfiguration.current
+    val heroDensity = LocalDensity.current
+    val heroMaxWidthPx = with(heroDensity) {
+        heroConfiguration.screenWidthDp.dp.roundToPx().coerceAtLeast(1)
+    }
+    val heroMaxHeightPx = with(heroDensity) {
+        heroConfiguration.screenHeightDp.dp.roundToPx().coerceAtLeast(1)
+    }
     val cardImagePainter = state.homeCardImagePath.takeIf { it.isNotEmpty() }?.let { path ->
         rememberAsyncImagePainter(
             model = ImageRequest.Builder(LocalContext.current)
                 .data(File(path))
                 .crossfade(true)
+                .size(heroMaxWidthPx, heroMaxHeightPx)
                 .build(),
             contentScale = ContentScale.Crop,
         )

@@ -2,6 +2,8 @@
 
 package com.sukisu.ultra.ui.screen.themestore
 
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.widget.Toast
@@ -238,6 +240,11 @@ fun ThemeStoreScreen(
     // watcher runs only once a minute, so numbers would otherwise wait for its next tick.
     LaunchedEffect(Unit) {
         viewModel.syncOnEnter()
+    }
+    // 目录轮询只跟页面前台生命周期走：退后台或离开页面立刻停，回来再恢复并补一次同步。
+    LifecycleResumeEffect(viewModel) {
+        viewModel.setCatalogWatcherActive(true)
+        onPauseOrDispose { viewModel.setCatalogWatcherActive(false) }
     }
     var deepLinkHandled by rememberSaveable(initialThemeId, initialSourceBaseUrl) { mutableStateOf(false) }
     LaunchedEffect(initialThemeId, initialSourceBaseUrl, catalogItems, state.loaded, state.loading) {
@@ -2006,9 +2013,25 @@ internal fun ThemeGridCardMaterial(
         val path = entry.previewPath.ifBlank { entry.screenshotPaths.firstOrNull().orEmpty() }
         ThemeStoreRepository.assetUrl(item.source.baseUrl, path)
     }
+    val density = LocalDensity.current
+    val screenWidthDp = LocalConfiguration.current.screenWidthDp
+    val previewBounds = remember(screenWidthDp, density) {
+        // 网格两列：16dp 左右内边距 + 12dp 列间距 = (屏宽 - 44dp) / 2；
+        // 横图跨整行，所以宽度上限给整行，高度上限给竖卡片的 2.2 倍高。
+        val fullWidthPx = with(density) {
+            (screenWidthDp.dp - 32.dp).roundToPx().coerceAtLeast(1)
+        }
+        val tileWidthDp = ((screenWidthDp - 44) / 2f).coerceAtLeast(1f)
+        val maxHeightPx = with(density) {
+            (tileWidthDp.dp * 2.2f).roundToPx().coerceAtLeast(1)
+        }
+        fullWidthPx to maxHeightPx
+    }
     val painter = previewUrl?.let { url ->
         rememberAsyncImagePainter(
-            model = themeImageRequest(context, url, item.source.token),
+            model = themeImageRequest(
+                context, url, item.source.token, previewBounds.first, previewBounds.second
+            ),
             imageLoader = previewImageLoader,
             // Disambiguates the placeholder overload (Coil also exposes a
             // transform/onState overload with the same leading parameters).

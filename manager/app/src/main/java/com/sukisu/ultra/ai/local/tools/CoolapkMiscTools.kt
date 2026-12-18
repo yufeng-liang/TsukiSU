@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ai.local.tools
 
+import com.sukisu.ultra.ui.util.sharedOkHttpBuilder
 import android.util.Base64
 import com.sukisu.ultra.ai.AiWebUrlGuard
 import com.sukisu.ultra.ai.AiWebVerifyingDns
@@ -92,7 +93,7 @@ private fun notifyApiPath(ntype: String): String = when (ntype) {
 }
 // 网页正文抓取用独立客户端，不复用带酷安签名的请求链路
 private val webClient: OkHttpClient by lazy {
-    OkHttpClient.Builder()
+    sharedOkHttpBuilder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
         .callTimeout(30, TimeUnit.SECONDS)

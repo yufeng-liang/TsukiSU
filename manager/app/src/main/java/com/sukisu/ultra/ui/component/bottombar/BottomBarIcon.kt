@@ -1,5 +1,8 @@
 package com.sukisu.ultra.ui.component.bottombar
 
+import coil.request.ImageRequest
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -32,8 +35,14 @@ fun BottomBarIconContent(
 ) {
     val file = iconPath?.takeIf { it.isNotBlank() }?.let(::File)?.takeIf { it.isFile }
     if (file != null) {
+        val iconPx = with(LocalDensity.current) { size.roundToPx().coerceAtLeast(1) }
         Image(
-            painter = rememberAsyncImagePainter(model = file),
+            painter = rememberAsyncImagePainter(
+                model = ImageRequest.Builder(LocalContext.current)
+                    .data(file)
+                    .size(iconPx, iconPx)
+                    .build()
+            ),
             contentDescription = contentDescription,
             modifier = modifier.size(size),
             contentScale = ContentScale.Fit,

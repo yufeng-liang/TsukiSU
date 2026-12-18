@@ -72,7 +72,7 @@ internal fun writeWebUIDownload(
     onBytesWritten: (Long) -> Unit = {},
 ): Long {
     output.buffered(64 * 1024).use { bufferedOutput ->
-        val buffer = ByteArray(8 * 1024)
+        val buffer = ByteArray(64 * 1024)
         var total = 0L
         while (true) {
             val read = source.read(buffer)

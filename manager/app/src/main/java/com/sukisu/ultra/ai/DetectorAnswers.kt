@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ai
 
+import com.sukisu.ultra.ui.util.sharedOkHttpBuilder
 import android.util.Log
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
@@ -53,7 +54,7 @@ internal object DetectorAnswers {
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
-    private val client = OkHttpClient.Builder()
+    private val client = sharedOkHttpBuilder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .callTimeout(20, TimeUnit.SECONDS)
         .build()

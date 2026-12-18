@@ -681,6 +681,10 @@ private fun MiuixPreviewTopBar(spec: ThemePreviewSpec) {
 @Composable
 private fun MiuixPreviewHeroCard(spec: ThemePreviewSpec) {
     val colors = MiuixTheme.colorScheme
+    val previewWidthPx = with(LocalDensity.current) {
+        LocalConfiguration.current.screenWidthDp.dp.roundToPx().coerceAtLeast(1)
+    }
+    val previewHeightPx = with(LocalDensity.current) { 168.dp.roundToPx().coerceAtLeast(1) }
     val isDark = isInDarkTheme()
     val heroColor = if (isDark) UiSemanticColors.SuccessContainerDark else UiSemanticColors.SuccessContainerLight
     val accentColor = if (isDark) UiSemanticColors.SuccessDark else UiSemanticColors.SuccessLight
@@ -693,6 +697,7 @@ private fun MiuixPreviewHeroCard(spec: ThemePreviewSpec) {
             model = ImageRequest.Builder(LocalContext.current)
                 .data(File(path))
                 .crossfade(true)
+                .size(previewWidthPx, previewHeightPx)
                 .build(),
             contentScale = ContentScale.Crop,
         )
@@ -1271,11 +1276,16 @@ private fun MaterialPreviewTopBar(spec: ThemePreviewSpec) {
 @Composable
 private fun MaterialPreviewHeroCard(spec: ThemePreviewSpec) {
     val colors = MaterialTheme.colorScheme
+    val previewWidthPx = with(LocalDensity.current) {
+        LocalConfiguration.current.screenWidthDp.dp.roundToPx().coerceAtLeast(1)
+    }
+    val previewHeightPx = with(LocalDensity.current) { 148.dp.roundToPx().coerceAtLeast(1) }
     val cardImagePainter = spec.homeCardImagePath.takeIf { it.isNotEmpty() }?.let { path ->
         rememberAsyncImagePainter(
             model = ImageRequest.Builder(LocalContext.current)
                 .data(File(path))
                 .crossfade(true)
+                .size(previewWidthPx, previewHeightPx)
                 .build(),
             contentScale = ContentScale.Crop,
         )

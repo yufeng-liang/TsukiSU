@@ -385,8 +385,10 @@ class ThemeStoreRepository(
     private val catalogClient: OkHttpClient by lazy {
         client.newBuilder()
             .cache(null)
-            .connectTimeout(10, TimeUnit.SECONDS)
-            .readTimeout(20, TimeUnit.SECONDS)
+            // 不设 callTimeout：首次目录可能有几 MiB，慢速但持续有数据的连接不能被杀。
+            // 只收紧「建连」和「两次收包之间的停顿」，坏镜像会更快失败并切到下一个。
+            .connectTimeout(6, TimeUnit.SECONDS)
+            .readTimeout(12, TimeUnit.SECONDS)
             .build()
     }
 

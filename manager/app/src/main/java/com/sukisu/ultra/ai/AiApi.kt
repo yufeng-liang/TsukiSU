@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ai
 
+import com.sukisu.ultra.ui.util.sharedOkHttpBuilder
 import android.util.Log
 import java.io.ByteArrayInputStream
 import java.io.IOException
@@ -178,7 +179,7 @@ object AiApiClient {
     /** 文本类文件降级进 prompt 时最多保留的字符数，避免完整 base64 吃掉 token。 */
     private const val MAX_TEXT_FILE_CHARS = 8 * 1024
 
-    private val defaultClient = OkHttpClient.Builder()
+    private val defaultClient = sharedOkHttpBuilder()
         .connectTimeout(20, TimeUnit.SECONDS)
         // Local models can think for a long time before the first token. Do not
         // abort a valid generation on an arbitrary read timeout; Stop still

@@ -332,6 +332,7 @@ class ThemeStoreViewModel(application: Application) : AndroidViewModel(applicati
     private var followsJob: kotlinx.coroutines.Job? = null
     private var loadJob: kotlinx.coroutines.Job? = null
     private var catalogWatcher: kotlinx.coroutines.Job? = null
+    private var catalogWatchActive = false
     private var quietSyncJob: kotlinx.coroutines.Job? = null
     /** (baseUrl, kind, themeId) events awaiting a flush; duplicates collapse. */
     private val pendingHistory = LinkedHashSet<Triple<String, String, String>>()
@@ -376,9 +377,26 @@ class ThemeStoreViewModel(application: Application) : AndroidViewModel(applicati
                 }
             }
         }
-        startCatalogWatcher()
         viewModelScope.launch(Dispatchers.IO) {
             repository.cleanupStaleCache()
+        }
+    }
+
+    /**
+     * 商店页面进入前台时启动 60 秒目录轮询，退后台或页面销毁时暂停，
+     * 避免用户按 Home 后仍每分钟唤醒网络和 CPU。
+     */
+    fun setCatalogWatcherActive(active: Boolean) {
+        if (catalogWatchActive == active) return
+        catalogWatchActive = active
+        catalogWatcher?.cancel()
+        catalogWatcher = null
+        if (active) {
+            startCatalogWatcher()
+            syncOnEnter()
+        } else {
+            quietSyncJob?.cancel()
+            quietSyncJob = null
         }
     }
 
@@ -451,10 +469,12 @@ class ThemeStoreViewModel(application: Application) : AndroidViewModel(applicati
      * gains new themes or new numbers in place.
      */
     private fun startCatalogWatcher() {
+        if (!catalogWatchActive) return
         catalogWatcher?.cancel()
         catalogWatcher = viewModelScope.launch(Dispatchers.IO) {
-            while (isActive) {
+            while (isActive && catalogWatchActive) {
                 delay(CATALOG_WATCH_INTERVAL)
+                if (!catalogWatchActive) break
                 runCatching { syncCatalogQuietly() }
             }
         }

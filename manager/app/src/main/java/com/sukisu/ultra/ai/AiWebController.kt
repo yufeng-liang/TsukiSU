@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ai
 
+import com.sukisu.ultra.ui.util.sharedOkHttpBuilder
 import com.sukisu.ultra.ai.api.AiGithubUrls
 import com.sukisu.ultra.ai.api.GithubModuleAsset
 
@@ -81,7 +82,7 @@ object AiWebController {
 
     // callTimeout 兜底整次调用（含慢滴响应体），与 AiWebSearch.client 口径对齐（P3-37）；
     // 自定义 Dns 在建连侧复验解析地址，堵 DNS 重绑定窗口（P2-1）。
-    private val client = OkHttpClient.Builder()
+    private val client = sharedOkHttpBuilder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .callTimeout(25, TimeUnit.SECONDS)

@@ -776,12 +776,12 @@ fun downloadBoot(
     var probedKmi: String?
     try {
         onStdout("- Downloading and extracting boot image")
-        val channel = DataSourceChannel(newDownloadClient(), url)
+        val channel = DataSourceChannel(downloadClient, url)
         val magic = readMagic(channel)
         val image = ExtractImage(bootFile, onStdout)
         // Extract the KMI here while the payload is open. ZipFile closes the
         // channel it is built on, so probe on a separate channel.
-        val probeChannel = DataSourceChannel(newDownloadClient(), url)
+        val probeChannel = DataSourceChannel(downloadClient, url)
         probedKmi = probeChannel.use { probeChannel ->
             if (magic == "CrAU") {
                 ExtractImage.probePayload(
@@ -828,7 +828,7 @@ fun downloadBoot(
             var downloadedKernelBoot: File? = null
             if (selectedBoot == null && partition != "boot") {
                 downloadedKernelBoot = File.createTempFile("kpm-remote-boot-", ".img", ksuApp.cacheDir)
-                val kernelChannel = DataSourceChannel(newDownloadClient(), url)
+                val kernelChannel = DataSourceChannel(downloadClient, url)
                 val extractor = ExtractImage(downloadedKernelBoot, onStdout)
                 if (readMagic(kernelChannel) == "CrAU") extractor.consumePayload(kernelChannel, "boot")
                 else extractor.consume(kernelChannel, "boot")
@@ -887,7 +887,7 @@ fun downloadBoot(
 
 suspend fun probeRemoteBootPartitions(url: String): ProbeResult = withContext(Dispatchers.IO) {
     Log.d(TAG, "probe start: $url")
-    val channel = DataSourceChannel(newDownloadClient(), url)
+    val channel = DataSourceChannel(downloadClient, url)
     Log.d(TAG, "probe connected, size=${channel.size()}")
     val magic = readMagic(channel)
     Log.d(TAG, "probe magic: $magic")
@@ -902,8 +902,8 @@ suspend fun probeRemoteBootPartitions(url: String): ProbeResult = withContext(Di
     result
 }
 
-private fun newDownloadClient(): OkHttpClient {
-    return OkHttpClient.Builder()
+private val downloadClient: OkHttpClient by lazy {
+    sharedOkHttpBuilder()
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
         .writeTimeout(20, TimeUnit.SECONDS)

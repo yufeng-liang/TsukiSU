@@ -13,6 +13,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
+import android.os.SystemClock
 import android.provider.MediaStore
 import android.util.Log
 import androidx.core.app.NotificationCompat
@@ -372,7 +373,7 @@ class DownloadService : Service() {
                         displayName = destination.displayName
 
                         destination.openOutputStream().use { fos ->
-                            val buf = ByteArray(8 * 1024)
+                            val buf = ByteArray(64 * 1024)
                             var soFar = 0L
                             val progress = ProgressReporter(id, displayName, total)
                             val source = body.byteStream()
@@ -459,10 +460,18 @@ class DownloadService : Service() {
 
     private inner class ProgressReporter(private val id: Int, private val displayName: String, private val total: Long) {
         private var lastNotifiedProgress = -1
+        private var lastReportedPercent = -1
+        private var lastUiReportAt = 0L
 
         fun report(soFar: Long) {
             if (total <= 0) return
             val percent = ((soFar * 100L) / total).toInt().coerceIn(0, 100)
+            if (percent == lastReportedPercent) return
+            val now = SystemClock.elapsedRealtime()
+            // 百分比本身最多变 100 次；再限制最短刷新间隔，避免高速下载瞬间刷爆全局状态与通知。
+            if (percent < 100 && lastUiReportAt != 0L && now - lastUiReportAt < 120L) return
+            lastReportedPercent = percent
+            lastUiReportAt = now
             DownloadManager.updateProgress(id, percent)
             if (percent - lastNotifiedProgress >= 2 || percent == 100) {
                 notificationManager.notify(id, buildProgressNotification(id, displayName, percent))
