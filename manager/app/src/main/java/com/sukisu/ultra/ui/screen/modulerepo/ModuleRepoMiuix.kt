@@ -682,6 +682,7 @@ fun ModuleRepoScreenMiuix(
                 stringResource(R.string.refresh_refresh),
                 stringResource(R.string.refresh_complete),
             )
+            Box(modifier = Modifier.fillMaxSize().then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)) {
             PullToRefresh(
                 modifier = Modifier.padding(innerPadding.horizontalOnly()),
                 // 骨架屏期间不要把下拉菊花的「刷新中」状态点亮：PullToRefresh 的菊花是排在
@@ -744,7 +745,7 @@ fun ModuleRepoScreenMiuix(
                         }
                     }
                 } else {
-                    Box(modifier = if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier) {
+                    Box {
                         LazyColumn(
                             state = lazyListState,
                             modifier = Modifier
@@ -752,7 +753,6 @@ fun ModuleRepoScreenMiuix(
                                 .fillMaxWidth()
                                 .fillMaxHeight()
                                 .scrollEndHaptic()
-                                .overScrollVertical()
                                 .nestedScroll(scrollBehavior.nestedScrollConnection),
                             contentPadding = PaddingValues(
                                 top = verticalPadding.calculateTopPadding() + 6.dp
@@ -1044,6 +1044,7 @@ fun ModuleRepoScreenMiuix(
                         }
                     }
                 }
+            }
             }
         }
     }
@@ -2798,12 +2799,13 @@ private fun CommentsPageMiuix(
         modifier = Modifier.fillMaxSize(),
     ) {
         // 下拉刷新：刷新时保留旧评论不闪空；失败沿用 loadFailed / pagingError 既有展示路径。
+        Box(modifier = Modifier.fillMaxSize().then(if (backdrop != null && isCurrentPage) Modifier.layerBackdrop(backdrop) else Modifier)) {
         PullToRefresh(
             isRefreshing = state.loading,
             onRefresh = viewModel::refresh,
             modifier = Modifier.fillMaxSize(),
         ) {
-            Box(modifier = if (backdrop != null && isCurrentPage) Modifier.layerBackdrop(backdrop) else Modifier) {
+            Box {
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxSize()
@@ -2958,6 +2960,7 @@ private fun CommentsPageMiuix(
                 }
                 }
             }
+        }
         }
 
         // 发布条：钉在底部，回复目标变化时占位文案跟着换。

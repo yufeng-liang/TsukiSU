@@ -640,6 +640,7 @@ fun ModulePagerMiuix(
                 top = verticalPadding.calculateTopPadding() + 6.dp,
                 bottom = bottomInnerPadding + FloatingActionButtonDefaults.MinHeight + 20.dp + 12.dp,
             )
+            Box(modifier = Modifier.fillMaxSize().then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)) {
             PullToRefresh(
                 modifier = Modifier.padding(innerPadding.horizontalOnly()),
                 isRefreshing = uiState.isRefreshing,
@@ -693,14 +694,13 @@ fun ModulePagerMiuix(
                         isBusy = { latestRefreshing.value },
                         onBeforeJump = { scrollBehavior.expandTopBar() },
                     ) { latestModules.value }
-                    Box(modifier = if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier) {
+                    Box {
                         ModuleList(
                             modifier = Modifier
                                 // 同上：列表为空时不能让录制层按内容宽度收缩，否则顶栏玻璃采样越界。
                                 .fillMaxWidth()
                                 .fillMaxHeight()
                                 .scrollEndHaptic()
-                                .overScrollVertical()
                                 .nestedScroll(scrollBehavior.nestedScrollConnection),
                             modules = modules,
                             updateInfoMap = uiState.updateInfo,
@@ -722,6 +722,7 @@ fun ModulePagerMiuix(
                         )
                     }
                 }
+            }
             }
         }
         }

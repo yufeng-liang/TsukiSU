@@ -3,7 +3,6 @@ package com.sukisu.ultra.ui.util
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -15,7 +14,6 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import com.sukisu.ultra.ui.component.liquid.rememberCombinedBackdrop
 import com.sukisu.ultra.ui.component.miuix.LocalGlassBarBackdrop
-import com.sukisu.ultra.ui.component.miuix.LocalMainPagerBackdropHolder
 import com.sukisu.ultra.ui.component.miuix.progressiveGlassTopBarEnabled
 import com.sukisu.ultra.ui.component.miuix.registerGlassBackdrop
 import com.sukisu.ultra.ui.theme.LocalAppBackgroundBackdrop
@@ -94,19 +92,6 @@ fun rememberBlurBackdrop(
     )
     // 浮层（对话框/底部弹窗/吸底栏）不在页面录制子树里，必须登记后才能取到同一份采样源。
     registerGlassBackdrop(backdrop, enabled = registerForOverlays)
-    // 主页 pager 内的页面同时把这一层登记给 pager 宿主（底栏采样用），
-    // 这样 pager 外层不需要再录一层全屏内容。非 pager 页面这里是 null，直接跳过。
-    val pagerHolder = LocalMainPagerBackdropHolder.current
-    if (pagerHolder != null) {
-        DisposableEffect(pagerHolder, backdrop, registerForOverlays) {
-            if (registerForOverlays) {
-                pagerHolder.register(backdrop)
-                onDispose { pagerHolder.unregister(backdrop) }
-            } else {
-                onDispose {}
-            }
-        }
-    }
     return backdrop
 }
 

@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.add
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
@@ -87,7 +88,6 @@ import com.sukisu.ultra.ui.component.miuix.TopAppBar
 
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
-import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 /**
@@ -208,6 +208,7 @@ fun ModuleUploadHistoryMiuix(
             stringResource(R.string.refresh_refresh),
             stringResource(R.string.refresh_complete),
         )
+        Box(modifier = Modifier.fillMaxSize().then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)) {
         PullToRefresh(
             isRefreshing = mine.loading,
             onRefresh = onRefresh,
@@ -215,12 +216,11 @@ fun ModuleUploadHistoryMiuix(
             // 只留顶部：下拉指示器要落在顶栏下面，不能钻进标题栏里。
             contentPadding = PaddingValues(top = innerPadding.calculateTopPadding()),
         ) {
-            Box(modifier = if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier) {
+            Box {
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxHeight()
                         .scrollEndHaptic()
-                        .overScrollVertical()
                         .nestedScroll(scrollBehavior.nestedScrollConnection)
                         .padding(horizontal = 12.dp),
                     contentPadding = PaddingValues(
@@ -282,6 +282,7 @@ fun ModuleUploadHistoryMiuix(
                     item { Spacer(Modifier.height(24.dp)) }
                 }
             }
+        }
         }
     }
 

@@ -97,7 +97,6 @@ import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
-import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 @Composable
@@ -183,6 +182,7 @@ internal fun DynamicManagersMiuix(
             bottom = FloatingActionButtonDefaults.MinHeight + 20.dp + 12.dp,
         )
 
+        Box(modifier = Modifier.fillMaxSize().then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)) {
         PullToRefresh(
             modifier = Modifier.padding(innerPadding.horizontalOnly()),
             isRefreshing = busy,
@@ -191,15 +191,12 @@ internal fun DynamicManagersMiuix(
             refreshTexts = refreshTexts,
             contentPadding = contentPadding,
         ) {
-            Box(
-                modifier = if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier
-            ) {
+            Box {
                 LazyColumn(
                     state = listState,
                     modifier = Modifier
                         .fillMaxSize()
                         .scrollEndHaptic()
-                        .overScrollVertical()
                         .nestedScroll(scrollBehavior.nestedScrollConnection),
                     contentPadding = contentPadding,
                     overscrollEffect = null,
@@ -253,6 +250,7 @@ internal fun DynamicManagersMiuix(
 
                 }
             }
+        }
         }
     }
 

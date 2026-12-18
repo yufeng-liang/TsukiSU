@@ -94,7 +94,6 @@ import com.sukisu.ultra.ui.component.miuix.TopAppBar
 
 
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
-import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 /**
@@ -504,7 +503,6 @@ private fun MyCommentsScreenMiuix(viewModel: ModuleMyCommentsViewModel) {
                     modifier = Modifier
                         .fillMaxSize()
                         .scrollEndHaptic()
-                        .overScrollVertical()
                         .nestedScroll(scrollBehavior.nestedScrollConnection)
                         .padding(horizontal = 12.dp),
                     contentPadding = PaddingValues(

@@ -8,7 +8,6 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import top.yukonga.miuix.kmp.blur.Backdrop
-import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.nav.core.LocalNavTransitionScope
 
 /**
@@ -100,32 +99,3 @@ internal fun isTopNavEntry(): Boolean {
     }
     return top
 }
-
-/**
- * 主页 pager 当前可见 tab 的整页录制层。
- *
- * Miuix 主页（首页/超级用户/模块/设置）各自会录一整层全屏内容（页面顶栏、FAB 的玻璃都采样它）。
- * 底栏在 Scaffold 的独立槽位，不在页面录制子树里：如果 pager 外层再录一层给底栏采样，同一屏
- * 内容每帧就会被离屏渲染两遍。这里让页面把已经录好的层登记给 pager 宿主、底栏直接采样它，
- * 全屏只录一层；底栏也不在页面录制子树内，不会出现「控件采样包含自己的层」的自采样递归。
- *
- * 只在 MainActivity 的 pager 子树内通过 [LocalMainPagerBackdropHolder] 提供，其他页面为 null。
- */
-class MainPagerBackdropHolder {
-    private val registered = mutableStateListOf<LayerBackdrop>()
-
-    /** 当前可见 tab 的整页录制层；没有页面登记时为 null。 */
-    val backdrop: LayerBackdrop?
-        get() = registered.lastOrNull()
-
-    internal fun register(backdrop: LayerBackdrop) {
-        registered.remove(backdrop)
-        registered.add(backdrop)
-    }
-
-    internal fun unregister(backdrop: LayerBackdrop) {
-        registered.remove(backdrop)
-    }
-}
-
-val LocalMainPagerBackdropHolder = staticCompositionLocalOf<MainPagerBackdropHolder?> { null }

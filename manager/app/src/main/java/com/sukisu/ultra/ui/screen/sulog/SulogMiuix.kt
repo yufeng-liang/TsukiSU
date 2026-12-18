@@ -305,6 +305,7 @@ fun SulogScreenMiuix(
     ) { innerPadding ->
         val verticalPadding = innerPadding.verticalOnly()
         searchStatus.SearchBox {
+            Box(modifier = Modifier.fillMaxSize().then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)) {
             PullToRefresh(
                 modifier = Modifier.padding(innerPadding.horizontalOnly()),
                 isRefreshing = state.isLoading || state.isRefreshing,
@@ -323,7 +324,7 @@ fun SulogScreenMiuix(
                     state.selectedFilePath,
                     onBeforeJump = { scrollBehavior.expandTopBar() },
                 ) { latestVisibleEntries.value }
-                Box(modifier = if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier) {
+                Box {
                     LazyColumn(
                         state = listState,
                         modifier = Modifier
@@ -331,7 +332,6 @@ fun SulogScreenMiuix(
                             .fillMaxWidth()
                             .fillMaxHeight()
                             .scrollEndHaptic()
-                            .overScrollVertical()
                             .nestedScroll(scrollBehavior.nestedScrollConnection),
                         contentPadding = PaddingValues(
                             top = verticalPadding.calculateTopPadding() + 6.dp,
@@ -380,6 +380,7 @@ fun SulogScreenMiuix(
                         }
                     }
                 }
+            }
             }
         }
     }

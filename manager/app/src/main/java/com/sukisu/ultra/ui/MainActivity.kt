@@ -138,8 +138,6 @@ import com.sukisu.ultra.ai.LocalAiProgressiveBlur
 import com.sukisu.ultra.ui.component.miuix.GlassBackdropHolder
 import com.sukisu.ultra.ui.component.miuix.LocalGlassBackdropHolder
 import com.sukisu.ultra.ui.component.miuix.LocalNavBackdropGate
-import com.sukisu.ultra.ui.component.miuix.LocalMainPagerBackdropHolder
-import com.sukisu.ultra.ui.component.miuix.MainPagerBackdropHolder
 import com.sukisu.ultra.ai.api.AiFeatureBridge
 import com.sukisu.ultra.ai.host.ManagerAiTarget
 import com.sukisu.ultra.ui.screen.appicon.AppIconScreen
@@ -1189,21 +1187,18 @@ fun MainScreen(
         UiMode.Material -> MaterialTheme.colorScheme.surfaceContainer // Matches the Material page background behind the glass bar
         UiMode.Miuix -> MiuixTheme.colorScheme.surface
     }
-    // Material 的底栏采样 pager 外层这一层（Material 页面自己不会录整页层）。
-    // Miuix 的底栏改采样当前页已经录好的整页层（见下方 pagerPageBackdropHolder），
-    // pager 外层不再叠第二层全屏录制。
-    val needsBottomBarBackdrop = uiMode == UiMode.Material &&
-        !useNavigationRail &&
+    // 底栏的采样层统一用 pager 外层这一整屏录制层（Material / Miuix 共用）。
+    // 不再让底栏采样「当前 tab 页自己的录制层」：页面层只在 settledPage 时登记，而且录制节点在
+    // 各页内部——切 tab 时旧页的层跟着 pager 滑出屏幕、采样坐标越界；下拉刷新时录制节点又被
+    // 刷新头推着下移/变矮——两种情况采样都会落空，底栏只剩 0.4 的透明底，看起来就是「透明了」。
+    // pager 外层这层固定在屏幕上、录制整个 pager 的最终画面（含转场中的两页），任何时刻采样都对得上。
+    val needsBottomBarBackdrop = !useNavigationRail &&
         enableBlur &&
         (enableFloatingBottomBarBlur || enableProgressiveBlur)
 
     val backdrop = rememberLayerBackdrop(
         backgroundColor = if (hasCustomBackground) surfaceColor.copy(alpha = cardAlpha) else surfaceColor,
     )
-    // Miuix 主页（首页/超级用户/模块/设置）各自录制整页内容给顶栏/FAB 的玻璃采样，
-    // 这里收集当前可见 tab 的那一层，交给独立槽位里的底栏采样：全屏只录一层；
-    // 底栏本身在页面录制子树之外，不会形成「采样层包含自己」的自采样递归。
-    val pagerPageBackdropHolder = remember { MainPagerBackdropHolder() }
 
     // 玻璃侧栏的采样层与展开状态只在 Miuix 宽屏导航栏模式下创建；
     // 玻璃条件不成立时继续使用原有的 SideRail + NavigationRail 布局。
@@ -1257,7 +1252,7 @@ fun MainScreen(
         val pagerContent = @Composable { bottomInnerPadding: Dp ->
             HorizontalPager(
                 modifier = Modifier
-                    // Material 的底栏采样 pager 这一层；Miuix 由页面各自录制整页层，pager 不再叠第二层录制。
+                    // 底栏的采样层：录 pager 的最终画面（含转场中的两页），固定在屏幕上不随页面平移/拉伸。
                     .then(if (needsBottomBarBackdrop) Modifier.layerBackdrop(backdrop) else Modifier),
                     state = mainPagerState.pagerState,
                     // 只常驻当前页的左右邻居：四页全留（3）会把「设置」这种重页面一直挂在
@@ -1280,13 +1275,11 @@ fun MainScreen(
                         pagerState = mainPagerState.pagerState,
                         railState = if (glassRailEnabled) glassRailState else null,
                     ) {
-                        CompositionLocalProvider(LocalMainPagerBackdropHolder provides pagerPageBackdropHolder) {
-                            when (page) {
-                                0 -> if (contentReady || isCurrentPage) HomePager(navController, bottomInnerPadding, isCurrentPage)
-                                1 -> if (contentReady || isCurrentPage) SuperUserPager(navController, bottomInnerPadding, isCurrentPage)
-                                2 -> if (contentReady || isCurrentPage) ModulePager(bottomInnerPadding, isCurrentPage)
-                                3 -> if (contentReady || isCurrentPage) SettingPager(navController, bottomInnerPadding, isCurrentPage)
-                            }
+                        when (page) {
+                            0 -> if (contentReady || isCurrentPage) HomePager(navController, bottomInnerPadding, isCurrentPage)
+                            1 -> if (contentReady || isCurrentPage) SuperUserPager(navController, bottomInnerPadding, isCurrentPage)
+                            2 -> if (contentReady || isCurrentPage) ModulePager(bottomInnerPadding, isCurrentPage)
+                            3 -> if (contentReady || isCurrentPage) SettingPager(navController, bottomInnerPadding, isCurrentPage)
                         }
                     }
                 }
@@ -1354,10 +1347,10 @@ fun MainScreen(
             }
         } else {
             val bottomBar = @Composable {
-                // 在底栏自己的组合作用域里读 pagerPageBackdropHolder：页面登记/注销采样层
-                // （切 tab、首帧登记）只让底栏这一小段重组，不带着整个 MainScreen 重来一遍。
+                // 底栏采样 pager 外层这一整屏录制层（gradient 时与壁纸层叠加）。
+                // 模糊关闭 / 宽屏 rail 模式下采样层没开，给 null，让底栏走不透明回退。
                 val bottomBarBackdrop = if (uiMode == UiMode.Miuix) {
-                    rememberBackdropWithAppBackground(pagerPageBackdropHolder.backdrop)
+                    if (needsBottomBarBackdrop) rememberBackdropWithAppBackground(backdrop) else null
                 } else {
                     backdrop
                 }

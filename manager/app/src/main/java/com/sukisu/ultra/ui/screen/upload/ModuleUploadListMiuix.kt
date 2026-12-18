@@ -498,6 +498,7 @@ fun ModuleUploadListMiuix(
                 stringResource(R.string.refresh_refresh),
                 stringResource(R.string.refresh_complete),
             )
+            Box(modifier = Modifier.fillMaxSize().then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)) {
             PullToRefresh(
                 // 只跟刷新走，不跟 busy：busy 里还含「查重」和首次载入，
                 // 那两件事由顶栏底边那条细进度条负责。
@@ -507,14 +508,13 @@ fun ModuleUploadListMiuix(
                 // 只留顶部：下拉指示器要落在顶栏下面，不能钻进标题栏里。
                 contentPadding = PaddingValues(top = innerPadding.calculateTopPadding()),
             ) {
-                Box(modifier = if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier) {
+                Box {
                     LazyColumn(
                         modifier = Modifier
                             // 空列表时按内容收缩会让录制层变窄，顶栏玻璃采样越界出现黑块。
                             .fillMaxWidth()
                             .fillMaxHeight()
                             .scrollEndHaptic()
-                            .overScrollVertical()
                             .nestedScroll(scrollBehavior.nestedScrollConnection)
                             .padding(horizontal = 12.dp),
                         state = listState,
@@ -631,6 +631,7 @@ fun ModuleUploadListMiuix(
                         }
                     }
                 }
+            }
             }
         }
     }

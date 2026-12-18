@@ -103,7 +103,6 @@ import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogMotion
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
-import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 @Composable
@@ -174,6 +173,7 @@ fun KpmMiuix(viewModel: KpmViewModel, actions: KpmActions, bottomInnerPadding: D
             end = 16.dp,
             bottom = bottomInnerPadding + 112.dp
         )
+        Box(modifier = Modifier.fillMaxSize().then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)) {
         PullToRefresh(
             modifier = Modifier.padding(padding.horizontalOnly()),
             isRefreshing = state.isRefreshing, onRefresh = actions.onRefresh,
@@ -181,10 +181,10 @@ fun KpmMiuix(viewModel: KpmViewModel, actions: KpmActions, bottomInnerPadding: D
                 stringResource(R.string.refresh_refresh), stringResource(R.string.refresh_complete)),
             contentPadding = PaddingValues(top = verticalPadding.calculateTopPadding())
         ) {
-            Box(modifier = if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier) {
+            Box {
                 LazyColumn(
                     state = listState,
-                    modifier = Modifier.fillMaxSize().scrollEndHaptic().overScrollVertical()
+                    modifier = Modifier.fillMaxSize().scrollEndHaptic()
                         .nestedScroll(scrollBehavior.nestedScrollConnection),
                     contentPadding = contentPadding, verticalArrangement = Arrangement.spacedBy(12.dp),
                     overscrollEffect = null
@@ -351,6 +351,7 @@ fun KpmMiuix(viewModel: KpmViewModel, actions: KpmActions, bottomInnerPadding: D
                     }
                 }
             }
+        }
         }
     }
     KpmMiuixDialogs(state, actions)

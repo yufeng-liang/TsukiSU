@@ -107,7 +107,6 @@ import top.yukonga.miuix.kmp.overlay.OverlayListPopup
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
-import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 /**
@@ -241,6 +240,7 @@ fun AppProfileTemplateScreenMiuix(
             stringResource(R.string.refresh_complete),
         )
         val verticalPadding = innerPadding.verticalOnly()
+        Box(modifier = Modifier.fillMaxSize().then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)) {
         PullToRefresh(
             modifier = Modifier.padding(innerPadding.horizontalOnly()),
             isRefreshing = state.isRefreshing,
@@ -251,12 +251,11 @@ fun AppProfileTemplateScreenMiuix(
                 top = verticalPadding.calculateTopPadding() + 12.dp,
             ),
         ) {
-            Box(modifier = if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier) {
+            Box {
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxHeight()
                         .scrollEndHaptic()
-                        .overScrollVertical()
                         .nestedScroll(nestedScrollConnection)
                         .nestedScroll(scrollBehavior.nestedScrollConnection)
                         .padding(horizontal = 12.dp),
@@ -282,6 +281,7 @@ fun AppProfileTemplateScreenMiuix(
                     }
                 }
             }
+        }
         }
     }
 }

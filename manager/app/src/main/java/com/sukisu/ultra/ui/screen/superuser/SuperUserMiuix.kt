@@ -552,6 +552,7 @@ fun SuperUserPagerMiuix(
             )
 
             val expandedUids = remember { mutableStateOf(setOf<Int>()) }
+            Box(modifier = Modifier.fillMaxSize().then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)) {
             PullToRefresh(
                 modifier = Modifier.padding(innerPadding.horizontalOnly()),
                 isRefreshing = uiState.isRefreshing,
@@ -565,7 +566,7 @@ fun SuperUserPagerMiuix(
                     top = verticalPadding.calculateTopPadding() + 6.dp
                 ),
             ) {
-                Box(modifier = if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier) {
+                Box {
                     LazyColumn(
                         state = lazyListState,
                         modifier = Modifier
@@ -574,7 +575,6 @@ fun SuperUserPagerMiuix(
                             .fillMaxWidth()
                             .fillMaxHeight()
                             .scrollEndHaptic()
-                            .overScrollVertical()
                             .nestedScroll(scrollBehavior.nestedScrollConnection),
                         contentPadding = PaddingValues(
                             top = verticalPadding.calculateTopPadding() + 6.dp
@@ -660,6 +660,7 @@ fun SuperUserPagerMiuix(
                         }
                     }
                 }
+            }
             }
         }
     }
