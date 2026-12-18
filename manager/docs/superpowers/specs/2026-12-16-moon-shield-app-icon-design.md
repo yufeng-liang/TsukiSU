@@ -3,7 +3,7 @@
 ## 1. 目标
 
 替换默认 App 图标的二次元风格（上游 `ic_launcher_foreground.xml`），改为「深蓝渐变夜空 + 月牙」的代码绘制纯矢量图标；
-启动画面分两层：系统 Splash（深蓝纯色背景 + 居中月牙）→ App 全屏沉浸启动页（整屏夜空 + 月牙 + 7 颗星）。
+启动画面分两层：系统 Splash（深蓝纯色背景 + 居中静态月牙）→ App 全屏沉浸启动页（整屏渐变夜空 + 位置大小完全一致的静态月牙 + 缺口右侧一颗星）。
 
 非目标：不动另外三套内置图标（KernelSU / Logo / zako），不改图标选择逻辑（默认 `default` 原地替换资源）。
 
@@ -22,20 +22,21 @@
 ### 3.1 系统 Splash（Android 12+ SplashScreen API）
 
 - `windowSplashScreenBackground` = `@color/splash_window_background`（`#141A44`，明暗主题一致）。
-- `ic_launcher_splash.xml`（animated-vector）引用 `ic_launcher_splash_foreground.xml`，只含 0.80 倍缩放的月牙（`splash_main_body`），动画 `anim_splash_main.xml`：420ms 内缩放 0.84→1、上浮 16→0。
-- 系统可见区域是半径约 171（512 画布单位）的圆，所以系统层不放星星；旧 `anim_splash_accent.xml` 已删除。
+- `windowSplashScreenAnimatedIcon` 直接引用静态矢量 `@drawable/ic_launcher_splash_foreground`（不再用 animated-vector，已删除 `ic_launcher_splash.xml`、`anim_splash_main.xml`、`interpolator_splash_main.xml` 与 `windowSplashScreenAnimationDuration`）。
+- 由真机（1080×2400 @ 420dpi）冷启动录屏逐帧测算，系统图标框约 288dp（756px）居中在窗口正中，可见圆形遮罩半径约 170.5/512；月牙最远点距画布中心 152.7/512，故取 `SPLASH_MOON_SCALE = 1.10`（167.9/512，圆内不裁切但余量仅约 1.4dp），即外圆半径 ≈ 85.4dp、圆心相对屏幕中心右偏 ≈ 13.6dp。
 
 ### 3.2 App 全屏沉浸启动页（`ui/component/splash/SplashScreen.kt`）
 
-- 以 390×844 手机屏为基准：月牙外圆半径 R = min(宽,高)×0.22，外圆圆心在屏幕高度 40% 处、水平中心右偏 0.1594R。
-- 整屏径向渐变夜空；月牙；7 颗星（3 颗四角星芒 + 4 颗圆点，各带柔光外圈）：6 颗撒在屏幕四角与边缘，1 颗大星芒在月牙缺口里当焦点。
-- 时间轴：0ms 起月牙从系统落点过渡到终态（420ms，先快后慢）；70ms 起每 70ms 一颗星依次弹出/回缩/再闪/定住（单颗 260ms，末颗 760ms 落定），之后轻柔呼吸闪烁；App 名、副标题、底部标语随后淡入；最短展示 850ms，退出淡出 + 放大 360ms。
+- 月牙几何与系统 Splash 完全相同（288dp 图标框居中、1.10 倍缩放、圆心在屏幕正中），**全程静止，不缩放不位移**。
+- 背景：渐变夜空（中心 `#242C68` → 边缘 `#0C1026`）；第一帧先盖一层与系统 Splash 相同的纯色 `#141A44`，420ms 内淡出露出渐变，实现背景无闪变交接。
+- 唯一一颗星：四角星芒，位于缺口弧线中点——把月牙补成完整外圆时要补的那段右半边弧的中点，即外圆圆心正右方 1.00R 的圆周上（垂直居中 dy=0），尺寸 0.155R、柔光外圈 1.55× / 14% 亮度；延迟 80ms 后由 16% 亮度经 520ms 缓出升到 100% 并永久停住（不旋转、不缩放、不循环）。
+- 时间轴：0–420ms 背景纯色→渐变；80–600ms 星星点亮；200–620ms App 名淡入；260–620ms 底部 slogan 淡入（到 850ms 最短展示结束前可完整停留约 230ms）；月牙与星星 600ms 后不再变化，停止逐帧刷新（`ANIM_DRAW_END`）；最短展示 850ms 后仅淡出 360ms（去掉原来的放大退出）。
 
-### 3.3 系统 Splash → 全屏启动页的衔接
+### 3.3 系统 Splash → 全屏启动页的衔接（2026-12-18 修订）
 
-- 系统层图标框 240dp 居中 → 月牙外圆半径 51.75dp、圆心相对屏幕中心右偏 8.25dp。
-- 全屏启动页第一帧严格复刻该落点（同一套公式常量，位于 `SplashScreen.kt` 顶部），之后 420ms 连续插值到全屏终态；根节点 `enter = EnterTransition.None`（直接不透明呈现，系统退出淡出自带过渡），避免两层交叉淡入导致重影/变暗。
-- 若特定 ROM 的系统 Splash 图标框有垂直偏移，只需调整 `cyStart`。
+- 两层月牙使用同一套常量（`SYS_SPLASH_ICON_DP=288`、`SPLASH_MOON_SCALE=1.10`、月牙比例 `138/112/56`），中心都取屏幕/window 正中，因此交接时月牙「原地不动」，只有背景从纯色平滑过渡到渐变。
+- 根节点 `enter = EnterTransition.None`（直接不透明呈现，系统退出淡出自带过渡），避免两层交叉淡入导致重影/变暗。
+- 若后续实测该系统层的月牙与按 288dp 计算的数值存在偏差，只需调整 `SplashScreen.kt` 中 `drawNightSky` 里的几何或 `SYS_SPLASH_ICON_DP`（须与矢量一致）。
 
 ## 4. 验证
 
