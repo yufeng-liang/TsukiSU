@@ -84,9 +84,15 @@ class DownloadStoreTest {
             }
         }
         assertThrows(IOException::class.java) { RegistryDownloadStore.download(failing, root, expected, "m.zip") }
+        // 分批喂数据（每块 4KB），不依赖生产代码内部的缓冲区大小：确保 checkActive 被调用 3 次以上以模拟中途取消。
+        val chunked = object : InputStream() {
+            private val src = ByteArrayInputStream(data)
+            override fun read(): Int = src.read()
+            override fun read(b: ByteArray, off: Int, len: Int): Int = src.read(b, off, minOf(len, 4096))
+        }
         var calls = 0
         assertThrows(IllegalStateException::class.java) {
-            RegistryDownloadStore.download(ByteArrayInputStream(data), root, expected, "m.zip", checkActive = {
+            RegistryDownloadStore.download(chunked, root, expected, "m.zip", checkActive = {
                 if (++calls > 2) throw IllegalStateException("cancelled")
             })
         }
