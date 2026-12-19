@@ -50,6 +50,7 @@ import com.sukisu.ultra.ui.LocalUiMode
 import com.sukisu.ultra.ui.UiMode
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogMotion
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
+import com.sukisu.ultra.ui.component.rendered
 import com.sukisu.ultra.ui.theme.miuixSuccessColor
 import top.yukonga.miuix.kmp.basic.ButtonDefaults as ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
