@@ -173,7 +173,9 @@ fun HomePagerMaterial(
                     )
                 }
             }
-            if (state.checkUpdateEnabled) {
+            // 和 updateProgress 同理：没有新版本时 UpdateCard 内部不产生布局节点，
+            // 无条件建 item 会留下 0 高度条目，spacedBy 把它上下都算间距，空隙翻倍。
+            if (state.showUpdateCard) {
                 item(key = "updateCard") {
                     UpdateCard(state = state, actions = actions)
                 }
@@ -237,8 +239,10 @@ fun HomePagerMaterial(
                     )
                 }
             }
-            item(key = "statsRow") {
-                StatsRow(state = state, actions = actions)
+            if (state.hasStats) {
+                item(key = "statsRow") {
+                    StatsRow(state = state, actions = actions)
+                }
             }
             item(key = "infoCard") {
                 InfoCard(systemInfo = state.systemInfo, showFullStatus = state.showFullStatus)

@@ -199,6 +199,21 @@ data class HomeUiState(
 
     val showReleaseUpdatePrompt: Boolean
         get() = updateProgress?.isBlocking != true
+
+    /**
+     * 主页「发现新版本」提示卡是否真的会有内容。
+     *
+     * 卡片内部靠 RevealAnimatedVisibility 控制显隐，不可见时不产生任何布局节点；
+     * 如果外层 LazyColumn 仍然为它建一个 item，这个 0 高度条目照样会被 spacedBy
+     * 在上下各加一段间距，把相邻卡片之间的距离撑成两倍。所以调用方要按这个值
+     * 决定是否添加 item，而不是只判断 [checkUpdateEnabled]。
+     */
+    val showUpdateCard: Boolean
+        get() = checkUpdateEnabled && hasUpdate && showReleaseUpdatePrompt
+
+    /** 统计卡片行三项计数任一有值才有内容；全为 null 时不应生成该 item（理由同 [showUpdateCard]）。 */
+    val hasStats: Boolean
+        get() = superuserCount != null || moduleCount != null || kpmCount != null
 }
 
 @Immutable

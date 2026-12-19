@@ -543,7 +543,7 @@ fun ModuleRepoScreenMiuix(
                                         if (module.stargazerCount > 0) {
                                             Row(verticalAlignment = Alignment.CenterVertically) {
                                                 Icon(
-                                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.TopDownloads),
+                                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Starred),
                                                     contentDescription = stringResource(R.string.module_repo_stars_cd),
                                                     tint = colorScheme.onSurfaceVariantSummary,
                                                     modifier = Modifier.size(16.dp)
@@ -1012,7 +1012,7 @@ fun ModuleRepoScreenMiuix(
                                             if (module.stargazerCount > 0) {
                                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                                     Icon(
-                                                        painter = rememberSymbolPainter(MiuixIcons.Symbol.TopDownloads),
+                                                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Starred),
                                                         contentDescription = stringResource(R.string.module_repo_stars_cd),
                                                         tint = colorScheme.onSurfaceVariantSummary,
                                                         modifier = Modifier.size(14.dp)
@@ -1878,7 +1878,7 @@ fun InfoPage(
                             if (module.stargazerCount > 0) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Icon(
-                                        painter = rememberSymbolPainter(MiuixIcons.Symbol.TopDownloads),
+                                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Starred),
                                         contentDescription = stringResource(R.string.module_repo_stars_cd),
                                         tint = colorScheme.onSurfaceVariantSummary,
                                         modifier = Modifier.size(16.dp)
