@@ -84,6 +84,8 @@ data class RepoModuleArg(
     val authorGithubUrl: String = "",
     /** 源码仓库校验证据。只带页面用得到的几项，不把整个 versions 塞进导航参数。 */
     val repoEvidence: RepoEvidenceArg = RepoEvidenceArg(),
+    /** 官方索引的自动检查摘要；null 表示没有或不是受信源。 */
+    val autoCheck: AutoCheckArg? = null,
     /** Other repositories publishing the same module, merged away by deduplication. */
     val alternateSourceNames: List<String> = emptyList(),
     val readmeUrl: String? = null,

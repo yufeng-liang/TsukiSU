@@ -3,6 +3,7 @@ package com.sukisu.ultra.ai.host
 import com.sukisu.ultra.data.model.RepoModule
 import com.sukisu.ultra.ui.screen.modulerepo.AuthorArg
 import com.sukisu.ultra.ui.screen.modulerepo.RepoModuleArg
+import com.sukisu.ultra.ui.screen.modulerepo.autoCheckArg
 import com.sukisu.ultra.ui.screen.modulerepo.repoModuleReleases
 
 /**
@@ -30,6 +31,7 @@ internal fun RepoModule.toRepoModuleArg(): RepoModuleArg = RepoModuleArg(
     authorCoolapkUrl = authorCoolapkUrl,
     authorGithubUrl = authorGithubUrl,
     alternateSourceNames = alternateSourceNames,
+    autoCheck = autoCheckArg(),
     readmeUrl = mmrl?.readmeUrl,
     webUrl = mmrl?.supportUrl,
     registryBaseUrl = registry?.baseUrl,

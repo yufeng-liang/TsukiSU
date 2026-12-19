@@ -571,6 +571,8 @@ private fun RepoModuleList(
                 module.repoCoversLatest,
                 module.repoLicense,
             ) { repoSourceBadge(module) }
+            // 自动检查只展示受信源的数据；风险标签与详情页用同一套映射。
+            val autoCheck = remember(module.sourceId, module.autoCheck) { module.autoCheckArg() }
             // 点赞数优先用本次会话的覆盖值（点赞后立即更新），否则用索引快照。
             val likes = likeOverrides[module.moduleId] ?: module.likes
             val liked = module.moduleId in likedModuleIds
@@ -619,7 +621,7 @@ private fun RepoModuleList(
                     }
 
                     if (module.metamodule || module.zygisk || module.sourceName.isNotEmpty() || sourceBadge != null ||
-                        installState != RepoInstallState.NotInstalled
+                        autoCheck != null || installState != RepoInstallState.NotInstalled
                     ) {
                         // FlowRow 而非 Row：徽标多了能折行，避免把卡片撑出横向溢出。
                         FlowRow(
@@ -664,6 +666,14 @@ private fun RepoModuleList(
                                     } else {
                                         MaterialTheme.colorScheme.surfaceContainerHighest
                                     },
+                                )
+                            }
+                            if (autoCheck != null) {
+                                val riskColor = autoCheckRiskColor(autoCheck.risk)
+                                StatusTag(
+                                    label = stringResource(autoCheckRiskLabel(autoCheck.risk)),
+                                    contentColor = riskColor,
+                                    backgroundColor = riskColor.copy(alpha = 0.14f),
                                 )
                             }
                             if (installState != RepoInstallState.NotInstalled) {
@@ -1192,6 +1202,7 @@ fun ModuleRepoDetailScreenMaterial(
                             summary = module.summary,
                             showSummary = showSummary,
                             evidence = module.repoEvidence,
+                            autoCheck = module.autoCheck,
                             innerPadding = paddedInnerPadding,
                             scrollBehavior = scrollBehavior,
                             onOpenPost = { url ->
@@ -1258,6 +1269,7 @@ private fun CoolapkInfoPage(
     summary: String,
     showSummary: Boolean,
     evidence: RepoEvidenceArg,
+    autoCheck: AutoCheckArg?,
     innerPadding: PaddingValues,
     scrollBehavior: TopAppBarScrollBehavior,
     onOpenPost: (String) -> Unit,
@@ -1424,6 +1436,7 @@ private fun CoolapkInfoPage(
         }
         // 出处信息之后接源码仓库的校验证据：仓库、LICENSE、命中的 Release 与摘要。
         sourceEvidenceItems(evidence = evidence, onOpenUrl = onOpenUrl)
+        if (autoCheck != null) autoCheckItemsMaterial(autoCheck)
         item { Spacer(Modifier.height(12.dp)) }
     }
 }
@@ -1543,6 +1556,63 @@ private fun LazyListScope.sourceEvidenceItems(
                 MaterialTheme.colorScheme.primary
             } else {
                 MaterialTheme.colorScheme.onSurfaceVariant
+            },
+        )
+    }
+}
+
+/**
+ * 信息页的「自动检查」区块（Material 版）：风险等级 + 扫出的能力标签 + 检查时间，
+ * 文案与 Miuix 版共用同一份映射，末尾明确写出「只标特征，不代表恶意」。
+ */
+private fun LazyListScope.autoCheckItemsMaterial(ac: AutoCheckArg) {
+    if (ac.isEmpty) return
+    item {
+        val riskColor = autoCheckRiskColor(ac.risk)
+        SegmentedColumn(
+            title = stringResource(R.string.module_auto_check_title),
+            modifier = Modifier
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 8.dp),
+            content = buildList<@Composable () -> Unit> {
+                add {
+                    SegmentedListItem(
+                        headlineContent = {
+                            Text(
+                                text = stringResource(autoCheckRiskLabel(ac.risk)),
+                                color = riskColor,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        },
+                        supportingContent = {
+                            Text(text = stringResource(autoCheckRiskHint(ac.risk)))
+                        },
+                    )
+                }
+                for (key in ac.knownFeatures()) {
+                    val labelRes = autoCheckFeatureLabel(key) ?: continue
+                    val descRes = autoCheckFeatureDescription(key) ?: continue
+                    add {
+                        SegmentedListItem(
+                            headlineContent = { Text(text = stringResource(labelRes)) },
+                            supportingContent = { Text(text = stringResource(descRes)) },
+                        )
+                    }
+                }
+                add {
+                    SegmentedListItem(
+                        headlineContent = {
+                            Text(
+                                text = stringResource(
+                                    R.string.module_auto_check_disclaimer,
+                                    formatEpochTime(LocalContext.current, ac.checkedAt),
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        },
+                    )
+                }
             },
         )
     }
@@ -2201,6 +2271,7 @@ fun InfoPage(
             hasPublicSource = module.repoEvidence.repoUrl.isNotEmpty() || sourceUrl.isNotEmpty(),
             onOpenUrl = { uriHandler.safeOpenUri(it) },
         )
+        if (module.autoCheck != null) autoCheckItemsMaterial(module.autoCheck)
     }
 }
 

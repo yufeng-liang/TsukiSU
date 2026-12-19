@@ -2,6 +2,7 @@ package com.sukisu.ultra.data.repository
 
 import com.sukisu.ultra.data.model.Author
 import com.sukisu.ultra.data.model.AuthorLinks
+import com.sukisu.ultra.data.model.AutoCheckInfo
 import com.sukisu.ultra.data.model.GitHubRepoAddress
 import com.sukisu.ultra.data.model.MmrlModuleInfo
 import com.sukisu.ultra.data.model.MmrlVersion
@@ -341,6 +342,8 @@ object RepoModuleParser {
             // 索引显式给了布尔就按它；没给时按「最新版有没有 repoTag」派生，
             // 免得旧索引只有仓库地址、却被列表说成「最新版未覆盖」。
             repoCoversLatest = repoCoversLatestOf(item, latest),
+            // 自动检查摘要：只认官方约定的 schema / 风险枚举，读不懂就当索引没给。
+            autoCheck = autoCheckOf(item),
             mmrl = MmrlModuleInfo(
                 readmeUrl = stripTicks(optStringSafe(item, "readme")).trim().ifEmpty { null },
                 supportUrl = stripTicks(optStringSafe(item, "support")).trim().ifEmpty { null },
@@ -378,6 +381,35 @@ object RepoModuleParser {
         if (explicit is Boolean) return explicit
         return latest?.repoTag?.isNotEmpty() == true
     }
+
+    /**
+     * 解析索引里的 autoCheck 摘要。只认官方 schema 与 low/medium/high 三档；
+     * 形状读不懂就返回 null（界面整块不画），不猜、不把未知字符串当风险等级。
+     */
+    private fun autoCheckOf(item: JSONObject): AutoCheckInfo? {
+        val raw = item.optJSONObject("autoCheck") ?: return null
+        if (optStringSafe(raw, "schema") != AUTO_CHECK_SCHEMA) return null
+        val risk = optStringSafe(raw, "risk").lowercase(Locale.ROOT)
+        if (risk !in AutoCheckInfo.RISKS) return null
+        val checkedAt = optEpochMillis(raw, "checkedAt")
+        if (checkedAt <= 0L) return null
+        val features = LinkedHashSet<String>()
+        val arr = raw.optJSONArray("features")
+        if (arr != null) {
+            for (i in 0 until arr.length()) {
+                val key = (arr.opt(i) as? String)?.trim().orEmpty()
+                if (key in AutoCheckInfo.FEATURE_KEYS) features.add(key)
+            }
+        }
+        return AutoCheckInfo(
+            risk = risk,
+            // 保持与索引约定的固定顺序，避免同一组标签因数组顺序变化而抖动。
+            features = AutoCheckInfo.FEATURE_KEYS.filter { it in features },
+            checkedAt = checkedAt,
+        )
+    }
+
+    private val AUTO_CHECK_SCHEMA = "sukisu-auto-check-v1"
 
     private val REPO_DIGEST_RE = Regex("^sha256:[0-9a-f]{64}$")
     private val SHA256_HEX_RE = Regex("^[0-9a-f]{64}$")

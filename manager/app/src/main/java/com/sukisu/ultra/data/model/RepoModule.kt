@@ -62,6 +62,27 @@ data class MmrlModuleInfo(
 )
 
 /**
+ * 自动检查摘要：由官方索引从审核报告算出的能力标签与参考风险等级。
+ *
+ * 只代表「机器扫出的代码特征」，不代表模块有恶意；第三方源不自报这一块。
+ */
+@Immutable
+data class AutoCheckInfo(
+    /** low / medium / high */
+    val risk: String,
+    /** network / exec / binary / system / delete / privacy / partial */
+    val features: List<String> = emptyList(),
+    /** 检查时间，epoch 毫秒；0 表示索引没给。 */
+    val checkedAt: Long = 0L,
+) {
+    companion object {
+        val RISKS = setOf("low", "medium", "high")
+        /** 固定顺序，解析与界面都按它筛/排，避免同一组标签因输入顺序不同而漂。 */
+        val FEATURE_KEYS = listOf("network", "exec", "binary", "system", "delete", "privacy", "partial")
+    }
+}
+
+/**
  * Extra data carried by modules from a KernelSU v1 registry (`modules.kernelsu.org`).
  *
  * Such an index lists only the newest version and no download address at all: the releases live in
@@ -142,6 +163,8 @@ data class RepoModule(
      * 空索引缺省 false。
      */
     val verified: Boolean = false,
+    /** 官方审核索引给出的自动检查摘要；旧索引 / 第三方源为 null。 */
+    val autoCheck: AutoCheckInfo? = null,
     /**
      * Names of the other repositories that publish this same module and lost the merge, so a
      * deduplicated list can still say where else the module is available.

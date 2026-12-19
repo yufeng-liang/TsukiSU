@@ -2,6 +2,7 @@ package com.sukisu.ultra.ui.screen.modulerepo
 
 import android.util.Log
 import com.sukisu.ultra.data.model.Author
+import com.sukisu.ultra.data.model.AutoCheckInfo
 import com.sukisu.ultra.data.model.MmrlModuleInfo
 import com.sukisu.ultra.data.model.MmrlVersion
 import com.sukisu.ultra.data.model.RegistryModuleInfo
@@ -13,6 +14,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.util.Locale
 
 /**
  * 商店索引的磁盘快照（私有文件，JSON）。
@@ -139,6 +141,18 @@ object RepoIndexCache {
         json.put("repoLicense", m.repoLicense)
         json.put("repoCoversLatest", m.repoCoversLatest)
 
+        m.autoCheck?.let { autoCheck ->
+            val featuresArr = JSONArray()
+            autoCheck.features.forEach { featuresArr.put(it) }
+            json.put(
+                "autoCheck",
+                JSONObject()
+                    .put("risk", autoCheck.risk)
+                    .put("features", featuresArr)
+                    .put("checkedAt", autoCheck.checkedAt)
+            )
+        }
+
         val authorsArr = JSONArray()
         m.authorList.forEach { authorsArr.put(JSONObject().put("name", it.name).put("link", it.link)) }
         json.put("authorList", authorsArr)
@@ -196,6 +210,26 @@ object RepoIndexCache {
             )
         }
         return json
+    }
+
+    private fun decodeAutoCheck(row: JSONObject?): AutoCheckInfo? {
+        if (row == null) return null
+        val risk = row.optString("risk", "").trim().lowercase(Locale.ROOT)
+        if (risk !in AutoCheckInfo.RISKS) return null
+        val checkedAt = row.optLong("checkedAt", 0L)
+        if (checkedAt <= 0L) return null
+        val keys = HashSet<String>()
+        val arr = row.optJSONArray("features")
+        if (arr != null) {
+            for (i in 0 until arr.length()) {
+                arr.optString(i, "").trim().takeIf { it in AutoCheckInfo.FEATURE_KEYS }?.let { keys.add(it) }
+            }
+        }
+        return AutoCheckInfo(
+            risk = risk,
+            features = AutoCheckInfo.FEATURE_KEYS.filter { it in keys },
+            checkedAt = checkedAt,
+        )
     }
 
     private fun decodeModule(j: JSONObject): RepoModule? {
@@ -265,6 +299,8 @@ object RepoIndexCache {
             )
         }
 
+        val autoCheck = decodeAutoCheck(j.optJSONObject("autoCheck"))
+
         return RepoModule(
             moduleId = moduleId,
             moduleName = moduleName,
@@ -295,6 +331,7 @@ object RepoIndexCache {
             repoCheckedAt = j.optLong("repoCheckedAt", 0L),
             repoLicense = j.optString("repoLicense", ""),
             repoCoversLatest = j.optBoolean("repoCoversLatest", false),
+            autoCheck = autoCheck,
             alternateSourceNames = alternateSourceNames,
             mmrl = mmrl,
             registry = registry,

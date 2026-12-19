@@ -406,6 +406,8 @@ fun ModuleRepoScreenMiuix(
                     items(state.searchResults, key = { "${it.sourceId}|${it.moduleId}" }, contentType = { "module" }) { module ->
                         // 源码状态只有一枚，判据与 Material 侧共用同一个函数。
                         val sourceBadge = repoSourceBadge(module)
+                        // 自动检查只展示受信源数据；风险枚举与详情页共用映射。
+                        val autoCheck = module.autoCheckArg()
                         // 点赞数优先用本次会话的覆盖值，否则用索引快照。
                         val likes = state.likeOverrides[module.moduleId] ?: module.likes
                         val liked = module.moduleId in state.likedModuleIds
@@ -503,6 +505,21 @@ fun ModuleRepoScreenMiuix(
                                                             colorScheme.surfaceContainer
                                                         }
                                                     )
+                                                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1
+                                            )
+                                        }
+                                        if (autoCheck != null) {
+                                            val riskColor = autoCheckRiskColor(autoCheck.risk)
+                                            Text(
+                                                text = stringResource(autoCheckRiskLabel(autoCheck.risk)),
+                                                style = MiuixTheme.textStyles.footnote1,
+                                                color = riskColor,
+                                                modifier = Modifier
+                                                    .padding(start = 6.dp)
+                                                    .clip(RoundedCornerShape(6.dp))
+                                                    .background(riskColor.copy(alpha = 0.14f))
                                                     .padding(horizontal = 6.dp, vertical = 2.dp),
                                                 fontWeight = FontWeight.Bold,
                                                 maxLines = 1
@@ -2049,6 +2066,7 @@ fun InfoPage(
                 hasPublicSource = module.repoEvidence.repoUrl.isNotEmpty() || sourceUrl.isNotEmpty(),
                 onOpenUrl = { uriHandler.safeOpenUri(it) },
             )
+            if (module.autoCheck != null) autoCheckItemsMiuix(module.autoCheck)
             item { Spacer(Modifier.height(12.dp)) }
         }
     }
@@ -2070,6 +2088,7 @@ private fun CoolapkInfoPageMiuix(
     summary: String,
     showSummary: Boolean,
     evidence: RepoEvidenceArg,
+    autoCheck: AutoCheckArg?,
     innerPadding: PaddingValues,
     scrollBehavior: ScrollBehavior,
     backdrop: LayerBackdrop?,
@@ -2302,6 +2321,7 @@ private fun CoolapkInfoPageMiuix(
             }
             // 出处信息之后接源码仓库的校验证据。
             sourceEvidenceItemsMiuix(evidence = evidence, onOpenUrl = onOpenUrl)
+            if (autoCheck != null) autoCheckItemsMiuix(autoCheck)
             item { Spacer(Modifier.height(12.dp)) }
         }
     }
@@ -2551,6 +2571,7 @@ fun ModuleRepoDetailScreenMiuix(
                         summary = module.summary,
                         showSummary = showSummary,
                         evidence = module.repoEvidence,
+                        autoCheck = module.autoCheck,
                         innerPadding = innerPadding,
                         scrollBehavior = scrollBehavior,
                         backdrop = backdrop,
@@ -2695,6 +2716,67 @@ private fun LazyListScope.sourceEvidenceItemsMiuix(
                     ),
                     style = MiuixTheme.textStyles.footnote1,
                     color = if (verified) miuixSuccessColor() else colorScheme.onSurfaceVariantSummary
+                )
+            }
+        }
+    }
+}
+
+/**
+ * 信息页的「自动检查」区块（Miuix 版）：风险等级 + 扫出的能力标签 + 检查时间。
+ * 与 Material 版共用文案映射，末尾写明「只标特征，不代表恶意」。
+ */
+private fun LazyListScope.autoCheckItemsMiuix(ac: AutoCheckArg) {
+    if (ac.isEmpty) return
+    item {
+        SmallTitle(
+            text = stringResource(R.string.module_auto_check_title),
+            modifier = Modifier.padding(top = 6.dp)
+        )
+        AppCard(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp),
+            insideMargin = PaddingValues(16.dp)
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                val riskColor = autoCheckRiskColor(ac.risk)
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = stringResource(autoCheckRiskLabel(ac.risk)),
+                        style = MiuixTheme.textStyles.body1,
+                        color = riskColor,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = stringResource(autoCheckRiskHint(ac.risk)),
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = colorScheme.onSurfaceVariantSummary
+                    )
+                }
+                for (key in ac.knownFeatures()) {
+                    val labelRes = autoCheckFeatureLabel(key) ?: continue
+                    val descRes = autoCheckFeatureDescription(key) ?: continue
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = stringResource(labelRes),
+                            style = MiuixTheme.textStyles.body2,
+                            color = colorScheme.onSurface
+                        )
+                        Text(
+                            text = stringResource(descRes),
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = colorScheme.onSurfaceVariantSummary
+                        )
+                    }
+                }
+                Text(
+                    text = stringResource(
+                        R.string.module_auto_check_disclaimer,
+                        formatEpochTime(LocalContext.current, ac.checkedAt)
+                    ),
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = colorScheme.onSurfaceVariantSummary
                 )
             }
         }

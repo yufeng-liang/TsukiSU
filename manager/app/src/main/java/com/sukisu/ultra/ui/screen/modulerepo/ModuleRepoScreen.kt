@@ -91,6 +91,7 @@ fun ModuleRepoScreen(selectedSourceId: String? = null) {
                 authorCoolapkUrl = module.authorCoolapkUrl,
                 authorGithubUrl = module.authorGithubUrl,
                 repoEvidence = module.repoEvidenceArg(),
+                autoCheck = module.autoCheckArg(),
                 alternateSourceNames = module.alternateSourceNames,
                 readmeUrl = module.mmrl?.readmeUrl,
                 webUrl = module.mmrl?.supportUrl,

@@ -507,4 +507,46 @@ class RepoModuleParserTest {
         assertEquals("", module.authorGithubUrl)
         assertEquals("Alice", module.authorList.single().name)
     }
+
+    @Test
+    fun `autoCheck summary is parsed with normalized feature order`() {
+        val body = """
+            {"modules": [{
+              "id": "checked", "name": "Checked", "author": "Alice",
+              "autoCheck": {
+                "schema": "sukisu-auto-check-v1",
+                "risk": "medium",
+                "features": ["exec", "network", "unknown"],
+                "counts": {"high": 16, "medium": 0, "low": 0, "info": 0},
+                "checkedAt": 1797683838000
+              },
+              "versions": [{"version": "v1", "versionCode": 1, "zipUrl": "https://example.com/v1.zip"}]
+            }]}
+        """.trimIndent()
+        val module = RepoModuleParser.parseMmrl(body, "src", "Src").single()
+        val ac = module.autoCheck
+        assertNotNull(ac)
+        assertEquals("medium", ac!!.risk)
+        assertEquals(listOf("network", "exec"), ac.features)
+        assertEquals(1797683838000L, ac.checkedAt)
+    }
+
+    @Test
+    fun `malformed autoCheck is ignored instead of guessed`() {
+        val body = """
+            {"modules": [{
+              "id": "bad_check", "name": "Bad Check", "author": "Alice",
+              "autoCheck": {
+                "schema": "wrong-schema",
+                "risk": "medium",
+                "features": ["network"],
+                "checkedAt": 1797683838000
+              },
+              "versions": [{"version": "v1", "versionCode": 1, "zipUrl": "https://example.com/v1.zip"}]
+            }]}
+        """.trimIndent()
+        val module = RepoModuleParser.parseMmrl(body, "src", "Src").single()
+        assertEquals("bad_check", module.moduleId)
+        assertNull(module.autoCheck)
+    }
 }
