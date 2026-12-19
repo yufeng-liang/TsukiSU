@@ -704,9 +704,9 @@ fun ModuleRepoScreenMiuix(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            // 加载态也要登记页面采样层：转圈时内容分支尚未组合，玻璃筛选弹窗
-                            // 采样不到任何像素，表现为弹层透明。
-                            .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
+                            // 页面采样层已由外层 PullToRefresh 外的 layerBackdrop 整块录制；
+                            // 这里不能再对同一个 backdrop 挂第二层，录制中再录制会直接崩溃
+                            // （IllegalStateException: Recording currently in progress）。
                             .padding(
                                 top = verticalPadding.calculateTopPadding(),
                             ),
