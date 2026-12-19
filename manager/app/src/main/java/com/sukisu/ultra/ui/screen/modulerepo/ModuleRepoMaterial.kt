@@ -2238,7 +2238,6 @@ internal fun CommentsPage(
         },
     )
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val layoutDirection = LocalLayoutDirection.current
     val navigator = LocalNavigator.current
 
     // 从评论区验证页 pop 回来时 NavDisplay 重组本页：重读会话，令牌到手就清
@@ -2277,7 +2276,11 @@ internal fun CommentsPage(
     ) {
         // 下拉刷新：刷新时保留旧评论不闪空；失败沿用 loadFailed / pagingError 既有展示路径。
         PullToRefreshBox(
-            modifier = Modifier.fillMaxSize(),
+            // padding(innerPadding) 与仓库首页/模块页同一个写法：不加这层，
+            // 指示器会从屏幕顶端 0 点往下钻，压在状态栏/顶栏和 tab 行上。
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
             isRefreshing = state.loading,
             onRefresh = viewModel::refresh,
             state = commentsPullState,
@@ -2291,26 +2294,20 @@ internal fun CommentsPage(
         ) {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
+                // 顶栏/tab 行/底栏安全区已由外层 padding(innerPadding) 吃掉，这里只留列表自己的间距。
                 contentPadding = PaddingValues(
-                    top = innerPadding.calculateTopPadding() + 8.dp,
-                    start = innerPadding.calculateStartPadding(layoutDirection) + 12.dp,
-                    end = innerPadding.calculateEndPadding(layoutDirection) + 12.dp,
+                    top = 8.dp,
+                    start = 12.dp,
+                    end = 12.dp,
                     // 底部多留出发送条的高度：最后一条评论不能被输入框压住。
-                    bottom = innerPadding.calculateBottomPadding() + 120.dp,
+                    bottom = 120.dp,
                 ),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
             when {
-                state.loading && state.comments.isEmpty() -> {
-                    item(key = "loading") {
-                        Box(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            LoadingIndicator()
-                        }
-                    }
-                }
+                // 首次加载：顶部下拉指示器已经在转，不再在列表中间重复放一枚转圈；
+                // 保留这个空分支是为了拦住下面的空态卡，免得加载期间先闪一下「抢沙发」。
+                state.loading && state.comments.isEmpty() -> Unit
 
                 state.loadFailed && state.comments.isEmpty() -> {
                     item(key = "load_failed") {

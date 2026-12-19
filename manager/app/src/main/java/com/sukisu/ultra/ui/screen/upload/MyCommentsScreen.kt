@@ -145,14 +145,17 @@ private fun MyCommentsScreenMaterial(viewModel: ModuleMyCommentsViewModel) {
             )
         },
     ) { innerPadding ->
-        val layoutDirection = LocalLayoutDirection.current
         when {
             state.needVerify -> MyCommentsVerifyPaneMaterial(
                 onGoVerify = { navigator.push(Route.ModuleUpload) },
                 innerPadding = innerPadding,
             )
             else -> PullToRefreshBox(
-                modifier = Modifier.fillMaxSize(),
+                // padding(innerPadding) 与模块页/上传记录页同一个写法：不加这层，
+                // 指示器会从屏幕顶端 0 点往下钻，压在状态栏/顶栏上。
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
                 isRefreshing = state.loading,
                 onRefresh = viewModel::refresh,
                 state = myCommentsPullState,
@@ -166,11 +169,12 @@ private fun MyCommentsScreenMaterial(viewModel: ModuleMyCommentsViewModel) {
             ) {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
+                // 顶栏/底栏安全区已由外层 padding(innerPadding) 吃掉，这里只留列表自己的间距。
                 contentPadding = PaddingValues(
-                    top = innerPadding.calculateTopPadding() + 8.dp,
-                    start = innerPadding.calculateStartPadding(layoutDirection) + 16.dp,
-                    end = innerPadding.calculateEndPadding(layoutDirection) + 16.dp,
-                    bottom = innerPadding.calculateBottomPadding() + 16.dp,
+                    top = 8.dp,
+                    start = 16.dp,
+                    end = 16.dp,
+                    bottom = 16.dp,
                 ),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -185,17 +189,9 @@ private fun MyCommentsScreenMaterial(viewModel: ModuleMyCommentsViewModel) {
                     }
                 }
                 when {
-                    // 首次加载：整页只有一行「加载中」，别让空态抢跑。
-                    state.loading && state.comments.isEmpty() -> {
-                        item(key = "loading") {
-                            M3Text(
-                                text = stringResource(R.string.module_my_comments_loading),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(vertical = 24.dp),
-                            )
-                        }
-                    }
+                    // 首次加载：顶部下拉指示器已经在转，不再写一行重复的「加载中…」；
+                    // 保留这个空分支是为了拦住下面的空态卡，免得加载期间先闪一下「还没有评论」。
+                    state.loading && state.comments.isEmpty() -> Unit
                     // 首拉失败且一页都没有：给一次重试。
                     state.loadFailed && state.comments.isEmpty() -> {
                         item(key = "load_failed") {
@@ -439,6 +435,13 @@ private fun MyCommentsScreenMiuix(viewModel: ModuleMyCommentsViewModel) {
     // 模糊可用时顶栏底色透明，让毛玻璃本身当底色；否则退回表面色（与上传记录页同一套）。
     val backdrop = rememberBlurBackdrop(enableBlur)
     val barColor = if (backdrop != null) Color.Transparent else colorScheme.surface
+    // 下拉指示器文案走本地化，不传会退回 Miuix 默认的英文 "Refreshing..."。
+    val refreshTexts = listOf(
+        stringResource(R.string.refresh_pulling),
+        stringResource(R.string.refresh_release),
+        stringResource(R.string.refresh_refresh),
+        stringResource(R.string.refresh_complete),
+    )
 
     LaunchedEffect(Unit) { viewModel.recheckSession() }
 
@@ -497,6 +500,9 @@ private fun MyCommentsScreenMiuix(viewModel: ModuleMyCommentsViewModel) {
                     isRefreshing = state.loading,
                     onRefresh = viewModel::refresh,
                     pullToRefreshState = myCommentsPullState,
+                    refreshTexts = refreshTexts,
+                    // 只留顶部：下拉指示器要落在顶栏下面，不能钻进状态栏/标题栏里。
+                    contentPadding = PaddingValues(top = innerPadding.calculateTopPadding()),
                     modifier = Modifier.fillMaxSize(),
                 ) {
                 LazyColumn(
@@ -523,16 +529,9 @@ private fun MyCommentsScreenMiuix(viewModel: ModuleMyCommentsViewModel) {
                         }
                     }
                     when {
-                        state.loading && state.comments.isEmpty() -> {
-                            item(key = "loading") {
-                                Text(
-                                    text = stringResource(R.string.module_my_comments_loading),
-                                    fontSize = 14.sp,
-                                    color = colorScheme.onSurfaceVariantSummary,
-                                    modifier = Modifier.padding(vertical = 24.dp),
-                                )
-                            }
-                        }
+                        // 首次加载：顶部下拉指示器已经在转，不再写一行重复的「加载中…」；
+                        // 保留这个空分支是为了拦住下面的空态卡，免得加载期间先闪一下「还没有评论」。
+                        state.loading && state.comments.isEmpty() -> Unit
                         state.loadFailed && state.comments.isEmpty() -> {
                             item(key = "load_failed") {
                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

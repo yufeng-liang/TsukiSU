@@ -2766,6 +2766,13 @@ private fun CommentsPageMiuix(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val layoutDirection = LocalLayoutDirection.current
     val navigator = LocalNavigator.current
+    // 下拉指示器文案走本地化，不传会退回 Miuix 默认的英文 "Refreshing..."。
+    val refreshTexts = listOf(
+        stringResource(R.string.refresh_pulling),
+        stringResource(R.string.refresh_release),
+        stringResource(R.string.refresh_refresh),
+        stringResource(R.string.refresh_complete),
+    )
 
     // 从评论区验证页 pop 回来时 NavDisplay 重组本页：重读会话，令牌到手就清
     // 「去验证」卡并刷新列表；init 那次 readSession 比较不出变化，这里补上。
@@ -2803,6 +2810,9 @@ private fun CommentsPageMiuix(
         PullToRefresh(
             isRefreshing = state.loading,
             onRefresh = viewModel::refresh,
+            refreshTexts = refreshTexts,
+            // 只留顶部：下拉指示器要落在顶栏和 tab 行下面，不能钻进状态栏/标题栏里。
+            contentPadding = PaddingValues(top = innerPadding.calculateTopPadding()),
             modifier = Modifier.fillMaxSize(),
         ) {
             Box {
@@ -2820,16 +2830,9 @@ private fun CommentsPageMiuix(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                 when {
-                    state.loading && state.comments.isEmpty() -> {
-                        item(key = "loading") {
-                            Box(
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                CircularProgressIndicator(progress = null, size = 24.dp, strokeWidth = 3.dp)
-                            }
-                        }
-                    }
+                    // 首次加载：顶部下拉指示器已经在转，不再在列表中间重复放一枚转圈；
+                    // 保留这个空分支是为了拦住下面的空态卡，免得加载期间先闪一下「抢沙发」。
+                    state.loading && state.comments.isEmpty() -> Unit
 
                     state.loadFailed && state.comments.isEmpty() -> {
                         item(key = "load_failed") {
