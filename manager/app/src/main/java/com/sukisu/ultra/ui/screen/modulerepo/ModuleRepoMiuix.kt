@@ -439,15 +439,70 @@ fun ModuleRepoScreenMiuix(
                                             text = module.moduleName,
                                             style = MiuixTheme.textStyles.main,
                                             fontWeight = FontWeight.Medium,
-                                            color = colorScheme.onSurface
+                                            color = colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false)
                                         )
+                                    }
+                                    Spacer(Modifier.weight(1f))
+                                    if (module.stargazerCount > 0) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(
+                                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Starred),
+                                                contentDescription = stringResource(R.string.module_repo_stars_cd),
+                                                tint = colorScheme.onSurfaceVariantSummary,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Text(
+                                                text = module.stargazerCount.toString(),
+                                                style = MiuixTheme.textStyles.footnote1,
+                                                color = colorScheme.onSurfaceVariantSummary,
+                                                modifier = Modifier.padding(start = 4.dp)
+                                            )
+                                        }
+                                    }
+                                    if (!likeUnsupported) {
+                                        // 点赞数放卡片底栏，0 也画：位置固定，用户才知道这里能点。
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(50))
+                                                .clickable(enabled = module.moduleId.isNotEmpty()) {
+                                                    actions.onToggleLike(module)
+                                                },
+                                        ) {
+                                            Text(
+                                                text = if (liked) "♥" else "♡",
+                                                modifier = Modifier.semantics { contentDescription = likeDescription },
+                                                style = MiuixTheme.textStyles.footnote1,
+                                                color = if (liked) colorScheme.primary else colorScheme.onSurfaceVariantSummary,
+                                            )
+                                            Text(
+                                                text = likes.toString(),
+                                                style = MiuixTheme.textStyles.footnote1,
+                                                color = if (liked) colorScheme.primary else colorScheme.onSurfaceVariantSummary,
+                                                modifier = Modifier.padding(start = 2.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                                // 徽标独立一行并按 FlowRow 折行：与 Material 卡片对齐，避免名字和徽标挤在
+                                // 同一行时，后面的标签被挤出屏幕或被裁掉。
+                                if (module.metamodule || module.zygisk || module.sourceName.isNotEmpty() ||
+                                    sourceBadge != null || autoCheck != null || installState != RepoInstallState.NotInstalled
+                                ) {
+                                    FlowRow(
+                                        modifier = Modifier.padding(top = 4.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
                                         if (module.metamodule) {
                                             Text(
                                                 text = stringResource(R.string.module_card_tag_meta),
                                                 style = MiuixTheme.textStyles.footnote1,
                                                 color = metaTint,
                                                 modifier = Modifier
-                                                    .padding(start = 6.dp)
                                                     .clip(RoundedCornerShape(6.dp))
                                                     .background(metaBg)
                                                     .padding(horizontal = 6.dp, vertical = 2.dp),
@@ -461,7 +516,6 @@ fun ModuleRepoScreenMiuix(
                                                 style = MiuixTheme.textStyles.footnote1,
                                                 color = metaTint,
                                                 modifier = Modifier
-                                                    .padding(start = 6.dp)
                                                     .clip(RoundedCornerShape(6.dp))
                                                     .background(metaBg)
                                                     .padding(horizontal = 6.dp, vertical = 2.dp),
@@ -469,14 +523,13 @@ fun ModuleRepoScreenMiuix(
                                                 maxLines = 1
                                             )
                                         }
-                                       if (module.sourceName.isNotEmpty()) {
-                                           Text(
+                                        if (module.sourceName.isNotEmpty()) {
+                                            Text(
                                                 // 酷安社区源落盘名是中文，显示层换成本地化名。
                                                 text = sourceDisplayName(module.sourceId, module.sourceName),
-                                               style = MiuixTheme.textStyles.footnote1,
-                                               color = sourceTint,
+                                                style = MiuixTheme.textStyles.footnote1,
+                                                color = sourceTint,
                                                 modifier = Modifier
-                                                    .padding(start = 6.dp)
                                                     .clip(RoundedCornerShape(6.dp))
                                                     .background(sourceBg)
                                                     .padding(horizontal = 6.dp, vertical = 2.dp),
@@ -496,7 +549,6 @@ fun ModuleRepoScreenMiuix(
                                                     colorScheme.onSurfaceVariantSummary
                                                 },
                                                 modifier = Modifier
-                                                    .padding(start = 6.dp)
                                                     .clip(RoundedCornerShape(6.dp))
                                                     .background(
                                                         if (sourceBadge.isVerified) {
@@ -517,7 +569,6 @@ fun ModuleRepoScreenMiuix(
                                                 style = MiuixTheme.textStyles.footnote1,
                                                 color = riskColor,
                                                 modifier = Modifier
-                                                    .padding(start = 6.dp)
                                                     .clip(RoundedCornerShape(6.dp))
                                                     .background(riskColor.copy(alpha = 0.14f))
                                                     .padding(horizontal = 6.dp, vertical = 2.dp),
@@ -541,7 +592,6 @@ fun ModuleRepoScreenMiuix(
                                                     colorScheme.onSurfaceVariantSummary
                                                 },
                                                 modifier = Modifier
-                                                    .padding(start = 6.dp)
                                                     .clip(RoundedCornerShape(6.dp))
                                                     .background(
                                                         if (installState == RepoInstallState.UpdateAvailable) {
@@ -556,47 +606,6 @@ fun ModuleRepoScreenMiuix(
                                             )
                                         }
                                     }
-                                        Spacer(Modifier.weight(1f))
-                                        if (module.stargazerCount > 0) {
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                Icon(
-                                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Starred),
-                                                    contentDescription = stringResource(R.string.module_repo_stars_cd),
-                                                    tint = colorScheme.onSurfaceVariantSummary,
-                                                    modifier = Modifier.size(16.dp)
-                                                )
-                                                Text(
-                                                    text = module.stargazerCount.toString(),
-                                                    style = MiuixTheme.textStyles.footnote1,
-                                                    color = colorScheme.onSurfaceVariantSummary,
-                                                    modifier = Modifier.padding(start = 4.dp)
-                                                )
-                                            }
-                                        }
-                                        if (!likeUnsupported) {
-                                            // 点赞数放卡片底栏，0 也画：位置固定，用户才知道这里能点。
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                modifier = Modifier
-                                                    .clip(RoundedCornerShape(50))
-                                                    .clickable(enabled = module.moduleId.isNotEmpty()) {
-                                                        actions.onToggleLike(module)
-                                                    },
-                                            ) {
-                                                Text(
-                                                    text = if (liked) "♥" else "♡",
-                                                    modifier = Modifier.semantics { contentDescription = likeDescription },
-                                                    style = MiuixTheme.textStyles.footnote1,
-                                                    color = if (liked) colorScheme.primary else colorScheme.onSurfaceVariantSummary,
-                                                )
-                                                Text(
-                                                    text = likes.toString(),
-                                                    style = MiuixTheme.textStyles.footnote1,
-                                                    color = if (liked) colorScheme.primary else colorScheme.onSurfaceVariantSummary,
-                                                    modifier = Modifier.padding(start = 2.dp)
-                                                )
-                                            }
-                                        }
                                 }
                                 if (module.moduleId.isNotEmpty()) {
                                     Text(
