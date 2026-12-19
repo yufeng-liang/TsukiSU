@@ -199,7 +199,7 @@ private fun VersionFeedbackMiuix(success: Boolean, message: String) {
         MiuixTheme.colorScheme.errorContainer
     }
     val content = if (success) {
-        if (isInDarkTheme()) UiSemanticColors.OnSuccessTagDark else UiSemanticColors.OnSuccessTagLight
+        if (isInDarkTheme()) UiSemanticColors.OnSuccessContainerDark else UiSemanticColors.OnSuccessContainerLight
     } else {
         MiuixTheme.colorScheme.error
     }

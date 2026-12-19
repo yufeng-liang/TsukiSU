@@ -870,7 +870,7 @@
     <string name="module_upload_progress_unavailable">進度暫時查不到。</string>
     <string name="module_upload_progress_unverified">這一版還沒有查過。</string>
     <string name="module_upload_progress_retry">重新查詢</string>
-    <string name="module_upload_progress_open_store">去商店看看</string>
+    <string name="module_upload_progress_open_store">打開商店</string>
     <string name="module_upload_progress_version">%1$s · v%2$d</string>
     <string name="module_upload_history_versions">%1$d 個版本</string>
     <string name="module_upload_history_update_summary">選這個模組的新版 zip，上傳後會覆蓋這一版</string>

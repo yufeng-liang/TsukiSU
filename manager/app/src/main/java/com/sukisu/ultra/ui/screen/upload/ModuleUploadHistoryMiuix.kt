@@ -430,7 +430,9 @@ private fun HistoryCardMiuix(
                             .clickable(onClick = onOpenProgress)
                             .background(
                                 color = when (stage) {
-                                    ProgressStage.SUBMITTED -> colorScheme.surfaceContainer
+                                    // 卡片底色本身就是 surfaceContainer，同色签底会和卡片糊在一起；
+                                    // 用高一级的 surfaceContainerHighest 才看得出「这是一枚徽标」。
+                                    ProgressStage.SUBMITTED -> colorScheme.surfaceContainerHighest
                                     ProgressStage.REVIEWING -> colorScheme.tertiaryContainer
                                     ProgressStage.MERGED -> colorScheme.secondaryContainer
                                     ProgressStage.PUBLISHED -> if (isInDarkTheme()) {
@@ -453,9 +455,9 @@ private fun HistoryCardMiuix(
                                 ProgressStage.REVIEWING -> colorScheme.onTertiaryContainer
                                 ProgressStage.MERGED -> colorScheme.onSecondaryContainer
                                 ProgressStage.PUBLISHED -> if (isInDarkTheme()) {
-                                    UiSemanticColors.OnSuccessTagDark
+                                    UiSemanticColors.OnSuccessContainerDark
                                 } else {
-                                    UiSemanticColors.OnSuccessTagLight
+                                    UiSemanticColors.OnSuccessContainerLight
                                 }
                                 ProgressStage.REJECTED -> colorScheme.onErrorContainer
                             },

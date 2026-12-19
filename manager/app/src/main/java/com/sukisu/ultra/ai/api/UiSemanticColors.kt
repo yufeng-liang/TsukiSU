@@ -24,6 +24,23 @@ object UiSemanticColors {
     /** Home 状态卡的深色成功容器。 */
     val SuccessContainerDark = Color(0xFF1A3825)
 
+    /**
+     * 浅色成功容器（#DFFAE4）上的文字与图标色：深墨绿。
+     *
+     * 与 [OnSuccessTagLight] 分开定义：标签底色是亮绿 [SuccessTagLight]，
+     * 容器底色是浅绿 [SuccessContainerLight]，两者虽然都配深色字，但语义不同，
+     * 不能因为「深色主题」就一起换成亮绿标签那套墨绿字。
+     */
+    val OnSuccessContainerLight = Color(0xFF04240D)
+
+    /**
+     * 深色成功容器（#1A3825）上的文字与图标色：浅薄荷绿。
+     *
+     * 不能在深绿容器上继续用 [OnSuccessTagDark]（#04240D 墨绿）——
+     * 深绿底 + 墨绿字对比度约 1.3:1，等于看不见；浅绿字对比度约 9.7:1。
+     */
+    val OnSuccessContainerDark = Color(0xFFA8EEBC)
+
     /** 成功标签底色（含「自定义 LKM」徽标）：与成功绿统一。 */
     val SuccessTagLight = Color(0xFF36D167)
 

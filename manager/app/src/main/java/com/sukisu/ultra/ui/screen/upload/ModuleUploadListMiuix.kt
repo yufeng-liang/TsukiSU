@@ -1043,12 +1043,13 @@ internal fun RowIconTileMiuix() {
 @Composable
 private fun StatusPill(status: CheckStatus?, checking: Boolean) {
     val (background, content) = when {
-        checking -> colorScheme.surfaceContainer to colorScheme.onSurfaceVariantSummary
+        // 列表卡片底色是 surfaceContainer，中性签再用同色底就只剩文字没有签形了。
+        checking -> colorScheme.surfaceContainerHighest to colorScheme.onSurfaceVariantSummary
         status == CheckStatus.RECORDED -> colorScheme.secondaryContainer to colorScheme.onSecondaryContainer
         status == CheckStatus.NEW || status == CheckStatus.VERSION_UPDATE ->
             colorScheme.tertiaryContainer to colorScheme.onTertiaryContainer
 
-        else -> colorScheme.surfaceContainer to colorScheme.onSurfaceVariantSummary
+        else -> colorScheme.surfaceContainerHighest to colorScheme.onSurfaceVariantSummary
     }
     val label = when {
         checking -> stringResource(R.string.module_upload_checking)

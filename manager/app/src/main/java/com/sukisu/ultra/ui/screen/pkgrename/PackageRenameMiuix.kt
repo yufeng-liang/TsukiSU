@@ -257,9 +257,9 @@ internal fun PackageRenameMiuix(
                                     UiSemanticColors.SuccessContainerLight
                                 },
                                 contentColor = if (isInDarkTheme()) {
-                                    UiSemanticColors.OnSuccessTagDark
+                                    UiSemanticColors.OnSuccessContainerDark
                                 } else {
-                                    UiSemanticColors.OnSuccessTagLight
+                                    UiSemanticColors.OnSuccessContainerLight
                                 },
                             ),
                         ) {
@@ -268,7 +268,7 @@ internal fun PackageRenameMiuix(
                                     Icon(
                                         painter = rememberSymbolPainter(MiuixIcons.Symbol.Ok),
                                         contentDescription = null,
-                                        tint = if (isInDarkTheme()) UiSemanticColors.OnSuccessTagDark else UiSemanticColors.OnSuccessTagLight,
+                                        tint = if (isInDarkTheme()) UiSemanticColors.OnSuccessContainerDark else UiSemanticColors.OnSuccessContainerLight,
                                         modifier = Modifier
                                             .padding(end = 10.dp)
                                             .size(22.dp),
@@ -286,14 +286,14 @@ internal fun PackageRenameMiuix(
                                     state.previousPackage.orEmpty(),
                                 ),
                                 style = MiuixTheme.textStyles.body2,
-                                color = if (isInDarkTheme()) UiSemanticColors.OnSuccessTagDark else UiSemanticColors.OnSuccessTagLight,
+                                color = if (isInDarkTheme()) UiSemanticColors.OnSuccessContainerDark else UiSemanticColors.OnSuccessContainerLight,
                                 )
                                 if (state.dynamicManagerEnabledByUs) {
                                     Spacer(modifier = Modifier.height(6.dp))
                                     Text(
                                     text = stringResource(R.string.pkg_rename_enabled_by_us),
                                     style = MiuixTheme.textStyles.footnote1,
-                                    color = if (isInDarkTheme()) UiSemanticColors.OnSuccessTagDark else UiSemanticColors.OnSuccessTagLight,
+                                    color = if (isInDarkTheme()) UiSemanticColors.OnSuccessContainerDark else UiSemanticColors.OnSuccessContainerLight,
                                     )
                                 }
                             }

@@ -1911,6 +1911,7 @@
     <string name="module_upload_proof_changed">The batch changed, so the signature string must be copied again</string>
     <string name="module_upload_proof_rotated">The string was already used, so a new one was generated. Copy it into your Coolapk signature again.</string>
     <string name="module_upload_submit">Upload</string>
+    <string name="module_upload_view_result">View upload result</string>
     <string name="module_upload_submitting">Uploading…</string>
     <string name="module_upload_submitting_bytes">Uploading %1$d module(s), %2$s in total</string>
     <string name="module_upload_submit_timeout">Upload timed out. The signature string was not consumed, so you can retry with the same one; if it says it was already used, the app will generate a new one.</string>

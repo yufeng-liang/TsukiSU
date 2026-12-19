@@ -219,6 +219,14 @@ fun ModuleUploadScreen() {
         }
     }
 
+    // 上传结果弹窗是否已被用户关掉。放在界面层而不是清 VM 里的 outcome：
+    // 底部提交栏的提示语还要靠 outcome 说「已上传，自动检查通过后收录」。
+    // 每次新提交（preparing / submitting 变真）自动复位，下一次结果照常弹出来。
+    var outcomeDialogDismissed by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(formState.preparingSubmit, formState.submitting) {
+        if (formState.preparingSubmit || formState.submitting) outcomeDialogDismissed = false
+    }
+
     when (step) {
         UploadStep.IDENTITY -> when (uiMode) {
             UiMode.Miuix -> ModuleUploadIdentityMiuix(
@@ -348,6 +356,8 @@ fun ModuleUploadScreen() {
                 onSubmit = { viewModel.submit(turnstile) },
                 onCancelSubmit = { viewModel.cancelSubmit() },
                 onOpenStore = { navigator.push(Route.ModuleRepo(COOLAPK_COMMUNITY_SOURCE_ID)) },
+                outcomeDismissed = outcomeDialogDismissed,
+                onOpenOutcome = { outcomeDialogDismissed = false },
             )
 
             UiMode.Material -> ModuleUploadFormMaterial(
@@ -373,8 +383,29 @@ fun ModuleUploadScreen() {
                 onSubmit = { viewModel.submit(turnstile) },
                 onCancelSubmit = { viewModel.cancelSubmit() },
                 onOpenStore = { navigator.push(Route.ModuleRepo(COOLAPK_COMMUNITY_SOURCE_ID)) },
+                outcomeDismissed = outcomeDialogDismissed,
+                onOpenOutcome = { outcomeDialogDismissed = false },
             )
         }
+    }
+
+    // 上传中 / 上传结果弹窗。关闭记录放在界面层而不是清 VM 里的 outcome：
+    // 底部提交栏的提示语还要靠 outcome 说「已上传，自动检查通过后收录」。
+    // 每次新提交（preparing / submitting 变真）自动复位，下一次结果照常弹出来。
+    val showOutcomeDialog = step == UploadStep.FORM && (
+        formState.preparingSubmit || formState.submitting ||
+            (formState.outcome != null && !outcomeDialogDismissed)
+        )
+    if (showOutcomeDialog) {
+        ModuleUploadOutcomeDialog(
+            state = formState,
+            onOpenStore = {
+                outcomeDialogDismissed = true
+                navigator.push(Route.ModuleRepo(COOLAPK_COMMUNITY_SOURCE_ID))
+            },
+            onCancelSubmit = viewModel::cancelSubmit,
+            onDismiss = { outcomeDialogDismissed = true },
+        )
     }
 
     if (showArchiveSettings) {

@@ -96,9 +96,16 @@ fun MiuixKernelSUTheme(
             } else {
                 baseColors.copy()
             }
+            // Miuix 的 onSecondaryContainer 是低对比度的灰字（深色 tone50 / 浅色 tone68），
+            // 放在 secondaryContainer 上（深色 tone25 / 浅色 tone90）只有 2:1 左右，像「已合并」
+            // 进度徽标、行首图标块这类"浅灰底 + 图标/小字"几乎糊成一团。换成同色系高对比的
+            // onSecondaryContainerVariant（深色 tone90 / 浅色 tone25），底色保持中性不变。
+            val highContrastColors = readableColors.copy(
+                onSecondaryContainer = readableColors.onSecondaryContainerVariant,
+            )
             // Overlay after the background-aware contrast tweak: an explicit theme/user colour
             // always wins. The tokens are resolved once per theme change, not per frame.
-            val overlaidColors = readableColors.withAppearance(appSettings.appearance?.colorsFor(darkTheme))
+            val overlaidColors = highContrastColors.withAppearance(appSettings.appearance?.colorsFor(darkTheme))
             MiuixTheme(overlaidColors) {
                 MonetColorsProvider.UpdateCss()
                 CompositionLocalProvider(

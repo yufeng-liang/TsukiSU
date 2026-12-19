@@ -143,6 +143,9 @@ fun ModuleUploadFormMiuix(
     onCancelSubmit: () -> Unit,
     /** 收录进度里「去商店看看」的去处；由路由层给，表单自己不拼路由。 */
     onOpenStore: () -> Unit = {},
+    /** 上传成功且结果弹窗已关闭：底部按钮改成「查看上传结果」，点了重新打开弹窗。 */
+    outcomeDismissed: Boolean = false,
+    onOpenOutcome: () -> Unit = {},
 ) {
     val scrollBehavior = MiuixScrollBehavior()
     val enableBlur = LocalEnableBlur.current
@@ -193,6 +196,8 @@ fun ModuleUploadFormMiuix(
                 blockers = blockers,
                 ownershipBlock = ownershipBlock,
                 onSubmit = onSubmit,
+                showResultAction = outcomeDismissed && state.outcome is UploadOutcome.Success,
+                onOpenOutcome = onOpenOutcome,
                 backdrop = backdrop,
             )
         },
@@ -309,10 +314,7 @@ fun ModuleUploadFormMiuix(
                     }
                 }
 
-                // 取人机校验令牌那一段也算「已经在提交」：那一段同样要给出进度和取消入口。
-                if (state.preparingSubmit || state.submitting || state.outcome != null) {
-                    item { OutcomeMiuix(state, onOpenStore, onCancelSubmit) }
-                }
+                // 上传中 / 上传结果改为弹窗（见 ModuleUploadOutcomeDialog），不再挂在表单底部。
 
                 item { Spacer(Modifier.height(24.dp)) }
             }
@@ -384,6 +386,8 @@ private fun SubmitBarMiuix(
     blockers: List<ModuleUploadRules.SubmitBlocker>,
     ownershipBlock: String,
     onSubmit: () -> Unit,
+    showResultAction: Boolean,
+    onOpenOutcome: () -> Unit,
     backdrop: Backdrop? = null,
 ) {
     GlassBarSurface(backdrop = backdrop) {
@@ -412,7 +416,7 @@ private fun SubmitBarMiuix(
                 // 两道闸都算「现在不能传」，都用 error 色把原因顶出来：差 N 项与归属判决
                 // 对用户是同一件事——按钮是灰的。但不给底色，这两句本来就够长。
                 color = when {
-                    canSubmit -> colorScheme.primary
+                    canSubmit || showResultAction -> colorScheme.primary
                     // 归属判决与「还差 N 项」都是「现在传不了」，同一个观感；
                     // 「已上传 / 正在查 / 正在传」不是错误，走中性色。
                     ownershipBlock.isNotEmpty() ||
@@ -426,232 +430,40 @@ private fun SubmitBarMiuix(
             )
             Button(
                 modifier = Modifier.height(48.dp),
-                onClick = onSubmit,
-                enabled = canSubmit,
+                onClick = if (showResultAction) onOpenOutcome else onSubmit,
+                enabled = if (showResultAction) true else canSubmit,
                 cornerRadius = 12.dp,
                 colors = ButtonDefaults.buttonColorsPrimary(),
             ) {
-                if (submitting || preparing) {
-                    CircularProgressIndicator(progress = null, size = 18.dp, strokeWidth = 2.dp)
-                } else {
-                    Icon(
+                when {
+                    submitting || preparing -> CircularProgressIndicator(
+                        progress = null,
+                        size = 18.dp,
+                        strokeWidth = 2.dp,
+                    )
+
+                    showResultAction -> Icon(
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Ok),
+                        contentDescription = null,
+                        modifier = Modifier.padding(end = 6.dp),
+                    )
+
+                    else -> Icon(
                         painter = rememberSymbolPainter(MiuixIcons.Symbol.UploadCloud),
                         contentDescription = null,
                         modifier = Modifier.padding(end = 6.dp),
                     )
                 }
-                Text(text = stringResource(R.string.module_upload_submit))
-            }
-        }
-    }
-}
-
-/** 提交中 / 出结果后的那一段。契约没有字节回调：只报总数，不编百分比。 */
-@Composable
-private fun OutcomeMiuix(
-    state: ModuleUploadFormState,
-    onOpenStore: () -> Unit,
-    onCancelSubmit: () -> Unit,
-) {
-    val uriHandler = LocalUriHandler.current
-    Column(
-        modifier = Modifier.padding(top = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        if (state.preparingSubmit || state.submitting) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    CircularProgressIndicator(progress = null, size = 20.dp, strokeWidth = 2.dp)
-                    Text(
-                        text = stringResource(
-                            if (state.preparingSubmit) {
-                                R.string.module_upload_preparing_submit
-                            } else {
-                                R.string.module_upload_submitting
-                            },
-                        ),
-                        style = MiuixTheme.textStyles.body2,
-                    )
-                }
-                if (state.submitting) {
-                    // 真实字节进度：计数请求体逐块上报。总长度已知才画百分比与「已传 / 总量」；
-                    // 总长度未知时退化成不确定进度 + 已传字节数，不编一个百分比出来。
-                    if (state.totalBytes > 0L) {
-                        val ratio = (state.bytesSent.toFloat() / state.totalBytes).coerceIn(0f, 1f)
-                        LinearProgressIndicator(
-                            modifier = Modifier.fillMaxWidth(),
-                            progress = ratio,
-                        )
-                        Text(
-                            text = stringResource(
-                                R.string.module_upload_upload_progress,
-                                ModuleUploadRules.formatBytes(state.bytesSent),
-                                ModuleUploadRules.formatBytes(state.totalBytes),
-                                (ratio * 100).toInt(),
-                            ),
-                            style = MiuixTheme.textStyles.footnote1,
-                            color = colorScheme.onSurfaceVariantSummary,
-                        )
-                    } else {
-                        LinearProgressIndicator(
-                            modifier = Modifier.fillMaxWidth(),
-                            progress = null,
-                        )
-                        Text(
-                            text = stringResource(
-                                R.string.module_upload_uploaded_unknown,
-                                ModuleUploadRules.formatBytes(state.bytesSent),
-                            ),
-                            style = MiuixTheme.textStyles.footnote1,
-                            color = colorScheme.onSurfaceVariantSummary,
-                        )
-                    }
-                }
-            }
-            // 取消入口：提交在飞时 VM 会挡住「返回」（backToList），没有这个按钮用户只剩等。
-            // 与「退出验证」同一个写法：透明底 + error 色文字，不做红底块。
-            TextButton(
-                text = stringResource(R.string.module_upload_submit_cancel),
-                onClick = onCancelSubmit,
-                colors = ButtonDefaults.textButtonColors(
-                    color = Color.Transparent,
-                    textColor = colorScheme.error,
-                ),
-            )
-        }
-
-        when (val outcome = state.outcome) {
-            // 失败：整条铺 errorContainer 底，✗ 图标与原因左对齐。原来只是一行红字，
-            // 掉在表单最底部跟校验提示长得一模一样，分不出「哪里填错了」和「传完了」。
-            is UploadOutcome.Failure -> {
-                Card(
-                    modifier = Modifier.fillMaxWidth().appCardGlassRim(),
-                    colors = CardDefaults.defaultColors(color = colorScheme.errorContainer),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.Top,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Icon(
-                            modifier = Modifier
-                                .padding(top = 2.dp)
-                                .size(18.dp),
-                            // 失败态与上面那条「UID 已核实」的 Ok 是同一位置的一对：成功一个勾、失败一个叉。
-                            // Close2 是带圈叉号，跟 Ok 的细线条不成对，统一用 Close1。
-                            painter = rememberSymbolPainter(MiuixIcons.Symbol.Close1),
-                            contentDescription = null,
-                            tint = colorScheme.error,
-                        )
-                        Text(
-                            modifier = Modifier.weight(1f),
-                            text = outcome.message.rendered(),
-                            style = MiuixTheme.textStyles.body2,
-                            fontWeight = FontWeight.Medium,
-                            color = colorScheme.error,
-                        )
-                    }
-                }
-                BatchResultItemsMiuix(outcome.items)
-            }
-
-            // 成功：统一成功绿容器 + 勾，PR 链接自成一行（不再是跟在标题屁股后面的小字）。
-            is UploadOutcome.Success -> {
-                Card(
-                    modifier = Modifier.fillMaxWidth().appCardGlassRim(),
-                    colors = CardDefaults.defaultColors(
-                        color = if (isInDarkTheme()) {
-                            UiSemanticColors.SuccessContainerDark
+                Text(
+                    text = stringResource(
+                        if (showResultAction) {
+                            R.string.module_upload_view_result
                         } else {
-                            UiSemanticColors.SuccessContainerLight
+                            R.string.module_upload_submit
                         },
                     ),
-                ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.Top,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Icon(
-                        modifier = Modifier
-                            .padding(top = 2.dp)
-                            .size(18.dp),
-                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Ok),
-                        contentDescription = null,
-                        tint = if (isInDarkTheme()) UiSemanticColors.OnSuccessTagDark else UiSemanticColors.OnSuccessTagLight,
-                    )
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Text(
-                            text = outcome.message.rendered(),
-                            style = MiuixTheme.textStyles.body2,
-                            fontWeight = FontWeight.Medium,
-                            color = if (isInDarkTheme()) UiSemanticColors.OnSuccessTagDark else UiSemanticColors.OnSuccessTagLight,
-                        )
-                        outcome.prUrl?.let { url ->
-                            // 能点就直接开浏览器：URL 本来就在手里，没有为此新增回调参数。
-                            Text(
-                                // onClickLabel：TalkBack 会念「打开 PR，双击激活」，
-                                // 而不是干巴巴一个可点区域。（本项目 Compose 版本没有 Role.Link。）
-                                modifier = Modifier.clickable(
-                                    onClickLabel = stringResource(R.string.module_upload_open_pr),
-                                ) {
-                                    runCatching { uriHandler.openUri(url) }
-                                },
-                                text = stringResource(R.string.module_upload_result_pr, url),
-                                style = MiuixTheme.textStyles.footnote1,
-                                color = colorScheme.primary,
-                                textDecoration = TextDecoration.Underline,
-                            )
-                        }
-                        // 收录进度：批量提交时每枚一块，块首是 `id · v版本号`。
-                        if (outcome.progress.isNotEmpty()) {
-                            Column(
-                                modifier = Modifier.padding(top = 6.dp),
-                                verticalArrangement = Arrangement.spacedBy(14.dp),
-                            ) {
-                                outcome.progress.forEach { item ->
-                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        Text(
-                                            text = stringResource(
-                                            R.string.module_upload_progress_version,
-                                            item.id,
-                                            item.versionCode,
-                                        ),
-                                        style = MiuixTheme.textStyles.footnote1,
-                                        fontWeight = FontWeight.Medium,
-                                        color = if (isInDarkTheme()) {
-                                            UiSemanticColors.OnSuccessTagDark
-                                        } else {
-                                            UiSemanticColors.OnSuccessTagLight
-                                        },
-                                        )
-                                        UploadProgressStepsMiuix(item = item)
-                                        UploadProgressActionsMiuix(
-                                            item = item,
-                                            onOpenPr = { url -> runCatching { uriHandler.openUri(url) } },
-                                            onOpenStore = onOpenStore,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                }
-                BatchResultItemsMiuix(outcome.items)
+                )
             }
-
-            null -> Unit
         }
     }
 }
@@ -661,7 +473,7 @@ private fun OutcomeMiuix(
  * 与 Material 版同一套信息，只换 Miuix 控件。
  */
 @Composable
-private fun BatchResultItemsMiuix(items: List<BatchItemResult>) {
+internal fun BatchResultItemsMiuix(items: List<BatchItemResult>) {
     if (items.isEmpty()) return
     val successCount = items.count { it.success }
     val failedItems = items.filter { !it.success }

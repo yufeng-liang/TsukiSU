@@ -125,6 +125,9 @@ fun ModuleUploadFormMaterial(
     onCancelSubmit: () -> Unit,
     /** 收录进度里「去商店看看」的去处；由路由层给，表单自己不拼路由。 */
     onOpenStore: () -> Unit = {},
+    /** 上传成功且结果弹窗已关闭：底部按钮改成「查看上传结果」，点了重新打开弹窗。 */
+    outcomeDismissed: Boolean = false,
+    onOpenOutcome: () -> Unit = {},
 ) {
     // 这一屏是钉住的小标题，与列表页/记录页的「随滚动收起」刻意不同：
     // 底部已经钉了一条提交栏，可滚区域本来就窄；标题再收一次，填到一半的人会突然
@@ -162,6 +165,8 @@ fun ModuleUploadFormMaterial(
                 blockers = blockers,
                 ownershipBlock = ownershipBlock,
                 onSubmit = onSubmit,
+                showResultAction = outcomeDismissed && state.outcome is UploadOutcome.Success,
+                onOpenOutcome = onOpenOutcome,
             )
         },
         contentWindowInsets = WindowInsets.systemBars.add(WindowInsets.displayCutout)
@@ -285,10 +290,7 @@ fun ModuleUploadFormMaterial(
                 }
             }
 
-            // 取人机校验令牌那一段也算「已经在提交」：那一段同样要给出进度和取消入口。
-            if (state.preparingSubmit || state.submitting || state.outcome != null) {
-                item { OutcomeMaterial(state, onOpenStore, onCancelSubmit) }
-            }
+            // 上传中 / 上传结果改为弹窗（见 ModuleUploadOutcomeDialog），不再挂在表单底部。
 
             item { Spacer(Modifier.height(24.dp)) }
         }
@@ -365,6 +367,8 @@ private fun SubmitBarMaterial(
     blockers: List<ModuleUploadRules.SubmitBlocker>,
     ownershipBlock: String,
     onSubmit: () -> Unit,
+    showResultAction: Boolean,
+    onOpenOutcome: () -> Unit,
 ) {
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainer,
@@ -398,7 +402,7 @@ private fun SubmitBarMaterial(
                     // 一律错误色，但不加红底块——这两句话本身已经够长，再垫一块红就成了警告横幅。
                     // 「已上传 / 正在查 / 正在传」不是错误，交给下面的中性色。
                     ModuleUploadRules.hasActionableBlocker(blockers) -> MaterialTheme.colorScheme.error
-                    canSubmit -> MaterialTheme.colorScheme.primary
+                    canSubmit || showResultAction -> MaterialTheme.colorScheme.primary
                     else -> MaterialTheme.colorScheme.onSurfaceVariant
                 },
                 // 提示最多两行：长文案再往下长，就会把提交按钮挤出屏幕。
@@ -407,11 +411,11 @@ private fun SubmitBarMaterial(
             )
             Button(
                 modifier = Modifier.height(48.dp),
-                onClick = onSubmit,
-                enabled = canSubmit,
+                onClick = if (showResultAction) onOpenOutcome else onSubmit,
+                enabled = if (showResultAction) true else canSubmit,
             ) {
-                if (submitting || preparing) {
-                    CircularProgressIndicator(
+                when {
+                    submitting || preparing -> CircularProgressIndicator(
                         modifier = Modifier.size(18.dp),
                         strokeWidth = 2.dp,
                         // 准备阶段按钮本来就是灰的（提交判据没过），onPrimary 在灰底上
@@ -422,212 +426,27 @@ private fun SubmitBarMaterial(
                             MaterialTheme.colorScheme.onSurfaceVariant
                         },
                     )
-                } else {
-                    Icon(
+
+                    showResultAction -> Icon(
+                        imageVector = Icons.Rounded.CheckCircle,
+                        contentDescription = null,
+                    )
+
+                    else -> Icon(
                         imageVector = Icons.Outlined.CloudUpload,
                         contentDescription = null,
                     )
                 }
                 Text(
                     modifier = Modifier.padding(start = 6.dp),
-                    text = stringResource(R.string.module_upload_submit),
-                )
-            }
-        }
-    }
-}
-
-/** 提交中 / 出结果后的那一段。契约没有字节回调：只报总数，不编百分比。 */
-@Composable
-private fun OutcomeMaterial(
-    state: ModuleUploadFormState,
-    onOpenStore: () -> Unit,
-    onCancelSubmit: () -> Unit,
-) {
-    Column(
-        modifier = Modifier.padding(top = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        if (state.preparingSubmit || state.submitting) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-                    Text(
-                        text = stringResource(
-                            if (state.preparingSubmit) {
-                                R.string.module_upload_preparing_submit
-                            } else {
-                                R.string.module_upload_submitting
-                            },
-                        ),
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                }
-                if (state.submitting) {
-                    // 真实字节进度：计数请求体逐块上报。总长度已知才画百分比与「已传 / 总量」；
-                    // 总长度未知时退化成不确定进度 + 已传字节数，不编一个百分比出来。
-                    if (state.totalBytes > 0L) {
-                        val ratio = (state.bytesSent.toFloat() / state.totalBytes).coerceIn(0f, 1f)
-                        LinearProgressIndicator(
-                            progress = { ratio },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        Text(
-                            text = stringResource(
-                                R.string.module_upload_upload_progress,
-                                ModuleUploadRules.formatBytes(state.bytesSent),
-                                ModuleUploadRules.formatBytes(state.totalBytes),
-                                (ratio * 100).toInt(),
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    } else {
-                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                        Text(
-                            text = stringResource(
-                                R.string.module_upload_uploaded_unknown,
-                                ModuleUploadRules.formatBytes(state.bytesSent),
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-            // 取消入口：提交在飞时 VM 会挡住「返回」（backToList），没有这个按钮用户只剩等。
-            // 红字次要按钮，不做红底块——这是「停下」，不是危险操作。
-            TextButton(onClick = onCancelSubmit) {
-                Text(
-                    text = stringResource(R.string.module_upload_submit_cancel),
-                    color = MaterialTheme.colorScheme.error,
-                )
-            }
-        }
-
-        when (val outcome = state.outcome) {
-            // 结果是一屏里唯一的「结论」，值得一块底色：只靠一行彩色小字说，
-            // 滚动时很容易被当成又一条说明文字。
-            is UploadOutcome.Failure -> {
-                OutcomeCardMaterial(
-                    container = MaterialTheme.colorScheme.errorContainer,
-                    // 失败横幅：errorContainer 底配 onErrorContainer（白字）。
-                    content = MaterialTheme.colorScheme.onErrorContainer,
-                    icon = Icons.Rounded.Warning,
-                    title = outcome.message.rendered(),
-                )
-                BatchResultItemsMaterial(outcome.items)
-            }
-
-            is UploadOutcome.Success -> {
-                OutcomeCardMaterial(
-                    container = MaterialTheme.colorScheme.primaryContainer,
-                    content = MaterialTheme.colorScheme.onPrimaryContainer,
-                    icon = Icons.Rounded.CheckCircle,
-                    title = outcome.message.rendered(),
-                    prUrl = outcome.prUrl,
-                    // 提交成功之后顺手问到的那几条进度；拿不到就是空列表，卡片照常显示。
-                    progress = outcome.progress,
-                    onOpenStore = onOpenStore,
-                )
-                BatchResultItemsMaterial(outcome.items)
-            }
-
-            null -> Unit
-        }
-    }
-}
-
-/**
- * 结果卡：图标与标题左对齐（不居中），PR 链接单独一行。
- *
- * 链接给的是「能点开」的样子：主色 + 下划线。点开走系统浏览器；没有能接的应用时
- * 静默忽略 —— 一条结果链接不该把整屏崩掉。
- */
-@Composable
-private fun OutcomeCardMaterial(
-    container: Color,
-    content: Color,
-    icon: ImageVector,
-    title: String,
-    prUrl: String? = null,
-    progress: List<ProgressItem> = emptyList(),
-    onOpenStore: () -> Unit = {},
-) {
-    val uriHandler = LocalUriHandler.current
-    Surface(
-        color = container,
-        shape = RoundedCornerShape(16.dp),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.Top,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Icon(
-                modifier = Modifier.size(20.dp),
-                imageVector = icon,
-                contentDescription = null,
-                tint = content,
-            )
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = content,
-                )
-                if (prUrl != null) {
-                    Text(
-                        // onClickLabel：TalkBack 会念「打开 PR，双击激活」，
-                        // 而不是干巴巴一个可点区域。（本项目 Compose 版本没有 Role.Link。）
-                        modifier = Modifier.clickable(
-                            onClickLabel = stringResource(R.string.module_upload_open_pr),
-                        ) {
-                            runCatching { uriHandler.openUri(prUrl) }
+                    text = stringResource(
+                        if (showResultAction) {
+                            R.string.module_upload_view_result
+                        } else {
+                            R.string.module_upload_submit
                         },
-                        text = stringResource(R.string.module_upload_result_pr, prUrl),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        textDecoration = TextDecoration.Underline,
-                    )
-                }
-                // 收录进度：批量提交时每枚一块，块首是 `id · v版本号`。
-                // 放在结果卡里而不是另开一屏：用户刚点完提交，最想确认的就是「到哪了」。
-                if (progress.isNotEmpty()) {
-                    Column(
-                        modifier = Modifier.padding(top = 6.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
-                    ) {
-                        progress.forEach { item ->
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(
-                                    text = stringResource(
-                                        R.string.module_upload_progress_version,
-                                        item.id,
-                                        item.versionCode,
-                                    ),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = content,
-                                )
-                                UploadProgressStepsMaterial(item = item)
-                                UploadProgressActionsMaterial(
-                                    item = item,
-                                    onOpenPr = { url -> runCatching { uriHandler.openUri(url) } },
-                                    onOpenStore = onOpenStore,
-                                )
-                            }
-                        }
-                    }
-                }
+                    ),
+                )
             }
         }
     }
@@ -640,7 +459,7 @@ private fun OutcomeCardMaterial(
  * 没有逐枚回显）时整段不画。
  */
 @Composable
-private fun BatchResultItemsMaterial(items: List<BatchItemResult>) {
+internal fun BatchResultItemsMaterial(items: List<BatchItemResult>) {
     if (items.isEmpty()) return
     val successCount = items.count { it.success }
     val failedItems = items.filter { !it.success }

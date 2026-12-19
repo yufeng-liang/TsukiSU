@@ -1833,7 +1833,7 @@
     <string name="module_upload_progress_unavailable">进度暂时查不到。</string>
     <string name="module_upload_progress_unverified">这一版还没有查过。</string>
     <string name="module_upload_progress_retry">重新查询</string>
-    <string name="module_upload_progress_open_store">去商店看看</string>
+    <string name="module_upload_progress_open_store">打开商店</string>
     <string name="module_upload_progress_version">%1$s · v%2$d</string>
     <string name="module_upload_progress_session_expired">登录状态已过期，请重新验证后再查看</string>
     <string name="module_upload_history_versions">%1$d 个版本</string>
@@ -1851,7 +1851,7 @@
     <string name="module_upload_section_source">来源</string>
     <string name="module_upload_section_identity">你的酷安账号</string>
     <string name="module_upload_source">酷安帖子链接</string>
-    <string name="module_upload_source_hint">贴这个模块的酷安帖子链接。没有帖子的话可以只填下面的「源码仓库」——两栏任选其一即可，都填也行；顺手发个存档还能顺便宣传一下。</string>
+    <string name="module_upload_source_hint">贴这个模块的酷安帖子链接。没有帖子的话可以只填下面的「源码仓库」——两栏任选其一即可，都填也行；顺手发个帖子还能顺便宣传一下。</string>
     <string name="module_upload_source_empty">必填</string>
     <!-- 分组标题右侧的必填徽标。来源与上传者共用，所以不带字段名。 -->
     <string name="module_upload_must_do">必做</string>
@@ -1861,7 +1861,7 @@
     <string name="module_upload_apply_repo_all">源码仓库→全部</string>
     <string name="module_upload_apply_all_hint">下面两个按钮会把当前这枚填的内容复制给其余 %1$d 枚，并覆盖它们同一栏已填的内容：</string>
     <string name="module_upload_repo">源码仓库（GitHub）</string>
-    <string name="module_upload_repo_hint">填一个公开的 GitHub 仓库（https://github.com/作者/仓库），别人就能核对安装的内容。和上面的「酷安帖子链接」填任意一栏就行，不必两栏都填。</string>
+    <string name="module_upload_repo_hint">填一个公开的 GitHub 源码仓库（https://github.com/作者/仓库），别人就能核对安装的内容。和上面的「酷安帖子链接」填任意一栏就行。</string>
     <string name="module_upload_repo_invalid">源码仓库必须是 https://github.com/&lt;owner&gt;/&lt;repo&gt; 形式</string>
     <string name="module_upload_repo_inherit_hint">该模块已绑定源码仓库，留空将沿用。</string>
     <string name="module_upload_author_coolapk">作者酷安主页（选填）</string>
@@ -1899,6 +1899,7 @@
     <string name="module_upload_proof_changed">集合变了，签名要重抄</string>
     <string name="module_upload_proof_rotated">这串已经用过，已换新。请把新的一串重新写进酷安签名。</string>
     <string name="module_upload_submit">上传</string>
+    <string name="module_upload_view_result">查看上传结果</string>
     <string name="module_upload_submitting">正在上传…</string>
     <string name="module_upload_submitting_bytes">正在上传 %1$d 个模块，共 %2$s</string>
     <string name="module_upload_submit_timeout">上传超时。签名串未被消耗，可用同一串重试；若提示已被使用，App 会生成新的签名串。</string>
