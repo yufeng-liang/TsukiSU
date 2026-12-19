@@ -3,7 +3,6 @@ package com.sukisu.ultra.ui.screen.upload
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -52,10 +51,9 @@ internal fun ModuleUploadNoticeDialog(notice: UploadNotice, onDismiss: () -> Uni
             title = notice.title,
             onDismissRequest = onDismiss,
         ) {
+            // 横向留白交给 OverlayDialog 默认的 24dp insideMargin，不再叠一层 24dp（否则 48dp）。
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 24.dp),
+                modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 MiuixText(

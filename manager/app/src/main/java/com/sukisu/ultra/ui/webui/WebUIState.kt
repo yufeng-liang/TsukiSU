@@ -40,14 +40,31 @@ class WebUIState {
     lateinit var modDir: String
     var moduleName: String = ""
 
+    /**
+     * 当前页面 URL 的主线程快照。
+     *
+     * `@JavascriptInterface` 桥方法跑在 WebView 的 JavaBridge 线程上，而 `WebView.getUrl()`
+     * 会做线程检查并直接抛 RuntimeException（JS 侧只能看到一句
+     * "Java exception was raised during method invocation"）。所以来源复核只能读这里由
+     * 主线程回调（onPageStarted / doUpdateVisitedHistory）写下的值，绝不从桥线程碰 WebView。
+     */
+    @Volatile
+    var currentUrl: String? = null
+        private set
+
     @Volatile
     private var commandPage: WebUICommandPage? = null
     private var disposed = false
 
     // Called on Main, including reloads: never deliver an old command to a new document.
-    internal fun onPageStarted(view: WebView) {
+    internal fun onPageStarted(view: WebView, url: String?) {
+        currentUrl = url
         commandPage?.dispose()
         commandPage = if (disposed) null else WebUICommandPage(view)
+    }
+
+    internal fun updateCurrentUrl(url: String?) {
+        if (url != null) currentUrl = url
     }
 
     internal fun exec(block: suspend (WebUICommandPage) -> Unit) {
@@ -102,6 +119,7 @@ class WebUIState {
 
     fun dispose(activity: Activity) {
         disposed = true
+        currentUrl = null
         commandPage?.dispose()
         commandPage = null
         activity.setTaskDescription(activity.getString(R.string.app_name))

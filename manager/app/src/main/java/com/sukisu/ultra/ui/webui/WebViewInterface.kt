@@ -50,16 +50,20 @@ class WebViewInterface(private val state: WebUIState) {
     private val modDir get() = state.modDir
 
     init {
-        // 让 KsuPm 侧也能用同一个来源口径复核当前页面。
-        KsuPm.webViewProvider = { webView }
+        // 让 KsuPm 侧也能用同一个来源口径复核当前页面。只给主线程缓存的 URL 字符串，
+        // 桥线程里不能碰 WebView（getUrl() 会做线程检查直接抛异常）。
+        KsuPm.urlProvider = { state.currentUrl }
     }
 
     /**
      * 桥侧兜底：当前页面必须是本地资产域。URL 尚未确定（首帧加载中）时保守放行，
      * 外链导航已经在 WebViewClient 层被拦走，正常不会进到这里。
+     *
+     * 注意不能用 `webView.url`：@JavascriptInterface 跑在 JavaBridge 线程，读取 WebView
+     * 会抛 "A WebView method was called on thread 'JavaBridge'"，导致所有 exec 直接失败。
      */
     private fun originAllowed(): Boolean {
-        val current = webView?.url ?: return true
+        val current = state.currentUrl ?: return true
         return isLocalWebUiUrl(Uri.parse(current))
     }
 

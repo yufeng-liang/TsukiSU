@@ -124,7 +124,8 @@ fun SlotInfoDialog(
     }
     if (miuix) {
         OverlayDialog(surface = miuixGlassDialogSurface(), motion = miuixGlassDialogMotion(), show = true, title = stringResource(R.string.susfs_slot_info_title), onDismissRequest = onDismiss) {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            // 横向留白交给 OverlayDialog 默认的 24dp insideMargin，不再叠一层 24dp。
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 body()
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     MiuixTextButton(stringResource(R.string.refresh), onClick = onRefresh, enabled = !isLoadingSlotInfo, modifier = Modifier.weight(1f))

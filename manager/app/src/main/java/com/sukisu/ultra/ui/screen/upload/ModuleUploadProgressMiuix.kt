@@ -20,6 +20,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -192,22 +193,22 @@ internal fun UploadProgressActionsMiuix(
 ) {
     val prUrl = item?.prUrl
     if (prUrl == null && !item.allowsStoreLink()) return
-    // 两个动作同一行并排、等宽铺满：一行读完「去哪看」，比竖排两行省一半高度。
-    Row(
+    // 不用 weight 均分：Miuix TextButton 只接受纯文本、没有 maxLines，列宽被均分变窄时
+    // 「打开商店 / Open pull request」会从字中间折行。FlowRow 让每枚按钮按文字自然宽度
+    // 排，一行放不下时整枚换行（与 Material 弹窗的按钮流一致）。
+    FlowRow(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (prUrl != null) {
             TextButton(
-                modifier = Modifier.weight(1f),
                 text = stringResource(R.string.module_upload_open_pr),
                 onClick = { onOpenPr(prUrl) },
             )
         }
         if (item.allowsStoreLink()) {
             TextButton(
-                modifier = Modifier.weight(1f),
                 text = stringResource(R.string.module_upload_progress_open_store),
                 onClick = onOpenStore,
             )
@@ -324,29 +325,28 @@ internal fun UploadProgressDialogMiuix(
                     }
                 }
                 // 收录动作与关闭同一行：PR / 商店按钮取最近一版（onOpenStore 本来就不带版本）。
+                // 横向留白直接沿用 OverlayDialog 自带的 24dp insideMargin，与正文卡片、其他弹窗
+                // 的按钮对齐；不要在这里再叠 padding，否则按钮会比卡片还窄一圈。
                 val actions = versions.firstOrNull()?.progress
                 val prUrl = actions?.prUrl
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp),
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     if (prUrl != null) {
                         TextButton(
-                            modifier = Modifier.weight(1f),
                             text = stringResource(R.string.module_upload_open_pr),
                             onClick = { onOpenPr(prUrl) },
                         )
                     }
                     if (actions.allowsStoreLink()) {
                         TextButton(
-                            modifier = Modifier.weight(1f),
                             text = stringResource(R.string.module_upload_progress_open_store),
                             onClick = onOpenStore,
                         )
                     }
                     TextButton(
-                        modifier = Modifier.weight(1f),
                         colors = MiuixButtonDefaults.textButtonColorsPrimary(),
                         text = stringResource(R.string.close),
                         onClick = onDismiss,

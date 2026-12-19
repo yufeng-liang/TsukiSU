@@ -128,7 +128,8 @@ fun AddAppPathDialog(
     val confirmText = stringResource(R.string.add) + if (selectedPackages.isNotEmpty()) " (${selectedPackages.size})" else ""
     if (miuix) {
         OverlayDialog(surface = miuixGlassDialogSurface(), motion = miuixGlassDialogMotion(), show = true, title = stringResource(R.string.susfs_add_app_path), onDismissRequest = { if (!isLoading) onDismiss() }) {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            // 横向留白交给 OverlayDialog 默认的 24dp insideMargin，不再叠一层 24dp。
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 body()
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     MiuixTextButton(stringResource(R.string.cancel), onClick = onDismiss, enabled = !isLoading, modifier = Modifier.weight(1f))

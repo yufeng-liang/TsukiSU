@@ -206,7 +206,7 @@ internal suspend fun prepareWebView(
             // WebViewClient
             webView.webViewClient = object : WebViewClient() {
                 override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
-                    webUIState.onPageStarted(view)
+                    webUIState.onPageStarted(view, url)
                     super.onPageStarted(view, url, favicon)
                 }
 
@@ -259,6 +259,8 @@ internal suspend fun prepareWebView(
                 }
 
                 override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
+                    // 单页路由（pushState / hash）不会重新触发 onPageStarted，这里补一次 URL 快照。
+                    webUIState.updateCurrentUrl(url)
                     webUIState.webCanGoBack = view?.canGoBack() ?: false
                     if (webUIState.isInsetsEnabled) webUIState.webView?.evaluateJavascript(webUIState.currentInsets.js, null)
                     view?.evaluateJavascript(loadDownloadJs(activity), null)

@@ -20,6 +20,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -195,25 +196,20 @@ internal fun UploadProgressActionsMaterial(
 ) {
     val prUrl = item?.prUrl
     if (prUrl == null && !item.allowsStoreLink()) return
-    // 两个动作同一行并排、等宽铺满：一行读完「去哪看」，比竖排两行省一半高度。
-    Row(
+    // 自然宽度 + FlowRow：英文/大字号下按钮一行放不下时整枚换到下一行，不被 Row 挤窄后
+    // 从字中间折行（与 Miuix 版、AlertDialog 的按钮流保持一致）。
+    FlowRow(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (prUrl != null) {
-            TextButton(
-                modifier = Modifier.weight(1f),
-                onClick = { onOpenPr(prUrl) },
-            ) {
+            TextButton(onClick = { onOpenPr(prUrl) }) {
                 Text(stringResource(R.string.module_upload_open_pr))
             }
         }
         if (item.allowsStoreLink()) {
-            TextButton(
-                modifier = Modifier.weight(1f),
-                onClick = onOpenStore,
-            ) {
+            TextButton(onClick = onOpenStore) {
                 Text(stringResource(R.string.module_upload_progress_open_store))
             }
         }
@@ -324,12 +320,14 @@ internal fun UploadProgressDialogMaterial(
                     }
                 }
                 // 收录动作与关闭同一行：PR / 商店按钮取最近一版（onOpenStore 本来就不带版本）。
+                // FlowRow 让三枚按钮按自然宽度排，放不下时整枚折到下一行，避免窄屏/英文文案
+                // 下 Row 把最后一枚挤到 0 宽或从字中间换行。
                 val actions = versions.firstOrNull()?.progress
                 val prUrl = actions?.prUrl
-                Row(
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     if (prUrl != null) {
                         TextButton(onClick = { onOpenPr(prUrl) }) {

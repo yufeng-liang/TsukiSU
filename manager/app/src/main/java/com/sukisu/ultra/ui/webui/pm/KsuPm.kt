@@ -4,7 +4,6 @@ import android.content.pm.ApplicationInfo
 import android.net.Uri
 import android.util.Log
 import android.webkit.JavascriptInterface
-import android.webkit.WebView
 import androidx.core.content.pm.PackageInfoCompat
 import com.sukisu.ultra.data.model.InstalledPackage
 import com.sukisu.ultra.ui.webui.isLocalWebUiUrl
@@ -16,12 +15,12 @@ object KsuPm {
     private const val KSU_PM_VERSION = 1
     private const val TAG = "KsuPm"
 
-    /** 由 [WebViewInterface] 注入：取当前 WebView 用于来源复核。 */
-    internal var webViewProvider: (() -> WebView?)? = null
+    /** 由 [WebViewInterface] 注入：主线程缓存的当前页面 URL，供来源复核（桥线程不能读 WebView）。 */
+    internal var urlProvider: (() -> String?)? = null
 
     /** 桥侧兜底：当前页面必须是本地资产域；URL 未定（首帧）时保守放行。 */
     private fun originAllowed(): Boolean {
-        val url = webViewProvider?.invoke()?.url ?: return true
+        val url = urlProvider?.invoke() ?: return true
         return isLocalWebUiUrl(Uri.parse(url))
     }
 
