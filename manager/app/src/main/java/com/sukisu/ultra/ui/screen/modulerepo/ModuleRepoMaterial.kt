@@ -626,7 +626,8 @@ private fun RepoModuleList(
                         // FlowRow 而非 Row：徽标多了能折行，避免把卡片撑出横向溢出。
                         FlowRow(
                             modifier = Modifier.padding(vertical = 4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             if (module.metamodule) {
                                 StatusTag(
