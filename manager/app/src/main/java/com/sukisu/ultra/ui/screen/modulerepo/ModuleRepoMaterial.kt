@@ -2281,13 +2281,15 @@ internal fun CommentsPage(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
-            isRefreshing = state.loading,
+            // 首屏加载用页面正中的转圈表示，不叫顶部下拉指示器出来——两者同时出现就是两个 loading。
+            // 已有评论后的刷新才让顶部指示器接管。
+            isRefreshing = state.loading && state.comments.isNotEmpty(),
             onRefresh = viewModel::refresh,
             state = commentsPullState,
             indicator = {
                 PullToRefreshDefaults.LoadingIndicator(
                     modifier = Modifier.align(Alignment.TopCenter),
-                    isRefreshing = state.loading,
+                    isRefreshing = state.loading && state.comments.isNotEmpty(),
                     state = commentsPullState,
                 )
             },
@@ -2305,9 +2307,18 @@ internal fun CommentsPage(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
             when {
-                // 首次加载：顶部下拉指示器已经在转，不再在列表中间重复放一枚转圈；
-                // 保留这个空分支是为了拦住下面的空态卡，免得加载期间先闪一下「抢沙发」。
-                state.loading && state.comments.isEmpty() -> Unit
+                // 首次加载：整块评论区正中央画一枚转圈（水平、垂直都居中），不写文字；
+                // 保留分支是为了拦住下面的空态卡，免得加载期间先闪一下「抢沙发」。
+                state.loading && state.comments.isEmpty() -> {
+                    item(key = "loading") {
+                        Box(
+                            modifier = Modifier.fillParentMaxSize(),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            LoadingIndicator()
+                        }
+                    }
+                }
 
                 state.loadFailed && state.comments.isEmpty() -> {
                     item(key = "load_failed") {

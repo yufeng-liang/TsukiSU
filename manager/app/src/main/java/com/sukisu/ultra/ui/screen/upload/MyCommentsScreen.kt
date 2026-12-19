@@ -156,13 +156,15 @@ private fun MyCommentsScreenMaterial(viewModel: ModuleMyCommentsViewModel) {
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding),
-                isRefreshing = state.loading,
+                // 首屏加载用页面正中的转圈表示，不叫顶部下拉指示器出来——两者同时出现就是两个 loading。
+                // 已有评论后的刷新才让顶部指示器接管。
+                isRefreshing = state.loading && state.comments.isNotEmpty(),
                 onRefresh = viewModel::refresh,
                 state = myCommentsPullState,
                 indicator = {
                     PullToRefreshDefaults.LoadingIndicator(
                         modifier = Modifier.align(Alignment.TopCenter),
-                        isRefreshing = state.loading,
+                        isRefreshing = state.loading && state.comments.isNotEmpty(),
                         state = myCommentsPullState,
                     )
                 },
@@ -189,9 +191,18 @@ private fun MyCommentsScreenMaterial(viewModel: ModuleMyCommentsViewModel) {
                     }
                 }
                 when {
-                    // 首次加载：顶部下拉指示器已经在转，不再写一行重复的「加载中…」；
-                    // 保留这个空分支是为了拦住下面的空态卡，免得加载期间先闪一下「还没有评论」。
-                    state.loading && state.comments.isEmpty() -> Unit
+                    // 首次加载：整块内容区正中画一枚转圈（水平、垂直都居中），不写文字；
+                    // 保留分支是为了拦住下面的空态卡，免得加载期间先闪一下「还没有评论」。
+                    state.loading && state.comments.isEmpty() -> {
+                        item(key = "loading") {
+                            Box(
+                                modifier = Modifier.fillParentMaxSize(),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                CircularProgressIndicator(strokeWidth = 3.dp)
+                            }
+                        }
+                    }
                     // 首拉失败且一页都没有：给一次重试。
                     state.loadFailed && state.comments.isEmpty() -> {
                         item(key = "load_failed") {
@@ -497,7 +508,9 @@ private fun MyCommentsScreenMiuix(viewModel: ModuleMyCommentsViewModel) {
                     innerPadding = innerPadding,
                 )
                 else -> PullToRefresh(
-                    isRefreshing = state.loading,
+                    // 首屏加载用页面正中的转圈表示，不叫顶部下拉指示器出来——两者同时出现就是两个 loading。
+                    // 已有评论后的刷新才让顶部指示器接管。
+                    isRefreshing = state.loading && state.comments.isNotEmpty(),
                     onRefresh = viewModel::refresh,
                     pullToRefreshState = myCommentsPullState,
                     refreshTexts = refreshTexts,
@@ -529,9 +542,18 @@ private fun MyCommentsScreenMiuix(viewModel: ModuleMyCommentsViewModel) {
                         }
                     }
                     when {
-                        // 首次加载：顶部下拉指示器已经在转，不再写一行重复的「加载中…」；
-                        // 保留这个空分支是为了拦住下面的空态卡，免得加载期间先闪一下「还没有评论」。
-                        state.loading && state.comments.isEmpty() -> Unit
+                        // 首次加载：整块内容区正中画一枚转圈（水平、垂直都居中），不写文字；
+                        // 保留分支是为了拦住下面的空态卡，免得加载期间先闪一下「还没有评论」。
+                        state.loading && state.comments.isEmpty() -> {
+                            item(key = "loading") {
+                                Box(
+                                    modifier = Modifier.fillParentMaxSize(),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    InfiniteProgressIndicator(size = 28.dp)
+                                }
+                            }
+                        }
                         state.loadFailed && state.comments.isEmpty() -> {
                             item(key = "load_failed") {
                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
