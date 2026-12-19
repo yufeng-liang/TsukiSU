@@ -190,10 +190,10 @@ fun ModuleUploadFormMaterial(
             item {
                 // 墙：这一批每一枚一张 zip 图标卡，横向滑、点哪张编辑哪张。
                 Column(modifier = Modifier.padding(top = 12.dp)) {
-                    // 墙自身宽度固定，靠外层 Row 摆到中间 —— 否则左侧贴边、右边空一大片。
+                    // 墙自身宽度固定，靠外层 Row 贴左摆 —— 与上方汇总卡同一左沿，不居中漂在页面中间。
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.Center,
+                        horizontalArrangement = Arrangement.Start,
                     ) {
                         UploadZipWallMaterial(
                             items = state.items,
@@ -214,7 +214,7 @@ fun ModuleUploadFormMaterial(
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                                 .padding(horizontal = 12.dp, vertical = 6.dp),
-                            horizontalArrangement = Arrangement.Center,
+                            horizontalArrangement = Arrangement.Start,
                         ) {
                             Text(
                                 text = stringResource(
@@ -224,7 +224,7 @@ fun ModuleUploadFormMaterial(
                                 ),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center,
+                                textAlign = TextAlign.Start,
                             )
                         }
                     }

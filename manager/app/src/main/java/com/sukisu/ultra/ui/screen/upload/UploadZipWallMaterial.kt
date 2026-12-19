@@ -39,7 +39,7 @@ import kotlin.math.roundToInt
 /** 与 Miuix 版同一个尺度，两套主题下墙的宽度和观感一致。 */
 private val TILE_WIDTH = 72.dp
 
-/** 墙的宽度：正好三枚 + 两段 10dp 间距 + 两侧 4dp 内边距再留点余量。 */
+/** 墙的宽度：正好三枚 + 两段 10dp 间距 + 右侧留白再留点余量；左侧不留白，贴齐页面左沿。 */
 private val WALL_WIDTH = TILE_WIDTH * 3 + 40.dp
 
 /**
@@ -69,7 +69,7 @@ fun UploadZipWallMaterial(
     LazyRow(
         state = listState,
         modifier = Modifier.width(WALL_WIDTH),
-        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
+        contentPadding = PaddingValues(start = 0.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         items(items.size, key = { items[it].path }) { index ->

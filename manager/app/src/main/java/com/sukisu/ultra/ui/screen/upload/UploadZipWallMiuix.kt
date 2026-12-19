@@ -47,7 +47,7 @@ import kotlin.math.roundToInt
 /** 一枚 zip 在墙上占的宽度。72dp 是「一眼认得出图标、又能在窄屏上并排看到三枚」的折中。 */
 private val TILE_WIDTH = 72.dp
 
-/** 墙的宽度：正好三枚 + 两段 10dp 间距 + 两侧 4dp 内边距再留点余量。 */
+/** 墙的宽度：正好三枚 + 两段 10dp 间距 + 右侧留白再留点余量；左侧不留白，贴齐页面左沿。 */
 private val WALL_WIDTH = TILE_WIDTH * 3 + 40.dp
 
 /**
@@ -60,7 +60,7 @@ private val WALL_WIDTH = TILE_WIDTH * 3 + 40.dp
  *
  * 墙上不给「移除」：那是对当前枚的动作，放在下面详情卡上，避免小图标上再挤一个按钮。
  *
- * 一枚都没有时只画那个「添加」空位并居中 —— 它是全页唯一的加包入口，
+ * 一枚都没有时只画那个「添加」空位 —— 它是全页唯一的加包入口，
  * 墙一旦整体不渲染，删掉最后一枚就把自己关在了外面。
  */
 @Composable
@@ -86,10 +86,10 @@ fun UploadZipWallMiuix(
     if (items.isEmpty()) {
         // 一枚都没有时墙只剩末尾那个「添加」空位：它是全页唯一的加包入口，
         // 墙一旦整体不渲染，删掉最后一枚就把自己关在了外面。
-        // 单枚时也不再塞进 LazyRow 的左端 —— 居中摆出来的空位才读得出「这里可以加一包」。
+        // 单枚时也不再塞进 LazyRow 的左端 —— 同样贴左摆，和上面有包时的第一枚对齐。
         Row(
             modifier = Modifier.width(WALL_WIDTH),
-            horizontalArrangement = Arrangement.Center,
+            horizontalArrangement = Arrangement.Start,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             AddTileMiuix(enabled = enabled, onClick = onPickMore)
@@ -98,7 +98,7 @@ fun UploadZipWallMiuix(
         LazyRow(
             state = listState,
             modifier = Modifier.width(WALL_WIDTH),
-            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
+            contentPadding = PaddingValues(start = 0.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             items(items.size, key = { items[it].path }) { index ->

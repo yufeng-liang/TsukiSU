@@ -222,10 +222,10 @@ fun ModuleUploadFormMiuix(
                     // 墙：这一批每一枚一张 zip 图标卡，横向滑、点哪张编辑哪张。
                     // 只占一行高度 —— 十枚包也不会把表单撑成十几屏。
                     Column(modifier = Modifier.padding(top = 12.dp)) {
-                        // 墙自身宽度固定，靠外层 Row 摆到中间 —— 否则左侧贴边、右边空一大片。
+                        // 墙自身宽度固定，靠外层 Row 贴左摆 —— 与上方汇总卡同一左沿，不居中漂在页面中间。
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.Center,
+                            horizontalArrangement = Arrangement.Start,
                         ) {
                             UploadZipWallMiuix(
                                 items = state.items,
@@ -248,7 +248,7 @@ fun ModuleUploadFormMiuix(
                                 ),
                                 style = MiuixTheme.textStyles.footnote1,
                                 color = colorScheme.onSurfaceVariantSummary,
-                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Start,
                             )
                         }
                     }
