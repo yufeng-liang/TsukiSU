@@ -104,7 +104,10 @@
 2. **用户切回聊天时结果已经丢了。** 任务状态只活在宿主进程内存里，用户切走、锁屏、进程被回收，卡片就查不到这条任务了。
 3. **所以工具必须阻塞到收尾**，模型才能在同一轮里读到 `describe()` 拼好的终态文本（`app/src/main/java/com/sukisu/ultra/ai/host/ModuleFlashManager.kt:964-997`：阶段、exit code、module_id、重启提示、错误、输出尾部），并据此决定下一步。这段设计意图写在 `ModuleFlashToolGroup.kt:7-19` 的类注释里。
 
-等待期间界面不卡：进度走 ③ 的订阅，与工具调用是否返回无关。兜底是 `await` 自带 30 分钟超时（`ModuleFlashManager.kt:362-367`），超时返回 "Flash task $id is still running. Ask the user to check the card for progress."，让模型改口请用户看卡片。
+等待期间界面不卡：进度走 ③ 的订阅，与工具调用是否返回无关。兜底有两层：
+
+1. **工具等待超时 3 分钟**（`ModuleFlashManager.kt:629-646`，`await(id, timeoutMs)` 默认 3 分钟）。这个上限压短是刻意的：工具阻塞期间整条对话被占住，设 30 分钟时「脚本等音量键」这类任务会把对话锁死半小时。超时不代表失败——后台照跑、卡片照更新，返回文案请模型告诉用户看卡片，用户随时可以点卡片上的「发送给AI」再问结果。
+2. **刷入阶段看门狗 10 分钟**（`ModuleFlashManager.kt:92-100` `FLASH_TIMEOUT_MS`、`:841-862`）。进了刷入阶段后 `flashModule` 是阻塞 JNI，脚本/ksud 真挂起时下载、索引那两层的超时都不再兜底；超时后只把内存状态收敛成 `FAILED`、释放单槽位、停前台服务，结果以之后回读模块列表为准（可能已部分安装）。
 
 ### 6.3 新增一个异步长任务型能力要动的地方
 
@@ -126,7 +129,7 @@
 | --- | --- | --- |
 | 把快照当状态用 | 历史卡片显示「下载中 0%」永远不动 | 快照只存终态（`AiSettings.kt:413-414` 注释）；运行中进度一律走 ③ 订阅，历史卡片只读 |
 | 未知 phase 默认成功 | 将来新增的失败态被画成成功 | 已修：`resolvedPhase()` 未知 phase 一律按 `FAILED` 展示，落盘里出现运行中阶段按 `CANCELLED` 展示（`AiSettings.kt:456-463`，注释在 `:449-455`） |
-| 结束态不收前台服务 | 任务结束后通知一直挂着，要等下一次 `ACTION_STOP` | 已修：结束态 `notify` 之后 `detachForeground()` + `stopSelf()`（`ModuleFlashService.kt:93-99`）；`ACTION_STOP` 也走 `stopSelf`（`:70-83`） |
+| 结束态不收前台服务 | 任务结束后通知一直挂着，要等下一次 `ACTION_STOP` | 已修：结束态 `notify` 之后 `detachForeground()` + `stopSelf()`（`ModuleFlashService.kt` 终态收尾）；原先无人调用的 `stop()`/`ACTION_STOP` 分支已删除，结束态只有这一条收尾路径 |
 | 点历史卡片的按钮不接管状态 | 点「重启 / 卸载残留」时浮层拿到 `null`，按钮没反应 | 卡片上每个按钮先 `adopt()`（`AiTurnBlockMaterial.kt:695`），`adoptFlashState` 里有「有任务在跑就不接管、同 id 也不接管」的保护（`AiChatViewModel.kt:251-257`） |
 
 ## 7. 自检

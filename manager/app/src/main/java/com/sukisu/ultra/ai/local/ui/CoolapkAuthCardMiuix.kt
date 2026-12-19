@@ -21,6 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -102,7 +103,9 @@ internal fun CoolapkAuthCardMiuix(modifier: Modifier = Modifier) {
     var manualExpanded by remember { mutableStateOf(false) }
     // 手动档里各操作的结果：只存资源 id，文案留到组合阶段取
     var notice by remember { mutableStateOf<CoolapkNotice?>(null) }
-    var cookieDraft by remember { mutableStateOf("") }
+    // 手写 Cookie 的草稿（用户输入）走 rememberSaveable：进程重建后已填一半的内容不丢；
+    // 设备码/签名材料/展开态/诊断文案都是瞬态，由 reloadSnapshot 从存储重读，保留 remember 即可
+    var cookieDraft by rememberSaveable { mutableStateOf("") }
 
     // 手动档的技术信息统一从这里重读；读失败只影响提示，不影响卡片其余部分
     suspend fun reloadSnapshot() {
@@ -331,7 +334,8 @@ internal fun CoolapkAuthCardMiuix(modifier: Modifier = Modifier) {
         !state.loaded -> colorScheme.onSurfaceVariantSummary
         state.ready -> successColor
         failReason != null -> colorScheme.error
-        else -> colorScheme.onSurfaceVariantSummary
+        // 等待态与 Material 版对齐：共用主题里的琥珀色，不再各自取灰色（P3-33）
+        else -> CoolapkDotWaiting
     }
     val sourceText = when {
         creds == null -> stringResource(R.string.ai_coolapk_auth_source_unknown)
@@ -624,24 +628,6 @@ internal fun CoolapkAuthCardMiuix(modifier: Modifier = Modifier) {
             }
         }
     }
-}
-
-/** 展开/收起入口：轻量文字，别做成和「保存」同尺寸的块状按钮。 */
-@Composable
-private fun CoolapkExpandToggleMiuix(text: String, onClick: () -> Unit) {
-    val haptics = rememberAiHaptics()
-    Text(
-        text = text,
-        style = MiuixTheme.textStyles.footnote1,
-        color = colorScheme.primary,
-        modifier = Modifier
-            .squircleClip(cornerRadius = 8.dp)
-            .clickable(onClick = {
-                haptics.tap()
-                onClick()
-            })
-            .padding(vertical = 4.dp, horizontal = 2.dp),
-    )
 }
 
 /** 手动设置的说明小字：统一 12sp 与次要色，三组说明不抢正文。 */

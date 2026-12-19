@@ -284,6 +284,8 @@ private fun CaptchaWebContent(
             webView?.removeJavascriptInterface("CoolapkCaptcha")
             webView?.destroy()
             webView = null
+            // 兜底：窗口被销毁却没走到 complete/cancel 时，主动失败这条 pending，不再白等 45 秒（P2-26）
+            CoolapkCaptchaHub.cancel(prompt.id)
         }
     }
 }

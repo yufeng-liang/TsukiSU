@@ -6,7 +6,9 @@ import com.sukisu.ultra.ai.AiSettings
 import com.sukisu.ultra.data.backup.ArchiveNaming
 import com.sukisu.ultra.data.backup.BackupArtifact
 import com.sukisu.ultra.data.backup.BackupEntry
+import com.sukisu.ultra.data.backup.BackupFailure
 import com.sukisu.ultra.data.backup.BackupKind
+import com.sukisu.ultra.data.backup.BackupLimits
 import com.sukisu.ultra.data.backup.BackupReason
 import com.sukisu.ultra.data.backup.BackupSource
 import com.sukisu.ultra.data.backup.ExportOutcome
@@ -16,6 +18,7 @@ import com.sukisu.ultra.data.backup.RestoreOutcome
 import com.sukisu.ultra.data.backup.readEntryText
 import com.sukisu.ultra.data.backup.runCatchingCancellable
 import com.sukisu.ultra.data.backup.sha256Hex
+import kotlinx.coroutines.sync.withLock
 import java.io.ByteArrayInputStream
 import java.io.InputStream
 import java.time.Instant
@@ -52,13 +55,27 @@ class AiSettingsBackupSource(
         // selected 对这份源没有意义（没有可勾的条目），忽略——与 repo/设置源同一约定。
         val bundle = read()
         onPacking(PackingProgress(1, 1))
+        val fileName = ArchiveNaming.aiSettingsArchiveName(ArchiveNaming.timestamp(clock()))
         val json = AiBackupCodec.renderSettings(bundle, includeSecrets()).toByteArray(Charsets.UTF_8)
+        // 导出前先看体积：恢复侧按 MAX_ENTRY_TEXT_BYTES 读取，自己产出一份恢复不回来的归档
+        // 等于没备份。宁可当场说太大，也不要让用户到恢复那天才发现（与聊天源同一预检口径）。
+        if (json.size.toLong() > BackupLimits.MAX_ENTRY_TEXT_BYTES) {
+            return@runCatchingCancellable ExportOutcome(
+                failures = listOf(
+                    BackupFailure(
+                        path = fileName,
+                        storage = SOURCE_STORAGE,
+                        reason = BackupReason.EntryTooLarge(fileName, BackupLimits.MAX_ENTRY_TEXT_BYTES),
+                    ),
+                ),
+            )
+        }
         ExportOutcome(
             listOf(
                 BackupArtifact(
                     kind = kind,
                     entryId = ENTRY_ID,
-                    fileName = ArchiveNaming.aiSettingsArchiveName(ArchiveNaming.timestamp(clock())),
+                    fileName = fileName,
                     metaFileName = null,
                     sizeBytes = json.size.toLong(),
                     sha256 = ByteArrayInputStream(json).use { it.sha256Hex() },
@@ -76,6 +93,15 @@ class AiSettingsBackupSource(
     ): Result<RestoreOutcome> = restoreWithMode(entry, metaJson, content, RestoreMode.MERGE)
 
     override suspend fun restoreWithMode(
+        entry: BackupEntry,
+        metaJson: String?,
+        content: InputStream,
+        mode: RestoreMode,
+    ): Result<RestoreOutcome> = AiBackupCodec.restoreLock.withLock {
+        restoreUnlocked(entry, metaJson, content, mode)
+    }
+
+    private suspend fun restoreUnlocked(
         entry: BackupEntry,
         metaJson: String?,
         content: InputStream,
@@ -149,6 +175,9 @@ class AiSettingsBackupSource(
 
     companion object {
         const val ENTRY_ID = "ai-settings"
+
+        /** 源侧失败的 storage 标记：这类失败不属于任何一个后端，UI 不加"本机/云端"前缀。 */
+        private const val SOURCE_STORAGE = "source"
 
         fun readLocal(): AiBackupCodec.SettingsBundle = AiBackupCodec.SettingsBundle(
             config = AiSettings.load(),

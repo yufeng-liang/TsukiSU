@@ -336,6 +336,39 @@ class AiBackupCodecTest {
     }
 
     @Test
+    fun `merge refills a blank archive endpoint from the local config`() {
+        val local = settingsBundle().copy(
+            config = AiConfig(endpoint = "https://local.example.com/v1", apiKey = "sk-local"),
+        )
+        // 归档端点为空（或被清洗判成非法置空）：不能用空串把本机已配好的主端点盖掉，与 apiKey 同口径回填。
+        val archive = settingsBundle().copy(config = AiConfig(endpoint = "", apiKey = ""))
+
+        val merged = AiBackupCodec.mergeSettings(archive = archive, local = local)
+
+        assertEquals("https://local.example.com/v1", merged.config.endpoint)
+        // 归档带了非空端点时以归档为准，回填只补空值。
+        val archiveWithEndpoint = settingsBundle().copy(
+            config = AiConfig(endpoint = "https://archive.example.com/v1", apiKey = ""),
+        )
+        assertEquals(
+            "https://archive.example.com/v1",
+            AiBackupCodec.mergeSettings(archive = archiveWithEndpoint, local = local).config.endpoint,
+        )
+    }
+
+    @Test
+    fun `overwrite refills a blank archive endpoint from the local config`() {
+        val local = settingsBundle().copy(
+            config = AiConfig(endpoint = "https://local.example.com/v1", apiKey = "sk-local"),
+        )
+        val archive = settingsBundle().copy(config = AiConfig(endpoint = "", apiKey = ""))
+
+        val overwritten = AiBackupCodec.overwriteSettings(archive = archive, local = local)
+
+        assertEquals("https://local.example.com/v1", overwritten.config.endpoint)
+    }
+
+    @Test
     fun `every capability flag follows the local device in both modes`() {
         val fieldNames = AiConfig::class.java.declaredFields
             .filter {
@@ -398,7 +431,7 @@ class AiBackupCodecTest {
     }
 
     @Test
-    fun `sanitize drops public http endpoints and keeps local http`() {
+    fun `sanitize keeps provider http endpoints while mcp follows the runtime client rule`() {
         val archive = settingsBundle().copy(
             config = settingsBundle().config.copy(
                 endpoint = "http://public.example.com/v1",
@@ -410,17 +443,28 @@ class AiBackupCodecTest {
             servers = listOf(
                 AiMcpServer(id = "m1", name = "公网 http", url = "http://public.example.com/mcp"),
                 AiMcpServer(id = "m2", name = "回环 http", url = "http://127.0.0.1:9000/mcp"),
+                AiMcpServer(id = "m3", name = "私网 http", url = "http://192.168.1.10:9000/mcp"),
             ),
         )
 
         val sanitized = AiBackupCodec.sanitizeForRestore(archive, local = AiBackupCodec.SettingsBundle())
 
-        // 公网明文 http 一律不落本机；回环/私网 http 保留。
-        assertEquals("", sanitized.bundle.config.endpoint)
-        assertEquals(listOf("p2"), sanitized.bundle.config.providers.map { it.id })
+        // 供应商端点与保存入口同口径，明文 http（含公网/私网）保留；MCP 与运行时客户端同口径：
+        // https 一律放行，http 仅回环。纯 JVM 测试里调试包判定为 false，私网 IPv4 的 http 也被拒。
+        assertEquals("http://public.example.com/v1", sanitized.bundle.config.endpoint)
+        assertEquals(listOf("p1", "p2"), sanitized.bundle.config.providers.map { it.id })
         assertEquals(listOf("m2"), sanitized.bundle.servers.map { it.id })
-        assertEquals(3, sanitized.skips.size)
-        assertEquals(setOf("endpoint", "provider", "mcp"), sanitized.skips.map { it.kind }.toSet())
+        assertEquals(2, sanitized.skips.size)
+        assertEquals(setOf("mcp"), sanitized.skips.map { it.kind }.toSet())
+    }
+
+    @Test
+    fun `isValidMcpUrl delegates to the runtime client rule`() {
+        // 与 AiMcpClient.isAllowedUrl 同口径：https / 回环 http 放行；公网 http 在纯 JVM（非调试包）被拒。
+        assertTrue(AiBackupCodec.isValidMcpUrl("https://api.example.com/mcp"))
+        assertTrue(AiBackupCodec.isValidMcpUrl("http://127.0.0.1:9000/mcp"))
+        assertFalse(AiBackupCodec.isValidMcpUrl("http://public.example.com/mcp"))
+        assertFalse(AiBackupCodec.isValidMcpUrl("http://192.168.1.10/mcp"))
     }
 
     @Test
@@ -437,6 +481,24 @@ class AiBackupCodecTest {
 
         assertTrue(sanitized.bundle.servers.single { it.id == "mcp-1" }.enabled)
         assertFalse(sanitized.bundle.servers.single { it.id == "mcp-9" }.enabled)
+    }
+
+    @Test
+    fun `audit keeps existing servers enabled and only disables new ones against the local snapshot`() {
+        val local = settingsBundle()
+        val archive = settingsBundle().copy(
+            servers = listOf(
+                AiMcpServer(id = "mcp-1", name = "本机已有", url = "https://example.com/mcp", enabled = true),
+                AiMcpServer(id = "mcp-9", name = "归档新增", url = "https://example.com/mcp2", enabled = true),
+            ),
+        )
+        val text = AiBackupCodec.renderSettings(archive, includeSecrets = true)
+
+        // 确认页审计要对照本机快照：本机已有的服务器不能被误标成「恢复后禁用」。
+        val parsed = AiBackupCodec.parseSettingsWithAudit(text, local = local)
+
+        assertTrue(parsed.bundle.servers.single { it.id == "mcp-1" }.enabled)
+        assertFalse(parsed.bundle.servers.single { it.id == "mcp-9" }.enabled)
     }
 
     @Test

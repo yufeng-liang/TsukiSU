@@ -55,7 +55,7 @@ sealed interface AiMarkdownBlock {
 
     data class Code(val language: String, val code: String) : AiMarkdownBlock {
         val executable: Boolean
-            get() = language.lowercase() in EXECUTABLE_LANGUAGES
+            get() = isExecutableLanguage(language)
     }
 
     data class ListBlock(
@@ -78,10 +78,6 @@ sealed interface AiMarkdownBlock {
 }
 
 data class AiListItem(val blocks: List<AiMarkdownBlock>)
-
-private val EXECUTABLE_LANGUAGES = setOf(
-    "sh", "shell", "bash", "zsh", "ash", "dash", "ksh", "ksu", "su",
-)
 
 private val AI_MARKDOWN_EXTENSIONS = listOf(
     TablesExtension.create(),
@@ -315,10 +311,13 @@ private class AiMarkdownRenderer(
                 val destination = node.destination
                 if (destination.isNullOrBlank()) {
                     appendInlineChildren(node, style, onImage)
-                } else {
+                } else if (isAllowedMarkdownLink(destination)) {
                     withLink(LinkAnnotation.Url(destination)) {
                         appendInlineChildren(node, style.merge(linkStyle), onImage)
                     }
+                } else {
+                    // 非白名单 scheme（javascript:/data:/file: 等）不挂链接，按纯文本展示。
+                    appendInlineChildren(node, style, onImage)
                 }
             }
 
@@ -329,11 +328,13 @@ private class AiMarkdownRenderer(
                 } else if (onImage != null) {
                     // 段落级图片：交给调用方拆成独立 Image 块，不往文字里塞链接。
                     onImage(node)
-                } else {
+                } else if (isAllowedMarkdownLink(destination)) {
                     // 行内上下文（标题、表格单元格）仍保留原来的 alt 链接兜底文字。
                     withLink(LinkAnnotation.Url(destination)) {
                         appendInlineChildren(node, style.merge(linkStyle))
                     }
+                } else {
+                    appendInlineChildren(node, style)
                 }
             }
 

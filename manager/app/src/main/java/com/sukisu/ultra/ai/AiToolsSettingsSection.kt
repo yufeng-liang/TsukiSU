@@ -65,18 +65,10 @@ import kotlinx.coroutines.withContext
 private val SettingsRowShape = RoundedCornerShape(12.dp)
 
 /**
- * 与 [AiMcpClient.validUrl] 保持一致的即时校验：只允许 https；
- * 本机回环地址额外允许 http，方便本地调试。`httpx://` 等非法 scheme 一律拒绝。
+ * 与 [AiMcpClient.validUrl] 同一口径的即时校验：谓词复用 [AiMcpClient.isAllowedUrl]，
+ * 表单 / 详情页 / 加号弹层都走这里，避免 UI 校验与网络层放行规则分叉。
  */
-internal fun isValidMcpUrl(raw: String): Boolean {
-    val text = raw.trim()
-    if (text.isEmpty()) return false
-    val uri = runCatching { java.net.URI(text) }.getOrNull() ?: return false
-    val scheme = uri.scheme?.lowercase() ?: return false
-    val host = uri.host?.lowercase()?.trim('[', ']') ?: return false
-    val loopback = host == "localhost" || host == "127.0.0.1" || host == "::1"
-    return scheme == "https" || (scheme == "http" && (loopback || AiMcpClient.isPrivateIpv4(host)))
-}
+internal fun isValidMcpUrl(raw: String): Boolean = AiMcpClient.isAllowedUrl(raw)
 
 /**
  * AI 设置页里的「MCP 服务器」分组（联网搜索分组已拆分到 [AiSearchSettingsSection]）。
@@ -332,6 +324,7 @@ private fun McpAddChoiceDialog(
     onImport: () -> Unit,
     onForm: () -> Unit,
 ) {
+    val haptics = rememberAiHaptics()
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.ai_mcp_add_choose_title)) },
@@ -352,6 +345,12 @@ private fun McpAddChoiceDialog(
             }
         },
         confirmButton = {},
+        dismissButton = {
+            TextButton(onClick = {
+                haptics.tap()
+                onDismiss()
+            }) { Text(stringResource(R.string.ai_mcp_cancel)) }
+        },
     )
 }
 
@@ -618,14 +617,16 @@ private fun McpServerRow(
     }
 }
 
-/** "Key: Value" 每行一条，解析成 Map；解析不出冒号的行忽略。 */
+/** "Key: Value" 每行一条，解析成 Map；解析不出冒号、空值、或头名/头值非法的行一并过滤。 */
 internal fun parseHeaders(raw: String): Map<String, String> = raw
     .lines()
     .mapNotNull { line ->
         val idx = line.indexOf(':')
         if (idx <= 0) null else line.substring(0, idx).trim() to line.substring(idx + 1).trim()
     }
-    .filter { it.first.isNotBlank() }
+    .filter { (name, value) ->
+        value.isNotEmpty() && isValidHeaderName(name) && isValidHeaderValue(value)
+    }
     .toMap()
 /** 导入弹窗（Material3）：粘贴 MCP 配置 JSON，解析成功后回填表单或直接落库。 */
 @Composable

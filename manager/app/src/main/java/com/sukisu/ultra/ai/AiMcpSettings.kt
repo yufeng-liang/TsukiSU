@@ -147,17 +147,45 @@ object AiMcpSettings {
         return true
     }
 
-    /** 新增服务器；同 id 已存在时替换，避免出现重复项。 */
+    /** 新增服务器；同址条目已存在时并入（按 URL 去重，见 [mergeByUrl]），避免出现重复项。 */
     fun add(server: AiMcpServer) {
         val normalized = server.copy(id = server.id.trim())
-        val current = list()
-        val next = if (current.any { it.id == normalized.id }) {
-            current.map { if (it.id == normalized.id) normalized else it }
-        } else {
-            current + normalized
-        }
-        save(next)
+        save(mergeByUrl(list(), normalized))
     }
+
+    /**
+     * 按地址并入已有条目：纯函数，便于单测。
+     *
+     * 列表里已有同一规范化 URL 的条目时并入该条目（保留原 id、本地工具清单与禁用名单），
+     * 只更新用户新填的名称 / 地址 / 启用态 / 请求头；没有同址条目才追加。
+     * 这样手动表单、加号弹层等各入口落库时都不会堆出同址重复条目。
+     */
+    internal fun mergeByUrl(
+        current: List<AiMcpServer>,
+        incoming: AiMcpServer,
+    ): List<AiMcpServer> {
+        val match = current.firstOrNull { sameEndpointUrl(it.url, incoming.url) }
+            ?: return current + incoming
+        val merged = match.copy(
+            name = incoming.name.ifBlank { match.name },
+            url = incoming.url,
+            enabled = incoming.enabled,
+            transport = incoming.transport,
+            headers = incoming.headers,
+        )
+        return current.map { if (it.id == match.id) merged else it }
+    }
+
+    /** 两条地址是否同址：规范化后比较；规范化失败回退到 trim 后原值比较。 */
+    private fun sameEndpointUrl(a: String, b: String): Boolean {
+        val na = normalizeUrl(a) ?: return false
+        val nb = normalizeUrl(b) ?: return false
+        return na == nb
+    }
+
+    private fun normalizeUrl(raw: String): String? = runCatching {
+        AiMcpClient.validUrl(raw).toString()
+    }.getOrNull() ?: raw.trim().ifBlank { null }
 
     /** 按 id 更新服务器；找不到时追加。 */
     fun update(server: AiMcpServer) {

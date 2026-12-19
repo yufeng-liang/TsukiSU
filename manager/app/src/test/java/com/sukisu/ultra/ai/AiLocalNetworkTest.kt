@@ -43,6 +43,10 @@ class AiLocalNetworkTest {
     @Test
     fun detectsIpv6LinkLocalAndUniqueLocal() {
         assertTrue(isLan("http://[fe80::1]:8080"))
+        // fe80::/10 覆盖 fe80–febf：fe9x/feax/febx 各段也要命中，不能只认 fe80 前缀。
+        assertTrue(isLan("http://[fe90::1]:8080"))
+        assertTrue(isLan("http://[fea0::1]:8080"))
+        assertTrue(isLan("http://[febf::1]:8080"))
         assertTrue(isLan("http://[fd00::1]:8080"))
     }
 }

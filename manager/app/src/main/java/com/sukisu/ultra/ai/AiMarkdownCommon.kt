@@ -5,14 +5,20 @@ import android.content.Context
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.unit.dp
 import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** 代码块折叠时默认显示的行数。 */
 internal const val AI_CODE_COLLAPSED_LINES = 10
@@ -36,7 +42,7 @@ internal fun codeFileExtension(language: String?): String {
         "xml" -> "xml"
         "html" -> "html"
         "css" -> "css"
-        "shell", "bash", "sh", "zsh", "ash", "dash", "ksh" -> "sh"
+        "shell", "bash", "sh", "zsh", "ash", "dash", "ksh", "ksu", "su" -> "sh"
         "sql" -> "sql"
         "c" -> "c"
         "cpp", "c++" -> "cpp"
@@ -49,40 +55,78 @@ internal fun codeFileExtension(language: String?): String {
 }
 
 /**
+ * Markdown 链接 scheme 白名单：只放行 http/https/mailto。
+ *
+ * 模型回复属于不可信远端内容，`javascript:` / `data:` / `file:` 等 scheme 不允许被点击；
+ * 未命中白名单的链接在渲染层按纯文本展示。
+ */
+internal fun isAllowedMarkdownLink(url: String?): Boolean {
+    val cleaned = url?.trim().orEmpty()
+    if (cleaned.isEmpty()) return false
+    val scheme = runCatching { java.net.URI(cleaned).scheme }.getOrNull()?.lowercase() ?: return false
+    when (scheme) {
+        "http", "https" -> {
+            val host = runCatching { java.net.URI(cleaned).host }.getOrNull().orEmpty()
+            return host.isNotBlank()
+        }
+        "mailto" -> return true
+        else -> return false
+    }
+}
+
+/**
+ * 包住 bettertext 的 Markdown 渲染：替换 [LocalUriHandler]，点击链接时先过 scheme 白名单，
+ * 非白名单 scheme 直接忽略（不交给系统分件器）。与自解析器 [isAllowedMarkdownLink] 同一套口径。
+ */
+@Composable
+internal fun FilteredMarkdownUriHandler(content: @Composable () -> Unit) {
+    val defaultHandler = LocalUriHandler.current
+    val safeHandler = object : UriHandler {
+        override fun openUri(uri: String) {
+            if (isAllowedMarkdownLink(uri)) defaultHandler.openUri(uri)
+        }
+    }
+    CompositionLocalProvider(LocalUriHandler provides safeHandler, content)
+}
+
+/**
  * 把代码文本写入系统下载目录。
  *
  * Android 10 及以上通过 MediaStore 写入 Downloads，低版本回退到外部存储；
- * 任意一步失败都只返回 false，不向调用方抛异常。
+ * 任意一步失败都只返回 false，不向调用方抛异常。写入在 IO 线程执行，避免主线程同步落盘卡顿。
  */
-internal fun downloadCodeToDownloads(context: Context, code: String, language: String?): Boolean = runCatching {
-    val fileName = "ai-code-${System.currentTimeMillis()}.${codeFileExtension(language)}"
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-        val values = ContentValues().apply {
-            put(MediaStore.Downloads.DISPLAY_NAME, fileName)
-            put(MediaStore.Downloads.MIME_TYPE, "text/plain")
-            put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
-            put(MediaStore.Downloads.IS_PENDING, 1)
-        }
-        val resolver = context.contentResolver
-        val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-            ?: return@runCatching false
-        val stream = resolver.openOutputStream(uri)
-        if (stream == null) {
-            resolver.delete(uri, null, null)
-            return@runCatching false
-        }
-        stream.use { output -> output.write(code.toByteArray(Charsets.UTF_8)) }
-        values.clear()
-        values.put(MediaStore.Downloads.IS_PENDING, 0)
-        resolver.update(uri, values, null, null)
-    } else {
-        @Suppress("DEPRECATION")
-        val downloads = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-        if (!downloads.exists() && !downloads.mkdirs()) return@runCatching false
-        File(downloads, fileName).writeText(code, Charsets.UTF_8)
+internal suspend fun downloadCodeToDownloads(context: Context, code: String, language: String?): Boolean =
+    withContext(Dispatchers.IO) {
+        runCatching {
+            val fileName = "ai-code-${System.currentTimeMillis()}.${codeFileExtension(language)}"
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val values = ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME, fileName)
+                    put(MediaStore.Downloads.MIME_TYPE, "text/plain")
+                    put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                    put(MediaStore.Downloads.IS_PENDING, 1)
+                }
+                val resolver = context.contentResolver
+                val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                    ?: return@runCatching false
+                val stream = resolver.openOutputStream(uri)
+                if (stream == null) {
+                    resolver.delete(uri, null, null)
+                    return@runCatching false
+                }
+                stream.use { output -> output.write(code.toByteArray(Charsets.UTF_8)) }
+                values.clear()
+                values.put(MediaStore.Downloads.IS_PENDING, 0)
+                resolver.update(uri, values, null, null)
+            } else {
+                @Suppress("DEPRECATION")
+                val downloads = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+                if (!downloads.exists() && !downloads.mkdirs()) return@runCatching false
+                File(downloads, fileName).writeText(code, Charsets.UTF_8)
+            }
+            true
+        }.getOrDefault(false)
     }
-    true
-}.getOrDefault(false)
 
 /** 代码块下载按钮使用的矢量图标，避免依赖运行期可能缺失的 extended 图标。 */
 internal val AiDownloadIcon: ImageVector by lazy {

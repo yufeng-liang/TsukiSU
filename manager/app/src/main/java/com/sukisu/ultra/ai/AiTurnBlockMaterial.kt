@@ -30,7 +30,6 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Terminal
@@ -104,8 +103,9 @@ internal fun AiTurnBlockMaterial(
     val copy = rememberAiCopyText()
     val haptics = rememberAiHaptics()
     var detailMessage by remember(turn.turnId) { mutableStateOf<AiChatMessage?>(null) }
-    var pendingRiskCapability by remember { mutableStateOf<AiCapability?>(null) }
-    var pendingRootGrant by remember { mutableStateOf(false) }
+    // 风险/根授权弹窗状态同样按轮次隔离：切到另一轮后，上一轮残留的待审批弹窗不能误显示。
+    var pendingRiskCapability by remember(turn.turnId) { mutableStateOf<AiCapability?>(null) }
+    var pendingRootGrant by remember(turn.turnId) { mutableStateOf(false) }
     val finalAssistant = turn.finalAssistant
     val actionMessage = turn.contentMessages.lastOrNull { it.content.isNotBlank() }
     // 数据层 streaming 转 false 后，正文逐字动画还要跑几百毫秒；操作行必须等显示层追平再出现，

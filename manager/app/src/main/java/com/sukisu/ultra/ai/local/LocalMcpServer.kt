@@ -67,6 +67,8 @@ object LocalMcpServer {
     private const val MAX_LINE_BYTES: Int = 8 * 1024
     /** 请求头总字节预算：单行有上限，行数不设上限照样能被慢慢拖死 */
     private const val MAX_HEADER_BYTES: Int = 64 * 1024
+    /** 请求头数量上限：配合总字节预算，防止海量小头部占住 worker */
+    private const val MAX_HEADERS: Int = 64
     /** 从连上到读完请求头的总时长预算；比 soTimeout 短，专治每 29 秒发一个字节 */
     private const val HEADER_DEADLINE_MS: Long = 5_000L
     /** 读完请求体的总时长预算：body 也不能被慢滴连接长期占着 worker 线程 */
@@ -411,33 +413,45 @@ object LocalMcpServer {
      * [deadline] 是这里的总时长预算：soTimeout 只管「单次 read」，攻击者每 29 秒丢一个字节
      * 就能一直占着这条连接不超时，所以每次 read 前都比对一次系统时间。
      */
+    /** 超长单行头的占位标记：读满后把剩余字节排空到行尾，返回该标记，后续头照常解析 */
+    private val LINE_OVERSIZED = "\u0000__oversized__"
+
     private fun readLine(input: InputStream, deadline: Long = Long.MAX_VALUE): String? {
         val buffer = ByteArrayOutputStream()
         if (System.currentTimeMillis() > deadline) throw IOException("请求头读取超时")
         var read = input.read()
         if (read == -1) return null
+        var oversized = false
         while (read != -1) {
             if (System.currentTimeMillis() > deadline) {
                 throw IOException("请求头读取超时")
             }
             if (read == '\n'.code) break
-            if (read != '\r'.code) buffer.write(read)
-            if (buffer.size() > MAX_LINE_BYTES) return null
+            if (read != '\r'.code) {
+                if (buffer.size() < MAX_LINE_BYTES) buffer.write(read) else oversized = true
+            }
             read = input.read()
         }
+        if (oversized) return LINE_OVERSIZED
         return buffer.toString("UTF-8")
     }
 
     private fun readHeaders(input: InputStream, deadline: Long): Map<String, String> {
         val headers = LinkedHashMap<String, String>()
         var totalBytes = 0
+        var count = 0
         while (true) {
             if (System.currentTimeMillis() > deadline || totalBytes > MAX_HEADER_BYTES) {
                 throw IOException("请求头超出预算")
             }
             val line = readLine(input, deadline) ?: break
             totalBytes += line.length + 2
+            if (line === LINE_OVERSIZED) {
+                // 超长单行头丢弃：排空后继续解析后续头（含 Authorization），不再整段中断（P3-35）
+                continue
+            }
             if (line.isEmpty()) break
+            if (++count > MAX_HEADERS) throw IOException("请求头数量超限")
             val index = line.indexOf(':')
             if (index <= 0) continue
             val name = line.substring(0, index).trim().lowercase(Locale.ROOT)

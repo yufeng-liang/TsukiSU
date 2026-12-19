@@ -3,7 +3,7 @@ package com.sukisu.ultra.ai.api
 import androidx.compose.runtime.Composable
 
 /**
- * Entry points implemented by the optional AI library.
+ * Entry points implemented by the assistant implementation.
  *
  * Methods return composable lambdas instead of declaring abstract composable
  * functions so this module stays a plain, stable API surface.

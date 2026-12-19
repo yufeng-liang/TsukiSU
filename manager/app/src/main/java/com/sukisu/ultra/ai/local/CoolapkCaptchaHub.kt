@@ -6,8 +6,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -47,7 +45,7 @@ internal object CoolapkCaptchaHub {
     /** 界面观察这个流：非空就要弹窗，空就关窗 */
     val prompt: StateFlow<Prompt?> = _prompt.asStateFlow()
 
-    private val mutex = Mutex()
+    private val lock = Any()
 
     @Volatile
     private var attachCount = 0
@@ -81,27 +79,61 @@ internal object CoolapkCaptchaHub {
         challenge: CoolapkCaptchaChallenge,
         timeoutMillis: Long = PROMPT_TIMEOUT_MILLIS,
     ): Boolean {
+        reconcileOrphan(context)
         if (attachCount <= 0) return false
         val app = context.applicationContext
         val deferred = CompletableDeferred<Boolean>()
         var replaced: CompletableDeferred<Boolean>? = null
-        mutex.withLock {
+        synchronized(lock) {
             replaced = pending?.deferred
             pending = Pending(challenge, identityKey, deferred, app)
             counter += 1
             _prompt.value = Prompt(counter, challenge)
         }
         replaced?.complete(false)
+        CoolapkCaptchaStore.markPendingActive(app, identityKey)
         return try {
             withTimeoutOrNull(timeoutMillis) { deferred.await() } ?: false
         } finally {
-            mutex.withLock {
+            synchronized(lock) {
                 if (pending?.deferred === deferred) {
                     pending = null
                     _prompt.value = null
                 }
             }
+            CoolapkCaptchaStore.clearPendingMarker(app)
         }
+    }
+
+    /**
+     * 进程重建后的孤儿清理：新进程里内存 pending 必然为空，磁盘上还在的 pending 标记
+     * 只可能来自上一个被杀的进程。清掉残留标记，避免下次启动误以为还有未完成挑战（P2-26）。
+     */
+    private fun reconcileOrphan(context: Context) {
+        if (pending == null && CoolapkCaptchaStore.hasPendingMarker(context)) {
+            CoolapkCaptchaStore.clearPendingMarker(context)
+        }
+    }
+
+    /** 界面重建等场景下主动失败当前 pending：清弹窗与标记，不再白等到 45 秒超时（P2-26） */
+    fun failAllPending() {
+        val current = pending ?: return
+        finish(current, false)
+    }
+
+    /**
+     * 收尾：清磁盘标记与弹窗，deferred 以给定结果结束。
+     * 落盘抛异常也在这里兜底完成 deferred，不再让它一直挂到 45 秒超时（P2-25）。
+     */
+    private fun finish(current: Pending, success: Boolean) {
+        CoolapkCaptchaStore.clearPendingMarker(current.context)
+        synchronized(lock) {
+            if (pending === current) {
+                pending = null
+                _prompt.value = null
+            }
+        }
+        current.deferred.complete(success)
     }
 
     /**
@@ -113,18 +145,25 @@ internal object CoolapkCaptchaHub {
     suspend fun complete(promptId: Long, validate: String): Boolean {
         val current = pending ?: return false
         if (promptId != counter) return false
-        val credential = CoolapkCaptchaCredential.build(current.challenge, validate) ?: return false
-        withContext(Dispatchers.IO) {
-            CoolapkCaptchaStore.save(current.context, current.identityKey, credential)
-            CoolapkCaptchaStore.cleanup(current.context)
+        val credential = CoolapkCaptchaCredential.build(current.challenge, validate)
+        if (credential == null) {
+            finish(current, false)
+            return false
         }
-        current.deferred.complete(true)
-        return true
+        val saved = runCatching {
+            withContext(Dispatchers.IO) {
+                CoolapkCaptchaStore.save(current.context, current.identityKey, credential)
+                CoolapkCaptchaStore.cleanup(current.context)
+            }
+        }
+        finish(current, saved.isSuccess)
+        return saved.isSuccess
     }
 
     /** 用户关掉窗口：这一趟按失败处理，原请求会把「需要验证」写回工具结果 */
     fun cancel(promptId: Long) {
+        val current = pending ?: return
         if (promptId != counter) return
-        pending?.deferred?.complete(false)
+        finish(current, false)
     }
 }

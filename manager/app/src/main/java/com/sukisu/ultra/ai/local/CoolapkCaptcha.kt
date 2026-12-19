@@ -190,6 +190,27 @@ internal object CoolapkCaptchaStore {
         runCatching { fileOf(context, identityKey).delete() }
     }
 
+    /** 活跃 pending 标记文件名：进程重建后用它识别上一轮没走完的验证（P2-26） */
+    private const val PENDING_MARKER = "pending"
+
+    /** 记录当前有一条待验证请求在等；内容写身份键与时间戳，纯标记用 */
+    fun markPendingActive(context: Context, identityKey: String) {
+        runCatching {
+            val dir = dirOf(context)
+            if (!dir.isDirectory) dir.mkdirs()
+            File(dir, PENDING_MARKER).writeText(identityKey + "\u0000" + System.currentTimeMillis())
+        }
+    }
+
+    /** 清掉活跃 pending 标记：验证完成、取消或孤儿清理后调用 */
+    fun clearPendingMarker(context: Context) {
+        runCatching { File(dirOf(context), PENDING_MARKER).delete() }
+    }
+
+    /** 磁盘上是否还留着活跃 pending 标记 */
+    fun hasPendingMarker(context: Context): Boolean =
+        runCatching { File(dirOf(context), PENDING_MARKER).isFile }.getOrDefault(false)
+
     /** 顺手清掉过期凭证；只在验证成功或 doctor 自检时调用，不做定时任务 */
     fun cleanup(context: Context) {
         val dir = dirOf(context)

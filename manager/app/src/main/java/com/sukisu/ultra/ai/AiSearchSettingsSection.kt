@@ -106,16 +106,20 @@ internal fun AiSearchSettingsSection(modifier: Modifier = Modifier) {
         testing = provider
         testResults.remove(provider)
         testJob = scope.launch {
-            val result = try {
-                AiWebSearch.test(provider, config.keyOf(provider), query)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Throwable) {
-                // 测试是辅助功能，网络异常不应该让页面崩，转成弹窗内的失败提示。
-                AiSearchTestResult.Failure(provider, error.message ?: error.javaClass.simpleName)
+            try {
+                val result = try {
+                    AiWebSearch.test(provider, config.keyOf(provider), query)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Throwable) {
+                    // 测试是辅助功能，网络异常不应该让页面崩，转成弹窗内的失败提示。
+                    AiSearchTestResult.Failure(provider, error.message ?: error.javaClass.simpleName)
+                }
+                testResults[provider] = result
+            } finally {
+                // 协程被取消（离开页面 / 任务中止）也要复位 testing，避免按钮卡在测试态。
+                testing = null
             }
-            testResults[provider] = result
-            testing = null
         }
     }
 

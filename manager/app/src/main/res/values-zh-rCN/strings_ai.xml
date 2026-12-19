@@ -11,6 +11,7 @@
   <string name="ai_endpoint">API 地址</string>
   <string name="ai_endpoint_hint">http://127.0.0.1:11434 或 http://192.168.1.2:1234</string>
   <string name="ai_endpoint_invalid">请输入合法的 http:// 或 https:// 地址</string>
+  <string name="ai_endpoint_plain_http_hint">当前使用明文 HTTP，API 密钥与对话内容不会被加密传输</string>
   <string name="ai_api_key">API 密钥（可选）</string>
   <string name="ai_api_key_hint">无鉴权的本地服务可留空</string>
   <string name="ai_show_key">显示密钥</string>
@@ -21,7 +22,7 @@
   <string name="ai_image_model_summary">生成或编辑图片时会用到它；不启用就用主模型的图片能力。</string>
   <string name="ai_image_model_hint">用于 /v1/images/generations 的 OpenAI 兼容模型；留空则关闭生图/改图</string>
   <string name="ai_title_model">快速模型</string>
-  <string name="ai_title_model_hint">用于生成会话标题与聊天建议；留空则跟随主模型。</string>
+  <string name="ai_title_model_hint">用于生成会话标题与聊天建议；留空则跟随主模型。标题生成默认关闭推理。</string>
   <string name="ai_title_model_with_usage">快速模型（用于会话标题、聊天建议）</string>
   <string name="ai_thinking_unsupported_hint">当前模型不支持该档位。</string>
   <string name="ai_format">接口格式</string>
@@ -133,7 +134,6 @@
   <string name="ai_fetch_models">获取模型</string>
   <string name="ai_fetch_image_models">获取生图模型</string>
   <string name="ai_fetching_models">获取中…</string>
-  <string name="ai_select_model">选择模型</string>
   <string name="ai_no_models">接口没有返回可用模型</string>
   <string name="ai_fetch_models_failed">获取模型失败</string>
   <string name="ai_thinking_mode">推理强度</string>
@@ -552,6 +552,7 @@
   <string name="ai_maintenance_selinux_warning">关闭 SELinux 会降低系统安全性，仅用于调试。</string>
   <string name="ai_maintenance_blocklist_warning">屏蔽开机必需的模块会导致无法开机。</string>
   <string name="ai_maintenance_bugreport_detail">会执行 20 多条 root 命令收集日志、属性、挂载、模块状态等，耗时较长，归档写入管理器缓存目录。</string>
+  <string name="ai_maintenance_bugreport_progress">正在生成 Bug 报告…</string>
   <string name="ai_approval_proxy_mode">修改 GitHub 下载代理</string>
   <string name="ai_approval_proxy_refresh">重新测速代理节点</string>
   <string name="ai_proxy_refreshing">正在刷新代理节点并测速…</string>
@@ -841,4 +842,8 @@
   <string name="ai_module_flash_repo_preview_unverified">这个源没有提供 SHA-256，下载后只校验体积与 ZIP 头。</string>
   <string name="ai_module_flash_repo_resolving">正在模块源里查找 %1$s…</string>
   <string name="ai_module_flash_cancel_too_late">已经来不及取消了：安装脚本已开始执行，这次刷入必须走完</string>
+  <string name="ai_settings_undecryptable_main">已保存的 API 密钥无法解密（常见于换机后系统加密密钥缺失）。旧密文已留作恢复线索、没有被覆盖，请重新填写 API 密钥后再保存。</string>
+  <string name="ai_settings_undecryptable_search">已保存的联网搜索 API 密钥无法解密，请在「联网搜索」里重新填写，保存后会覆盖旧密文。</string>
+  <string name="ai_settings_undecryptable_mcp">已保存的 MCP 服务器请求头无法解密，请在 MCP 服务器详情里重新填写，保存后会覆盖旧密文。</string>
+  <string name="ai_image_too_large">每张图片不能超过 20 MB。</string>
 </resources>

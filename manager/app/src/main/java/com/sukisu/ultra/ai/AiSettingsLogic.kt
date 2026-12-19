@@ -154,10 +154,45 @@ internal fun upsertProvider(providers: List<AiProvider>, provider: AiProvider): 
         providers + provider
     }
 
-/** 按 id 删除；列表只剩一个时不动（至少要留一个提供商）。 */
-internal fun removeProvider(providers: List<AiProvider>, id: String): List<AiProvider> {
-    val remaining = providers.filterNot { it.id == id }
-    return if (remaining.isEmpty()) providers else remaining
+/** 按 id 删除；允许删到空列表（最后一个提供商也能删）。 */
+internal fun removeProvider(providers: List<AiProvider>, id: String): List<AiProvider> =
+    providers.filterNot { it.id == id }
+
+/**
+ * 按 id 删除提供商，返回删除后的新配置（两套外壳共用，保证行为一致）。
+ *
+ * - 删掉的正好是当前提供商：回落到第一个剩下的，同步它的模型与推理档位；
+ * - 删掉最后一个：清空旧的单配置字段（endpoint / apiKey / model 等），
+ *   否则下次 [AiSettings.load] 会把残留的旧字段迁移成 legacy 提供商，看起来像“删了又回来”；
+ * - id 不存在时原样返回（调用方可用结果是否变化判断是否命中）。
+ */
+internal fun removeProviderFromConfig(config: AiConfig, id: String): AiConfig {
+    val remaining = removeProvider(config.providers, id)
+    if (remaining.size == config.providers.size) return config
+    if (remaining.isEmpty()) {
+        return config.copy(
+            providers = remaining,
+            currentProviderId = "",
+            currentModelId = "",
+            endpoint = "",
+            apiKey = "",
+            model = "",
+            fastModel = "",
+            imageModel = "",
+            format = AiProviderFormat.AUTO,
+            thinkingMode = AiThinkingMode.AUTO,
+        )
+    }
+    if (AiSettings.activeProvider(config)?.id == id) {
+        val next = fallbackProvider(remaining, null) ?: return config
+        return config.copy(
+            providers = remaining,
+            currentProviderId = next.id,
+            currentModelId = next.modelId.ifBlank { next.models.firstOrNull()?.id.orEmpty() },
+            thinkingMode = next.thinkingMode,
+        )
+    }
+    return config.copy(providers = remaining)
 }
 
 // ------------------------------------------------------------- 会话列表
@@ -232,4 +267,55 @@ internal fun connectionTestKey(config: AiConfig): String {
         append(config.advancedMode).append('\u0000')
         append(config.advancedOptionsJson)
     }
+}
+
+// ---------------------------------------------------------------- 设置页顶部警告
+
+/**
+ * 设置页顶部要展示的警告条目。
+ *
+ * 判定集中在共享层 [aiSettingsWarnings]，两套外壳（Material / Miuix）只负责把同一份列表画出来，
+ * 不在各自界面里重复判断 `secureStoreUnavailable` / `isUndecryptable()`，避免一侧漏掉或口径漂移。
+ */
+internal enum class AiSettingsWarning {
+    /** Keystore 不可用：保存密钥会硬失败，界面需要说明「没存上」。 */
+    SecureStoreUnavailable,
+
+    /** 主设置（API Key / 供应商）里有密文但解不开（典型是换机后 Keystore 密钥缺失）。 */
+    MainConfigUndecryptable,
+
+    /** 联网搜索配置里有密文但解不开。 */
+    SearchConfigUndecryptable,
+
+    /** MCP 服务器请求头里有密文但解不开。 */
+    McpConfigUndecryptable,
+}
+
+/** 纯函数：由四个运行时标记算警告列表；顺序固定，界面按序渲染。 */
+internal fun aiSettingsWarnings(
+    secureStoreUnavailable: Boolean,
+    mainUndecryptable: Boolean,
+    searchUndecryptable: Boolean,
+    mcpUndecryptable: Boolean,
+): List<AiSettingsWarning> = buildList {
+    if (secureStoreUnavailable) add(AiSettingsWarning.SecureStoreUnavailable)
+    if (mainUndecryptable) add(AiSettingsWarning.MainConfigUndecryptable)
+    if (searchUndecryptable) add(AiSettingsWarning.SearchConfigUndecryptable)
+    if (mcpUndecryptable) add(AiSettingsWarning.McpConfigUndecryptable)
+}
+
+/** 读当前运行时标记（调用方负责在进入设置页时先让三个域各 load 一次，让标记反映磁盘状态）。 */
+internal fun currentAiSettingsWarnings(): List<AiSettingsWarning> = aiSettingsWarnings(
+    secureStoreUnavailable = AiSettings.secureStoreUnavailable,
+    mainUndecryptable = AiSettings.isUndecryptable(),
+    searchUndecryptable = AiSearchSettings.isUndecryptable(),
+    mcpUndecryptable = AiMcpSettings.isUndecryptable(),
+)
+
+/** 每条警告对应的文案资源（中英两份 strings_ai.xml 同步维护）。 */
+internal fun AiSettingsWarning.messageRes(): Int = when (this) {
+    AiSettingsWarning.SecureStoreUnavailable -> R.string.ai_secure_store_unavailable
+    AiSettingsWarning.MainConfigUndecryptable -> R.string.ai_settings_undecryptable_main
+    AiSettingsWarning.SearchConfigUndecryptable -> R.string.ai_settings_undecryptable_search
+    AiSettingsWarning.McpConfigUndecryptable -> R.string.ai_settings_undecryptable_mcp
 }

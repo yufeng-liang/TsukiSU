@@ -1,13 +1,14 @@
 package com.sukisu.ultra.ai.host
 
 import com.sukisu.ultra.ai.AiConfig
+import com.sukisu.ultra.ai.AiMcpClient
 import com.sukisu.ultra.ai.AiMcpServer
 import com.sukisu.ultra.ai.AiSearchConfig
 import com.sukisu.ultra.ai.AiSession
 import com.sukisu.ultra.ai.AiSettings
 import com.sukisu.ultra.ai.AiTurn
 import com.sukisu.ultra.ai.StoredAttachmentSnapshot
-import java.net.URI
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
@@ -42,6 +43,12 @@ object AiBackupCodec {
     const val SETTINGS_SCHEMA = "sukisu.ai-settings.backup"
     const val CHAT_SCHEMA = "sukisu.ai-chat.backup"
     const val VERSION = 1
+
+    /**
+     * AI 恢复（聊天 / 设置）进程级互斥锁：一轮恢复写回会话表 / 三块 prefs 期间，另一轮恢复不能
+     * 穿插进来，避免两轮各写一半留下半合并状态。聊天源与设置源共用同一把锁。
+     */
+    internal val restoreLock = Mutex()
 
     /**
      * 可读取的最旧归档版本。当前版本读自己写出的归档；更老的版本若结构没变，按默认值补齐字段。
@@ -153,10 +160,15 @@ object AiBackupCodec {
         return ParsedSettings(bundle = bundle, hasSecrets = containsSecrets(bundle))
     }
 
-    /** 解析 + 恢复前校验：非法外联目标被过滤并记入 [ParsedSettingsWithAudit.skips]，不原样写回本机。 */
-    fun parseSettingsWithAudit(text: String): ParsedSettingsWithAudit {
+    /**
+     * 解析 + 恢复前校验：非法外联目标被过滤并记入 [ParsedSettingsWithAudit.skips]，不原样写回本机。
+     *
+     * [local] 是本机当前快照：归档里本机已有的服务器按「已有」处理、保留原有启用状态；只有本机
+     * 没有的新服务器才默认置为关闭。确认页据此给出与真实恢复一致的「恢复后是否禁用」提示。
+     */
+    fun parseSettingsWithAudit(text: String, local: SettingsBundle = SettingsBundle()): ParsedSettingsWithAudit {
         val meta = parseSettingsWithMeta(text)
-        val sanitized = sanitizeForRestore(meta.bundle, local = SettingsBundle())
+        val sanitized = sanitizeForRestore(meta.bundle, local = local)
         return ParsedSettingsWithAudit(
             bundle = sanitized.bundle,
             hasSecrets = meta.hasSecrets,
@@ -176,7 +188,8 @@ object AiBackupCodec {
      * 恢复前清洗归档：把通不过外联目标校验的 provider / MCP / 主端点剔掉并记录原因；
      * 归档新增的 MCP 服务器默认置为关闭，等用户在设置页核对后再手动启用。
      *
-     * 校验口径与保存入口一致：https 一律放行；http 仅回环/私网/CGNAT/内网后缀/短主机名。
+     * 校验口径：供应商端点与保存入口 [AiSettings.isEndpointUrlAllowed] 一致；MCP 地址与运行时
+     * 客户端 [AiMcpClient.isAllowedUrl] 一致（https 一律放行；http 仅回环，调试包再放行私网 IPv4）。
      * 非法条目跳过而不是让整份恢复失败——一份归档里有一条坏地址，不该把其余合法配置一起挡掉。
      */
     fun sanitizeForRestore(
@@ -272,16 +285,11 @@ object AiBackupCodec {
         AiSettings.isEndpointUrlAllowed(endpoint)
 
     /**
-     * MCP 服务器地址校验：https 一律放行；http 仅回环/私网/CGNAT/内网后缀/短主机名。
-     * 策略面与 [AiMcpClient] 的 validUrl 对齐；这里不依赖宿主上下文，供归档恢复的纯 JVM 侧调用。
+     * MCP 服务器地址校验：委托 [AiMcpClient.isAllowedUrl]，与保存入口 / 调用期客户端共用同一把尺子。
+     * https 一律放行；http 仅回环（调试包下再放行 RFC1918 私网 IPv4）。这里不重复实现判定，
+     * 避免恢复清洗与运行时客户端口径分叉。
      */
-    internal fun isValidMcpUrl(url: String): Boolean {
-        val uri = runCatching { URI(url.trim()) }.getOrNull() ?: return false
-        if (uri.scheme != "http" && uri.scheme != "https") return false
-        if (uri.host.isNullOrBlank()) return false
-        if (uri.scheme == "http" && !AiSettings.isLocalEndpointHost(uri.host)) return false
-        return true
-    }
+    internal fun isValidMcpUrl(url: String): Boolean = AiMcpClient.isAllowedUrl(url)
 
     /** 任一处还带着非空凭据就算「含密钥」：恢复这类归档会覆盖本机的 Key。 */
     fun containsSecrets(bundle: SettingsBundle): Boolean =
@@ -388,6 +396,7 @@ object AiBackupCodec {
     ): AiConfig = withLocalCapabilities(
         archive.copy(
             apiKey = archive.apiKey.ifBlank { local.apiKey },
+            endpoint = archive.endpoint.ifBlank { local.endpoint },
             providers = archive.providers.map { provider ->
                 val current = local.providers.firstOrNull { it.id == provider.id }
                 if (provider.apiKey.isNotBlank() || current == null) {
@@ -460,6 +469,7 @@ object AiBackupCodec {
         return withLocalCapabilities(
             archive.copy(
                 apiKey = archive.apiKey.ifBlank { local.apiKey },
+                endpoint = archive.endpoint.ifBlank { local.endpoint },
                 providers = providers,
                 systemPrompt = keepLocalSystemPrompt(
                     archive.systemPrompt,

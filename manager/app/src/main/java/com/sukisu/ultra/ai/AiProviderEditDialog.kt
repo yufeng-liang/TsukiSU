@@ -30,17 +30,11 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 
-/** 供应商地址是否是格式合法的 http(s) URL（只查 scheme 与 host，不区分内网/公网）。 */
-internal fun isHttpEndpoint(value: String): Boolean {
-    val uri = runCatching { java.net.URI(value.trim()) }.getOrNull() ?: return false
-    return (uri.scheme == "http" || uri.scheme == "https") && !uri.host.isNullOrBlank()
-}
-
 /**
- * 供应商地址是否可保存：格式合法，且明文 http 只用于本机/局域网。
+ * 供应商地址是否合法（唯一判定口径）：带主机名的 http:// 或 https:// 地址。
  *
- * 公网 http 会把 API Key 与对话内容暴露在链路中间，保存入口必须拦下；
- * 判定口径与 [AiSettings.isLocalEndpointHost] 一致。
+ * 明文 http（含公网）同样允许：自建/中转服务常见只提供 http，由用户自行选择并承担风险。
+ * 直接委托给 [AiSettings.isEndpointUrlAllowed]，保存入口、备份恢复与界面校验始终一致。
  */
 internal fun isEndpointUrlAllowed(value: String): Boolean =
     AiSettings.isEndpointUrlAllowed(value)
@@ -66,7 +60,47 @@ internal fun AiProviderEditDialogMaterial(
     var endpoint by remember(provider?.id) { mutableStateOf(provider?.endpoint.orEmpty()) }
     var apiKey by remember(provider?.id) { mutableStateOf(provider?.apiKey.orEmpty()) }
     var showKey by remember { mutableStateOf(false) }
+    // 删除是不可撤销的破坏性操作（删空还会清掉旧的单配置字段），必须二次确认。
+    var confirmingDelete by remember(provider?.id) { mutableStateOf(false) }
     val haptics = rememberAiHaptics()
+
+    val editable = provider
+    if (confirmingDelete && editable != null && onDelete != null) {
+        AlertDialog(
+            onDismissRequest = { confirmingDelete = false },
+            title = { Text(stringResource(R.string.ai_provider_delete_title)) },
+            text = {
+                Text(
+                    stringResource(
+                        R.string.ai_provider_delete_message,
+                        editable.name.ifBlank { suggestedName },
+                    )
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        haptics.tap()
+                        onDelete(editable)
+                    },
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error,
+                    ),
+                ) {
+                    Text(stringResource(R.string.ai_delete_message_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    haptics.tap()
+                    confirmingDelete = false
+                }) {
+                    Text(stringResource(android.R.string.cancel))
+                }
+            },
+        )
+        return
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -106,8 +140,11 @@ internal fun AiProviderEditDialogMaterial(
                     supportingText = {
                         when {
                             endpoint.isBlank() -> Unit
-                            !isHttpEndpoint(endpoint) -> Text(stringResource(R.string.ai_endpoint_invalid))
-                            else -> Text(stringResource(R.string.ai_fix_backup_endpoint_public_http))
+                            !isEndpointUrlAllowed(endpoint) ->
+                                Text(stringResource(R.string.ai_endpoint_invalid))
+                            endpoint.trim().startsWith("http://", ignoreCase = true) ->
+                                Text(stringResource(R.string.ai_endpoint_plain_http_hint))
+                            else -> Unit
                         }
                     },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
@@ -140,7 +177,7 @@ internal fun AiProviderEditDialogMaterial(
         },
         confirmButton = {
             TextButton(
-                enabled = endpoint.isBlank() || isEndpointUrlAllowed(endpoint),
+                enabled = endpoint.isNotBlank() && isEndpointUrlAllowed(endpoint),
                 onClick = {
                     haptics.tap()
                     val finalName = name.trim().ifBlank { suggestedName }
@@ -161,12 +198,11 @@ internal fun AiProviderEditDialogMaterial(
             }
         },
         dismissButton = {
-            val editable = provider
             if (editable != null && onDelete != null) {
                 TextButton(
                     onClick = {
                         haptics.tap()
-                        onDelete(editable)
+                        confirmingDelete = true
                     },
                     colors = ButtonDefaults.textButtonColors(
                         contentColor = MaterialTheme.colorScheme.error,

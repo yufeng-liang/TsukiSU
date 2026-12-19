@@ -238,4 +238,43 @@ class AiApiClientTest {
         assertEquals("get_environment", result.toolCalls.first().name)
         assertEquals("{\"a\":1}", result.toolCalls.first().arguments)
     }
+
+    @Test
+    fun sseAccumulatorJoinsMultipleDataLinesAndIgnoresOtherFields() {
+        val events = mutableListOf<String>()
+        val accumulator = AiApiClient.SseAccumulator()
+        accumulator.feed("event: content_block_delta", events::add)
+        accumulator.feed("id: 1", events::add)
+        accumulator.feed("data: first", events::add)
+        accumulator.feed("data: second", events::add)
+        accumulator.feed("", events::add)
+        assertEquals(listOf("first\nsecond"), events)
+    }
+
+    @Test
+    fun sseFaultsRecordsBadFrameCount() {
+        val faults = AiApiClient.SseFaults()
+        faults.record("not-json")
+        faults.record("also-not-json")
+        assertEquals(2, faults.count)
+    }
+
+    @Test
+    fun malformedSseFrameIsSkippedWithoutDroppingLaterChunks() = runBlocking {
+        val port = startServer(
+            "text/event-stream",
+            """
+            data: not-json-at-all
+
+            data: {"choices":[{"delta":{"content":" kept"}}]}
+
+            data: [DONE]
+            """.trimIndent(),
+        )
+        val result = AiApiClient.complete(
+            config = config(port, AiProviderFormat.OPENAI),
+            messages = listOf(AiApiMessage("user", "hi")),
+        )
+        assertEquals(" kept", result.text)
+    }
 }

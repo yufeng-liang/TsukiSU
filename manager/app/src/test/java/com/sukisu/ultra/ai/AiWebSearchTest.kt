@@ -1,6 +1,12 @@
 package com.sukisu.ultra.ai
 
+import java.io.InterruptedIOException
+import java.net.ConnectException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -95,6 +101,38 @@ class AiWebSearchTest {
         assertEquals(
             "响应格式异常：未找到结果列表",
             failure(AiWebSearch.parseFirecrawlResponse("""{"data":null}""")),
+        )
+    }
+
+    @Test
+    fun scrapeRejectsLoopbackUrlBeforeCallingThirdParty() = runBlocking {
+        val outcome = AiWebSearch.fetchPage(
+            "http://127.0.0.1:8080/admin",
+            AiSearchProvider.FIRECRAWL,
+            "",
+            1000,
+        )
+        assertTrue(outcome is PageOutcome.Failure)
+        val message = (outcome as PageOutcome.Failure).message
+        assertTrue(message.startsWith("拒绝访问内网地址"))
+    }
+
+    @Test
+    fun searchErrorTranslationHidesInternalDetails() {
+        assertEquals("请求超时", SocketTimeoutException().readableSearchError())
+        assertEquals("网络不可用：无法解析服务地址", UnknownHostException().readableSearchError())
+        assertEquals("网络不可用：连接失败", ConnectException().readableSearchError())
+        // 中断类异常按新口径固定文案，不再透出原始 message；仅消息含 timeout 时归到超时。
+        assertEquals("请求被中断", InterruptedIOException("stream interrupted").readableSearchError())
+        assertEquals("请求超时", InterruptedIOException("read timeout").readableSearchError())
+        // 未分类异常的内部路径/主机名等细节不回给模型/用户，只进日志。
+        val generic = Exception("internal path /root/secret config").readableSearchError()
+        assertEquals("网络请求失败", generic)
+        assertFalse(generic.contains("secret"))
+        // SSRF 守卫抛出的地址提示是面向用户的安全文案，原样保留。
+        assertEquals(
+            "拒绝访问内网地址: 127.0.0.1",
+            IllegalArgumentException("拒绝访问内网地址: 127.0.0.1").readableSearchError(),
         )
     }
 }

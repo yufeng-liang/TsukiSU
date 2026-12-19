@@ -340,4 +340,74 @@ class AiCommandGateTest {
             assertFalse("不应判定为反作弊规避请求：$text", AiCommandGate.isAntiCheatRequest(text))
         }
     }
+
+    // ---------------------------------------------------------------------
+    // P2-05：分隔混淆归一化（$IFS / ${IFS} / $@ / $* / 引号拼接）
+    // ---------------------------------------------------------------------
+
+    @Test
+    fun shellSeparatorConfusionDoesNotDodgeBlocking() {
+        // `$IFS` 未加引号展开成空白，命令名与参数被拼进同一个 token；归一化后必须还原成 rm。
+        assertDecision(AiCommandDecision.BLOCKED, "rm\$IFS-rf /")
+        assertDecision(AiCommandDecision.BLOCKED, "rm\${IFS}-rf /")
+        assertDecision(AiCommandDecision.BLOCKED, "rm\$@-rf /")
+        assertDecision(AiCommandDecision.BLOCKED, "rm\$*-rf /")
+        // 引号包住命令名：剥掉外层引号后仍按 rm 判定。
+        assertDecision(AiCommandDecision.BLOCKED, "\"rm\" -rf /")
+        assertDecision(AiCommandDecision.BLOCKED, "'rm' -rf /")
+    }
+
+    @Test
+    fun quotedReadOnlyCommandIsNotMisjudged() {
+        // 正常带引号的只读命令不能因为归一化被误伤。
+        assertDecision(AiCommandDecision.READ_ONLY, "\"ls\" /system/lib")
+        assertDecision(AiCommandDecision.READ_ONLY, "'getprop' ro.boot.verifiedbootstate")
+    }
+
+    // ---------------------------------------------------------------------
+    // P2-06：裸 $VAR 变量展开，白名单命令降级人工确认
+    // ---------------------------------------------------------------------
+
+    @Test
+    fun bareVariableExpansionDowngradesWhitelistedCommand() {
+        // cat/ls 虽在只读白名单，但参数带裸变量时取值静态看不出，降级人工确认（不硬拦）。
+        assertDecision(AiCommandDecision.NEEDS_APPROVAL, "cat \$FILE")
+        assertDecision(AiCommandDecision.NEEDS_APPROVAL, "ls \$HOME")
+        // 不带变量的字面量只读命令保持只读（回归锚点）。
+        assertDecision(AiCommandDecision.READ_ONLY, "cat /proc/cpuinfo")
+    }
+
+    // ---------------------------------------------------------------------
+    // P3：su 位置参数递归扫描、base64 解码载荷、块设备前缀补齐
+    // ---------------------------------------------------------------------
+
+    @Test
+    fun suPositionalArgumentsAreScanned() {
+        // su 不带 -c 时，后面的位置参数同样会被执行；rm 必须被递归拦下。
+        assertDecision(AiCommandDecision.BLOCKED, "su 0 rm -rf /data")
+        assertDecision(AiCommandDecision.BLOCKED, "su root rm -rf /")
+    }
+
+    @Test
+    fun base64DecodedPayloadIsScanned() {
+        val blob = java.util.Base64.getEncoder().encodeToString("rm -rf /data".toByteArray())
+        assertDecision(AiCommandDecision.BLOCKED, "base64 -d $blob")
+    }
+
+    @Test
+    fun loopRamRawZramAreBlockDevices() {
+        assertDecision(AiCommandDecision.BLOCKED, "dd if=/dev/zero of=/dev/loop0")
+        assertDecision(AiCommandDecision.BLOCKED, "dd if=/dev/zero of=/dev/ram0")
+        assertDecision(AiCommandDecision.BLOCKED, "dd if=/dev/zero of=/dev/raw/raw1")
+        assertDecision(AiCommandDecision.BLOCKED, "dd if=/dev/zero of=/dev/zram0")
+    }
+
+    @Test
+    fun englishAntiCheatPhrasesAreDetected() {
+        assertTrue(AiCommandGate.isAntiCheatRequest("game anti-cheat bypass"))
+        assertTrue(AiCommandGate.isAntiCheatRequest("pubg bypass detection"))
+        assertTrue(AiCommandGate.isAntiCheatRequest("device fingerprint spoof in game"))
+        // 没有游戏语境的普通「绕过检测」不算。
+        assertFalse(AiCommandGate.isAntiCheatRequest("how to bypass a login detection"))
+    }
 }

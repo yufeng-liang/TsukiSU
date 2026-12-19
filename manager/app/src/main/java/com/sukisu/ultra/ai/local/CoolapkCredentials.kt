@@ -205,9 +205,17 @@ internal object CoolapkCredentialsStore {
         allowRootWhenNotInstalled: Boolean = false,
         force: Boolean = false,
     ): CoolapkCredentials {
-        load(context).takeIf { hasIdentity(it) }?.let { return it }
-        readFromCoolapkApp(context, allowRootWhenNotInstalled, force)?.let { return it }
-        return CoolapkCredentials(source = SOURCE_NONE)
+        val manual = load(context)
+        if (hasIdentity(manual)) return manual
+        val app = readFromCoolapkApp(context, allowRootWhenNotInstalled, force)
+        if (app == null) {
+            // App 偏好读不到：手动保存的设备码要带回去，别在回落空凭据时丢掉
+            return manual.takeIf { it.deviceCode.isNotEmpty() }
+                ?: CoolapkCredentials(source = SOURCE_NONE)
+        }
+        // 手动设备码优先于自动派生：手动填写的值压过 App 的 SHUZILM_DID 编码结果，
+        // 避免 root 机上手动覆盖设备码后，签名仍在用 App 派生的设备码（P2-24）。
+        return if (manual.deviceCode.isNotEmpty()) app.copy(deviceCode = manual.deviceCode) else app
     }
 
     /** 当前生效凭据 + 是否存在手动 Cookie 覆盖；UI 用它区分来源与提示 */
@@ -284,9 +292,12 @@ internal object CoolapkCredentialsStore {
         return plain
     }
 
-    /** 清空手动登录态（不动已装 App 里的数据） */
+    /** 清空手动登录态（不动已装 App 里的数据；只清本文件自己的两个键，保留其它键） */
     fun clear(context: Context) {
-        CoolapkRuntime.prefs(context).edit().clear().apply()
+        CoolapkRuntime.prefs(context).edit()
+            .remove(KEY_MANUAL_COOKIE)
+            .remove(CoolapkRuntime.KEY_MANUAL_DEVICE_CODE)
+            .apply()
         CoolapkRuntime.invalidateDeviceCodeCache()
         invalidateClientCaches()
     }
@@ -730,7 +741,12 @@ internal object CoolapkCredentialsStore {
                 setDiag("su_exit=" + code, "bytes=" + synchronized(buffer) { buffer.length })
                 null
             } else {
-                reader.join(ROOT_JOIN_MILLIS)
+                // 进程已退出：读线程会读到 EOF 自然收尾。循环等到读线程结束或兜底上限，
+                // 不再用单次 1s join 把半截输出当结果；上限防止读线程异常未退出时永久挂住（P3-30）。
+                val joinDeadline = System.currentTimeMillis() + ROOT_JOIN_CAP_MILLIS
+                while (reader.isAlive && System.currentTimeMillis() < joinDeadline) {
+                    reader.join(200)
+                }
                 synchronized(buffer) { buffer.toString() }
             }
         }
@@ -739,7 +755,7 @@ internal object CoolapkCredentialsStore {
         null
     }
 
-    /** su 调用等待上限与读线程收尾时间 */
+    /** su 调用等待上限与读线程收尾兜底上限 */
     private const val ROOT_TIMEOUT_SECONDS = 25L
-    private const val ROOT_JOIN_MILLIS = 1000L
+    private const val ROOT_JOIN_CAP_MILLIS = 10_000L
 }

@@ -24,39 +24,47 @@ object AiThemeImageStore : AiThemeImageService {
     override suspend fun applyToTheme(source: File, target: String): AiThemeImageResult =
         withContext(Dispatchers.IO) {
             check(source.isFile) { "Image file not found" }
+            validateDecodable(source)
             val display = File(ksuApp.cacheDir, "ai-image-${System.currentTimeMillis()}.png")
-            source.copyTo(display, overwrite = true)
             val staging = File(ksuApp.cacheDir, "ai-theme-${System.currentTimeMillis()}.png")
-            display.copyTo(staging, overwrite = true)
-            val normalizedTarget = target.trim().lowercase().replace('-', '_')
-            val themePath = when (normalizedTarget) {
-                "background", "wallpaper" -> {
-                    val path = ImageStorage.replace(ksuApp, staging)
-                        ?: throw IllegalStateException("Failed to store the background image")
-                    repo.customBackgroundUri = path
-                    repo.customBackgroundUpdatedAt = System.currentTimeMillis()
-                    repo.useSystemWallpaper = false
-                    // A manually picked key color wins over the background, as in the settings VM.
-                    if (repo.extractColorFromBackground && repo.keyColor == 0) {
-                        repo.keyColor = ImageStorage.extractSeedColor(File(path), repo.keyColor)
+            try {
+                source.copyTo(display, overwrite = true)
+                display.copyTo(staging, overwrite = true)
+                val normalizedTarget = target.trim().lowercase().replace('-', '_')
+                val themePath = when (normalizedTarget) {
+                    "background", "wallpaper" -> {
+                        val path = ImageStorage.replace(ksuApp, staging)
+                            ?: throw IllegalStateException("Failed to store the background image")
+                        repo.customBackgroundUri = path
+                        repo.customBackgroundUpdatedAt = System.currentTimeMillis()
+                        repo.useSystemWallpaper = false
+                        // A manually picked key color wins over the background, as in the settings VM.
+                        if (repo.extractColorFromBackground && repo.keyColor == 0) {
+                            repo.keyColor = ImageStorage.extractSeedColor(File(path), repo.keyColor)
+                        }
+                        path
                     }
-                    path
-                }
 
-                "home_card", "home", "card" -> {
-                    val path = ImageStorage.replaceHomeCardImage(ksuApp, staging)
-                        ?: throw IllegalStateException("Failed to store the home card image")
-                    repo.homeCardImagePath = path
-                    path
-                }
+                    "home_card", "home", "card" -> {
+                        val path = ImageStorage.replaceHomeCardImage(ksuApp, staging)
+                            ?: throw IllegalStateException("Failed to store the home card image")
+                        repo.homeCardImagePath = path
+                        path
+                    }
 
-                else -> throw IllegalArgumentException("target must be background or home_card")
+                    else -> throw IllegalArgumentException("target must be background or home_card")
+                }
+                AiThemeImageResult(
+                    displayPath = display.absolutePath,
+                    themePath = themePath,
+                    target = normalizedTarget,
+                )
+            } catch (error: Throwable) {
+                // 中途失败时清掉已拷出来的 display/staging 缓存，不留孤儿文件。
+                display.delete()
+                staging.delete()
+                throw error
             }
-            AiThemeImageResult(
-                displayPath = display.absolutePath,
-                themePath = themePath,
-                target = normalizedTarget,
-            )
         }
 
     override suspend fun setFromUri(uri: android.net.Uri, target: String): AiThemeImageResult =
@@ -65,19 +73,24 @@ object AiThemeImageStore : AiThemeImageService {
                 ?: throw IllegalStateException("Could not read the selected image")
             try {
                 val file = File(staged)
-                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                BitmapFactory.decodeFile(file.absolutePath, bounds)
-                check(bounds.outWidth > 0 && bounds.outHeight > 0) {
-                    "The selected file is not a decodable image"
-                }
-                check(bounds.outWidth.toLong() * bounds.outHeight <= 100_000_000L) {
-                    "The selected image is too large"
-                }
+                validateDecodable(file)
                 applyToTheme(file, target)
             } finally {
                 ImageStorage.discardStaged(staged)
             }
         }
+
+    /** 解码形状校验：能解码且像素总量不超 1 亿，与 setFromUri 既有口径一致。 */
+    private fun validateDecodable(file: File) {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.absolutePath, bounds)
+        require(bounds.outWidth > 0 && bounds.outHeight > 0) {
+            "The selected file is not a decodable image"
+        }
+        require(bounds.outWidth.toLong() * bounds.outHeight <= 100_000_000L) {
+            "The selected image is too large"
+        }
+    }
 
     override fun currentThemeImage(target: String): File? {
         val normalized = target.trim().lowercase().replace('-', '_')
@@ -100,8 +113,12 @@ object AiThemeImageStore : AiThemeImageService {
         return valid.isNotEmpty() && runCatching {
             val dir = File(ksuApp.cacheDir, "ai_share")
             if (!dir.exists()) dir.mkdirs()
+            // 清掉上一轮分享留下的旧副本，避免 ai_share 目录越积越大。
+            dir.listFiles()?.forEach { it.delete() }
             val uris = valid.map { file ->
-                val shared = File(dir, "ai-${System.currentTimeMillis()}-${file.name}")
+                val safeName = file.name.replace(Regex("[^A-Za-z0-9._-]"), "_")
+                    .ifBlank { "image" }
+                val shared = File(dir, "ai-${System.currentTimeMillis()}-${safeName}")
                 file.copyTo(shared, overwrite = true)
                 FileProvider.getUriForFile(
                     ksuApp,

@@ -59,6 +59,7 @@ class AiChatViewModelTest {
         runBlocking { AiSessionStore.awaitIdleForTest() }
 
         val vm = AiChatViewModel()
+        awaitInitialLoad(vm)
         val state = vm.uiState.value
 
         assertEquals("s1", state.activeSessionId)
@@ -172,6 +173,7 @@ class AiChatViewModelTest {
         AiSessionStore.setActiveId("s1")
         runBlocking { AiSessionStore.awaitIdleForTest() }
         val vm = AiChatViewModel()
+        awaitInitialLoad(vm)
         assertEquals(listOf("old"), vm.uiState.value.messages.map { it.content })
 
         vm.newSession()
@@ -277,11 +279,73 @@ class AiChatViewModelTest {
         AiSessionStore.setActiveId("a")
         runBlocking { AiSessionStore.awaitIdleForTest() }
         val vm = AiChatViewModel()
+        awaitInitialLoad(vm)
         assertEquals("a", vm.uiState.value.activeSessionId)
 
         vm.deleteSession("b")
 
         assertEquals("a", vm.uiState.value.activeSessionId)
         assertTrue(vm.uiState.value.sessions.none { it.id == "b" })
+    }
+
+    @Test
+    fun clearHistoryPersistsEmptySessionAndDropsAttachments() = runBlocking {
+        AiSettings.save(AiConfig(keepHistory = true))
+        AiSessionStore.save(
+            AiSession(
+                id = "c1",
+                title = "旧会话",
+                updatedAt = 10L,
+                turns = listOf(AiTurn(role = "user", content = "旧消息"), AiTurn(role = "assistant", content = "旧回复")),
+            ),
+        )
+        AiSessionStore.saveAttachmentGroups(
+            "c1",
+            listOf(AiAttachmentGroup(images = listOf(AiImage("image/jpeg", "img")), files = emptyList())),
+        )
+        AiSessionStore.setActiveId("c1")
+        AiSessionStore.awaitIdleForTest()
+
+        val vm = AiChatViewModel()
+        awaitInitialLoad(vm)
+        assertEquals(listOf("旧消息", "旧回复"), vm.uiState.value.messages.map { it.content })
+
+        vm.clearHistory()
+        // clearHistory 的落盘在 viewModelScope IO 协程里，awaitIdle 栅栏等不到它开跑；
+        // 轮询直到 store 轮次与附件快照都清空（3s 超时再失败）。
+        waitUntil {
+            AiSessionStore.load("c1")?.turns?.isEmpty() == true &&
+                AiSessionStore.loadAttachmentGroups("c1").isEmpty()
+        }
+
+        // 落盘轮次与附件快照都已清空：进程重建 / 切回后不再回潮。
+        val reloaded = AiSessionStore.load("c1")
+        assertNotNull(reloaded)
+        assertTrue("轮次应落盘清空", reloaded!!.turns.isEmpty())
+        assertTrue("附件快照应清空", AiSessionStore.loadAttachmentGroups("c1").isEmpty())
+
+        // 模拟重进：新 ViewModel 从盘上读到空会话，首条消息不带旧上下文。
+        val vm2 = AiChatViewModel()
+        awaitInitialLoad(vm2)
+        assertTrue(vm2.uiState.value.messages.isEmpty())
+        assertEquals("c1", vm2.uiState.value.activeSessionId)
+    }
+
+    /** 等待冷启动的 IO 会话回填完成；keepHistory 关闭或无历史时立即返回。 */
+    private fun awaitInitialLoad(vm: AiChatViewModel) {
+        val deadline = System.currentTimeMillis() + 3_000L
+        while (vm.uiState.value.isRestoring) {
+            if (System.currentTimeMillis() > deadline) error("initial session load did not finish")
+            Thread.sleep(10)
+        }
+    }
+
+    /** 轮询等待条件成立；3s 超时再失败，不用固定 sleep。 */
+    private fun waitUntil(timeoutMs: Long = 3_000L, condition: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (!condition()) {
+            if (System.currentTimeMillis() > deadline) error("condition not met within ${timeoutMs}ms")
+            Thread.sleep(10)
+        }
     }
 }

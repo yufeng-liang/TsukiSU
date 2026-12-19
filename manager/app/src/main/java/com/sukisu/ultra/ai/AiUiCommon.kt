@@ -17,7 +17,6 @@ import javax.net.ssl.SSLException
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.hapticfeedback.HapticFeedback
@@ -26,13 +25,6 @@ import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.LinkAnnotation
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.withLink
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.sukisu.ultra.R
 import kotlinx.coroutines.Dispatchers
@@ -136,60 +128,32 @@ internal fun rememberAiCopyText(): (String) -> Unit {
     }
 }
 
-/** One-line preview for the home card. */
-internal fun compactSnippet(text: String, limit: Int = 160): String =
-    text.lineSequence()
-        .filterNot { it.trimStart().startsWith("```") }
-        .joinToString(" ")
-        .replace(Regex("\\s+"), " ")
-        .trim()
-        .take(limit)
-
-private val AI_URL_REGEX = Regex("""https?://[^\s<>"']+""")
-private val AI_URL_TRAILING = charArrayOf(
-    '.', ',', ';', ':', ')', ']', '}', '。', '，', '、', '！', '？',
-)
-
-/**
- * 把助手正文与工具文本里的 http(s) 链接变成可点链接。
- *
- * 匹配到的 URL 尾部标点（句读、括号等）不算链接地址，会从链接里剥离、保留在正文末尾；
- * 剥不掉的残缺地址原样保留，不强行包成链接。
- */
-internal fun linkifyAiText(text: String, linkColor: Color): AnnotatedString = buildAnnotatedString {
-    val matches = AI_URL_REGEX.findAll(text).toList()
-    if (matches.isEmpty()) {
-        append(text)
-        return@buildAnnotatedString
-    }
-    var index = 0
-    for (match in matches) {
-        if (match.range.first > index) append(text.substring(index, match.range.first))
-        val raw = match.value
-        val url = raw.trimEnd(*AI_URL_TRAILING)
-        if (url.length <= "https://".length) {
-            append(raw)
-        } else {
-            withStyle(SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline)) {
-                withLink(LinkAnnotation.Url(url)) { append(url) }
-            }
-            if (url.length < raw.length) append(raw.substring(url.length))
-        }
-        index = match.range.last + 1
-    }
-    if (index < text.length) append(text.substring(index))
-}
-
-
 /**
  * 缩略图内存缓存：key 直接复用消息里的 base64 字符串（不额外拷贝），值为 ~128px 的小位图。
  * 聊天列表滚出屏幕再滚回来、或在待发区与已发消息之间切换时，不必在主线程重复解码。
  */
 private val aiThumbnailCache = LruCache<String, ImageBitmap>(48)
 
+/**
+ * 内联 base64 图片解码前的字节上限：与远程图预览口径对齐（20MB；远程图三档分别为
+ * controller 32MB / preview 20MB / share 12MB，内联图统一走预览这一档）。
+ * 超长 data URI 在 Base64.decode 之前直接拦下，避免解码期一次性落大数组触发 OOM。
+ */
+internal const val MAX_BASE64_DECODED_BYTES = 20L * 1024 * 1024
+
+/** 按 base64 串长度估算解码后的原文字节数（4 字符 ≈ 3 字节，含 = 填充向下取整）。 */
+internal fun estimatedBase64ByteCount(base64: String): Long = base64.length * 3L / 4L
+
+/** 解码前的字节上限校验：估算字节数超上限返回 false，不调用 Base64.decode。 */
+internal fun base64WithinDecodeLimit(
+    base64: String,
+    maxBytes: Long = MAX_BASE64_DECODED_BYTES,
+): Boolean = estimatedBase64ByteCount(base64) <= maxBytes
+
 /** 缩略图解码：先读边界再按 128px 目标采样，避免 10MB 图片直接全尺寸进内存。 */
 internal fun decodeAiThumbnail(base64: String): ImageBitmap? {
     aiThumbnailCache.get(base64)?.let { return it }
+    if (!base64WithinDecodeLimit(base64)) return null
     val bitmap = runCatching {
         val bytes = Base64.decode(base64, Base64.DEFAULT)
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -206,12 +170,6 @@ internal fun decodeAiThumbnail(base64: String): ImageBitmap? {
     aiThumbnailCache.put(base64, bitmap)
     return bitmap
 }
-
-/** 全屏预览用：按原图解码，不做 128px 采样（待发图片点开看大图）。 */
-internal fun decodeAiFullImage(base64: String): ImageBitmap? = runCatching {
-    val bytes = Base64.decode(base64, Base64.DEFAULT)
-    BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
-}.getOrNull()
 
 /** miuix 0.9.5 起移除了这个 helper；这里保留项目原来的判断口径。 */
 internal fun isRuntimeShaderSupported(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU

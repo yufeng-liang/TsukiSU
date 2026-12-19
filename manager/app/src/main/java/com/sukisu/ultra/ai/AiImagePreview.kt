@@ -155,6 +155,7 @@ internal suspend fun saveAiUrlImageToGallery(context: Context, rawUrl: String): 
             val bytes = when {
                 url.startsWith("data:", ignoreCase = true) -> {
                     val base64 = extractBase64FromDataUri(url) ?: return@runCatching false
+                    if (!base64WithinDecodeLimit(base64)) return@runCatching false
                     Base64.decode(base64, Base64.DEFAULT)
                 }
 
@@ -176,11 +177,18 @@ internal suspend fun saveAiUrlImageToGallery(context: Context, rawUrl: String): 
     }
 
 private fun downloadRemoteImageBytes(url: String): ByteArray? {
+    // 公网 Markdown 图：http/https 都放行，但内网/环回/链路本地/元数据主机禁止，
+    // 每一跳重定向都重新过 scheme + 主机名校验，DNS 建连侧再复验一次。
+    val guarded = AiImageUrlGuard.validate(url, AiImageUrlGuard.Policy.PUBLIC_MARKDOWN) ?: return null
     val client = ksuApp.okhttpClient.newBuilder()
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
+        .dns(AiImageUrlGuard.verifyingDns(allowPrivate = false))
+        .addNetworkInterceptor(
+            AiImageUrlGuard.redirectGuardInterceptor(AiImageUrlGuard.Policy.PUBLIC_MARKDOWN, null),
+        )
         .build()
-    val request = Request.Builder().url(url).build()
+    val request = Request.Builder().url(guarded).build()
     return runCatching {
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) return@use null

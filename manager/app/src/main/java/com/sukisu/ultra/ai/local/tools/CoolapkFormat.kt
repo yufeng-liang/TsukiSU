@@ -36,6 +36,8 @@ internal const val COOLAPK_SEARCH_PAGE_SIZE = 20
  * 一次工具调用就能吃掉模型的上下文；列表只保留能判断相关性的前几行。
  */
 internal const val COOLAPK_LIST_CONTENT_MAX = 400
+// 简介 / 标题 / 说明这类短字段的字符上限：接口字段长度不可控，不封顶会把上下文撑满
+internal const val COOLAPK_FIELD_MAX = 200
 // 页码硬上限：手机端翻不到这么深；但参数被写成 1e20 时 Int 会饱和成 Int.MAX_VALUE，
 // 下一页 page+1 立刻溢出成负数，统一在这里封顶。
 internal const val COOLAPK_PAGE_MAX = 1000
@@ -396,6 +398,17 @@ internal object CoolapkFormat {
         return sb.toString()
     }
 
+    /**
+     * 脱敏：只留前 2 位与末 2 位；太短就整体打码，避免把 uid / 设备标识直接写进模型上下文。
+     * login_status 与 doctor 统一走这份口径（P3-26）。
+     */
+    fun maskSecret(value: String): String {
+        val text = value.trim()
+        if (text.isEmpty()) return "空"
+        if (text.length <= 6) return text.take(1) + "***"
+        return text.take(2) + "***" + text.takeLast(2)
+    }
+
     // 从评论/正文里抽网盘与仓库链接。酷安把 & 转义成 &amp;，先还原再剥尾部标点，
     // 否则 https://x/a?pwd=1&amp;y=2 会被截成 ?pwd=1。
     fun extractLinks(text: String): List<String> {
@@ -531,6 +544,9 @@ internal object CoolapkFormat {
      * 渲染前统一在这里去标签、压单行。
      */
     fun field(text: String): String = oneLine(stripHtml(text))
+
+    /** 短字段统一清洗：去 HTML、压单行、按 [COOLAPK_FIELD_MAX] 封顶，避免超长简介/说明撑上下文（P3-31） */
+    fun fieldLine(text: String): String = truncate(oneLine(stripHtml(text)), COOLAPK_FIELD_MAX).first
 
     // ---- 渲染：动态 ----
 
@@ -678,7 +694,7 @@ internal object CoolapkFormat {
         if (user.city.isNotEmpty()) extras.add("城市 " + user.city)
         if (user.gender.isNotEmpty()) extras.add("性别 " + user.gender)
         if (extras.isNotEmpty()) sb.append(extras.joinToString(" · ")).append('\n')
-        if (user.bio.isNotEmpty()) sb.append("简介：").append(oneLine(user.bio)).append('\n')
+        if (user.bio.isNotEmpty()) sb.append("简介：").append(fieldLine(user.bio)).append('\n')
         sb.append("主页 ").append(userUrl(user.uid)).append('\n')
         return sb.toString()
     }
@@ -687,9 +703,9 @@ internal object CoolapkFormat {
         val sb = StringBuilder()
         sb.append("话题 #").append(topic.tag.ifEmpty { topic.title }).append('#')
         sb.append("（id=").append(topic.id).append("）\n")
-        if (topic.title.isNotEmpty()) sb.append("标题 ").append(oneLine(topic.title)).append('\n')
+        if (topic.title.isNotEmpty()) sb.append("标题 ").append(fieldLine(topic.title)).append('\n')
         sb.append("关注 ").append(count(topic.followNum)).append(" · 讨论 ").append(count(topic.commentNum)).append('\n')
-        if (topic.description.isNotEmpty()) sb.append("说明 ").append(oneLine(topic.description)).append('\n')
+        if (topic.description.isNotEmpty()) sb.append("说明 ").append(fieldLine(topic.description)).append('\n')
         return sb.toString()
     }
 
@@ -700,7 +716,7 @@ internal object CoolapkFormat {
         if (app.version.isNotEmpty()) sb.append(" · 版本 ").append(app.version)
         sb.append(" · 关注 ").append(count(app.followNum))
         sb.append(" · 下载 ").append(count(app.downloadNum)).append('\n')
-        if (app.description.isNotEmpty()) sb.append("简介 ").append(oneLine(app.description)).append('\n')
+        if (app.description.isNotEmpty()) sb.append("简介 ").append(fieldLine(app.description)).append('\n')
         // 包名可直接拼出详情页：模型据此给用户可点的链接，不必再猜
         if (app.packageName.isNotEmpty()) {
             sb.append("链接 https://www.coolapk.com/apk/").append(app.packageName).append('\n')
@@ -807,20 +823,13 @@ internal object CoolapkFormat {
 
     // ---- 输入解析 ----
 
-    // 帖子 ID 解析：允许纯数字、分享链接、整段分享文案。
-    // 用户贴过来的通常是分享文案，让模型自己抠数字既多一步又容易抠错。
+    // 帖子 ID 解析：只接受纯数字或 /feed/<id> 链接路径；不再从整段分享文案里抓任意长数字串，
+    // 避免误取版本号、时间戳（P3-32）。
     fun extractFeedId(input: String): Long? {
         val text = input.trim()
         if (text.isEmpty()) return null
         text.toLongOrNull()?.let { if (it > 0L) return it }
-        val path = Regex("/feed/([0-9]{3,})").find(text)
-        if (path != null) {
-            path.groupValues[1].toLongOrNull()?.let { return it }
-        }
-        val any = Regex("[0-9]{6,}").find(text)
-        if (any != null) {
-            any.value.toLongOrNull()?.let { return it }
-        }
+        Regex("/feed/([0-9]{3,})").find(text)?.groupValues?.getOrNull(1)?.toLongOrNull()?.let { return it }
         return null
     }
 

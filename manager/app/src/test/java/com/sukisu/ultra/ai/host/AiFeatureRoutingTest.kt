@@ -34,4 +34,19 @@ class AiFeatureRoutingTest {
     fun displayTitleHandlesSuSfsPrefix() {
         assertEquals("SuSFS X", AiFeatureTitles.displayTitle("SuSFS basic settings") { "X" })
     }
+
+    @Test
+    fun previouslyMissingSegmentTitlesAreMapped() {
+        val ids = mutableListOf<Int>()
+        AiFeatureTitles.displayTitle("Support development") { ids += it; "X" }
+        assertEquals(listOf(R.string.donate_title), ids)
+
+        ids.clear()
+        AiFeatureTitles.displayTitle("Theme store · Upload") { ids += it; "X" }
+        assertEquals(listOf(R.string.ai_page_theme_store, R.string.theme_store_upload), ids)
+
+        ids.clear()
+        AiFeatureTitles.displayTitle("Module flashing in chat") { ids += it; "X" }
+        assertEquals(listOf(R.string.ai_module_flash_card_title), ids)
+    }
 }

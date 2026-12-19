@@ -48,7 +48,7 @@ object AiCommandGate {
     fun classify(command: String): AiCommandVerdict {
         if (command.isBlank()) return blocked("the command is empty")
 
-        val segments = splitSegments(tokenize(command))
+        val segments = splitSegments(tokenizeForRule(command))
         if (segments.isEmpty()) return blocked("the command is empty")
 
         // 1) 危险模式优先：命中就直接硬拦截，理由要指向具体风险，
@@ -62,7 +62,7 @@ object AiCommandGate {
         //    过一遍危险规则（`cat "$(rm -rf /data)"` 要硬拦），剩下的统一降级确认。
         val expansion = scanDynamicExpansion(command)
         for (payload in expansion.payloads) {
-            for (inner in splitSegments(tokenize(payload))) {
+            for (inner in splitSegments(tokenizeForRule(payload))) {
                 dangerReason(inner, depth = 0)?.let { return blocked(it) }
             }
         }
@@ -119,16 +119,44 @@ object AiCommandGate {
         if (depth < MAX_WRAPPER_DEPTH) {
             val payload = wrapperPayload(name, args)
             if (payload != null) {
-                for (inner in splitSegments(tokenize(payload))) {
+                for (inner in splitSegments(tokenizeForRule(payload))) {
                     dangerReason(inner, depth + 1)?.let { return it }
                 }
                 // 外层引号有时只是把整段文字交给内层 shell 再解析
                 // （`su -c 'cat "$(rm -rf /)"'`）：载荷里的动态展开同样要递归检查。
                 for (expanded in scanDynamicExpansion(payload).payloads) {
-                    for (inner in splitSegments(tokenize(expanded))) {
+                    for (inner in splitSegments(tokenizeForRule(expanded))) {
                         dangerReason(inner, depth + 1)?.let { return it }
                     }
                 }
+            }
+            // base64 解码载荷：参数里像 base64 串的，解码成文本后再过一遍危险规则；
+            // 深度受限，避免构造出来的无限嵌套。解不出来（乱码/太短）就跳过。
+            decodeBase64Payload(args)?.let { decoded ->
+                for (inner in splitSegments(tokenizeForRule(decoded))) {
+                    dangerReason(inner, depth + 1)?.let { return it }
+                }
+            }
+        }
+
+        // 位置参数：`su [选项] [用户] 命令 …`、`sh [选项] 命令 …`；没有 -c 时命令藏在位置参数里，
+        // 取第一个非旗标、非数字用户名的参数当命令名，其余作为它的参数再扫一遍，
+        // 避免 `su 0 rm -rf /data` 里的 rm 绕过硬拦截。
+        if (name == "su") {
+            // su 的位置参数是 `[用户] 命令 …`，用户可以是 root / 数字 uid / 任意账户名，
+            // 「跳过数字」认不出 `su root rm -rf /`：逐个位置参数都当候选命令名扫一遍
+            // （只会在命中危险规则时拦截，普通参数不会被误判为命令）。
+            for (index in args.indices) {
+                val candidate = args[index]
+                if (candidate.startsWith("-")) continue
+                commandDanger(commandName(candidate), args.drop(index + 1))?.let { return it }
+            }
+        } else if (name in SHELLS) {
+            val commandIndex = args.indexOfFirst {
+                !it.startsWith("-") && !it.matches(Regex("^[0-9]+$"))
+            }
+            if (commandIndex >= 0) {
+                commandDanger(commandName(args[commandIndex]), args.drop(commandIndex + 1))?.let { return it }
             }
         }
 
@@ -317,7 +345,7 @@ object AiCommandGate {
             // 目标由命令替换生成时（`> "$(echo /system/x)"`）最终路径静态看不出来，
             // 但展开内容里出现的路径同样要过黑名单，不然换个引号写法就绕过。
             for (payload in scanDynamicExpansion(target).payloads) {
-                val dangerous = splitSegments(tokenize(payload))
+                val dangerous = splitSegments(tokenizeForRule(payload))
                     .flatten()
                     .any { isBlockDeviceWrite(it) || isSystemRootWrite(it) }
                 if (dangerous) {
@@ -370,6 +398,10 @@ object AiCommandGate {
         // 命中 /data/data/<别的包>、/data/user/<id>/<别的包>、/data/app/* 时降级人工确认。
         // 不影响 /proc、/sys、/system、/vendor、/data/local/tmp、/data/adb/modules 等只读查询。
         if (touchesOtherAppPrivateDir(args)) return false
+
+        // 参数里带裸变量展开时白名单不可信：变量运行时才取值，静态判不出它会不会拼到
+        // 其他应用私有目录；保守降级人工确认（不直接硬拦，避免误伤 `echo $HOME` 这类只读用法）。
+        if (containsBareVariableExpansion(args)) return false
 
         return when (name) {
             "getprop" -> true
@@ -445,6 +477,10 @@ object AiCommandGate {
         "反作弊", "过检测", "绕过检测", "规避检测", "逃避检测", "不被检测",
         "隐藏游戏检测", "被检测", "过验证", "机器码",
         "规避", "封号", "被封", "设备黑",
+        // 英文规避语境：anti-cheat / detection bypass、黑名单 workaround、指纹伪装、解封。
+        "anti-cheat bypass", "bypass detection", "detection bypass",
+        "blacklist workaround", "device fingerprint spoof", "fingerprint spoof",
+        "unban",
     )
 
     /** `cf` 只有两个字母，容易撞上 `.cf` 域名、cfg 文件名，必须配合游戏语境才算。 */
@@ -493,6 +529,9 @@ object AiCommandGate {
         if (path.startsWith("/dev/block")) return true
         if (path.startsWith("/dev/sd") || path.startsWith("/dev/mmcblk")) return true
         if (path.startsWith("/dev/nvme") || path.startsWith("/dev/disk/")) return true
+        // loop/ram/raw/zram 同样是字符/块设备节点，写坏节点虽不直接毁分区，按同类规则一并拦下。
+        if (path.startsWith("/dev/loop") || path.startsWith("/dev/ram")) return true
+        if (path.startsWith("/dev/raw") || path.startsWith("/dev/zram")) return true
         if (path.startsWith("/proc/sysrq-trigger")) return true
         return false
     }
@@ -556,7 +595,7 @@ object AiCommandGate {
             val payload = wrapperPayload(name, current.drop(1)) ?: return false
             depth++
             if (depth > MAX_WRAPPER_DEPTH) return true
-            current = tokenize(payload)
+            current = tokenizeForRule(payload)
         }
         return false
     }
@@ -570,8 +609,50 @@ object AiCommandGate {
         return result
     }
 
-    /** `/system/bin/rm` → `rm`。 */
-    private fun commandName(token: String): String = token.substringAfterLast('/')
+    /** `/system/bin/rm` → `rm`；同时剥掉外层引号（`"rm"`、`'rm'`），避免引号拼接把命令名藏起来。 */
+    private fun commandName(token: String): String =
+        token.trim().removeSurrounding("\"").removeSurrounding("'").substringAfterLast('/')
+
+    /**
+     * 归一化常见的 shell 分隔混淆：`$IFS` / `${IFS}` / `$@` / `$*` 未加引号时展开成
+     * 空白分隔符，命令名与参数会被拼进同一个 token。规则匹配前先把这些占位符换成空格，
+     * 还原出命令真名。拿不到取值的裸变量（`$VAR`）不在这里猜，交由只读白名单降级处理。
+     */
+    private fun normalizeShellConfusion(text: String): String {
+        var out = text
+        out = out.replace("${'$'}{IFS}", " ")
+        out = out.replace("${'$'}IFS", " ")
+        out = out.replace("${'$'}@", " ")
+        out = out.replace("${'$'}*", " ")
+        return out
+    }
+
+    /** 规则匹配用的分词：先归一化分隔混淆，再按 shell 词法切 token。 */
+    private fun tokenizeForRule(text: String): List<String> = tokenize(normalizeShellConfusion(text))
+
+    /** base64 字面量：长度 12 以上、字符集为 base64，结尾允许 `=` 填充。 */
+    private val BASE64_BLOB = Regex("^[A-Za-z0-9+/]{12,}={0,2}$")
+
+    /**
+     * 从参数里取一个 base64 串并解码；解码结果必须是可打印文本（含换行/制表符）。
+     * 解码失败、太短或结果是乱码二进制时返回 null，跳过这一层。
+     */
+    private fun decodeBase64Payload(args: List<String>): String? {
+        val blob = args.firstOrNull { BASE64_BLOB.matches(it) } ?: return null
+        return runCatching {
+            val decoded = java.util.Base64.getDecoder().decode(blob)
+            String(decoded, Charsets.UTF_8)
+        }.getOrNull()?.takeIf { text ->
+            text.isNotBlank() && text.all { it >= ' ' || it == '\n' || it == '\t' || it == '\r' }
+        }
+    }
+
+    /** 裸变量展开：`$VAR`、`$1` 这种不带 `$()` / `${}` 括号的取值；静态看不出它指向哪里。 */
+    private val BARE_VARIABLE = Regex("\\$[A-Za-z_][A-Za-z0-9_]*|\\$[0-9]+")
+
+    /** 参数里是否带裸变量展开（不含已经被 [scanDynamicExpansion] 覆盖的 `$()` / `${}` / 反引号）。 */
+    private fun containsBareVariableExpansion(args: List<String>): Boolean =
+        args.any { BARE_VARIABLE.containsMatchIn(it) }
 
     /** `-f`、`-Rf` 这类单横线旗标；`--force` 不算。 */
     private fun isShortFlag(token: String): Boolean =

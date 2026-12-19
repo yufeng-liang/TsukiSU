@@ -127,17 +127,17 @@ private fun JsonObject.headers(): Map<String, String> {
 
 /**
  * 校验请求头名：RFC 7230 token 字符集（字母数字与少数允许符号），长度上限 64。
- * 口径与 AiAdvancedOptions.isValidHeader 对齐，但不改动那个文件。
+ * 口径与 AiAdvancedOptions.isValidHeader 对齐；internal 供表单路径的 parseHeaders 复用。
  */
-private fun isValidHeaderName(name: String): Boolean {
+internal fun isValidHeaderName(name: String): Boolean {
     if (name.isEmpty() || name.length > 64) return false
     return name.all { char ->
         char.isLetterOrDigit() || char in "!#$%&'*+-.^_`|~"
     }
 }
 
-/** 校验请求头值：禁止 CR / LF（防头注入），长度上限 4096。 */
-private fun isValidHeaderValue(value: String): Boolean {
+/** 校验请求头值：禁止 CR / LF（防头注入），长度上限 4096。internal 供 parseHeaders 复用。 */
+internal fun isValidHeaderValue(value: String): Boolean {
     if (value.length > 4_096) return false
     return '\r' !in value && '\n' !in value
 }

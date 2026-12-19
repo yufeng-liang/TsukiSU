@@ -107,6 +107,15 @@ internal object LocalMcpProtocol {
         if (rawId == null || rawId is JsonNull) {
             return HttpResult(202, null)
         }
+        // JSON-RPC 2.0：id 只允许 string / number / null；对象、数组这类容器类型直接判非法请求，
+        // 不再原样回显（P3-36）。
+        if (rawId !is JsonPrimitive) {
+            return HttpResult(
+                200,
+                errorBody(null, CODE_INVALID_REQUEST, "id 类型不合法：必须为字符串、数字或 null"),
+                mapOf(SESSION_HEADER to sessionId),
+            )
+        }
 
         val params = request["params"] as? JsonObject
         val result: JsonElement = when (method) {

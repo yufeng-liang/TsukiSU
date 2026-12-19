@@ -117,6 +117,12 @@ internal fun AiShareDialog(
     var status by remember { mutableStateOf<String?>(null) }
     var attempt by remember { mutableIntStateOf(0) }
     var renderGeneration by remember { mutableIntStateOf(0) }
+    // 本次渲染产物目录：重绘 / 关闭弹窗时删除，避免旧目录残留到 24h TTL。
+    val latestOutputDir = remember { mutableStateOf<File?>(null) }
+
+    DisposableEffect(Unit) {
+        onDispose { cleanupAiShareOutputDir(latestOutputDir.value) }
+    }
 
     LaunchedEffect(includeUser, dark, attempt) {
         val generation = ++renderGeneration
@@ -124,9 +130,12 @@ internal fun AiShareDialog(
         error = null
         status = null
         result = null
+        // 切换提问开关 / 深浅色 / 重试前，先删掉上一次渲染的产物目录。
+        cleanupAiShareOutputDir(latestOutputDir.value)
         val rendered = runCatching {
             withContext(Dispatchers.Default) {
                 val output = newAiShareOutputDir(context)
+                latestOutputDir.value = output
                 cleanupAiShareCache(context)
                 renderAiShareImages(
                     context = context,
@@ -717,8 +726,14 @@ private fun saveViaPicturesDir(context: Context, files: List<File>): Boolean {
     if (!target.exists() && !target.mkdirs()) return false
     files.forEach { file ->
         val destination = File(target, file.name)
-        FileOutputStream(destination).use { out ->
-            file.inputStream().use { input -> input.copyTo(out) }
+        try {
+            FileOutputStream(destination).use { out ->
+                file.inputStream().use { input -> input.copyTo(out) }
+            }
+        } catch (t: Throwable) {
+            // 中途失败回滚半成品：删掉已写出的损坏/半截文件，避免公共目录残留。
+            runCatching { destination.delete() }
+            return false
         }
         MediaScannerConnection.scanFile(
             context,

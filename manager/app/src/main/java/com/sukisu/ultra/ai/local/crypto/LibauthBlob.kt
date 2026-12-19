@@ -541,7 +541,7 @@ internal object LibauthBlob {
 
     /** 走 su 执行命令并按行返回结果，具体执行细节见 [RootShell] */
     private fun runRootLines(command: String): List<String> =
-        (RootShell.run(command) ?: "").lineSequence()
+        (RootShell.run(command)?.output ?: "").lineSequence()
             .map { it.trim() }
             .filter { it.isNotEmpty() && !it.contains("No such file") && !it.contains("Permission denied") }
             .toList()

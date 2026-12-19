@@ -218,7 +218,6 @@ internal object BackupToolGroup : AiToolGroup {
     private suspend fun runRestore(context: AiToolContext): String {
         val service = context.host.backup ?: return NO_SERVICE
         context.requireCapability(AiCapability.BACKUP)
-        context.requireRoot()
         val origin = context.args.requiredString("origin").trim().lowercase()
         val kind = context.args.requiredString("kind").trim().lowercase()
         if (origin !in origins) {
@@ -227,6 +226,11 @@ internal object BackupToolGroup : AiToolGroup {
         if (kind !in kinds) {
             return "Error: kind must be one of " + kinds.joinToString(", ") + "."
         }
+        // root 按需：本机条目读归档走 root shell（LocalBackupStorage → rootFiles）；模块/分区恢复的
+        // 源安装（ksud）与 dd 直读块设备也走 root。云端 + 纯应用私有数据（settings/repo/ai_settings/
+        // ai_chat）的下载与私有目录写不碰 root，就不向用户要 root 授权，口径与 backup_run 一致。
+        val needsRoot = origin == "local" || kind == "module" || kind == "partition"
+        if (needsRoot) context.requireRoot()
         val entryId = context.args.string("entry_id")?.trim().orEmpty()
         // 恢复方式：默认兼容（只加不删）。模型可以显式要覆盖，但覆盖也必须弹卡——
         // 下面 confirm 的 force=true 对两种模式一视同仁，不存在「覆盖模式跳过确认」的捷径。
@@ -269,9 +273,6 @@ internal object BackupToolGroup : AiToolGroup {
     private suspend fun runDelete(context: AiToolContext): String {
         val service = context.host.backup ?: return NO_SERVICE
         context.requireCapability(AiCapability.BACKUP)
-        // 本机后端的读、写、删一律走 root shell（LocalBackupStorage → rootFiles），
-        // 只有云端（WebDAV）不需要 root，所以这里和 backup_run / backup_restore 一样要 root。
-        context.requireRoot()
         val origin = context.args.requiredString("origin").trim().lowercase()
         val kind = context.args.requiredString("kind").trim().lowercase()
         if (origin !in origins) {
@@ -280,6 +281,9 @@ internal object BackupToolGroup : AiToolGroup {
         if (kind !in kinds) {
             return "Error: kind must be one of " + kinds.joinToString(", ") + "."
         }
+        // 删除只碰存储后端：本机后端走 root shell（LocalBackupStorage → rootFiles.delete），
+        // 云端 WebDAV 删除是 HTTP 调用、不碰 root；所以只在本机一侧要 root。
+        if (origin == "local") context.requireRoot()
         val entryIds = context.args.stringList("entry_ids").orEmpty()
             .map { it.trim() }
             .filter { it.isNotEmpty() }
@@ -318,8 +322,8 @@ internal object BackupToolGroup : AiToolGroup {
     private suspend fun runImport(context: AiToolContext): String {
         val service = context.host.backup ?: return NO_SERVICE
         context.requireCapability(AiCapability.BACKUP)
-        // 导入落盘也走本机后端（root shell 复制 + 改索引），和 backup_delete 同理要 root；
-        // 云端（WebDAV）一侧才不需要。
+        // 导入无论哪种类别都收编进本机后端：归档经 root shell 复制进 staging 再改本机索引，
+        // 不经过云端（WebDAV），所以这里无条件要 root，类别无关。
         context.requireRoot()
         val kind = context.args.requiredString("kind").trim().lowercase()
         if (kind !in kinds) {
@@ -383,7 +387,9 @@ internal object BackupToolGroup : AiToolGroup {
         val flagKeys = listOf("after_install", "local", "cloud")
         val badFlags = flagKeys.filter { key ->
             val element = context.args[key] ?: return@filter false
-            val text = (element as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+            // 对象/数组不是布尔形态：JsonPrimitive 之外的结构直接判畸形，不能静默当未传。
+            if (element !is JsonPrimitive) return@filter true
+            val text = element.contentOrNull?.trim().orEmpty()
             text.isNotEmpty() && context.args.boolean(key) == null
         }
         if (badFlags.isNotEmpty()) {

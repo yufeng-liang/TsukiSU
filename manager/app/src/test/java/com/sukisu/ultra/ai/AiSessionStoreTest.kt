@@ -54,11 +54,17 @@ class AiSessionStoreTest {
         val s = session("s1", 100L, "标题一")
         AiSessionStore.setActiveId("s1")
         AiSessionStore.save(s)
+        AiSessionStore.saveAttachmentGroups(
+            "s1",
+            listOf(AiAttachmentGroup(images = listOf(AiImage("image/png", "b64-1")), files = emptyList())),
+        )
         AiSessionStore.awaitIdleForTest()
 
         val file = File(sessionDir, "s1.json")
         assertTrue("会话文件应落盘", file.isFile)
         assertTrue(file.readText().contains("hello-s1"))
+        val attachFile = File(File(sessionDir, "attachments"), AiSessionStore.fileNameFor("s1") + ".attachments.json")
+        assertTrue("附件快照应先落盘", attachFile.isFile)
         val indexJson = prefs.rawString("index_json").orEmpty()
         assertTrue(indexJson.contains("\"id\":\"s1\""))
 
@@ -72,6 +78,7 @@ class AiSessionStoreTest {
         AiSessionStore.delete("s1")
         AiSessionStore.awaitIdleForTest()
         assertFalse("删除后文件应清理", file.isFile)
+        assertFalse("删除后附件快照应一并清理", attachFile.isFile)
         assertEquals("", AiSessionStore.activeId())
         assertFalse(prefs.rawString("index_json").orEmpty().contains("\"id\":\"s1\""))
         assertNull(AiSessionStore.load("s1"))
@@ -203,6 +210,82 @@ class AiSessionStoreTest {
         } finally {
             blockedRoot.delete()
         }
+    }
+
+    @Test
+    fun updateSessionMergesMetadataWithoutClobbering() = runBlocking {
+        AiSessionStore.save(session("m1", 100L, "旧标题"))
+        AiSessionStore.awaitIdleForTest()
+
+        // 两路元数据改动：改名先落、MCP 勾选后落；后一路从最新快照出发，不能用旧快照把标题盖掉。
+        AiSessionStore.updateSession("m1") { it.copy(title = "新标题", customTitle = true) }
+        AiSessionStore.updateSession("m1") { it.copy(mcpServerIds = setOf("mcp-a")) }
+        AiSessionStore.awaitIdleForTest()
+
+        val reloaded = AiSessionStore.load("m1")
+        assertNotNull(reloaded)
+        assertEquals("新标题", reloaded?.title)
+        assertTrue(reloaded?.customTitle == true)
+        assertEquals(setOf("mcp-a"), reloaded?.mcpServerIds)
+        // 元数据更新不应把已有轮次清掉。
+        assertEquals(listOf("hello-m1"), reloaded?.turns?.map { it.content })
+    }
+
+    @Test
+    fun updateSessionAbortsWhenTransformReturnsNull() = runBlocking {
+        AiSessionStore.save(session("n1", 1L))
+        AiSessionStore.awaitIdleForTest()
+
+        val result = AiSessionStore.updateSession("n1") { null }
+        assertNull(result)
+
+        val reloaded = AiSessionStore.load("n1")
+        assertNotNull(reloaded)
+        assertEquals("n1", reloaded?.title)
+    }
+
+    @Test
+    fun clearSessionEmptiesTurnsAndRemovesAttachments() = runBlocking {
+        AiSessionStore.save(session("c1", 100L, "要清空的会话"))
+        AiSessionStore.saveAttachmentGroups(
+            "c1",
+            listOf(
+                AiAttachmentGroup(
+                    images = listOf(AiImage("image/jpeg", "img-base64")),
+                    files = listOf(AiFileAttachment("note.txt", "text/plain", "file-base64", 12L)),
+                ),
+            ),
+        )
+        AiSessionStore.awaitIdleForTest()
+
+        val attachFile = File(File(sessionDir, "attachments"), AiSessionStore.fileNameFor("c1") + ".attachments.json")
+        assertTrue("附件快照应先落盘", attachFile.isFile)
+
+        AiSessionStore.clearSession("c1")
+        AiSessionStore.awaitIdleForTest()
+
+        val reloaded = AiSessionStore.load("c1")
+        assertNotNull(reloaded)
+        assertTrue("轮次应被清空", reloaded!!.turns.isEmpty())
+        assertEquals("标题应保留", "要清空的会话", reloaded.title)
+        assertFalse("附件快照文件应删除", attachFile.isFile)
+        assertTrue(AiSessionStore.loadAttachmentGroups("c1").isEmpty())
+    }
+
+    @Test
+    fun attachmentGroupsRoundTripPreserveImagesAndFiles() = runBlocking {
+        AiSessionStore.save(session("a1", 1L))
+        val groups = listOf(
+            AiAttachmentGroup(images = listOf(AiImage("image/png", "b64-1")), files = emptyList()),
+            AiAttachmentGroup(images = emptyList(), files = listOf(AiFileAttachment("f.zip", "application/zip", "b64-2", 99L))),
+        )
+        AiSessionStore.saveAttachmentGroups("a1", groups)
+        AiSessionStore.awaitIdleForTest()
+
+        val restored = AiSessionStore.loadAttachmentGroups("a1")
+        assertEquals(2, restored.size)
+        assertEquals("b64-1", restored[0].images.single().base64)
+        assertEquals("f.zip", restored[1].files.single().name)
     }
 
     private fun waitUntil(timeoutMs: Long = 3_000L, condition: () -> Boolean) {

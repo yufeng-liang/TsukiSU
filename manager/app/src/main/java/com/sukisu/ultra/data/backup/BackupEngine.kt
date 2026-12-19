@@ -209,10 +209,17 @@ class BackupEngine(
      *
      * 只给「小 JSON」类归档的巡检用（AI 设置、AI 聊天、仓库源）：模块与分区是几十上百 MB 的
      * 二进制，走 [exportTo] 流式读，不能整份读进内存。
+     *
+     * [limit] 按条目类别取：AI 聊天走 [BackupLimits.MAX_CHAT_TEXT_BYTES]（与恢复侧同一把尺子），
+     * 其余小文本走 [BackupLimits.MAX_ENTRY_TEXT_BYTES]。
      */
-    suspend fun readEntryText(storage: BackupStorage, entry: BackupEntry): Result<String> =
+    suspend fun readEntryText(
+        storage: BackupStorage,
+        entry: BackupEntry,
+        limit: Long = BackupLimits.MAX_ENTRY_TEXT_BYTES,
+    ): Result<String> =
         runCatchingCancellable {
-            storage.get(entry.fileName).getOrThrow().use { it.readEntryText(entry.fileName) }
+            storage.get(entry.fileName).getOrThrow().use { it.readEntryText(entry.fileName, limit) }
         }
 
     suspend fun list(storage: BackupStorage, kind: BackupKind): Result<List<BackupEntry>> =

@@ -6,6 +6,8 @@ import com.sukisu.ultra.ai.host.ModuleFlashManager
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -91,5 +93,117 @@ class ModuleFlashManagerTest {
         assertTrue(unsafe.detail.contains("Refused unsafe module id"))
         assertFalse(unsafe.removedPendingDir)
         assertFalse(unsafe.markedInstalledForRemoval)
+    }
+
+    // ------------------------------------------------------------ 看门狗超时收尾
+
+    @Test
+    fun watchdogTimesOutFlashingIntoFailedWithPartialInstallWarning() {
+        val current = state(AiModuleFlashPhase.FLASHING).copy(awaitingKey = true)
+        val next = ModuleFlashManager.watchdogStateAfter(current, now = 4242L)
+
+        assertEquals(AiModuleFlashPhase.FAILED, next.phase)
+        assertTrue(next.error.contains("partially installed"))
+        assertTrue(next.error.contains("check the module list"))
+        assertFalse("超时收尾不该再挂着等按键提示", next.awaitingKey)
+        assertEquals(4242L, next.finishedAt)
+        assertEquals("demo", next.moduleId)
+        assertFalse(next.isRunning)
+    }
+
+    @Test
+    fun watchdogNeverOverwritesAnAlreadyFinishedState() {
+        for (phase in listOf(AiModuleFlashPhase.SUCCESS, AiModuleFlashPhase.FAILED, AiModuleFlashPhase.CANCELLED)) {
+            val finished = state(phase).copy(error = "original")
+            val next = ModuleFlashManager.watchdogStateAfter(finished, now = 1L)
+            assertSame("终态不能被看门狗覆盖：$phase", finished, next)
+        }
+    }
+
+    // ------------------------------------------------------------ 终态落盘往返
+
+    @Test
+    fun persistedTerminalStateRoundTripsEveryFieldIncludingAwaitingKey() {
+        val terminal = state(AiModuleFlashPhase.CANCELLED).copy(
+            text = "- waiting for key",
+            exitCode = 1,
+            error = "cancelled",
+            needsReboot = true,
+            awaitingKey = true,
+            startedAt = 1_000L,
+            finishedAt = 2_000L,
+        )
+        val json = ModuleFlashManager.persistJson(terminal)
+        assertNotNull("终态必须落盘", json)
+        val back = ModuleFlashManager.restoreFromJson(json!!.toString())
+
+        assertNotNull(back)
+        assertEquals(terminal.id, back!!.id)
+        assertEquals(AiModuleFlashPhase.CANCELLED, back.phase)
+        assertEquals("- waiting for key", back.text)
+        assertEquals(1, back.exitCode)
+        assertEquals("cancelled", back.error)
+        assertTrue(back.needsReboot)
+        assertTrue("awaitingKey 必须随终态一起落盘并还原", back.awaitingKey)
+        assertEquals("demo", back.moduleId)
+        assertEquals(1_000L, back.startedAt)
+        assertEquals(2_000L, back.finishedAt)
+    }
+
+    @Test
+    fun runningStateIsNotPersisted() {
+        for (running in listOf(AiModuleFlashPhase.DOWNLOADING, AiModuleFlashPhase.FLASHING)) {
+            assertNull("运行中状态不落盘", ModuleFlashManager.persistJson(state(running)))
+        }
+    }
+
+    @Test
+    fun unknownPhaseInPersistedStateFallsBackToFailed() {
+        // 与消息快照侧 resolvedPhase 同一口径：认不出的阶段宁可红着，也不能画成成功。
+        val raw = """{"id":"flash-1","phase":"SOMETHING_NEW","displayName":"demo.zip"}"""
+        val back = ModuleFlashManager.restoreFromJson(raw)
+        assertNotNull(back)
+        assertEquals(AiModuleFlashPhase.FAILED, back!!.phase)
+        assertFalse(back.isRunning)
+    }
+
+    @Test
+    fun corruptPersistedJsonDoesNotCrashAndReturnsNull() {
+        assertNull(ModuleFlashManager.restoreFromJson("not-a-json"))
+        assertNull(ModuleFlashManager.restoreFromJson(""))
+    }
+
+    @Test
+    fun legacySnapshotWithoutAwaitingKeyDefaultsToFalse() {
+        // 旧落盘没有 awaitingKey 字段：读取走默认值 false，兼容历史数据。
+        val raw = """{"id":"flash-1","phase":"SUCCESS","displayName":"demo.zip","exitCode":0}"""
+        val back = ModuleFlashManager.restoreFromJson(raw)
+        assertNotNull(back)
+        assertFalse(back!!.awaitingKey)
+    }
+
+    // ------------------------------------------------------------ SHA-256 读取失败 vs 不符
+
+    @Test
+    fun hashUnreadableIsNullBlankOrEmptyDigest() {
+        assertEquals(ModuleFlashManager.HashCheckResult.UNREADABLE, ModuleFlashManager.classifyHash(null, "abc"))
+        assertEquals(ModuleFlashManager.HashCheckResult.UNREADABLE, ModuleFlashManager.classifyHash("", "abc"))
+        assertEquals(ModuleFlashManager.HashCheckResult.UNREADABLE, ModuleFlashManager.classifyHash("   ", "abc"))
+    }
+
+    @Test
+    fun hashMatchesIgnoringCase() {
+        assertEquals(
+            ModuleFlashManager.HashCheckResult.MATCH,
+            ModuleFlashManager.classifyHash("ABC123", "abc123"),
+        )
+    }
+
+    @Test
+    fun hashMismatchIsOnlyForActuallyReadDifferentDigest() {
+        assertEquals(
+            ModuleFlashManager.HashCheckResult.MISMATCH,
+            ModuleFlashManager.classifyHash("deadbeef", "abc123"),
+        )
     }
 }

@@ -32,8 +32,15 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
+import java.io.IOException
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 // 杂项 8 个酷安工具：二手 / 话题 / 应用详情 / 通知 / 联想词 / 登录态 / 读图 / 网页正文
 // 全部手机本地实现：不依赖服务端 img 中转，也不依赖 Python 侧任何运行时。
@@ -104,6 +111,25 @@ private val webClient: OkHttpClient by lazy {
         .followSslRedirects(false)
         .build()
 }
+
+/**
+ * 用 enqueue 把 OkHttp 回调包成可挂起的响应：协程取消时会取消底层 call，
+ * 线程中断/协程取消都能及时断开，不再被同步 execute() 堵在阻塞线程里（P2-23）。
+ */
+private suspend fun awaitResponse(client: OkHttpClient, request: Request): Response =
+    suspendCancellableCoroutine { continuation ->
+        val call = client.newCall(request)
+        continuation.invokeOnCancellation { runCatching { call.cancel() } }
+        call.enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) {
+                if (continuation.isActive) continuation.resumeWithException(e)
+            }
+            override fun onResponse(call: Call, response: Response) {
+                if (continuation.isActive) continuation.resume(response)
+                else runCatching { response.close() }
+            }
+        })
+    }
 
 private val HOST_RE = Regex("""^[a-zA-Z][a-zA-Z0-9+.\-]*://([^/?#]+)""")
 private val ROOT_RE = Regex("""^[a-zA-Z][a-zA-Z0-9+.\-]*://[^/]+""")
@@ -301,11 +327,11 @@ private fun notifyBlock(index: Int, item: JsonObject): String {
     if (read == true) sb.append(" · 已读")
     sb.append('\n')
     val title = primText(item, "title")
-    // 通知标题同样来自接口字符串，可能带 HTML 标签或实体，先清洗再压成一行
-    if (title.isNotEmpty()) sb.append("  标题 ").append(CoolapkFormat.oneLine(stripHtml(title))).append('\n')
+    // 通知标题同样来自接口字符串，可能带 HTML 标签或实体，先清洗、压单行并封顶
+    if (title.isNotEmpty()) sb.append("  标题 ").append(CoolapkFormat.fieldLine(title)).append('\n')
     val body = primText(item, "content").ifEmpty { primText(item, "message") }
     if (body.isNotEmpty()) {
-        sb.append("  正文 ").append(CoolapkFormat.oneLine(stripHtml(body))).append('\n')
+        sb.append("  正文 ").append(CoolapkFormat.fieldLine(body)).append('\n')
     }
     val link = primText(item, "url").ifEmpty { primText(item, "target_url") }
     val feedId = primText(item, "feed_id").ifEmpty { primText(item, "feedId") }.ifEmpty { feedIdOf(link).orEmpty() }
@@ -471,7 +497,7 @@ private suspend fun fetchWebPage(url: String): WebPage {
                 .header("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8")
                 .get()
                 .build()
-            webClient.newCall(request).execute().use { resp ->
+            awaitResponse(webClient, request).use { resp ->
                 val code = resp.code
                 if (code in 300..399) {
                     val location = resp.header("Location")
@@ -1062,7 +1088,7 @@ internal class CoolapkLoginStatusTool(private val client: CoolapkHttpClient) : L
         )
         val shownUid = remoteUid.ifEmpty { localUid }
         val shownName = remoteName.ifEmpty { localName }
-        if (shownUid.isNotEmpty()) lines.add("用户 ID：" + shownUid)
+        if (shownUid.isNotEmpty()) lines.add("用户 ID：" + CoolapkFormat.maskSecret(shownUid))
         if (shownName.isNotEmpty()) lines.add("用户名：" + shownName)
         if (source.isNotEmpty()) lines.add("凭据来源：" + sourceLabel(source))
         lines.add(

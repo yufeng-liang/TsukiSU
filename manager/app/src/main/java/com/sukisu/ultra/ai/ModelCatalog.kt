@@ -486,7 +486,7 @@ internal object ModelCatalog {
                 Log.w(TAG, "模型接口返回 HTTP ${response.code}：${request.url}")
                 return null
             }
-            return response.body.string()
+            return response.body?.string() ?: return null
         }
     }
 

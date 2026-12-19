@@ -29,6 +29,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -110,8 +111,9 @@ internal fun CoolapkAuthCard(modifier: Modifier = Modifier) {
     var manualExpanded by remember { mutableStateOf(false) }
     // 手动档里各操作的结果：只存资源 id，文案留到组合阶段取，切系统语言能立刻跟着变
     var notice by remember { mutableStateOf<CoolapkNotice?>(null) }
-    // 手写 Cookie 的草稿；设备码与签名材料都只读展示，不需要草稿
-    var cookieDraft by remember { mutableStateOf("") }
+    // 手写 Cookie 的草稿（用户输入）走 rememberSaveable：进程重建后已填一半的内容不丢；
+    // 设备码/签名材料/展开态/诊断文案都是瞬态，由 reloadSnapshot 从存储重读，保留 remember 即可
+    var cookieDraft by rememberSaveable { mutableStateOf("") }
 
     // 手动档的技术信息统一从这里重读；读失败只影响提示，不影响卡片其余部分
     suspend fun reloadSnapshot() {
@@ -724,12 +726,6 @@ internal object CoolapkAuthActions {
     suspend fun saveCookie(context: Context, raw: String): CoolapkCredentials = withContext(Dispatchers.IO) {
         CoolapkCredentialsStore.saveManualCookie(context, raw)
         CoolapkCredentialsStore.load(context)
-    }
-
-    /** 手动覆盖设备码，返回实际写入的值。 */
-    suspend fun saveDeviceCode(context: Context, code: String): String = withContext(Dispatchers.IO) {
-        CoolapkCredentialsStore.saveManualDeviceCode(context, code)
-        code
     }
 
     /** 按本机信息生成设备码并立即落盘，返回新值。 */

@@ -1,6 +1,7 @@
 package com.sukisu.ultra.ai
 
 import com.sukisu.ultra.ui.util.sharedOkHttpBuilder
+import android.util.Log
 import java.io.InterruptedIOException
 import java.net.ConnectException
 import java.net.SocketTimeoutException
@@ -170,7 +171,7 @@ object AiWebSearch {
             return@withContext ProviderOutcome.Failure("搜索关键词为空")
         }
         val key = apiKey.trim()
-        if (provider.requiresApiKey() && key.isEmpty()) {
+        if (provider.requiresKey && key.isEmpty()) {
             return@withContext ProviderOutcome.Failure("${provider.displayName()} 需要 API Key")
         }
         val effectiveTimeout = timeoutMs.coerceIn(MIN_PROVIDER_TIMEOUT_MS, PROVIDER_TIMEOUT_MS)
@@ -389,11 +390,14 @@ object AiWebSearch {
         timeoutMs: Long = PROVIDER_TIMEOUT_MS,
     ): PageOutcome = withContext(Dispatchers.IO) {
         try {
+            // 第三方 scrape 接口虽然由服务商服务端抓取，提交前仍先过本地 SSRF 守卫，
+            // 与直连 fetchHtml 同一口径：拦截 loopback/私网/链路本地/元数据主机名与字面量地址。
+            val safeUrl = AiWebUrlGuard.requireSafeUrl(url)
             when (provider) {
-                AiSearchProvider.FIRECRAWL -> fetchFirecrawl(url, apiKey, timeoutMs)
-                AiSearchProvider.TAVILY -> fetchTavily(url, apiKey, timeoutMs)
-                AiSearchProvider.ANYSEARCH -> fetchAnySearch(url, apiKey, timeoutMs)
-                AiSearchProvider.YUANBAO -> fetchHtml(url, timeoutMs)
+                AiSearchProvider.FIRECRAWL -> fetchFirecrawl(safeUrl, apiKey, timeoutMs)
+                AiSearchProvider.TAVILY -> fetchTavily(safeUrl, apiKey, timeoutMs)
+                AiSearchProvider.ANYSEARCH -> fetchAnySearch(safeUrl, apiKey, timeoutMs)
+                AiSearchProvider.YUANBAO -> fetchHtml(safeUrl, timeoutMs)
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -606,13 +610,6 @@ object AiWebSearch {
         (this[key] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
 }
 
-/** 是否必须填 Key：Tavily / 元宝必须填写；Firecrawl / AnySearch 允许匿名（额度更低）。 */
-internal fun AiSearchProvider.requiresApiKey(): Boolean = when (this) {
-    // Firecrawl / AnySearch 都允许匿名访问（额度与频率更低，Firecrawl 在代理 IP 上会被拒绝）。
-    AiSearchProvider.ANYSEARCH, AiSearchProvider.FIRECRAWL -> false
-    AiSearchProvider.TAVILY, AiSearchProvider.YUANBAO -> true
-}
-
 /** 错误提示与来源标注里给用户看的服务名。 */
 internal fun AiSearchProvider.displayName(): String = when (this) {
     AiSearchProvider.FIRECRAWL -> "Firecrawl"
@@ -627,7 +624,15 @@ internal fun Throwable.readableSearchError(): String = when (this) {
     is UnknownHostException -> "网络不可用：无法解析服务地址"
     is ConnectException -> "网络不可用：连接失败"
     is InterruptedIOException ->
-        if (message?.contains("timeout", ignoreCase = true) == true) "请求超时" else (message ?: "请求被中断")
+        // 原始 message 可能带内网主机名 / 路径，与未分类异常同口径只给通用提示，不透出内部细节。
+        if (message?.contains("timeout", ignoreCase = true) == true) "请求超时" else "请求被中断"
+    // SSRF 守卫抛出的非法/内网地址消息本身是面向用户的安全提示，原样保留。
+    is IllegalArgumentException -> message?.takeIf { it.isNotBlank() } ?: "请求地址无效"
 
-    else -> message?.takeIf { it.isNotBlank() } ?: javaClass.simpleName
+    else -> {
+        // 未分类异常的原始 message 可能带内网地址、主机名、证书 CN 等内部细节，
+        // 只进日志排障，不拼进回给模型/用户的结果文本。
+        Log.w("AiWebSearch", "未分类的搜索/抓取异常", this)
+        "网络请求失败"
+    }
 }

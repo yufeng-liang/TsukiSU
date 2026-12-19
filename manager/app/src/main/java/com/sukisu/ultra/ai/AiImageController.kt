@@ -4,8 +4,10 @@ import com.sukisu.ultra.ui.util.sharedOkHttpBuilder
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.Base64
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
@@ -197,15 +199,34 @@ object AiImageController {
     }
 
     private fun writeBase64Image(value: String): File {
+        // 解码前先按长度估算字节数，超上限直接拦下，避免超长 base64 解码期 OOM。
+        check(base64WithinDecodeLimit(value, MAX_IMAGE_BYTES)) { "Generated image is too large" }
         val bytes = Base64.decode(value, Base64.DEFAULT)
         check(bytes.size <= MAX_IMAGE_BYTES) { "Generated image is too large" }
         return writeImage(bytes)
     }
 
     private fun downloadImage(url: String, config: AiConfig): File {
-        require(url.startsWith("https://", true)) { "Image URL must use HTTPS" }
-        val request = Request.Builder().url(url).build()
-        clientFor(config).newCall(request).execute().use { response ->
+        // scheme 与内网口径跟随 provider 端点：provider 是 https 时只允许 https 图片；
+        // provider 本身明文 http 时允许其返回 http 图片；provider 在内网时放行内网图片地址。
+        val providerEndpoint = config.resolvedEndpoint()
+        val guarded = AiImageUrlGuard.validate(
+            url,
+            AiImageUrlGuard.Policy.GENERATION,
+            providerEndpoint,
+        ) ?: throw IllegalStateException("Image URL must use HTTPS")
+        val allowPrivate = AiImageUrlGuard.providerAllowsPrivate(providerEndpoint)
+        val client = clientFor(config).newBuilder()
+            .dns(AiImageUrlGuard.verifyingDns(allowPrivate))
+            .addNetworkInterceptor(
+                AiImageUrlGuard.redirectGuardInterceptor(
+                    AiImageUrlGuard.Policy.GENERATION,
+                    providerEndpoint,
+                ),
+            )
+            .build()
+        val request = Request.Builder().url(guarded).build()
+        client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw IllegalStateException("HTTP ${response.code} downloading image")
             val body = response.body
             val source = body.source()
@@ -217,7 +238,8 @@ object AiImageController {
     }
 
     private fun writeImage(bytes: ByteArray): File {
-        val file = File(aiContext.cacheDir, "ai-generated-${System.currentTimeMillis()}.png")
+        // 按魔数识别真实编码选扩展名，避免 jpeg/webp/gif 落盘仍被命名成 .png。
+        val file = File(aiContext.cacheDir, "ai-generated-${System.currentTimeMillis()}.${imageExtension(bytes)}")
         file.writeBytes(bytes)
         val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(file.absolutePath, options)
@@ -225,6 +247,9 @@ object AiImageController {
             file.delete()
             throw IllegalStateException("Provider returned data that is not a decodable image")
         }
+        // 会话/消息删除链路没有 session → 生成图的映射（跨持久化域），这里改用容量上限淘汰：
+        // 只保留最新 KEEP_GENERATED_IMAGES 个生成图，同时清掉崩溃遗留的编辑源图。
+        pruneAiGeneratedImages(aiContext.cacheDir, KEEP_GENERATED_IMAGES)
         return file
     }
 
@@ -254,4 +279,98 @@ object AiImageController {
         }
         return output
     }
+}
+
+/** 生成图缓存保留的最新数量；超出后按修改时间淘汰更旧的，避免 cacheDir 无界增长。 */
+internal const val KEEP_GENERATED_IMAGES = 30
+
+/** 按图片魔数判定真实编码，返回扩展名（jpg/png/gif/webp）；识别不出兜底 png。 */
+internal fun imageExtension(bytes: ByteArray): String {
+    return when {
+        bytes.size >= 3 && bytes[0] == 0xFF.toByte() && bytes[1] == 0xD8.toByte() -> "jpg"
+        bytes.size >= 4 && bytes[0] == 0x89.toByte() && bytes[1] == 0x50.toByte() -> "png"
+        bytes.size >= 6 && bytes[0] == 'G'.code.toByte() && bytes[1] == 'I'.code.toByte() -> "gif"
+        bytes.size >= 12 && bytes[0] == 'R'.code.toByte() && bytes[8] == 'W'.code.toByte() -> "webp"
+        else -> "png"
+    }
+}
+
+/**
+ * 淘汰目录里超出保留数量的 `ai-generated-*`（保留最新 [keep] 个），并清理崩溃遗留的
+ * `ai-edit-source-*`。纯文件操作，可在临时目录上单测。
+ */
+internal fun pruneAiGeneratedImages(dir: File, keep: Int) {
+    val files = dir.listFiles() ?: return
+    files.filter { it.isFile && it.name.startsWith("ai-generated-") }
+        .sortedByDescending { it.lastModified() }
+        .drop(keep)
+        .forEach { runCatching { it.delete() } }
+    files.filter { it.isFile && it.name.startsWith("ai-edit-source-") }
+        .forEach { runCatching { it.delete() } }
+}
+
+/** 工具图（MCP / 截图）在 cacheDir 下的子目录名，与 [com.sukisu.ultra.ai.AiChatViewModel] 写盘路径共用一处规则。 */
+internal const val MCP_IMAGE_DIR = "mcp_images"
+
+/**
+ * 选图入口允许读取的最大图片字节数（20 MB）。
+ *
+ * 对用户足够宽松（手机原图一般在 5–15 MB），又能挡住超大文件/异常 ContentProvider
+ * 把整个文件一次性读进内存导致 OOM；真正发给模型前还会缩到 1568px 并重编码为 JPEG。
+ */
+internal const val MAX_IMAGE_PICK_BYTES = 20L * 1024 * 1024
+
+/** 选中的图片超过 [MAX_IMAGE_PICK_BYTES] 时抛出，供界面区分「太大」和「读不出来」。 */
+internal class AiImageTooLargeException : Exception("image exceeds ${MAX_IMAGE_PICK_BYTES} bytes")
+
+/**
+ * 有界读取：最多读 [limit] 字节，超过时立刻返回 null（不会把整个流读进内存）。
+ * 纯 IO 函数，可在单测里用 ByteArrayInputStream 验证。
+ */
+internal fun readBoundedBytes(input: InputStream, limit: Long): ByteArray? {
+    if (limit < 0) return null
+    val out = ByteArrayOutputStream()
+    val buffer = ByteArray(64 * 1024)
+    var total = 0L
+    while (true) {
+        val read = input.read(buffer)
+        if (read < 0) break
+        total += read
+        if (total > limit) return null
+        out.write(buffer, 0, read)
+    }
+    return out.toByteArray()
+}
+
+/** 收集消息列表里引用到的生成图 / 工具图缓存路径（单张 imagePath + 批量 imagePaths），去空去重。 */
+internal fun collectMessageImagePaths(messages: List<AiChatMessage>): List<String> {
+    val paths = LinkedHashSet<String>()
+    for (message in messages) {
+        message.imagePath?.takeIf { it.isNotBlank() }?.let { paths.add(it) }
+        message.imagePaths.forEach { if (it.isNotBlank()) paths.add(it) }
+    }
+    return paths.toList()
+}
+
+/**
+ * 删除消息引用的缓存图片（纯文件操作，可在临时目录上单测）。
+ *
+ * 只允许删 [cacheDir] 下的白名单文件：根目录里 `ai-generated-*` / `ai-edit-source-*`
+ * 与 `mcp_images/` 子目录内的文件。任何越界路径（用户相册、外部目录、`..` 穿越）
+ * 一律忽略，避免消息里的路径异常时误删用户文件。返回实际删掉的文件数。
+ */
+internal fun deleteMessageImageCache(cacheDir: File, paths: Collection<String>): Int {
+    val root = runCatching { cacheDir.canonicalFile }.getOrNull() ?: return 0
+    val mcpDir = File(root, MCP_IMAGE_DIR).canonicalFile
+    var deleted = 0
+    for (path in paths) {
+        val file = runCatching { File(path).canonicalFile }.getOrNull() ?: continue
+        val name = file.name
+        val generatedInRoot = file.parentFile == root &&
+            (name.startsWith("ai-generated-") || name.startsWith("ai-edit-source-"))
+        val toolImage = file.parentFile == mcpDir && name.isNotEmpty()
+        if (!generatedInRoot && !toolImage) continue
+        if (runCatching { file.delete() }.getOrDefault(false)) deleted++
+    }
+    return deleted
 }

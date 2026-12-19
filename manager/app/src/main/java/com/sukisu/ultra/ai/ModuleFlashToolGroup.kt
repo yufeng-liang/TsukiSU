@@ -29,6 +29,11 @@ internal object ModuleFlashToolGroup : AiToolGroup {
     private const val NO_SERVICE =
         "This manager build does not support module flashing. Tell the user to update the manager app."
 
+    /** 宿主拒绝时没带原因的兜底：不能把空串当工具结果回给模型。 */
+    private const val REJECTED_FALLBACK =
+        "The module source rejected this request without a reason. Ask the user to provide the " +
+            "module file or a direct link instead."
+
     /**
      * 刷入走的是独立的「Module flashing」开关，和「Module download/install」不是同一个。
      * 模型曾因为后者关着就断言刷入被禁用、连工具都不调，所以在描述里写死这一点。
@@ -299,7 +304,7 @@ internal object ModuleFlashToolGroup : AiToolGroup {
         val preview = try {
             service.previewRepo(module, version.ifEmpty { null })
         } catch (rejected: AiModuleFlashRejected) {
-            return rejected.message.orEmpty()
+            return rejectedMessage(rejected)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
@@ -398,7 +403,7 @@ internal object ModuleFlashToolGroup : AiToolGroup {
         val id = try {
             start()
         } catch (rejected: AiModuleFlashRejected) {
-            return rejected.message.orEmpty()
+            return rejectedMessage(rejected)
         } catch (cancelled: CancellationException) {
             // 用户点了停止生成：取消必须继续往上抛，否则这里会把它变成一句普通的工具结果，
             // 聊天记录里多出一条假的「刷入失败」，模型下一轮还会读到它。
@@ -417,6 +422,10 @@ internal object ModuleFlashToolGroup : AiToolGroup {
             "Error: " + (error.message ?: error.javaClass.simpleName)
         }
     }
+
+    /** 宿主拒绝时带回的消息；空白串（含空串）回落到兜底文案，不能把空结果交给模型。 */
+    private fun rejectedMessage(rejected: AiModuleFlashRejected): String =
+        rejected.message?.takeIf { it.isNotBlank() } ?: REJECTED_FALLBACK
 
     // ---------- 收尾动作 ----------
 

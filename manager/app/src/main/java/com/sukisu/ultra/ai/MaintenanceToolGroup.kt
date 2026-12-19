@@ -254,6 +254,9 @@ internal object MaintenanceToolGroup : AiToolGroup {
             scope = "maintenance_export_bugreport",
         )
         if (!approved) return context.denied()
+        // 打包是长任务：先给界面一句进度提示，避免等待期间卡片上什么都不动。
+        // 宿主侧 exportBugreport 目前没有阶段回调，分段进度待宿主 SPI 补充后再透传。
+        context.onProgress(aiContext.getString(R.string.ai_maintenance_bugreport_progress))
         return service.exportBugreport()
     }
 

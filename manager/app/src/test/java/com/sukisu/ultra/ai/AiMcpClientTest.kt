@@ -11,6 +11,8 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
@@ -251,5 +253,41 @@ class AiMcpClientTest {
         assertEquals(listOf("recovered"), tools.map { it.name })
         assertEquals(2, initializeCount)
         assertEquals(2, listCount)
+    }
+
+    @Test
+    fun isAllowedUrl_acceptsHttpsAndLoopbackHttp() {
+        assertTrue(AiMcpClient.isAllowedUrl("https://api.example.com/mcp"))
+        assertTrue(AiMcpClient.isAllowedUrl("http://127.0.0.1:9000/mcp"))
+        assertTrue(AiMcpClient.isAllowedUrl("http://localhost:3000/mcp"))
+        assertTrue(AiMcpClient.isAllowedUrl("http://[::1]:9000/mcp"))
+    }
+
+    @Test
+    fun isAllowedUrl_rejectsPublicHttpAndPrivateLanInRelease() {
+        // 公网明文 http 一律拒绝。
+        assertFalse(AiMcpClient.isAllowedUrl("http://public.example.com/mcp"))
+        // 纯 JVM 测试环境拿不到 debuggable 标记（按正式包处理），私网 http 同样不放行。
+        assertFalse(AiMcpClient.isAllowedUrl("http://192.168.1.10/mcp"))
+        assertFalse(AiMcpClient.isAllowedUrl("http://10.0.0.5/mcp"))
+        assertFalse(AiMcpClient.isAllowedUrl("http://172.16.3.4/mcp"))
+    }
+
+    @Test
+    fun isAllowedUrl_rejectsInvalidSchemeAndGarbage() {
+        assertFalse(AiMcpClient.isAllowedUrl("ftp://example.com/mcp"))
+        assertFalse(AiMcpClient.isAllowedUrl("httpx://example.com/mcp"))
+        assertFalse(AiMcpClient.isAllowedUrl("not a url"))
+        assertFalse(AiMcpClient.isAllowedUrl(""))
+        assertFalse(AiMcpClient.isAllowedUrl("http://"))
+    }
+
+    @Test
+    fun validUrl_throwsOnInvalidAndParsesValid() {
+        assertThrows(AiMcpClient.McpException::class.java) {
+            AiMcpClient.validUrl("http://public.example.com/mcp")
+        }
+        val url = AiMcpClient.validUrl("https://example.com/mcp")
+        assertEquals("example.com", url.host)
     }
 }

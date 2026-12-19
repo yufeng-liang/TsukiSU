@@ -233,7 +233,15 @@ object AiSuperuserController : AiSuperuserService {
             "disable_until_reboot", "until_reboot", "temporary_off" -> {
                 require(repo.setSuEnabled(true)) { "The kernel rejected the persistent state." }
                 repo.execKsudFeatureSave()
-                require(repo.setSuEnabled(false)) { "The kernel rejected the runtime disable." }
+                val runtimeDisabled = runCatching { repo.setSuEnabled(false) }.getOrDefault(false)
+                if (!runtimeDisabled) {
+                    // 运行态关闭失败：回滚持久态为关闭，fail-safe 保持 su 关，避免留下持久态放开、运行态半开的中间态。
+                    runCatching { repo.setSuEnabled(false) }
+                    repo.execKsudFeatureSave()
+                    throw IllegalStateException(
+                        "Could not disable runtime su; persistent state was rolled back to disabled to keep su off.",
+                    )
+                }
                 repo.setSuCompatModePref(0)
             }
 
@@ -262,7 +270,8 @@ object AiSuperuserController : AiSuperuserService {
 
     private fun ensureRootAndSu() {
         ensureRoot()
-        check(runCatching { Natives.isSuEnabled() }.getOrDefault(true)) {
+        // 读失败按默认拒绝处理：读不到 su 状态时不假定 su 已开，避免误放行改授权。
+        check(runCatching { Natives.isSuEnabled() }.getOrDefault(false)) {
             "Global su is currently disabled; enable it before changing app root grants."
         }
     }

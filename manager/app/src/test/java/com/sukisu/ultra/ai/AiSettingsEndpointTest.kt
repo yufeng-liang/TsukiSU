@@ -97,6 +97,18 @@ class AiSettingsEndpointTest {
     }
 
     @Test
+    fun shorthandIpv4AddressesAreRecognizedAsPrivateOrPublic() {
+        // inet_aton 简写：32 位十进制 / 十六进制 / 八进制写法都要按解析出的地址判内网。
+        assertHttp(
+            "2130706433", // 127.0.0.1
+            "0x7f000001", // 127.0.0.1
+            "0177.0.0.1", // 127.0.0.1
+        )
+        // 32 位十进制公网写法（8.8.8.8）仍按公网走 https。
+        assertHttps("134744072")
+    }
+
+    @Test
     fun publicEndpointsStayHttps() {
         assertHttps(
             "api.openai.com",
@@ -119,16 +131,23 @@ class AiSettingsEndpointTest {
     }
 
     @Test
-    fun publicHttpRejectedWhileLocalHttpAndHttpsAllowed() {
-        // 公网明文 http 必须拦下：Key 与对话不能在不可信网络上裸奔。
-        assertFalse(AiSettings.isEndpointUrlAllowed("http://api.openai.com/v1"))
-        assertFalse(AiSettings.isEndpointUrlAllowed("http://8.8.8.8/v1"))
-        // https 一律放行；回环/私网 http 保留给本地推理服务。
+    fun httpAndHttpsEndpointsAreBothAllowed() {
+        // 提供商 API 地址已放开 HTTP 限制：公网明文 http 也允许保存。
+        assertTrue(AiSettings.isEndpointUrlAllowed("http://api.openai.com/v1"))
+        assertTrue(AiSettings.isEndpointUrlAllowed("http://8.8.8.8/v1"))
         assertTrue(AiSettings.isEndpointUrlAllowed("https://api.openai.com/v1"))
         assertTrue(AiSettings.isEndpointUrlAllowed("http://127.0.0.1:11434"))
         assertTrue(AiSettings.isEndpointUrlAllowed("http://192.168.1.20:11434"))
         // 非 http(s) scheme 与无法解析的串同样非法。
         assertFalse(AiSettings.isEndpointUrlAllowed("ftp://example.com"))
         assertFalse(AiSettings.isEndpointUrlAllowed("not-a-url"))
+    }
+
+    @Test
+    fun blankEndpointIsNotAllowed() {
+        // 弹窗保存按钮要求 endpoint 非空且合法：空白 / 纯空白都不能落成一个空壳提供商。
+        assertFalse(AiSettings.isEndpointUrlAllowed(""))
+        assertFalse(AiSettings.isEndpointUrlAllowed("   "))
+        assertFalse(AiSettings.isEndpointUrlAllowed("\t"))
     }
 }

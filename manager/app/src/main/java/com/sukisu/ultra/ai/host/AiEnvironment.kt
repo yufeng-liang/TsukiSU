@@ -54,9 +54,12 @@ object AiEnvironment : AiEnvironmentService {
             value
         }
 
-    private fun scopeKey(scopes: AiEnvironmentScopes): String = listOf(
+    internal fun scopeKey(scopes: AiEnvironmentScopes): String = listOf(
         scopes.root,
         scopes.superuser,
+        scopes.superuserRootControl,
+        scopes.superuserTemporaryRoot,
+        scopes.superuserSwitch,
         scopes.modules,
         scopes.extensions,
         scopes.web,

@@ -253,11 +253,18 @@ object AiSettingsController : AiSettingsService {
         description: String,
         getter: (SettingsRepository) -> Int,
         setter: (SettingsRepository, Int) -> Unit,
+        min: Int? = null,
+        max: Int? = null,
     ): SettingEntry = SettingEntry(
         key = key,
         description = description,
         read = { repo -> getter(repo).toString() },
-        write = { repo, raw -> setter(repo, parseInt(key, raw)) },
+        write = { repo, raw ->
+            val value = parseInt(key, raw)
+            if (min != null) require(value >= min) { "$key must be between $min and $max, got $value" }
+            if (max != null) require(value <= max) { "$key must be between $min and $max, got $value" }
+            setter(repo, value)
+        },
     )
 
     // ---------- 白名单表 ----------
@@ -352,12 +359,16 @@ object AiSettingsController : AiSettingsService {
             description = "swipe between pages: 0 off, 1 screen edges only, 2 everywhere (clamped to 0-2)",
             getter = { repo -> repo.pagerInterceptionMode },
             setter = { repo, value -> repo.pagerInterceptionMode = value },
+            min = 0,
+            max = 2,
         ),
         integerSetting(
             key = "top_bar_style",
             description = "top bar style index, clamped to 0-2",
             getter = { repo -> repo.topBarStyle },
             setter = { repo, value -> repo.topBarStyle = value },
+            min = 0,
+            max = 2,
         ),
         // builtin_zygisk 不落 SharedPreferences，直接走 ksud；写失败要如实报出来，不能装作成功。
         SettingEntry(
@@ -552,6 +563,8 @@ object AiSettingsController : AiSettingsService {
             description = "page transition style: 0 MIUIX, 1 AOSP (clamped to 0-1)",
             getter = { repo -> repo.navTransitionStyle },
             setter = { repo, value -> repo.navTransitionStyle = value },
+            min = 0,
+            max = 1,
         ),
     ).associateBy { it.key }
 

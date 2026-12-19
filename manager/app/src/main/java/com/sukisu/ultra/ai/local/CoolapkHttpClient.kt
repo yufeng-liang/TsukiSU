@@ -30,6 +30,7 @@ import okhttp3.Response
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.URLEncoder
+import java.security.MessageDigest
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -120,6 +121,13 @@ internal class CoolapkHttpClient {
         /** 最多跟随的跳转次数（4 跳即最多 4 次 Location） */
         private const val IMAGE_MAX_REDIRECTS = 4
 
+        /** API 跳转最多跟随次数：JSON 接口不该连环跳转，3 跳足够兜住同源域名切换 */
+        private const val API_MAX_REDIRECTS = 3
+
+        /** API 允许跳转的主机后缀：只放行 coolapk.com 主域与其子域，跨主机一律拒绝 */
+        private const val API_ALLOWED_HOST_SUFFIX = ".coolapk.com"
+        private const val API_ALLOWED_HOST_APEX = "coolapk.com"
+
         private val IMAGE_HOSTS = setOf(
             "image.coolapk.com",
             "avatar.coolapk.com",
@@ -148,6 +156,9 @@ internal class CoolapkHttpClient {
                 .readTimeout(READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                 .callTimeout(CALL_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                 .retryOnConnectionFailure(true)
+                // 关掉自动跟跳：API 请求在 execute() 里逐跳校验主机，跨主机跳转剥离 Cookie / 鉴权头（P3-28）
+                .followRedirects(false)
+                .followSslRedirects(false)
                 .build()
         }
 
@@ -538,6 +549,22 @@ internal class CoolapkHttpClient {
             })
         }
 
+    /** 一次 API 跳转的结果：状态码、Retry-After、Location 与响应体原文 */
+    private class ApiHop(
+        val code: Int,
+        val retryAfter: String?,
+        val location: String?,
+        val body: String,
+    )
+
+    /** API 跳转主机白名单：只放行 coolapk.com 主域与其子域 */
+    private fun isAllowedApiHost(host: String): Boolean {
+        // 与 requireAllowedImageUrl 口径一致：主机名先去空白、转小写再比，避免大写域名
+        // （COOLAPK.COM）或首尾带空格的主机被误拒。
+        val normalized = host.trim().lowercase()
+        return normalized == API_ALLOWED_HOST_APEX || normalized.endsWith(API_ALLOWED_HOST_SUFFIX)
+    }
+
     private suspend fun execute(
         method: String,
         path: String,
@@ -563,38 +590,73 @@ internal class CoolapkHttpClient {
             "POST" -> builder.post(formBody(form)).build()
             else -> builder.method(method, if (form == null) EMPTY_BODY else formBody(form)).build()
         }
-        // 用 enqueue + suspendCancellableCoroutine 而不是同步 execute()：
-        // 同步 execute() 不响应线程中断，工具层 future.cancel(true) 之后客户端已经报超时，
-        // 后台请求仍会跑满 read/call 超时并占住工具线程；enqueue 的 Call 可以随时 cancel，
-        // 取消会真正断开连接。超时（READ 30s / CALL 60s）、重试、限流、错误分类都不变。
-        val result = suspendCancellableCoroutine<Triple<Int, String?, String>> { continuation ->
-            val call = sharedClient.newCall(request)
-            continuation.invokeOnCancellation { runCatching { call.cancel() } }
-            call.enqueue(object : Callback {
-                override fun onFailure(call: Call, e: IOException) {
-                    // 已经取消的协程不再恢复，否则会撞上「已经 resume 过」
-                    if (continuation.isActive) continuation.resumeWithException(e)
-                }
-
-                override fun onResponse(call: Call, response: Response) {
-                    val loaded = runCatching {
-                        response.use { resp ->
-                            Triple(resp.code, resp.header("Retry-After"), readApiBody(resp))
-                        }
-                    }
-                    loaded.fold(
-                        onSuccess = { triple -> if (continuation.isActive) continuation.resume(triple) },
-                        onFailure = { error ->
-                            if (continuation.isActive) continuation.resumeWithException(error)
-                        },
-                    )
-                }
-            })
-        }
-        val code = result.first
-        val retryAfterHeader = result.second
-        val text = result.third
         val basePath = basePathOf(path)
+        // 手动逐跳跟跳：sharedClient 已关掉 OkHttp 自动重定向，每跳都校验主机；
+        // 跨主机跳转剥离 Cookie / X-App-Token，避免会话与设备身份头被带去别的主机（P3-28）。
+        // enqueue + suspendCancellableCoroutine 而不是同步 execute()：取消时 call.cancel() 真正断开连接。
+        var currentRequest = request
+        var hops = 0
+        var code: Int
+        var retryAfterHeader: String?
+        var text: String
+        while (true) {
+            val result = suspendCancellableCoroutine<ApiHop> { continuation ->
+                val call = sharedClient.newCall(currentRequest)
+                continuation.invokeOnCancellation { runCatching { call.cancel() } }
+                call.enqueue(object : Callback {
+                    override fun onFailure(call: Call, e: IOException) {
+                        // 已经取消的协程不再恢复，否则会撞上「已经 resume 过」
+                        if (continuation.isActive) continuation.resumeWithException(e)
+                    }
+
+                    override fun onResponse(call: Call, response: Response) {
+                        val loaded = runCatching {
+                            response.use { resp ->
+                                ApiHop(
+                                    resp.code,
+                                    resp.header("Retry-After"),
+                                    resp.header("Location"),
+                                    readApiBody(resp),
+                                )
+                            }
+                        }
+                        loaded.fold(
+                            onSuccess = { hop -> if (continuation.isActive) continuation.resume(hop) },
+                            onFailure = { error ->
+                                if (continuation.isActive) continuation.resumeWithException(error)
+                            },
+                        )
+                    }
+                })
+            }
+            code = result.code
+            retryAfterHeader = result.retryAfter
+            text = result.body
+            if (code !in REDIRECT_CODES) break
+            val location = result.location
+            if (location.isNullOrEmpty()) throw httpFailure(code, retryAfterHeader, text, basePath)
+            if (hops >= API_MAX_REDIRECTS) {
+                throw CoolapkException("API 跳转超过 $API_MAX_REDIRECTS 次，已停止", CoolapkException.KIND_HTTP, code)
+            }
+            hops++
+            val resolved = currentRequest.url.resolve(location)
+                ?: throw CoolapkException("API 跳转地址非法：$location", CoolapkException.KIND_HTTP, code)
+            val next = resolved.toString()
+            if (!next.startsWith("https://", ignoreCase = true)) {
+                throw CoolapkException("API 跳转非 https，已停止：$next", CoolapkException.KIND_HTTP, code)
+            }
+            val nextHost = resolved.host
+            val curHost = currentRequest.url.host
+            if (!isAllowedApiHost(nextHost)) {
+                throw CoolapkException("API 跳转跨主机（$curHost → $nextHost），已拒绝", CoolapkException.KIND_HTTP, code)
+            }
+            val nextBuilder = currentRequest.newBuilder().url(next)
+            if (!nextHost.equals(curHost, ignoreCase = true)) {
+                // 跨主机：剥离会话 Cookie 与鉴权头；设备标识头不是会话凭据，保留在原请求上
+                nextBuilder.removeHeader("Cookie").removeHeader("X-App-Token")
+            }
+            currentRequest = nextBuilder.build()
+        }
         if (code !in 200..299) throw httpFailure(code, retryAfterHeader, text, basePath)
         val root = CoolapkJson.parse(text)
         checkBusinessError(root, basePath)
@@ -1195,11 +1257,19 @@ internal class CoolapkHttpClient {
         return head + "?" + normalized
     }
 
-    /** 身份指纹：登录过用 uid，匿名统一 anon；只有整串 Cookie 的登录态用 cookie 哈希，不把 SESSID 写进键里 */
+    /** 身份指纹：登录过用 uid，匿名统一 anon；只有整串 Cookie 的登录态用 cookie 摘要，不把 SESSID 写进键里 */
     private fun identityOf(credentials: CoolapkCredentials): String {
         if (!CoolapkCredentialsStore.isLoggedIn(credentials)) return "anon"
         if (credentials.uid.isNotEmpty()) return "uid=" + credentials.uid
-        return "cookie=" + Integer.toHexString(credentials.cookie.hashCode())
+        // 用 SHA-256 摘要前 16 位十六进制，与项目其它 stableId 口径一致；不再用 32 位 hashCode（P3-29）
+        return "cookie=" + sha256Hex(credentials.cookie).take(16)
+    }
+
+    private fun sha256Hex(value: String): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8))
+        val sb = StringBuilder(digest.size * 2)
+        for (b in digest) sb.append(String.format(Locale.US, "%02x", b))
+        return sb.toString()
     }
 
     private fun encode(value: String): String {

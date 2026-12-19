@@ -54,8 +54,57 @@ internal fun AiProviderEditDialogMiuix(
     var endpoint by remember(provider?.id) { mutableStateOf(provider?.endpoint.orEmpty()) }
     var apiKey by remember(provider?.id) { mutableStateOf(provider?.apiKey.orEmpty()) }
     var showKey by remember { mutableStateOf(false) }
+    // 删除是不可撤销的破坏性操作（删空还会清掉旧的单配置字段），必须二次确认。
+    var confirmingDelete by remember(provider?.id) { mutableStateOf(false) }
     val haptics = rememberAiHaptics()
-    val endpointValid = endpoint.isBlank() || isEndpointUrlAllowed(endpoint)
+    val endpointValid = endpoint.isNotBlank() && isEndpointUrlAllowed(endpoint)
+
+    val editable = provider
+    if (confirmingDelete && editable != null && onDelete != null) {
+        OverlayDialog(
+            surface = aiGlassDialogSurface(),
+            motion = aiGlassDialogMotion(),
+            show = true,
+            title = stringResource(R.string.ai_provider_delete_title),
+            onDismissRequest = { confirmingDelete = false },
+            content = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        text = stringResource(
+                            R.string.ai_provider_delete_message,
+                            editable.name.ifBlank { suggestedName },
+                        ),
+                        style = MiuixTheme.textStyles.body2,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        TextButton(
+                            text = stringResource(R.string.ai_close),
+                            onClick = {
+                                haptics.tap()
+                                confirmingDelete = false
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(
+                            text = stringResource(R.string.ai_delete_message_confirm),
+                            onClick = {
+                                haptics.tap()
+                                onDelete(editable)
+                            },
+                            modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.textButtonColors(
+                                textColor = colorScheme.error,
+                            ),
+                        )
+                    }
+                }
+            },
+        )
+        return
+    }
 
     OverlayDialog(surface = aiGlassDialogSurface(), 
     motion = aiGlassDialogMotion(),
@@ -109,15 +158,17 @@ internal fun AiProviderEditDialogMiuix(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                if (!endpointValid) {
+                if (endpoint.isNotBlank() && !endpointValid) {
                     Text(
-                        text = if (isHttpEndpoint(endpoint)) {
-                            stringResource(R.string.ai_fix_backup_endpoint_public_http)
-                        } else {
-                            stringResource(R.string.ai_endpoint_invalid)
-                        },
+                        text = stringResource(R.string.ai_endpoint_invalid),
                         style = MiuixTheme.textStyles.footnote1,
                         color = colorScheme.error,
+                    )
+                } else if (endpoint.trim().startsWith("http://", ignoreCase = true)) {
+                    Text(
+                        text = stringResource(R.string.ai_endpoint_plain_http_hint),
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = colorScheme.onSurfaceVariantSummary,
                     )
                 }
                 AiGlassTextFieldOrFallback(
@@ -159,7 +210,7 @@ internal fun AiProviderEditDialogMiuix(
                             text = stringResource(R.string.ai_provider_delete_action),
                             onClick = {
                                 haptics.tap()
-                                onDelete(editable)
+                                confirmingDelete = true
                             },
                             modifier = Modifier.weight(1f),
                             colors = ButtonDefaults.textButtonColors(
@@ -191,7 +242,7 @@ internal fun AiProviderEditDialogMiuix(
                                     name = name.trim().ifBlank { suggestedName },
                                     format = format,
                                     endpoint = endpoint.trim(),
-                                    apiKey = apiKey,
+                                    apiKey = apiKey.trim(),
                                 )
                             )
                         },

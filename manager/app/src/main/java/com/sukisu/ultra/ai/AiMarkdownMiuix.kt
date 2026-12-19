@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ai
 import com.sukisu.ultra.R
+import kotlinx.coroutines.launch
 
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.*
@@ -27,6 +28,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -63,7 +65,6 @@ import me.rerere.bettertext.markdown.Markdown
 import me.rerere.bettertext.markdown.rememberMarkdownDocument
 import me.rerere.bettertext.markdown.MarkdownBlock
 import me.rerere.bettertext.markdown.MarkdownComponents
-import me.rerere.bettertext.markdown.MarkdownInline
 import me.rerere.bettertext.markdown.MarkdownInlineContent
 import me.rerere.bettertext.markdown.MarkdownTheme
 import me.rerere.bettertext.text.BetterSelectionContainer
@@ -111,17 +112,19 @@ fun AiMarkdownMiuix(
 
     // 选择容器放在外层，保证长按可以跨段落选择文本。
     BetterSelectionContainer(modifier = Modifier.fillMaxWidth()) {
-        Markdown(
-            document = document,
-            // 流式时内容每几十毫秒增长一次，高度动画会被不断重启反而造成抖动；
-            // 只在文本追平、进入稳定状态后保留 220ms 高度过渡（与聊天页其它高度动画同一口径）。
-            modifier = Modifier.fillMaxWidth().then(
-                if (display.streaming) Modifier else Modifier.animateContentSize(animationSpec = tween(220)),
-            ),
-            style = MiuixTheme.textStyles.body1.copy(color = colorScheme.onSurface),
-            theme = theme,
-            components = components,
-        )
+        FilteredMarkdownUriHandler {
+            Markdown(
+                document = document,
+                // 流式时内容每几十毫秒增长一次，高度动画会被不断重启反而造成抖动；
+                // 只在文本追平、进入稳定状态后保留 220ms 高度过渡（与聊天页其它高度动画同一口径）。
+                modifier = Modifier.fillMaxWidth().then(
+                    if (display.streaming) Modifier else Modifier.animateContentSize(animationSpec = tween(220)),
+                ),
+                style = MiuixTheme.textStyles.body1.copy(color = colorScheme.onSurface),
+                theme = theme,
+                components = components,
+            )
+        }
     }
 }
 
@@ -206,6 +209,7 @@ private fun MiuixCodeBlock(
     val context = LocalContext.current
     val copyText = rememberAiCopyText()
     val haptics = rememberAiHaptics()
+    val scope = rememberCoroutineScope()
     val downloadSaved = stringResource(R.string.ai_code_download_saved)
     val downloadFailed = stringResource(R.string.ai_code_download_failed)
     val background = colorScheme.surfaceContainerHighest
@@ -293,13 +297,16 @@ private fun MiuixCodeBlock(
             IconButton(
                 onClick = {
                     haptics.tap()
-                    // 接住写入结果：失败多为存储权限问题，必须给可见反馈。
-                    val saved = downloadCodeToDownloads(context, block.code, block.language)
-                    Toast.makeText(
-                        context,
-                        if (saved) downloadSaved else downloadFailed,
-                        Toast.LENGTH_SHORT,
-                    ).show()
+                    // 写入走 IO 协程：结果回到主线程后再弹 Toast。
+                    scope.launch {
+                        // 接住写入结果：失败多为存储权限问题，必须给可见反馈。
+                        val saved = downloadCodeToDownloads(context, block.code, block.language)
+                        Toast.makeText(
+                            context,
+                            if (saved) downloadSaved else downloadFailed,
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    }
                 },
                 modifier = Modifier.size(32.dp),
             ) {

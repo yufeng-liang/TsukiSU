@@ -19,6 +19,7 @@ import com.sukisu.ultra.data.backup.RestoreOutcome
 import com.sukisu.ultra.data.backup.readEntryText
 import com.sukisu.ultra.data.backup.runCatchingCancellable
 import com.sukisu.ultra.data.backup.sha256Hex
+import kotlinx.coroutines.sync.withLock
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
@@ -94,6 +95,15 @@ class AiChatBackupSource(
     ): Result<RestoreOutcome> = restoreWithMode(entry, metaJson, content, RestoreMode.MERGE)
 
     override suspend fun restoreWithMode(
+        entry: BackupEntry,
+        metaJson: String?,
+        content: InputStream,
+        mode: RestoreMode,
+    ): Result<RestoreOutcome> = AiBackupCodec.restoreLock.withLock {
+        restoreUnlocked(entry, metaJson, content, mode)
+    }
+
+    private suspend fun restoreUnlocked(
         entry: BackupEntry,
         metaJson: String?,
         content: InputStream,

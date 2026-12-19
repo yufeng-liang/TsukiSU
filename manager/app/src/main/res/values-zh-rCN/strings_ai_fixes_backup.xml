@@ -3,8 +3,6 @@
   <!-- AI 助手备份 / 设置加固修复（本文件独占，共享 AI 文案不要放这里） -->
   <!-- 未自定义名称的供应商兜底展示名。 -->
   <string name="ai_fix_backup_default_name">默认</string>
-  <!-- 端点保存校验：公网主机拒绝明文 HTTP，必须用 HTTPS。 -->
-  <string name="ai_fix_backup_endpoint_public_http">公网地址必须使用 HTTPS；明文 HTTP 仅允许本机与局域网地址。</string>
   <!-- 导出/恢复提示：聊天归档含完整对话原文。 -->
   <string name="ai_fix_backup_chat_archive_warning">该归档包含完整聊天记录，可能含有你粘贴过的敏感信息（密码、地址、令牌等）。</string>
 </resources>

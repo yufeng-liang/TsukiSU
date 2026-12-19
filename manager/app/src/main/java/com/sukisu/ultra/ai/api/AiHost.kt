@@ -5,12 +5,10 @@ import android.net.Uri
 import java.io.File
 
 /**
- * Stable integration surface shared by the host application and the optional
- * AI library.
+ * Stable integration surface shared by the host application and the assistant.
  *
- * The host only compiles against this module. The full assistant is an AAR
- * discovered at runtime through [AiFeatureBridge]; when it is absent the host
- * still builds and every AI entry stays hidden.
+ * The host compiles against this module only; the assistant entry points are
+ * discovered at runtime through [AiFeatureBridge].
  */
 interface AiHost {
     val context: Context
@@ -248,8 +246,8 @@ interface AiFeatureService {
 }
 
 /**
- * Theme image storage. Image generation/editing stays in the optional library;
- * the host only stores the resulting files and exposes the current slots.
+ * Theme image storage. Image generation/editing stays in the assistant
+ * implementation; the host only stores the resulting files and exposes the current slots.
  */
 interface AiThemeImageService {
     suspend fun applyToTheme(source: File, target: String): AiThemeImageResult

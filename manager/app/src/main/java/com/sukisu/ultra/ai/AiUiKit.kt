@@ -644,21 +644,6 @@ internal fun aiSuccessColor(surface: Color): Color =
 /** 刷入成功态标签专用别名，保持既有调用点语义清晰。 */
 internal fun aiModuleFlashSuccessLabelColor(surface: Color): Color = aiSuccessColor(surface)
 
-/** 取思考内容的最后一行做标题行滚动预览，去掉 Markdown 前缀与代码围栏。 */
-internal fun latestThoughtLine(reasoning: String): String {
-    var result = ""
-    reasoning.lineSequence().forEach { raw ->
-        val trimmed = raw.trim()
-        if (trimmed.isEmpty() || trimmed.startsWith("```")) return@forEach
-        val cleaned = trimmed
-            .trimStart('#', '>', '-', '*', ' ')
-            .replace("**", "")
-            .trim()
-        if (cleaned.isNotEmpty()) result = cleaned
-    }
-    return if (result.length > 140) result.take(140) + "…" else result
-}
-
 /**
  * 上下文窗口占用条：缓存命中、未命中的输入、输出依次排开，剩余空间用轨道色填充。
  * Material 与 Miuix 的用量卡共用，颜色由调用方传入各自主题 token。

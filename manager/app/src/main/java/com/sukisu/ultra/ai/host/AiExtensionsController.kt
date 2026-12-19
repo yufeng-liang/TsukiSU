@@ -2,6 +2,7 @@ package com.sukisu.ultra.ai.host
 
 import android.net.Uri
 import com.sukisu.ultra.ai.api.AiExtensionsService
+import com.sukisu.ultra.data.backup.runCatchingCancellable
 import com.sukisu.ultra.data.repository.ExtensionRepositoryImpl
 import com.sukisu.ultra.data.repository.KpmRepositoryImpl
 import com.sukisu.ultra.ksuApp
@@ -59,7 +60,7 @@ import java.io.File
 object AiExtensionsController : AiExtensionsService {
 
     override suspend fun readOverview(): String = withContext(Dispatchers.IO) {
-        val extensions = runCatching { ExtensionRepositoryImpl().probeAll() }.getOrElse { emptyList() }
+        val extensions = runCatchingCancellable { ExtensionRepositoryImpl().probeAll() }.getOrElse { emptyList() }
         val kpmVersion = runCatching { getKpmVersion() }.getOrDefault("")
         val kpmAvailable = kpmVersion.isNotBlank() &&
             !kpmVersion.contains("error", true) &&
@@ -227,7 +228,7 @@ object AiExtensionsController : AiExtensionsService {
      * with a clear reason instead of a raw shell error.
      */
     override suspend fun capabilities(): String = withContext(Dispatchers.IO) {
-        val extensions = runCatching { ExtensionRepositoryImpl().probeAll() }.getOrElse { emptyList() }
+        val extensions = runCatchingCancellable { ExtensionRepositoryImpl().probeAll() }.getOrElse { emptyList() }
         val kpmVersion = runCatching { getKpmVersion() }.getOrDefault("")
         val kpmAvailable = kpmVersion.isNotBlank() &&
             !kpmVersion.contains("error", true) &&
@@ -487,6 +488,8 @@ object AiExtensionsController : AiExtensionsService {
                 val moduleName = name?.trim()?.takeIf { it.isNotEmpty() }
                     ?: extractModuleName(target)
                     ?: throw IllegalArgumentException("Cannot read the module name from ${target.name}")
+                // 与 load 分支同一道白名单：拒绝空名、`.`/`..`、路径分隔符和控制字符。
+                require(isSafeKpmModuleId(moduleName)) { "Unsafe module name '$moduleName'" }
                 require(moduleName.toByteArray(Charsets.UTF_8).size < 32) {
                     "KPM module names must be shorter than 32 UTF-8 bytes"
                 }
@@ -697,7 +700,7 @@ object AiExtensionsController : AiExtensionsService {
     )
 
     private suspend fun ensureExtensionSupported(wireName: String) {
-        val states = runCatching { ExtensionRepositoryImpl().probeAll() }.getOrElse { emptyList() }
+        val states = runCatchingCancellable { ExtensionRepositoryImpl().probeAll() }.getOrElse { emptyList() }
         val state = states.firstOrNull { it.wireName == wireName }
         check(state != null && state.supported) {
             "Extension '$wireName' is not supported by this kernel."

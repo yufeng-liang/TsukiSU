@@ -201,7 +201,7 @@ internal class CoolapkDoctorTool(private val client: CoolapkHttpClient) : LocalM
             val decoded = runCatching { DeviceCode.decode(device) }.getOrNull().orEmpty()
             val shuzlm = decoded.substringBefore(';').trim()
             val source = if (manual) "手动配置" else "本机生成"
-            val duo = if (shuzlm.startsWith("DU")) "，含数盟设备号 " + mask(shuzlm) else "，未解出数盟设备号"
+            val duo = if (shuzlm.startsWith("DU")) "，含数盟设备号 " + CoolapkFormat.maskSecret(shuzlm) else "，未解出数盟设备号"
             lines.add("2. 设备身份：" + source + "（长度 " + device.length + duo + "）")
             if (!shuzlm.startsWith("DU")) {
                 problems.add("设备码不像真机身份：风控更容易找上门，建议改用本机酷安里的设备码")
@@ -215,7 +215,7 @@ internal class CoolapkDoctorTool(private val client: CoolapkHttpClient) : LocalM
         } else if (CoolapkCredentialsStore.isLoggedIn(credentials)) {
             val sessid = CoolapkCredentialsStore.hasValidSessid(credentials.cookie)
             lines.add(
-                "3. 登录态：已登录（uid " + mask(credentials.uid) + "，来源 " + sourceLabel(credentials.source) + "）",
+                "3. 登录态：已登录（uid " + CoolapkFormat.maskSecret(credentials.uid) + "，来源 " + sourceLabel(credentials.source) + "）",
             )
             lines.add("   SESSID：" + if (sessid) "有效" else "缺失或无效（点赞、评论这类写操作会失败）")
             if (!sessid) problems.add("Cookie 里没有有效 SESSID：重新读取本机酷安登录态")
@@ -297,10 +297,4 @@ private fun sourceLabel(source: String): String = when (source) {
     else -> source
 }
 
-/** 脱敏：只留前 2 位与末 2 位；太短就整体打码，避免把 uid 直接写进模型上下文 */
-private fun mask(value: String): String {
-    val text = value.trim()
-    if (text.isEmpty()) return "空"
-    if (text.length <= 6) return text.take(1) + "***"
-    return text.take(2) + "***" + text.takeLast(2)
-}
+/** 脱敏统一走 CoolapkFormat.maskSecret，避免两处口径漂移。 */

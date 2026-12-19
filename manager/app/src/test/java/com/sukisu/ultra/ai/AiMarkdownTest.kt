@@ -126,8 +126,7 @@ class AiMarkdownTest {
     }
 
     @Test
-    fun keepsTextAfterImageInsideEmphasisAndLink() {
-        val bold = parse("**前 ![x](https://example.com/x.png) 后**")
+    fun keepsTextAfterImageInsideEmphasisAndLink() {        val bold = parse("**前 ![x](https://example.com/x.png) 后**")
         assertEquals(3, bold.size)
         assertEquals("前", (bold[0] as AiMarkdownBlock.Paragraph).text.text.trim())
         assertTrue(bold[1] is AiMarkdownBlock.Image)
@@ -146,5 +145,35 @@ class AiMarkdownTest {
                 (it.item as? LinkAnnotation.Url)?.url == "https://example.com"
             }
         )
+    }
+
+    @Test
+    fun rejectsNonWhitelistedLinkSchemes() {
+        val blocks = parse(
+            "[script](javascript:alert(1)) [file](file:///sdcard/a) [data](data:text/html,xx)",
+        )
+        val paragraph = blocks.single() as AiMarkdownBlock.Paragraph
+        assertTrue(paragraph.text.getLinkAnnotations(0, paragraph.text.length).isEmpty())
+    }
+
+    @Test
+    fun keepsHttpsAndMailtoLinks() {
+        val blocks = parse("[site](https://example.com) and [mail](mailto:a@b.com)")
+        val paragraph = blocks.single() as AiMarkdownBlock.Paragraph
+        val links = paragraph.text.getLinkAnnotations(0, paragraph.text.length)
+            .map { (it.item as? LinkAnnotation.Url)?.url }
+        assertTrue(links.contains("https://example.com"))
+        assertTrue(links.contains("mailto:a@b.com"))
+    }
+
+    @Test
+    fun ksuAndSuAreExecutableAndSaveAsShellExtension() {
+        val blocks = parse("""```ksu
+echo x
+```""".trimIndent())
+        val code = blocks.single() as AiMarkdownBlock.Code
+        assertTrue(code.executable)
+        assertEquals("sh", codeFileExtension("ksu"))
+        assertEquals("sh", codeFileExtension("su"))
     }
 }

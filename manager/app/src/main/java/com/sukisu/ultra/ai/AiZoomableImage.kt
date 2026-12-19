@@ -276,6 +276,7 @@ internal fun decodeAiInlineImage(
     base64: String,
     maxSide: Int = DefaultDecodedImageSide,
 ): ImageBitmap? = runCatching {
+    if (!base64WithinDecodeLimit(base64)) return@runCatching null
     val bytes = Base64.decode(base64, Base64.DEFAULT)
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)

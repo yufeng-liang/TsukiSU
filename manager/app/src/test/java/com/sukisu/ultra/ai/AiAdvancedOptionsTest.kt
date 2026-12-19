@@ -3,6 +3,7 @@ package com.sukisu.ultra.ai
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -161,5 +162,47 @@ class AiAdvancedOptionsTest {
         ).getOrThrow()
         assertEquals(base.proxy, parsed.proxy)
         assertEquals(base.extraCaPem, parsed.extraCaPem)
+    }
+
+    @Test
+    fun proxyParserSupportsHostPortAndIpv6Literal() {
+        val plain = AiAdvancedOptions.parseProxySpec("host:7890")
+        requireNotNull(plain)
+        assertEquals("http", plain.scheme)
+        assertEquals("host", plain.host)
+        assertEquals(7890, plain.port)
+
+        val http = AiAdvancedOptions.parseProxySpec("http://proxy.local:7890")
+        requireNotNull(http)
+        assertEquals("http", http.scheme)
+        assertEquals("proxy.local", http.host)
+
+        val ipv6 = AiAdvancedOptions.parseProxySpec("[::1]:7890")
+        requireNotNull(ipv6)
+        assertEquals("::1", ipv6.host)
+        assertEquals(7890, ipv6.port)
+
+        val httpsIpv6 = AiAdvancedOptions.parseProxySpec("https://[fd00::1]:8080")
+        requireNotNull(httpsIpv6)
+        assertEquals("https", httpsIpv6.scheme)
+        assertEquals("fd00::1", httpsIpv6.host)
+        assertEquals(8080, httpsIpv6.port)
+    }
+
+    @Test
+    fun proxyParserRejectsMalformedAddresses() {
+        assertNull(AiAdvancedOptions.parseProxySpec("host"))
+        assertNull(AiAdvancedOptions.parseProxySpec("host:99999"))
+        assertNull(AiAdvancedOptions.parseProxySpec("ftp://host:7890"))
+        assertNull(AiAdvancedOptions.parseProxySpec("[::1"))
+        assertNull(AiAdvancedOptions.parseProxySpec(""))
+    }
+
+    @Test
+    fun ipv6ProxyIsNormalizedWithBrackets() {
+        val options = AiAdvancedOptions.parse(
+            """{"proxy":"[::1]:7890"}"""
+        ).getOrThrow()
+        assertEquals("http://[::1]:7890", options.proxy)
     }
 }

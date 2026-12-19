@@ -11,26 +11,18 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.Visibility
-import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -41,18 +33,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sukisu.ultra.R
-import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Badge
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
@@ -229,17 +215,20 @@ internal fun AiConfigEditorMiuix(
     /** 手填的模型 ID 直接落库，不要求它出现在拉取回来的列表里。 */
     fun applyModelId(id: String) {
         val provider = currentProvider
+        // 手填也是一次切换模型：与 [selectModel] 一致，把推理档位重置为默认 AUTO，避免旧档位残留。
+        val nextThinking = AiThinkingMode.AUTO
         if (provider != null && draft.providers.any { it.id == provider.id }) {
             onDraftChange(
                 draft.copy(
                     providers = draft.providers.map {
-                        if (it.id == provider.id) it.copy(modelId = id) else it
+                        if (it.id == provider.id) it.copy(modelId = id, thinkingMode = nextThinking) else it
                     },
                     currentModelId = id,
+                    thinkingMode = nextThinking,
                 ),
             )
         } else {
-            onDraftChange(draft.copy(model = id, currentModelId = id))
+            onDraftChange(draft.copy(model = id, currentModelId = id, thinkingMode = nextThinking))
         }
     }
 
@@ -311,23 +300,10 @@ internal fun AiConfigEditorMiuix(
         }
     }
 
-    /** 按 id 删除；删掉的正好是当前提供商时，回落到第一个剩下的。 */
-    /** 按 id 删除；删掉的正好是当前提供商时，回落到第一个剩下的。共享逻辑，两套外壳同一规则。 */
+    /** 按 id 删除提供商；回落到剩余第一个、删空时清旧字段的规则统一走共享层。 */
     fun deleteProvider(id: String) {
-        val remaining = removeProvider(draft.providers, id)
-        if (remaining.size == draft.providers.size) return
-        if (currentProvider?.id == id) {
-            val next = fallbackProvider(remaining, null) ?: return
-            onDraftChange(
-                draft.copy(
-                    providers = remaining,
-                    currentProviderId = next.id,
-                    currentModelId = next.models.firstOrNull()?.id ?: "",
-                ),
-            )
-        } else {
-            onDraftChange(draft.copy(providers = remaining))
-        }
+        val updated = removeProviderFromConfig(draft, id)
+        if (updated != draft) onDraftChange(updated)
     }
 
     // 对齐应用设置页：总开关单独一张卡，其余按分组各一张卡，组标题用中性色。
@@ -373,7 +349,6 @@ internal fun AiConfigEditorMiuix(
                 provider = provider,
                 isCurrent = provider.id == currentProvider?.id,
                 fallbackName = defaultProviderName,
-                canDelete = draft.providers.size > 1,
                 onSelect = {
                     onDraftChange(
                         draft.copy(
@@ -381,6 +356,8 @@ internal fun AiConfigEditorMiuix(
                             currentModelId = provider.modelId.ifBlank {
                                 provider.models.firstOrNull()?.id.orEmpty()
                             },
+                            // 与 Material 口径一致：切换提供商把推理档位重置为默认 AUTO，避免残留上一提供商的高档位。
+                            thinkingMode = AiThinkingMode.AUTO,
                         ),
                     )
                 },
@@ -519,12 +496,22 @@ internal fun AiConfigEditorMiuix(
             onClick = { pickerTarget = MiuixModelPickerTarget.Title },
             modifier = Modifier.fillMaxWidth(),
         )
+        Text(
+            text = stringResource(R.string.ai_title_model_hint),
+            style = MiuixTheme.textStyles.footnote1,
+            color = colorScheme.onSurfaceVariantSummary,
+        )
         AiSelectFieldMiuix(
             label = stringResource(R.string.ai_image_model) + stringResource(R.string.ai_field_optional),
             value = draft.imageModel,
             placeholder = stringResource(R.string.ai_image_model_none),
             onClick = { pickerTarget = MiuixModelPickerTarget.Image },
             modifier = Modifier.fillMaxWidth(),
+        )
+        Text(
+            text = stringResource(R.string.ai_image_model_summary),
+            style = MiuixTheme.textStyles.footnote1,
+            color = colorScheme.onSurfaceVariantSummary,
         )
         AiToggleRowMiuix(
             title = stringResource(R.string.ai_advanced_mode),
@@ -1412,7 +1399,6 @@ private fun AiProviderRowMiuix(
     provider: AiProvider,
     isCurrent: Boolean,
     fallbackName: String,
-    canDelete: Boolean,
     onSelect: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
@@ -1479,19 +1465,17 @@ private fun AiProviderRowMiuix(
                 }
                 .padding(horizontal = 8.dp, vertical = 6.dp),
         )
-        if (canDelete) {
-            IconButton(
-                onClick = {
-                    haptics.tap()
-                    onDelete()
-                },
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.DeleteOutline,
-                    contentDescription = stringResource(R.string.ai_provider_delete_title),
-                    tint = colorScheme.error,
-                )
-            }
+        IconButton(
+            onClick = {
+                haptics.tap()
+                onDelete()
+            },
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.DeleteOutline,
+                contentDescription = stringResource(R.string.ai_provider_delete_title),
+                tint = colorScheme.error,
+            )
         }
     }
 }

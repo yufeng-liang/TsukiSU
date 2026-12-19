@@ -98,17 +98,14 @@ private fun searchEmptyText(
         "也可能是登录态失效或风控返回空；请先确认登录态，再换 page 或放宽关键词。"
 }
 
-// uid 解析：允许纯数字、主页链接、以及带别的文字的分享文案。
+// uid 解析：只接受纯数字或主页链接里的 uid；不再从整段文案里抓任意数字串，
+// 避免误取版本号、时间戳（P3-32）。
 private fun parseUid(input: String): Long? {
     val text = input.trim()
     if (text.isEmpty()) return null
     text.toLongOrNull()?.let { if (it > 0L) return it }
-    val fromPath = Regex("/u/([0-9]{2,})").find(text)
-    if (fromPath != null) {
-        fromPath.groupValues[1].toLongOrNull()?.let { return it }
-    }
-    val any = Regex("[0-9]{2,}").find(text)
-    return any?.value?.toLongOrNull()
+    Regex("/u/([0-9]{2,})").find(text)?.groupValues?.getOrNull(1)?.toLongOrNull()?.let { return it }
+    return null
 }
 
 // 关键词条件的公共实现：user_feeds 与 author_digest 共用。

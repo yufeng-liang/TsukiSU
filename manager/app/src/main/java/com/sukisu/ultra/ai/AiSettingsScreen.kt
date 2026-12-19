@@ -19,32 +19,25 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import com.sukisu.ultra.ui.util.awaitProgrammaticScroll
 import com.sukisu.ultra.ui.util.syncAfterScrollOffset
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -60,6 +53,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.component.miuix.WarningCard
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Icon
@@ -75,7 +70,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
 
-import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 
@@ -106,6 +100,19 @@ fun AiSettingsScreen(
     var testState by remember(testKey) { mutableStateOf(AiTestState()) }
     var fetchingModels by remember { mutableStateOf(false) }
     var pendingNetworkAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+    // 顶部警告由共享层 aiSettingsWarnings 统一判定，两套外壳只负责按同一份列表渲染。
+    // 进入页面时先在 IO 上让三个设置域各读一次（读路径会刷新各自的 isUndecryptable 标记），
+    // 之后再随 config 变化（例如用户重新保存密钥）刷新一次，标记被清掉时横幅随之消失。
+    var settingsWarnings by remember { mutableStateOf(currentAiSettingsWarnings()) }
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) {
+            runCatching { AiSettings.load() }
+            runCatching { AiSearchSettings.load() }
+            runCatching { AiMcpSettings.list() }
+        }
+        settingsWarnings = currentAiSettingsWarnings()
+    }
+    LaunchedEffect(config) { settingsWarnings = currentAiSettingsWarnings() }
 
     val networkPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -273,6 +280,10 @@ fun AiSettingsScreen(
 
     // 聊天页快捷条过来的落点：滚到对应分组并亮一下，别把用户丢在页面顶部。
     val focusTarget = remember { AiSettingsFocus.consume() }
+    // 离开/销毁设置页兜底清掉残留信使：请求发出但本页未组合时，下次打开不会被带到旧分组。
+    DisposableEffect(Unit) {
+        onDispose { AiSettingsFocus.clear() }
+    }
     var focusHighlight by remember { mutableStateOf(focusTarget) }
     val cardAnchor = remember { BringIntoViewRequester() }
     val searchAnchor = remember { BringIntoViewRequester() }
@@ -305,6 +316,7 @@ fun AiSettingsScreen(
             fetchingModels = fetchingModels,
             onTest = testConnection,
             onFetchModels = fetchModels,
+            warnings = settingsWarnings,
             focusCard = Modifier.bringIntoViewRequester(cardAnchor),
             focusSearch = Modifier.bringIntoViewRequester(searchAnchor),
             focusReadScope = Modifier.bringIntoViewRequester(readScopeAnchor),
@@ -326,6 +338,7 @@ fun AiSettingsScreen(
             fetchingModels = fetchingModels,
             onTest = testConnection,
             onFetchModels = fetchModels,
+            warnings = settingsWarnings,
             focusCard = Modifier.bringIntoViewRequester(cardAnchor),
             focusSearch = Modifier.bringIntoViewRequester(searchAnchor),
             focusReadScope = Modifier.bringIntoViewRequester(readScopeAnchor),
@@ -350,6 +363,7 @@ private fun AiSettingsMaterial(
     fetchingModels: Boolean,
     onTest: () -> Unit,
     onFetchModels: (Boolean) -> Unit,
+    warnings: List<AiSettingsWarning>,
     focusCard: Modifier = Modifier,
     focusSearch: Modifier = Modifier,
     focusReadScope: Modifier = Modifier,
@@ -396,7 +410,7 @@ private fun AiSettingsMaterial(
                 )
             }
             // 字段级必填直接用星号标在标签上，不再加顶部说明行。
-            if (AiSettings.secureStoreUnavailable) AiSecureStoreWarningMaterial()
+            warnings.forEach { warning -> AiSettingsWarningMaterial(warning) }
             AiConfigEditorMaterial(
                 draft = draft,
                 onDraftChange = onDraftChange,
@@ -425,6 +439,7 @@ private fun AiSettingsMiuix(
     fetchingModels: Boolean,
     onTest: () -> Unit,
     onFetchModels: (Boolean) -> Unit,
+    warnings: List<AiSettingsWarning>,
     focusCard: Modifier = Modifier,
     focusSearch: Modifier = Modifier,
     focusReadScope: Modifier = Modifier,
@@ -574,7 +589,7 @@ private fun AiSettingsMiuix(
                 }
                 // 编辑器自己按分组输出卡片，这里不要再套一层，否则卡片叠卡片看不出分组。
                 // 字段级必填直接用星号标在标签上，不再加顶部说明行。
-                if (AiSettings.secureStoreUnavailable) AiSecureStoreWarningMiuix()
+                warnings.forEach { warning -> AiSettingsWarningMiuix(warning) }
                 AiConfigEditorMiuix(
                     draft = draft,
                     onDraftChange = onDraftChange,
@@ -611,59 +626,22 @@ private fun AiSettingsMiuix(
     }
 }
 
-@Composable
-private fun AiModelListDialogMiuix(
-    models: List<String>,
-    onSelect: (String) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val haptics = rememberAiHaptics()
-    OverlayDialog(surface = aiGlassDialogSurface(), 
-    motion = aiGlassDialogMotion(),
-        show = true,
-        title = stringResource(R.string.ai_select_model),
-        onDismissRequest = onDismiss,
-        content = {
-            LazyColumn(modifier = Modifier.heightIn(max = 420.dp)) {
-                items(models) { model ->
-                    top.yukonga.miuix.kmp.basic.TextButton(
-                        text = model,
-                        onClick = {
-                            haptics.tap()
-                            onSelect(model)
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-            }
-            top.yukonga.miuix.kmp.basic.TextButton(
-                text = stringResource(android.R.string.cancel),
-                onClick = {
-                    haptics.tap()
-                    onDismiss()
-                },
-                modifier = Modifier.fillMaxWidth(),
-            )
-        },
-    )
-}
-
 /**
- * 「密钥没存上」的提示（Material）。
+ * 设置页顶部警告（Material）。
  *
- * Keystore 不可用时 [AiSettings.save] 会硬失败、不退回明文，页面却看起来保存成功；
- * 这个横幅把真实结果说出来，提示用户换设备/修好安全存储后再填密钥。
- * 读的是运行时标记而不是 Compose state：保存后 draft 会更新并触发重组，重组时再读一次即可。
+ * 展示哪几条由共享层 [aiSettingsWarnings] 决定，这里只负责把文案画成横幅：
+ * - [AiSettingsWarning.SecureStoreUnavailable]：Keystore 不可用、密钥没存上；
+ * - [AiSettingsWarning.*Undecryptable]：旧密文解不开（换机后常见），旧密文留证、提示重新填写覆盖。
  */
 @Composable
-private fun AiSecureStoreWarningMaterial() {
+private fun AiSettingsWarningMaterial(warning: AiSettingsWarning) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.errorContainer,
     ) {
         Text(
-            text = stringResource(R.string.ai_secure_store_unavailable),
+            text = stringResource(warning.messageRes()),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onErrorContainer,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -671,8 +649,8 @@ private fun AiSecureStoreWarningMaterial() {
     }
 }
 
-/** 「密钥没存上」的提示（Miuix）：同一句文案，胶囊配色跟皮肤走。 */
+/** 设置页顶部警告（Miuix）：同一份判定与文案，胶囊配色跟皮肤走。 */
 @Composable
-private fun AiSecureStoreWarningMiuix() {
-    WarningCard(message = stringResource(R.string.ai_secure_store_unavailable))
+private fun AiSettingsWarningMiuix(warning: AiSettingsWarning) {
+    WarningCard(message = stringResource(warning.messageRes()))
 }

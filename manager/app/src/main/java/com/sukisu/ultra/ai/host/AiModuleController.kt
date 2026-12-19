@@ -5,6 +5,7 @@ import com.sukisu.ultra.ai.api.*
 import android.net.Uri
 import com.sukisu.ultra.Natives
 import com.sukisu.ultra.data.registry.ExpectedFile
+import com.sukisu.ultra.data.registry.RegistryUrls
 import com.sukisu.ultra.data.repository.ModuleRepoRepositoryImpl
 import com.sukisu.ultra.data.repository.ModuleRepositoryImpl
 import com.sukisu.ultra.data.repository.isAutoDeleteModuleZipEnabled
@@ -23,7 +24,9 @@ import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import okhttp3.Request
+import okhttp3.Response
 import java.io.File
+import java.net.URI
 import kotlin.time.Duration.Companion.milliseconds
 
 /**
@@ -107,6 +110,16 @@ object AiModuleController {
             // 能解析出合法 SHA-256 就带上大小 + 哈希校验；解析不出（来源没给或形状不对）
             // 退回不校验下载，结果里要明示「未校验完整性」。
             val expected = ExpectedFile.parse(asset.size, asset.sha256)
+            val digestRaw = asset.sha256?.trim().orEmpty()
+            val integrityNote = when {
+                expected != null -> null
+                digestRaw.isEmpty() ->
+                    "Integrity: the registry published no SHA-256 for this asset, so the ZIP " +
+                        "was installed without hash verification."
+                else ->
+                    "Integrity: the registry published a malformed SHA-256 for this asset, so the ZIP " +
+                        "was installed without hash verification."
+            }
 
             val downloadId = DownloadManager.enqueue(
                 context = ksuApp,
@@ -146,10 +159,7 @@ object AiModuleController {
             buildString {
                 append("Installed ${moduleId.trim()} ${release.tagName}.")
                 if (result.showReboot) append(" Reboot to activate it.")
-                if (expected == null) {
-                    append(" Integrity: the registry published no SHA-256 for this asset, so the ZIP " +
-                        "was installed without hash verification.")
-                }
+                integrityNote?.let { append(" ").append(it) }
                 val output = stdout.toString().trim()
                 if (output.isNotEmpty()) append("\n").append(output.take(1200))
             }
@@ -169,7 +179,7 @@ object AiModuleController {
             "Not a GitHub release download URL: ${asset.url}"
         }
         val expected = asset.sha256
-            ?.takeIf { it.length == 64 && asset.size > 0 }
+            ?.takeIf { asset.size > 0 && SHA256_HEX.matches(it) }
             ?.let { ExpectedFile(asset.size, it) }
         var temporaryFile: File? = null
         try {
@@ -245,14 +255,36 @@ object AiModuleController {
             .take(80)
             .ifBlank { "module.zip" }
         val file = File(ksuApp.cacheDir, "ai-module-${System.currentTimeMillis()}-$safeName")
+        // 关掉自动跟随，手动逐跳复核重定向目标：每一跳都必须是 GitHub 自有域名，
+        // 防止原始 URL 校验通过后被 302 带到第三方主机。
+        val client = ksuApp.okhttpClient.newBuilder().followRedirects(false).build()
+        var currentUrl = asset.url
+        var hops = 0
+        var response: Response? = null
         try {
-            val request = Request.Builder()
-                .url(asset.url)
-                .header("User-Agent", "SukiSU-Manager-AI/1.0")
-                .build()
-            ksuApp.okhttpClient.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) throw IllegalStateException("HTTP ${response.code}")
-                val body = response.body
+            while (true) {
+                val request = Request.Builder()
+                    .url(currentUrl)
+                    .header("User-Agent", "SukiSU-Manager-AI/1.0")
+                    .build()
+                response = client.newCall(request).execute()
+                val code = response.code
+                if (code in 301..308) {
+                    val location = response.header("Location")
+                    response.close()
+                    response = null
+                    require(!location.isNullOrBlank()) { "Redirect to an empty location" }
+                    val next = URI(currentUrl).resolve(location).toString()
+                    require(isAllowedGithubUrl(next)) {
+                        "Redirect target host is not a GitHub host: $next"
+                    }
+                    currentUrl = next
+                    hops++
+                    require(hops <= MAX_REDIRECTS) { "Too many redirects" }
+                    continue
+                }
+                if (!response.isSuccessful) throw IllegalStateException("HTTP $code")
+                val body = requireNotNull(response.body) { "Empty response body" }
                 val total = if (asset.size > 0) asset.size else body.contentLength()
                 var copied = 0L
                 var lastPercent = -1
@@ -279,13 +311,25 @@ object AiModuleController {
                 if (asset.size > 0 && copied != asset.size) {
                     throw IllegalStateException("Size mismatch: expected ${asset.size}, got $copied")
                 }
+                break
             }
             file
         } catch (error: Throwable) {
             file.delete()
             throw error
+        } finally {
+            response?.close()
         }
     }
 
+    /** 逐跳复核：只放行 https 且属于 GitHub 自有域名的地址。 */
+    private fun isAllowedGithubUrl(url: String): Boolean {
+        if (!url.startsWith("https://")) return false
+        val host = RegistryUrls.hostOf(url) ?: return false
+        return host in RegistryUrls.DOWNLOAD_HOSTS || host.endsWith(".githubusercontent.com")
+    }
+
+    private val SHA256_HEX = Regex("[0-9a-fA-F]{64}")
+    private const val MAX_REDIRECTS = 5
     private const val MAX_MODULE_BYTES = 256L * 1024 * 1024
 }

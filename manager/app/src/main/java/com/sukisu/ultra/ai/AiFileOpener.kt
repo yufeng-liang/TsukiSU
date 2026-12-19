@@ -9,6 +9,7 @@ import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
 import com.sukisu.ultra.R
 import java.io.File
+import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -50,11 +51,26 @@ private fun stageAiFileForView(context: Context, file: AiFileAttachment): Uri? =
     dir.listFiles()?.forEach { stale ->
         if (now - stale.lastModified() > AI_OPEN_TTL_MS) runCatching { stale.delete() }
     }
-    val bytes = Base64.decode(file.base64, Base64.DEFAULT)
-    val target = File(dir, safeAiFileName(file.name))
+    val bytes = runCatching {
+        if (!base64WithinDecodeLimit(file.base64)) null
+        else Base64.decode(file.base64, Base64.DEFAULT)
+    }.getOrNull() ?: return@runCatching null
+    // 同名附件（如两个 report.pdf）加唯一短后缀，避免后写覆盖先写、打开串内容。
+    val uniqueName = appendUniqueSuffix(safeAiFileName(file.name), UUID.randomUUID().toString().take(8))
+    val target = File(dir, uniqueName)
     target.writeBytes(bytes)
     FileProvider.getUriForFile(context, context.packageName + ".fileprovider", target)
 }.getOrNull()
+
+/** 在扩展名前插入唯一后缀；无扩展名时追加在末尾。 */
+private fun appendUniqueSuffix(name: String, suffix: String): String {
+    val dot = name.lastIndexOf('.')
+    return if (dot in 1 until name.length - 1) {
+        name.substring(0, dot) + "-" + suffix + name.substring(dot)
+    } else {
+        "$name-$suffix"
+    }
+}
 
 /** 附件名可能带路径分隔符或控制字符，也可能超长：清洗成单个目录下的安全文件名。 */
 private fun safeAiFileName(raw: String): String {
@@ -72,16 +88,19 @@ private fun safeAiFileName(raw: String): String {
     }
 }
 
-/** 附件自带的 MIME 为空/泛化时按扩展名再猜一次，最后兜底 octet-stream。 */
+/** 附件自带的 MIME 为空/泛化时按扩展名再猜一次；声明类型与扩展名冲突时以扩展名兜底。 */
 private fun resolveAiFileMime(file: AiFileAttachment): String {
     val declared = file.mimeType.trim()
     val generic = declared.isEmpty() || declared == "application/octet-stream" || declared == "*/*"
-    if (!generic) return declared
     val ext = file.name.substringAfterLast('.', "").lowercase()
     val guessed = if (ext.isNotEmpty()) {
         MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext)
     } else {
         null
     }
-    return guessed ?: declared.ifBlank { "application/octet-stream" }
+    if (generic) return guessed ?: declared.ifBlank { "application/octet-stream" }
+    // 声明类型与扩展名主类型不一致时（如扩展名是压缩包/可执行文件却声明成 image/*），
+    // 以扩展名识别结果兜底，避免把错误类型交给分件器；扩展名识别不出时保留声明值。
+    if (guessed != null && declared.substringBefore('/') != guessed.substringBefore('/')) return guessed
+    return declared
 }

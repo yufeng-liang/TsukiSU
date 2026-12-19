@@ -217,6 +217,12 @@ object AiFeatureCatalog : AiFeatureService {
                     "NOT SUPPORTED: App root profiles need a SukiSU kernel. $KERNEL_SOLUTION"
                 )
             }
+            // 目录条目同一道门控：root 前置与 SUPERUSER_ROOT 能力位都以条目工厂算出的
+            // entry.supported 为准，避免早分支绕过能力降级口径。
+            val entry = gateEntry(availability, "app_profile")
+            if (entry == null || !entry.supported) {
+                return unsupportedResult(entry)
+            }
             if (packageName == ksuApp.packageName) {
                 return AiOpenPageResult(
                     "The manager's own root profile is excluded from the app list."
@@ -257,6 +263,11 @@ object AiFeatureCatalog : AiFeatureService {
             if (!availability.networkAvailable) {
                 return AiOpenPageResult("NOT SUPPORTED: $NETWORK_REASON $NETWORK_SOLUTION")
             }
+            // 目录条目同一道门控：MODULE_DATA 能力位以条目工厂算出的 entry.supported 为准。
+            val entry = gateEntry(availability, "module_repo_detail")
+            if (entry == null || !entry.supported) {
+                return unsupportedResult(entry)
+            }
             val targetModuleId = moduleId?.trim()?.takeIf { it.isNotEmpty() }
                 ?: return AiOpenPageResult(
                     "MISSING ARGUMENT: pass module_id from module_search to open a registry module detail."
@@ -283,6 +294,13 @@ object AiFeatureCatalog : AiFeatureService {
         if (normalized == "module_column" || normalized == "column_wizard") {
             if (!availability.networkAvailable) {
                 return AiOpenPageResult("NOT SUPPORTED: " + NETWORK_REASON + " " + NETWORK_SOLUTION)
+            }
+            // 目录条目同一道门控：column_wizard 的 kernelReady 前置、MODULE_DATA 能力位都由
+            // 条目工厂算出的 entry.supported 统一判定，早分支不再单独只看网络。
+            val catalogId = if (normalized == "module_column") "module_column" else "column_wizard"
+            val entry = gateEntry(availability, catalogId)
+            if (entry == null || !entry.supported) {
+                return unsupportedResult(entry)
             }
             val targetColumnId = columnId?.trim()?.takeIf { it.isNotEmpty() }
                 ?: return AiOpenPageResult(
@@ -395,6 +413,21 @@ object AiFeatureCatalog : AiFeatureService {
         )
     }
 
+    /** openPage 早分支复用的目录条目查找：按 catalog id 取条目，找不到返回 null。 */
+    private fun gateEntry(availability: AiFeatureAvailability, catalogId: String): AiFeatureEntry? =
+        entries(availability).firstOrNull { it.id == catalogId }
+
+    /** 与 :373 同款的 NOT SUPPORTED 结果；条目缺失时给通用降级文案。 */
+    private fun unsupportedResult(entry: AiFeatureEntry?): AiOpenPageResult {
+        if (entry == null) {
+            return AiOpenPageResult("NOT SUPPORTED: This page is unavailable on the current device.")
+        }
+        return AiOpenPageResult(
+            "NOT SUPPORTED: ${entry.title} is unavailable. ${entry.reason} " +
+                "SOLUTION: ${entry.solution}"
+        )
+    }
+
     private fun entries(a: AiFeatureAvailability): List<AiFeatureEntry> {
         // 每次重建目录都重新读一次配置，避免缓存里的开关值过期。
         cachedConfig = null
@@ -489,8 +522,10 @@ object AiFeatureCatalog : AiFeatureService {
                 supported = a.networkAvailable && kernelReady,
                 openable = false,
                 requires = listOf("column_id", "topic_id"),
-                reason = rootReason(a, manager),
-                solution = "Call open_app_page with page_id column_wizard plus column_id and topic_id.",
+                // 两个前置都可能先失败：离线优先报网络（与 openPage 早分支同口径），
+                // 网络正常才落到 root/内核提示，避免离线时误说「Root 不可用」。
+                reason = if (!a.networkAvailable) NETWORK_REASON else rootReason(a, manager),
+                solution = if (!a.networkAvailable) NETWORK_SOLUTION else rootSolution(a, manager),
             ),
             entry(
                 id = "install",
@@ -1194,6 +1229,18 @@ object AiFeatureCatalog : AiFeatureService {
         withConfigOverride(configOverride) {
             pageEntriesWithoutOverride()
         }
+
+    /**
+     * 测试用：按合成环境与注入配置求目录条目，供 openPage 早分支门控回归。
+     * [configOverride] 非空时代替真实配置，其余走目录工厂原有兜底。
+     */
+    internal fun testEntry(
+        availability: AiFeatureAvailability,
+        catalogId: String,
+        configOverride: AiConfig?,
+    ): AiFeatureEntry? = withConfigOverride(configOverride) {
+        entries(availability).firstOrNull { it.id == catalogId }
+    }
 
     private fun pageEntriesWithoutOverride(): List<AiFeatureEntry> = entries(
         AiFeatureAvailability(

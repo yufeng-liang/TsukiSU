@@ -54,6 +54,15 @@ object AiThemeStoreController : AiThemeStoreService {
     /** 与数据层同口径的主题 id 校验，用于在请求前挡掉明显非法的 id。 */
     private val THEME_ID_PATTERN = Regex("^[a-z0-9][a-z0-9-]{0,63}$")
 
+    /** 作者哈希只放行安全字符：服务端哈希是不透明串，这里只挡空白/引号/控制字符。 */
+    private val AUTHOR_HASH_PATTERN = Regex("^[A-Za-z0-9_-]{1,128}$")
+
+    /** 目录/评论里第三方文本的截断长度上限。 */
+    private const val NAME_CHARS = 60
+    private const val AUTHOR_CHARS = 40
+    private const val TAG_CHARS = 24
+    private const val STATUS_CHARS = 40
+
     // ---------------------------------------------------------------- 概览
 
     override suspend fun overview(): String = ioCall("Failed to read the theme store overview") {
@@ -227,6 +236,12 @@ object AiThemeStoreController : AiThemeStoreService {
         val entry = loaded.catalog.themes.firstOrNull { it.id == id }
             ?: return@ioCall "Error: theme \"" + id + "\" is not in the catalog. Call the catalog tool first to get a valid id."
         val wantedVersion = version.trim()
+        // 目录条目只携带单一版本（entry.version 为单值、包路径 entry.path 也只有一个），
+        // 服务端不保留旧版本：请求的版本对不上时在下载前明确拒绝，而不是下载完再提示。
+        if (wantedVersion.isNotEmpty() && wantedVersion != entry.version.toString()) {
+            return@ioCall "Error: the catalog exposes only v" + entry.version + " for \"" + id +
+                "\"; requested version \"" + wantedVersion + "\" is not available. The store does not keep older versions."
+        }
 
         onProgress("Starting download of " + entry.name + " v" + entry.version)
         val packageFile = repository.downloadTheme(
@@ -269,8 +284,8 @@ object AiThemeStoreController : AiThemeStoreService {
 
         val builder = StringBuilder()
         builder.appendLine("Download finished")
-        builder.appendLine("- Theme: " + entry.name + " (" + entry.id + ")")
-        builder.appendLine("- Author: " + entry.author.ifBlank { "unknown" })
+        builder.appendLine("- Theme: " + cleanDisplay(entry.name, NAME_CHARS) + " (" + entry.id + ")")
+        builder.appendLine("- Author: " + cleanDisplay(entry.author.ifBlank { "unknown" }, AUTHOR_CHARS))
         builder.appendLine("- Version: v" + entry.version)
         builder.appendLine("- Bytes: " + formatFileSize(packageFile.length()) + " (" + packageFile.length() + " bytes)")
         // 只回文件名：沙盒私有目录的绝对路径模型用不上，回过去只会被原样念给用户。
@@ -279,12 +294,6 @@ object AiThemeStoreController : AiThemeStoreService {
             builder.appendLine("- Package id: " + record.key + " (use it with the delete tool)")
         } else {
             builder.appendLine("- Package id: unavailable; the package was fetched but the local index rejected it.")
-        }
-        if (wantedVersion.isNotEmpty() && wantedVersion != entry.version.toString()) {
-            builder.appendLine(
-                "- Note: requested version \"" + wantedVersion + "\" but the catalog only exposes v" + entry.version +
-                    ", which is what was downloaded.",
-            )
         }
         builder.toString().trimEnd()
     }
@@ -300,15 +309,25 @@ object AiThemeStoreController : AiThemeStoreService {
             val store = downloadStore()
             val records = store.list()
             // 先按包 id（sourceId#themeId）精确匹配；模型常把 themeId 当包 id 传进来，再退一步按 themeId 找。
-            val record = records.firstOrNull { it.key == wanted }
-                ?: records.firstOrNull { it.themeId == wanted }
-                ?: return@ioCall "Error: no downloaded theme package with id " + wanted +
+            // 同一主题可能留了多个版本的包，回退匹配时把同 themeId 的记录一并删掉。
+            val matched = when {
+                records.any { it.key == wanted } -> records.filter { it.key == wanted }
+                else -> records.filter { it.themeId == wanted }
+            }
+            if (matched.isEmpty()) {
+                return@ioCall "Error: no downloaded theme package with id " + wanted +
                     ". Call the downloads tool first."
-            val freedBytes = runCatching { store.fileFor(record).length() }
-                .getOrDefault(record.size.coerceAtLeast(0L))
-            val remaining = store.delete(setOf(record.key))
-            "Deleted " + record.name.ifBlank { record.themeId } + " v" + record.version +
-                " (" + record.key + "). Freed " + formatFileSize(freedBytes) +
+            }
+            val keys = matched.map { it.key }.toSet()
+            val freedBytes = matched.sumOf {
+                runCatching { store.fileFor(it).length() }.getOrDefault(it.size.coerceAtLeast(0L))
+            }
+            val remaining = store.delete(keys)
+            val names = matched.joinToString(", ") {
+                it.name.ifBlank { it.themeId } + " v" + it.version
+            }
+            "Deleted " + matched.size + " package(s): " + names +
+                ". Freed " + formatFileSize(freedBytes) +
                 "; " + remaining.size + " package(s) left."
         }
 
@@ -317,9 +336,7 @@ object AiThemeStoreController : AiThemeStoreService {
     override suspend fun comments(themeId: String, offset: Int): String =
         ioCall("Failed to read theme comments") {
             val id = themeId.trim()
-            if (id.isEmpty()) {
-                return@ioCall "Error: theme id is empty."
-            }
+            themeIdError(id)?.let { return@ioCall it }
             val settings = settings()
             val base = currentBase(settings)
             val response = accountRepository().comments(base, id).getOrThrow()
@@ -329,7 +346,10 @@ object AiThemeStoreController : AiThemeStoreService {
 
             val builder = StringBuilder()
             builder.appendLine("Theme comments")
-            builder.appendLine("- Theme: " + (response.theme?.name?.ifBlank { id } ?: id))
+            builder.appendLine(
+                "- Theme: " + (response.theme?.name?.takeIf { it.isNotBlank() }
+                    ?.let { cleanDisplay(it, NAME_CHARS) } ?: id),
+            )
             // 与设置页一致：回复也算评论，否则用户看到的数字对不上。
             val totalComments = all.sumOf { 1 + it.replies.size }
             builder.appendLine(
@@ -361,9 +381,7 @@ object AiThemeStoreController : AiThemeStoreService {
     override suspend fun postComment(themeId: String, body: String): String =
         ioCall("Failed to post the theme comment") {
             val id = themeId.trim()
-            if (id.isEmpty()) {
-                return@ioCall "Error: theme id is empty."
-            }
+            themeIdError(id)?.let { return@ioCall it }
             val content = body.trim()
             if (content.isEmpty()) {
                 return@ioCall "Error: the comment body is empty; nothing was posted."
@@ -389,9 +407,7 @@ object AiThemeStoreController : AiThemeStoreService {
     override suspend fun follow(authorHash: String, follow: Boolean): String =
         ioCall("Failed to change the follow state") {
             val hash = authorHash.trim()
-            if (hash.isEmpty()) {
-                return@ioCall "Error: author hash is empty. Author hashes are listed in the catalog output."
-            }
+            authorHashError(hash)?.let { return@ioCall it }
             val settings = settings()
             val base = currentBase(settings)
             val result = accountRepository().setFollow(base, hash, follow).getOrThrow()
@@ -434,9 +450,7 @@ object AiThemeStoreController : AiThemeStoreService {
 
     override suspend fun withdraw(themeId: String): String = ioCall("Failed to withdraw the theme") {
         val id = themeId.trim()
-        if (id.isEmpty()) {
-            return@ioCall "Error: theme id is empty."
-        }
+        themeIdError(id)?.let { return@ioCall it }
         val settings = settings()
         val base = currentBase(settings)
         val message = accountRepository().withdrawTheme(id, base).getOrThrow()
@@ -448,14 +462,16 @@ object AiThemeStoreController : AiThemeStoreService {
     // ---------------------------------------------------------------- 渲染细节
 
     private fun describeEntry(entry: ThemeStoreEntry): String {
-        val tags = if (entry.tags.isEmpty()) "-" else entry.tags.joinToString(",")
+        val tags = if (entry.tags.isEmpty()) "-" else
+            entry.tags.joinToString(",") { cleanDisplay(it, TAG_CHARS) }
         val flags = buildList {
             if (entry.adaptive) add("adaptive")
             if (entry.dynamic) add("dynamic")
             if (entry.r18) add("r18")
         }
         val tagText = if (flags.isEmpty()) tags else tags + " [" + flags.joinToString(",") + "]"
-        return entry.id + " | " + entry.name + " | " + entry.author + " | v" + entry.version + " | " +
+        return entry.id + " | " + cleanDisplay(entry.name, NAME_CHARS) + " | " +
+            cleanDisplay(entry.author, AUTHOR_CHARS) + " | v" + entry.version + " | " +
             formatFileSize(entry.size.coerceAtLeast(0L)) + " | " + entry.downloads + " | " + tagText + " | " +
             entry.updatedAt.ifBlank { "unknown" }
     }
@@ -466,8 +482,9 @@ object AiThemeStoreController : AiThemeStoreService {
             "download" -> "download"
             else -> item.kind.ifBlank { "unknown" }
         }
-        return item.createdAt.ifBlank { "unknown" } + " | " + kind + " | " +
-            item.themeName.ifBlank { item.themeId } + " | " + item.themeAuthor.ifBlank { "unknown" } +
+        val name = cleanDisplay(item.themeName.ifBlank { item.themeId }, NAME_CHARS)
+        val author = cleanDisplay(item.themeAuthor.ifBlank { "unknown" }, AUTHOR_CHARS)
+        return item.createdAt.ifBlank { "unknown" } + " | " + kind + " | " + name + " | " + author +
             " | v" + item.themeVersion + " | " + item.themeId
     }
 
@@ -478,7 +495,10 @@ object AiThemeStoreController : AiThemeStoreService {
     }
 
     private fun describeCommentAuthor(comment: ThemeComment): String {
-        val name = comment.displayName.ifBlank { comment.username.ifBlank { "unknown" } }
+        val name = cleanDisplay(
+            comment.displayName.ifBlank { comment.username.ifBlank { "unknown" } },
+            NAME_CHARS,
+        )
         val badges = buildList {
             if (comment.isThemeAuthor) add("author")
             if (comment.isAdmin) add("admin")
@@ -488,13 +508,14 @@ object AiThemeStoreController : AiThemeStoreService {
     }
 
     private fun describeMyTheme(theme: AccountThemeSummary): String {
-        val status = statusLabel(theme.status)
+        val status = cleanDisplay(statusLabel(theme.status), STATUS_CHARS)
         val extra = buildList {
             if (theme.withdrawnAt?.isNotBlank() == true) add("withdrawn " + theme.withdrawnAt)
             if (theme.expiresAt?.isNotBlank() == true) add("expires " + theme.expiresAt)
         }
         val suffix = if (extra.isEmpty()) "" else " (" + extra.joinToString("; ") + ")"
-        return theme.id + " | " + theme.name + " | v" + theme.version + " | " + status + suffix + " | " +
+        return theme.id + " | " + cleanDisplay(theme.name, NAME_CHARS) + " | v" + theme.version + " | " +
+            status + suffix + " | " +
             (theme.updatedAt?.takeIf { it.isNotBlank() } ?: "unknown") + " | " +
             if (theme.editable) "yes" else "no (license revoked)"
     }
@@ -613,6 +634,21 @@ object AiThemeStoreController : AiThemeStoreService {
             " The user needs to sign in on the Theme Store screen (Theme Store -> account) before this tool can be used.",
     )
 
+    /** 主题 id 入参校验：返回错误文案；null 表示通过。 */
+    private fun themeIdError(id: String): String? = when {
+        id.isEmpty() -> "Error: theme id is empty."
+        !THEME_ID_PATTERN.matches(id) ->
+            "Error: \"" + id + "\" is not a valid theme id (lowercase letters, digits and dashes)."
+        else -> null
+    }
+
+    /** 作者哈希入参校验：返回错误文案；null 表示通过。 */
+    private fun authorHashError(hash: String): String? = when {
+        hash.isEmpty() -> "Error: author hash is empty. Author hashes are listed in the catalog output."
+        !AUTHOR_HASH_PATTERN.matches(hash) -> "Error: \"" + hash + "\" is not a valid author hash."
+        else -> null
+    }
+
     /** 只保留 scheme://host[:port]，永不把路径、查询串或凭据带到模型侧。 */
     private fun maskUrl(url: String): String {
         val trimmed = url.trim()
@@ -645,6 +681,18 @@ object AiThemeStoreController : AiThemeStoreService {
     private fun truncate(text: String, max: Int): String {
         val clean = text.trim()
         return if (clean.length <= max) clean else clean.take(max) + "..."
+    }
+
+    /**
+     * 不可信远端文本清洗：去掉控制字符、把连续空白并成一个空格、再截断加省略号。
+     * 与专栏 [AiColumnController] 的 clamp 同口径，避免目录条目里的换行/伪指令段落
+     * 被拼进模型上下文。
+     */
+    internal fun cleanDisplay(text: String, limit: Int): String {
+        val flat = text.replace(Regex("[\u0000-\u001f\u007f]+"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+        return if (flat.length <= limit) flat else flat.take(limit) + "…"
     }
 
     /**

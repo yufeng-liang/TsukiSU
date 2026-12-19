@@ -761,21 +761,29 @@ object AiMcpClient {
     }
 
     /**
-     * 服务器地址校验，导入与调用共用（AiMcpImport 也走这里）。
+     * 地址放行谓词：纯判断、不抛异常、不访问宿主上下文之外的副作用，供设置区、导入、
+     * 归档恢复等共用同一套口径。规则与 [validUrl] 完全一致：
      *
      * https 一律放行；http 只无条件放行本机回环（127.0.0.1 / localhost / ::1），
      * 供本机自建服务与单元测试使用。RFC1918 私网的 http 只在可调试包里放行：
      * 正式包允许明文 http 等于把 Authorization 头送到不受控的网络上。
      */
-    internal fun validUrl(raw: String): HttpUrl {
-        val url = raw.trim().toHttpUrlOrNull()
-            ?: throw McpException(McpError.INVALID_URL, R.string.ai_mcp_url_invalid)
+    internal fun isAllowedUrl(raw: String): Boolean {
+        val url = raw.trim().toHttpUrlOrNull() ?: return false
         val host = url.host.lowercase().trim('[', ']')
         val loopback = host == "localhost" || host == "127.0.0.1" || host == "::1"
         val privateLanHttp = isPrivateIpv4(host) && isDebuggableBuild()
-        val allowed = url.scheme == "https" ||
-            (url.scheme == "http" && (loopback || privateLanHttp))
-        if (!allowed) {
+        return url.scheme == "https" || (url.scheme == "http" && (loopback || privateLanHttp))
+    }
+
+    /**
+     * 服务器地址校验，导入与调用共用（AiMcpImport 也走这里）。
+     * 校验不过抛 [McpException]（INVALID_URL）；放行口径见 [isAllowedUrl]。
+     */
+    internal fun validUrl(raw: String): HttpUrl {
+        val url = raw.trim().toHttpUrlOrNull()
+            ?: throw McpException(McpError.INVALID_URL, R.string.ai_mcp_url_invalid)
+        if (!isAllowedUrl(raw)) {
             throw McpException(McpError.INVALID_URL, R.string.ai_mcp_url_invalid)
         }
         return url

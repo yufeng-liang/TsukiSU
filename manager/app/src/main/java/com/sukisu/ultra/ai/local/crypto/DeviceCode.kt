@@ -175,21 +175,30 @@ internal object DeviceCode {
     private fun runRoot(command: String): String? {
         // 60s 内刚判定过不可用就直接失败，不再为每条命令各等一次超时
         if (rootUnavailable()) return null
-        val out = RootShell.run(command)
-        if (out == null) {
+        val result = RootShell.run(command)
+        if (result == null) {
             // null 只表示进程起不来或超时，这才是 su 不可用
             rootUnavailableAt = System.currentTimeMillis()
             return null
         }
-        val lowered = out.lowercase()
-        if (ROOT_UNAVAILABLE_MARKERS.any { lowered.contains(it) }) {
+        if (result.timedOut) {
             rootUnavailableAt = System.currentTimeMillis()
             return null
         }
-        // 单条命令读不到（Permission denied / 文件不存在）只让本次失败，
-        // 继续让调用方尝试其它来源（build.prop、getprop、其它偏好文件）
-        if (COMMAND_FAIL_MARKERS.any { lowered.contains(it) }) return null
-        return out
+        val stderrLower = result.stderr.lowercase()
+        val mergedLower = result.output.lowercase()
+        if (ROOT_UNAVAILABLE_MARKERS.any { stderrLower.contains(it) || mergedLower.contains(it) }) {
+            rootUnavailableAt = System.currentTimeMillis()
+            return null
+        }
+        // 失败判定以退出码为主、stderr 子串为辅：退出码非 0 即这条命令没读到；
+        // 子串只作佐证（退出码 0 的正常输出里恰好出现 permission denied 这类词不误判）（P3-37）。
+        // 单条命令读不到（Permission denied / 文件不存在）只让本次失败，继续让调用方尝试其它来源。
+        if (result.exitCode != 0) {
+            return null
+        }
+        if (COMMAND_FAIL_MARKERS.any { stderrLower.contains(it) }) return null
+        return result.output
     }
 
     private fun base64Encode(data: ByteArray): String {

@@ -110,4 +110,40 @@ class AiSettingsSecurityTest {
             """{"headers":{"Authorization":"x","X-Trace":"1"}}""",
         ))
     }
+
+    @Test
+    fun undecryptableSecretIsMarkedBeforeLoadingFallsBack() {
+        // 一段解不开的密文（换机恢复后 Keystore 密钥缺失）：不能当成「没配置」静默清空。
+        secret.applyPending(
+            mapOf("api_key" to "enc1:broken-ciphertext", "providers_json" to "enc1:broken-provider"),
+            emptySet(),
+            clear = true,
+        )
+        val config = AiSettings.load()
+        assertTrue("解不开的密文要标记不可解密", AiSettings.isUndecryptable())
+        assertTrue("provider 列表读不出来时回落空表", config.providers.isEmpty())
+    }
+
+    @Test
+    fun saveStashesUndecryptableCiphertextBeforeOverwrite() {
+        secret.applyPending(
+            mapOf("api_key" to "enc1:broken-ciphertext", "providers_json" to "enc1:broken-provider"),
+            emptySet(),
+            clear = true,
+        )
+        AiSettings.load()
+        assertTrue(AiSettings.isUndecryptable())
+
+        AiSettings.save(AiConfig(endpoint = "https://api.example.com", model = "m"))
+
+        assertTrue("覆盖保存前要把旧 Key 密文抄进 stash 留证", secret.rawContains("api_key_unreadable"))
+        assertTrue("覆盖保存前要把旧 provider 密文抄进 stash 留证", secret.rawContains("providers_unreadable"))
+    }
+
+    @Test
+    fun absentSecretDoesNotLookUndecryptable() {
+        secret.applyPending(emptyMap(), emptySet(), clear = true)
+        AiSettings.load()
+        assertFalse("键不存在是正常未配置，不算不可解密", AiSettings.isUndecryptable())
+    }
 }

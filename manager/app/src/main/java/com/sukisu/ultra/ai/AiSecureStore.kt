@@ -94,6 +94,15 @@ internal object AiSecureStore {
         return !stored.startsWith(PREFIX)
     }
 
+    /**
+     * 该 key 是否存了一段加密密文（`enc1:` 前缀）。
+     *
+     * 配合 [getString] 区分「键不存在」与「密文解不开」：后者读到的是带前缀的密文，
+     * 只是解密失败返回 null，调用方可据此标记「不可解密」，避免被默认配置静默覆盖。
+     */
+    fun hasEncrypted(prefs: SharedPreferences, key: String): Boolean =
+        prefs.getString(key, null)?.startsWith(PREFIX) == true
+
     private fun encrypt(value: String): String {
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())

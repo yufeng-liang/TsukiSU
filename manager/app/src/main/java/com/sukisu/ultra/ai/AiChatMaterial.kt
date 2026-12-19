@@ -7,8 +7,6 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 
-import com.sukisu.ultra.ai.api.AiNavigationTarget
-import com.sukisu.ultra.ai.api.AiSettingsFocus
 import com.sukisu.ultra.ai.api.AiSettingsTarget
 
 import androidx.navigationevent.NavigationEventInfo
@@ -22,14 +20,10 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.clickable
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.material3.CardDefaults
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.animateContentSize
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.basicMarquee
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -70,22 +64,17 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.ExpandLess
-import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Stop
-import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Button
@@ -124,7 +113,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.dropShadow
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -202,7 +190,8 @@ fun AiChatMaterial(
     }
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = initialItemIndex)
     val haptics = rememberAiHaptics()
-    var wasSending by remember { mutableStateOf(false) }
+    // 按会话 key：切会话后上一个会话的「刚发过送」残留状态不能误触发新会话的结束触感。
+    var wasSending by remember(state.activeSessionId) { mutableStateOf(false) }
     var showPlusSheet by remember { mutableStateOf(false) }
     var plusPage by remember { mutableStateOf(AiPlusSheetPage.MAIN) }
     val enabledMcpIds = state.mcpServers.map { it.id }.toSet()
@@ -435,12 +424,6 @@ fun AiChatMaterial(
                                         SelectionContainer(modifier = Modifier.fillMaxWidth()) {
                                             AiMessageBubbleMaterial(
                                                 message = entry.message,
-                                                config = state.config,
-                                                rootGrantedForRequest = state.rootGrantedForRequest,
-                                                onNavigate = actions.onNavigate,
-                                                onCapabilityChange = actions.onSetCapability,
-                                                onGrantRoot = actions.onGrantRoot,
-                                                onRunCode = actions.onRunCode,
                                                 onEditResend = actions.onEditResend,
                                                 onDeleteMessage = actions.onDeleteMessage,
                                             )
@@ -640,6 +623,25 @@ fun AiChatMaterial(
                     },
                     navigationIcon = { AiTopBarBackButton(onClick = actions.onBack) },
                     actions = {
+                        // 与会话抽屉里的清空按钮共用同一个二次确认回调；空会话不提供清空入口。
+                        if (state.messages.isNotEmpty()) {
+                            val clearTitle = stringResource(R.string.ai_clear_history_title)
+                            val clearMessage = stringResource(R.string.ai_clear_history_message)
+                            val clearConfirm = stringResource(R.string.ai_clear_history_confirm)
+                            IconButton(onClick = {
+                                haptics.tap()
+                                clearHistoryDialog.showConfirm(
+                                    title = clearTitle,
+                                    content = clearMessage,
+                                    confirm = clearConfirm,
+                                )
+                            }) {
+                                Icon(
+                                    imageVector = Icons.Rounded.DeleteSweep,
+                                    contentDescription = stringResource(R.string.ai_clear_history_action),
+                                )
+                            }
+                        }
                         IconButton(onClick = {
                             haptics.tap()
                             showSessions = true
@@ -1191,25 +1193,11 @@ private fun AiSetupCardMaterial(
 @Composable
 private fun AiMessageBubbleMaterial(
     message: AiChatMessage,
-    config: AiConfig,
-    rootGrantedForRequest: Boolean,
-    onNavigate: (AiNavigationTarget) -> Unit,
-    onCapabilityChange: (AiCapability, Boolean) -> Unit,
-    onGrantRoot: () -> Unit,
-    onRunCode: (String) -> Unit,
-    isLastAssistant: Boolean = false,
-    isTurnFinal: Boolean = false,
-    toolCount: Int = 0,
-    contextWindow: Int = 0,
-    onRegenerate: () -> Unit = {},
-    onShareMessage: (String) -> Unit = {},
     onEditResend: (String, String) -> Unit = { _, _ -> },
     onDeleteMessage: (String) -> Unit = {},
 ) {
     val copy = rememberAiCopyText()
     val haptics = rememberAiHaptics()
-    var pendingRiskCapability by remember { mutableStateOf<AiCapability?>(null) }
-    var pendingRootGrant by remember { mutableStateOf(false) }
     val deleteDialog = rememberAiConfirmDialog(
         AiUiMode.Material,
         onConfirm = { onDeleteMessage(message.id) },
@@ -1291,7 +1279,7 @@ private fun AiMessageBubbleMaterial(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.DeleteOutline,
-                            contentDescription = stringResource(R.string.ai_delete_message_confirm),
+                            contentDescription = deleteMessageTitle,
                             modifier = Modifier.size(18.dp),
                             tint = MaterialTheme.colorScheme.error,
                         )
@@ -1329,308 +1317,6 @@ private fun AiMessageBubbleMaterial(
             }
         }
 
-        AiMessageRole.ASSISTANT -> {
-            // 助手消息不使用气泡和头像：正文直接铺满可用宽度，把空间留给内容。
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                if (message.reasoning.isNotBlank()) {
-                    AiThinkingCardMaterial(
-                        reasoning = message.reasoning,
-                        reasoningMs = message.reasoningMs,
-                        // 只有这条消息的思考还在生成时才滚动预览、显示转圈：
-                        // message.streaming 是整条消息的流式状态，正文开始输出后思考已经结束。
-                        streaming = message.streaming &&
-                            message.startedAt > 0L &&
-                            message.content.isBlank(),
-                    )
-                }
-                if (message.content.isNotBlank()) {
-                    AiMarkdownMaterial(
-                        content = message.content,
-                        allowCodeExecution = config.allowCodeExecution,
-                        onRunCode = onRunCode,
-                        streaming = message.streaming,
-                    )
-                }
-                if (message.streaming && message.content.isBlank() && message.reasoning.isBlank()) {
-                    AiSlowStatusTextMaterial()
-                }
-                if (message.stopped) {
-                    Text(
-                        text = stringResource(R.string.ai_generation_stopped),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                // 操作图标与用量摘要共用一行：用量放在复制图标右侧，省掉单独一行。
-                val showUsage = isTurnFinal && !message.streaming &&
-                    (message.usage != null || message.stopped)
-                if (!message.streaming && (message.content.isNotBlank() || showUsage)) {
-                    Row(
-                        modifier = Modifier.padding(top = 2.dp),
-                        horizontalArrangement = Arrangement.spacedBy(2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        if (isLastAssistant && message.content.isNotBlank()) {
-                            IconButton(
-                                onClick = onRegenerate,
-                                modifier = Modifier.size(34.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Refresh,
-                                    contentDescription = stringResource(R.string.ai_regenerate),
-                                    modifier = Modifier.size(18.dp),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                        if (message.content.isNotBlank()) {
-                            IconButton(
-                                onClick = {
-                                    haptics.tap()
-                                    copy(message.content)
-                                },
-                                modifier = Modifier.size(34.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.ContentCopy,
-                                    contentDescription = stringResource(R.string.ai_copy),
-                                    modifier = Modifier.size(18.dp),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            // 只让回合最后一条可分享，避免分享中间态的半截回答。
-                            if (isTurnFinal) {
-                                IconButton(
-                                    onClick = {
-                                        haptics.tap()
-                                        onShareMessage(message.id)
-                                    },
-                                    modifier = Modifier.size(34.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Share,
-                                        contentDescription = stringResource(R.string.ai_share),
-                                        modifier = Modifier.size(18.dp),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                            }
-                        }
-                        if (showUsage) {
-                            AiUsageLineMaterial(
-                                message = message,
-                                toolCount = toolCount,
-                                contextWindow = contextWindow,
-                                showContinue = message.stopped && isLastAssistant,
-                                onContinue = onRegenerate,
-                                modifier = Modifier.padding(start = 2.dp),
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        AiMessageRole.TOOL -> {
-            // 生成中自动展开看执行过程，执行完自动折叠。
-            var toolExpanded by remember(message.id) { mutableStateOf(message.streaming) }
-            LaunchedEffect(message.streaming) {
-                if (!message.streaming) toolExpanded = false
-            }
-            val bodyScroll = rememberScrollState()
-            // 卡片圆角与点击态共用同一个 shape：水波纹会被裁到这个形状里，四角不会溢出卡片
-            val cardShape = RoundedCornerShape(18.dp)
-            Surface(
-                shape = cardShape,
-                color = MaterialTheme.colorScheme.secondaryContainer,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(
-                    // 上下 10dp、左右 14dp：配合表头最小高度，让卡片上下留白视觉一致
-                    // animateContentSize：展开/收起时卡片高度平滑过渡，不靠插入空节点占位。
-                    // 流式输出时内容每 50ms 长高一次，高度动画会一直重启，因此 streaming 期间关掉。
-                    // 整张卡片可点：点标题或卡片空白处都能展开/收起；clip 在 clickable 之前，水波纹按卡片圆角裁剪
-                    modifier = Modifier
-                        .then(
-                            if (message.streaming) Modifier
-                            else Modifier.animateContentSize(animationSpec = tween(durationMillis = 220))
-                        )
-                        .clip(cardShape)
-                        .clickable {
-                            haptics.tap()
-                            toolExpanded = !toolExpanded
-                        }
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Row(
-                        // 表头给个最小高度，纯图标按钮不会再把它顶开
-                        modifier = Modifier.heightIn(min = 22.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Terminal,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                        )
-                        Text(
-                            text = message.toolName ?: stringResource(R.string.ai_tool),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        )
-                        if (message.streaming) {
-                            CircularProgressIndicator(modifier = Modifier.size(12.dp), strokeWidth = 2.dp)
-                        }
-                        Spacer(Modifier.weight(1f))
-                        if (message.content.isNotBlank()) {
-                            // 复制在左、展开/收在右：文字只留在 contentDescription 里
-                            IconButton(
-                                onClick = {
-                                    haptics.tap()
-                                    copy(message.content)
-                                },
-                                modifier = Modifier.size(34.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.ContentCopy,
-                                    contentDescription = stringResource(R.string.ai_copy),
-                                    modifier = Modifier.size(18.dp),
-                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                )
-                            }
-                            // 展开显示 ExpandLess、收起显示 ExpandMore，静止时也能看出开合
-                            IconButton(
-                                onClick = {
-                                    haptics.tap()
-                                    toolExpanded = !toolExpanded
-                                },
-                                modifier = Modifier.size(34.dp),
-                            ) {
-                                Icon(
-                                    imageVector = if (toolExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                                    contentDescription = stringResource(
-                                        if (toolExpanded) R.string.ai_tool_collapse else R.string.ai_tool_expand
-                                    ),
-                                    modifier = Modifier.size(18.dp),
-                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                )
-                            }
-                        }
-                    }
-                    // 正文淡入：与 animateContentSize 的高度过渡同时进行，收起时直接消失由高度收缩承接
-                    val contentAlpha by animateFloatAsState(
-                        targetValue = if (toolExpanded) 1f else 0f,
-                        animationSpec = tween(durationMillis = 200),
-                        label = "toolContentAlpha",
-                    )
-                    if (toolExpanded) {
-                        SelectionContainer {
-                            Text(
-                                text = linkifyAiText(message.content, MaterialTheme.colorScheme.primary),
-                                modifier = Modifier
-                                    .alpha(contentAlpha)
-                                    .padding(top = 2.dp)
-                                    .heightIn(max = 260.dp)
-                                    .consumeScrollAtEdge(bodyScroll)
-                                    .verticalScroll(bodyScroll),
-                                style = MaterialTheme.typography.bodySmall,
-                                fontFamily = FontFamily.Monospace,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            )
-                        }
-                    }
-                    val shotPaths = listOfNotNull(message.imagePath) + message.imagePaths
-                    var previewIndex by remember(message.id) { mutableStateOf<Int?>(null) }
-                    AiImageStrip(paths = shotPaths, onPreview = { previewIndex = it })
-                    AiImagePreviewHost(paths = shotPaths, initialIndex = previewIndex, onDismiss = { previewIndex = null })
-                    val navigation = message.navigation
-                    if (navigation != null) {
-                        Button(
-                            onClick = {
-                                navigation.settingsFocus?.let(AiSettingsFocus::request)
-                                onNavigate(navigation)
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Text(
-                                text = stringResource(
-                                    R.string.ai_go_to_page,
-                                    message.navigationTitle.orEmpty(),
-                                ),
-                                modifier = Modifier.padding(start = 6.dp),
-                            )
-                        }
-                    }
-                    val capability = message.capability
-                    if (capability != null) {
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.tertiaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                        ) {
-                            Column(
-                                modifier = Modifier.fillMaxWidth().padding(10.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.ai_capability_needed),
-                                    style = MaterialTheme.typography.labelLarge,
-                                )
-                                Text(
-                                    text = stringResource(R.string.ai_capability_hint),
-                                    style = MaterialTheme.typography.bodySmall,
-                                )
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(
-                                        text = stringResource(capability.labelRes()),
-                                        modifier = Modifier.weight(1f),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                    )
-                                    AiExpressiveSwitch(
-                                        checked = config.capabilityEnabled(capability),
-                                        onCheckedChange = { enabled ->
-                                            if (!enabled) {
-                                                onCapabilityChange(capability, false)
-                                            } else if (capability.riskKind() != null) {
-                                                pendingRiskCapability = capability
-                                            } else {
-                                                onCapabilityChange(capability, true)
-                                            }
-                                        },
-                                    )
-                                }
-                                if (capability == AiCapability.ROOT) {
-                                    if (rootGrantedForRequest) {
-                                        Text(
-                                            text = stringResource(R.string.ai_root_granted_for_request),
-                                            style = MaterialTheme.typography.bodySmall,
-                                        )
-                                    } else if (!config.allowRootAccess) {
-                                        TextButton(onClick = { pendingRootGrant = true }) {
-                                            Text(stringResource(R.string.ai_root_allow_once))
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
         AiMessageRole.ERROR -> {
             Surface(
                 shape = RoundedCornerShape(18.dp),
@@ -1645,120 +1331,10 @@ private fun AiMessageBubbleMaterial(
                 )
             }
         }
-    }
 
-    pendingRiskCapability?.let { capability ->
-        val kind = capability.riskKind()
-        if (kind != null) {
-            AiRiskDialogMaterial(
-                kind = kind,
-                onConfirm = {
-                    pendingRiskCapability = null
-                    onCapabilityChange(capability, true)
-                },
-                onDismiss = { pendingRiskCapability = null },
-            )
-        }
-    }
-
-    if (pendingRootGrant) {
-        AiRiskDialogMaterial(
-            kind = AiRiskKind.ROOT,
-            onConfirm = {
-                pendingRootGrant = false
-                onGrantRoot()
-            },
-            onDismiss = { pendingRootGrant = false },
-        )
-    }
-}
-
-/** 思考过程卡片：默认只占一行，生成中在标题行滚动最新内容，点击展开全文。 */
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun AiThinkingCardMaterial(
-    reasoning: String,
-    reasoningMs: Long,
-    streaming: Boolean,
-) {
-    val haptics = rememberAiHaptics()
-    var expanded by remember { mutableStateOf(false) }
-    val preview = latestThoughtLine(reasoning)
-    Surface(
-        shape = RoundedCornerShape(10.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHighest,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(modifier = Modifier.animateContentSize(animationSpec = tween(220))) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable {
-                        haptics.select()
-                        expanded = !expanded
-                    }
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Tune,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    text = if (reasoningMs > 0) {
-                        stringResource(R.string.ai_thought_for, formatDurationShort(reasoningMs))
-                    } else {
-                        stringResource(R.string.ai_thought_process)
-                    },
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                if (!expanded && preview.isNotBlank()) {
-                    Text(
-                        text = preview,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Clip,
-                        modifier = Modifier
-                            .weight(1f)
-                            .then(
-                                if (streaming) {
-                                    Modifier.basicMarquee(iterations = Int.MAX_VALUE)
-                                } else {
-                                    Modifier
-                                },
-                            ),
-                    )
-                } else {
-                    Spacer(modifier = Modifier.weight(1f))
-                }
-                if (streaming) {
-                    CircularProgressIndicator(modifier = Modifier.size(12.dp), strokeWidth = 2.dp)
-                }
-                Icon(
-                    imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            if (expanded) {
-                Text(
-                    text = reasoning,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .padding(start = 10.dp, end = 10.dp, bottom = 8.dp)
-                        // 思考过程只做「预览」，不抢正文空间；要看全可以点开滚动。
-                        .heightIn(max = 96.dp)
-                        .verticalScroll(rememberScrollState()),
-                )
-            }
-        }
+        // ASSISTANT / TOOL 走轮次块（AiTurnBlockMaterial），不会进这个气泡；
+        // else 分支只是让 when 穷尽，避免将来时间线新增路由时静默丢消息。
+        else -> Unit
     }
 }
 

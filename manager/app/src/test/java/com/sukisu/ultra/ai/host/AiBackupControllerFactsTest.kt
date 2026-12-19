@@ -37,6 +37,31 @@ class AiBackupControllerFactsTest {
     )
 
     @Test
+    fun factsDoNotFlagExistingLocalServerAsDisabled() {
+        val local = AiBackupCodec.SettingsBundle(
+            servers = listOf(
+                AiMcpServer(id = "mcp-1", name = "shared-server", url = "https://mcp.example.com/mcp"),
+            ),
+        )
+
+        val facts = AiBackupController.aiSettingsFactsFrom(archiveText(), "local prompt", local)
+        val joined = facts.joinToString("\n")
+
+        assertTrue(joined.contains("MCP server: shared-server"))
+        assertFalse("本机已存在的服务器不该被误提示「恢复后禁用」", joined.contains("disabled by the archive"))
+    }
+
+    @Test
+    fun factsFlagArchiveOnlyNewServerAsDisabled() {
+        val facts = AiBackupController.aiSettingsFactsFrom(
+            archiveText(),
+            "",
+            AiBackupCodec.SettingsBundle(),
+        )
+        assertTrue(facts.joinToString("\n").contains("disabled by the archive"))
+    }
+
+    @Test
     fun factsListEndpointsHeaderNamesAndBlockedPromptWithoutLeakingValues() {
         val facts = AiBackupController.aiSettingsFactsFrom(archiveText(), localPrompt = "local prompt")
         val joined = facts.joinToString("\n")

@@ -23,7 +23,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.DragHandle
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -31,7 +30,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -66,7 +64,6 @@ import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.squircle.squircleBackground
 import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.squircle.squircleSurface
@@ -169,15 +166,19 @@ internal fun AiSearchSettingsSectionMiuix(modifier: Modifier = Modifier) {
         testing = provider
         testResults.remove(provider)
         testJob = scope.launch {
-            val result = try {
-                AiWebSearch.test(provider, config.keyOf(provider), query)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Throwable) {
-                AiSearchTestResult.Failure(provider, error.message ?: error.javaClass.simpleName)
+            try {
+                val result = try {
+                    AiWebSearch.test(provider, config.keyOf(provider), query)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Throwable) {
+                    AiSearchTestResult.Failure(provider, error.message ?: error.javaClass.simpleName)
+                }
+                testResults[provider] = result
+            } finally {
+                // 协程被取消（离开页面 / 任务中止）也要复位 testing，避免按钮卡在测试态。
+                testing = null
             }
-            testResults[provider] = result
-            testing = null
         }
     }
 
@@ -220,13 +221,8 @@ internal fun AiSearchSettingsSectionMiuix(modifier: Modifier = Modifier) {
             // 总闸关闭时整组压暗：视觉上明确“这些服务现在不参与搜索”，但开关仍可点（点开关会自动打开总闸）。
             modifier = Modifier.alpha(if (config.searchEnabled) 1f else 0.55f),
             // 库把位移回调叫 onSettle：from/to 是交换前后的下标，直接落盘即可。
-            onSettle = { from, to ->
-                val next = order.toMutableList()
-                if (from in next.indices && to in next.indices) {
-                    next.add(to, next.removeAt(from))
-                    persist(config.copy(order = next))
-                }
-            },
+            // 排序规则走共享层 reorderSearchProviders，与 Material 侧同一套口径，不在本侧另写一份。
+            onSettle = { from, to -> persist(reorderSearchProviders(config, from, to)) },
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) { _, provider, isDragging ->
             ReorderableItem(Modifier.fillMaxWidth()) {
@@ -240,18 +236,8 @@ internal fun AiSearchSettingsSectionMiuix(modifier: Modifier = Modifier) {
                 // 排序只是配置，与总闸是否打开无关，永远可拖。
                 handleModifier = Modifier.draggableHandle(),
                 onOpen = { detailProvider = provider },
-                onToggle = { enabled ->
-                    val nextEnabled = if (enabled) config.enabled + provider
-                    else config.enabled - provider
-                    // 关掉最后一个服务时总闸跟随关闭；重新启用不自动打开总闸，避免悄悄恢复付费调用。
-                    val nextSearchEnabled = when {
-                        nextEnabled.isEmpty() -> false
-                        // 总闸原本关着、用户却点了某个服务开关：这是明确意图，顺手把总闸打开。
-                        !config.searchEnabled && enabled -> true
-                        else -> config.searchEnabled
-                    }
-                    persist(config.copy(enabled = nextEnabled, searchEnabled = nextSearchEnabled))
-                },
+                // 三态开关（关最后一家 → 关总闸；总闸关着点开某家 → 顺手开总闸）走共享层 toggleSearchProvider。
+                onToggle = { enabled -> persist(toggleSearchProvider(config, provider, enabled)) },
             )
             }
         }
@@ -427,6 +413,14 @@ private fun SearchProviderDetailDialogMiuix(
                     maxLines = 1,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                // 免 Key 服务可选提示：与 Material 侧 supportingText 同文案，匿名访问额度更低。
+                if (provider == AiSearchProvider.ANYSEARCH || provider == AiSearchProvider.FIRECRAWL) {
+                    Text(
+                        text = stringResource(R.string.ai_search_key_optional),
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = colorScheme.onSurfaceVariantSummary,
+                    )
+                }
                 if (keyUrl != null) {
                     // 走浏览器领 Key；填完回来接着写，不打断弹窗。这里只做文字链，不要块状按钮抢主次。
                     Text(
@@ -926,7 +920,8 @@ private fun McpAddChoiceDialogMiuix(
     onImport: () -> Unit,
     onForm: () -> Unit,
 ) {
-    OverlayDialog(surface = aiGlassDialogSurface(), 
+    val haptics = rememberAiHaptics()
+    OverlayDialog(surface = aiGlassDialogSurface(),
     motion = aiGlassDialogMotion(),
         show = true,
         title = stringResource(R.string.ai_mcp_add_choose_title),
@@ -946,6 +941,15 @@ private fun McpAddChoiceDialogMiuix(
                     onClick = onForm,
                 )
             }
+            // 约定底部「取消」：不选入口直接关掉向导，走 onDismiss。
+            TextButton(
+                text = stringResource(R.string.ai_mcp_cancel),
+                onClick = {
+                    haptics.tap()
+                    onDismiss()
+                },
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+            )
         },
     )
 }

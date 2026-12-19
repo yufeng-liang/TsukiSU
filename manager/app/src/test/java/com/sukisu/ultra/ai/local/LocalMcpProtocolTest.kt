@@ -1,6 +1,7 @@
 package com.sukisu.ultra.ai.local
 
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
@@ -72,6 +73,35 @@ class LocalMcpProtocolTest {
         val tools = json.parseToJsonElement(result.body!!).jsonObject["result"]!!.jsonObject["tools"]!!.jsonArray
         // 酷安工具懒加载成功与否都要至少有工具下发，否则模型会以为服务器是空的
         assertTrue("tools/list 为空", tools.isNotEmpty())
+    }
+
+    @Test
+    fun `对象或数组类型的 id 判非法请求`() {
+        listOf(
+            """{"jsonrpc":"2.0","id":{"uid":1},"method":"ping"}""",
+            """{"jsonrpc":"2.0","id":[1,2],"method":"ping"}""",
+        ).forEach { body ->
+            val result = LocalMcpProtocol.handle(body, "test-session")
+            val payload = json.parseToJsonElement(result.body!!).jsonObject
+            assertEquals(-32600, payload["error"]!!.jsonObject["code"]!!.jsonPrimitive.content.toInt())
+            // 非法 id 不再原样回显，响应里回 null
+            assertEquals(JsonNull, payload["id"])
+        }
+    }
+
+    @Test
+    fun `字符串与数字 id 原样回显`() {
+        val stringId = LocalMcpProtocol.handle(
+            """{"jsonrpc":"2.0","id":"abc-1","method":"ping"}""",
+            "test-session",
+        )
+        assertEquals("abc-1", json.parseToJsonElement(stringId.body!!).jsonObject["id"]!!.jsonPrimitive.content)
+
+        val numberId = LocalMcpProtocol.handle(
+            """{"jsonrpc":"2.0","id":42,"method":"ping"}""",
+            "test-session",
+        )
+        assertEquals(42, json.parseToJsonElement(numberId.body!!).jsonObject["id"]!!.jsonPrimitive.content.toInt())
     }
 
     private fun objectBody(raw: String): String = raw

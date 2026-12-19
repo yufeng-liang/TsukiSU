@@ -1,6 +1,7 @@
 package com.sukisu.ultra.ai
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -90,5 +91,26 @@ class AiMcpImportTest {
         val id = first.servers[0].id.removePrefix("mcp_import_")
         assertEquals(16, id.length)
         assertTrue(id.all { it in '0'..'9' || it in 'a'..'f' })
+    }
+
+    @Test
+    fun headerPredicates_rejectInvalidNamesAndValues() {
+        assertTrue(isValidHeaderName("X-Trace"))
+        assertTrue(isValidHeaderName("X-API-Key"))
+        assertFalse(isValidHeaderName("Bad Header!"))
+        assertFalse(isValidHeaderName(""))
+        assertFalse(isValidHeaderName("X".repeat(65)))
+
+        assertTrue(isValidHeaderValue("Bearer abc"))
+        assertFalse(isValidHeaderValue("line1\nline2"))
+        assertFalse(isValidHeaderValue("line1\rline2"))
+        assertFalse(isValidHeaderValue("x".repeat(4097)))
+    }
+
+    @Test
+    fun parseHeaders_filtersInvalidNamesAndValues() {
+        val raw = "X-Trace: 1\nBad Header!: x\nAuthorization: Bearer abc\nNoColon\nX-Empty: "
+        val headers = parseHeaders(raw)
+        assertEquals(mapOf("X-Trace" to "1", "Authorization" to "Bearer abc"), headers)
     }
 }

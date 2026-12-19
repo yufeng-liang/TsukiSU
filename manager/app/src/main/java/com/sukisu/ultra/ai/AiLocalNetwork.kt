@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.content.ContextCompat
+import com.sukisu.ultra.ai.host.ModuleFlashGuards
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /**
@@ -65,8 +66,10 @@ object AiLocalNetwork {
             (first == 100 && second in 64..127)
     }
 
-    private fun isPrivateIpv6(host: String): Boolean =
-        host.startsWith("fe80:") ||
-            host.startsWith("fc") ||
-            host.startsWith("fd")
+    private fun isPrivateIpv6(host: String): Boolean {
+        // 与 SSRF 守卫同一套位掩码口径：链路本地 fe80::/10（fe80–febf，含 fe9x/feax/febx）、
+        // 唯一本地 fc00::/7，避免前缀字符串漏判整段地址。
+        val groups = ModuleFlashGuards.parseIpv6(host) ?: return false
+        return ModuleFlashGuards.privateIpv6(groups)
+    }
 }

@@ -647,15 +647,23 @@ private fun decodeShareDataUri(url: String): ByteArray? {
     if (!mime.startsWith("image/")) return null
     val data = url.substring(comma + 1)
     if (data.isBlank()) return null
+    if (!base64WithinDecodeLimit(data)) return null
     return runCatching { Base64.decode(data, Base64.DEFAULT) }.getOrNull()
 }
 
 private fun downloadShareImage(url: String): ByteArray? {
+    // 公网 Markdown 图：http/https 都放行，但内网/环回/链路本地/元数据主机禁止，
+    // 每一跳重定向都重新过 scheme + 主机名校验，DNS 建连侧再复验一次。
+    val guarded = AiImageUrlGuard.validate(url, AiImageUrlGuard.Policy.PUBLIC_MARKDOWN) ?: return null
     val client = ksuApp.okhttpClient.newBuilder()
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
+        .dns(AiImageUrlGuard.verifyingDns(allowPrivate = false))
+        .addNetworkInterceptor(
+            AiImageUrlGuard.redirectGuardInterceptor(AiImageUrlGuard.Policy.PUBLIC_MARKDOWN, null),
+        )
         .build()
-    val request = Request.Builder().url(url).build()
+    val request = Request.Builder().url(guarded).build()
     return runCatching {
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) return@use null
@@ -692,6 +700,12 @@ internal fun cleanupAiShareCache(context: Context) {
 internal fun newAiShareOutputDir(context: Context): File {
     val root = File(context.cacheDir, "ai-share").apply { mkdirs() }
     return File(root, "share-" + System.currentTimeMillis() + "-" + UUID.randomUUID().toString().take(8))
+}
+
+/** 删除一次分享渲染产物目录；弹窗关闭 / 切换样式重绘时调用，避免旧目录残留到 24h TTL。 */
+internal fun cleanupAiShareOutputDir(dir: File?) {
+    dir ?: return
+    runCatching { dir.deleteRecursively() }
 }
 
 private fun textPaint(size: Float, color: Int, bold: Boolean = false, mono: Boolean = false): TextPaint {

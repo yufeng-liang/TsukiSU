@@ -106,11 +106,7 @@ internal object ModuleFlashScanner {
             findings += matchIn(name, text)
             if (isScript(name)) scriptTexts[name] = text
         }
-        // customize.sh 引用的相对可执行路径：目标若在包里却没进扫描集合，补一条告警，
-        // 避免行为藏在扫描器看不到的脚本/二进制里。
-        scriptTexts.forEach { (script, text) ->
-            findings += referencedEntries(script, text, nameSet)
-        }
+        findings += referencedFindings(scriptTexts, nameSet)
         // 超出扫描预算时不能静默：前 1MB 干净、后面塞危险动作是最省事的绕过方式。
         if (budget <= 0) findings += TRUNCATED_FINDING
         return Report(findings, confidenceOf(findings), scanned)
@@ -121,19 +117,25 @@ internal object ModuleFlashScanner {
         val findings = mutableListOf<Finding>()
         var scanned = 0
         var budget = MAX_TOTAL_CHARS
+        val nameSet = mutableSetOf<String>()
+        val scriptTexts = mutableMapOf<String, String>()
         var entry: ZipEntry? = zip.nextEntry
         while (entry != null && budget > 0) {
             val name = entry.name
+            nameSet += name
             if (wanted(name)) {
                 val text = readCapped(zip, budget)
                 if (text.isNotEmpty()) {
                     scanned++
                     budget -= text.length
                     findings += matchIn(name, text)
+                    if (isScript(name)) scriptTexts[name] = text
                 }
             }
             entry = zip.nextEntry
         }
+        // 与 file:// 路径共用同一套跨文件引用检查：SAF 选择器不能漏掉藏在被引用条目里的行为。
+        findings += referencedFindings(scriptTexts, nameSet)
         if (budget <= 0) findings += TRUNCATED_FINDING
         return Report(findings, confidenceOf(findings), scanned)
     }
@@ -151,6 +153,17 @@ internal object ModuleFlashScanner {
     /** 条目是否为脚本（带脚本后缀）；shebang 判断在 [matchIn] 里兜底未知后缀。 */
     private fun isScript(name: String): Boolean =
         TEXT_SUFFIXES.any { name.endsWith(it, ignoreCase = true) }
+
+    /**
+     * 跨文件引用告警的共用入口：两条扫描路径（file:// 与 content://）都走这里，避免一边
+     * 查了被引用脚本、另一边漏掉。[scriptTexts] 是已读出的脚本条目名 → 文本，[names] 是包内全部条目名。
+     */
+    internal fun referencedFindings(
+        scriptTexts: Map<String, String>,
+        names: Set<String>,
+    ): List<Finding> = scriptTexts.flatMap { (script, text) ->
+        referencedEntries(script, text, names)
+    }
 
     /**
      * 解析脚本里引用的相对可执行路径：目标存在于包内、却不在扫描集合里时补告警。

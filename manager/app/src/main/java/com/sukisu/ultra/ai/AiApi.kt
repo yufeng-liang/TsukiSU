@@ -279,7 +279,7 @@ object AiApiClient {
         applyCustomHeaders(builder, config)
         return withCall(builder.build(), config, RunProgress()) { response ->
             val root = runCatching {
-                json.parseToJsonElement(response.body.string()) as? JsonObject
+                json.parseToJsonElement(response.readBodyText()) as? JsonObject
             }.getOrNull() ?: throw AiApiException("Unexpected model list response")
             root["error"]?.let { throw AiApiException(it.errorText(), it.errorStatusCode()) }
             val array = when (format) {
@@ -416,7 +416,7 @@ object AiApiClient {
                 // Some gateways stream plain JSON objects one per line.
                 parseOpenAiNdjson(readLine, onDelta, onReasoning)
             } else {
-                val body = response.body.string()
+                val body = response.readBodyText()
                 if (config.streaming && body.trimStart().startsWith("data:")) {
                     // Some proxies omit or mislabel the SSE content type.
                     parseOpenAiStream(body.lineSupplier(), onDelta, onReasoning)
@@ -437,13 +437,13 @@ object AiApiClient {
         val calls = sortedMapOf<Int, MutableToolCall>()
         var finishReason: String? = null
         var usage: AiUsage? = null
+        val faults = SseFaults()
+        val accumulator = SseAccumulator()
         var line = readLine()
         while (line != null) {
-            val trimmed = line.trim()
-            if (trimmed.startsWith("data:")) {
-                val data = trimmed.removePrefix("data:").trim()
-                if (data.isNotEmpty() && data != "[DONE]") {
-                    parseOpenAiChunk(data, text, calls, onDelta, reasoning, onReasoning) {
+            accumulator.feed(line) { payload ->
+                if (payload.isNotEmpty() && payload != "[DONE]") {
+                    parseOpenAiChunk(payload, text, calls, onDelta, reasoning, onReasoning, faults) {
                         usage = it
                     }?.let { finishReason = it }
                 }
@@ -469,10 +469,11 @@ object AiApiClient {
         val calls = sortedMapOf<Int, MutableToolCall>()
         var finishReason: String? = null
         var usage: AiUsage? = null
+        val faults = SseFaults()
         var line = readLine()
         while (line != null) {
             if (line.isNotBlank()) {
-                parseOpenAiChunk(line.trim(), text, calls, onDelta, reasoning, onReasoning) {
+                parseOpenAiChunk(line.trim(), text, calls, onDelta, reasoning, onReasoning, faults) {
                     usage = it
                 }?.let { finishReason = it }
             }
@@ -494,9 +495,13 @@ object AiApiClient {
         onDelta: (String) -> Unit,
         reasoning: StringBuilder,
         onReasoning: (String) -> Unit,
+        faults: SseFaults,
         onUsage: (AiUsage) -> Unit,
     ): String? {
-        val root = runCatching { json.parseToJsonElement(raw) as? JsonObject }.getOrNull() ?: return null
+        val root = runCatching { json.parseToJsonElement(raw) as? JsonObject }.getOrNull() ?: run {
+            faults.record(raw)
+            return null
+        }
         root["error"]?.let { throw AiApiException(it.errorText(), it.errorStatusCode()) }
         root.obj("usage")?.toOpenAiUsage()?.let(onUsage)
         val choice = root.arr("choices")?.firstOrNull() as? JsonObject ?: return null
@@ -739,7 +744,7 @@ object AiApiClient {
             if (config.streaming) {
                 parseOllamaStream(readLine, onDelta, onReasoning)
             } else {
-                parseOllamaBody(response.body.string(), onDelta, onReasoning)
+                parseOllamaBody(response.readBodyText(), onDelta, onReasoning)
             }
         }
     }
@@ -901,7 +906,7 @@ object AiApiClient {
             if (config.streaming && contentType.contains("event-stream", ignoreCase = true)) {
                 parseAnthropicStream(response.readLineSupplier(), onDelta, onReasoning)
             } else {
-                val body = response.body.string()
+                val body = response.readBodyText()
                 if (config.streaming && (
                         body.trimStart().startsWith("event:") ||
                             body.trimStart().startsWith("data:")
@@ -1038,87 +1043,88 @@ object AiApiClient {
         val toolBlocks = mutableMapOf<Int, MutableToolCall>()
         var stopReason: String? = null
         var usage: AiUsage? = null
+        val faults = SseFaults()
+        val accumulator = SseAccumulator()
+        var stopped = false
         var line = readLine()
-        loop@ while (line != null) {
-            val trimmed = line.trim()
-            if (trimmed.startsWith("data:")) {
-                val data = trimmed.removePrefix("data:").trim()
-                if (data.isNotEmpty()) {
-                    val root = runCatching { json.parseToJsonElement(data) as? JsonObject }.getOrNull()
-                    if (root != null) {
-                        when (root.str("type")) {
-                            "error" -> throw AiApiException(
-                                root["error"].errorText(),
-                                root["error"].errorStatusCode() ?: root.errorStatusCode(),
+        while (line != null && !stopped) {
+            accumulator.feed(line) { data ->
+                if (data.isEmpty()) return@feed
+                val root = runCatching { json.parseToJsonElement(data) as? JsonObject }.getOrNull() ?: run {
+                    faults.record(data)
+                    return@feed
+                }
+                when (root.str("type")) {
+                    "error" -> throw AiApiException(
+                        root["error"].errorText(),
+                        root["error"].errorStatusCode() ?: root.errorStatusCode(),
+                    )
+                    "message_start" -> {
+                        (root["message"] as? JsonObject)?.obj("usage")?.toAnthropicUsage()
+                            ?.let { usage = it }
+                    }
+                    "content_block_start" -> {
+                        val index = root.int("index") ?: 0
+                        val block = root["content_block"] as? JsonObject
+                        if (block?.str("type") == "tool_use") {
+                            toolBlocks[index] = MutableToolCall(
+                                id = block.str("id").orEmpty(),
+                                name = block.str("name").orEmpty(),
+                                initialInput = block["input"]?.takeUnless { it is JsonNull }?.toString(),
                             )
-                            "message_start" -> {
-                                (root["message"] as? JsonObject)?.obj("usage")?.toAnthropicUsage()
-                                    ?.let { usage = it }
+                        } else if (block?.str("type") == "thinking") {
+                            val chunk = block.str("thinking").orEmpty()
+                            if (chunk.isNotEmpty()) {
+                                reasoning.append(chunk)
+                                onReasoning(chunk)
                             }
-                            "content_block_start" -> {
-                                val index = root.int("index") ?: 0
-                                val block = root["content_block"] as? JsonObject
-                                if (block?.str("type") == "tool_use") {
-                                    toolBlocks[index] = MutableToolCall(
-                                        id = block.str("id").orEmpty(),
-                                        name = block.str("name").orEmpty(),
-                                        initialInput = block["input"]?.takeUnless { it is JsonNull }?.toString(),
-                                    )
-                                } else if (block?.str("type") == "thinking") {
-                                    val chunk = block.str("thinking").orEmpty()
-                                    if (chunk.isNotEmpty()) {
-                                        reasoning.append(chunk)
-                                        onReasoning(chunk)
-                                    }
-                                }
-                            }
-
-                            "content_block_delta" -> {
-                                val index = root.int("index") ?: 0
-                                val delta = root["delta"] as? JsonObject
-                                when (delta?.str("type")) {
-                                    "text_delta" -> {
-                                        val chunk = delta.str("text").orEmpty()
-                                        if (chunk.isNotEmpty()) {
-                                            text.append(chunk)
-                                            onDelta(chunk)
-                                        }
-                                    }
-
-                                    "input_json_delta" -> {
-                                        toolBlocks.getOrPut(index) { MutableToolCall() }.arguments
-                                            .append(delta.str("partial_json").orEmpty())
-                                    }
-
-                                    "thinking_delta" -> {
-                                        val chunk = delta.str("thinking").orEmpty()
-                                        if (chunk.isNotEmpty()) {
-                                            reasoning.append(chunk)
-                                            onReasoning(chunk)
-                                        }
-                                    }
-                                }
-                            }
-
-                            "message_delta" -> {
-                                stopReason = (root["delta"] as? JsonObject)?.str("stop_reason") ?: stopReason
-                                root.obj("usage")?.toAnthropicUsage()?.let { next ->
-                                    val base = usage
-                                    val input = base?.inputTokens ?: next.inputTokens
-                                    val output = next.outputTokens.takeIf { it > 0 } ?: base?.outputTokens ?: 0
-                                    usage = AiUsage(
-                                        inputTokens = input,
-                                        outputTokens = output,
-                                        cachedTokens = base?.cachedTokens ?: next.cachedTokens,
-                                        reasoningTokens = base?.reasoningTokens ?: next.reasoningTokens,
-                                        totalTokens = input + output,
-                                    )
-                                }
-                            }
-
-                            "message_stop" -> break@loop
                         }
                     }
+
+                    "content_block_delta" -> {
+                        val index = root.int("index") ?: 0
+                        val delta = root["delta"] as? JsonObject
+                        when (delta?.str("type")) {
+                            "text_delta" -> {
+                                val chunk = delta.str("text").orEmpty()
+                                if (chunk.isNotEmpty()) {
+                                    text.append(chunk)
+                                    onDelta(chunk)
+                                }
+                            }
+
+                            "input_json_delta" -> {
+                                toolBlocks.getOrPut(index) { MutableToolCall() }.arguments
+                                    .append(delta.str("partial_json").orEmpty())
+                            }
+
+                            "thinking_delta" -> {
+                                val chunk = delta.str("thinking").orEmpty()
+                                if (chunk.isNotEmpty()) {
+                                    reasoning.append(chunk)
+                                    onReasoning(chunk)
+                                }
+                            }
+                        }
+                    }
+
+                    "message_delta" -> {
+                        stopReason = (root["delta"] as? JsonObject)?.str("stop_reason") ?: stopReason
+                        root.obj("usage")?.toAnthropicUsage()?.let { next ->
+                            val base = usage
+                            val input = base?.inputTokens ?: next.inputTokens
+                            val output = next.outputTokens.takeIf { it > 0 } ?: base?.outputTokens ?: 0
+                            usage = AiUsage(
+                                inputTokens = input,
+                                outputTokens = output,
+                                cachedTokens = base?.cachedTokens ?: next.cachedTokens,
+                                reasoningTokens = base?.reasoningTokens ?: next.reasoningTokens,
+                                totalTokens = input + output,
+                            )
+                        }
+                    }
+
+                    "message_stop" -> stopped = true
                 }
             }
             line = readLine()
@@ -1175,9 +1181,50 @@ object AiApiClient {
         return { source.readUtf8Line() }
     }
 
+    /** 读取响应体；body 为空时抛可读错误，避免平台类型裸取造成理论 NPE。 */
+    private fun Response.readBodyText(): String =
+        body?.string() ?: throw AiApiException("empty response body")
+
     private fun String.lineSupplier(): () -> String? {
         val lines = lineSequence().iterator()
         return { if (lines.hasNext()) lines.next() else null }
+    }
+
+    /**
+     * SSE 事件缓冲：按规范在空行边界派发。同一事件允许携带多个 `data:` 字段，
+     * 字段之间用 `\n` 拼成一个 payload；`event:`/`id:`/`retry:`/注释行不重置 data 缓冲，
+     * 留到空行一起派发，避免把一条被拆到多行的 JSON 当成两帧各自解析失败。
+     */
+    internal class SseAccumulator {
+        private val dataLines = mutableListOf<String>()
+
+        fun feed(line: String, onEvent: (String) -> Unit) {
+            val trimmed = line.trim()
+            if (trimmed.isEmpty()) {
+                dispatch(onEvent)
+                return
+            }
+            if (trimmed.startsWith("data:")) {
+                dataLines.add(trimmed.removePrefix("data:").trim())
+            }
+            // 其余字段（event/id/retry/注释/未知字段）按规范忽略，不动 data 缓冲。
+        }
+
+        private fun dispatch(onEvent: (String) -> Unit) {
+            if (dataLines.isNotEmpty()) onEvent(dataLines.joinToString("\n"))
+            dataLines.clear()
+        }
+    }
+
+    /** 流式坏帧计数与日志：解析失败的帧不静默丢弃，计入次数并打日志便于排障。 */
+    internal class SseFaults {
+        var count = 0
+            private set
+
+        fun record(raw: String) {
+            count++
+            Log.w(LOG_TAG, "丢弃无法解析的流式帧 #$count（长度 ${raw.length}，前缀 ${raw.take(60)}）")
+        }
     }
 
     private fun request(url: String, config: AiConfig, resolved: ResolvedProvider, body: String): Request {
@@ -1268,10 +1315,20 @@ object AiApiClient {
         }
     }
 
+    /** 内置鉴权头：由供应商 Key 统一写入，自定义头不得覆盖或丢弃。 */
+    private val PROTECTED_AUTH_HEADERS = setOf("authorization", "x-api-key", "api-key")
+
     private fun applyCustomHeaders(builder: Request.Builder, config: AiConfig) {
         if (!config.advancedMode) return
         config.advancedOptions().headers.forEach { (name, value) ->
-            if (name.isNotBlank()) builder.header(name, value)
+            if (name.isBlank()) return@forEach
+            if (name.lowercase() in PROTECTED_AUTH_HEADERS) {
+                // 内置 Bearer/x-api-key/api-key 来自供应商配置的 Key；自定义头覆盖它会把
+                // 已填的 Key 静默替换掉，这里直接忽略并记日志，不参与请求组装。
+                Log.w(LOG_TAG, "忽略自定义鉴权头 $name：内置 Authorization/x-api-key/api-key 优先")
+                return@forEach
+            }
+            builder.header(name, value)
         }
     }
 
@@ -1576,25 +1633,9 @@ internal fun OkHttpClient.Builder.applyProxyAndTrust(options: AiAdvancedOptions)
 }
 
 private fun buildProxy(raw: String): Proxy? {
-    val value = raw.trim()
-    if (value.isEmpty()) return null
-    val scheme: String
-    val hostPort: String
-    if (value.contains("://")) {
-        scheme = value.substringBefore("://").trim()
-        hostPort = value.substringAfter("://").trim()
-        if (scheme !in setOf("http", "https")) return null
-    } else {
-        scheme = "http"
-        hostPort = value
-    }
-    val separator = hostPort.lastIndexOf(':')
-    if (separator <= 0 || separator == hostPort.length - 1) return null
-    val host = hostPort.substring(0, separator).trim()
-    val port = hostPort.substring(separator + 1).toIntOrNull() ?: return null
-    if (host.isEmpty() || port !in 1..65535) return null
-    val type = Proxy.Type.HTTP
-    return Proxy(type, InetSocketAddress(host, port))
+    // 解析口径与设置归一化收敛到 [AiAdvancedOptions.parseProxySpec]，支持 IPv6 字面量。
+    val spec = AiAdvancedOptions.parseProxySpec(raw) ?: return null
+    return Proxy(Proxy.Type.HTTP, InetSocketAddress(spec.host, spec.port))
 }
 
 /**

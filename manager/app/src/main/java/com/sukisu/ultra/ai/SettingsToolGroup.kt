@@ -18,7 +18,8 @@ import kotlinx.serialization.json.JsonPrimitive
  *    改设置是不可回滚的持久变更，不该出现「以后都别再问我」这种免打扰。
  *
  * root 为什么不放在统一入口：白名单里绝大多数键就是 SharedPreferences 的普通读写，
- * 不需要 root；只有 builtin_zygisk 走 ksud、动态壁纸要把文件搬进私有目录才需要。
+ * 不需要 root；只有 builtin_zygisk 走 ksud、设置动态壁纸（把选中文件搬进私有目录）才需要。
+ * 清除动态壁纸只删私有目录里的文件和偏好键，同样不需要 root。
  * 放在入口的后果是无 root 时整个设置域都改不了，而界面侧照样能改——同一台设备上
  * 助手和用户看到两种能力，比多写几行判断更容易误导。所以 root 检查下移到具体分支。
  *
@@ -76,7 +77,7 @@ internal object SettingsToolGroup : AiToolGroup {
         AiToolSpec(
             name = "settings_clear_dynamic_wallpaper",
             description = "Remove the animated wallpaper and fall back to the static background. Needs the " +
-                "settings capability, root and confirmation.",
+                "settings capability and confirmation; it only deletes files in app-private storage, so no root is required.",
             parameters = AiTools.objectSchema(),
         ),
     )
@@ -190,7 +191,7 @@ internal object SettingsToolGroup : AiToolGroup {
 
     private suspend fun clearDynamicWallpaper(context: AiToolContext): String {
         context.requireCapability(AiCapability.SETTINGS)
-        context.requireRoot()
+        // 清除只删应用私有目录（filesDir/cacheDir）里的壁纸文件和偏好键，不碰 root shell，不需要 root。
         val service = context.host.settings ?: return NO_SERVICE
         val approved = context.confirm(
             title = aiContext.getString(R.string.ai_approval_setting),

@@ -34,16 +34,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Visibility
-import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Button
@@ -211,41 +206,36 @@ internal fun AiConfigEditorMaterial(
     val defaultProviderName = stringResource(R.string.ai_provider_default)
     var showProviderEditor by remember { mutableStateOf(false) }
     var editingProvider by remember { mutableStateOf<AiProvider?>(null) }
+    // 列表行删除与编辑弹窗删除共用同一个二次确认状态，避免误触直接清空配置。
+    var providerPendingDelete by remember { mutableStateOf<AiProvider?>(null) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val detected = if (draft.resolvedEndpoint().isNotBlank()) draft.effectiveFormat() else null
 
-    /** 按 id 删除提供商；删掉当前项时回落到第一个剩下的，并同步它的推理档位。 */
+    /** 按 id 删除提供商；回落到剩余第一个、删空时清旧字段的规则统一走共享层。 */
     fun deleteProvider(id: String) {
-        val remaining = removeProvider(draft.providers, id)
-        if (remaining.size == draft.providers.size) return
-        if (currentProvider?.id == id) {
-            val next = fallbackProvider(remaining, null) ?: return
-            val nextModel = next.models.firstOrNull { it.id == next.modelId }
-                ?: next.models.firstOrNull()
-            onDraftChange(
-                draft.copy(
-                    providers = remaining,
-                    currentProviderId = next.id,
-                    currentModelId = next.modelId.ifBlank { nextModel?.id.orEmpty() },
-                    thinkingMode = next.thinkingMode,
-                ),
-            )
-        } else {
-            onDraftChange(draft.copy(providers = remaining))
-        }
+        val updated = removeProviderFromConfig(draft, id)
+        if (updated != draft) onDraftChange(updated)
     }
     fun saveProvider(updated: AiProvider) {
         val providers = upsertProvider(draft.providers, updated)
-        onDraftChange(
-            draft.copy(
-                providers = providers,
-                currentProviderId = updated.id,
-                currentModelId = updated.modelId.ifBlank {
-                    updated.models.firstOrNull()?.id.orEmpty()
-                },
-            ),
-        )
+        // 与 Miuix 口径一致：只有新增提供商、或被编辑的本来就是当前提供商时才切为当前；
+        // 编辑另一个已有提供商不应抢走当前选择（与删除非当前提供商不动当前项的对称规则）。
+        val becomesCurrent = !draft.providers.any { it.id == updated.id } ||
+            updated.id == currentProvider?.id
+        if (becomesCurrent) {
+            onDraftChange(
+                draft.copy(
+                    providers = providers,
+                    currentProviderId = updated.id,
+                    currentModelId = updated.modelId.ifBlank {
+                        updated.models.firstOrNull()?.id.orEmpty()
+                    },
+                ),
+            )
+        } else {
+            onDraftChange(draft.copy(providers = providers))
+        }
     }
 
     val providerModels = currentProvider?.models.orEmpty()
@@ -281,17 +271,20 @@ internal fun AiConfigEditorMaterial(
     /** 手填的模型 ID 直接落库，不要求它出现在拉取回来的列表里。 */
     fun applyModelId(id: String) {
         val provider = currentProvider
+        // 手填也是一次切换模型：与 [selectModel] 一致，把推理档位重置为默认 AUTO，避免旧档位残留。
+        val nextThinking = AiThinkingMode.AUTO
         if (provider != null && draft.providers.any { it.id == provider.id }) {
             onDraftChange(
                 draft.copy(
                     providers = draft.providers.map {
-                        if (it.id == provider.id) it.copy(modelId = id) else it
+                        if (it.id == provider.id) it.copy(modelId = id, thinkingMode = nextThinking) else it
                     },
                     currentModelId = id,
+                    thinkingMode = nextThinking,
                 ),
             )
         } else {
-            onDraftChange(draft.copy(model = id, currentModelId = id))
+            onDraftChange(draft.copy(model = id, currentModelId = id, thinkingMode = nextThinking))
         }
     }
     // 配好地址与 Key 后自动拉一次模型目录；已有目录就不重复请求。
@@ -335,7 +328,6 @@ internal fun AiConfigEditorMaterial(
                 AiProviderRowMaterial(
                     provider = provider,
                     selected = provider.id == currentProvider?.id,
-                    canDelete = draft.providers.size > 1,
                     onClick = {
                         val modelId = provider.modelId.ifBlank {
                             provider.models.firstOrNull()?.id.orEmpty()
@@ -354,7 +346,7 @@ internal fun AiConfigEditorMaterial(
                         editingProvider = provider
                         showProviderEditor = true
                     },
-                    onDelete = { deleteProvider(provider.id) },
+                    onDelete = { providerPendingDelete = provider },
                 )
             }
             OutlinedButton(
@@ -473,8 +465,15 @@ internal fun AiConfigEditorMaterial(
                     val picked = textModels.getOrNull(index - 1)
                     onDraftChange(draft.copy(fastModel = picked?.id.orEmpty()))
                 },
+                onManualEntry = { id -> onDraftChange(draft.copy(fastModel = id)) },
                 onExpand = { onFetchModels(false) },
                 modifier = Modifier.fillMaxWidth(),
+            )
+            // 标题生成默认关闭推理：标题模型不参与推理强度选择，这里把规则讲清楚。
+            Text(
+                text = stringResource(R.string.ai_title_model_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             // 生图模型与高级 API 模式紧跟快速模型：模型之外的额外能力放在一起
             AiDropdownField(
@@ -488,6 +487,7 @@ internal fun AiConfigEditorMaterial(
                     val picked = imageModels.getOrNull(index - 1)
                     onDraftChange(draft.copy(imageModel = picked?.id.orEmpty()))
                 },
+                onManualEntry = { id -> onDraftChange(draft.copy(imageModel = id)) },
                 onExpand = { onFetchModels(false) },
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -931,6 +931,43 @@ internal fun AiConfigEditorMaterial(
         )
     }
 
+    providerPendingDelete?.let { pending ->
+        AlertDialog(
+            onDismissRequest = { providerPendingDelete = null },
+            title = { Text(stringResource(R.string.ai_provider_delete_title)) },
+            text = {
+                Text(
+                    stringResource(
+                        R.string.ai_provider_delete_message,
+                        pending.name.ifBlank { defaultProviderName },
+                    )
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        haptics.tap()
+                        deleteProvider(pending.id)
+                        providerPendingDelete = null
+                    },
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error,
+                    ),
+                ) {
+                    Text(stringResource(R.string.ai_delete_message_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    haptics.tap()
+                    providerPendingDelete = null
+                }) {
+                    Text(stringResource(android.R.string.cancel))
+                }
+            },
+        )
+    }
+
     pendingRiskKind?.let { kind ->
         AiRiskDialogMaterial(
             kind = kind,
@@ -1309,7 +1346,6 @@ private fun ReasoningEffortSection(
 private fun AiProviderRowMaterial(
     provider: AiProvider,
     selected: Boolean,
-    canDelete: Boolean,
     onClick: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
@@ -1364,19 +1400,17 @@ private fun AiProviderRowMaterial(
         ) {
             Text(stringResource(R.string.ai_provider_edit))
         }
-        if (canDelete) {
-            IconButton(
-                onClick = {
-                    haptics.tap()
-                    onDelete()
-                },
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Delete,
-                    contentDescription = stringResource(R.string.ai_provider_delete),
-                    tint = MaterialTheme.colorScheme.error,
-                )
-            }
+        IconButton(
+            onClick = {
+                haptics.tap()
+                onDelete()
+            },
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Delete,
+                contentDescription = stringResource(R.string.ai_provider_delete),
+                tint = MaterialTheme.colorScheme.error,
+            )
         }
     }
 }

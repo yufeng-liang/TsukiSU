@@ -110,13 +110,59 @@ class AiSettingsLogicTest {
     }
 
     @Test
-    fun removeKeepsTheLastProvider() {
+    fun removeAllowsDeletingTheLastProvider() {
         val first = AiProvider(id = "p1", name = "A", endpoint = "https://a.example.com")
         val second = AiProvider(id = "p2", name = "B", endpoint = "https://b.example.com")
 
         assertEquals(listOf("p2"), removeProvider(listOf(first, second), "p1").map { it.id })
-        // 只剩一个时不动，保证任何时候都有可用提供商
-        assertEquals(listOf("p1"), removeProvider(listOf(first), "p1").map { it.id })
+        // 最后一个也允许删除，返回空列表，不再静默保留原列表。
+        assertTrue(removeProvider(listOf(first), "p1").isEmpty())
+    }
+
+    @Test
+    fun removeProviderFromConfigFallsBackAndClearsLegacyFieldsWhenEmpty() {
+        val first = AiProvider(
+            id = "p1",
+            name = "A",
+            endpoint = "https://a.example.com",
+            models = listOf(AiModelInfo(id = "m1")),
+            modelId = "m1",
+            thinkingMode = AiThinkingMode.HIGH,
+        )
+        val second = AiProvider(
+            id = "p2",
+            name = "B",
+            endpoint = "https://b.example.com",
+            models = listOf(AiModelInfo(id = "m2")),
+            modelId = "",
+        )
+        val config = AiConfig(
+            providers = listOf(first, second),
+            currentProviderId = "p1",
+            currentModelId = "m1",
+            endpoint = "https://legacy.example.com",
+            apiKey = "legacy-key",
+            model = "legacy-model",
+        )
+
+        // 删当前项：回落到剩下的第一个，并同步它的模型与推理档位。
+        val fallback = removeProviderFromConfig(config, "p1")
+        assertEquals(listOf("p2"), fallback.providers.map { it.id })
+        assertEquals("p2", fallback.currentProviderId)
+        assertEquals("m2", fallback.currentModelId)
+        assertEquals(second.thinkingMode, fallback.thinkingMode)
+
+        // 删掉最后一个：清空旧单配置字段，防止下次 load() 迁移出一个 legacy 提供商。
+        val emptied = removeProviderFromConfig(removeProviderFromConfig(config, "p2"), "p1")
+        assertTrue(emptied.providers.isEmpty())
+        assertEquals("", emptied.currentProviderId)
+        assertEquals("", emptied.currentModelId)
+        assertEquals("", emptied.endpoint)
+        assertEquals("", emptied.apiKey)
+        assertEquals("", emptied.model)
+
+        // 不存在的 id 原样返回。
+        assertEquals(config, removeProviderFromConfig(config, "missing"))
     }
 
     @Test

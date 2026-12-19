@@ -8,6 +8,9 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 
+/** 归一化后的代理地址：scheme/主机/端口，供设置归一化与 OkHttp 客户端构建共用。 */
+internal data class ProxySpec(val scheme: String, val host: String, val port: Int)
+
 /**
  * Expert-only API request options. They are stored as JSON so new provider
  * knobs can be added without another settings screen, and they are only applied
@@ -170,34 +173,59 @@ data class AiAdvancedOptions(
 
         /**
          * 归一化代理配置；格式不合法时回落到空串（走系统默认代理），不抛错。
-         * 支持 `http://host:port`、`https://host:port`、`host:port` 三种写法。
+         * 支持 `http://host:port`、`https://host:port`、`host:port` 三种写法，
+         * IPv6 字面量按 `[::1]:7890` 解析。
          */
         private fun normalizeProxy(raw: String): String {
+            val spec = parseProxySpec(raw) ?: return ""
+            return buildString {
+                append(spec.scheme)
+                append("://")
+                // IPv6 字面量必须带方括号，否则 `http://::1:7890` 的端口切分是歧义的。
+                append(if (spec.host.contains(':')) "[${spec.host}]" else spec.host)
+                append(':')
+                append(spec.port)
+            }
+        }
+
+        /**
+         * 代理地址解析的唯一口径（设置归一化与 OkHttp 客户端构建共用，避免两份规则分叉）。
+         * 支持 IPv4 主机、IPv6 字面量 `[::1]:port`；scheme 白名单 http/https，端口 1..65535。
+         * 格式不合法返回 null，调用方回落系统默认代理，不抛错。
+         */
+        internal fun parseProxySpec(raw: String): ProxySpec? {
             val value = raw.trim()
-            if (value.isEmpty() || value.length > MAX_PROXY_LENGTH) return ""
-            if ('\r' in value || '\n' in value) return ""
+            if (value.isEmpty() || value.length > MAX_PROXY_LENGTH) return null
+            if ('\r' in value || '\n' in value) return null
             val scheme: String
             val hostPort: String
             if (value.contains("://")) {
                 scheme = value.substringBefore("://").trim()
                 hostPort = value.substringAfter("://").trim()
-                if (scheme !in setOf("http", "https")) return ""
+                if (scheme !in setOf("http", "https")) return null
             } else {
                 scheme = "http"
                 hostPort = value
             }
-            val separator = hostPort.lastIndexOf(':')
-            if (separator <= 0 || separator == hostPort.length - 1) return ""
-            val host = hostPort.substring(0, separator).trim()
-            val port = hostPort.substring(separator + 1).toIntOrNull() ?: return ""
-            if (host.isEmpty() || host.length > 253 || port !in 1..65535) return ""
-            return buildString {
-                append(scheme.lowercase())
-                append("://")
-                append(host)
-                append(':')
-                append(port)
+            val host: String
+            val portPart: String
+            if (hostPort.startsWith("[")) {
+                // IPv6 字面量：[::1]:7890，括号内整段是地址，不能用冒号切分。
+                val close = hostPort.indexOf(']')
+                if (close < 0) return null
+                host = hostPort.substring(1, close)
+                val after = hostPort.substring(close + 1)
+                if (!after.startsWith(":")) return null
+                portPart = after.substring(1)
+            } else {
+                val separator = hostPort.lastIndexOf(':')
+                if (separator <= 0 || separator == hostPort.length - 1) return null
+                host = hostPort.substring(0, separator).trim()
+                portPart = hostPort.substring(separator + 1)
             }
+            val port = portPart.toIntOrNull() ?: return null
+            if (host.isEmpty() || host.length > 253 || port !in 1..65535) return null
+            return ProxySpec(scheme.lowercase(), host, port)
         }
 
         /** 额外 CA PEM 必须成对包含 BEGIN/END 标记；否则丢弃，保持系统信任。 */

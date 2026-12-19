@@ -89,6 +89,16 @@ object ModuleFlashManager {
 
     private const val DOWNLOAD_TIMEOUT_MS = 10 * 60 * 1000L
 
+    /**
+     * 刷入阶段整体看门狗时长。
+     *
+     * 下载、索引阶段都有超时兜底，唯独进了刷入阶段后 [flashModule] 是阻塞 JNI：脚本或 ksud
+     * 真挂起（既不退出也不等按键）时协程一直挂着，单槽位与前台服务被永久占用，取消也进不来。
+     * 这里给刷入阶段一个有界的整体超时：超时后只把内存状态收敛成失败并释放槽位，后台真实结果
+     * 以之后回读模块列表为准——不在这里判成功，也不重复发起刷写。
+     */
+    internal const val FLASH_TIMEOUT_MS = 10 * 60 * 1000L
+
     /** 已安装模块目录；ksud 的 uninstall 只在这里打 remove 标记。 */
     private const val MODULE_DIR = "/data/adb/modules"
 
@@ -583,9 +593,31 @@ object ModuleFlashManager {
         )
     }
 
+    /**
+     * 看门狗超时后的收尾状态（纯逻辑，便于单测）。
+     *
+     * 已写终态（成功/失败/已取消）的任务原样保留，不被超时覆盖；运行中阶段收敛成 FAILED。
+     * 刷入中途强停不安全，文案明确提示「可能已部分安装，先核对模块列表」，不承诺什么都没发生。
+     */
+    internal fun watchdogStateAfter(
+        current: AiModuleFlashState,
+        now: Long,
+    ): AiModuleFlashState {
+        if (!current.isRunning) return current
+        return current.copy(
+            phase = AiModuleFlashPhase.FAILED,
+            error = "The installer did not finish within the time limit. The module may be " +
+                "partially installed; check the module list before flashing again.",
+            awaitingKey = false,
+            finishedAt = now,
+        )
+    }
+
     fun cancel(id: String): Boolean {
         val snapshot = _state.value ?: return false
         if (snapshot.id != id) return false
+        // 刷入阶段是阻塞 JNI，ksud 可能已经装完：中途强行取消既不安全也收不住底层进程，
+        // 按设计只放行下载阶段（避免半装）。真挂起的兜底是 runFlash 里的看门狗超时收敛。
         if (snapshot.phase != AiModuleFlashPhase.DOWNLOADING) return false
         val job = jobs[id] ?: return false
         // job.cancel() 只停协程，下载服务那边会继续把文件下完并留在通知栏，所以要单独撤。
@@ -750,7 +782,7 @@ object ModuleFlashManager {
             moduleId = moduleId,
             startedAt = System.currentTimeMillis(),
         )
-        ModuleFlashService.start(ksuApp, id)
+        ModuleFlashService.start(ksuApp)
         // LAZY 起步：先把 job 放进 jobs 再 start。否则任务体可能在 jobs[id] = job 之前就结束
         // （探测失败、enqueue 返回 -1、zip 校验失败都是微秒级），finally 移除的是不存在的 key，
         // 这个已完成的 job 反而永久留在 map 里，之后整个进程内 jobs.isEmpty() 恒假。
@@ -804,20 +836,30 @@ object ModuleFlashManager {
         // 按行丢最旧的：旧实现触顶后直接丢弃后续行，用户永远看不到最新进度。
         val stdout = CappedLog(STDOUT_LIMIT)
         val stderr = CappedLog(STDERR_LIMIT)
-        val result = flashModule(
-            uri = uri,
-            onStdout = { line ->
-                stdout.append(line)
-                publishTail(id, stdout)
-            },
-            onStderr = { line ->
-                stderr.append(line)
-                publishTail(id, stderr)
-            },
-            // 直链下载下来的包和模块仓库安装一样按设置处理；用户自己挑的本地文件绝不删。
-            deleteSourceOnSuccess = false,
-            archiveSource = isKeepModuleZipEnabled(),
-        )
+        // 看门狗只兜「真挂起」：flashModule 是阻塞 JNI，超时取消打断不了底层调用，
+        // 所以超时后只收敛内存状态，不代表底层已经退出；后台装没装上以回读为准。
+        val result = withTimeoutOrNull(FLASH_TIMEOUT_MS.milliseconds) {
+            flashModule(
+                uri = uri,
+                onStdout = { line ->
+                    stdout.append(line)
+                    publishTail(id, stdout)
+                },
+                onStderr = { line ->
+                    stderr.append(line)
+                    publishTail(id, stderr)
+                },
+                // 直链下载下来的包和模块仓库安装一样按设置处理；用户自己挑的本地文件绝不删。
+                deleteSourceOnSuccess = false,
+                archiveSource = isKeepModuleZipEnabled(),
+            )
+        }
+        if (result == null) {
+            // 超时兜底：释放槽位、停前台服务、允许再次发起；不判成功、不触发第二次刷写。
+            // 阻塞调用若稍后才返回，flushTail 看到终态非运行中不会回写日志，旧结果盖不上这条失败态。
+            finish(id) { watchdogStateAfter(it, System.currentTimeMillis()) }
+            return
+        }
         val output = stdout.toString().trim()
         val errorText = stderr.toString().trim()
         val succeeded = result.code == 0
@@ -1223,18 +1265,31 @@ object ModuleFlashManager {
         )
     }
 
+    /** SHA-256 比对结论：读到且一致 / 读到但不一致 / 读取失败。 */
+    internal enum class HashCheckResult { MATCH, MISMATCH, UNREADABLE }
+
+    /**
+     * 摘要比对纯逻辑（便于单测）：读不到摘要（null/空串）归 [HashCheckResult.UNREADABLE]，
+     * 这是读取侧故障，不等于包被篡改；只有成功读到且不一致才是 [HashCheckResult.MISMATCH]。
+     */
+    internal fun classifyHash(actual: String?, expected: String): HashCheckResult = when {
+        actual == null || actual.isBlank() -> HashCheckResult.UNREADABLE
+        actual.equals(expected, ignoreCase = true) -> HashCheckResult.MATCH
+        else -> HashCheckResult.MISMATCH
+    }
+
     /**
      * 源声明了 SHA-256 就校验一遍落盘文件。
      *
      * 白名单 host（GitHub Release）的哈希由下载服务流式校验，这里只补非白名单源：
      * 那些地址带着 expected 会被服务层判 URL_NOT_ALLOWED，只能等文件落盘后再算。
-     * 校验不过就删文件再抛，与 [verifyDownloadedZip] 的处理保持一致。
+     * 读到的摘要与声明不符才删文件再抛；读取失败（IO 异常/空流）单列「无法校验」，不删包、不判不符。
      */
     private fun verifyRepoHash(uri: Uri, asset: ReleaseAssetInfo) {
         val expected = ExpectedFile.parse(asset.size, asset.sha256) ?: return
         if (expected.sha256.isBlank()) return
         if (RegistryUrls.isAllowedReleaseDownloadUrl(asset.downloadUrl.trim())) return
-        val actual = runCatching {
+        val read = runCatching {
             ksuApp.contentResolver.openInputStream(uri)?.use { input ->
                 val digest = java.security.MessageDigest.getInstance("SHA-256")
                 val buffer = ByteArray(64 * 1024)
@@ -1244,18 +1299,28 @@ object ModuleFlashManager {
                     digest.update(buffer, 0, read)
                 }
                 digest.digest().joinToString("") { "%02x".format(it) }
-            }.orEmpty()
-        }.getOrDefault("")
-        if (actual.isNotBlank() && actual.equals(expected.sha256, ignoreCase = true)) return
-        runCatching {
-            ksuApp.contentResolver.delete(uri, null, null)
-        }.onFailure {
-            Log.w(TAG, "could not delete the mismatched download", it)
+            }
         }
-        throw IllegalStateException(
-            "The downloaded file does not match the SHA-256 published by the module source. " +
-                "Nothing was flashed.",
-        )
+        when (classifyHash(read.getOrNull(), expected.sha256)) {
+            // 读取失败（IO 异常 / 流为 null / 摘要为空）单列「无法校验」：这是读取侧故障，不等于包被
+            // 篡改，不能删掉已下载的包——保留下来等用户重试，文案也要明确「校验没能跑成」而不是「不符」。
+            HashCheckResult.UNREADABLE -> throw IllegalStateException(
+                "Could not verify the SHA-256 of the downloaded package because the file " +
+                    "could not be read. Nothing was flashed; the downloaded file is kept for a retry.",
+            )
+            HashCheckResult.MATCH -> return
+            HashCheckResult.MISMATCH -> {
+                runCatching {
+                    ksuApp.contentResolver.delete(uri, null, null)
+                }.onFailure {
+                    Log.w(TAG, "could not delete the mismatched download", it)
+                }
+                throw IllegalStateException(
+                    "The downloaded file does not match the SHA-256 published by the module source. " +
+                        "Nothing was flashed.",
+                )
+            }
+        }
     }
 
     private fun verifyDownloadedZip(uri: Uri) {
@@ -1394,48 +1459,68 @@ object ModuleFlashManager {
             prefs.edit().remove(KEY_STATE).apply()
             return
         }
-        if (snapshot.isRunning) return
-        val json = JSONObject().apply {
+        val json = persistJson(snapshot) ?: return
+        // 记下「这次刷入发生在哪一次开机」：重启后要判断「需重启」是否已经过期。
+        json.put("bootEpoch", currentBootEpoch())
+        runCatching { prefs.edit().putString(KEY_STATE, json.toString()).apply() }
+    }
+
+    /**
+     * 终态 → 落盘 JSON（纯逻辑，便于单测）。运行中状态不落盘，返回 null。
+     *
+     * [awaitingKey] 一并存下：取消收尾时若脚本最后一行还在提示按键，冷启动恢复后这条
+     * 高亮提示不该丢。旧快照没有该字段时读取走默认值 false，兼容历史落盘。
+     */
+    internal fun persistJson(snapshot: AiModuleFlashState): JSONObject? {
+        if (snapshot.isRunning) return null
+        return JSONObject().apply {
             put("id", snapshot.id)
             put("phase", snapshot.phase.name)
             put("displayName", snapshot.displayName)
             put("progress", snapshot.progress)
             put("text", snapshot.text)
+            put("awaitingKey", snapshot.awaitingKey)
             put("exitCode", snapshot.exitCode)
             put("error", snapshot.error)
             put("needsReboot", snapshot.needsReboot)
             put("moduleId", snapshot.moduleId)
             put("startedAt", snapshot.startedAt)
             put("finishedAt", snapshot.finishedAt)
-            // 记下「这次刷入发生在哪一次开机」：重启后要判断「需重启」是否已经过期。
-            put("bootEpoch", currentBootEpoch())
         }
-        runCatching { prefs.edit().putString(KEY_STATE, json.toString()).apply() }
     }
+
+    /**
+     * 落盘 JSON → 状态（纯逻辑，便于单测）；解析失败返回 null，绝不因此崩溃。
+     *
+     * 未知阶段名兜底 FAILED，与消息快照侧 [com.sukisu.ultra.ai.AiFlashSnapshot.resolvedPhase]
+     * 同一口径：认不出来宁可红着让用户回读，也不能画成绿色成功。
+     */
+    internal fun restoreFromJson(raw: String): AiModuleFlashState? = runCatching {
+        val json = JSONObject(raw)
+        AiModuleFlashState(
+            id = json.optString("id"),
+            phase = runCatching {
+                AiModuleFlashPhase.valueOf(json.optString("phase"))
+            }.getOrDefault(AiModuleFlashPhase.FAILED),
+            displayName = json.optString("displayName"),
+            progress = json.optInt("progress"),
+            text = json.optString("text"),
+            awaitingKey = json.optBoolean("awaitingKey"),
+            exitCode = json.optInt("exitCode"),
+            error = json.optString("error"),
+            needsReboot = json.optBoolean("needsReboot"),
+            moduleId = json.optString("moduleId"),
+            startedAt = json.optLong("startedAt"),
+            finishedAt = json.optLong("finishedAt"),
+        )
+    }.getOrNull()
 
     /** 进程重启后把上一次的终态捞回来；解析失败就当没有，绝不因此崩溃。 */
     private fun restorePersistedState() {
         val raw = runCatching {
             ksuApp.getSharedPreferences(STATE_PREFS, Context.MODE_PRIVATE).getString(KEY_STATE, null)
         }.getOrNull() ?: return
-        val snapshot = runCatching {
-            val json = JSONObject(raw)
-            AiModuleFlashState(
-                id = json.optString("id"),
-                phase = runCatching {
-                    AiModuleFlashPhase.valueOf(json.optString("phase"))
-                }.getOrDefault(AiModuleFlashPhase.CANCELLED),
-                displayName = json.optString("displayName"),
-                progress = json.optInt("progress"),
-                text = json.optString("text"),
-                exitCode = json.optInt("exitCode"),
-                error = json.optString("error"),
-                needsReboot = json.optBoolean("needsReboot"),
-                moduleId = json.optString("moduleId"),
-                startedAt = json.optLong("startedAt"),
-                finishedAt = json.optLong("finishedAt"),
-            )
-        }.getOrNull() ?: return
+        val snapshot = restoreFromJson(raw) ?: return
         if (snapshot.id.isBlank() || snapshot.isRunning) return
         // 上一次落盘发生在另一次开机之前：设备已经重启过，「重启后生效」这个结论就过期了。
         // 不清掉的话卡片会永远挂着重启按钮，用户会以为模块一直没生效。

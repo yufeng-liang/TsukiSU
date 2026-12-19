@@ -12,6 +12,7 @@
   <string name="ai_endpoint">API address</string>
   <string name="ai_endpoint_hint">http://127.0.0.1:11434 or http://192.168.1.2:1234</string>
   <string name="ai_endpoint_invalid">Enter a valid http:// or https:// address</string>
+  <string name="ai_endpoint_plain_http_hint">Plain HTTP: your API key and chat content are sent without encryption</string>
   <string name="ai_api_key">API key (optional)</string>
   <string name="ai_api_key_hint">Leave empty for local servers without auth</string>
   <string name="ai_show_key">Show API key</string>
@@ -22,7 +23,7 @@
   <string name="ai_image_model_summary">Used for image generation or editing. Leave it off to use the main model.</string>
   <string name="ai_image_model_hint">OpenAI-compatible model for /v1/images/generations; leave empty to disable</string>
   <string name="ai_title_model">Fast model</string>
-  <string name="ai_title_model_hint">Used for session titles and chat suggestions. Blank = follow the main model.</string>
+  <string name="ai_title_model_hint">Used for session titles and chat suggestions. Blank = follow the main model. Title generation has reasoning turned off by default.</string>
   <string name="ai_title_model_with_usage">Fast model (for session titles and chat suggestions)</string>
   <string name="ai_thinking_unsupported_hint">Some levels are not supported by this model.</string>
   <string name="ai_format">API format</string>
@@ -134,7 +135,6 @@
   <string name="ai_fetch_models">Fetch models</string>
   <string name="ai_fetch_image_models">Fetch image models</string>
   <string name="ai_fetching_models">Fetching…</string>
-  <string name="ai_select_model">Select model</string>
   <string name="ai_no_models">The endpoint returned no models</string>
   <string name="ai_fetch_models_failed">Could not fetch models</string>
   <string name="ai_thinking_mode">Reasoning effort</string>
@@ -553,6 +553,7 @@
   <string name="ai_maintenance_selinux_warning">Turning SELinux off lowers system security. Use it for debugging only.</string>
   <string name="ai_maintenance_blocklist_warning">Blocking a module that the boot process needs can leave the device unbootable.</string>
   <string name="ai_maintenance_bugreport_detail">Collects logs, props, mounts, module state and more by running 20+ root commands. It can take a long time and the archive is written to the manager cache directory.</string>
+  <string name="ai_maintenance_bugreport_progress">Generating bug report…</string>
   <string name="ai_approval_proxy_mode">Change the GitHub download proxy</string>
   <string name="ai_approval_proxy_refresh">Refresh the proxy node list</string>
   <string name="ai_proxy_refreshing">Refreshing proxy nodes and measuring latency…</string>
@@ -842,4 +843,8 @@
   <string name="ai_module_flash_repo_preview_unverified">This source publishes no SHA-256, so only the size and the ZIP header are verified after download.</string>
   <string name="ai_module_flash_repo_resolving">Looking up %1$s in the module sources…</string>
   <string name="ai_module_flash_cancel_too_late">Too late to cancel: the installer already started, so this flash has to finish</string>
+  <string name="ai_settings_undecryptable_main">Saved API keys could not be decrypted (usually because the system encryption key is missing after moving to a new device). Nothing was overwritten; the old ciphertext was kept as a recovery clue. Enter the API key again to replace it.</string>
+  <string name="ai_settings_undecryptable_search">Saved web search API keys could not be decrypted. Enter them again under Web search to overwrite the old ciphertext.</string>
+  <string name="ai_settings_undecryptable_mcp">Saved MCP server headers could not be decrypted. Re-enter them in the MCP server details to overwrite the old ciphertext.</string>
+  <string name="ai_image_too_large">Each image must be 20 MB or smaller.</string>
 </resources>

@@ -39,28 +39,18 @@ class ModuleFlashService : Service() {
         private const val CHANNEL_ID = "module_flash_channel"
         private const val NOTIFICATION_ID = 9001
         private const val ACTION_START = "com.sukisu.ultra.action.MODULE_FLASH_START"
-        private const val ACTION_STOP = "com.sukisu.ultra.action.MODULE_FLASH_STOP"
 
-        fun start(context: Context, taskId: String) {
+        fun start(context: Context) {
             val intent = Intent(context, ModuleFlashService::class.java).apply {
                 action = ACTION_START
-                putExtra("taskId", taskId)
             }
             // 后台启动前台服务在部分 ROM 上会被拒；失败只是少了进程保活，刷入本身照跑。
             runCatching { ContextCompat.startForegroundService(context, intent) }
-        }
-
-        fun stop(context: Context) {
-            // 用 stopService 而不是 startService(ACTION_STOP)：后台应用在部分 ROM 上不允许
-            // 再起服务，那样 ACTION_STOP 根本送不到，前台通知会一直挂着。
-            runCatching { context.stopService(Intent(context, ModuleFlashService::class.java)) }
         }
     }
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var collectJob: Job? = null
-    private var lastTitle: String? = null
-    private var lastPhase: AiModuleFlashPhase? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -74,11 +64,6 @@ class ModuleFlashService : Service() {
             ACTION_START -> {
                 startForegroundCompat(buildNotification(ModuleFlashManager.state.value))
                 observeState()
-            }
-            ACTION_STOP -> {
-                collectJob?.cancel()
-                stopForegroundCompat()
-                stopSelf()
             }
         }
         return START_NOT_STICKY
@@ -114,8 +99,6 @@ class ModuleFlashService : Service() {
                 getString(R.string.ai_module_flash_notification_title, snapshot.displayName)
             else -> getString(R.string.ai_module_flash_notification_done, snapshot.displayName)
         }
-        lastTitle = title
-        lastPhase = snapshot?.phase
         val text = when {
             // 没有任务时别说「正在刷入」：这条通知只在服务刚起来、状态还没写进
             // ModuleFlashManager 的瞬间出现，说正在刷入会让用户以为后台真在装东西。

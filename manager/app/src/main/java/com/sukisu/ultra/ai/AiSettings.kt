@@ -8,6 +8,7 @@ import androidx.compose.runtime.Immutable
 import com.sukisu.ultra.R
 import com.sukisu.ultra.ai.api.AiModuleFlashPhase
 import com.sukisu.ultra.ai.api.AiModuleFlashState
+import com.sukisu.ultra.ai.host.ModuleFlashGuards
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -499,6 +500,12 @@ object AiSettings {
     var secureStoreUnavailable: Boolean = false
         private set
 
+    /**
+     * 是否出现过「有密文但解不开」的情况（典型是换机恢复后 Keystore 密钥缺失）。
+     * 界面可据此提示：旧配置无法解密，保存前会先把原始密文留证到 stash 键。
+     */
+    fun isUndecryptable(): Boolean = undecryptable
+
     private const val KEY_ENDPOINT = "endpoint"
     private const val KEY_API_KEY = "api_key"
     private const val KEY_MODEL = "model"
@@ -580,6 +587,19 @@ object AiSettings {
     private const val KEY_HISTORY = "chat_history"
     private const val KEY_SESSION_TITLE = "session_title"
 
+    /**
+     * 解密失败时原始密文的留证位置（与 [AiSearchSettings] / [AiMcpSettings] 同口径）。
+     *
+     * 换机恢复后 Keystore 密钥不随备份带走，旧密文注定解不开；不先抄一份就走 [save]，
+     * 用户填过的 Key / 供应商列表会被默认配置直接抹掉，之后也没法再尝试恢复。
+     */
+    private const val KEY_API_KEY_RECOVERY_STASH = "api_key_unreadable"
+    private const val KEY_PROVIDERS_RECOVERY_STASH = "providers_unreadable"
+
+    /** 上一次 [load] 是否碰到「ai_secrets 里有密文但解不开」。 */
+    @Volatile
+    private var undecryptable = false
+
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
     fun prefs(): SharedPreferences =
@@ -620,6 +640,7 @@ object AiSettings {
     }
 
     fun load(): AiConfig {
+        undecryptable = false
         val p = prefs()
         val stored = AiConfig(
             endpoint = p.getString(KEY_ENDPOINT, "").orEmpty(),
@@ -710,6 +731,9 @@ object AiSettings {
             if (legacy.contains(key)) legacy.edit().remove(key).apply()
             return value
         }
+        // 键存在且是加密密文却读不出来 = 密文解不开（换机恢复后 Keystore 密钥缺失），
+        // 不是「没配置」；标记出来供界面提示，并在下次保存前把原始密文留证。
+        if (AiSecureStore.hasEncrypted(secret, key)) undecryptable = true
         val old = legacy.getString(key, null) ?: return null
         // Keystore 不可用时迁移会失败：此时绝不能删掉旧明文，否则用户的 Key 直接丢失。
         val migrated = runCatching { AiSecureStore.putString(secret, key, old) }.isSuccess
@@ -744,18 +768,29 @@ object AiSettings {
     }
 
     fun save(config: AiConfig) {
+        // 密文解不开（换机恢复后 Keystore 密钥缺失）时，覆盖写盘前先把原始密文抄进 stash 留证，
+        // 理由见 [KEY_API_KEY_RECOVERY_STASH]；stash 不参与正常读取，只是后续恢复尝试的线索。
+        val secret = secretPrefs()
+        if (undecryptable) {
+            secret.getString(KEY_API_KEY, null)?.let { raw ->
+                secret.edit().putString(KEY_API_KEY_RECOVERY_STASH, raw).apply()
+            }
+            secret.getString(KEY_PROVIDERS, null)?.let { raw ->
+                secret.edit().putString(KEY_PROVIDERS_RECOVERY_STASH, raw).apply()
+            }
+        }
         // 敏感字段先写加密的 ai_secrets，再更新 ai_assistant：中途失败时旧明文还在，不会两头都没有。
         // Keystore 不可用时硬失败会抛异常；这里收敛成"标记 + 日志"，既不让保存按钮崩，也不写明文。
         val apiKeySaved = runCatching {
-            AiSecureStore.putString(secretPrefs(), KEY_API_KEY, config.apiKey.trim())
-            AiSecureStore.putString(secretPrefs(), KEY_PROVIDERS, json.encodeToString(config.providers))
+            AiSecureStore.putString(secret, KEY_API_KEY, config.apiKey.trim())
+            AiSecureStore.putString(secret, KEY_PROVIDERS, json.encodeToString(config.providers))
         }.isSuccess
         // 专家选项 JSON 里可能塞了自定义请求头凭据（Authorization / X-API-Key 等），
         // 与 API Key 同口径进加密 prefs，不进可被系统备份带走的 ai_assistant.xml。
         val advancedJson = config.advancedOptionsJson
         val advancedHasSecrets = AiAdvancedOptions.containsSensitiveData(advancedJson)
         val advancedSaved = runCatching {
-            AiSecureStore.putString(secretPrefs(), KEY_ADVANCED_OPTIONS, advancedJson)
+            AiSecureStore.putString(secret, KEY_ADVANCED_OPTIONS, advancedJson)
         }.isSuccess
         // 安全存储不可用且新值是凭据：失败关闭，不降级明文；调用方/界面据标记提示。
         // 不含凭据的高级选项（超时、代理、采样参数等）允许降级到普通 prefs，避免设置整体丢。
@@ -830,6 +865,8 @@ object AiSettings {
         } else {
             prefs().edit { putString(KEY_ADVANCED_OPTIONS, advancedJson) }
         }
+        // 本次保存已落盘，旧密文是否解不开的标记随之清零；下次 load() 会重新判定。
+        undecryptable = false
     }
 
     fun loadProviders(): List<AiProvider> {
@@ -837,23 +874,9 @@ object AiSettings {
         return runCatching { json.decodeFromString<List<AiProvider>>(stored) }.getOrDefault(emptyList())
     }
 
-    fun saveProviders(list: List<AiProvider>) {
-        AiSecureStore.putString(secretPrefs(), KEY_PROVIDERS, json.encodeToString(list))
-        // 旧版明文键必须一起清掉，否则它仍留在会被备份的 ai_assistant.xml 里。
-        prefs().edit { remove(KEY_PROVIDERS) }
-    }
-
     fun loadCurrentProviderId(): String = prefs().getString(KEY_CURRENT_PROVIDER, "").orEmpty()
 
-    fun saveCurrentProviderId(id: String) {
-        prefs().edit { putString(KEY_CURRENT_PROVIDER, id.trim()) }
-    }
-
     fun loadCurrentModelId(): String = prefs().getString(KEY_CURRENT_MODEL, "").orEmpty()
-
-    fun saveCurrentModelId(id: String) {
-        prefs().edit { putString(KEY_CURRENT_MODEL, id.trim()) }
-    }
 
     /**
      * 旧单配置迁移：providers 为空且旧 endpoint 非空时构造 legacy 供应商。
@@ -981,8 +1004,6 @@ object AiSettings {
             defaultSchemeFor(raw) + "://" + raw
         }
         val base = withScheme.trimEnd('/')
-        val path = runCatching { URI(base).path.orEmpty() }.getOrDefault("")
-        val hasCustomPath = path.isNotEmpty() && path != "/"
         return when (resolved.format) {
             AiProviderFormat.OPENAI -> when {
                 base.endsWith("/chat/completions", true) -> base
@@ -993,14 +1014,12 @@ object AiSettings {
             AiProviderFormat.OLLAMA -> when {
                 base.endsWith("/api/chat", true) -> base
                 base.endsWith("/api", true) -> "$base/chat"
-                hasCustomPath -> "$base/api/chat"
                 else -> "$base/api/chat"
             }
 
             AiProviderFormat.ANTHROPIC -> when {
                 base.endsWith("/v1/messages", true) || base.endsWith("/messages", true) -> base
                 base.endsWith("/v1", true) -> "$base/messages"
-                hasCustomPath -> "$base/v1/messages"
                 else -> "$base/v1/messages"
             }
 
@@ -1057,38 +1076,31 @@ object AiSettings {
         val internalSuffixes = listOf(".local", ".lan", ".home", ".home.arpa", ".internal", ".intranet")
         if (internalSuffixes.any { host.endsWith(it) }) return true
         if (host.contains(':')) {
-            // IPv6：链路本地 fe80::/10、唯一本地前缀 fc00::/7。
-            return host.startsWith("fe8") || host.startsWith("fe9") ||
-                host.startsWith("fea") || host.startsWith("feb") ||
-                host.startsWith("fc") || host.startsWith("fd")
+            // IPv6 字面量：复用刷入链路同一套位掩码口径（链路本地 fe80::/10、唯一本地 fc00::/7），
+            // 避免前缀字符串漏判整段地址；公网 IPv6 判 false。
+            return ModuleFlashGuards.privateHost(host)
         }
-        // 没有点的短主机名（`ollama`、`nas`、`host`）按内网处理。
-        if (!host.contains('.')) return true
-        val parts = host.split('.')
-        if (parts.size != 4) return false
-        val octets = parts.map { it.toIntOrNull() ?: return false }
-        val first = octets[0]
-        val second = octets[1]
-        return first == 10 ||
-            (first == 172 && second in 16..31) ||
-            (first == 192 && second == 168) ||
-            (first == 169 && second == 254) ||
-            // RFC 6598 运营商级 NAT 网段：家庭/机房网络里也常见，同样按内网处理
-            (first == 100 && second in 64..127)
+        if (!host.contains('.')) {
+            // 无点主机：先识别 IPv4 简写（十进制/八进制/十六进制单段写法），解析得出地址就按
+            // 内网/公网判；解析不出的（`ollama`、`nas` 这类短主机名）按内网处理。
+            ModuleFlashGuards.parseIpv4(host)?.let { return ModuleFlashGuards.privateIpv4(it) }
+            return true
+        }
+        // IPv4 字面量：复用同一套多写法解析（含点分四段与各段简写），避免两处口径不一致。
+        return ModuleFlashGuards.privateHost(host)
     }
 
     /**
-     * 端点 URL 是否同时满足「格式合法」与「明文仅限内网」。
+     * 端点 URL 是否合法：必须是带主机名的 http:// 或 https:// 地址。
      *
-     * https 一律放行；http 只放行回环/私网/CGNAT/内网后缀/短主机名（口径同 [isLocalEndpointHost]）。
-     * 公网 http 在保存入口与恢复入口都按非法处理：避免 API Key 与对话内容在不可信网络上明文传输。
+     * 明文 http 同样放行（包括公网地址）：不少自建/中转服务只提供 http，
+     * 地址由用户自行填写，连接前的信任提示（ai_connection_trust）会提醒其风险。
+     * 裸地址（没写协议）仍按 [defaultSchemeFor] 补全：本机/局域网补 http，公网补 https。
      */
     internal fun isEndpointUrlAllowed(value: String): Boolean {
         val uri = runCatching { URI(value.trim()) }.getOrNull() ?: return false
         if (uri.scheme != "http" && uri.scheme != "https") return false
-        if (uri.host.isNullOrBlank()) return false
-        if (uri.scheme == "http" && !isLocalEndpointHost(uri.host)) return false
-        return true
+        return !uri.host.isNullOrBlank()
     }
 
     /** 供应商展示名兜底：按资源文案取，资源取不到时退回英文 Default。 */

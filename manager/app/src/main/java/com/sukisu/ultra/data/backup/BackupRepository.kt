@@ -264,9 +264,13 @@ class BackupRepository(private val context: Context = ksuApp) {
     suspend fun list(origin: BackupOrigin, kind: BackupKind): Result<List<BackupEntry>> =
         withContext(Dispatchers.IO) { engineFor(listOf(origin)).list(storageFor(origin), kind) }
 
-    /** 读一份小 JSON 归档的文本内容（巡检用）；读不出来返回 null。 */
-    suspend fun readEntryText(origin: BackupOrigin, entry: BackupEntry): String? = withContext(Dispatchers.IO) {
-        engineFor(listOf(origin)).readEntryText(storageFor(origin), entry).getOrNull()
+    /** 读一份小 JSON 归档的文本内容（巡检用）；读不出来返回 null。聊天类条目按更宽的聊天上限读取。 */
+    suspend fun readEntryText(
+        origin: BackupOrigin,
+        entry: BackupEntry,
+        limit: Long = BackupLimits.MAX_ENTRY_TEXT_BYTES,
+    ): String? = withContext(Dispatchers.IO) {
+        engineFor(listOf(origin)).readEntryText(storageFor(origin), entry, limit).getOrNull()
     }
 
     /** 恢复 [entry]：从它所属的后端读归档，交给对应的源装回设备。 */

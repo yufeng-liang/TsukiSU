@@ -94,23 +94,22 @@ internal fun MaterialSheetBackHandler(
         // Material 弹层虽在 ComponentDialog 里，但返回事件实际由 Activity 分发；
         // 内容层的 BackHandler 会注册到 miuix NavDisplay 的分发器上，收不到这里的事件。
         // 直接在 Activity 的 OnBackPressedDispatcher 上注册，后注册者优先，压过页面级处理器。
-        val dialogCallback = object : OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() {
-                if (BuildConfig.DEBUG) Log.d("AiNavBack", "material sheet dialog back fired")
-                latestOnBack.value()
+        // owner 与 activity 可能是同一 identity（同一 dispatcher），去重后只注册一个回调，
+        // 避免返回事件被触发两次、多级弹层一次跳两级。
+        val ownerDispatcher = owner?.onBackPressedDispatcher
+        val activityDispatcher = (activity as? OnBackPressedDispatcherOwner)?.onBackPressedDispatcher
+        val callbacks = listOfNotNull(ownerDispatcher, activityDispatcher)
+            .distinct()
+            .map { dispatcher ->
+                object : OnBackPressedCallback(true) {
+                    override fun handleOnBackPressed() {
+                        if (BuildConfig.DEBUG) Log.d("AiNavBack", "material sheet back fired")
+                        latestOnBack.value()
+                    }
+                }.also { dispatcher.addCallback(it) }
             }
-        }
-        val activityCallback = object : OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() {
-                if (BuildConfig.DEBUG) Log.d("AiNavBack", "material sheet activity back fired")
-                latestOnBack.value()
-            }
-        }
-        owner?.onBackPressedDispatcher?.addCallback(dialogCallback)
-        (activity as? OnBackPressedDispatcherOwner)?.onBackPressedDispatcher?.addCallback(activityCallback)
         onDispose {
-            dialogCallback.remove()
-            activityCallback.remove()
+            callbacks.forEach { it.remove() }
         }
     }
     content()

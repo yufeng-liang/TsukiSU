@@ -30,30 +30,30 @@ internal object RootShell {
      * 返回 null 表示命令超时、或进程根本没起来 —— 调用方必须按失败处理；
      * 这里保证不会返回半截输出（超时先强杀进程，再丢掉两条流）。
      */
-    fun run(command: String): String? {
+    fun run(command: String): ShellResult? {
         val master = exec(arrayOf("su", "-M", "-c", command))
         if (master == null) {
             // -M 那次进程都没起来（su 不存在、被策略直接挡掉）：普通 su 也几乎一定起不来，
             // 但多试一次只要一次进程启动的代价，失败立刻返回 null
-            return exec(arrayOf("su", "-c", command))?.output()
+            return exec(arrayOf("su", "-c", command))
         }
         // 超时通常是「su 弹窗没人点」，再跑普通 su 只会再等一遍 25 秒，直接按失败返回
         if (master.timedOut) return null
-        if (!master.masterOptionUnsupported()) return master.output()
+        if (!master.masterOptionUnsupported()) return master
         // 只有「su 不认识 -M」才降级重跑；其它非零退出（无权限、文件不存在）原样返回，
         // 免得把一条本来成功的命令重跑一遍，也免得把真实错误换成第二次的假结果
         val plain = exec(arrayOf("su", "-c", command))
-        if (plain == null || plain.timedOut) return master.output()
-        return plain.output()
+        if (plain == null || plain.timedOut) return master
+        return plain
     }
 
     /**
      * 一次 su 调用的原始结果。
      *
-     * 以前用「输出文本里有没有 no such file / permission denied」判断要不要重跑，
-     * 正常命令的输出里恰好带这些字就会被误判成读不到；现在只看退出码与 stderr。
+     * 退出码、stdout、stderr 分开透出：上层判定以退出码为主，stderr 子串只作辅助佐证，
+     * 不再靠合并文本里有没有 no such file / permission denied 猜成败（P3-37）。
      */
-    private class Result(
+    internal class ShellResult(
         val exitCode: Int,
         val stdout: String,
         val stderr: String,
@@ -61,11 +61,12 @@ internal object RootShell {
         val timedOut: Boolean = false,
     ) {
         /** 合并成调用方看到的那串文本：stdout 在前，stderr 追加在后 */
-        fun output(): String = when {
-            stderr.isEmpty() -> stdout
-            stdout.isEmpty() -> stderr
-            else -> stdout + "\n" + stderr
-        }
+        val output: String
+            get() = when {
+                stderr.isEmpty() -> stdout
+                stdout.isEmpty() -> stderr
+                else -> stdout + "\n" + stderr
+            }
 
         /** -M 到底不被支持：退出码非 0、stdout 为空、stderr 明确说不认识这个选项 */
         fun masterOptionUnsupported(): Boolean = !timedOut && exitCode != 0 && stdout.isBlank() &&
@@ -73,7 +74,7 @@ internal object RootShell {
                 stderr.contains("invalid option", ignoreCase = true))
     }
 
-    private fun exec(args: Array<String>): Result? {
+    private fun exec(args: Array<String>): ShellResult? {
         val process = try {
             ProcessBuilder(*args).start()
         } catch (e: Exception) {
@@ -104,7 +105,7 @@ internal object RootShell {
             closeQuietly(process.errorStream)
             joinQuietly(outPump)
             joinQuietly(errPump)
-            return Result(exitCode = -1, stdout = "", stderr = "", timedOut = true)
+            return ShellResult(exitCode = -1, stdout = "", stderr = "", timedOut = true)
         }
         joinQuietly(outPump)
         joinQuietly(errPump)
@@ -113,7 +114,7 @@ internal object RootShell {
         } catch (e: IllegalThreadStateException) {
             -1
         }
-        return Result(
+        return ShellResult(
             exitCode = exitCode,
             stdout = synchronized(stdout) { stdout.toString() },
             stderr = synchronized(stderr) { stderr.toString() },

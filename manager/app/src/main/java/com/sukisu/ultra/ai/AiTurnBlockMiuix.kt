@@ -30,7 +30,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.runtime.Composable
@@ -102,8 +101,9 @@ internal fun AiTurnBlockMiuix(
     val copy = rememberAiCopyText()
     val haptics = rememberAiHaptics()
     var detailMessage by remember(turn.turnId) { mutableStateOf<AiChatMessage?>(null) }
-    var pendingRiskCapability by remember { mutableStateOf<AiCapability?>(null) }
-    var pendingRootGrant by remember { mutableStateOf(false) }
+    // 风险/根授权弹窗状态同样按轮次 key：续发/重生成换轮次后不带上一轮的弹窗残留。
+    var pendingRiskCapability by remember(turn.turnId) { mutableStateOf<AiCapability?>(null) }
+    var pendingRootGrant by remember(turn.turnId) { mutableStateOf(false) }
     val finalAssistant = turn.finalAssistant
     val actionMessage = turn.contentMessages.lastOrNull { it.content.isNotBlank() }
     // 数据层 streaming 转 false 后，正文逐字动画还要跑几百毫秒；操作行必须等显示层追平再出现，
@@ -285,7 +285,7 @@ private val AiChainTrailingWidth = 16.dp
 // 旧写法让轨道 fillMaxHeight() 撑满，外层 Row 就必须挂 height(IntrinsicSize.Min)，
 // 等于每帧多一次内在测量（正文是多行文本，代价不低）；改成 Layout 后这次测量彻底消失。
 @Composable
-private fun AiChainStepMaterial(
+private fun AiChainStepMiuix(
     first: Boolean,
     last: Boolean,
     node: @Composable () -> Unit,
@@ -466,7 +466,7 @@ private fun AiThinkingStepMiuix(
     val reasoningLive = lastAssistant?.let {
         it.streaming && it.startedAt > 0L && it.content.isBlank() && !turn.pendingApproval
     } == true
-    AiChainStepMaterial(
+    AiChainStepMiuix(
         first = first,
         last = last,
         node = {
@@ -655,7 +655,7 @@ private fun AiToolStepMiuix(
         tool.streaming -> colorScheme.secondary
         else -> colorScheme.onSurfaceVariantSummary
     }
-    AiChainStepMaterial(
+    AiChainStepMiuix(
         first = first,
         last = last,
         node = {

@@ -7,6 +7,7 @@ import com.sukisu.ultra.data.backup.AutoBackupRecord
 import com.sukisu.ultra.data.backup.BackupEntry
 import com.sukisu.ultra.data.backup.BackupFailure
 import com.sukisu.ultra.data.backup.BackupKind
+import com.sukisu.ultra.data.backup.BackupLimits
 import com.sukisu.ultra.data.backup.BackupOrigin
 import com.sukisu.ultra.data.backup.BackupReason
 import com.sukisu.ultra.data.backup.BackupRepository
@@ -313,7 +314,11 @@ object AiBackupController : AiBackupService {
                 }
             }
             BackupKind.AI_CHAT -> {
-                val parsed = runCatching { AiBackupCodec.parseChat(repository.readEntryText(origin, entry).orEmpty()) }.getOrNull()
+                // 查看路径与恢复路径共用聊天上限（MAX_CHAT_TEXT_BYTES）：大聊天归档不能在列表/巡检
+                // 路径被默认 32 MiB 上限误判成「读不出/解析失败」。
+                val parsed = runCatching {
+                    AiBackupCodec.parseChat(repository.readEntryText(origin, entry, BackupLimits.MAX_CHAT_TEXT_BYTES).orEmpty())
+                }.getOrNull()
                 if (parsed == null) " | content cannot be read" else " | " + parsed.sessions.size + " session(s)"
             }
             else -> ""
@@ -443,7 +448,11 @@ object AiBackupController : AiBackupService {
         // 本机现有提示词决定归档提示词会不会被应用：读不到本机设置时按“已有”保守处理，
         // 宁可告诉用户不会覆盖，也不要让确认页承诺一个实际不会发生的覆盖。
         val localPrompt = localPromptForConfirmation { AiSettings.load().systemPrompt }
-        return aiSettingsFactsFrom(text, localPrompt)
+        // 本机现有 MCP / 供应商快照随对照传入：确认页按「已有 / 新增」判断禁用标记，避免把本机
+        // 已存在、恢复后会保留启用状态的服务器误提示成「恢复后禁用」（与真实恢复口径一致）。
+        val local = runCatching { AiSettingsBackupSource.readLocal() }
+            .getOrElse { AiBackupCodec.SettingsBundle() }
+        return aiSettingsFactsFrom(text, localPrompt, local)
     }
 
     /**
@@ -460,8 +469,12 @@ object AiBackupController : AiBackupService {
      * MCP URL）、自定义请求头名字（值不显示，敏感头只显示“已跳过”）、以及提示词覆盖
      * 到底会不会发生。用户没点确认之前工具层不会调用 restore。
      */
-    internal fun aiSettingsFactsFrom(text: String, localPrompt: String): List<String> {
-        val parsed = runCatching { AiBackupCodec.parseSettingsWithAudit(text) }.getOrNull()
+    internal fun aiSettingsFactsFrom(
+        text: String,
+        localPrompt: String,
+        local: AiBackupCodec.SettingsBundle = AiBackupCodec.SettingsBundle(),
+    ): List<String> {
+        val parsed = runCatching { AiBackupCodec.parseSettingsWithAudit(text, local = local) }.getOrNull()
             ?: return listOf("- The archive body cannot be parsed, so a restore would be refused.")
         val bundle = parsed.bundle
         val facts = mutableListOf<String>()
@@ -526,7 +539,7 @@ object AiBackupController : AiBackupService {
         origin: BackupOrigin,
         entry: BackupEntry,
     ): List<String> {
-        val text = repository.readEntryText(origin, entry)
+        val text = repository.readEntryText(origin, entry, BackupLimits.MAX_CHAT_TEXT_BYTES)
             ?: return listOf("- The archive body cannot be read, so the content cannot be checked; confirm where it came from before restoring.")
         val parsed = runCatching { AiBackupCodec.parseChat(text) }.getOrNull()
             ?: return listOf("- The archive body cannot be parsed, so a restore would be refused.")

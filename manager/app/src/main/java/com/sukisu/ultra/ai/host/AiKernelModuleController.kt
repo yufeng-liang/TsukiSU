@@ -2,6 +2,8 @@ package com.sukisu.ultra.ai.host
 
 import android.net.Uri
 import com.sukisu.ultra.Natives
+import com.sukisu.ultra.ai.AiCommandDecision
+import com.sukisu.ultra.ai.AiCommandGate
 import com.sukisu.ultra.ai.api.AiKernelModuleService
 import com.sukisu.ultra.ksuApp
 import com.sukisu.ultra.ui.screen.kernelmodules.KernelModuleInstallerRepository
@@ -153,8 +155,18 @@ object AiKernelModuleController : AiKernelModuleService {
                 }
                 val selectedMethod = parseMethod(method)
                     ?: return@withContext("Error: method must be ksud, system or custom.")
-                if (selectedMethod == KmodLoadMethod.CUSTOM && command.isNullOrBlank()) {
-                    return@withContext("Error: a custom load method needs a command.")
+                // 非 custom 方法跑的是内置固定流程，不接受自定义命令；custom 才走命令校验。
+                commandMethodError(selectedMethod, command.orEmpty())?.let {
+                    return@withContext("Error: $it")
+                }
+                val safeCommand = command.orEmpty().trim()
+                if (selectedMethod == KmodLoadMethod.CUSTOM) {
+                    blockedCommandReason(safeCommand)?.let { reason ->
+                        return@withContext("Error: refusing to install the module: $reason")
+                    }
+                    if (safeCommand.isBlank()) {
+                        return@withContext("Error: a custom load method needs a command.")
+                    }
                 }
                 val selectedBootStage = parseBootStage(bootStage)
                     ?: return@withContext("Error: boot_stage must be off, post-fs-data or service.")
@@ -165,7 +177,7 @@ object AiKernelModuleController : AiKernelModuleService {
                     depends = info.depends,
                     softdep = info.softdep,
                     method = selectedMethod,
-                    command = command.orEmpty().trim(),
+                    command = safeCommand,
                     params = params?.trim().orEmpty().ifBlank { archiveParams },
                     bootStage = selectedBootStage,
                 )
@@ -205,8 +217,21 @@ object AiKernelModuleController : AiKernelModuleService {
                 parseMethod(method)
                     ?: return@withContext("Error: method must be ksud, system or custom.")
             }
-            if (nextMethod == KmodLoadMethod.CUSTOM && command.isNullOrBlank() && current.command.isBlank()) {
+            // 非 custom 方法不接受命令：显式传了就报错；从 custom 切走时清掉残留命令。
+            commandMethodError(nextMethod, command.orEmpty())?.let {
+                return@withContext("Error: $it")
+            }
+            val nextCommand = when {
+                nextMethod == KmodLoadMethod.CUSTOM -> command?.trim() ?: current.command
+                else -> ""
+            }
+            if (nextMethod == KmodLoadMethod.CUSTOM && nextCommand.isBlank()) {
                 return@withContext("Error: a custom load method needs a command.")
+            }
+            if (nextMethod == KmodLoadMethod.CUSTOM) {
+                blockedCommandReason(nextCommand)?.let { reason ->
+                    return@withContext("Error: refusing to update the module: $reason")
+                }
             }
             val nextBootStage = if (bootStage == null) {
                 current.bootStage
@@ -216,7 +241,7 @@ object AiKernelModuleController : AiKernelModuleService {
             }
             val updated = current.copy(
                 method = nextMethod,
-                command = command?.trim() ?: current.command,
+                command = nextCommand,
                 params = params?.trim() ?: current.params,
                 bootStage = nextBootStage,
             )
@@ -307,6 +332,24 @@ object AiKernelModuleController : AiKernelModuleService {
         val value = raw?.trim()?.lowercase()
         if (value.isNullOrEmpty()) return KmodBootStage.OFF
         return KmodBootStage.entries.firstOrNull { it.id == value }
+    }
+
+    /**
+     * 复用 [AiCommandGate] 的规则表：只硬拦截 BLOCKED（`rm -rf /`、`dd` 写块设备等）；
+     * READ_ONLY / NEEDS_APPROVAL 不在此拦，交给确认卡与 KMOD_GATE 审批流，避免误伤正常
+     * 模块脚本（echo/insmod/mkdir/cp 等）。返回拦截原因；null 表示命令通过。
+     */
+    internal fun blockedCommandReason(command: String): String? {
+        val verdict = AiCommandGate.classify(command)
+        return if (verdict.decision == AiCommandDecision.BLOCKED) {
+            verdict.reason.ifBlank { "Command blocked by the built-in command gate." }
+        } else null
+    }
+
+    /** 非 custom 加载方法不接受自定义命令：返回错误文案；null 表示通过。 */
+    private fun commandMethodError(method: KmodLoadMethod, command: String): String? {
+        if (method == KmodLoadMethod.CUSTOM || command.isBlank()) return null
+        return "command is only accepted for method=custom; ${method.id} modules run the fixed built-in flow."
     }
 
     private fun describe(error: Exception): String =

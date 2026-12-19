@@ -260,6 +260,7 @@ object AiSusfsController {
                 )
                 required.forEach { key ->
                     require(fields[key]?.isNotBlank() == true) { "kstat field '$key' is required" }
+                    validateKstatField(key, fields.getValue(key))
                 }
                 check(
                     SuSFSManager.addKstatStatically(
@@ -293,6 +294,9 @@ object AiSusfsController {
                 val old = oldConfig?.trim().orEmpty()
                 require(old.isNotEmpty()) { "old_config is required" }
                 val fields = parseFields(configFields)
+                fields.forEach { (key, value) ->
+                    if (value.isNotBlank()) validateKstatField(key, value)
+                }
                 val target = requireAbsolutePath(fields["path"])
                 check(
                     SuSFSManager.editKstatConfig(
@@ -337,7 +341,7 @@ object AiSusfsController {
             }
 
             "set_cmdline_or_bootconfig" -> {
-                val uri = fileUri ?: throw IllegalArgumentException("file_uri is required")
+                val uri = requireFileUri(fileUri)
                 check(SuSFSManager.setCmdlineOrBootconfigFile(ksuApp, uri.toString())) {
                     "Failed to apply the cmdline/bootconfig file."
                 }
@@ -345,12 +349,12 @@ object AiSusfsController {
             }
 
             "backup" -> {
-                val uri = fileUri ?: throw IllegalArgumentException("file_uri is required")
+                val uri = requireFileUri(fileUri)
                 backupTo(uri)
             }
 
             "restore" -> {
-                val uri = fileUri ?: throw IllegalArgumentException("file_uri is required")
+                val uri = requireFileUri(fileUri)
                 restoreFrom(uri)
             }
 
@@ -432,10 +436,22 @@ object AiSusfsController {
     private fun requireEnabled(enabled: Boolean?): Boolean =
         enabled ?: throw IllegalArgumentException("enabled is required")
 
+    /** 文件 URI 校验：只接受 content:// 或 file://，拒绝带凭据的地址。 */
+    private fun requireFileUri(uri: Uri?): Uri {
+        val value = uri ?: throw IllegalArgumentException("file_uri is required")
+        val scheme = value.scheme?.lowercase().orEmpty()
+        require(scheme == "content" || scheme == "file") {
+            "file_uri must be a content:// or file:// URI, got '${value.scheme}'"
+        }
+        require(value.userInfo.isNullOrBlank()) { "file_uri must not contain credentials" }
+        return value
+    }
+
     private fun requireAbsolutePath(path: String?): String {
         val trimmed = path?.trim().orEmpty()
         require(trimmed.startsWith("/")) { "path must be absolute" }
         require(trimmed.length <= 4096) { "path is too long" }
+        require(trimmed.split('/').none { it == ".." }) { "path must not contain .. segments" }
         require(trimmed.none { it == '\n' || it == '\r' || it == '\u0000' || it == '\'' }) {
             "path contains characters that are not allowed"
         }
@@ -450,6 +466,41 @@ object AiSusfsController {
             "path contains characters that are not allowed"
         }
         return trimmed
+    }
+
+    /** kstat 数值字段：非负十进制整数。 */
+    private val KSTAT_DECIMAL_FIELDS = setOf(
+        "ino", "nlink", "size", "atime", "mtime", "ctime", "blocks", "blksize",
+    )
+
+    /** kstat 纳秒字段：0..999_999_999。 */
+    private val KSTAT_NSEC_FIELDS = setOf("atime_nsec", "mtime_nsec", "ctime_nsec")
+
+    private val kstatDigits = Regex("[0-9]+")
+    private val kstatDev = Regex("[0-9a-fA-Fx:]+")
+
+    /**
+     * 校验 kstat 字段形状：十进制字段必须是非负整数，纳秒字段落在 0..999999999，
+     * dev 允许十六进制/主次设备号。未登记的字段不约束，避免拦死未来新增字段。
+     */
+    private fun validateKstatField(key: String, value: String) {
+        val trimmed = value.trim()
+        when {
+            key in KSTAT_DECIMAL_FIELDS -> require(kstatDigits.matches(trimmed)) {
+                "kstat field '$key' must be a non-negative number"
+            }
+            key in KSTAT_NSEC_FIELDS -> {
+                require(kstatDigits.matches(trimmed)) {
+                    "kstat field '$key' must be a non-negative number"
+                }
+                require(trimmed.toLong() in 0L..999_999_999L) {
+                    "kstat field '$key' must be between 0 and 999999999"
+                }
+            }
+            key == "dev" -> require(kstatDev.matches(trimmed)) {
+                "kstat field 'dev' is not a valid device value"
+            }
+        }
     }
 
     private fun requirePackage(packageName: String?): String {

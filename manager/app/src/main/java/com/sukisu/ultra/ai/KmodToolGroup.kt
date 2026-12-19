@@ -158,6 +158,12 @@ internal object KmodToolGroup : AiToolGroup {
         if (bootStage != null && bootStage !in bootStages) {
             return "Error: boot_stage must be one of " + bootStages.joinToString(", ") + "."
         }
+        // 非 custom 方法跑的是内置固定流程，不接受自定义命令；命令只对 method=custom 有意义，
+        // 与宿主 AiKernelModuleController 的校验口径对齐。method 缺省落 ksud。
+        if (command != null && method != "custom") {
+            return "Error: command is only accepted for method=custom; " +
+                (method ?: "ksud") + " modules run the fixed built-in flow."
+        }
         context.onProgress("Waiting for a kernel module file…")
         val uri = context.onPickFile(
             AiFilePickerMode.OPEN_FILE,
@@ -211,6 +217,11 @@ internal object KmodToolGroup : AiToolGroup {
         }
         if (bootStage != null && bootStage !in bootStages) {
             return "Error: boot_stage must be one of " + bootStages.joinToString(", ") + "."
+        }
+        // 非 custom 方法不接受命令：显式传了就报错。method 省略时沿用当前方法，工具层无从知道，
+        // 交由宿主 AiKernelModuleController 校验（宿主在非 custom 时会清掉残留命令）。
+        if (method != null && method != "custom" && command != null) {
+            return "Error: command is only accepted for method=custom; $method modules run the fixed built-in flow."
         }
         // custom 命令原样回显；引号外的元字符列风险，有风险时不记住这次同意。
         val customDanger = if (method == "custom") {

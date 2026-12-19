@@ -1876,8 +1876,8 @@ object AiTools {
         parameters = objectSchema(
             "prompt" to stringSchema("Edit instruction, e.g. 'make it dark blue at night'."),
             "size" to stringSchema("Optional output size such as 1024x1024."),
-            "target" to enumSchema("Image slot to edit.", listOf("background", "home_card")),
-            required = listOf("prompt", "target"),
+            "target" to enumSchema("Image slot to edit; defaults to background.", listOf("background", "home_card")),
+            required = listOf("prompt"),
         ),
     )
 
@@ -2176,14 +2176,17 @@ object AiTools {
     private val cpuSpoofTool = AiToolSpec(
         name = "cpu_spoof_set",
         description = "Spoof the CPU identity of one or more cores. midr/hwcap/hwcap2 are hexadecimal " +
-            "values. Use cpus=\"0,1\" or cpus=\"0-3\" for multiple cores; cpu is the single-core form.",
+            "values. One of cpus/cpu is required: cpus=\"0,1\" or cpus=\"0-3\" for multiple cores; " +
+            "cpu is the single-core form.",
         parameters = objectSchema(
-            "cpus" to stringSchema("CPU indices, e.g. \"0,1,2\" or \"0-3\"."),
-            "cpu" to intSchema("Single CPU index, 0-63. Ignored when cpus is set."),
+            "cpus" to stringSchema("CPU indices, e.g. \"0,1,2\" or \"0-3\". Use this, or the single-core cpu."),
+            "cpu" to intSchema("Single CPU index, 0-63. Alternative to cpus; ignored when cpus is set."),
             "midr" to stringSchema("MIDR value, e.g. 0x410fd034."),
             "bogomips" to intSchema("Optional bogomips value."),
             "hwcap" to stringSchema("Optional hwcap hexadecimal value."),
             "hwcap2" to stringSchema("Optional hwcap2 hexadecimal value."),
+            // cpus 与 cpu 是二选一的备选（单核用 cpu），schema 无法表达「二选一」，
+            // 故这里只把 midr 列为必填，描述里注明必须给 cpus/cpu 之一；实现侧 parseCpuIndices 兜底校验。
             required = listOf("midr"),
         ),
     )
@@ -2293,15 +2296,15 @@ object AiTools {
             "Read-only probes (getprop, ls, cat, dumpsys, settings get, pm list and similar) run " +
             "immediately; anything with side effects shows the user a confirmation card first, and " +
             "dangerous commands are refused outright. Shell expansions and output redirection " +
-            "always require that confirmation. You must fill why with one short sentence in " +
+            "always require that confirmation. Optionally fill why with one short sentence in " +
             "the user's language explaining what the command is for - it is shown on that card. " +
             "Never use this tool to evade anti-cheat in games; such requests are refused.",
         parameters = objectSchema(
             "command" to stringSchema("The exact shell command to run."),
             "why" to stringSchema(
-                "One sentence, in the user's language, explaining why this command is needed.",
+                "Optional one sentence, in the user's language, explaining why this command is needed.",
             ),
-            required = listOf("command", "why"),
+            required = listOf("command"),
         ),
     )
 

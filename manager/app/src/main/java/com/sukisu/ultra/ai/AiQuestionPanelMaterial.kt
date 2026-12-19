@@ -47,7 +47,9 @@ fun AiQuestionPanelMaterial(
     onAnswer: (String?) -> Unit,
 ) {
     val haptics = rememberAiHaptics()
-    var custom by remember(question.question, question.options) { mutableStateOf("") }
+    // 草稿按问题实例隔离：AiUserQuestion 是无 id 的数据类，用身份散列区分新一轮弹出的实例；
+    // 同一轮内引用不变、草稿保留，换成内容相同的新实例时旧草稿不会残留。
+    var custom by remember(System.identityHashCode(question)) { mutableStateOf("") }
 
     Surface(
         shape = RoundedCornerShape(20.dp),

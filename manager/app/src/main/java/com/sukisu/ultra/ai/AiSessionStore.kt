@@ -16,6 +16,7 @@ import android.util.Log
 import java.io.File
 import java.security.MessageDigest
 import java.util.LinkedHashMap
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.cancellation.CancellationException
 
 /** 用户重命名会话时允许的标题长度上限：列表与顶栏都是单行省略，过长没有阅读价值。 */
@@ -212,6 +213,15 @@ object AiSessionStore {
     /** 保护 [liveIndex] / [persistedIndex] / [cache]。 */
     private val lock = Any()
 
+    /**
+     * 按会话分片的写锁：同一会话的「读最新快照 → 改字段 → 写回」在同一把锁里串行完成，
+     * 不同会话互不阻塞。没有这把锁时，两路并发写同一会话会各自拿旧快照整条覆盖，
+     * 后写的一路把对方刚改的标题 / MCP 勾选 / 轮次盖掉（见审查 P2-01）。
+     */
+    private val sessionLocks = ConcurrentHashMap<String, Any>()
+
+    private fun sessionLock(id: String): Any = sessionLocks.getOrPut(id) { Any() }
+
     /** 读路径看到的索引：包含刚 save 还没落盘的那些。 */
     private var liveIndex: List<AiSessionMeta>? = null
 
@@ -258,6 +268,11 @@ object AiSessionStore {
         data class PutAttachments(
             val sessionId: String,
             val groups: List<StoredAttachmentGroup>,
+            override val generation: Int,
+        ) : Op
+        /** 只清附件旁路快照，不动会话正文（清空聊天记录时配套使用）。 */
+        data class DeleteAttachments(
+            val sessionId: String,
             override val generation: Int,
         ) : Op
         data class Restore(
@@ -481,6 +496,50 @@ object AiSessionStore {
         }
     }
 
+    /**
+     * 基于最新快照原子更新一个会话。
+     *
+     * 调用方只提供自己负责字段的改动 [transform]；读最新快照、套用改动、写回在同一会话的
+     * 分片锁内完成。两路并发写同一会话时，后写的一方从更新后的快照出发，不会把对方刚改的
+     * 标题 / MCP 勾选 / 轮次用旧快照盖掉。[transform] 返回 null 表示放弃这次更新（不写盘）。
+     *
+     * 会话不存在时先按空快照建一条再套用；[transform] 不应抛异常，调用方自己兜底。
+     *
+     * @return 写回后的快照；放弃更新时返回 null。
+     */
+    fun updateSession(id: String, transform: (AiSession) -> AiSession?): AiSession? {
+        if (id.isBlank()) return null
+        synchronized(sessionLock(id)) {
+            val current = load(id) ?: AiSession(id = id, updatedAt = System.currentTimeMillis())
+            val next = transform(current) ?: return null
+            save(next)
+            return next
+        }
+    }
+
+    /**
+     * 清空一个会话的轮次与附件快照，保留标题 / MCP 勾选 / 手动改名标记等元数据。
+     *
+     * 用于聊天页「清空聊天记录」：只清内存而不落盘会导致切会话 / 进程重建后旧记录回潮，且下一次
+     * 请求仍把旧上下文喂给模型。这里把空轮次快照落盘、附件文件一并删除（附件 base64 不再
+     * 占 filesDir），再走串行队列，不与正常落盘 / 恢复交错。
+     */
+    fun clearSession(id: String) {
+        if (id.isBlank()) return
+        synchronized(sessionLock(id)) {
+            val current = load(id) ?: AiSession(id = id, updatedAt = System.currentTimeMillis())
+            val emptied = current.copy(turns = emptyList(), updatedAt = System.currentTimeMillis())
+            val generation = synchronized(lock) {
+                val nextIndex = liveLocked().filterNot { it.id == id } + metaOf(emptied)
+                liveIndex = nextIndex.sortedByDescending { it.updatedAt }
+                cache[id] = emptied
+                restoreGeneration
+            }
+            queue.trySend(Op.Put(emptied, generation))
+            queue.trySend(Op.DeleteAttachments(id, generation))
+        }
+    }
+
     // ------------------------------------------------- 附件旁路快照
 
     private fun attachFileFor(sessionId: String): File =
@@ -690,6 +749,12 @@ object AiSessionStore {
                 if (isStale(op.generation)) return
                 val snapshot = StoredAttachmentSnapshot(op.groups)
                 writeSessionFile(attachFileFor(op.sessionId), json.encodeToString(snapshot))
+                pruneOrphanAttachments()
+            }
+
+            is Op.DeleteAttachments -> {
+                if (isStale(op.generation)) return
+                runCatching { attachFileFor(op.sessionId).delete() }
                 pruneOrphanAttachments()
             }
 

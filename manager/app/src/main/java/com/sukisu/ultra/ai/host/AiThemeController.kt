@@ -40,6 +40,24 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 
 /**
+ * [set] 可接受的外观键白名单：optionsJson 的键清单、Unknown key 报错文案都从这一份
+ * 常量生成，避免三处手抄漂移。`show_ai_home_card` 是只读键，不在可写清单里。
+ * 放文件顶层，纯 JVM 单测可以直接读，不触发控制器里的仓库初始化。
+ */
+internal val THEME_WRITEABLE_KEYS: List<String> = listOf(
+    "ui_mode", "color_mode", "miuix_monet", "key_color", "color_style",
+    "color_spec", "custom_home_title", "app_icon", "app_icon_dynamic_color",
+    "card_background_alpha", "background_blur", "background_scrim",
+    "extract_color_from_background", "use_system_wallpaper", "blur",
+    "progressive_blur", "floating_bottom_bar", "top_bar_style", "top_bar_pill_fade",
+    "navigation_badge", "page_scale", "predictive_back", "swipe_dismiss",
+    "pager_mode", "module_description_max_lines", "show_full_status",
+    "hide_home_warnings", "home_layout", "home_status_alignment", "home_status_scale",
+    "home_pill_scale", "home_status_width", "home_card_image_style",
+    "home_card_image_without_background", "floating_bottom_bar_blur",
+)
+
+/**
  * Appearance-only write surface for the AI assistant. Everything else in the
  * settings store (update checks, root features, module sorting, superuser
  * filters, ...) is deliberately out of reach: [set] only accepts the keys
@@ -47,7 +65,7 @@ import kotlinx.serialization.json.putJsonObject
  */
 object AiThemeController : AiThemeService {
 
-    private val repo: SettingsRepository = SettingsRepositoryImpl()
+    private val repo: SettingsRepository by lazy { SettingsRepositoryImpl() }
 
     override suspend fun read(): String = withContext(Dispatchers.IO) {
         buildJsonObject {
@@ -293,16 +311,7 @@ object AiThemeController : AiThemeService {
             }
 
             else -> throw IllegalArgumentException(
-                "Unknown theme key '$key'. Allowed: ui_mode, color_mode, miuix_monet, key_color, " +
-                    "color_style, color_spec, custom_home_title, app_icon, app_icon_dynamic_color, " +
-                    "card_background_alpha, background_blur, background_scrim, " +
-                    "extract_color_from_background, use_system_wallpaper, blur, " +
-                    "floating_bottom_bar, floating_bottom_bar_blur, top_bar_style, navigation_badge, page_scale, " +
-                    "predictive_back, swipe_dismiss, pager_mode, module_description_max_lines, " +
-                    "show_full_status, hide_home_warnings, home_layout, home_status_alignment, " +
-                    "home_status_scale, " +
-                    "home_pill_scale, home_status_width, home_card_image_style, " +
-                    "home_card_image_without_background"
+                "Unknown theme key '$key'. Allowed: " + THEME_WRITEABLE_KEYS.joinToString(", ")
             )
         }
         read()
@@ -556,16 +565,7 @@ object AiThemeController : AiThemeService {
     
     override fun optionsJson(): String = buildJsonObject {
         put("keys", buildJsonArray {
-            listOf(
-                "ui_mode", "color_mode", "miuix_monet", "key_color", "color_style",
-                "color_spec", "custom_home_title", "app_icon", "app_icon_dynamic_color",
-                "card_background_alpha", "background_blur", "background_scrim",
-                "extract_color_from_background", "use_system_wallpaper", "blur",
-                "progressive_blur",
-                "floating_bottom_bar", "floating_bottom_bar_blur", "navigation_badge",
-                "page_scale", "predictive_back", "swipe_dismiss", "pager_mode",
-                "module_description_max_lines", "show_full_status", "hide_home_warnings",
-            ).forEach { add(it) }
+            THEME_WRITEABLE_KEYS.forEach { add(it) }
         })
         put("ui_mode", buildJsonArray {
             add("material"); add("miuix")
@@ -682,10 +682,16 @@ object AiThemeController : AiThemeService {
             }
         }.getOrNull()
         if (parsed != null) return parsed
-        return text.toLongOrNull()?.toInt()
+        // 整颜色数：ARGB 必须落在 0..0xFFFFFFFF；超出范围直接报错，
+        // 避免 toInt() 截断/符号翻转把超大值变成负值。
+        val numeric = text.toLongOrNull()
             ?: throw IllegalArgumentException(
                 "key_color must be #RRGGBB, #AARRGGBB or an ARGB integer"
             )
+        require(numeric in 0L..0xFFFFFFFFL) {
+            "key_color integer must be between 0 and 4294967295 (ARGB)"
+        }
+        return (numeric and 0xFFFFFFFFL).toInt()
     }
 
     private fun String.toBooleanValue(): Boolean = when (lowercase()) {
