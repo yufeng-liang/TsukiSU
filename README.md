@@ -1,6 +1,6 @@
 # TsukiSU
 
-<img align='right' src='docs/tsukisu-app-icon.png' width='150px' alt="TsukiSU App 图标">
+<img align='right' src='docs/tsukisu-app-icon.svg' width='150px' alt="TsukiSU App 图标">
 
 **TsukiSU** 是一个基于内核的 Android Root 方案，从 [KernelSU](https://github.com/tiann/KernelSU) → SukiSU 一路演进而来，由 [yufeng-liang](https://github.com/yufeng-liang) 维护的增强分支。
 

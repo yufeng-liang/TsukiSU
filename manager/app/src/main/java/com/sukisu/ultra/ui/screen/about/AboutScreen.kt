@@ -53,14 +53,16 @@ fun AboutScreen() {
         versionName = BuildConfig.VERSION_NAME,
         buildTime = formatBuildTime(BuildConfig.BUILD_TIME_EPOCH_MS),
         icon = BuiltinAppIcons.find(settingsState.appIconId),
-        links = extractLinks(htmlString) + listOf(
+        links = extractLinks(htmlString, AboutLinkIcon.SourceCode) + listOf(
             LinkInfo(
                 fullText = stringResource(R.string.about_issue_feedback),
                 url = issueUrl,
+                icon = AboutLinkIcon.IssueFeedback,
             ),
             LinkInfo(
                 fullText = stringResource(R.string.about_module_upload_site),
                 url = COOL_MODULE_URL,
+                icon = AboutLinkIcon.ModuleUpload,
             ),
         ),
         checkUpdate = settingsState.checkUpdate,

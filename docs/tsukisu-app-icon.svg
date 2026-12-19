@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-label="TsukiSU App Icon">
+  <defs>
+    <!-- 底色与 manager 的 ic_launcher_background.xml 保持一致 -->
+    <radialGradient id="tsukisu-bg" cx="256" cy="196" r="352" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#242C68"/>
+      <stop offset="1" stop-color="#0C1026"/>
+    </radialGradient>
+    <!-- 圆形裁切，对应旧 PNG 的透明圆角 -->
+    <clipPath id="tsukisu-circle">
+      <circle cx="256" cy="256" r="256"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#tsukisu-circle)">
+    <rect width="512" height="512" fill="url(#tsukisu-bg)"/>
+    <!-- 月牙路径与 manager 的 ic_launcher_foreground.xml 完全一致 -->
+    <path
+      d="M 348.91 348.79 A 118.68 118.68 0 1 1 348.91 163.21 A 96.32 96.32 0 1 0 348.91 348.79 Z"
+      fill="#FFE8A3"/>
+  </g>
+</svg>

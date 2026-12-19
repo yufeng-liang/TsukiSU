@@ -34,6 +34,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.SystemUpdateAlt
 import androidx.compose.runtime.Composable
@@ -555,13 +556,14 @@ private fun AboutContent(
                             Color.Transparent,
                         ),
                     ) {
-                        state.links.forEach {
+                        state.links.forEach { link ->
                             ArrowPreference(
-                                title = it.fullText,
+                                title = link.fullText,
                                 // 第二行小字给出地址本身，截图/录屏里也能直接看到仓库在哪
-                                summary = it.url,
+                                summary = link.url,
+                                startAction = { AboutLinkStartIcon(link.icon) },
                                 onClick = {
-                                    actions.onOpenLink(it.url)
+                                    actions.onOpenLink(link.url)
                                 }
                             )
                         }
@@ -575,5 +577,42 @@ private fun AboutContent(
                 }
             }
         }
+    }
+}
+
+/**
+ * 外链行首图标：MIUIX Symbol 里没有代码 / Git 语义的图标，源码行借用 Material Icons
+ * 的 `Code`（`</>`）；提需求反馈用 MIUIX 的 `Feedback1`，模块投稿网页端用 `UploadCloud`。
+ * 留 6.dp 行距，与设置页行首图标保持同一口径。
+ */
+@Composable
+private fun AboutLinkStartIcon(icon: AboutLinkIcon) {
+    val modifier = Modifier.padding(end = 6.dp)
+    val tint = colorScheme.onBackground
+    when (icon) {
+        AboutLinkIcon.SourceCode -> Icon(
+            Icons.Rounded.Code,
+            modifier = modifier,
+            contentDescription = null,
+            tint = tint,
+        )
+        AboutLinkIcon.IssueFeedback -> Icon(
+            painter = rememberSymbolPainter(MiuixIcons.Symbol.Feedback1),
+            modifier = modifier,
+            contentDescription = null,
+            tint = tint,
+        )
+        AboutLinkIcon.ModuleUpload -> Icon(
+            painter = rememberSymbolPainter(MiuixIcons.Symbol.UploadCloud),
+            modifier = modifier,
+            contentDescription = null,
+            tint = tint,
+        )
+        AboutLinkIcon.Generic -> Icon(
+            painter = rememberSymbolPainter(MiuixIcons.Symbol.Link),
+            modifier = modifier,
+            contentDescription = null,
+            tint = tint,
+        )
     }
 }

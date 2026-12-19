@@ -11,18 +11,21 @@ import androidx.compose.foundation.layout.captionBar
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.material.icons.rounded.CloudUpload
+import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.SystemUpdateAlt
 import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import com.sukisu.ultra.ui.component.material.LargeFlexibleTopAppBar
@@ -35,12 +38,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.sukisu.ultra.Natives
 import com.sukisu.ultra.R
@@ -48,13 +54,13 @@ import com.sukisu.ultra.ui.util.CustomTextKey
 import com.sukisu.ultra.ui.util.customText
 import com.sukisu.ultra.ui.component.ModuleEcoBadge
 import com.sukisu.ultra.ui.component.material.ExpressiveScaffold
+import com.sukisu.ultra.ui.component.material.IconTile
 import com.sukisu.ultra.ui.component.material.SegmentedColumn
 import com.sukisu.ultra.ui.component.material.SegmentedListItem
 import com.sukisu.ultra.ui.component.material.SegmentedSwitchItem
 import com.sukisu.ultra.ui.component.material.TonalCard
 import com.sukisu.ultra.ui.component.material.TopBarBackButton
 import com.sukisu.ultra.ui.component.material.expressiveTopAppBarColors
-import com.sukisu.ultra.ui.screen.appicon.BuiltinAppIconPreview
 
 @Composable
 fun AboutScreenMaterial(
@@ -94,58 +100,75 @@ fun AboutScreenMaterial(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 240.dp)
                             .padding(24.dp),
-                        verticalArrangement = Arrangement.SpaceBetween,
+                        horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .size(64.dp)
-                                .clip(RoundedCornerShape(20.dp))
+                        // 月牙和 App 名在同一行、垂直居中对齐；模块生态版徽标在它们下面单独占一行。
+                        // 名字不是排在月牙右侧，而是向月牙缺口里收进去：
+                        // 月牙在 200dp 绘制画布里，两个尖点在 512 视口 x=348.91 处，
+                        // 换算到 78dp 的 Box 里约 x=75.3dp；displaySmall 粗体的首字母 T
+                        // 竖直笔划中心距文字排版起点约 11.8dp，因此把名字从 Box 右缘
+                        // 往左收 14.5dp（78 - (75.3 - 11.8)），T 的中轴线就落在两尖点连线上。
+                        // 用自定义 layout 上报"收缩后"的宽度，Row 居中时仍以月牙+文字的
+                        // 实际视觉并集为准，不会被布局槽位带着偏左。
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            // 直接画自适应图标（背景 + 前景），再按桌面实际裁剪比例放大：
-                            // 自适应图标画布 108dp，桌面只露出中间 72dp，即放大 108/72 = 1.5 倍，
-                            // 超出部分由外层 Box 的圆角裁剪掉。这样背景渐变和月牙占比都跟桌面图标一致。
-                            // 注意不能用 painterResource 加载 iconRes：自适应图标是 adaptive-icon XML，
-                            // Compose 的 painterResource 只接受 <vector>，会直接抛异常；这里沿用
-                            // BuiltinAppIconPreview 的 Drawable -> Bitmap 路线画出完整 108dp 画布。
-                            BuiltinAppIconPreview(
-                                icon = state.icon,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .graphicsLayer {
-                                        scaleX = 1.5f
-                                        scaleY = 1.5f
-                                    },
-                            )
-                        }
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            // 徽标跟着 APP 名字走：窄屏上名字可能折行，用 Row 让它始终贴在
-                            // 名字末尾那一行的右侧，而不是掉到名字下面自成一行。
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            // 和 Miuix 关于页一致：只画应用前景里的那弯月牙，不带自适应图标的圆角底板。
+                            // 尺寸也对齐 Miuix：那边把 ic_launcher_foreground 按 200dp 画，
+                            // 月牙实际约 75dp 宽（月牙只占 512 视口中间约 38%×36%）。
+                            // 不要用 graphicsLayer 放大：那会先把矢量栅格化再拉伸，边缘发虚；
+                            // 这里把 Icon 自身量成 200dp 直接按最终分辨率绘制，再用 78dp 的 Box
+                            // 居中收口，月牙完整落在版面内，不需要也不要加 clip，不会被裁。
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.size(78.dp),
                             ) {
-                                Text(
-                                    text = state.appName,
-                                    style = MaterialTheme.typography.displaySmall,
-                                    fontWeight = FontWeight.Black,
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_launcher_foreground),
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onPrimary,
+                                    modifier = Modifier.requiredSize(200.dp),
                                 )
-                                ModuleEcoBadge()
                             }
                             Text(
-                                text = state.versionName,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontFamily = FontFamily.Monospace,
-                            )
-                            Text(
-                                text = stringResource(R.string.about_build_time, state.buildTime),
-                                style = MaterialTheme.typography.bodySmall,
-                                fontFamily = FontFamily.Monospace,
-                                color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.82f),
+                                text = state.appName,
+                                style = MaterialTheme.typography.displaySmall,
+                                fontWeight = FontWeight.Black,
+                                maxLines = 1,
+                                modifier = Modifier.layout { measurable, constraints ->
+                                    val placeable = measurable.measure(constraints)
+                                    val pull = 14.5.dp.roundToPx()
+                                    layout(placeable.width - pull, placeable.height) {
+                                        placeable.place(-pull, 0)
+                                    }
+                                },
                             )
                         }
+                        // 徽标独立成行，由父 Column 的 CenterHorizontally 居中。
+                        // 与第一行的间距对齐卡片下内边距 24dp：这样"徽标到第一行"和
+                        // "构建时间到卡片下边框"的视觉距离一致。
+                        Spacer(Modifier.height(24.dp))
+                        ModuleEcoBadge()
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = state.versionName,
+                            modifier = Modifier.fillMaxWidth(),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontFamily = FontFamily.Monospace,
+                            textAlign = TextAlign.Center,
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = stringResource(R.string.about_build_time, state.buildTime),
+                            modifier = Modifier.fillMaxWidth(),
+                            style = MaterialTheme.typography.bodySmall,
+                            fontFamily = FontFamily.Monospace,
+                            color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.82f),
+                            textAlign = TextAlign.Center,
+                        )
                     }
                 }
             }
@@ -190,6 +213,12 @@ fun AboutScreenMaterial(
                         {
                             SegmentedListItem(
                                 onClick = { actions.onOpenLink(linkInfo.url) },
+                                leadingContent = {
+                                    IconTile(
+                                        icon = linkInfo.icon.toMaterialIcon(),
+                                        contentDescription = linkInfo.fullText,
+                                    )
+                                },
                                 headlineContent = { Text(linkInfo.fullText) },
                                 // 第二行小字给出仓库地址本身
                                 supportingContent = {
@@ -213,4 +242,11 @@ fun AboutScreenMaterial(
             }
         }
     }
+}
+
+private fun AboutLinkIcon.toMaterialIcon(): ImageVector = when (this) {
+    AboutLinkIcon.SourceCode -> Icons.Rounded.Code
+    AboutLinkIcon.IssueFeedback -> Icons.Rounded.BugReport
+    AboutLinkIcon.ModuleUpload -> Icons.Rounded.CloudUpload
+    AboutLinkIcon.Generic -> Icons.Rounded.Link
 }
