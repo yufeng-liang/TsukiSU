@@ -101,6 +101,20 @@ class ModuleProgressTest {
         assertEquals(ProgressStage.SUBMITTED, progressStageOf("pending"))
     }
 
+    @Test
+    fun `a version code above Int MAX is kept instead of overflowing`() {
+        // worker 的 versionCode 契约上界是 12 位（999999999999），20261219001 这类日期式版本号
+        // 是合法的且大于 Int.MAX_VALUE：按 Int 解析会截成负数，progressKey 与投稿记录对不上。
+        val outcome = parseProgressBody(
+            "{\"ok\":true,\"items\":[{\"id\":\"device_faker\",\"versionCode\":20261219001," +
+                "\"stage\":\"PUBLISHED\"}]}",
+        )
+        val item = (outcome as ProgressOutcome.Ok).items.single()
+        assertEquals(20_261_219_001L, item.versionCode)
+        assertEquals("device_faker@20261219001", progressKey(item.id, item.versionCode))
+        assertTrue(item.allowsStoreLink())
+    }
+
     private fun progressItem(stage: ProgressStage) = ProgressItem(
         id = "device_faker",
         versionCode = 10300,

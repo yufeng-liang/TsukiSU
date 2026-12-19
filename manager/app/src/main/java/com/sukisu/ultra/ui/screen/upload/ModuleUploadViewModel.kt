@@ -2158,7 +2158,7 @@ class ModuleUploadViewModel(
                         progressError = null,
                         // 按 id@版本号 建索引：同一个 id 投过多版时每一版各有自己的进度。
                         progress = outcome.items.associateBy {
-                            progressKey(it.id, it.versionCode.toLong())
+                            progressKey(it.id, it.versionCode)
                         },
                         // 只在成功时打点：失败的那一趟留给自动查下次进页面补发。
                         progressFetchedAt = System.currentTimeMillis(),
@@ -2253,7 +2253,7 @@ class ModuleUploadViewModel(
         viewModelScope.launch {
             val items = when (val outcome = fetchProgress(token)) {
                 is ProgressOutcome.Ok -> outcome.items.filter { item ->
-                    submitted.any { it.id == item.id && it.versionCode == item.versionCode.toLong() }
+                    submitted.any { it.id == item.id && it.versionCode == item.versionCode }
                 }
 
                 is ProgressOutcome.Failed -> emptyList()

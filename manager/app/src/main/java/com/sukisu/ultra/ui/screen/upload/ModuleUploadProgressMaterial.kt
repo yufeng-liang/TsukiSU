@@ -312,7 +312,7 @@ internal fun UploadProgressDialogMaterial(
                                         text = stringResource(
                                             R.string.module_upload_progress_version,
                                             version.id,
-                                            version.versionCode.toInt(),
+                                            version.versionCode,
                                         ),
                                         style = MaterialTheme.typography.labelLarge,
                                         color = MaterialTheme.colorScheme.onSurface,

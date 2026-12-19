@@ -83,12 +83,14 @@ data class ProgressTimeline(
 /**
  * 一条投稿的进度。
  *
- * [versionCode] 是 **Int**（与 worker 契约一致），与索引/投稿记录里的 `Long` 比较时
- * 调用方自己 `.toLong()`；用 [progressKey] 建索引，避免两处各写一遍拼接格式。
+ * [versionCode] 是 **Long**：worker 的 versionCode 契约上界是 999999999999（12 位），
+ * 超出 Int 范围的值是合法值；过去按 Int 解析会把 3000000000 截成负数并让
+ * `progressKey(id, versionCode)` 与投稿记录里的 Long 对不上（进度永远查无此项）。
+ * 用 [progressKey] 建索引，避免两处各写一遍拼接格式。
  */
 data class ProgressItem(
     val id: String,
-    val versionCode: Int,
+    val versionCode: Long,
     val stage: ProgressStage,
     val prUrl: String?,
     val reason: String?,
@@ -328,7 +330,7 @@ internal fun parseProgressBody(body: String?): ProgressOutcome {
         items.add(
             ProgressItem(
                 id = id,
-                versionCode = row.optInt("versionCode", 0),
+                versionCode = row.optLong("versionCode", 0L),
                 // 未核验的那几条按 pending 展示：worker 没去查，别把兜底值说成结论。
                 stage = if (unverified) ProgressStage.SUBMITTED else progressStageOf(row.optString("stage")),
                 // 同上：没核验过就不给 PR 链接，否则用户点过去看到的可能是别人的/不相干的 PR。

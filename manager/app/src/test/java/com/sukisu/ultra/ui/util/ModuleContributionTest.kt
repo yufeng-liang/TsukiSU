@@ -454,13 +454,13 @@ class ModuleContributionTest {
      * 这里要区分的是"根本没发请求"与"发了但失败"，两者对外都是 UNKNOWN，
      * 所以用耗时来区分：DNS 解析失败要走几百毫秒以上，直接 return 是瞬时的。
      */
-    private fun checkRecorded(id: String, versionCode: Int): CheckStatus {
+    private fun checkRecorded(id: String, versionCode: Long): CheckStatus {
         // 签名里多了一个 uid（归属判定要用），这里显式传空串：本组用例只关心「id 不合格
         // 就不该发请求」，不关心归属。
         val method = ModuleContribution::class.java.getDeclaredMethod(
             "checkRecorded",
             String::class.java,
-            Int::class.javaPrimitiveType,
+            Long::class.javaPrimitiveType,
             String::class.java,
             kotlin.coroutines.Continuation::class.java,
         ).apply { isAccessible = true }

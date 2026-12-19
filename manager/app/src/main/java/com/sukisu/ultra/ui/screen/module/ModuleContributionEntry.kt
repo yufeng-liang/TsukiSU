@@ -33,13 +33,18 @@ object ModuleContributionEntry {
     private fun staging(): StagingArea = StagingArea(File(ksuApp.cacheDir, "contribution-staging"))
 
     /**
-     * 把 [versionCode] 转成 [ModuleContribution.checkRecorded] 要的 Int。
+     * 版本号是否在「能查收录」的范围内，是就原样返回（Long），不是就返回 null。
      *
-     * `ksud module list` 给的是 Long，而契约签名是 Int。超出 Int 范围的**不截断**——
-     * 截断会让两个不同版本查到同一个收录结果——直接当作查不了（null）。
+     * `ksud module list` 与 worker 的 versionCode 都是 0 ~ 999999999999 的整数
+     * （见 worker 的 VERSION_CODE_RE / parseVersionCode）。过去这里把它窄化成 Int，
+     * 导致超过 2^31-1 的合法版本号查不了收录、/progress 解析时还会截断成另一个数；
+     * 现在一路用 Long，只挡契约范围之外（负数、超过 12 位）的非法值。
      */
-    fun checkableVersionCode(versionCode: Long): Int? =
-        if (versionCode < Int.MIN_VALUE || versionCode > Int.MAX_VALUE) null else versionCode.toInt()
+    fun checkableVersionCode(versionCode: Long): Long? =
+        versionCode.takeIf { it in 0L..MAX_VERSION_CODE }
+
+    /** 与 worker 的 VERSION_CODE_RE 同一个上界：0 ~ 999999999999。 */
+    internal const val MAX_VERSION_CODE = 999_999_999_999L
 
     /** zip 文件名。id 里出现 `/` 会让 `renameTo` 静默失败，所以先压平。 */
     fun zipNameFor(id: String, versionCode: Long): String =

@@ -312,7 +312,7 @@ internal fun UploadProgressDialogMiuix(
                                     text = stringResource(
                                         R.string.module_upload_progress_version,
                                         version.id,
-                                        version.versionCode.toInt(),
+                                        version.versionCode,
                                     ),
                                     style = MiuixTheme.textStyles.footnote1,
                                     fontWeight = FontWeight.Medium,

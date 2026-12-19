@@ -14,21 +14,24 @@ import org.junit.Test
  */
 class ModuleContributionEntryTest {
 
-    // ── versionCode 的窄化 ──────────────────────────────────────────────────
+    // ── versionCode 的范围（不再窄化成 Int）──────────────────────────────────
 
     @Test
-    fun `a version code inside int range is used as is`() {
-        assertEquals(0, ModuleContributionEntry.checkableVersionCode(0L))
-        assertEquals(1, ModuleContributionEntry.checkableVersionCode(1L))
-        assertEquals(Int.MAX_VALUE, ModuleContributionEntry.checkableVersionCode(Int.MAX_VALUE.toLong()))
-        assertEquals(Int.MIN_VALUE, ModuleContributionEntry.checkableVersionCode(Int.MIN_VALUE.toLong()))
+    fun `a version code inside the contract range is kept as is`() {
+        assertEquals(0L, ModuleContributionEntry.checkableVersionCode(0L))
+        assertEquals(1L, ModuleContributionEntry.checkableVersionCode(1L))
+        assertEquals(Int.MAX_VALUE.toLong(), ModuleContributionEntry.checkableVersionCode(Int.MAX_VALUE.toLong()))
+        // 超过 Int.MAX_VALUE 的合法版本号也必须原样保留：contract 上界是 12 位。
+        assertEquals(3_000_000_000L, ModuleContributionEntry.checkableVersionCode(3_000_000_000L))
+        assertEquals(999_999_999_999L, ModuleContributionEntry.checkableVersionCode(999_999_999_999L))
     }
 
     @Test
-    fun `an out of range version code is never truncated`() {
-        // 截断会让两个不同版本查到同一个收录结果——宁可当作查不了（静默）。
-        assertNull(ModuleContributionEntry.checkableVersionCode(Int.MAX_VALUE.toLong() + 1))
-        assertNull(ModuleContributionEntry.checkableVersionCode(Int.MIN_VALUE.toLong() - 1))
+    fun `an out of contract version code is never truncated`() {
+        // 负数与超过 12 位的值不是合法 versionCode：当作查不了（静默），绝不截断。
+        assertNull(ModuleContributionEntry.checkableVersionCode(-1L))
+        assertNull(ModuleContributionEntry.checkableVersionCode(Int.MIN_VALUE.toLong()))
+        assertNull(ModuleContributionEntry.checkableVersionCode(1_000_000_000_000L))
         assertNull(ModuleContributionEntry.checkableVersionCode(Long.MAX_VALUE))
     }
 
@@ -36,10 +39,10 @@ class ModuleContributionEntryTest {
     fun `two neighbouring huge version codes never collide`() {
         val a = ModuleContributionEntry.checkableVersionCode(Int.MAX_VALUE.toLong() + 1)
         val b = ModuleContributionEntry.checkableVersionCode(Int.MAX_VALUE.toLong() + 2)
-        assertNull(a)
-        assertNull(b)
-        // 若改成截断，a 与 b 会变成两个不同的 Int（或同一个），无论哪种都是错的。
-        assertEquals(a, b)
+        assertEquals(2_147_483_648L, a)
+        assertEquals(2_147_483_649L, b)
+        // 若改回 Int 窄化，a 与 b 会被截成两个错的 Int（或同一个），所以必须按 Long 保留。
+        assertTrue(a != b)
     }
 
     // ── zip 文件名 ──────────────────────────────────────────────────────────

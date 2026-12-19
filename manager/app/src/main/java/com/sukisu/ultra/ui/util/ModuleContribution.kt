@@ -469,7 +469,7 @@ object ModuleContribution {
      * id 先过白名单 [isValidId] 再转义进查询串：形状不合规的 id 直接算"查不出来"，
      * 不会被拿去和索引比对，也不会让调用方把它当成新模块去提示分享。
      */
-    suspend fun checkRecorded(id: String, versionCode: Int, uid: String = ""): CheckAnswer {
+    suspend fun checkRecorded(id: String, versionCode: Long, uid: String = ""): CheckAnswer {
         if (!isValidId(id)) return CheckAnswer.UNKNOWN
         val url = checkUrl(id, versionCode, uid)
         return withContext(Dispatchers.IO) {
@@ -594,7 +594,7 @@ object ModuleContribution {
      * （网页端 `api.js` 的 `checkModulesBatch` 有同一条注释与同一个坑）。
      */
     suspend fun checkBatch(
-        modules: List<Pair<String, Int>>,
+        modules: List<Pair<String, Long>>,
         uid: String = "",
         /** 单批上限；调用方拿到服务端自报的 `maxModules` 时应当传进来。 */
         maxPerChunk: Int = CHECK_BATCH_MAX,
@@ -610,7 +610,7 @@ object ModuleContribution {
         }
 
     private suspend fun checkBatchChunk(
-        modules: List<Pair<String, Int>>,
+        modules: List<Pair<String, Long>>,
         uid: String,
     ): Map<String, CheckAnswer> {
         val who = uid.trim()
@@ -642,7 +642,7 @@ object ModuleContribution {
                 // (id → versionCode)，应答行带 versionCode 且与请求一致的那条最后落位，
                 // 一条都匹配不上才维持旧行为（保留最后一条）。将来请求侧若放宽 id 约束，
                 // 也不会把两个版本的答案搅在一起。
-                val requested = LinkedHashMap<String, Int>()
+                val requested = LinkedHashMap<String, Long>()
                 for ((id, versionCode) in modules) requested.putIfAbsent(id, versionCode)
                 val matched = LinkedHashMap<String, CheckAnswer>()
                 for (i in 0 until results.length()) {
@@ -657,7 +657,7 @@ object ModuleContribution {
                     )
                     out[id] = answer
                     // 应答行没带 versionCode 时无法匹配，保持旧行为（保留最后一条）。
-                    if (requested[id] != null && row.optString("versionCode").trim().toIntOrNull() == requested[id]) {
+                    if (requested[id] != null && row.optString("versionCode").trim().toLongOrNull() == requested[id]) {
                         matched[id] = answer
                     }
                 }
@@ -1499,7 +1499,7 @@ object ModuleContribution {
      * 公开出来是为了让单测能直接盯住拼出来的串——转义写错是静默的，
      * 看代码很难发现，但一个 `id=x&versionCode=999999` 就能把 NEW 查成 RECORDED。
      */
-    fun checkUrl(id: String, versionCode: Int, uid: String = ""): String {
+    fun checkUrl(id: String, versionCode: Long, uid: String = ""): String {
         val builder = okhttp3.HttpUrl.Builder()
             .scheme("https")
             .host(HOST)
