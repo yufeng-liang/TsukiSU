@@ -3,6 +3,7 @@ package com.sukisu.ultra.ai
 import com.sukisu.ultra.ai.api.AiNavigationTarget
 import com.sukisu.ultra.ai.api.AiModuleFlashService
 import com.sukisu.ultra.ai.api.AiModuleFlashState
+import com.sukisu.ultra.ai.local.LocalMcpServer
 
 import android.content.Context
 import android.graphics.Bitmap
@@ -566,6 +567,27 @@ class AiChatViewModel : ViewModel() {
     init {
         observeFlashState()
         loadInitialSession()
+        ensureBuiltinMcpRegistered()
+    }
+
+    /**
+     * 内置酷安 MCP 只在设置页注册的话，全新安装且没进过 MCP 设置页的用户在聊天里
+     * 调 mcp_list 只会看到「没有配置 MCP 服务器」，系统提示里让它主动查酷安就落空了。
+     * 进聊天页时补一次幂等注册；用户手动删掉后 ensureRegistered 的 registered_once
+     * 会尊重该决定，不会强行写回。
+     */
+    private fun ensureBuiltinMcpRegistered() {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                LocalMcpServer.ensureRegistered()
+            } catch (_: Exception) {
+                // 注册失败不该拖垮聊天页；mcp_list 里会照实返回不可用的原因。
+            }
+            val servers = runCatching {
+                AiMcpSettings.list().filter { it.enabled }
+            }.getOrDefault(emptyList())
+            _uiState.update { it.copy(mcpServers = servers) }
+        }
     }
 
 
