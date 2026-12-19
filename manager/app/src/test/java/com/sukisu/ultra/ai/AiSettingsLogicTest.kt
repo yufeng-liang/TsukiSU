@@ -313,6 +313,21 @@ class AiSettingsLogicTest {
     }
 
     @Test
+    fun adaptiveClaudeThinkingFollowsModelGeneration() {
+        assertTrue(supportsAdaptiveClaudeThinking("claude-opus-4-6"))
+        assertTrue(supportsAdaptiveClaudeThinking("claude-sonnet-4-6"))
+        assertTrue(supportsAdaptiveClaudeThinking("claude-opus-4-7"))
+        assertTrue(supportsAdaptiveClaudeThinking("claude-haiku-5-5"))
+        assertTrue(supportsAdaptiveClaudeThinking("custom-claude-model"))
+
+        assertFalse(supportsAdaptiveClaudeThinking("claude-3-7-sonnet-20250219"))
+        assertFalse(supportsAdaptiveClaudeThinking("claude-sonnet-4-20250514"))
+        assertFalse(supportsAdaptiveClaudeThinking("claude-opus-4-1-20250805"))
+        assertFalse(supportsAdaptiveClaudeThinking("claude-sonnet-4-5-20250929"))
+        assertFalse(supportsAdaptiveClaudeThinking("claude-haiku-4-5-20251001"))
+    }
+
+    @Test
     fun customModelIdSurvivesCatalogMismatch() {
         val provider = AiProvider(
             id = "p1",

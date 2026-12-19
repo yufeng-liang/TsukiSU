@@ -260,6 +260,98 @@ class AiApiClientTest {
     }
 
     @Test
+    fun anthropicAutoUsesAdaptiveThinkingForNewModels() = runBlocking {
+        val port = startCapturingServer(
+            "application/json",
+            """{"content":[{"type":"text","text":"ok"}]}""",
+        )
+        AiApiClient.complete(
+            config = config(port, AiProviderFormat.ANTHROPIC).copy(
+                streaming = false,
+                model = "claude-sonnet-4-6",
+                thinkingMode = AiThinkingMode.AUTO,
+            ),
+            messages = listOf(AiApiMessage("user", "hi")),
+        )
+        val payload = sentPayload()
+        val thinking = payload["thinking"]?.jsonObject
+        assertEquals("adaptive", (thinking?.get("type") as? JsonPrimitive)?.content)
+        assertEquals("summarized", (thinking?.get("display") as? JsonPrimitive)?.content)
+        assertNull(payload["output_config"])
+    }
+
+    @Test
+    fun anthropicExplicitLevelsUseAdaptiveEffortForNewModels() = runBlocking {
+        val port = startCapturingServer(
+            "application/json",
+            """{"content":[{"type":"text","text":"ok"}]}""",
+        )
+        AiApiClient.complete(
+            config = config(port, AiProviderFormat.ANTHROPIC).copy(
+                streaming = false,
+                model = "claude-opus-4-7",
+                thinkingMode = AiThinkingMode.LOW,
+            ),
+            messages = listOf(AiApiMessage("user", "hi")),
+        )
+        val payload = sentPayload()
+        val thinking = payload["thinking"]?.jsonObject
+        assertEquals("adaptive", (thinking?.get("type") as? JsonPrimitive)?.content)
+        assertNull(thinking?.get("budget_tokens"))
+        assertEquals(
+            "low",
+            (payload["output_config"]?.jsonObject?.get("effort") as? JsonPrimitive)?.content,
+        )
+    }
+
+    @Test
+    fun anthropicLegacyModelKeepsBudgetTokensAndAutoStaysDefault() = runBlocking {
+        val port = startCapturingServer(
+            "application/json",
+            """{"content":[{"type":"text","text":"ok"}]}""",
+        )
+        AiApiClient.complete(
+            config = config(port, AiProviderFormat.ANTHROPIC).copy(
+                streaming = false,
+                model = "claude-sonnet-4-5-20250929",
+                thinkingMode = AiThinkingMode.MEDIUM,
+            ),
+            messages = listOf(AiApiMessage("user", "hi")),
+        )
+        val mediumPayload = sentPayload()
+        val thinking = mediumPayload["thinking"]?.jsonObject
+        assertEquals("enabled", (thinking?.get("type") as? JsonPrimitive)?.content)
+        assertEquals("2048", (thinking?.get("budget_tokens") as? JsonPrimitive)?.content)
+        assertNull(mediumPayload["output_config"])
+
+        AiApiClient.complete(
+            config = config(port, AiProviderFormat.ANTHROPIC).copy(
+                streaming = false,
+                model = "claude-sonnet-4-5-20250929",
+                thinkingMode = AiThinkingMode.AUTO,
+            ),
+            messages = listOf(AiApiMessage("user", "hi")),
+        )
+        assertNull(sentPayload()["thinking"])
+    }
+
+    @Test
+    fun openAiAutoReasoningPatchMatchesProviderQuirks() {
+        val openRouter = AiApiClient.openAiAutoReasoningPatch("openrouter.ai")
+        assertEquals(true, (openRouter?.get("reasoning")?.jsonObject?.get("enabled") as? JsonPrimitive)?.content?.toBoolean())
+        val deepSeek = AiApiClient.openAiAutoReasoningPatch("api.deepseek.com")
+        assertEquals("enabled", (deepSeek?.get("thinking")?.jsonObject?.get("type") as? JsonPrimitive)?.content)
+        val volcano = AiApiClient.openAiAutoReasoningPatch("ark.cn-beijing.volces.com")
+        assertEquals("enabled", (volcano?.get("thinking")?.jsonObject?.get("type") as? JsonPrimitive)?.content)
+        val silicon = AiApiClient.openAiAutoReasoningPatch("api.siliconflow.cn")
+        assertEquals(true, (silicon?.get("enable_thinking") as? JsonPrimitive)?.content?.toBoolean())
+        // 默认与 DashScope、Mistral 一样不额外发送字段，走模型默认。
+        assertNull(AiApiClient.openAiAutoReasoningPatch("api.openai.com"))
+        assertNull(AiApiClient.openAiAutoReasoningPatch("dashscope.aliyuncs.com"))
+        assertNull(AiApiClient.openAiAutoReasoningPatch("api.mistral.ai"))
+    }
+
+    @Test
     fun malformedSseFrameIsSkippedWithoutDroppingLaterChunks() = runBlocking {
         val port = startServer(
             "text/event-stream",

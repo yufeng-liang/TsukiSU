@@ -6,6 +6,7 @@ import java.io.ByteArrayInputStream
 import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.Proxy
+import java.net.URI
 import java.security.KeyStore
 import java.security.cert.CertificateException
 import java.security.cert.CertificateFactory
@@ -354,6 +355,44 @@ object AiApiClient {
         )
     }
 
+    /**
+     * OpenAI 兼容接口在「自动」档下的服务商补充参数（参考 RikkaHub 的适配）。
+     * 默认不写字段，让模型/服务端用自己的默认推理策略；只有确实需要显式
+     * 开启思考开关的服务商才补充对应字段。返回 null 表示保持不发送。
+     */
+    internal fun openAiAutoReasoningPatch(host: String): JsonObject? {
+        val h = host.trim().lowercase()
+        return when {
+            h == "openrouter.ai" || h.endsWith(".openrouter.ai") -> buildJsonObject {
+                putJsonObject("reasoning") { put("enabled", true) }
+            }
+
+            h == "api.deepseek.com" || h.endsWith(".deepseek.com") -> buildJsonObject {
+                putJsonObject("thinking") { put("type", "enabled") }
+            }
+
+            h == "ark.cn-beijing.volces.com" || (h.startsWith("ark.") && h.endsWith(".volces.com")) ->
+                buildJsonObject { putJsonObject("thinking") { put("type", "enabled") } }
+
+            h == "api.moonshot.cn" || h == "api.moonshot.ai" ->
+                buildJsonObject { putJsonObject("thinking") { put("type", "enabled") } }
+
+            h == "open.bigmodel.cn" ->
+                buildJsonObject { putJsonObject("thinking") { put("type", "enabled") } }
+
+            h == "api.xiaomimimo.com" || h == "token-plan-cn.xiaomimimo.com" ->
+                buildJsonObject { putJsonObject("thinking") { put("type", "enabled") } }
+
+            h == "chat.intern-ai.org.cn" ->
+                buildJsonObject { put("thinking_mode", true) }
+
+            h == "api.siliconflow.cn" || h == "aiping.cn" || h.endsWith(".aiping.cn") ->
+                buildJsonObject { put("enable_thinking", true) }
+
+            else -> null
+        }
+    }
+
     // ------------------------------------------------------------------ OpenAI
 
     private suspend fun openAi(
@@ -390,6 +429,14 @@ object AiApiClient {
                 ?: if (effortOption?.values.isNullOrEmpty()) thinkingMode.wireEffort() else null
             if (resolvedEffort != null) {
                 put("reasoning_effort", resolvedEffort)
+            }
+            // 自动档在部分服务商需要显式打开思考开关（对齐 RikkaHub）；仅在
+            // 模型已知支持推理时发送，避免给普通聊天模型带上不认识的参数。
+            if (resolved.supportsReasoning && config.thinkingMode == AiThinkingMode.AUTO &&
+                resolved.model?.reasoning == true
+            ) {
+                val host = runCatching { URI(url).host }.getOrNull().orEmpty().lowercase()
+                openAiAutoReasoningPatch(host)?.forEach { (key, value) -> put(key, value) }
             }
             if (config.advancedMode) {
                 put("top_p", options.topP)
@@ -862,30 +909,60 @@ object AiApiClient {
         val system = messages.filter { it.role == "system" }
             .joinToString("\n\n") { it.content }
             .ifBlank { null }
-        val thinkingMode = if (resolved.supportsReasoning) config.thinkingMode else AiThinkingMode.AUTO
+        val supportsReasoning = resolved.supportsReasoning
+        val thinkingMode = config.thinkingMode
         val payload = buildJsonObject {
             put("model", resolved.modelId)
             put("max_tokens", maxTokens)
             put("temperature", if (config.advancedMode) options.temperature else config.temperature)
             if (system != null) put("system", system)
             put("messages", anthropicMessages(messages))
-            when (thinkingMode) {
-                AiThinkingMode.LOW -> putJsonObject("thinking") {
-                    put("type", "enabled")
-                    put("budget_tokens", 1024)
-                }
+            if (supportsReasoning) {
+                if (supportsAdaptiveClaudeThinking(resolved.modelId)) {
+                    // 新 Claude：AUTO 开启 adaptive（由模型按难度决定是否/思考多深），
+                    // 低/中/高通过 output_config.effort 控制，不再使用已废弃的 budget_tokens。
+                    when (thinkingMode) {
+                        AiThinkingMode.OFF -> putJsonObject("thinking") {
+                            put("type", "disabled")
+                        }
 
-                AiThinkingMode.MEDIUM -> putJsonObject("thinking") {
-                    put("type", "enabled")
-                    put("budget_tokens", 2048)
-                }
+                        AiThinkingMode.AUTO -> putJsonObject("thinking") {
+                            put("type", "adaptive")
+                            put("display", "summarized")
+                        }
 
-                AiThinkingMode.HIGH -> putJsonObject("thinking") {
-                    put("type", "enabled")
-                    put("budget_tokens", 3072)
-                }
+                        AiThinkingMode.LOW, AiThinkingMode.MEDIUM, AiThinkingMode.HIGH -> {
+                            putJsonObject("thinking") {
+                                put("type", "adaptive")
+                                put("display", "summarized")
+                            }
+                            putJsonObject("output_config") {
+                                put("effort", thinkingMode.wireEffort().orEmpty())
+                            }
+                        }
+                    }
+                } else {
+                    // 旧 Claude（4.5 及更早）只支持手动思考与 budget_tokens。
+                    when (thinkingMode) {
+                        AiThinkingMode.LOW -> putJsonObject("thinking") {
+                            put("type", "enabled")
+                            put("budget_tokens", 1024)
+                        }
 
-                else -> Unit
+                        AiThinkingMode.MEDIUM -> putJsonObject("thinking") {
+                            put("type", "enabled")
+                            put("budget_tokens", 2048)
+                        }
+
+                        AiThinkingMode.HIGH -> putJsonObject("thinking") {
+                            put("type", "enabled")
+                            put("budget_tokens", 3072)
+                        }
+
+                        // 旧接口没有自适应档，AUTO/OFF 都不发送 thinking，按模型默认。
+                        AiThinkingMode.AUTO, AiThinkingMode.OFF -> Unit
+                    }
+                }
             }
             if (config.streaming) put("stream", true)
             if (config.advancedMode) {

@@ -159,7 +159,7 @@
   <string name="ai_no_models">The endpoint returned no models</string>
   <string name="ai_fetch_models_failed">Could not fetch models</string>
   <string name="ai_thinking_mode">Reasoning effort</string>
-  <string name="ai_thinking_summary">Provider-dependent. Auto lets the model decide, Off disables reasoning, and Low/Medium/High set effort where supported.</string>
+  <string name="ai_thinking_summary">Provider-dependent. Auto leaves effort unspecified so the model decides how deeply to think; Off disables reasoning; Low/Medium/High set effort where supported.</string>
   <string name="ai_thinking_auto">Auto</string>
   <string name="ai_thinking_off">Off</string>
   <string name="ai_thinking_low">Low</string>

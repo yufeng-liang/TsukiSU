@@ -21,7 +21,7 @@ object AiTitleGenerator {
     private const val MAX_TITLE_CHARS = 24
 
     /**
-     * 标题请求的最大 token 数。必须大于 Anthropic 高推理档的 budget_tokens(3072)，
+     * 标题请求的最大 token 数。需大于旧版 Claude 高推理档的 budget_tokens(3072)，
      * 否则接口会直接报 400；正常标题远用不到这么多。
      */
     private const val MAX_TITLE_TOKENS = 4096

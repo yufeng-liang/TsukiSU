@@ -113,6 +113,21 @@ fun AiReasoningOption.resolveEffort(mode: AiThinkingMode): String? {
     }
 }
 
+/**
+ * Claude 4.6 及之后的模型使用 adaptive 思考（由模型自行决定思考深度），
+ * 4.5 及更早版本仍使用 type=enabled + budget_tokens。
+ * 无法从 id 解析版本的模型按新接口处理，与 RikkaHub 的做法一致。
+ */
+internal fun supportsAdaptiveClaudeThinking(modelId: String): Boolean {
+    val id = modelId.trim().lowercase()
+    if (!id.contains("claude")) return true
+    val match = Regex("""claude-(?:[a-z]+-)?(\d+)(?:[-.](\d{1,2})(?=-|$))?""").find(id)
+        ?: return true
+    val major = match.groupValues[1].toIntOrNull() ?: return true
+    val minor = match.groupValues[2].toIntOrNull()
+    return major > 4 || (major == 4 && (minor ?: 0) >= 6)
+}
+
 @Serializable
 enum class AiProviderFormat {
     AUTO,

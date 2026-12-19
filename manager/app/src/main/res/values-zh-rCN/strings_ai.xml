@@ -158,7 +158,7 @@
   <string name="ai_no_models">接口没有返回可用模型</string>
   <string name="ai_fetch_models_failed">获取模型失败</string>
   <string name="ai_thinking_mode">推理强度</string>
-  <string name="ai_thinking_summary">取决于提供商。自动由模型决定，关闭不使用推理，低/中/高在支持时设置强度。</string>
+  <string name="ai_thinking_summary">取决于提供商。自动不指定档位，由模型自行决定思考深度；关闭不使用推理，低/中/高在支持时设置强度。</string>
   <string name="ai_thinking_auto">自动</string>
   <string name="ai_thinking_off">关闭</string>
   <string name="ai_thinking_low">低</string>
