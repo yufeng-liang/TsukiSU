@@ -7,32 +7,78 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-__CSP_NONCE__' https://cstaticdun.126.net; style-src 'unsafe-inline'; img-src data: https://cstaticdun.126.net; connect-src https://cstaticdun.126.net; frame-src https://cstaticdun.126.net; base-uri 'none'; form-action 'none'">
 <title>Coolapk captcha</title>
 <style>
-:root{--fg:__FG__;--sub:__SUB__;--accent:__ACCENT__}
+:root{--fg:__FG__;--sub:__SUB__;--accent:__ACCENT__;--on-accent:__ON_ACCENT__;--error:__ERROR__}
 html,body{margin:0;padding:0;background:transparent;color:var(--sub);
-  font:15px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-text-size-adjust:100%}
+  font:15px/1.6 system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  -webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
 /* 竖向居中：窗口是整块高度，内容不居中会全部堆在顶部，弹层一开就显得空 */
-.wrap{padding:4px 2px;min-height:100vh;display:flex;flex-direction:column;justify-content:center}
-h2{font-size:16px;margin:0 0 6px;color:var(--fg)}
-p{margin:0 0 10px}
-button{font:inherit;border:0;border-radius:10px;background:var(--accent);color:#fff;
-  padding:10px 22px;cursor:pointer;min-width:132px}
-button[disabled]{opacity:.55;cursor:default}
-#status{white-space:pre-wrap;color:var(--sub);font-size:13px}
+.wrap{box-sizing:border-box;padding:8px 2px;min-height:100vh;display:flex;align-items:center;justify-content:center}
+.panel{box-sizing:border-box;width:100%;max-width:360px;display:flex;flex-direction:column;align-items:center;
+  text-align:center;padding:28px 22px 24px;border-radius:20px;
+  background:rgba(127,127,127,.06);
+  background:color-mix(in srgb,var(--fg) 5%,transparent);
+  border:1px solid rgba(127,127,127,.18);
+  border-color:color-mix(in srgb,var(--fg) 11%,transparent)}
+.badge{width:54px;height:54px;margin-bottom:14px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+  color:var(--accent);background:rgba(127,127,127,.1);
+  background:color-mix(in srgb,var(--accent) 13%,transparent);
+  border:1px solid rgba(127,127,127,.16);
+  border-color:color-mix(in srgb,var(--accent) 24%,transparent);
+  transition:color .18s ease,background-color .18s ease,border-color .18s ease}
+.badge svg{width:26px;height:26px;display:block}
+#hint{margin:0 0 18px;color:var(--fg);font-size:15px;line-height:1.7;max-width:300px;word-break:break-word}
+button{appearance:none;-webkit-appearance:none;display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  max-width:100%;font:inherit;font-weight:600;letter-spacing:.01em;text-align:center;
+  border:0;border-radius:999px;background:var(--accent);color:var(--on-accent);
+  padding:12px 30px;min-width:152px;min-height:46px;cursor:pointer;
+  box-shadow:0 6px 18px -10px var(--accent);
+  transition:transform .15s ease,background-color .18s ease,color .18s ease,box-shadow .18s ease}
+button:active:not([disabled]){transform:scale(.96)}
+button[disabled]{cursor:default;box-shadow:none;opacity:1;
+  background:rgba(127,127,127,.18);background:color-mix(in srgb,var(--accent) 30%,transparent);
+  color:var(--sub)}
+button[data-busy="true"]::before{content:"";width:14px;height:14px;flex:none;border-radius:50%;
+  border:2px solid currentColor;border-top-color:transparent;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+button:focus-visible{outline:2px solid var(--fg);outline-offset:3px}
+#status{margin:14px 0 0;color:var(--sub);font-size:13px;line-height:1.6;word-break:break-word;
+  transition:color .18s ease}
+#status:empty{display:none}
+body[data-state="error"] #status{color:var(--error)}
+body[data-state="error"] .badge{color:var(--error);
+  background:rgba(127,127,127,.1);background:color-mix(in srgb,var(--error) 13%,transparent);
+  border-color:rgba(127,127,127,.16);border-color:color-mix(in srgb,var(--error) 26%,transparent)}
+body[data-state="success"] #status{color:var(--accent)}
+body[data-state="success"] button[disabled]{opacity:.86;background:var(--accent);color:var(--on-accent)}
+@media (prefers-reduced-motion:reduce){
+  button,.badge,#status{transition:none}
+  button:active:not([disabled]){transform:none}
+  button[data-busy="true"]::before{animation:none;border-top-color:currentColor;opacity:.55}
+}
 #captcha{position:fixed;inset:0;z-index:9999;pointer-events:none}
 #captcha>*{pointer-events:auto}
 </style>
 </head>
-<body>
+<body data-state="loading">
 <div class="wrap">
-  <p id="hint"></p>
-  <button id="start" disabled></button>
-  <p id="status"></p>
+  <section class="panel" aria-busy="true">
+    <div class="badge" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 3l7 3v5c0 4.4-2.9 7.9-7 10-4.1-2.1-7-5.6-7-10V6l7-3z"/>
+        <path d="M9.2 12.2l2 2 3.6-3.8"/>
+      </svg>
+    </div>
+    <p id="hint"></p>
+    <button id="start" type="button" disabled></button>
+    <p id="status" role="status" aria-live="polite"></p>
+  </section>
 </div>
 <div id="captcha"></div>
 <script nonce="__CSP_NONCE__">
 // 文案与验证结果都交给原生：页面只管摆放控件，不再自带一套中英文
 const bridge = window.CoolapkCaptcha;
 const captchaId = __CAPTCHA_ID__;
+const panel = document.querySelector('.panel');
 const elHint = document.getElementById('hint');
 const elStatus = document.getElementById('status');
 const button = document.getElementById('start');
@@ -42,17 +88,35 @@ function label(key, fallback) {
   catch (error) { return fallback; }
 }
 
+// 状态只用来驱动样式与无障碍读数（loading / ready / verifying / error / success）
+function setState(state) {
+  document.body.dataset.state = state;
+  const busy = state === 'loading' || state === 'verifying';
+  panel.setAttribute('aria-busy', busy ? 'true' : 'false');
+  button.dataset.busy = busy ? 'true' : 'false';
+}
+
+function showError(text) {
+  setState('error');
+  elStatus.textContent = text;
+}
+
 elHint.textContent = label('hint', '');
 button.textContent = label('loading', '');
+setState('loading');
 
 let pendingToken = '';
 // 已经交给原生、正在等它落盘：这期间弹层关闭的回调不该再把按钮刷回「开始验证」
 let submitted = false;
+// 防止 CDN 脚本还在加载时重复插入
+let loadingScript = false;
+
 function submit(token) {
   submitted = true;
   pendingToken = '';
   // 只交回原始 validate：NEC 前缀由原生按当前挑战统一拼，页面自己拼会在 Kotlin 那侧再拼一次
   if (bridge && bridge.onValidate) bridge.onValidate(token);
+  setState('success');
   elStatus.textContent = label('done', '');
   button.textContent = label('doneButton', '');
   button.disabled = true;
@@ -61,53 +125,87 @@ function submit(token) {
 // 原生判断凭证不可接受时回调这里：把「已完成」回滚成「再试一次」
 window.__nativeFailed = () => {
   submitted = false;
-  elStatus.textContent = label('invalid', '');
+  showError(label('invalid', ''));
   button.disabled = false;
   button.textContent = label('retry', '');
 };
 
-const script = document.createElement('script');
-script.src = 'https://cstaticdun.126.net/load.min.js';
-script.onload = () => { button.disabled = false; button.textContent = label('start', ''); };
-script.onerror = () => {
-  elStatus.textContent = label('loadFailed', '');
-  button.disabled = false;
-  button.textContent = label('retry', '');
-};
-document.head.appendChild(script);
+function loadScript() {
+  if (loadingScript) return;
+  loadingScript = true;
+  setState('loading');
+  button.disabled = true;
+  button.textContent = label('loading', '');
+  elStatus.textContent = '';
+  const script = document.createElement('script');
+  script.src = 'https://cstaticdun.126.net/load.min.js';
+  script.onload = () => {
+    loadingScript = false;
+    if (typeof window.initNECaptcha !== 'function') {
+      showError(label('loadFailed', ''));
+      button.disabled = false;
+      button.textContent = label('retry', '');
+      return;
+    }
+    setState('ready');
+    button.disabled = false;
+    button.textContent = label('start', '');
+  };
+  script.onerror = () => {
+    loadingScript = false;
+    showError(label('loadFailed', ''));
+    button.disabled = false;
+    button.textContent = label('retry', '');
+  };
+  document.head.appendChild(script);
+}
+
+loadScript();
 
 button.onclick = () => {
   if (pendingToken) { submit(pendingToken); return; }
   if (typeof window.initNECaptcha !== 'function') {
-    elStatus.textContent = label('notReady', '');
+    if (loadingScript) { elStatus.textContent = label('notReady', ''); return; }
+    // 加载失败后点「重新验证」：真正重新拉一次脚本，而不是只提示还没加载完
+    loadScript();
     return;
   }
   button.disabled = true;
+  setState('verifying');
   elStatus.textContent = label('verifying', '');
-  window.initNECaptcha({
-    captchaId, element: '#captcha', mode: 'popup', apiVersion: 2,
-    protocol: 'https', width: '320px', lang: 'zh-CN',
-    onVerify: (error, data) => {
-      if (error || !data || !data.validate) {
-        elStatus.textContent = label('failed', '');
+  try {
+    window.initNECaptcha({
+      captchaId, element: '#captcha', mode: 'popup', apiVersion: 2,
+      protocol: 'https', width: '320px', lang: 'zh-CN',
+      onVerify: (error, data) => {
+        if (error || !data || !data.validate) {
+          showError(label('failed', ''));
+          button.disabled = false;
+          button.textContent = label('retry', '');
+          return;
+        }
+        pendingToken = data.validate;
+        submit(pendingToken);
+      },
+      onClose: () => {
+        if (submitted) return;
+        if (!button.disabled) return;
+        // 用户关掉易盾弹层回到起始状态：顺便清掉「请在弹出的验证窗口里完成操作」的旧提示
+        setState('ready');
         button.disabled = false;
-        button.textContent = label('retry', '');
-        return;
+        button.textContent = label('start', '');
+        elStatus.textContent = '';
       }
-      pendingToken = data.validate;
-      submit(pendingToken);
-    },
-    onClose: () => {
-      if (submitted) return;
-      if (!button.disabled) return;
+    }, instance => instance.verify(), () => {
+      showError(label('initFailed', ''));
       button.disabled = false;
-      button.textContent = label('start', '');
-    }
-  }, instance => instance.verify(), () => {
-    elStatus.textContent = label('initFailed', '');
+      button.textContent = label('retry', '');
+    });
+  } catch (error) {
+    showError(label('initFailed', ''));
     button.disabled = false;
     button.textContent = label('retry', '');
-  });
+  }
 };
 </script>
 </body>

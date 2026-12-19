@@ -3175,7 +3175,7 @@ private fun CommentsComposerMiuix(
                         Icon(
                             painter = rememberSymbolPainter(MiuixIcons.Symbol.Send),
                             contentDescription = stringResource(R.string.module_comments_send),
-                            tint = if (canSend) Color.White else colorScheme.onSurfaceVariantSummary,
+                            tint = if (canSend) colorScheme.onPrimary else colorScheme.onSurfaceVariantSummary,
                             modifier = Modifier.size(20.dp),
                         )
                     }

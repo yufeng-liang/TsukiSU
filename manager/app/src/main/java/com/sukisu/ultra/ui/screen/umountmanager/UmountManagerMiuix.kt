@@ -105,7 +105,7 @@ fun UmountManagerMiuix(
                 Icon(
                     painter = rememberSymbolPainter(MiuixIcons.Symbol.Add),
                     contentDescription = null,
-                    tint = Color.White
+                    tint = colorScheme.onPrimary
                 )
             }
         }

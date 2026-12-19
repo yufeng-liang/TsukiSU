@@ -13,10 +13,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -36,6 +38,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
@@ -115,7 +118,8 @@ private fun CoolapkCaptchaDialogMaterial(prompt: CoolapkCaptchaHub.Prompt) {
             contentAlignment = Alignment.Center,
         ) {
             Surface(
-                modifier = Modifier.fillMaxSize(),
+                // 宽屏（横屏/平板）下保持居中的窄卡片，避免卡片被拉成一整块空白大屏
+                modifier = Modifier.widthIn(max = 440.dp).fillMaxWidth().fillMaxHeight(),
                 shape = RoundedCornerShape(28.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
             ) {
@@ -139,6 +143,8 @@ private fun CoolapkCaptchaDialogMaterial(prompt: CoolapkCaptchaHub.Prompt) {
                         foreground = MaterialTheme.colorScheme.onSurface,
                         secondary = MaterialTheme.colorScheme.onSurfaceVariant,
                         accent = MaterialTheme.colorScheme.primary,
+                        onAccent = MaterialTheme.colorScheme.onPrimary,
+                        error = MaterialTheme.colorScheme.error,
                         modifier = Modifier.fillMaxWidth().weight(1f),
                         onAccepted = { accepted = true },
                     )
@@ -171,7 +177,9 @@ private fun CoolapkCaptchaDialogMiuix(prompt: CoolapkCaptchaHub.Prompt) {
         ) {
             Column(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .widthIn(max = 440.dp)
+                    .fillMaxWidth()
+                    .fillMaxHeight()
                     .squircleBackground(color = colorScheme.surface, cornerRadius = 24.dp)
                     .padding(20.dp),
             ) {
@@ -193,6 +201,8 @@ private fun CoolapkCaptchaDialogMiuix(prompt: CoolapkCaptchaHub.Prompt) {
                     foreground = colorScheme.onSurface,
                     secondary = colorScheme.onSurfaceVariantSummary,
                     accent = colorScheme.primary,
+                    onAccent = colorScheme.onPrimary,
+                    error = colorScheme.error,
                     modifier = Modifier.fillMaxWidth().weight(1f),
                     onAccepted = { accepted = true },
                 )
@@ -205,10 +215,10 @@ private fun CoolapkCaptchaDialogMiuix(prompt: CoolapkCaptchaHub.Prompt) {
                         style = MiuixTheme.textStyles.button,
                         color = colorScheme.primary,
                         modifier = Modifier
-                            .padding(top = 8.dp, end = 4.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable(onClick = onDismiss)
-                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                            .padding(top = 4.dp, end = 4.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable(role = Role.Button, onClick = onDismiss)
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
                     )
                 }
             }
@@ -229,14 +239,16 @@ private fun CaptchaWebContent(
     foreground: Color,
     secondary: Color,
     accent: Color,
+    onAccent: Color,
+    error: Color,
     modifier: Modifier,
     onAccepted: () -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var webView by remember(prompt.id) { mutableStateOf<WebView?>(null) }
-    val page = remember(prompt.id, foreground, secondary, accent) {
-        buildCaptchaPage(context, prompt.challenge, foreground, secondary, accent)
+    val page = remember(prompt.id, foreground, secondary, accent, onAccent, error) {
+        buildCaptchaPage(context, prompt.challenge, foreground, secondary, accent, onAccent, error)
     }
     AndroidView(
         modifier = modifier,
@@ -340,6 +352,8 @@ private fun buildCaptchaPage(
     foreground: Color,
     secondary: Color,
     accent: Color,
+    onAccent: Color,
+    error: Color,
 ): String {
     val raw = context.assets.open(CAPTCHA_PAGE_ASSET).use { it.readBytes() }.toString(Charsets.UTF_8)
     val nonce = UUID.randomUUID().toString().replace("-", "")
@@ -349,6 +363,8 @@ private fun buildCaptchaPage(
         .replace("__FG__", hexOf(foreground))
         .replace("__SUB__", hexOf(secondary))
         .replace("__ACCENT__", hexOf(accent))
+        .replace("__ON_ACCENT__", hexOf(onAccent))
+        .replace("__ERROR__", hexOf(error))
 }
 
 private fun hexOf(color: Color): String =

@@ -1,6 +1,5 @@
 package com.sukisu.ultra.ui.screen.about
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MotionScheme
 import androidx.compose.runtime.Composable
@@ -21,6 +20,7 @@ import com.sukisu.ultra.ui.theme.Shapes
 import com.sukisu.ultra.ui.theme.ThemeController
 import com.sukisu.ultra.ui.theme.Typography
 import com.sukisu.ultra.ui.theme.animateAsState
+import com.sukisu.ultra.ui.theme.isInDarkTheme
 import com.sukisu.ultra.ui.theme.rememberKernelSUColorScheme
 import com.sukisu.ultra.ui.util.BuiltinAppIcons
 import com.sukisu.ultra.ui.util.customText
@@ -97,7 +97,8 @@ fun AboutScreen() {
 internal fun MiuixSkinMaterialTheme(content: @Composable () -> Unit) {
     val appSettings = remember { ThemeController.getAppSettings() }
     val colorMode = appSettings.colorMode
-    val darkTheme = colorMode.isDark || (colorMode.isSystem && isSystemInDarkTheme())
+    // 与全应用统一使用 isInDarkTheme()（读取 LocalColorMode），避免强制暗色/浅色时与外壳判断不一致。
+    val darkTheme = isInDarkTheme()
     val seedColor = when {
         appSettings.keyColor != 0 -> Color(appSettings.keyColor)
         colorMode.isMonet -> Color.Unspecified

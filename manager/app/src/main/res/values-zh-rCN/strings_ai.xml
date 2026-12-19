@@ -590,7 +590,7 @@
   <string name="ai_coolapk_auth_blob_failed">提取失败：%1$s</string>
   <!-- 酷安人机验证：只在酷安要求时弹出，验证页面里的文字也走这几条 -->
   <string name="ai_coolapk_captcha_title">酷安人机验证</string>
-  <string name="ai_coolapk_captcha_subtitle">酷安要求先过一次人机验证，请在 1 分钟内完成；验证完成后助手会自动接着做原来的事，超时这次请求会被取消。</string>
+  <string name="ai_coolapk_captcha_subtitle">酷安要求先过一次人机验证，请在 45 秒内完成；验证完成后助手会自动接着做原来的事，超时这次请求会被取消。</string>
   <string name="ai_coolapk_captcha_close">关闭</string>
   <string name="ai_coolapk_captcha_hint">验证只在这台手机上完成：不用输入酷安账号密码，也不会把内容发给别的服务。</string>
   <string name="ai_coolapk_captcha_loading">正在加载验证组件…</string>
