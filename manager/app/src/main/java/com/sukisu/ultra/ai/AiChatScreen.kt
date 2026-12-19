@@ -289,6 +289,11 @@ fun AiChatScreen(
                 runWithLocalNetwork { model.refreshSuggestions() }
             }
         },
+        onRefreshStarters = tapped {
+            if (latestDisclaimerAccepted.value) {
+                runWithLocalNetwork { model.refreshStarterCards() }
+            }
+        },
         onAttachImage = tapped {
             attachScreenshotLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
         },
@@ -442,6 +447,8 @@ data class AiChatActions(
     val onEditResend: (String, String) -> Unit = { _, _ -> },
     val onDismissError: () -> Unit,
     val onRefreshSuggestions: () -> Unit,
+    /** 欢迎页提问卡「换一批」：有模型时由模型生成新卡片，否则轮换本地内置卡片。 */
+    val onRefreshStarters: () -> Unit = onRefreshSuggestions,
     val onNavigate: (AiNavigationTarget) -> Unit,
     val onSetCapability: (AiCapability, Boolean) -> Unit,
     /** Opens the system picker so the user can attach a screenshot. */

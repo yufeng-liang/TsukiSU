@@ -208,6 +208,11 @@ data class AiChatUiState(
     val error: String? = null,
     val suggestions: List<String> = emptyList(),
     val suggestionsLoading: Boolean = false,
+    /** 欢迎页当前一批模型生成的提问卡；空 = 使用本地内置卡片，按 [starterPage] 轮换。 */
+    val starterCards: List<AiStarterCard> = emptyList(),
+    val starterCardsLoading: Boolean = false,
+    /** 每次「换一批」递增，同时驱动本地卡片轮换与切换动画。 */
+    val starterPage: Int = 0,
     val pendingFilePicker: AiFilePickerRequest? = null,
     val rootGrantedForRequest: Boolean = false,
     /** Screenshots the user attached to the next message. */
@@ -486,6 +491,14 @@ class AiChatViewModel : ViewModel() {
     private var suggestionJob: Job? = null
     private var suggestionGeneration = 0
     private var suggestionRequestedGeneration = -1
+
+    // 欢迎页提问卡：模型一次生成两批（8 张），第一批立刻展示、第二批留给下一次「换一批」，
+    // 用完或用户主动刷新时再请求下一批。请求失败或无模型时回落到本地三套内置卡片。
+    private var starterJob: Job? = null
+    private var starterRequestGeneration = 0
+    private var starterRequested = false
+    private var starterPool: List<List<AiStarterCard>> = emptyList()
+    private val seenStarterTitles = mutableSetOf<String>()
     private var filePickerDeferred: CompletableDeferred<Uri?>? = null
     private var rootGrantedForRequest = false
     private var rootRequestDeferred: CompletableDeferred<Boolean>? = null
@@ -1042,7 +1055,24 @@ class AiChatViewModel : ViewModel() {
         if (_uiState.value.messages.isEmpty()) {
             suggestionGeneration++
             suggestionRequestedGeneration = -1
+            resetStarterCards()
             ensureSuggestions()
+        }
+    }
+
+    /** 配置或历史变化后丢弃旧的模型卡片缓存，让欢迎页按新能力重新生成。 */
+    private fun resetStarterCards() {
+        starterJob?.cancel()
+        starterRequestGeneration++
+        starterPool = emptyList()
+        starterRequested = false
+        seenStarterTitles.clear()
+        _uiState.update {
+            it.copy(
+                starterCards = emptyList(),
+                starterCardsLoading = false,
+                starterPage = 0,
+            )
         }
     }
 
@@ -1115,10 +1145,143 @@ class AiChatViewModel : ViewModel() {
 
     /** Generate a fresh set once per chat session (openers or follow-ups). */
     fun ensureSuggestions() {
+        ensureStarterCards()
         if (suggestionRequestedGeneration == suggestionGeneration) return
         suggestionRequestedGeneration = suggestionGeneration
         // 首屏用默认快捷问法兜底，后台再换成模型生成的，不额外闪一个转圈。
         refreshSuggestions(showSpinner = false)
+    }
+
+    /**
+     * 首屏自动加载一次欢迎页提问卡：有模型时后台生成，成功后替换本地内置卡片；
+     * 没配模型、无网络权限或请求失败时保持本地卡片，不额外弹错误。
+     */
+    fun ensureStarterCards() {
+        if (starterRequested) return
+        starterRequested = true
+        requestStarterCards(showSpinner = false, initial = true)
+    }
+
+    /** 用户点欢迎页「换一批」：优先消费上一批模型结果里剩下的那一页，否则请求模型新生成。 */
+    fun refreshStarterCards() {
+        requestStarterCards(showSpinner = true, initial = false)
+    }
+
+    private fun requestStarterCards(showSpinner: Boolean, initial: Boolean) {
+        val current = _uiState.value
+        val nextPage = current.starterPage + if (initial) 0 else 1
+        if (starterPool.isNotEmpty()) {
+            val next = starterPool.first()
+            starterPool = starterPool.drop(1)
+            _uiState.update {
+                it.copy(
+                    starterPage = nextPage,
+                    starterCards = next,
+                    starterCardsLoading = false,
+                )
+            }
+            return
+        }
+        val config = AiSettings.load()
+        val canUseModel = config.enabled && config.isConfigured &&
+            !AiLocalNetwork.needsPermission(aiContext, config)
+        if (!canUseModel) {
+            starterJob?.cancel()
+            _uiState.update {
+                it.copy(
+                    starterPage = nextPage,
+                    starterCards = emptyList(),
+                    starterCardsLoading = false,
+                )
+            }
+            return
+        }
+        starterJob?.cancel()
+        val requestGeneration = ++starterRequestGeneration
+        // 手动刷新先切回本地卡片并转圈，避免旧卡片停在原地像没响应；首屏自动加载不转圈。
+        _uiState.update {
+            if (initial) {
+                it.copy(starterCardsLoading = false)
+            } else {
+                it.copy(
+                    starterPage = nextPage,
+                    starterCards = emptyList(),
+                    starterCardsLoading = showSpinner,
+                )
+            }
+        }
+        val avoid = buildStarterAvoidSet()
+        val fastTask = AiSettings.fastTask(config, temperature = 0.8f)
+        starterJob = viewModelScope.launch {
+            val raw = try {
+                withTimeoutOrNull(SUGGESTION_TIMEOUT_MS.milliseconds) {
+                    AiApiClient.complete(
+                        config = fastTask.config,
+                        messages = listOf(
+                            AiApiMessage("system", starterCardsPrompt(config, avoid)),
+                            AiApiMessage("user", "Generate the cards now."),
+                        ),
+                        tools = emptyList(),
+                        useTools = false,
+                        maxTokens = 1400,
+                        modelIdOverride = fastTask.modelId,
+                    ).text
+                }.orEmpty()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                ""
+            }
+            val cards = parseAiStarterCards(raw, excludedTitles = avoid)
+            if (requestGeneration != starterRequestGeneration) return@launch
+            val pages = cards.chunked(STARTER_CARDS_PER_PAGE)
+                .filter { it.size == STARTER_CARDS_PER_PAGE }
+            if (pages.isEmpty()) {
+                _uiState.update { it.copy(starterCardsLoading = false) }
+                return@launch
+            }
+            pages.flatten().forEach { seenStarterTitles += it.title }
+            starterPool = pages.drop(1)
+            _uiState.update {
+                it.copy(
+                    starterPage = nextPage,
+                    starterCards = pages.first(),
+                    starterCardsLoading = false,
+                )
+            }
+        }
+    }
+
+    private fun buildStarterAvoidSet(): Set<String> = buildSet {
+        AiWelcomePrompts.pages.flatten().forEach { add(aiContext.getString(it.titleRes)) }
+        addAll(seenStarterTitles)
+        addAll(_uiState.value.starterCards.map { it.title })
+        starterPool.flatten().forEach { add(it.title) }
+    }
+
+    private fun starterCardsPrompt(config: AiConfig, avoid: Set<String>): String {
+        val locale = aiContext.resources.configuration.locales[0]
+        val language = locale.getDisplayLanguage(locale)
+        val capabilities = capabilitySummary(config)
+        val avoidText = avoid.joinToString("; ")
+        return """
+            You design starter prompt cards for the welcome page of the built-in AI assistant of
+            SukiSU Ultra Manager, an Android kernel-level root manager.
+            Generate 8 distinct cards that the user can tap; tapping a card sends its "prompt" directly.
+            Each card has:
+            - "title": a short label, 2-10 Chinese characters or 2-4 English words;
+            - "prompt": a self-contained message in $language, at most 80 Chinese characters or 120 English characters, written like a real user, naming a concrete goal;
+            - "emoji": a single emoji that clearly represents the card's subject, e.g. 📱 🔍 🔄 📦 🛡️ 🧩 💬 💾 🎨 👑 🧰 ⚙️ ✨.
+            Requirements:
+            - Prefer cards that exercise real assistant tools the user has enabled; cover varied areas (device check, detector fix, module update/flash, hiding, backup, theme, superuser, logs, extensions).
+            - Make prompts specific and actionable, not generic Q&A or small talk.
+            - Pick a semantically accurate emoji for each card; use a different emoji across cards when topics differ.
+            - Never suggest raw shell commands, firmware flashing, uninstalling, disabling the assistant, unsafe actions, manual-only screens, or tasks needing a scope that is disabled.
+            - Do not repeat any of these titles or prompts: $avoidText
+            Allowed capabilities: $capabilities
+            Return JSON only, with no markdown or explanation:
+            {"cards":[{"title":"...","prompt":"...","emoji":"📱"}]}
+        """.trimIndent()
     }
 
     /**
@@ -1132,7 +1295,18 @@ class AiChatViewModel : ViewModel() {
         val hasConversation = _uiState.value.messages.any {
             it.role == AiMessageRole.USER || it.role == AiMessageRole.ASSISTANT
         }
-        if (!config.continueAsking && hasConversation) {
+        // 欢迎页展示的是提问卡片而不是「聊天建议」chip；空会话不发这次无用的模型请求。
+        if (!hasConversation) {
+            suggestionJob?.cancel()
+            _uiState.update { state ->
+                state.copy(
+                    suggestions = state.suggestions.ifEmpty { defaultSuggestions() },
+                    suggestionsLoading = false,
+                )
+            }
+            return
+        }
+        if (!config.continueAsking) {
             suggestionJob?.cancel()
             _uiState.update { it.copy(suggestions = emptyList(), suggestionsLoading = false) }
             return
@@ -1195,6 +1369,29 @@ class AiChatViewModel : ViewModel() {
         }
     }
 
+    /** 当前开启的能力摘要：给欢迎页卡片生成和聊天建议共用，避免两边漏写新能力。 */
+    private fun capabilitySummary(config: AiConfig): String = buildList {
+        add("manager/root status")
+        if (config.allowRootAccess) add("root shell and device probes")
+        if (config.allowThemeRead || config.allowThemeWrite) add("theme and appearance")
+        if (config.allowExtensionAccess) add("extension status and SuSFS/KPM state")
+        if (config.allowModuleAccess) add("installed modules and the module repository")
+        if (config.allowSuperuserAccess) add("superuser apps and temporary-root status")
+        if (config.allowSuperuserRootControl) add("permanent root review")
+        if (config.allowSuperuserTemporaryRoot) add("temporary root")
+        if (config.allowSuperuserSwitch) add("global su mode")
+        if (config.allowModuleInstall) add("module installation")
+        if (config.allowModuleFlash) add("module zip flashing")
+        if (config.allowWebAccess) add("web/GitHub module discovery and built-in Coolapk MCP")
+        if (config.allowBackupWrite) add("module, partition and repo-config backups (create, restore, delete, import; local and cloud)")
+        if (config.allowThemeStoreRead || config.allowThemeStoreWrite) add("theme store browsing and downloads")
+        if (config.allowProxyWrite) add("GitHub proxy status and mode")
+        if (config.allowModuleOps) add("module enable, uninstall, action scripts and update checks")
+        if (config.allowSettingsWrite) add("manager settings and the live wallpaper")
+        if (config.allowMaintenanceWrite) add("SU logs, SELinux, the kernel module blocklist and bug reports")
+        if (config.allowPackageRename) add("the manager package name")
+    }.joinToString(", ")
+
     private fun suggestionPrompt(
         recentConversation: String,
         previous: List<String>,
@@ -1212,25 +1409,7 @@ class AiChatViewModel : ViewModel() {
         } else {
             "Do not repeat these previous suggestions: ${previous.joinToString("; ")}"
         }
-        val capabilities = buildList {
-            add("manager/root status")
-            if (config.allowThemeRead || config.allowThemeWrite) add("theme and appearance")
-            if (config.allowExtensionAccess) add("extension status and SuSFS/KPM state")
-            if (config.allowModuleAccess) add("installed modules and the module repository")
-            if (config.allowSuperuserAccess) add("superuser apps and temporary-root status")
-            if (config.allowSuperuserRootControl) add("permanent root review")
-            if (config.allowSuperuserTemporaryRoot) add("temporary root")
-            if (config.allowSuperuserSwitch) add("global su mode")
-            if (config.allowModuleInstall) add("module installation")
-            if (config.allowWebAccess) add("web/GitHub module discovery")
-            if (config.allowBackupWrite) add("module, partition and repo-config backups (create, restore, delete, import; local and cloud)")
-            if (config.allowThemeStoreRead || config.allowThemeStoreWrite) add("theme store browsing and downloads")
-            if (config.allowProxyWrite) add("GitHub proxy status and mode")
-            if (config.allowModuleOps) add("module enable, uninstall, action scripts and update checks")
-            if (config.allowSettingsWrite) add("manager settings and the live wallpaper")
-            if (config.allowMaintenanceWrite) add("SU logs, SELinux, the kernel module blocklist and bug reports")
-            if (config.allowPackageRename) add("the manager package name")
-        }.joinToString(", ")
+        val capabilities = capabilitySummary(config)
         return """
             Act as the user of SukiSU Ultra Manager, an Android kernel-level root manager.
             Generate four appropriate next messages the user could send.
@@ -1274,33 +1453,15 @@ class AiChatViewModel : ViewModel() {
             .take(4)
     }
 
-    // 未配置模型时「换一批」也要有变化：本地预置三组候选，按次轮换。
+    // 未配置模型时「换一批」也要有变化：按欢迎页的三套预设卡片轮换短标题，
+    // 与卡片展示的能力保持一致，避免兜底建议又回到「随便聊聊」这类空泛模板。
     private var fallbackSuggestionRotation = 0
 
     private fun defaultSuggestions(): List<String> {
-        val sets = listOf(
-            listOf(
-                R.string.ai_suggestion_status,
-                R.string.ai_suggestion_extensions,
-                R.string.ai_suggestion_modules,
-                R.string.ai_suggestion_chat,
-            ),
-            listOf(
-                R.string.ai_suggestion_status2,
-                R.string.ai_suggestion_modules2,
-                R.string.ai_suggestion_troubleshoot2,
-                R.string.ai_suggestion_lkm,
-            ),
-            listOf(
-                R.string.ai_suggestion_cleanup2,
-                R.string.ai_suggestion_detect,
-                R.string.ai_suggestion_backup,
-                R.string.ai_suggestion_beginner,
-            ),
-        )
-        val set = sets[fallbackSuggestionRotation % sets.size]
+        val pages = AiWelcomePrompts.pages
+        val page = pages[fallbackSuggestionRotation % pages.size]
         fallbackSuggestionRotation++
-        return set.map { aiContext.getString(it) }
+        return page.map { aiContext.getString(it.titleRes) }
     }
 
     fun clearHistory() {
@@ -1312,6 +1473,8 @@ class AiChatViewModel : ViewModel() {
         AiSettings.clearHistory()
         val activeId = _uiState.value.activeSessionId
         val activeImagePaths = collectMessageImagePaths(_uiState.value.messages)
+        // 复用 resetStarterCards：它会取消在途请求并递增代数闸门，防止清空后旧响应回填旧卡片。
+        resetStarterCards()
         _uiState.update {
             it.copy(
                 messages = emptyList(),
@@ -1322,6 +1485,9 @@ class AiChatViewModel : ViewModel() {
                 queuePaused = false,
                 suggestions = defaultSuggestions(),
                 suggestionsLoading = false,
+                starterCards = emptyList(),
+                starterCardsLoading = false,
+                starterPage = 0,
             )
         }
         // 清空必须落盘：只清内存的话，切会话 / 进程重建后旧轮次与附件快照会回潮，
@@ -2954,6 +3120,8 @@ class AiChatViewModel : ViewModel() {
 
     private companion object {
         const val SUGGESTION_TIMEOUT_MS = 30_000L
+        /** 欢迎页每批展示 4 张提问卡；模型一次生成 8 张，分两页消费。 */
+        const val STARTER_CARDS_PER_PAGE = 4
         const val APPROVAL_TIMEOUT_MS = 10 * 60 * 1000L
         const val ROOT_REQUEST_TIMEOUT_MS = 10 * 60 * 1000L
         /** 提问卡等待超时：与审批 / root 申请同口径，超时视为放弃并让队列续跑。 */

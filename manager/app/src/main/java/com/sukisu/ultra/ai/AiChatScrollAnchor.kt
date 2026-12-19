@@ -144,8 +144,11 @@ internal fun AiChatScrollAnchorState.rememberAnchorMinHeight(
     // 锚点 item 停在顶部时的滚动偏移：消息超过露出高度的部分滚到上面去
     fun anchorOffset(): Int = (anchorMessageHeight - currentPeekPx).coerceAtLeast(0)
 
-    // 进会话先贴到底部
-    LaunchedEffect(Unit) { scrollRequest++ }
+    // 进会话先贴到底部；空会话（欢迎页）没有历史可贴，自动滚到底会把顶部「配置提供商」卡片
+    // 顶进悬浮标题栏下面（小窗 / 矮窗口内容刚好超过一屏时尤为明显）。
+    LaunchedEffect(Unit) {
+        if (entryKeys.isNotEmpty()) scrollRequest++
+    }
 
     // 发送一开始就按「这一轮最后一条用户消息」落位：队列续发、重新生成都走这条通道
     LaunchedEffect(isSending, lastUserKey) {
@@ -219,7 +222,7 @@ internal fun AiChatScrollAnchorState.rememberAnchorMinHeight(
                 // 列表末尾有一个 4dp 占位项，它一露头下标就等于最后一项，判据立刻失效；
                 // 而复制/分享操作行是流式结束后才出现的，这一项长高时下标不变，于是永远补不上最后那一段，
                 // 表现就是「跟随了一会儿，回复结束时停在离底差一个按钮行的地方」。
-                if (atBottom && nodeKey == null && listState.canScrollForward) {
+                if (currentKeys.isNotEmpty() && atBottom && nodeKey == null && listState.canScrollForward) {
                     val total = info.totalItemsCount
                     if (total > 0) listState.requestScrollToItem(total - 1 + TailOvershoot)
                 }

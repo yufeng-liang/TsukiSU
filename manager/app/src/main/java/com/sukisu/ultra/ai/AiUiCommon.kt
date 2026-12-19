@@ -187,3 +187,6 @@ internal fun isRuntimeShaderSupported(): Boolean = Build.VERSION.SDK_INT >= Buil
  * 导航栏 inset 由调用方另加，因为输入区自己挂了 navigationBarsPadding。
  */
 internal val AiComposerEstimatedHeight = 120.dp
+
+/** 输入框上方待发附件区最大高度：附件多或小窗时内部滚动，避免把快捷条/输入框顶出可视区。 */
+internal val AiPendingAttachmentsMaxHeight = 200.dp

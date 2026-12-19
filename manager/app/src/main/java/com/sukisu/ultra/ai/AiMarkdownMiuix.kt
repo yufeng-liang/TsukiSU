@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -110,20 +111,24 @@ fun AiMarkdownMiuix(
     // 主题色/字号不进解析 key：AST 与配色无关，主题切换只重绘不重解析。
     val document = rememberMarkdownDocument(display.text, true, display.streaming)
 
+    // 同一条消息内的 Markdown 图片共用一份登记表，点开任一张可左右滑动查看其余图片。
+    val imageGallery = remember { AiMarkdownImageGallery() }
     // 选择容器放在外层，保证长按可以跨段落选择文本。
-    BetterSelectionContainer(modifier = Modifier.fillMaxWidth()) {
-        FilteredMarkdownUriHandler {
-            Markdown(
-                document = document,
-                // 流式时内容每几十毫秒增长一次，高度动画会被不断重启反而造成抖动；
-                // 只在文本追平、进入稳定状态后保留 220ms 高度过渡（与聊天页其它高度动画同一口径）。
-                modifier = Modifier.fillMaxWidth().then(
-                    if (display.streaming) Modifier else Modifier.animateContentSize(animationSpec = tween(220)),
-                ),
-                style = MiuixTheme.textStyles.body1.copy(color = colorScheme.onSurface),
-                theme = theme,
-                components = components,
-            )
+    CompositionLocalProvider(LocalAiMarkdownImageGallery provides imageGallery) {
+        BetterSelectionContainer(modifier = Modifier.fillMaxWidth()) {
+            FilteredMarkdownUriHandler {
+                Markdown(
+                    document = document,
+                    // 流式时内容每几十毫秒增长一次，高度动画会被不断重启反而造成抖动；
+                    // 只在文本追平、进入稳定状态后保留 220ms 高度过渡（与聊天页其它高度动画同一口径）。
+                    modifier = Modifier.fillMaxWidth().then(
+                        if (display.streaming) Modifier else Modifier.animateContentSize(animationSpec = tween(220)),
+                    ),
+                    style = MiuixTheme.textStyles.body1.copy(color = colorScheme.onSurface),
+                    theme = theme,
+                    components = components,
+                )
+            }
         }
     }
 }

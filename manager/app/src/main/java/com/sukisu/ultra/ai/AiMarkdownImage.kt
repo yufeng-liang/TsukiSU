@@ -13,12 +13,14 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -62,6 +64,24 @@ internal fun AiMarkdownImage(
     modifier: Modifier = Modifier,
 ) {
     val source = remember(image.url) { parseAiMarkdownImageSource(image.url) }
+    val previewImage = remember(source, image.url) {
+        when (source) {
+            is AiMarkdownImageSource.Network -> AiPreviewImage.RemoteUrl(source.url)
+            is AiMarkdownImageSource.Inline -> AiPreviewImage.DataUri(image.url.trim())
+            null -> null
+        }
+    }
+    // 把同一条消息里的所有 Markdown 图片登记到共享列表，点开任意一张都能左右滑看其它图片。
+    val gallery = LocalAiMarkdownImageGallery.current
+    val galleryToken = remember { arrayOfNulls<Any>(1) }
+    DisposableEffect(gallery, previewImage) {
+        val token = if (gallery != null && previewImage != null) gallery.register(previewImage) else null
+        galleryToken[0] = token
+        onDispose {
+            gallery?.unregister(token)
+            if (galleryToken[0] === token) galleryToken[0] = null
+        }
+    }
     var previewOpen by remember(image.url) { mutableStateOf(false) }
     val shimmerColor = remember(placeholderBackground) {
         if (placeholderBackground.luminance() > 0.5f) {
@@ -84,12 +104,16 @@ internal fun AiMarkdownImage(
         )
 
         is AiMarkdownImageSource.Inline -> {
-            val bitmap by produceState<ImageBitmap?>(initialValue = null, key1 = source.base64) {
-                value = withContext(Dispatchers.IO) { decodeAiInlineImage(source.base64) }
+            // 必须区分「正在解码」和「解码失败」：失败也停留在流光状态会让坏图永远转圈。
+            val inlineState by produceState<AiInlineImageState>(
+                initialValue = AiInlineImageState.Loading,
+                key1 = source.base64,
+            ) {
+                val decoded = withContext(Dispatchers.IO) { decodeAiInlineImage(source.base64) }
+                value = if (decoded != null) AiInlineImageState.Ready(decoded) else AiInlineImageState.Failed
             }
-            val shown = bitmap
-            if (shown == null) {
-                Box(
+            when (val current = inlineState) {
+                AiInlineImageState.Loading -> Box(
                     modifier = modifier
                         .size(MarkdownImageMinSize)
                         .clip(RoundedCornerShape(8.dp))
@@ -99,32 +123,43 @@ internal fun AiMarkdownImage(
                             shimmerColor = shimmerColor,
                         ),
                 )
-            } else {
-                BoxWithConstraints(
-                    modifier = modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable { previewOpen = true },
-                ) {
-                    val density = LocalDensity.current
-                    val hasBoundedWidth = constraints.hasBoundedWidth
-                    val hasBoundedHeight = constraints.hasBoundedHeight
-                    val maxW = if (hasBoundedWidth) maxWidth else 320.dp
-                    val maxH = if (hasBoundedHeight) maxHeight else null
-                    val scale = minOf(
-                        1f,
-                        with(density) { maxW.toPx() } / shown.width.toFloat(),
-                        maxH?.let { with(density) { it.toPx() } / shown.height.toFloat() } ?: 1f,
-                    )
-                    var targetW = with(density) { (shown.width * scale).toDp() }.coerceAtLeast(MarkdownImageMinSize)
-                    var targetH = with(density) { (shown.height * scale).toDp() }.coerceAtLeast(MarkdownImageMinSize)
-                    if (hasBoundedWidth && targetW > maxW) targetW = maxW
-                    if (maxH != null && targetH > maxH) targetH = maxH
-                    Image(
-                        bitmap = shown,
-                        contentDescription = image.alt,
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.size(targetW, targetH),
-                    )
+
+                AiInlineImageState.Failed -> AiMarkdownImagePlaceholder(
+                    image = image,
+                    background = placeholderBackground,
+                    textColor = placeholderTextColor,
+                    style = placeholderStyle,
+                    modifier = modifier,
+                )
+
+                is AiInlineImageState.Ready -> {
+                    val shown = current.bitmap
+                    BoxWithConstraints(
+                        modifier = modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { previewOpen = true },
+                    ) {
+                        val density = LocalDensity.current
+                        val hasBoundedWidth = constraints.hasBoundedWidth
+                        val hasBoundedHeight = constraints.hasBoundedHeight
+                        val maxW = if (hasBoundedWidth) maxWidth else 320.dp
+                        val maxH = if (hasBoundedHeight) maxHeight else null
+                        val scale = minOf(
+                            1f,
+                            with(density) { maxW.toPx() } / shown.width.toFloat(),
+                            maxH?.let { with(density) { it.toPx() } / shown.height.toFloat() } ?: 1f,
+                        )
+                        var targetW = with(density) { (shown.width * scale).toDp() }.coerceAtLeast(MarkdownImageMinSize)
+                        var targetH = with(density) { (shown.height * scale).toDp() }.coerceAtLeast(MarkdownImageMinSize)
+                        if (hasBoundedWidth && targetW > maxW) targetW = maxW
+                        if (maxH != null && targetH > maxH) targetH = maxH
+                        Image(
+                            bitmap = shown,
+                            contentDescription = image.alt,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.size(targetW, targetH),
+                        )
+                    }
                 }
             }
         }
@@ -137,14 +172,14 @@ internal fun AiMarkdownImage(
             modifier = modifier,
         )
     }
-    if (previewOpen && source != null) {
-        val previewImage = when (source) {
-            is AiMarkdownImageSource.Network -> AiPreviewImage.RemoteUrl(source.url)
-            is AiMarkdownImageSource.Inline -> AiPreviewImage.DataUri(image.url.trim())
-        }
+    if (previewOpen && previewImage != null) {
+        val token = galleryToken[0]
+        val galleryImages = gallery?.snapshot().orEmpty()
+        val pagerImages = galleryImages.takeIf { it.isNotEmpty() } ?: listOf(previewImage)
+        val page = gallery?.indexOf(token)?.takeIf { it in pagerImages.indices } ?: 0
         AiImagePagerDialog(
-            images = listOf(previewImage),
-            initialPage = 0,
+            images = pagerImages,
+            initialPage = page,
             closeLabel = stringResource(R.string.ai_image_close),
             onDismiss = { previewOpen = false },
         )
@@ -254,6 +289,40 @@ private sealed interface AiMarkdownImageSource {
     data class Network(val url: String) : AiMarkdownImageSource
     data class Inline(val base64: String) : AiMarkdownImageSource
 }
+
+private sealed interface AiInlineImageState {
+    data object Loading : AiInlineImageState
+    data object Failed : AiInlineImageState
+    data class Ready(val bitmap: ImageBitmap) : AiInlineImageState
+}
+
+/**
+ * 同一条助手消息内 Markdown 图片的共享登记表：只用于点击大图时拿到整条消息的图片列表与当前索引。
+ * 不需要触发重组，所以用普通列表；token 用引用相等定位，重复 URL 的多张图也能各占一页。
+ */
+internal class AiMarkdownImageGallery {
+    private data class Entry(val token: Any, val image: AiPreviewImage, val order: Long)
+
+    private val entries = mutableListOf<Entry>()
+    private var nextOrder = 0L
+
+    fun register(image: AiPreviewImage): Any {
+        val token = Any()
+        entries += Entry(token, image, nextOrder++)
+        return token
+    }
+
+    fun unregister(token: Any?) {
+        if (token != null) entries.removeAll { it.token === token }
+    }
+
+    fun snapshot(): List<AiPreviewImage> = entries.map { it.image }
+
+    fun indexOf(token: Any?): Int =
+        if (token == null) -1 else entries.indexOfFirst { it.token === token }
+}
+
+internal val LocalAiMarkdownImageGallery = staticCompositionLocalOf<AiMarkdownImageGallery?> { null }
 
 private fun parseAiMarkdownImageSource(raw: String): AiMarkdownImageSource? {
     val url = raw.trim()

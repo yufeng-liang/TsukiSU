@@ -8,22 +8,34 @@ import android.provider.MediaStore
 import android.util.Base64
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.compose.AsyncImagePainter
 import coil.request.ImageRequest
@@ -36,42 +48,103 @@ import kotlinx.coroutines.withContext
 import okhttp3.Request
 
 /**
- * 聊天里的图片（AI 生图、MCP 工具图）共用这一层缩略图：竖排、加载中流光占位、点一下进全屏看图。
+ * 聊天里的图片（AI 生图、MCP 工具图）共用这一层缩略图：加载中流光占位、加载失败明确提示、点一下进全屏看图。
+ * 单图按整个宽度以 Fit 比例完整显示（最多 240dp 高，不裁切竖屏截图）；多图用两列网格节省纵向空间。
  * 全屏看图复用 [AiImagePagerDialog]（底层是 rikkahub 同款 image-viewer 库），同一条消息里的多张图可左右滑动。
  */
 @Composable
 internal fun AiImageStrip(paths: List<String>, onPreview: (Int) -> Unit) {
+    if (paths.isEmpty()) return
     val haptics = rememberAiHaptics()
-    val context = LocalContext.current
-    paths.forEachIndexed { index, path ->
-        var loading by remember(path) { mutableStateOf(true) }
-        Box(
+    if (paths.size == 1) {
+        AiImageThumb(
+            path = paths[0],
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 160.dp, max = 240.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .clickable {
-                    haptics.tap()
-                    onPreview(index)
-                },
+                .heightIn(min = 120.dp, max = 240.dp),
+            onClick = {
+                haptics.tap()
+                onPreview(0)
+            },
+        )
+        return
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val gap = 6.dp
+        val tileWidth = ((maxWidth - gap) / 2).coerceAtLeast(96.dp)
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(gap),
+            verticalArrangement = Arrangement.spacedBy(gap),
         ) {
+            paths.forEachIndexed { index, path ->
+                AiImageThumb(
+                    path = path,
+                    modifier = Modifier
+                        .width(tileWidth)
+                        .height(140.dp),
+                    onClick = {
+                        haptics.tap()
+                        onPreview(index)
+                    },
+                )
+            }
+        }
+    }
+}
+
+private enum class AiImageThumbState { Loading, Loaded, Failed }
+
+@Composable
+private fun AiImageThumb(
+    path: String,
+    modifier: Modifier,
+    onClick: () -> Unit,
+) {
+    val context = LocalContext.current
+    var state by remember(path) { mutableStateOf(AiImageThumbState.Loading) }
+    val clickModifier = if (state == AiImageThumbState.Failed) Modifier else Modifier.clickable(onClick = onClick)
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(ImagePlaceholderBackground)
+            .then(clickModifier),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (state == AiImageThumbState.Failed) {
+            // 失败态也撑满容器，避免单图从加载中的 240dp 骤然缩到 120dp 导致下方内容跳动。
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) {
+                BasicText(
+                    text = stringResource(R.string.ai_image_load_failed),
+                    style = TextStyle(
+                        color = ImagePlaceholderText,
+                        fontSize = 13.sp,
+                        textAlign = TextAlign.Center,
+                    ),
+                    maxLines = 2,
+                    modifier = Modifier.padding(horizontal = 12.dp),
+                )
+            }
+        } else {
             AsyncImage(
                 model = ImageRequest.Builder(context)
                     .data(File(path))
                     .crossfade(false)
                     .build(),
                 contentDescription = stringResource(R.string.ai_image_preview),
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 160.dp, max = 240.dp),
-                onState = { state ->
-                    when (state) {
-                        is AsyncImagePainter.State.Success -> loading = false
-                        is AsyncImagePainter.State.Error -> loading = false
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize(),
+                onState = { imageState ->
+                    when (imageState) {
+                        is AsyncImagePainter.State.Success -> state = AiImageThumbState.Loaded
+                        is AsyncImagePainter.State.Error -> state = AiImageThumbState.Failed
                         else -> Unit
                     }
                 },
             )
-            if (loading) {
+            if (state == AiImageThumbState.Loading) {
                 Box(
                     modifier = Modifier
                         .matchParentSize()
@@ -227,3 +300,5 @@ private fun mimeOf(name: String): String = when (name.substringAfterLast('.', ""
 // 无主题上下文依赖的占位流光配色：暗色聊天背景上都能看清的一层浅灰扫光。
 private val ImageShimmerBase = Color(0xFF808080).copy(alpha = 0.28f)
 private val ImageShimmerHighlight = Color(0xFFB0B0B0).copy(alpha = 0.50f)
+private val ImagePlaceholderBackground = Color(0xFF808080).copy(alpha = 0.16f)
+private val ImagePlaceholderText = Color(0xFF8A8A8A)

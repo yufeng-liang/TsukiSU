@@ -478,13 +478,16 @@ fun AiChatMiuix(
                 if (state.messages.isEmpty()) {
                     item(key = "welcome") {
                         AiWelcomeMiuix(
+                            cards = state.starterCards,
+                            page = state.starterPage,
+                            loading = state.starterCardsLoading,
                             onSuggestion = { text ->
                                 actions.onInputChange(text)
                                 // 发送前先收起键盘，保证滚动定位效果
                                 keyboardController?.hide()
                                 actions.onSend()
                             },
-                            onRefresh = actions.onRefreshSuggestions,
+                            onRefresh = actions.onRefreshStarters,
                         )
                     }
                 }
@@ -1706,88 +1709,79 @@ private fun AiMessageBubbleMiuix(
 
 @Composable
 private fun AiCapabilityCardsMiuix(
+    cards: List<AiStarterCard>,
     onSuggestion: (String) -> Unit,
     modifier: Modifier = Modifier,
-    generation: Int = 0,
+    page: Int = 0,
 ) {
-    // 三套预置候选：「换一批」在没配模型时也能真的换内容，不依赖网络。
-    val pages = listOf(
-        listOf(
-            Triple(R.string.ai_home_card_device, R.string.ai_home_card_device_prompt, "\uD83D\uDCF1"),
-            Triple(R.string.ai_home_card_troubleshoot, R.string.ai_home_card_troubleshoot_prompt, "\uD83D\uDD0D"),
-            Triple(R.string.ai_home_card_module_pick, R.string.ai_home_card_module_pick_prompt, "\uD83E\uDDE9"),
-            Triple(R.string.ai_home_card_cleanup, R.string.ai_home_card_cleanup_prompt, "\uD83D\uDCBE"),
-        ),
-        listOf(
-            Triple(R.string.ai_cap_status, R.string.ai_suggestion_status2, "\uD83D\uDCCA"),
-            Triple(R.string.ai_cap_troubleshoot, R.string.ai_suggestion_troubleshoot2, "\uD83E\uDDE9"),
-            Triple(R.string.ai_cap_lkm, R.string.ai_suggestion_lkm, "\u2699\uFE0F"),
-            Triple(R.string.ai_cap_modules2, R.string.ai_suggestion_modules2, "\uD83D\uDCE6"),
-        ),
-        listOf(
-            Triple(R.string.ai_cap_clean, R.string.ai_suggestion_cleanup2, "\uD83E\uDDF9"),
-            Triple(R.string.ai_cap_detect, R.string.ai_suggestion_detect, "\uD83D\uDEE1\uFE0F"),
-            Triple(R.string.ai_cap_backup, R.string.ai_suggestion_backup, "\uD83D\uDCBE"),
-            Triple(R.string.ai_cap_beginner, R.string.ai_suggestion_beginner, "\uD83C\uDF31"),
-        ),
-    )
     AnimatedContent(
-        targetState = generation,
+        targetState = page to cards,
         transitionSpec = {
             (fadeIn(tween(220)) + slideInVertically(tween(260)) { it / 6 }) togetherWith
                 (fadeOut(tween(160)) + slideOutVertically(tween(220)) { -it / 8 })
         },
         label = "capability-cards-miuix",
         modifier = modifier.fillMaxWidth(),
-    ) { gen ->
-    val cards = pages[gen.mod(pages.size)]
-    FlowRow(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-        maxItemsInEachRow = 2,
-    ) {
-        cards.forEach { (titleRes, promptRes, emoji) ->
-            val title = stringResource(titleRes)
-            val prompt = stringResource(promptRes)
-            AiAppCard(
-                modifier = Modifier.weight(1f),
-                onClick = { onSuggestion(prompt) },
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) { (shownPage, shown) ->
+        val local = AiWelcomePrompts.pages[shownPage.mod(AiWelcomePrompts.pages.size)]
+        val resolved = if (shown.isNotEmpty()) {
+            shown
+        } else {
+            local.map {
+                AiStarterCard(
+                    title = stringResource(it.titleRes),
+                    prompt = stringResource(it.promptRes),
+                    emoji = it.icon.emoji,
+                )
+            }
+        }
+        if (resolved.isEmpty()) return@AnimatedContent
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            maxItemsInEachRow = 2,
+        ) {
+            resolved.forEach { card ->
+                AiAppCard(
+                    modifier = Modifier.weight(1f),
+                    onClick = { onSuggestion(card.prompt) },
                 ) {
-                    Text(text = emoji, style = MiuixTheme.textStyles.title3)
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = title,
-                            style = MiuixTheme.textStyles.body1,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            // 说明文案不再限行：卡片高度由文字撑开，宁可多一点纵向空间也不留省略号。
-                            text = prompt,
-                            style = MiuixTheme.textStyles.footnote1,
-                            color = colorScheme.onSurfaceVariantSummary,
-                        )
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(text = card.emoji, style = MiuixTheme.textStyles.title3)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = card.title,
+                                style = MiuixTheme.textStyles.body1,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                // 说明文案不再限行：卡片高度由文字撑开，宁可多一点纵向空间也不留省略号。
+                                text = card.prompt,
+                                style = MiuixTheme.textStyles.footnote1,
+                                color = colorScheme.onSurfaceVariantSummary,
+                            )
+                        }
                     }
                 }
             }
         }
     }
-    }
 }
 
 @Composable
 private fun AiWelcomeMiuix(
+    cards: List<AiStarterCard>,
+    page: Int,
+    loading: Boolean,
     onSuggestion: (String) -> Unit,
     onRefresh: () -> Unit,
 ) {
-    // 每次「换一批」都递增，用来轮换下面的预置候选；即使模型不可用也有可见变化。
-    var generation by remember { mutableIntStateOf(0) }
     Column(
         // 欢迎页要在一屏内放下（含未配置横幅），因此纵向留白与间距都收紧。
         modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
@@ -1813,24 +1807,35 @@ private fun AiWelcomeMiuix(
         )
         // 建议 chip 与能力卡重复（卡上已有同样的问题入口），只留能力卡 + 换一批。
         AiCapabilityCardsMiuix(
+            cards = cards,
             onSuggestion = onSuggestion,
             modifier = Modifier.padding(horizontal = 16.dp),
-            generation = generation,
+            page = page,
         )
         Button(
-            onClick = {
-                generation++
-                onRefresh()
-            },
+            onClick = onRefresh,
+            enabled = !loading,
             colors = ButtonDefaults.buttonColors(),
             insideMargin = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
         ) {
-            Icon(
-                imageVector = Icons.Rounded.Refresh,
-                contentDescription = stringResource(R.string.ai_suggestions_refresh),
-                modifier = Modifier.size(16.dp),
-                tint = colorScheme.onSecondaryVariant,
-            )
+            if (loading) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(16.dp),
+                    size = 16.dp,
+                    colors = ProgressIndicatorDefaults.progressIndicatorColors(
+                        foregroundColor = colorScheme.onSecondaryVariant,
+                        backgroundColor = Color.Transparent,
+                    ),
+                    strokeWidth = 2.dp,
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.Rounded.Refresh,
+                    contentDescription = stringResource(R.string.ai_suggestions_refresh),
+                    modifier = Modifier.size(16.dp),
+                    tint = colorScheme.onSecondaryVariant,
+                )
+            }
             Spacer(Modifier.size(6.dp))
             Text(
                 text = stringResource(R.string.ai_suggestions_refresh),
@@ -2246,8 +2251,20 @@ private fun AiComposerMiuix(
                 onDelete = onDeleteQueued,
             )
         }
-        PendingImagesRowMiuix(images = pendingImages, onRemove = onRemoveImage)
-        PendingFilesRowMiuix(files = pendingFiles, onRemove = onRemoveFile)
+        if (pendingImages.isNotEmpty() || pendingFiles.isNotEmpty()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    // 与下方输入框胶囊的 3dp 内缩对齐，待发附件和输入框左右边缘保持同一条线。
+                    .padding(horizontal = 3.dp)
+                    .heightIn(max = AiPendingAttachmentsMaxHeight)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                PendingImagesRowMiuix(images = pendingImages, onRemove = onRemoveImage)
+                PendingFilesRowMiuix(files = pendingFiles, onRemove = onRemoveFile)
+            }
+        }
         // 快捷控制条与输入框放进同一个窄间距 Column，让这一行明显贴近输入框
         Column(
             modifier = Modifier.fillMaxWidth(),

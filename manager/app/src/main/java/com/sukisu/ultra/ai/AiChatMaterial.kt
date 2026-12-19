@@ -393,13 +393,16 @@ fun AiChatMaterial(
                                 // 现在与 miuix 主题保持一致：内容多高就多高，列表自身滚动兜底。
                                 item(key = "welcome") {
                                     AiWelcomeMaterial(
+                                        cards = state.starterCards,
+                                        page = state.starterPage,
+                                        loading = state.starterCardsLoading,
                                         onSuggestion = { text ->
                                             actions.onInputChange(text)
                                             // 发送前先收起键盘，保证滚动定位效果
                                             keyboardController?.hide()
                                             actions.onSend()
                                         },
-                                        onRefresh = actions.onRefreshSuggestions,
+                                        onRefresh = actions.onRefreshStarters,
                                     )
                                 }
                             }
@@ -1660,47 +1663,35 @@ private fun AiUsageDetailRowMaterial(labelRes: Int, value: String) {
 
 @Composable
 private fun AiCapabilityCards(
+    cards: List<AiStarterCard>,
     onSuggestion: (String) -> Unit,
     modifier: Modifier = Modifier,
-    generation: Int = 0,
+    page: Int = 0,
 ) {
-    // 三套预置候选：即使没配模型，「换一批」也能真的换内容，不依赖网络。
-    val pages = listOf(
-        listOf(
-            Triple(R.string.ai_home_card_device, R.string.ai_home_card_device_prompt, "\uD83D\uDCF1"),
-            Triple(R.string.ai_home_card_troubleshoot, R.string.ai_home_card_troubleshoot_prompt, "\uD83D\uDD0D"),
-            Triple(R.string.ai_home_card_module_pick, R.string.ai_home_card_module_pick_prompt, "\uD83E\uDDE9"),
-            Triple(R.string.ai_home_card_cleanup, R.string.ai_home_card_cleanup_prompt, "\uD83D\uDCBE"),
-        ),
-        listOf(
-            Triple(R.string.ai_cap_status, R.string.ai_suggestion_status2, "\uD83D\uDCCA"),
-            Triple(R.string.ai_cap_troubleshoot, R.string.ai_suggestion_troubleshoot2, "\uD83E\uDDE9"),
-            Triple(R.string.ai_cap_lkm, R.string.ai_suggestion_lkm, "\u2699\uFE0F"),
-            Triple(R.string.ai_cap_modules2, R.string.ai_suggestion_modules2, "\uD83D\uDCE6"),
-        ),
-        listOf(
-            Triple(R.string.ai_cap_clean, R.string.ai_suggestion_cleanup2, "\uD83E\uDDF9"),
-            Triple(R.string.ai_cap_detect, R.string.ai_suggestion_detect, "\uD83D\uDEE1\uFE0F"),
-            Triple(R.string.ai_cap_backup, R.string.ai_suggestion_backup, "\uD83D\uDCBE"),
-            Triple(R.string.ai_cap_beginner, R.string.ai_suggestion_beginner, "\uD83C\uDF31"),
-        ),
-    )
-
     // 两列错落排列：左列「高+矮」，右列「矮+高」。
     // 滚动容器里高度无界，卡片用 weight 会塌成 0，所以用 heightIn(min) 给不同起跳高度，长文案再自己撑开。
     AnimatedContent(
-        targetState = generation,
+        targetState = page to cards,
         transitionSpec = {
             (fadeIn(tween(220)) + slideInVertically(tween(260)) { it / 6 }) togetherWith
                 (fadeOut(tween(160)) + slideOutVertically(tween(220)) { -it / 8 })
         },
         label = "capability-cards",
         modifier = modifier.fillMaxWidth(),
-    ) { gen ->
-        // 卡片必须跟着 AnimatedContent 的入参重算，否则两页内容一样、动画等于没做。
-        val cards = pages[gen.mod(pages.size)].map { (title, prompt, emoji) ->
-            Triple(stringResource(title), stringResource(prompt), emoji)
+    ) { (shownPage, shown) ->
+        val local = AiWelcomePrompts.pages[shownPage.mod(AiWelcomePrompts.pages.size)]
+        val resolved = if (shown.isNotEmpty()) {
+            shown
+        } else {
+            local.map {
+                AiStarterCard(
+                    title = stringResource(it.titleRes),
+                    prompt = stringResource(it.promptRes),
+                    emoji = it.icon.emoji,
+                )
+            }
         }
+        if (resolved.size < 4) return@AnimatedContent
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1709,15 +1700,15 @@ private fun AiCapabilityCards(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                AiCapabilityCard(cards[0], onSuggestion, Modifier.heightIn(min = 116.dp))
-                AiCapabilityCard(cards[2], onSuggestion, Modifier.heightIn(min = 92.dp))
+                AiCapabilityCard(resolved[0], onSuggestion, Modifier.heightIn(min = 116.dp))
+                AiCapabilityCard(resolved[2], onSuggestion, Modifier.heightIn(min = 92.dp))
             }
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                AiCapabilityCard(cards[1], onSuggestion, Modifier.heightIn(min = 96.dp))
-                AiCapabilityCard(cards[3], onSuggestion, Modifier.heightIn(min = 112.dp))
+                AiCapabilityCard(resolved[1], onSuggestion, Modifier.heightIn(min = 96.dp))
+                AiCapabilityCard(resolved[3], onSuggestion, Modifier.heightIn(min = 112.dp))
             }
         }
     }
@@ -1725,13 +1716,12 @@ private fun AiCapabilityCards(
 
 @Composable
 private fun AiCapabilityCard(
-    card: Triple<String, String, String>,
+    card: AiStarterCard,
     onSuggestion: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val (title, prompt, emoji) = card
     Card(
-        onClick = { onSuggestion(prompt) },
+        onClick = { onSuggestion(card.prompt) },
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(
@@ -1745,15 +1735,15 @@ private fun AiCapabilityCard(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Text(text = emoji, fontSize = 22.sp)
+            Text(text = card.emoji, fontSize = 22.sp)
             Text(
-                text = title,
+                text = card.title,
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
                 textAlign = TextAlign.Center,
             )
             Text(
-                text = prompt,
+                text = card.prompt,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
@@ -1765,12 +1755,13 @@ private fun AiCapabilityCard(
 
 @Composable
 private fun AiWelcomeMaterial(
+    cards: List<AiStarterCard>,
+    page: Int,
+    loading: Boolean,
     onSuggestion: (String) -> Unit,
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // 每次「换一批」都递增，即使模型不可用、候选集来自本地预置，也有轮换动画。
-    var generation by remember { mutableIntStateOf(0) }
     Column(
         modifier = modifier.fillMaxWidth().padding(vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1801,24 +1792,30 @@ private fun AiWelcomeMaterial(
                 .offset(y = (-6).dp),
         )
         AiCapabilityCards(
+            cards = cards,
             onSuggestion = onSuggestion,
             modifier = Modifier.padding(horizontal = 8.dp),
-            generation = generation,
+            page = page,
         )
         // 胶囊按钮比裸 TextButton 更像一个可点的动作，也不再单独占很宽的空白。
         FilledTonalButton(
-            onClick = {
-                generation++
-                onRefresh()
-            },
+            onClick = onRefresh,
+            enabled = !loading,
             modifier = Modifier.height(38.dp),
             contentPadding = PaddingValues(horizontal = 14.dp),
         ) {
-            Icon(
-                imageVector = Icons.Rounded.Refresh,
-                contentDescription = null,
-                modifier = Modifier.size(16.dp),
-            )
+            if (loading) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(16.dp),
+                    strokeWidth = 2.dp,
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.Rounded.Refresh,
+                    contentDescription = stringResource(R.string.ai_suggestions_refresh),
+                    modifier = Modifier.size(16.dp),
+                )
+            }
             Text(
                 text = stringResource(R.string.ai_suggestions_refresh),
                 style = MaterialTheme.typography.labelLarge,
@@ -1915,8 +1912,18 @@ private fun AiComposerMaterial(
                 onDelete = onDeleteQueued,
             )
         }
-        PendingImagesRow(images = pendingImages, onRemove = onRemoveImage)
-        PendingFilesRow(files = pendingFiles, onRemove = onRemoveFile)
+        if (pendingImages.isNotEmpty() || pendingFiles.isNotEmpty()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = AiPendingAttachmentsMaxHeight)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                PendingImagesRow(images = pendingImages, onRemove = onRemoveImage)
+                PendingFilesRow(files = pendingFiles, onRemove = onRemoveFile)
+            }
+        }
         // 快捷条与输入框包成一组，间距只有 3dp：快捷条紧贴输入框，不再被 8dp 撑开。
         Column(
             modifier = Modifier.fillMaxWidth(),
