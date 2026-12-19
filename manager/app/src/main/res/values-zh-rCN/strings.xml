@@ -1829,16 +1829,17 @@
     <string name="module_upload_section_source">来源</string>
     <string name="module_upload_section_identity">你的酷安账号</string>
     <string name="module_upload_source">酷安帖子链接</string>
-    <string name="module_upload_source_hint">贴这个模块的酷安帖子链接。「来源」也可以填源码仓库，两者至少填一项，也可以都填。没有帖子的话可以顺手发一个存档，也顺便宣传一下。</string>
+    <string name="module_upload_source_hint">贴这个模块的酷安帖子链接。没有帖子的话可以只填下面的「源码仓库」——两栏任选其一即可，都填也行；顺手发个存档还能顺便宣传一下。</string>
     <string name="module_upload_source_empty">必填</string>
     <!-- 分组标题右侧的必填徽标。来源与上传者共用，所以不带字段名。 -->
     <string name="module_upload_must_do">必做</string>
     <string name="module_upload_required">必填</string>
     <string name="module_upload_source_invalid">必须是 coolapk.com 的链接</string>
-    <string name="module_upload_apply_all">应用到全部</string>
-    <string name="module_upload_apply_repo_all">仓库应用到全部</string>
+    <string name="module_upload_apply_all">酷安帖子→全部</string>
+    <string name="module_upload_apply_repo_all">源码仓库→全部</string>
+    <string name="module_upload_apply_all_hint">下面两个按钮会把当前这枚填的内容复制给其余 %1$d 枚，并覆盖它们同一栏已填的内容：</string>
     <string name="module_upload_repo">源码仓库（GitHub）</string>
-    <string name="module_upload_repo_hint">填一个公开的 GitHub 仓库，别人就能核对安装的内容；和上面的酷安帖子至少填一个，也可以都填。</string>
+    <string name="module_upload_repo_hint">填一个公开的 GitHub 仓库（https://github.com/作者/仓库），别人就能核对安装的内容。和上面的「酷安帖子链接」填任意一栏就行，不必两栏都填。</string>
     <string name="module_upload_repo_invalid">源码仓库必须是 https://github.com/&lt;owner&gt;/&lt;repo&gt; 形式</string>
     <string name="module_upload_repo_inherit_hint">该模块已绑定源码仓库，留空将沿用。</string>
     <string name="module_upload_author_coolapk">作者酷安主页（选填）</string>
@@ -1848,7 +1849,7 @@
     <string name="module_upload_author_github_hint">例如 https://github.com/username；详情页会标注「由上传者填写，未验证」。</string>
     <string name="module_upload_author_github_invalid">作者 GitHub 主页必须是 https://github.com/&lt;用户名&gt;</string>
     <string name="module_upload_author_inherit_hint">该模块已记录作者主页，留空将沿用。</string>
-    <string name="module_upload_origin_required">请至少填写「酷安帖子」或「源码仓库」之一</string>
+    <string name="module_upload_origin_required">请填写一项来源：「酷安帖子链接」或「源码仓库」</string>
     <string name="module_upload_size">大小</string>
     <string name="module_upload_sha">SHA-256</string>
     <string name="module_upload_remove">移除</string>
@@ -1866,9 +1867,12 @@
     <!-- 原来分成「UID 会随上传公开」和「等级需达到 Lv2」两行，读起来是两条无关的规矩；
          合并成一句把「为什么要 UID」也说了。 -->
     <string name="module_upload_uid_note">为避免上传恶意模块，需记录上传者 UID，并要求酷安账号达到 Lv2 及以上。</string>
-    <string name="module_upload_consent_required">请先勾选确认</string>
+    <string name="module_upload_consent_required">请先勾选统一承诺</string>
     <!-- 三段分开：怎么做 / 为什么可信 / 之后怎么办。挤成一段时三件事糊成一团，
          而「之后可以改回来」恰恰是最需要被看见的一句。 -->
+    <string name="module_upload_proof_required">请先完成酷安签名验证</string>
+    <string name="module_upload_empty_required">请先添加要上传的模块包</string>
+    <string name="module_upload_limit_blocked">所选模块包不符合上传限制</string>
     <string name="module_upload_proof_confirm">我已写进酷安签名</string>
     <string name="module_upload_proof_changed">集合变了，签名要重抄</string>
     <string name="module_upload_proof_rotated">这串已经用过，已换新。请把新的一串重新写进酷安签名。</string>

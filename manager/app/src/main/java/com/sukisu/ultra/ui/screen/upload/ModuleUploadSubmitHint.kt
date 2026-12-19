@@ -48,6 +48,23 @@ fun submitHint(
     ModuleUploadRules.SubmitBlocker.RECORDED in blockers ->
         stringResource(R.string.module_upload_status_recorded_summary)
 
+    // 以下几条过去都落到「还差 N 项」：用户明明填好了出处，却只看到「还差 1 项」，
+    // 根本不知道差的是身份承诺 / 签名 / UID 还是限制。各自给一句明确的话。
+    ModuleUploadRules.SubmitBlocker.CONSENT in blockers ->
+        stringResource(R.string.module_upload_consent_required)
+
+    ModuleUploadRules.SubmitBlocker.PROOF in blockers ->
+        stringResource(R.string.module_upload_proof_required)
+
+    ModuleUploadRules.SubmitBlocker.UID in blockers ->
+        stringResource(R.string.module_upload_uid_invalid)
+
+    ModuleUploadRules.SubmitBlocker.EMPTY in blockers ->
+        stringResource(R.string.module_upload_empty_required)
+
+    ModuleUploadRules.SubmitBlocker.LIMITS in blockers ->
+        stringResource(R.string.module_upload_limit_blocked)
+
     // 来源两条一起说：只说「还差一项」会让用户不知道该填哪一栏。
     ModuleUploadRules.SubmitBlocker.ORIGIN in blockers ->
         stringResource(R.string.module_upload_origin_required)

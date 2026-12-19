@@ -237,6 +237,7 @@ fun ModuleUploadFormMaterial(
                 item(key = "detail-" + current.path) {
                     UploadZipCardMaterial(
                         item = current,
+                        itemCount = state.items.size,
                         enabled = !state.submitting,
                         onRemove = { onRemove(current.path) },
                         onNameChange = { onNameChange(current.path, it) },
@@ -688,6 +689,7 @@ private fun BatchResultItemsMaterial(items: List<BatchItemResult>) {
 @Composable
 private fun UploadZipCardMaterial(
     item: UploadZip,
+    itemCount: Int,
     enabled: Boolean,
     onRemove: () -> Unit,
     onNameChange: (String) -> Unit,
@@ -967,28 +969,44 @@ private fun UploadZipCardMaterial(
                     )
                 },
             )
-            // 两个「应用到全部」各管各的：把半截出处灌进全部条目，红字只会在当前这枚
-            // 显示；仓库同理，所以按各自的合法状态单独放行。
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-            ) {
-                TextButton(
-                    onClick = onApplyToAll,
-                    // 只判非空会把半截链接（`www.cool`）灌进全部条目，之后每一枚都成 blocker，
-                    // 而红字只在当前这一枚上显示。
-                    enabled = enabled &&
-                        ModuleUploadRules.sourceProblem(item.source) == ModuleUploadRules.SourceProblem.OK,
+            // 只有一枚时没有「别的枚」可同步：不摆这两个按钮，免得用户以为是必点步骤。
+            // 多枚时才出现，上面的小字说清是「把当前这枚填的哪一栏」复制给其余枚——两栏各管各的。
+            if (itemCount > 1) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Text(stringResource(R.string.module_upload_apply_all))
-                }
-                TextButton(
-                    onClick = onApplyRepoToAll,
-                    enabled = enabled &&
-                        ModuleUploadRules.repoProblem(item.repoUrl) == ModuleUploadRules.RepoProblem.OK,
-                ) {
-                    Text(stringResource(R.string.module_upload_apply_repo_all))
+                    Text(
+                        text = stringResource(R.string.module_upload_apply_all_hint, itemCount - 1),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        TextButton(
+                            modifier = Modifier.weight(1f),
+                            onClick = onApplyToAll,
+                            // 只判非空会把半截链接（`www.cool`）灌进全部条目，之后每一枚都成 blocker，
+                            // 而红字只在当前这一枚上显示。
+                            enabled = enabled &&
+                                ModuleUploadRules.sourceProblem(item.source) == ModuleUploadRules.SourceProblem.OK,
+                        ) {
+                            Text(stringResource(R.string.module_upload_apply_all), maxLines = 1)
+                        }
+                        TextButton(
+                            modifier = Modifier.weight(1f),
+                            onClick = onApplyRepoToAll,
+                            enabled = enabled &&
+                                ModuleUploadRules.repoProblem(item.repoUrl) == ModuleUploadRules.RepoProblem.OK,
+                        ) {
+                            Text(stringResource(R.string.module_upload_apply_repo_all), maxLines = 1)
+                        }
+                    }
                 }
             }
         }

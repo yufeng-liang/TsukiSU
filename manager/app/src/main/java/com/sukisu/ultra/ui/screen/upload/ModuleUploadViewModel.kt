@@ -1543,13 +1543,21 @@ class ModuleUploadViewModel(
             // 上一版把代次只加在有令牌那一支，等于默认「没令牌时不会有人在飞」。
             sessionEpoch++
             sessionJob?.cancel()
-            _formState.update { it.copy(session = null, sessionChecking = false) }
+            // 令牌没了，承诺也必须回到未勾：身份页的「验证并继续」本来就要求先勾统一承诺。
+            _formState.update { it.copy(session = null, sessionChecking = false, consent = false) }
             // 手上没有令牌：身份页就是这一趟的起点。核验通过写下令牌之前，列表与表单
             // 都不该露出来（否则用户会在一个「提交必被 403 拒」的界面上白填一遍）。
             _step.value = UploadStep.IDENTITY
             return
         }
-        _formState.update { it.copy(session = stored, sessionChecking = true) }
+        // 本地这张令牌只可能在身份页勾过统一承诺之后签发（评论级令牌 0..1 除外，它
+        // 本来就不够投稿、会留在身份页）。进程重建后如果不把 consent 一起接回来，表单上
+        // 没有任何地方能再勾它：提交判据一直报 CONSENT，底部只显示「还差 1 项才能上传」，
+        // 而用户明明已经填好了一切、也早就验证过身份 —— 所以令牌在，承诺就视为已同意。
+        val uploadLevel = stored.level !in 0..1
+        _formState.update {
+            it.copy(session = stored, sessionChecking = true, consent = it.consent || uploadLevel)
+        }
         // 磁盘上有令牌就先把人放进列表：核实要出网，慢网下（超时八秒）把人钉在身份页
         // 盯着「为什么要验证」没有道理 —— 他本来就已经验过。核实回 Invalid 会把他退回
         // 身份页，那才是他该看到的地方；回 Unavailable 则留在列表（本地那份照常到期）。
@@ -1580,6 +1588,8 @@ class ModuleUploadViewModel(
                         it.copy(
                             session = result.session,
                             sessionChecking = false,
+                            // 服务端确认令牌有效：同本地读到令牌一样，可投稿令牌视作已同意统一承诺。
+                            consent = it.consent || result.session.level !in 0..1,
                             uid = result.session.uid,
                             uidState = CoolapkUidState.Verified(result.session.nickname, result.session.avatar),
                         )
@@ -1600,7 +1610,9 @@ class ModuleUploadViewModel(
                         it.copy(
                             session = null,
                             sessionChecking = false,
-                            // 令牌没了，那串口令也没有依据了：勾选必须重新来。
+                            // 令牌被服务端判失效：承诺随令牌一起作废，回身份页重新勾。
+                            consent = false,
+                            // 那串口令也没有依据了：勾选必须重新来。
                             confirmedSetKey = null,
                             // 「已验证」这个结论本来是照着令牌写的（见 updateUid 的会话捷径），
                             // 令牌一没就必须回到「未核实」。这里**不**调 updateUid：那是用户
@@ -1652,7 +1664,7 @@ class ModuleUploadViewModel(
                     sessionJob = null
                     sessionEpoch++
                     ModuleUploadPrefs.clearSession()
-                    _formState.update { it.copy(session = null, nowTick = now) }
+                    _formState.update { it.copy(session = null, nowTick = now, consent = false) }
                     _step.value = UploadStep.IDENTITY
                     postMessage(res.getString(R.string.module_upload_identity_expired))
                     continue
@@ -1698,6 +1710,9 @@ class ModuleUploadViewModel(
             it.copy(
                 session = null,
                 sessionChecking = false,
+                // 退出验证 = 清掉这张令牌带来的全部结论，统一承诺也回到未勾（注释里一直这么写、
+                // 之前漏了这一步，导致退出后身份页的承诺还亮着）。
+                consent = false,
                 confirmedSetKey = null,
                 // 令牌没了，「已验证」这个结论也就没有依据了：那条捷径（updateUid 里跳过
                 // /user 的分支）是照着会话写的，会话一没就必须回到「未核实」。否则界面会

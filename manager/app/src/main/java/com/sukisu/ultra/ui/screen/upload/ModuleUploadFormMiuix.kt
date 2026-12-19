@@ -261,6 +261,7 @@ fun ModuleUploadFormMiuix(
                     item(key = "detail-" + current.path) {
                         UploadZipCardMiuix(
                             item = current,
+                            itemCount = state.items.size,
                             enabled = !state.submitting,
                             onRemove = { onRemove(current.path) },
                             onNameChange = { onNameChange(current.path, it) },
@@ -712,6 +713,7 @@ private fun BatchResultItemsMiuix(items: List<BatchItemResult>) {
 @Composable
 private fun UploadZipCardMiuix(
     item: UploadZip,
+    itemCount: Int,
     enabled: Boolean,
     onRemove: () -> Unit,
     onNameChange: (String) -> Unit,
@@ -1011,26 +1013,45 @@ private fun UploadZipCardMiuix(
                     colorScheme.onSurfaceVariantSummary
                 },
             )
-            // 两个「应用到全部」各按各的合法状态放行：半截链接/半截仓库灌进全部条目
-            // 只会让红字留在当前这一枚上。
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-            ) {
-                TextButton(
-                    text = stringResource(R.string.module_upload_apply_all),
-                    onClick = onApplyToAll,
-                    enabled = enabled &&
-                        ModuleUploadRules.sourceProblem(item.source) == ModuleUploadRules.SourceProblem.OK,
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
-                )
-                TextButton(
-                    text = stringResource(R.string.module_upload_apply_repo_all),
-                    onClick = onApplyRepoToAll,
-                    enabled = enabled &&
-                        ModuleUploadRules.repoProblem(item.repoUrl) == ModuleUploadRules.RepoProblem.OK,
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
-                )
+            // 只有一枚时没有「别的枚」可同步：不摆这两个按钮，免得用户以为是必点步骤。
+            // 多枚时才出现，上面的小字说清是「把当前这枚填的哪一栏」复制给其余枚——两栏各管各的。
+            if (itemCount > 1) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.module_upload_apply_all_hint, itemCount - 1),
+                        style = MiuixTheme.textStyles.footnote2,
+                        color = colorScheme.onSurfaceVariantSummary,
+                    )
+                    // 两个按钮各按各的合法状态放行：半截链接/半截仓库灌进全部条目
+                    // 只会让红字留在当前这一枚上。
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        TextButton(
+                            modifier = Modifier.weight(1f),
+                            text = stringResource(R.string.module_upload_apply_all),
+                            onClick = onApplyToAll,
+                            enabled = enabled &&
+                                ModuleUploadRules.sourceProblem(item.source) == ModuleUploadRules.SourceProblem.OK,
+                            colors = ButtonDefaults.textButtonColorsPrimary(),
+                        )
+                        TextButton(
+                            modifier = Modifier.weight(1f),
+                            text = stringResource(R.string.module_upload_apply_repo_all),
+                            onClick = onApplyRepoToAll,
+                            enabled = enabled &&
+                                ModuleUploadRules.repoProblem(item.repoUrl) == ModuleUploadRules.RepoProblem.OK,
+                            colors = ButtonDefaults.textButtonColorsPrimary(),
+                        )
+                    }
+                }
             }
         }
     }
