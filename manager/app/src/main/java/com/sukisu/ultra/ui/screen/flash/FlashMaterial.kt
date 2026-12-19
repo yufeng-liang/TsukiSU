@@ -28,7 +28,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -99,7 +99,7 @@ fun FlashScreenMaterial(
                 },
                 actions = {
                     IconButton(onClick = actions.onSaveLog) {
-                        TopBarActionIcon(Icons.Filled.Save, stringResource(R.string.save_log))
+                        TopBarActionIcon(Icons.Filled.Share, stringResource(R.string.save_log))
                     }
                 }
             )

@@ -49,4 +49,15 @@ class ZipSafetyTest {
         assertEquals(true, ZipSafety.unsafeEntryReason(null, 0x81A4) != null)
         assertEquals(true, ZipSafety.unsafeEntryReason("", 0x81A4) != null)
     }
+
+    @Test
+    fun xzCompressedZipIsNotReportedUnreadable() {
+        // 复现 LSPosed：含 method 95 条目的包不能被 java.util.zip 的 invalid CEN header 误伤。
+        val file = XzZipFixture.zip(
+            XzZipFixture.item("customize.sh", "#!/system/bin/sh\n", xz = true),
+            XzZipFixture.item("module.prop", "id=demo\nname=Demo\n", xz = false),
+        )
+
+        assertNull(ZipSafety.firstUnsafeEntryReason(file))
+    }
 }

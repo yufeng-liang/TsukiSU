@@ -3,6 +3,7 @@ package com.sukisu.ultra.ui.util
 import java.io.File
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
+import com.sukisu.ultra.ui.util.module.XzZipFixture
 import kotlin.io.path.createTempDirectory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -160,5 +161,34 @@ class ModulePropTest {
 
         // 名字像但位置不对（子目录里、或只是个目录条目）也不算：ksud 只读 zip 根下的那一个。
         assertTrue(!ModuleProp.hasInstallerEntry(zip("module.prop" to prop, "sub/customize.sh" to "")))
+    }
+
+    @Test
+    fun `a package containing XZ entries still parses module prop and installer`() {
+        // 复现 LSPosed 2.x：customize.sh 等条目是 XZ（method 95），module.prop 是普通 deflate/存储。
+        // 旧实现用 java.util.zip.ZipFile，构造时就会因 method 95 抛 invalid CEN header。
+        val file = XzZipFixture.zip(
+            XzZipFixture.item("customize.sh", "#!/system/bin/sh\n", xz = true),
+            XzZipFixture.item("module.prop", prop, xz = false),
+        )
+
+        val info = ModuleProp.parseModuleProp(file)
+
+        assertEquals("awesome_module", info?.id)
+        assertEquals("Awesome Module", info?.name)
+        assertEquals(123L, info?.versionCode)
+        assertTrue(ModuleProp.hasInstallerEntry(file))
+    }
+
+    @Test
+    fun `an XZ-compressed module prop is decompressed and parsed`() {
+        val file = XzZipFixture.zip(
+            XzZipFixture.item("module.prop", prop, xz = true),
+        )
+
+        val info = ModuleProp.parseModuleProp(file)
+
+        assertEquals("awesome_module", info?.id)
+        assertEquals("v1.2.3", info?.version)
     }
 }

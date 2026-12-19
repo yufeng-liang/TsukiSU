@@ -37,7 +37,7 @@ internal class DownloadDestination private constructor(
          * 不把 IOException 留到写盘中途。
          */
         fun create(context: Context, displayName: String, mimeType: String?, requiredBytes: Long = 0L): DownloadDestination {
-            val safeName = sanitizeDisplayName(displayName)
+            val safeName = sanitizeDownloadDisplayName(displayName)
             ensureFreeSpace(context, requiredBytes)
             return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 createMediaStoreDestination(context, safeName, mimeType)
@@ -162,17 +162,22 @@ internal class DownloadDestination private constructor(
                 }
             }
         }
-
-        private fun sanitizeDisplayName(raw: String): String {
-            val base = raw.substringAfterLast('/').substringAfterLast('\\')
-                // 控制字符与 Windows 非法文件名字符 `: * ? " < > |` 替换成下划线。
-                .replace(Regex("[\\x00-\\x1F:*?\"<>|]"), "_")
-                .trim()
-                .trim('.')
-                .trim()
-            return base.ifBlank { "download.bin" }
-        }
     }
+}
+
+/**
+ * 公共下载目录（MediaStore Downloads / 旧版缓存目录）里落盘时使用的显示名清洗规则。
+ *
+ * 抽成顶层函数供下载复用逻辑按同一口径匹配历史文件名（例如 `foo.zip` 与 `foo (1).zip`）。
+ */
+internal fun sanitizeDownloadDisplayName(raw: String): String {
+    val base = raw.substringAfterLast('/').substringAfterLast('\\')
+        // 控制字符与 Windows 非法文件名字符 `: * ? " < > |` 替换成下划线。
+        .replace(Regex("[\\x00-\\x1F:*?\"<>|]"), "_")
+        .trim()
+        .trim('.')
+        .trim()
+    return base.ifBlank { "download.bin" }
 }
 
 internal object LegacyDownloadFiles {

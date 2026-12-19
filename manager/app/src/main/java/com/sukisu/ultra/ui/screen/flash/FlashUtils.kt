@@ -1,5 +1,8 @@
 package com.sukisu.ultra.ui.screen.flash
 
+import android.content.ClipData
+import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.os.Environment
 import android.os.Handler
@@ -30,6 +33,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -344,6 +348,7 @@ fun FlashEffect(
 
 fun saveLog(
     logContent: StringBuilder,
+    context: Context,
     scope: CoroutineScope,
     fallbackText: String = "",
     showMessage: (String) -> Unit
@@ -361,12 +366,15 @@ fun saveLog(
                     dir.mkdirs()
                     val file = File(dir, "SukiSU_install_log_${date}.log")
                     file.writeText(content)
-                    file.absolutePath
+                    file
                 }
             }
             result.fold(
-                onSuccess = { path ->
-                    showMessage(ksuApp.getString(R.string.mo_dl_log_saved_to, path))
+                onSuccess = { file ->
+                    showMessage(ksuApp.getString(R.string.mo_dl_log_saved_to, file.absolutePath))
+                    // 保存成功后直接弹系统分享面板：用户点的是右上角分享按钮，
+                    // 只提示一句「已保存到…」还得自己去文件管理器找日志，多一步。
+                    shareLogFile(context, file)
                 },
                 onFailure = { e ->
                     showMessage(
@@ -378,6 +386,31 @@ fun saveLog(
                 }
             )
         }
+    }
+}
+
+/**
+ * 用系统分享面板分享已落盘的日志文件。
+ *
+ * FileProvider 的 `external-path` 在 filepaths.xml 里已覆盖 Download 目录；
+ * 分享失败（没有可选应用等）只记日志、不打扰用户——日志本身已经保存成功。
+ */
+private fun shareLogFile(context: Context, file: File) {
+    runCatching {
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        val share = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            putExtra(Intent.EXTRA_SUBJECT, file.name)
+            // clipData 带上 Uri，部分接收方只从 ClipData 取流并据此授予读权限。
+            clipData = ClipData.newUri(context.contentResolver, file.name, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(
+            Intent.createChooser(share, context.getString(R.string.send_log))
+        )
+    }.onFailure { e ->
+        android.util.Log.w("FlashUtils", "share log failed: ${e.message}")
     }
 }
 

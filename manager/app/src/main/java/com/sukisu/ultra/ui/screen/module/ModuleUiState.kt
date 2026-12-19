@@ -23,7 +23,10 @@ sealed interface ModuleConfirmRequest {
         val module: Module,
         val downloadUrl: String,
         val fileName: String,
-        
+        /** 目标更新版本（updateJson 的 version）：用于复用已下载包时核对包内 module.prop。 */
+        val targetVersion: String = "",
+        /** 目标更新 versionCode（updateJson 的 versionCode，0 表示未提供）。 */
+        val targetVersionCode: Long = 0L,
         val expected: ExpectedFile? = null,
     ) : ModuleConfirmRequest
 

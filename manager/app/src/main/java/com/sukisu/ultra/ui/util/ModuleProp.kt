@@ -1,8 +1,8 @@
 package com.sukisu.ultra.ui.util
 
 import com.sukisu.ultra.data.backup.sha256Hex
+import com.sukisu.ultra.ui.util.module.ZipEntries
 import java.io.File
-import java.util.zip.ZipFile
 
 /**
  * 模块 zip 里 `module.prop` 的关键字段。
@@ -73,30 +73,16 @@ object ModuleProp {
      * `module.prop` + 文件的原包也能装（ksud 走默认解压），所以这道检查只证明「这不是设备上
      * 打出来的包」，不证明「安装脚本一定会跑」——后者只能靠作者原包。
      */
-    fun hasInstallerEntry(zipFile: File): Boolean = runCatching {
-        ZipFile(zipFile).use { zip ->
-            INSTALLER_ENTRIES.any { name -> zip.getEntry(name) != null }
-        }
-    }.getOrDefault(false)
+    fun hasInstallerEntry(zipFile: File): Boolean =
+        ZipEntries.entryNames(zipFile)?.any { it in INSTALLER_ENTRIES } ?: false
 
     private fun readModuleProp(zipFile: File): ModulePropInfo? {
-        val text = ZipFile(zipFile).use { zip ->
-            // 精确匹配：getEntry("module.prop") 不会命中 "some_dir/module.prop"，
-            // 而那份文件 ksud 也不会读，解析它等于报出一个装不上的模块。
-            val entry = zip.getEntry(PROP_ENTRY) ?: return null
-            // 先看 zip 头里声明的大小：deflate 的压缩比可以到 1000:1，一个 8MB 的包
-            // 完全能声明出一条解压后几个 GB 的 module.prop。只靠「读完再比大小」的话，
-            // 那道 64KB 的闸要在内存已经被撑爆之后才生效。
-            if (entry.size > MAX_PROP_BYTES) return null
-            zip.getInputStream(entry).use { input ->
-                // entry.size 是 -1（未知）时也不能整份读：按上限多读一个字节，
-                // 读满了就说明超限。不用 InputStream.readNBytes(long)：那是 API 33 才有的，
-                // 本项目的 minSdk 是 26。
-                val bytes = readAtMost(input, MAX_PROP_BYTES + 1)
-                if (bytes.size > MAX_PROP_BYTES) return null
-                bytes.decodeToString()
-            }
-        }
+        // 走 ZipEntries 而不是 java.util.zip.ZipFile：LSPosed 等包含 XZ（method 95）条目的包
+        // 会让 ZipFile 在打开阶段/取流阶段直接抛异常，连 deflate 的 module.prop 都读不到。
+        // 精确匹配：getEntry("module.prop") 不会命中 "some_dir/module.prop"，
+        // 而那份文件 ksud 也不会读，解析它等于报出一个装不上的模块。
+        val bytes = ZipEntries.readEntry(zipFile, PROP_ENTRY, MAX_PROP_BYTES) ?: return null
+        val text = bytes.decodeToString()
         val values = parse(text)
         val id = values["id"].orEmpty()
         val name = values["name"].orEmpty()
@@ -109,24 +95,6 @@ object ModuleProp {
             author = values["author"].orEmpty(),
             description = values["description"].orEmpty(),
         )
-    }
-
-    /**
-     * 最多读 [limit] 字节；流还没结束时返回值一定等于 [limit]。
-     *
-     * 存在的理由：`module.prop` 的大小在没读之前不可信，而 `readBytes()` 会一直读到 EOF。
-     */
-    private fun readAtMost(input: java.io.InputStream, limit: Int): ByteArray {
-        val buffer = java.io.ByteArrayOutputStream(minOf(limit, 8 * 1024))
-        val chunk = ByteArray(8 * 1024)
-        var remaining = limit
-        while (remaining > 0) {
-            val read = input.read(chunk, 0, minOf(chunk.size, remaining))
-            if (read <= 0) break
-            buffer.write(chunk, 0, read)
-            remaining -= read
-        }
-        return buffer.toByteArray()
     }
 
     /** 逐行 `key=value`：跳过空行与 `#` 注释，只按第一个 `=` 切，值里的 `=` 保留。 */

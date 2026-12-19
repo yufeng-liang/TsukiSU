@@ -120,7 +120,7 @@ fun FlashScreen(flashIt: FlashIt, onBackEnabledChange: (Boolean) -> Unit) {
         rebootLabelRes = if (softReboot) R.string.reboot_soft else R.string.reboot,
         actionInProgress = actionInProgress,
     )
-    val saveLogAction = saveLog(logContent, scope, fallbackText = text) { showMessage(it) }
+    val saveLogAction = saveLog(logContent, context, scope, fallbackText = text) { showMessage(it) }
     val actions = FlashScreenActions(
         onBack = dropUnlessResumed { if (backEnabled) navigator.pop() },
         onSaveLog = {

@@ -4,8 +4,8 @@ import android.content.Context
 import android.os.BatteryManager
 import android.os.StatFs
 import com.sukisu.ultra.R
+import com.sukisu.ultra.ui.util.module.ZipEntries
 import java.io.File
-import java.util.zip.ZipFile
 
 /**
  * 刷内核前的环境预检结果。
@@ -27,26 +27,28 @@ internal object FlashPreflight {
     const val MIN_FREE_SPACE_MB = 512
 
     /**
-     * 校验内核包：不解压，直接用 [ZipFile] 打开，要求同时存在
+     * 校验内核包：不解压，只读 zip 中央目录里的条目名，要求同时存在
      * `anykernel.sh`（允许位于子目录）与 `META-INF/com/google/android/update-binary`。
      * 打不开或任一文件缺失时按无效包处理。
+     *
+     * 条目名走 [ZipEntries]（Commons Compress）：java.util.zip.ZipFile 遇到 XZ（method 95）
+     * 条目的内核包会在打开阶段报 invalid CEN header，把正常包误判成无效包。
      */
     fun checkArchive(context: Context, zipFile: File): PreflightCheck {
         return try {
-            ZipFile(zipFile).use { zip ->
-                val entries = zip.entries().toList()
-                // Zip Slip 兜底：条目名含 `../`、绝对路径或 NUL 时直接判无效，
-                // 避免解压阶段写出包目录。
-                val hasUnsafeEntry = entries.any { unsafeArchiveEntry(it.name) }
-                val hasAnykernel = entries.any { entry ->
-                    !entry.isDirectory && entry.name.substringAfterLast('/') == "anykernel.sh"
-                }
-                val hasUpdateBinary = zip.getEntry("META-INF/com/google/android/update-binary") != null
-                if (!hasUnsafeEntry && hasAnykernel && hasUpdateBinary) {
-                    PreflightCheck(ok = true)
-                } else {
-                    PreflightCheck(ok = false, messageRes = R.string.kernel_flash_check_package_invalid)
-                }
+            val names = ZipEntries.entryNames(zipFile)
+                ?: return PreflightCheck(ok = false, messageRes = R.string.kernel_flash_check_package_invalid)
+            // Zip Slip 兜底：条目名含 `../`、绝对路径或 NUL 时直接判无效，
+            // 避免解压阶段写出包目录。
+            val hasUnsafeEntry = names.any { unsafeArchiveEntry(it) }
+            val hasAnykernel = names.any { name ->
+                !name.endsWith("/") && name.substringAfterLast('/') == "anykernel.sh"
+            }
+            val hasUpdateBinary = names.any { it == "META-INF/com/google/android/update-binary" }
+            if (!hasUnsafeEntry && hasAnykernel && hasUpdateBinary) {
+                PreflightCheck(ok = true)
+            } else {
+                PreflightCheck(ok = false, messageRes = R.string.kernel_flash_check_package_invalid)
             }
         } catch (_: Exception) {
             // 压缩包打不开 / 已损坏，按无效包处理

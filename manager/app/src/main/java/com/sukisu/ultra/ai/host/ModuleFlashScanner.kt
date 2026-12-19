@@ -2,11 +2,8 @@ package com.sukisu.ultra.ai.host
 
 import android.content.Context
 import android.net.Uri
-import java.io.BufferedInputStream
-import java.io.File
-import java.util.zip.ZipEntry
-import java.util.zip.ZipFile
-import java.util.zip.ZipInputStream
+import com.sukisu.ultra.ui.util.module.ZipEntries
+import com.sukisu.ultra.ui.util.module.ZipUri
 
 /**
  * 模块包的静态预检。
@@ -77,15 +74,17 @@ internal object ModuleFlashScanner {
     }
 
     fun scan(context: Context, uri: Uri): Report = runCatching {
-        if (uri.scheme == "file") {
-            val file = uri.path?.let(::File) ?: return@runCatching Report()
-            if (!file.isFile) return@runCatching Report()
-            ZipFile(file).use { archive -> scanEntries(archive.entries().asSequence().map { it.name }) { name -> archive.getInputStream(archive.getEntry(name)) } }
-        } else {
-            context.contentResolver.openInputStream(uri)?.use { input ->
-                ZipInputStream(BufferedInputStream(input)).use { zip -> scanStream(zip) }
+        // 内容 Uri 先落成临时文件，再用 Commons Compress 按中央目录扫描：LSPosed 等包的脚本
+        // 条目是 XZ（method 95）压缩，旧 ZipInputStream 版本跳不过 XZ 条目，会静默扫出 0 个文件。
+        ZipUri.withLocalFile(context, uri) { file ->
+            ZipEntries.open(file)?.use { archive ->
+                val entries = archive.entries.asSequence().toList()
+                scanEntries(entries.asSequence().map { it.name }) { name ->
+                    val entry = archive.getEntry(name) ?: return@scanEntries null
+                    ZipEntries.openEntryStream(archive, entry)
+                }
             } ?: Report()
-        }
+        } ?: Report()
     }.getOrDefault(Report())
 
     /** ZipFile 版：条目名已知，按需取流。 */
@@ -108,34 +107,6 @@ internal object ModuleFlashScanner {
         }
         findings += referencedFindings(scriptTexts, nameSet)
         // 超出扫描预算时不能静默：前 1MB 干净、后面塞危险动作是最省事的绕过方式。
-        if (budget <= 0) findings += TRUNCATED_FINDING
-        return Report(findings, confidenceOf(findings), scanned)
-    }
-
-    /** ZipInputStream 版：只能顺序读，读到需要的条目就停下来扫。 */
-    private fun scanStream(zip: ZipInputStream): Report {
-        val findings = mutableListOf<Finding>()
-        var scanned = 0
-        var budget = MAX_TOTAL_CHARS
-        val nameSet = mutableSetOf<String>()
-        val scriptTexts = mutableMapOf<String, String>()
-        var entry: ZipEntry? = zip.nextEntry
-        while (entry != null && budget > 0) {
-            val name = entry.name
-            nameSet += name
-            if (wanted(name)) {
-                val text = readCapped(zip, budget)
-                if (text.isNotEmpty()) {
-                    scanned++
-                    budget -= text.length
-                    findings += matchIn(name, text)
-                    if (isScript(name)) scriptTexts[name] = text
-                }
-            }
-            entry = zip.nextEntry
-        }
-        // 与 file:// 路径共用同一套跨文件引用检查：SAF 选择器不能漏掉藏在被引用条目里的行为。
-        findings += referencedFindings(scriptTexts, nameSet)
         if (budget <= 0) findings += TRUNCATED_FINDING
         return Report(findings, confidenceOf(findings), scanned)
     }

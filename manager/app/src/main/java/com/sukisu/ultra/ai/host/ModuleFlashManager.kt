@@ -21,10 +21,12 @@ import com.sukisu.ultra.data.repository.isAutoDeleteModuleZipEnabled
 import com.sukisu.ultra.data.repository.isKeepModuleZipEnabled
 import com.sukisu.ultra.ksuApp
 import com.sukisu.ultra.ui.util.DownloadManager
+import com.sukisu.ultra.ui.util.ModuleProp
 import com.sukisu.ultra.ui.util.download
 import com.sukisu.ultra.ui.util.flashModule
 import com.sukisu.ultra.ui.util.getRootShell
 import com.sukisu.ultra.ui.util.module.ReleaseAssetInfo
+import com.sukisu.ultra.ui.util.module.ZipUri
 import com.sukisu.ultra.ui.util.module.fetchModuleDetail
 import com.sukisu.ultra.ui.util.withNewRootShell
 import kotlinx.coroutines.CancellationException
@@ -48,12 +50,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Request
 import org.json.JSONObject
-import java.io.BufferedInputStream
 import java.io.File
-import java.io.InputStream
 import java.util.concurrent.ConcurrentHashMap
-import java.util.zip.ZipFile
-import java.util.zip.ZipInputStream
 import kotlin.time.Duration.Companion.milliseconds
 
 /**
@@ -1364,33 +1362,9 @@ object ModuleFlashManager {
      * 恶意 zip 可以把 id 写成 "../../data/adb" 之类。
      */
     private fun readModuleId(uri: Uri): String = runCatching {
-        if (uri.scheme == "file") {
-            val file = uri.path?.let(::File) ?: return@runCatching ""
-            if (!file.isFile) return@runCatching ""
-            ZipFile(file).use { archive ->
-                val entry = archive.getEntry("module.prop") ?: return@use ""
-                archive.getInputStream(entry).bufferedReader().useLines { lines ->
-                    lines.map { it.trim() }.firstOrNull { it.startsWith("id=") }
-                        ?.substringAfter('=')?.trim().orEmpty()
-                }
-            }
-        } else {
-            ksuApp.contentResolver.openInputStream(uri)?.use { input ->
-                ZipInputStream(BufferedInputStream(input)).use { zip ->
-                    var entry = zip.nextEntry
-                    while (entry != null) {
-                        if (entry.name == "module.prop") {
-                            return@use zip.bufferedReader().useLines { lines ->
-                                lines.map { it.trim() }.firstOrNull { it.startsWith("id=") }
-                                    ?.substringAfter('=')?.trim().orEmpty()
-                            }
-                        }
-                        entry = zip.nextEntry
-                    }
-                    ""
-                }
-            }.orEmpty()
-        }
+        // 统一走 ZipUri + ModuleProp：内容 Uri 先落成临时文件，再按 Commons Compress 读
+        // module.prop，兼容 LSPosed 这类含 XZ 条目的 zip（ZipInputStream 跳过 XZ 条目会抛异常）。
+        ZipUri.withLocalFile(ksuApp, uri) { file -> ModuleProp.parseModuleProp(file) }?.id.orEmpty()
     }.map { it.trim() }
         .map { if (ModuleFlashGuards.moduleIdSafe(it)) it else "" }
         .getOrDefault("")

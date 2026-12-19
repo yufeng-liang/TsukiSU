@@ -2,7 +2,6 @@ package com.sukisu.ultra.ui.util.module
 
 import java.io.File
 import java.io.RandomAccessFile
-import java.util.zip.ZipFile
 
 /**
  * 安装前的 zip 条目安全检查（App 侧第二道防线；实际解压仍由 ksud 执行）。
@@ -41,16 +40,15 @@ object ZipSafety {
     /** 遍历整个 zip，返回第一个不安全条目的原因；全部安全返回 null。读不了包也返回原因。 */
     fun firstUnsafeEntryReason(zipFile: File): String? = runCatching {
         val modes = unixModesByName(zipFile)
-        ZipFile(zipFile).use { zip ->
-            val entries = zip.entries()
-            while (entries.hasMoreElements()) {
-                val entry = entries.nextElement()
-                val unixMode = modes[entry.name]
-                val reason = unsafeEntryReason(entry.name, unixMode)
-                if (reason != null) return@runCatching reason
-            }
-            null
+        // 条目名走 ZipEntries（Commons Compress 中央目录解析）：java.util.zip.ZipFile 遇到
+        // XZ（method 95）条目会在打开阶段报 invalid CEN header，把正常包误报成「读不了」。
+        val names = ZipEntries.entryNames(zipFile) ?: return@runCatching "unreadable zip"
+        for (name in names) {
+            val unixMode = modes[name]
+            val reason = unsafeEntryReason(name, unixMode)
+            if (reason != null) return@runCatching reason
         }
+        null
     }.getOrElse { it.message ?: "unreadable zip" }
 
     /**

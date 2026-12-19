@@ -25,7 +25,9 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.sukisu.ultra.R
 import com.sukisu.ultra.data.script.ScriptRepository
 import com.sukisu.ultra.ui.LocalUiMode
@@ -37,6 +39,7 @@ import com.sukisu.ultra.ui.navigation3.Route
 import com.sukisu.ultra.ui.screen.flash.FlashIt
 import com.sukisu.ultra.ui.screen.modulerepo.downloadFailureMessage
 import com.sukisu.ultra.ui.screen.scriptrun.ScriptRunArg
+import com.sukisu.ultra.ui.util.ModuleUpdateReuse
 import com.sukisu.ultra.ui.util.download
 import com.sukisu.ultra.ui.util.module.Shortcut
 import com.sukisu.ultra.ui.viewmodel.ModuleViewModel
@@ -171,10 +174,34 @@ fun ModulePager(
             viewModel.dismissConfirmRequest()
         },
         onConfirmUpdate = { request ->
-            // 开始下载前先把进度复位并把「下载中」胶囊挂到目标模块上。
-            updatingModuleId = request.module.id
-            updateProgress = 0
+            viewModel.dismissConfirmRequest()
             scope.launch {
+                // 刷写失败返回后再点「更新」时，旧的更新包往往还躺在本地：先找同一目标的包，
+                // 找到就直接进刷写页，不再走一遍网络下载（也就不会多出一份 `xxx (1).zip`）。
+                val reusable = withContext(Dispatchers.IO) {
+                    ModuleUpdateReuse.find(
+                        moduleId = request.module.id,
+                        fileName = request.fileName,
+                        expected = request.expected,
+                        targetVersion = request.targetVersion,
+                        targetVersionCode = request.targetVersionCode,
+                    )
+                }
+                if (reusable != null) {
+                    viewModel.emitEffect(
+                        ModuleEffect.Toast(
+                            resource.getString(R.string.module_update_reusing_download, request.module.name)
+                        )
+                    )
+                    if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                        navigator.push(Route.Flash(FlashIt.FlashModules(listOf(reusable))))
+                        viewModel.markNeedRefresh()
+                    }
+                    return@launch
+                }
+                // 开始下载前先把进度复位并把「下载中」胶囊挂到目标模块上。
+                updatingModuleId = request.module.id
+                updateProgress = 0
                 download(
                     url = request.downloadUrl,
                     fileName = request.fileName,
@@ -208,7 +235,6 @@ fun ModulePager(
                     },
                 )
             }
-            viewModel.dismissConfirmRequest()
         },
         onOpenRepo = { navigator.push(Route.ModuleRepo()) },
         onOpenKernelModules = { navigator.push(Route.KernelModules) },

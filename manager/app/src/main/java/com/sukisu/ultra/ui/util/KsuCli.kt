@@ -36,20 +36,17 @@ import com.sukisu.ultra.data.registry.RegistryDownloadStore
 import com.sukisu.ultra.data.registry.copyForInstall
 import com.sukisu.ultra.ksuApp
 import com.sukisu.ultra.ui.navigation3.ZipType
-import com.sukisu.ultra.ui.navigation3.detectFromZipStream
+import com.sukisu.ultra.ui.navigation3.detectZipType
 import com.sukisu.ultra.ui.screen.susfs.util.SuSFSConfig
 import com.sukisu.ultra.ui.util.module.ZipSafety
 import okhttp3.OkHttpClient
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
-import java.io.FileInputStream
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.TimeUnit
-import java.util.zip.ZipFile
-import java.util.zip.ZipInputStream
 
 /**
  * @author weishu
@@ -503,14 +500,9 @@ private val MODULE_ID_REGEX = Regex("^[a-zA-Z][a-zA-Z0-9._-]+$")
 
 // A hot installed module goes live without leaving the "update" flag behind
 private fun moduleNeedsReboot(zip: File): Boolean {
-    val id = runCatching {
-        ZipFile(zip).use { archive ->
-            val entry = archive.getEntry("module.prop") ?: return@use null
-            archive.getInputStream(entry).bufferedReader().useLines { lines ->
-                lines.map { it.trim() }.firstOrNull { it.startsWith("id=") }?.substringAfter('=')?.trim()
-            }
-        }
-    }.getOrNull()
+    // module.prop 走 ModuleProp（ZipEntries）：LSPosed 这类含 XZ 条目的包用 java.util.zip
+    // 读不出来，误当成「没有 id」会让本可热安装的模块白提示重启。
+    val id = ModuleProp.parseModuleProp(zip)?.id
     if (id == null || !MODULE_ID_REGEX.matches(id)) return true
     val dir = "/data/adb/modules/$id"
     // Any failure to check counts as needing a reboot
@@ -546,15 +538,11 @@ private fun cleanFailedModuleUpdate(id: String, onStderr: (String) -> Unit) {
 
 /**
  * 安装前预检：判断已落盘的 ZIP 是否为一个模块包。
- * 复用 [detectFromZipStream] 判定结构，仅在结果为 [ZipType.MODULE] 时返回 true；
- * AnyKernel3 内核包走独立刷写流程，不经过这里，结构损坏或缺少 module.prop / install.sh
- * 等模块标识的包一律按无效处理。
+ * 复用 [detectZipType] 的条目名判定结构（只读中央目录，兼容 XZ 等任意压缩方法），
+ * 仅在结果为 [ZipType.MODULE] 时返回 true；AnyKernel3 内核包走独立刷写流程，不经过这里，
+ * 结构损坏或缺少 module.prop / install.sh 等模块标识的包一律按无效处理。
  */
-internal fun isKernelSuModuleZip(file: File): Boolean = runCatching {
-    FileInputStream(file).use { input ->
-        ZipInputStream(input).use { detectFromZipStream(it) == ZipType.MODULE }
-    }
-}.getOrDefault(false)
+internal fun isKernelSuModuleZip(file: File): Boolean = detectZipType(file) == ZipType.MODULE
 
 fun runModuleAction(
     moduleId: String, onStdout: (String) -> Unit, onStderr: (String) -> Unit

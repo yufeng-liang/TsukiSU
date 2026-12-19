@@ -526,6 +526,8 @@ class ModuleViewModel(
             module = module,
             downloadUrl = updateInfo.downloadUrl,
             fileName = "${module.name}-${updateInfo.version}.zip",
+            targetVersion = updateInfo.version,
+            targetVersionCode = updateInfo.versionCode,
             // updateJson 声明了 sha256 才带期望值：有哈希时落地后由 Flash 步骤再校验一次；
             // 没有哈希也照样走 GitHub 加速，只是少一层完整性校验。
             // 走 ExpectedFile.parse 归一化（去前缀/小写/64 位校验），坏值归 null，不抛异常。
