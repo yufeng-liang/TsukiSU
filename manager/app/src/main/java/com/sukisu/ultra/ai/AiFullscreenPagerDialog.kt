@@ -52,6 +52,8 @@ fun AiFullscreenPagerDialog(
             decorFitsSystemWindows = false,
         ),
     ) {
+        // 黑色半透明看图浮层：固定用浅色系统栏图标，浅色主题下也不会变成看不清的深色图标。
+        DialogSystemBarAppearance(darkTheme = true)
         val pagerState = rememberPagerState(
             initialPage = initialPage.coerceIn(0, pageCount - 1),
             pageCount = { pageCount },

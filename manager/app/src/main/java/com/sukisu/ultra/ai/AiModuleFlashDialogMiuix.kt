@@ -40,6 +40,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.sukisu.ultra.ai.api.AiModuleFlashPhase
 import com.sukisu.ultra.ai.api.AiModuleFlashState
+import com.sukisu.ultra.ui.theme.isInDarkTheme
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
@@ -86,6 +87,7 @@ internal fun AiModuleFlashDialogMiuix(
             dismissOnClickOutside = state?.isRunning != true,
         ),
     ) {
+        DialogSystemBarAppearance(darkTheme = isInDarkTheme())
         // 不铺满全屏：外层让开系统栏再留 16dp 呼吸位，里面是 squircle 圆角卡片，
         // 避免顶栏贴状态栏、按钮贴手势条。
         Box(

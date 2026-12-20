@@ -157,6 +157,7 @@ import androidx.compose.ui.unit.DpOffset
 import coil.compose.AsyncImage
 import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.component.material.destructiveTextButtonColors
+import com.sukisu.ultra.ui.theme.isInDarkTheme
 import java.io.File
 
 @Composable
@@ -2106,6 +2107,7 @@ private fun AiFullScreenInputDialogMaterial(
             decorFitsSystemWindows = false,
         ),
     ) {
+        DialogSystemBarAppearance(darkTheme = isInDarkTheme())
         Box(modifier = Modifier.fillMaxSize()) {
             Surface(
                 modifier = Modifier

@@ -144,6 +144,7 @@ import androidx.compose.ui.unit.DpOffset
 import coil.compose.AsyncImage
 import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.component.miuix.destructiveTextButtonColorsMiuix
+import com.sukisu.ultra.ui.theme.isInDarkTheme
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.Badge
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
@@ -2426,6 +2427,7 @@ private fun AiFullScreenInputDialogMiuix(
             decorFitsSystemWindows = false,
         ),
     ) {
+        DialogSystemBarAppearance(darkTheme = isInDarkTheme())
         Box(modifier = Modifier.fillMaxSize()) {
             Column(
                 modifier = Modifier

@@ -110,8 +110,10 @@ private val ShareLightPalette = SharePalette(
     codeBg = 0xFFF2F0EB.toInt(),
     codeText = 0xFF2B2A28.toInt(),
     border = 0xFFE4DED4.toInt(),
-    userBubble = 0xFFE8EEFF.toInt(),
-    userText = 0xFF1D3A6B.toInt(),
+    // 用户提问气泡：浅色用实心品牌蓝配白字；深色用 palette.accent 浅蓝配深字（与深色主题 primary/onPrimary 同规则），
+    // 不能再拿近似卡片底色当气泡，否则提问和回复糊成一片。
+    userBubble = 0xFF2A5FE8.toInt(),
+    userText = 0xFFFFFFFF.toInt(),
     shadow = 0x33000000,
 )
 
@@ -125,8 +127,8 @@ private val ShareDarkPalette = SharePalette(
     codeBg = 0xFF111315.toInt(),
     codeText = 0xFFE8E4DC.toInt(),
     border = 0xFF2C2F33.toInt(),
-    userBubble = 0xFF20304A.toInt(),
-    userText = 0xFFDCE6FF.toInt(),
+    userBubble = 0xFF9DBBFF.toInt(),
+    userText = 0xFF102444.toInt(),
     shadow = 0x66000000,
 )
 
@@ -277,21 +279,43 @@ private class ShareContentBuilder(
         val labelPaint = textPaint(24f, palette.accent, bold = true)
         val labelText = context.getString(R.string.ai_share_user_label)
         val labelWidth = labelPaint.measureText(labelText).toInt()
-        // 「我的提问」贴着内容区右边，和用户消息的视觉归属一致。
+        // 「我的提问」贴着内容区右边，和下面右对齐的气泡视觉归属一致。
         val labelLeft = max(0, SHARE_CONTENT_WIDTH - labelWidth)
         var cursor = addText(labelText, labelPaint, labelLeft, y, labelWidth + 2, 1f, 14)
         val bubblePadding = 26
         val bodyPaint = textPaint(34f, palette.userText)
-        val bodyWidth = SHARE_CONTENT_WIDTH - bubblePadding * 2
+        // 气泡宽度跟内容走：短问题是一个靠右的小气泡，长问题最多占内容区 86%，与聊天页的用户气泡一致。
+        val maxBubbleWidth = (SHARE_CONTENT_WIDTH * 0.86f).toInt()
+        val bodyWidth = maxBubbleWidth - bubblePadding * 2
         val wrappedBody = wrapLongLines(text, bodyPaint, bodyWidth)
         val body = layoutOf(SpannableString(wrappedBody), bodyPaint, bodyWidth, 1.45f)
+        val contentWidth = (0 until body.lineCount).maxOfOrNull { body.getLineWidth(it) }?.toInt() ?: 0
+        val bubbleWidth = min(maxBubbleWidth, contentWidth + bubblePadding * 2 + 2)
+        val bubbleLeft = SHARE_CONTENT_WIDTH - bubbleWidth
         val bubbleHeight = body.height + bubblePadding * 2
-        ops += ShareRectOp(0, cursor, SHARE_CONTENT_WIDTH, cursor + bubbleHeight, palette.userBubble, 24f)
-        ops += ShareTextOp(body, bubblePadding, cursor + bubblePadding)
+        ops += ShareRectOp(bubbleLeft, cursor, SHARE_CONTENT_WIDTH, cursor + bubbleHeight, palette.userBubble, 26f)
+        ops += ShareTextOp(body, bubbleLeft + bubblePadding, cursor + bubblePadding)
         for (line in 0 until body.lineCount) breaks += cursor + bubblePadding + body.getLineBottom(line)
         breaks += cursor + bubbleHeight
-        cursor += bubbleHeight + 30
-        return cursor
+        cursor += bubbleHeight + 36
+        // 气泡下方用「AI 回复」标签标出下面这段是助手说的；不加分隔线，保持画面干净。
+        return addAssistantLabel(cursor)
+    }
+
+    private fun addAssistantLabel(y: Int): Int {
+        val paint = textPaint(24f, palette.accent, bold = true)
+        val labelText = context.getString(R.string.ai_share_assistant_label)
+        val dotSize = 12
+        val labelWidth = SHARE_CONTENT_WIDTH - dotSize - 12
+        val layout = layoutOf(labelText, paint, labelWidth, 1f)
+        val dotTop = y + (layout.height - dotSize) / 2
+        ops += ShareRectOp(0, dotTop, dotSize, dotTop + dotSize, palette.accent, dotSize / 2f)
+        ops += ShareTextOp(layout, dotSize + 12, y)
+        breaks += y
+        for (line in 0 until layout.lineCount) breaks += y + layout.getLineBottom(line)
+        val end = y + layout.height + 18
+        breaks += end
+        return end
     }
 
     private fun addBlocks(blocks: List<AiMarkdownBlock>, x: Int, y: Int, width: Int): Int {
@@ -638,12 +662,28 @@ private fun drawFooter(
     canvas.drawLine(SHARE_CONTENT_LEFT.toFloat(), top.toFloat(), SHARE_CONTENT_RIGHT.toFloat(), top.toFloat(), linePaint)
     val footer = context.getString(R.string.ai_share_footer, SHARE_BRAND)
     val footerPaint = textPaint(22f, palette.muted)
-    canvas.drawText(footer, SHARE_CONTENT_LEFT.toFloat(), (top + 38).toFloat(), footerPaint)
-    if (pageCount > 1) {
-        val page = context.getString(R.string.ai_share_page, pageIndex + 1, pageCount)
-        val pagePaint = textPaint(22f, palette.muted)
-        val width = pagePaint.measureText(page)
-        canvas.drawText(page, SHARE_CONTENT_RIGHT - width, (top + 38).toFloat(), pagePaint)
+    val footerBaseline = top + 38f
+    canvas.drawText(footer, SHARE_CONTENT_LEFT.toFloat(), footerBaseline, footerPaint)
+    // 「由 TsukiSU 生成」右侧附带项目仓库地址；多页时给最右边的页码留位，放不下就省略中间。
+    val repo = context.getString(R.string.ai_share_repo_url)
+    val repoPaint = textPaint(22f, palette.accent)
+    val pageText = if (pageCount > 1) {
+        context.getString(R.string.ai_share_page, pageIndex + 1, pageCount)
+    } else {
+        null
+    }
+    val pagePaint = textPaint(22f, palette.muted)
+    val pageWidth = if (pageText != null) pagePaint.measureText(pageText) else 0f
+    val repoLeft = SHARE_CONTENT_LEFT + footerPaint.measureText(footer) + 16f
+    val repoMax = SHARE_CONTENT_RIGHT - repoLeft - (if (pageText != null) pageWidth + 16f else 0f)
+    if (repoMax > 0f) {
+        val fittedRepo = TextUtils.ellipsize(repo, repoPaint, repoMax, TextUtils.TruncateAt.MIDDLE).toString()
+        if (fittedRepo.isNotEmpty()) {
+            canvas.drawText(fittedRepo, repoLeft, footerBaseline, repoPaint)
+        }
+    }
+    if (pageText != null) {
+        canvas.drawText(pageText, SHARE_CONTENT_RIGHT - pageWidth, footerBaseline, pagePaint)
     }
     val notice = context.getString(R.string.ai_share_ai_notice)
     val noticePaint = textPaint(18f, palette.muted)

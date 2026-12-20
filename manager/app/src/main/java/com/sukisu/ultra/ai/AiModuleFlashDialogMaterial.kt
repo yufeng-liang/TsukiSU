@@ -54,6 +54,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.sukisu.ultra.ai.api.AiModuleFlashPhase
 import com.sukisu.ultra.ai.api.AiModuleFlashState
+import com.sukisu.ultra.ui.theme.isInDarkTheme
 import kotlinx.coroutines.launch
 
 /**
@@ -91,6 +92,7 @@ internal fun AiModuleFlashDialogMaterial(
             dismissOnClickOutside = state?.isRunning != true,
         ),
     ) {
+        DialogSystemBarAppearance(darkTheme = isInDarkTheme())
         // 不铺满全屏：外层先让开系统栏、再留 20dp 呼吸位，里面是一张圆角卡片。
         // 之前 fillMaxSize 直接顶到状态栏和手势条，在 2400px 高的真机上非常压。
         Box(

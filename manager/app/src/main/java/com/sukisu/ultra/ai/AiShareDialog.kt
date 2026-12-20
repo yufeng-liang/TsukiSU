@@ -75,6 +75,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import androidx.core.content.edit
+import com.sukisu.ultra.ui.theme.isInDarkTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -92,6 +94,30 @@ import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.io.File
 import java.io.FileOutputStream
+
+/** 分享图片弹窗上次使用的设置（是否包含提问、渲染主题），下次打开直接沿用。 */
+internal object AiSharePrefs {
+    private const val PREFS = "ai_assistant"
+    private const val KEY_INCLUDE_USER = "share_include_user"
+    private const val KEY_DARK_THEME = "share_dark_theme"
+
+    fun includeUser(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_INCLUDE_USER, false)
+
+    fun setIncludeUser(context: Context, value: Boolean) {
+        prefs(context).edit { putBoolean(KEY_INCLUDE_USER, value) }
+    }
+
+    fun darkTheme(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_DARK_THEME, false)
+
+    fun setDarkTheme(context: Context, value: Boolean) {
+        prefs(context).edit { putBoolean(KEY_DARK_THEME, value) }
+    }
+
+    private fun prefs(context: Context) =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+}
 
 /** 分享图导出的 MIME：与 AiShareImage 里的 .webp 产物保持一致。 */
 private const val SHARE_IMAGE_MIME = "image/webp"
@@ -127,8 +153,9 @@ internal fun AiShareDialog(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val canIncludeQuestion = !userPrompt.isNullOrBlank()
-    var includeUser by rememberSaveable { mutableStateOf(false) }
-    var dark by rememberSaveable { mutableStateOf(false) }
+    // 上次用过的分享图设置会记住，下次打开直接沿用，不用再切一遍。
+    var includeUser by rememberSaveable { mutableStateOf(AiSharePrefs.includeUser(context)) }
+    var dark by rememberSaveable { mutableStateOf(AiSharePrefs.darkTheme(context)) }
     var result by remember { mutableStateOf<AiShareResult?>(null) }
     var generating by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -284,6 +311,8 @@ internal fun AiShareDialog(
             decorFitsSystemWindows = false,
         ),
     ) {
+        // 这是独立的 Dialog 窗口，状态栏/导航栏图标深浅不会跟随主题自动切换，按页面明暗单独同步。
+        DialogSystemBarAppearance(darkTheme = isInDarkTheme())
         if (miuix) {
             AiShareDialogContentMiuix(
                 result = result,
@@ -291,9 +320,15 @@ internal fun AiShareDialog(
                 error = error,
                 includeUser = includeUser,
                 canIncludeQuestion = canIncludeQuestion,
-                onIncludeUserChange = { includeUser = it },
+                onIncludeUserChange = {
+                    includeUser = it
+                    AiSharePrefs.setIncludeUser(context, it)
+                },
                 dark = dark,
-                onDarkChange = { dark = it },
+                onDarkChange = {
+                    dark = it
+                    AiSharePrefs.setDarkTheme(context, it)
+                },
                 saveState = saveState,
                 onDismiss = onDismiss,
                 onRetry = { attempt++ },
@@ -307,9 +342,15 @@ internal fun AiShareDialog(
                 error = error,
                 includeUser = includeUser,
                 canIncludeQuestion = canIncludeQuestion,
-                onIncludeUserChange = { includeUser = it },
+                onIncludeUserChange = {
+                    includeUser = it
+                    AiSharePrefs.setIncludeUser(context, it)
+                },
                 dark = dark,
-                onDarkChange = { dark = it },
+                onDarkChange = {
+                    dark = it
+                    AiSharePrefs.setDarkTheme(context, it)
+                },
                 saveState = saveState,
                 onDismiss = onDismiss,
                 onRetry = { attempt++ },
