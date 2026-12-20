@@ -79,6 +79,28 @@ sealed interface AiMarkdownBlock {
 
 data class AiListItem(val blocks: List<AiMarkdownBlock>)
 
+private val AI_HTML_IMG_SRC = Regex(
+    "(?is)<img\\b[^>]*?\\bsrc\\s*=\\s*(?:\"([^\"]+)\"|'([^']+)'|([^\\s>]+))[^>]*>",
+)
+
+private fun htmlImgSrc(match: MatchResult): String =
+    match.groupValues.drop(1).firstOrNull { it.isNotBlank() }?.trim().orEmpty().replace("&amp;", "&")
+
+private fun htmlFragmentImages(html: String): List<AiMarkdownBlock> {
+    val out = mutableListOf<AiMarkdownBlock>()
+    var last = 0
+    for (match in AI_HTML_IMG_SRC.findAll(html)) {
+        val before = html.substring(last, match.range.first).trim()
+        if (before.isNotEmpty()) out += AiMarkdownBlock.Paragraph(AnnotatedString(before))
+        val src = htmlImgSrc(match)
+        if (src.isNotEmpty()) out += AiMarkdownBlock.Image(url = src, alt = null)
+        last = match.range.last + 1
+    }
+    val tail = html.substring(last).trim()
+    if (tail.isNotEmpty()) out += AiMarkdownBlock.Paragraph(AnnotatedString(tail))
+    return out
+}
+
 private val AI_MARKDOWN_EXTENSIONS = listOf(
     TablesExtension.create(),
     StrikethroughExtension.builder().requireTwoTildes(true).build(),
@@ -113,6 +135,10 @@ private class AiMarkdownRenderer(
         parent.forEachChild { child ->
             if (child is Paragraph) {
                 result += paragraphBlocks(child)
+            } else if (child is HtmlBlock && AI_HTML_IMG_SRC.containsMatchIn(child.literal.orEmpty())) {
+                // 模型偶尔直接输出 <img src="..."> 而不是 Markdown 图片语法，解析成 Image 块，
+                // 让聊天消息和分享图共用同一套图片渲染 / 占位兜底。
+                result += htmlFragmentImages(child.literal.orEmpty())
             } else {
                 blockOf(child)?.let(result::add)
             }
@@ -139,13 +165,28 @@ private class AiMarkdownRenderer(
             }
         }
         node.forEachChild { child ->
-            builder.appendInline(child, SpanStyle(), onImage = { image ->
-                flushText()
-                val url = image.destination?.trim().orEmpty()
-                if (url.isNotEmpty()) {
-                    result += AiMarkdownBlock.Image(url = url, alt = imageAltText(image))
+            val html = (child as? HtmlInline)?.literal.orEmpty()
+            if (html.isNotEmpty() && AI_HTML_IMG_SRC.containsMatchIn(html)) {
+                var last = 0
+                for (match in AI_HTML_IMG_SRC.findAll(html)) {
+                    val before = html.substring(last, match.range.first)
+                    if (before.isNotEmpty()) builder.append(before)
+                    flushText()
+                    val src = htmlImgSrc(match)
+                    if (src.isNotEmpty()) result += AiMarkdownBlock.Image(url = src, alt = null)
+                    last = match.range.last + 1
                 }
-            })
+                val tail = html.substring(last)
+                if (tail.isNotEmpty()) builder.append(tail)
+            } else {
+                builder.appendInline(child, SpanStyle(), onImage = { image ->
+                    flushText()
+                    val url = image.destination?.trim().orEmpty()
+                    if (url.isNotEmpty()) {
+                        result += AiMarkdownBlock.Image(url = url, alt = imageAltText(image))
+                    }
+                })
+            }
         }
         flushText()
         return result

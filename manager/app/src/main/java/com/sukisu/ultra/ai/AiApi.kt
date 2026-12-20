@@ -112,13 +112,25 @@ data class AiUsage(
     val inputTokens: Int = 0,
     val outputTokens: Int = 0,
     val cachedTokens: Int = 0,
+    /**
+     * 服务端是否真的上报了缓存命中字段：true=上报了（哪怕值是 0），false=完全没报，null=旧版本记录未保存。
+     *
+     * 有些渠道只返回 prompt/completion/total（例如经 MagPie 转发的 mclaw），完全不报
+     * cached 字段；这时不能当成「命中率 0%」，只能显示未上报。
+     * 会话 JSON 开了 encodeDefaults，新记录一定会写入这个字段；旧记录缺省为 null，
+     * 由 [cacheHitKnown] 按 cachedTokens > 0 兜底判断。
+     */
+    val cacheReported: Boolean? = null,
     val reasoningTokens: Int = 0,
     val totalTokens: Int = 0,
     /** 最后一次请求的实际 prompt token；多轮工具调用时它不等于累计 inputTokens。 */
     val contextInputTokens: Int = 0,
     /** 最后一次请求的上下文构成，按字符数估算后归一化到 contextInputTokens。 */
     val contextParts: AiContextParts? = null,
-)
+) {
+    /** 缓存命中率是否可信：服务端上报过缓存字段，或旧记录里已经记到了大于 0 的命中数。 */
+    val cacheHitKnown: Boolean get() = cacheReported ?: (cachedTokens > 0)
+}
 
 /**
  * 一次请求的上下文构成。API 只给 prompt 总 token，细分项由本地按字符数估算，
@@ -1236,6 +1248,10 @@ object AiApiClient {
                                 outputTokens = output,
                                 // message_start 没带缓存数时是 0，不能拿 0 挡住 message_delta 里的真实值。
                                 cachedTokens = base?.cachedTokens?.takeIf { it > 0 } ?: next.cachedTokens,
+                                // 任一条事件里出现过缓存字段就算上报过（包括显式报 0）。
+                                cacheReported = (base?.cacheReported == true) ||
+                                    (next.cacheReported == true) ||
+                                    (base?.cachedTokens ?: 0) > 0,
                                 reasoningTokens = base?.reasoningTokens?.takeIf { it > 0 }
                                     ?: next.reasoningTokens,
                                 totalTokens = input + output,
@@ -1544,11 +1560,13 @@ object AiApiClient {
         // 只认第一种的话，这些服务的缓存命中率会永远显示 0%。
         // 三个字段含义相同，取最大值：有的中转站会给 prompt_tokens_details 填默认的 0，
         // 真实命中数却只写在顶层字段里，只认第一个非空会把命中率算成 0%。
-        val cached = listOfNotNull(
+        // 三个字段一个都没有（例如 mclaw 这类渠道）说明服务端根本没上报缓存，标成未知而不是 0%。
+        val cachedCandidates = listOf(
             obj("prompt_tokens_details")?.int("cached_tokens"),
             int("prompt_cache_hit_tokens"),
             int("cached_tokens"),
-        ).maxOrNull() ?: 0
+        )
+        val cached = cachedCandidates.filterNotNull().maxOrNull() ?: 0
         val reasoning = obj("completion_tokens_details")?.int("reasoning_tokens") ?: 0
         if (prompt == 0 && completion == 0 && total == 0) return null
         return AiUsage(
@@ -1556,6 +1574,7 @@ object AiApiClient {
             outputTokens = completion,
             // 个别网关会把 cached 报得比 prompt 还大，先夹回输入总数内，命中率不会超过 100%。
             cachedTokens = cached.coerceIn(0, prompt.coerceAtLeast(0)),
+            cacheReported = cachedCandidates.any { it != null },
             reasoningTokens = reasoning,
             totalTokens = total,
         )
@@ -1575,14 +1594,18 @@ object AiApiClient {
     private fun JsonObject.toAnthropicUsage(): AiUsage? {
         val input = int("input_tokens") ?: 0
         val output = int("output_tokens") ?: 0
-        val cached = int("cache_read_input_tokens") ?: 0
-        val cacheWrite = int("cache_creation_input_tokens") ?: 0
+        val cachedRead = int("cache_read_input_tokens")
+        val cachedWrite = int("cache_creation_input_tokens")
+        val cached = cachedRead ?: 0
+        val cacheWrite = cachedWrite ?: 0
         if (input == 0 && output == 0 && cached == 0 && cacheWrite == 0) return null
         val totalInput = input + cached + cacheWrite
         return AiUsage(
             inputTokens = totalInput,
             outputTokens = output,
             cachedTokens = cached,
+            // Anthropic 只在启用缓存时才会带 cache_* 字段；两个字段都没有说明未上报。
+            cacheReported = cachedRead != null || cachedWrite != null,
             totalTokens = totalInput + output,
         )
     }

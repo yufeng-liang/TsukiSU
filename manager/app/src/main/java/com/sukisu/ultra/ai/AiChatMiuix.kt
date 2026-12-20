@@ -1958,13 +1958,7 @@ internal fun AiUsageLineMiuix(
                             )
                         }
                         Spacer(Modifier.height(6.dp))
-                        val partColors = listOf(
-                            colorScheme.primary,
-                            colorScheme.secondary,
-                            colorScheme.primary.copy(alpha = 0.7f),
-                            colorScheme.error,
-                            colorScheme.primary.copy(alpha = 0.45f),
-                        )
+                        val partColors = AiUsageColors.Parts
                         val parts = usage.contextParts?.takeIf { it.total > 0 }
                             ?.scaledTo(contextTokens)
                         if (parts != null) {
@@ -1998,9 +1992,9 @@ internal fun AiUsageLineMiuix(
                                 cachedTokens = usage.cachedTokens,
                                 outputTokens = usage.outputTokens,
                                 contextWindow = contextWindow,
-                                cachedColor = colorScheme.primary,
-                                inputColor = colorScheme.primary.copy(alpha = 0.45f),
-                                outputColor = colorScheme.secondary,
+                                cachedColor = AiUsageColors.Cached,
+                                inputColor = AiUsageColors.UncachedInput,
+                                outputColor = AiUsageColors.Output,
                                 trackColor = colorScheme.surfaceContainerHighest,
                             )
                             val uncachedInput =
@@ -2012,21 +2006,21 @@ internal fun AiUsageLineMiuix(
                             ) {
                                 if (usage.cachedTokens > 0) {
                                     AiUsageLegendMiuix(
-                                        colorScheme.primary,
+                                        AiUsageColors.Cached,
                                         stringResource(R.string.ai_usage_cached),
                                         usage.cachedTokens,
                                     )
                                 }
                                 if (uncachedInput > 0) {
                                     AiUsageLegendMiuix(
-                                        colorScheme.primary.copy(alpha = 0.45f),
+                                        AiUsageColors.UncachedInput,
                                         stringResource(R.string.ai_usage_input),
                                         uncachedInput,
                                     )
                                 }
                                 if (usage.outputTokens > 0) {
                                     AiUsageLegendMiuix(
-                                        colorScheme.secondary,
+                                        AiUsageColors.Output,
                                         stringResource(R.string.ai_usage_output),
                                         usage.outputTokens,
                                     )
@@ -2051,11 +2045,17 @@ internal fun AiUsageLineMiuix(
                         }
                         AiUsageDetailRowMiuix(
                             R.string.ai_usage_cache_hit,
-                            stringResource(
-                                R.string.ai_usage_cache_hit_value,
-                                cachePercent,
-                                formatCompactTokens(usage.cachedTokens),
-                            ),
+                            // 有些渠道（如经 MagPie 转发的 mclaw）的 usage 里完全没有缓存字段，
+                            // 这时不是「命中率 0%」，而是根本没上报，单独显示避免误以为没命中。
+                            if (usage.cacheHitKnown) {
+                                stringResource(
+                                    R.string.ai_usage_cache_hit_value,
+                                    cachePercent,
+                                    formatCompactTokens(usage.cachedTokens),
+                                )
+                            } else {
+                                stringResource(R.string.ai_usage_unreported)
+                            },
                         )
                         AiUsageDetailRowMiuix(
                             R.string.ai_usage_output,

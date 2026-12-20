@@ -689,6 +689,7 @@
   <string name="ai_usage_total_input">总输入</string>
   <string name="ai_usage_cache_hit">缓存命中率</string>
   <string name="ai_usage_cache_hit_value">%1$d%% · %2$s</string>
+  <string name="ai_usage_unreported">未上报</string>
   <string name="ai_usage_ttft">首 token</string>
   <string name="ai_usage_window_unknown">窗口未知</string>
   <string name="ai_usage_context_unknown">%1$s · %2$s</string>
@@ -729,6 +730,8 @@
   <string name="ai_share_page">%1$d / %2$d</string>
   <string name="ai_share_user_label">我的提问</string>
   <string name="ai_share_assistant_label">AI 回复</string>
+  <string name="ai_share_image_unavailable">图片无法显示</string>
+  <string name="ai_share_file_fallback">文件</string>
   <string name="ai_share_footer">由 %1$s 生成</string>
   <string name="ai_share_repo_url" translatable="false">https://github.com/yufeng-liang/TsukiSU</string>
   <string name="ai_share_ai_notice">内容由 AI 生成，请自行核实。</string>

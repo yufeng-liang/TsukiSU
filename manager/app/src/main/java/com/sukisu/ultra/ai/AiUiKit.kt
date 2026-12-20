@@ -645,8 +645,40 @@ internal fun aiSuccessColor(surface: Color): Color =
 internal fun aiModuleFlashSuccessLabelColor(surface: Color): Color = aiSuccessColor(surface)
 
 /**
+ * 用量卡各分段的固定配色。
+ *
+ * 以前直接用主题的 primary / secondary / tertiary 和它们的半透明变体：多数主题里这几个
+ * 本来就是同一色系（蓝/紫/深灰）的深浅档，5 段排在一起几乎分不出谁是谁。
+ * 这里改成色相拉开的固定色、明度接近，浅色和深色主题下 6dp 小圆点都能一眼区分。
+ */
+internal object AiUsageColors {
+    /** 系统提示：蓝 */
+    val System = Color(0xFF3B82F6)
+
+    /** 工具定义：青绿 */
+    val Tools = Color(0xFF10B981)
+
+    /** 历史对话：紫 */
+    val History = Color(0xFFA855F7)
+
+    /** 工具结果：琥珀橙 */
+    val ToolResults = Color(0xFFF59E0B)
+
+    /** 当前请求：玫红 */
+    val User = Color(0xFFEC4899)
+
+    /** 上下文构成条配色，顺序与 [AiContextParts] 字段一致。 */
+    val Parts: List<Color> = listOf(System, Tools, History, ToolResults, User)
+
+    /** 无构成明细时的兜底用量条：缓存命中（绿）/ 未命中输入（蓝）/ 输出（紫）。 */
+    val Cached = Color(0xFF10B981)
+    val UncachedInput = Color(0xFF3B82F6)
+    val Output = Color(0xFFA855F7)
+}
+
+/**
  * 上下文窗口占用条：缓存命中、未命中的输入、输出依次排开，剩余空间用轨道色填充。
- * Material 与 Miuix 的用量卡共用，颜色由调用方传入各自主题 token。
+ * Material 与 Miuix 的用量卡共用；三段配色统一取 [AiUsageColors]，轨道色由调用方传主题 token。
  */
 @Composable
 internal fun AiContextUsageBar(

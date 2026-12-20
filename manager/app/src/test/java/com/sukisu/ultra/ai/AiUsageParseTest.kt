@@ -199,6 +199,89 @@ class AiUsageParseTest {
     }
 
     @Test
+    fun openAiSseWithoutAnyCacheFieldIsMarkedUnreported() = runBlocking {
+        // 经 MagPie 转发的 mclaw 渠道就是这种返回：只有 prompt/completion/total，
+        // 不能当成「命中率 0%」，要标记成未上报。
+        val port = startServer(
+            "text/event-stream",
+            """
+            data: {"choices":[{"delta":{"content":"hi"}}]}
+
+            data: {"choices":[],"usage":{"prompt_tokens":100,"completion_tokens":25,"total_tokens":125}}
+
+            data: [DONE]
+
+            """.trimIndent(),
+        )
+        val result = AiApiClient.complete(
+            config = config(port, AiProviderFormat.OPENAI),
+            messages = listOf(AiApiMessage("user", "hi")),
+        )
+        val usage = result.usage ?: error("missing usage")
+        assertEquals(0, usage.cachedTokens)
+        assertFalse(usage.cacheReported == true)
+        assertFalse(usage.cacheHitKnown)
+    }
+
+    @Test
+    fun openAiSseExplicitZeroCachedTokensCountsAsReported() = runBlocking {
+        val port = startServer(
+            "text/event-stream",
+            """
+            data: {"choices":[{"delta":{"content":"hi"}}]}
+
+            data: {"choices":[],"usage":{"prompt_tokens":100,"completion_tokens":5,"total_tokens":105,"prompt_tokens_details":{"cached_tokens":0}}}
+
+            data: [DONE]
+
+            """.trimIndent(),
+        )
+        val result = AiApiClient.complete(
+            config = config(port, AiProviderFormat.OPENAI),
+            messages = listOf(AiApiMessage("user", "hi")),
+        )
+        val usage = result.usage ?: error("missing usage")
+        assertEquals(0, usage.cachedTokens)
+        assertEquals(true, usage.cacheReported)
+        assertTrue(usage.cacheHitKnown)
+    }
+
+    @Test
+    fun anthropicUsageWithoutCacheFieldsIsMarkedUnreported() = runBlocking {
+        val port = startServer(
+            "text/event-stream",
+            """
+            event: message_start
+            data: {"type":"message_start","message":{"usage":{"input_tokens":10,"output_tokens":1}}}
+
+            event: content_block_delta
+            data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"hi"}}
+
+            event: message_delta
+            data: {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":3}}
+
+            event: message_stop
+            data: {"type":"message_stop"}
+
+            """.trimIndent(),
+        )
+        val result = AiApiClient.complete(
+            config = config(port, AiProviderFormat.ANTHROPIC),
+            messages = listOf(AiApiMessage("user", "hi")),
+        )
+        val usage = result.usage ?: error("missing usage")
+        assertEquals(0, usage.cachedTokens)
+        assertFalse(usage.cacheHitKnown)
+    }
+
+    @Test
+    fun legacyUsageWithoutCacheReportedFallsBackToCachedTokens() {
+        // 旧历史记录没有 cacheReported 字段：命中数大于 0 仍视为已知，为 0 则无法区分是否上报过。
+        assertTrue(AiUsage(inputTokens = 100, cachedTokens = 60).cacheHitKnown)
+        assertFalse(AiUsage(inputTokens = 100, cachedTokens = 0).cacheHitKnown)
+    }
+
+    @Test
     fun anthropicStreamMergesCacheReadAndOutputAcrossEvents() = runBlocking {
         val port = startServer(
             "text/event-stream",

@@ -59,6 +59,12 @@ private fun rememberShowAiHomeCard(): Boolean {
     return show
 }
 
+private data class AiShareMessage(
+    val target: AiChatMessage,
+    val user: AiChatMessage?,
+    val assistantImages: List<String>,
+)
+
 /**
  * The assistant chat. Navigation is delegated to the host: [onClose] pops the
  * chat, [onOpenSettings] pushes the settings page, and [onNavigate] handles a
@@ -393,17 +399,26 @@ fun AiChatScreen(
         if (index < 0) {
             null
         } else {
-            state.messages[index] to state.messages.take(index)
+            val target = state.messages[index]
+            val user = state.messages.take(index)
                 .lastOrNull { it.role == AiMessageRole.USER }
+            // 工具生成的图片挂在同轮 TOOL 消息的 imagePath / imagePaths 上，按时间线反查所属 Turn 一并带进分享图。
+            val turn = buildAiTimeline(state.messages)
+                .filterIsInstance<AiTimelineEntry.Turn>()
+                .firstOrNull { entry -> entry.messages.any { it.id == id } }
+            AiShareMessage(target, user, collectMessageImagePaths(turn?.messages.orEmpty()))
         }
     }
     if (shareMessage != null) {
         AiShareDialog(
-            assistant = shareMessage.first.content,
+            assistant = shareMessage.target.content,
             title = state.sessionTitle,
-            userPrompt = shareMessage.second?.content,
+            userPrompt = shareMessage.user?.content,
             miuix = miuix,
             onDismiss = { shareMessageId = null },
+            userImages = shareMessage.user?.images.orEmpty(),
+            userFiles = shareMessage.user?.files.orEmpty(),
+            assistantImages = shareMessage.assistantImages,
         )
     }
 

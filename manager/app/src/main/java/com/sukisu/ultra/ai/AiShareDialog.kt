@@ -149,10 +149,13 @@ internal fun AiShareDialog(
     userPrompt: String?,
     miuix: Boolean,
     onDismiss: () -> Unit,
+    userImages: List<AiImage> = emptyList(),
+    userFiles: List<AiFileAttachment> = emptyList(),
+    assistantImages: List<String> = emptyList(),
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val canIncludeQuestion = !userPrompt.isNullOrBlank()
+    val canIncludeQuestion = !userPrompt.isNullOrBlank() || userImages.isNotEmpty() || userFiles.isNotEmpty()
     // 上次用过的分享图设置会记住，下次打开直接沿用，不用再切一遍。
     var includeUser by rememberSaveable { mutableStateOf(AiSharePrefs.includeUser(context)) }
     var dark by rememberSaveable { mutableStateOf(AiSharePrefs.darkTheme(context)) }
@@ -197,6 +200,9 @@ internal fun AiShareDialog(
                     includeUser = includeUser && canIncludeQuestion,
                     dark = dark,
                     outputRoot = output,
+                    userImages = userImages,
+                    userFiles = userFiles,
+                    assistantImages = assistantImages,
                     isCancelled = { job?.isActive == false },
                 )
             }

@@ -2949,6 +2949,13 @@ class AiChatViewModel : ViewModel() {
             inputTokens = current.inputTokens + next.inputTokens,
             outputTokens = current.outputTokens + next.outputTokens,
             cachedTokens = current.cachedTokens + next.cachedTokens,
+            // 整轮命中率 = 累计命中 ÷ 累计输入，只有每一轮都上报了缓存字段才可信；
+            // 有一轮没报（例如中途切到不报缓存的渠道）就标成未上报，避免拿残缺数据算出偏低的命中率。
+            cacheReported = when {
+                current.cacheReported == false || next.cacheReported == false -> false
+                current.cacheReported == true && next.cacheReported == true -> true
+                else -> null
+            },
             reasoningTokens = current.reasoningTokens + next.reasoningTokens,
             totalTokens = current.totalTokens + next.totalTokens,
             // 上下文看的是最后一次请求，不是工具往返的累计值。

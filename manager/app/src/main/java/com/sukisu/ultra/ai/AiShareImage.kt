@@ -18,6 +18,7 @@ import android.text.SpannableString
 import android.text.TextUtils
 import android.text.StaticLayout
 import android.text.TextPaint
+import android.text.format.Formatter
 import android.text.style.BackgroundColorSpan
 import android.text.style.ForegroundColorSpan
 import android.text.style.StrikethroughSpan
@@ -62,6 +63,38 @@ private const val SHARE_IMAGE_MAX_BYTES = 12L * 1024 * 1024
 private const val SHARE_IMAGE_MAX_URL = 4096
 private const val SHARE_WEBP_QUALITY = 92
 
+// 用户气泡内的附件缩略图 / 文件卡片尺寸（像素，按 1080 宽分享图的坐标体系）。
+private const val USER_THUMB_BOX_W = 360
+private const val USER_THUMB_BOX_H = 220
+private const val USER_THUMB_GAP = 12
+private const val USER_THUMB_PLACEHOLDER_W = 220
+private const val USER_THUMB_PLACEHOLDER_H = 140
+private const val FILE_CHIP_HEIGHT = 76
+private const val FILE_CHIP_GAP = 10
+private const val FILE_CHIP_PAD_H = 20
+private const val FILE_ICON_WIDTH = 24
+private const val FILE_ICON_HEIGHT = 32
+
+private class UserThumbItem(
+    val bitmap: Bitmap?,
+    val left: Int,
+    val top: Int,
+    val width: Int,
+    val height: Int,
+)
+
+private class UserThumbGrid(
+    val items: List<UserThumbItem>,
+    val width: Int,
+    val height: Int,
+)
+
+private class UserFileChip(
+    val nameLayout: StaticLayout,
+    val sizeLayout: StaticLayout?,
+    val sizeWidth: Int,
+)
+
 // 分享图的网络图片下载客户端：安全策略拦截器与 DNS 复验都是无状态的，整进程复用一份即可，
 // 避免每张 Markdown 外链图片都重新 newBuilder + 新建连接池对象。
 private val ShareImageHttpClient: OkHttpClient by lazy {
@@ -97,6 +130,8 @@ private data class SharePalette(
     val border: Int,
     val userBubble: Int,
     val userText: Int,
+    /** 用户气泡内的图片占位 / 文件卡片底色（半透明叠在 userBubble 上）。 */
+    val userChipBg: Int,
     val shadow: Int,
 )
 
@@ -114,6 +149,7 @@ private val ShareLightPalette = SharePalette(
     // 不能再拿近似卡片底色当气泡，否则提问和回复糊成一片。
     userBubble = 0xFF2A5FE8.toInt(),
     userText = 0xFFFFFFFF.toInt(),
+    userChipBg = 0x33FFFFFF,
     shadow = 0x33000000,
 )
 
@@ -129,6 +165,7 @@ private val ShareDarkPalette = SharePalette(
     border = 0xFF2C2F33.toInt(),
     userBubble = 0xFF9DBBFF.toInt(),
     userText = 0xFF102444.toInt(),
+    userChipBg = 0x1F102444,
     shadow = 0x66000000,
 )
 
@@ -254,6 +291,9 @@ private class ShareContentBuilder(
     private val palette: SharePalette,
     private val assistant: String,
     private val user: String?,
+    private val userImages: List<AiImage>,
+    private val userFiles: List<AiFileAttachment>,
+    private val assistantImages: List<String>,
     private val includeUser: Boolean,
     private val isCancelled: () -> Boolean = { false },
 ) {
@@ -265,9 +305,13 @@ private class ShareContentBuilder(
     fun build(): ShareContent {
         try {
             var cursor = 0
-            if (includeUser && !user.isNullOrBlank()) cursor = addUserQuestion(user, cursor)
+            val hasUserContent = !user.isNullOrBlank() || userImages.isNotEmpty() || userFiles.isNotEmpty()
+            if (includeUser && hasUserContent) cursor = addUserQuestion(user.orEmpty(), cursor)
             val blocks = parseAiMarkdown(assistant, Color(palette.accent), Color(palette.codeBg))
             cursor = addBlocks(blocks, 0, cursor, SHARE_CONTENT_WIDTH)
+            // 同轮工具生成的图片（MCP 抓图 / generate_image / 主题图）挂在工具消息上，不在正文里，
+            // 统一补在正文后面；正文里本来就有 Markdown 图片时依旧保持原位置不动。
+            cursor = addAssistantImages(assistantImages, 0, cursor, SHARE_CONTENT_WIDTH)
             if (cursor <= 0) cursor = 1
             breaks += cursor
             return ShareContent(ops, breaks.toList(), cursor, images.toList())
@@ -285,23 +329,217 @@ private class ShareContentBuilder(
         val labelLeft = max(0, SHARE_CONTENT_WIDTH - labelWidth)
         var cursor = addText(labelText, labelPaint, labelLeft, y, labelWidth + 2, 1f, 14)
         val bubblePadding = 26
-        val bodyPaint = textPaint(34f, palette.userText)
         // 气泡宽度跟内容走：短问题是一个靠右的小气泡，长问题最多占内容区 86%，与聊天页的用户气泡一致。
         val maxBubbleWidth = (SHARE_CONTENT_WIDTH * 0.86f).toInt()
-        val bodyWidth = maxBubbleWidth - bubblePadding * 2
-        val wrappedBody = wrapLongLines(text, bodyPaint, bodyWidth)
-        val body = layoutOf(SpannableString(wrappedBody), bodyPaint, bodyWidth, 1.45f)
-        val contentWidth = (0 until body.lineCount).maxOfOrNull { body.getLineWidth(it) }?.toInt() ?: 0
-        val bubbleWidth = min(maxBubbleWidth, contentWidth + bubblePadding * 2 + 2)
+        val innerMax = maxBubbleWidth - bubblePadding * 2
+        val bodyPaint = textPaint(34f, palette.userText)
+        // 只发文件时消息正文是「已发送 N 个文件」占位文案，下面已经画了真实文件卡片，不再重复显示这行字。
+        val fileOnlyPlaceholder = if (userFiles.isNotEmpty()) {
+            context.getString(R.string.ai_file_only_message, userFiles.size)
+        } else {
+            null
+        }
+        val shownText = text.trim().takeUnless {
+            it.isEmpty() || (fileOnlyPlaceholder != null && it == fileOnlyPlaceholder)
+        }.orEmpty()
+        val body = if (shownText.isNotEmpty()) {
+            val wrapped = wrapLongLines(shownText, bodyPaint, innerMax)
+            layoutOf(SpannableString(wrapped), bodyPaint, innerMax, 1.45f)
+        } else {
+            null
+        }
+        val grid = if (userImages.isNotEmpty()) layoutUserThumbs(userImages, innerMax) else null
+        val chips = if (userFiles.isNotEmpty()) layoutUserFiles(userFiles, innerMax) else emptyList()
+        val textWidth = body?.let { layout ->
+            (0 until layout.lineCount).maxOfOrNull { layout.getLineWidth(it) }?.toInt() ?: 0
+        } ?: 0
+        val filesHeight = if (chips.isEmpty()) 0 else {
+            chips.size * FILE_CHIP_HEIGHT + (chips.size - 1) * FILE_CHIP_GAP
+        }
+        val contentWidth = maxOf(textWidth, grid?.width ?: 0, if (chips.isEmpty()) 0 else innerMax)
+        val gap = 16
+        var parts = 0
+        if (grid != null) parts++
+        if (chips.isNotEmpty()) parts++
+        if (body != null) parts++
+        val gapsHeight = if (parts > 1) (parts - 1) * gap else 0
+        val innerHeight = (grid?.height ?: 0) + filesHeight + (body?.height ?: 0) + gapsHeight
+        val bubbleWidth = min(maxBubbleWidth, max(bubblePadding * 2, contentWidth + bubblePadding * 2 + 2))
         val bubbleLeft = SHARE_CONTENT_WIDTH - bubbleWidth
-        val bubbleHeight = body.height + bubblePadding * 2
+        val bubbleHeight = innerHeight + bubblePadding * 2
         ops += ShareRectOp(bubbleLeft, cursor, SHARE_CONTENT_WIDTH, cursor + bubbleHeight, palette.userBubble, 26f)
-        ops += ShareTextOp(body, bubbleLeft + bubblePadding, cursor + bubblePadding)
-        for (line in 0 until body.lineCount) breaks += cursor + bubblePadding + body.getLineBottom(line)
+        val innerLeft = bubbleLeft + bubblePadding
+        var innerCursor = cursor + bubblePadding
+        val innerWidth = bubbleWidth - bubblePadding * 2
+
+        if (grid != null) {
+            for (item in grid.items) {
+                val itemTop = innerCursor + item.top
+                val itemLeft = innerLeft + item.left
+                if (item.bitmap != null) {
+                    if (images.none { it === item.bitmap }) images += item.bitmap
+                    ops += ShareImageOp(item.bitmap, itemLeft, itemTop, item.width, item.height, 16f)
+                    breaks += itemTop
+                    breaks += itemTop + item.height
+                } else {
+                    val unavailable = context.getString(R.string.ai_share_image_unavailable)
+                    val hintPaint = textPaint(24f, withAlpha(palette.userText, 0.82f))
+                    val fitted = TextUtils.ellipsize(
+                        unavailable,
+                        hintPaint,
+                        (item.width - 20).coerceAtLeast(20).toFloat(),
+                        TextUtils.TruncateAt.END,
+                    ).toString()
+                    val hintLayout = layoutOf(fitted, hintPaint, item.width, 1f)
+                    ops += ShareRectOp(itemLeft, itemTop, itemLeft + item.width, itemTop + item.height, palette.userChipBg, 14f)
+                    val hintWidth = hintPaint.measureText(fitted).toInt()
+                    ops += ShareTextOp(
+                        hintLayout,
+                        itemLeft + max(0, (item.width - hintWidth) / 2),
+                        itemTop + max(0, (item.height - hintLayout.height) / 2),
+                    )
+                    breaks += itemTop
+                    breaks += itemTop + item.height
+                }
+            }
+            innerCursor += grid.height + (if (chips.isNotEmpty() || body != null) gap else 0)
+        }
+
+        if (chips.isNotEmpty()) {
+            val iconLeft = innerLeft + FILE_CHIP_PAD_H
+            val namePaint = textPaint(28f, palette.userText)
+            val sizePaint = textPaint(22f, withAlpha(palette.userText, 0.72f))
+            val iconStroke = withAlpha(palette.userText, 0.85f)
+            val iconFill = withAlpha(palette.userText, 0.16f)
+            for (chip in chips) {
+                val chipTop = innerCursor
+                ops += ShareRectOp(innerLeft, chipTop, innerLeft + innerWidth, chipTop + FILE_CHIP_HEIGHT, palette.userChipBg, 16f)
+                // 文档图标：圆角纸张轮廓 + 两条短横线，避免依赖 emoji 字体。
+                val iconTop = chipTop + (FILE_CHIP_HEIGHT - FILE_ICON_HEIGHT) / 2
+                ops += ShareRectOp(
+                    iconLeft, iconTop, iconLeft + FILE_ICON_WIDTH, iconTop + FILE_ICON_HEIGHT,
+                    iconFill, 5f, iconStroke, 2.5f,
+                )
+                val lineLeft = iconLeft + 6f
+                ops += ShareLineOp(lineLeft, iconTop + 12f, lineLeft + 12f, iconTop + 12f, iconStroke, 2f)
+                ops += ShareLineOp(lineLeft, iconTop + 20f, lineLeft + 9f, iconTop + 20f, iconStroke, 2f)
+                val nameTop = chipTop + max(0, (FILE_CHIP_HEIGHT - chip.nameLayout.height) / 2)
+                ops += ShareTextOp(chip.nameLayout, iconLeft + FILE_ICON_WIDTH + 14, nameTop)
+                if (chip.sizeLayout != null) {
+                    val sizeLeft = innerLeft + innerWidth - FILE_CHIP_PAD_H - chip.sizeWidth
+                    val sizeTop = chipTop + max(0, (FILE_CHIP_HEIGHT - chip.sizeLayout.height) / 2)
+                    ops += ShareTextOp(chip.sizeLayout, sizeLeft, sizeTop)
+                }
+                breaks += chipTop
+                breaks += chipTop + FILE_CHIP_HEIGHT
+                innerCursor += FILE_CHIP_HEIGHT + FILE_CHIP_GAP
+            }
+            innerCursor -= FILE_CHIP_GAP
+            if (body != null) innerCursor += gap
+        }
+
+        if (body != null) {
+            ops += ShareTextOp(body, innerLeft, innerCursor)
+            for (line in 0 until body.lineCount) breaks += innerCursor + body.getLineBottom(line)
+        }
         breaks += cursor + bubbleHeight
         cursor += bubbleHeight + 36
         // 气泡下方用「AI 回复」标签标出下面这段是助手说的；不加分隔线，保持画面干净。
         return addAssistantLabel(cursor)
+    }
+
+    private fun layoutUserThumbs(userImages: List<AiImage>, maxWidth: Int): UserThumbGrid {
+        val placed = userImages.map { image -> decodeShareUserImage(image) }
+        val items = mutableListOf<UserThumbItem>()
+        var rowLeft = 0
+        var rowTop = 0
+        var rowHeight = 0
+        var gridWidth = 0
+        for (bitmap in placed) {
+            val width: Int
+            val height: Int
+            if (bitmap != null) {
+                val scale = min(USER_THUMB_BOX_W.toFloat() / bitmap.width.coerceAtLeast(1), USER_THUMB_BOX_H.toFloat() / bitmap.height.coerceAtLeast(1))
+                width = max(1, (bitmap.width * scale).toInt())
+                height = max(1, (bitmap.height * scale).toInt())
+            } else {
+                width = USER_THUMB_PLACEHOLDER_W
+                height = USER_THUMB_PLACEHOLDER_H
+            }
+            if (rowLeft > 0 && rowLeft + USER_THUMB_GAP + width > maxWidth) {
+                gridWidth = max(gridWidth, rowLeft)
+                rowLeft = 0
+                rowTop += rowHeight + USER_THUMB_GAP
+                rowHeight = 0
+            }
+            items += UserThumbItem(bitmap, rowLeft, rowTop, width, height)
+            rowLeft += width + USER_THUMB_GAP
+            rowHeight = max(rowHeight, height)
+        }
+        gridWidth = max(gridWidth, rowLeft - USER_THUMB_GAP)
+        return UserThumbGrid(items, max(0, gridWidth), rowTop + rowHeight)
+    }
+
+    private fun layoutUserFiles(files: List<AiFileAttachment>, innerWidth: Int): List<UserFileChip> {
+        val namePaint = textPaint(28f, palette.userText)
+        val sizePaint = textPaint(22f, withAlpha(palette.userText, 0.72f))
+        val fallbackName = context.getString(R.string.ai_share_file_fallback)
+        return files.map { file ->
+            val rawSize = if (file.sizeBytes > 0) Formatter.formatShortFileSize(context, file.sizeBytes) else null
+            val sizeWidth = if (rawSize != null) sizePaint.measureText(rawSize).toInt() else 0
+            val sizeLayout = if (rawSize != null) layoutOf(rawSize, sizePaint, sizeWidth + 2, 1f) else null
+            var nameMax = innerWidth - FILE_CHIP_PAD_H * 2 - FILE_ICON_WIDTH - 14
+            if (rawSize != null) nameMax -= sizeWidth + 14
+            val useSize = rawSize != null && nameMax >= 120
+            if (!useSize) nameMax = innerWidth - FILE_CHIP_PAD_H * 2 - FILE_ICON_WIDTH - 14
+            val name = file.name.trim().ifBlank { fallbackName }
+            val fitted = TextUtils.ellipsize(name, namePaint, max(1, nameMax).toFloat(), TextUtils.TruncateAt.MIDDLE).toString()
+            val nameLayout = layoutOf(fitted, namePaint, max(1, nameMax), 1f)
+            UserFileChip(nameLayout, if (useSize) sizeLayout else null, if (useSize) sizeWidth else 0)
+        }
+    }
+
+    private fun addAssistantImages(paths: List<String>, x: Int, y: Int, width: Int): Int {
+        var cursor = y
+        for (raw in paths) {
+            if (isCancelled()) throw InterruptedException("Share image cancelled")
+            val path = raw.trim()
+            if (path.isEmpty()) continue
+            val bitmap = imageCache.getOrPut("local:$path") {
+                runCatching { loadShareLocalImage(context, path) }.getOrNull()
+            }
+            if (bitmap == null) {
+                val label = "🖼 " + (File(path).name.ifBlank { path }).take(160)
+                cursor = addPlaceholderLabel(label, x, cursor, width)
+                continue
+            }
+            if (images.none { it === bitmap }) images += bitmap
+            val scale = min(
+                width.toFloat() / bitmap.width.coerceAtLeast(1),
+                SHARE_IMAGE_MAX_HEIGHT.toFloat() / bitmap.height.coerceAtLeast(1),
+            ).coerceAtMost(1f)
+            val displayW = max(1, (bitmap.width * scale).toInt())
+            val displayH = max(1, (bitmap.height * scale).toInt())
+            val left = x + (width - displayW) / 2
+            ops += ShareImageOp(bitmap, left, cursor, displayW, displayH, radius = 20f)
+            breaks += cursor
+            breaks += cursor + displayH
+            cursor += displayH + 24
+        }
+        return cursor
+    }
+
+    private fun addPlaceholderLabel(label: String, x: Int, y: Int, width: Int): Int {
+        val paint = textPaint(26f, palette.muted)
+        val padding = 16
+        val layout = layoutOf(label, paint, width - padding * 2, 1.35f)
+        val height = layout.height + padding * 2
+        ops += ShareRectOp(x, y, x + width, y + height, palette.codeBg, 14f, palette.border, 2f)
+        ops += ShareTextOp(layout, x + padding, y + padding)
+        breaks += y
+        for (line in 0 until layout.lineCount) breaks += y + padding + layout.getLineBottom(line)
+        breaks += y + height
+        return y + height + 24
     }
 
     private fun addAssistantLabel(y: Int): Int {
@@ -384,16 +622,7 @@ private class ShareContentBuilder(
             raw.isNotEmpty() -> raw.take(160)
             else -> ""
         })
-        val paint = textPaint(26f, palette.muted)
-        val padding = 16
-        val layout = layoutOf(label, paint, width - padding * 2, 1.35f)
-        val height = layout.height + padding * 2
-        ops += ShareRectOp(x, y, x + width, y + height, palette.codeBg, 14f, palette.border, 2f)
-        ops += ShareTextOp(layout, x + padding, y + padding)
-        breaks += y
-        for (line in 0 until layout.lineCount) breaks += y + padding + layout.getLineBottom(line)
-        breaks += y + height
-        return y + height + 24
+        return addPlaceholderLabel(label, x, y, width)
     }
 
     private fun addCode(block: AiMarkdownBlock.Code, x: Int, y: Int, width: Int): Int {
@@ -696,10 +925,23 @@ internal fun renderAiShareImages(
     includeUser: Boolean,
     dark: Boolean,
     outputRoot: File,
+    userImages: List<AiImage> = emptyList(),
+    userFiles: List<AiFileAttachment> = emptyList(),
+    assistantImages: List<String> = emptyList(),
     isCancelled: () -> Boolean = { false },
 ): AiShareResult {
     val palette = if (dark) ShareDarkPalette else ShareLightPalette
-    val content = ShareContentBuilder(context, palette, assistant, user, includeUser, isCancelled).build()
+    val content = ShareContentBuilder(
+        context,
+        palette,
+        assistant,
+        user,
+        userImages,
+        userFiles,
+        assistantImages,
+        includeUser,
+        isCancelled,
+    ).build()
     val slices = pageSlices(content)
     outputRoot.mkdirs()
     // 应用图标每页都要画，整个渲染只取一次。
@@ -798,6 +1040,55 @@ private fun decodeShareBitmap(bytes: ByteArray): Bitmap? {
         bytes.size,
         BitmapFactory.Options().apply { inSampleSize = sample },
     )
+}
+
+/** 用户随消息发送的图片：直接解码 base64（可选带 data: 前缀），失败返回 null 由调用方画占位块。 */
+private fun decodeShareUserImage(image: AiImage): Bitmap? {
+    val raw = image.base64.trim()
+    if (raw.isEmpty()) return null
+    val data = if (raw.startsWith("data:", ignoreCase = true)) raw.substringAfter(',', "") else raw
+    if (data.isEmpty() || !base64WithinDecodeLimit(data)) return null
+    val bytes = runCatching { Base64.decode(data, Base64.DEFAULT) }.getOrNull() ?: return null
+    return decodeShareBitmap(bytes)
+}
+
+/**
+ * 工具生成图片（本机缓存文件）只允许读取已知的缓存白名单，避免消息里异常路径把任意文件当图片读：
+ * cacheDir 根目录的 ai-generated-* / ai-image-* / ai-edit-source-*，以及 mcp_images/ 子目录。
+ */
+private fun isAllowedShareLocalImagePath(context: Context, file: File): Boolean {
+    val root = runCatching { context.cacheDir.canonicalFile }.getOrNull() ?: return false
+    val canonical = runCatching { file.canonicalFile }.getOrNull() ?: return false
+    if (canonical.parentFile == root) {
+        val name = canonical.name
+        return name.startsWith("ai-generated-") ||
+            name.startsWith("ai-image-") ||
+            name.startsWith("ai-edit-source-")
+    }
+    val mcpDir = runCatching { File(root, MCP_IMAGE_DIR).canonicalFile }.getOrNull() ?: return false
+    return canonical.parentFile == mcpDir && canonical.name.isNotEmpty()
+}
+
+private fun loadShareLocalImage(context: Context, path: String): Bitmap? {
+    val file = runCatching { File(path) }.getOrNull() ?: return null
+    if (!file.isFile) return null
+    if (file.length() <= 0L || file.length() > SHARE_IMAGE_MAX_BYTES) return null
+    if (!isAllowedShareLocalImagePath(context, file)) return null
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(file.absolutePath, bounds)
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+    if (bounds.outWidth.toLong() * bounds.outHeight > 100_000_000L) return null
+    var sample = 1
+    while (maxOf(bounds.outWidth, bounds.outHeight) / sample > SHARE_IMAGE_MAX_DECODE_SIDE) sample *= 2
+    return BitmapFactory.decodeFile(
+        file.absolutePath,
+        BitmapFactory.Options().apply { inSampleSize = sample },
+    )
+}
+
+private fun withAlpha(color: Int, alpha: Float): Int {
+    val a = (((color ushr 24) and 0xFF) * alpha.coerceIn(0f, 1f)).toInt()
+    return (a shl 24) or (color and 0x00FFFFFF)
 }
 
 internal fun cleanupAiShareCache(context: Context) {

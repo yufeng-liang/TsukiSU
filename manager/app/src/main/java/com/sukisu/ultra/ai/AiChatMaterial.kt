@@ -1475,13 +1475,7 @@ internal fun AiUsageLineMaterial(
                             )
                         }
                         Spacer(Modifier.height(6.dp))
-                        val partColors = listOf(
-                            MaterialTheme.colorScheme.primary,
-                            MaterialTheme.colorScheme.tertiary,
-                            MaterialTheme.colorScheme.secondary,
-                            MaterialTheme.colorScheme.error,
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
-                        )
+                        val partColors = AiUsageColors.Parts
                         val parts = usage.contextParts?.takeIf { it.total > 0 }
                             ?.scaledTo(contextTokens)
                         if (parts != null) {
@@ -1515,9 +1509,9 @@ internal fun AiUsageLineMaterial(
                                 cachedTokens = usage.cachedTokens,
                                 outputTokens = usage.outputTokens,
                                 contextWindow = contextWindow,
-                                cachedColor = MaterialTheme.colorScheme.primary,
-                                inputColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
-                                outputColor = MaterialTheme.colorScheme.tertiary,
+                                cachedColor = AiUsageColors.Cached,
+                                inputColor = AiUsageColors.UncachedInput,
+                                outputColor = AiUsageColors.Output,
                                 trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                             )
                             val uncachedInput =
@@ -1529,21 +1523,21 @@ internal fun AiUsageLineMaterial(
                             ) {
                                 if (usage.cachedTokens > 0) {
                                     AiUsageLegendMaterial(
-                                        MaterialTheme.colorScheme.primary,
+                                        AiUsageColors.Cached,
                                         stringResource(R.string.ai_usage_cached),
                                         usage.cachedTokens,
                                     )
                                 }
                                 if (uncachedInput > 0) {
                                     AiUsageLegendMaterial(
-                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
+                                        AiUsageColors.UncachedInput,
                                         stringResource(R.string.ai_usage_input),
                                         uncachedInput,
                                     )
                                 }
                                 if (usage.outputTokens > 0) {
                                     AiUsageLegendMaterial(
-                                        MaterialTheme.colorScheme.tertiary,
+                                        AiUsageColors.Output,
                                         stringResource(R.string.ai_usage_output),
                                         usage.outputTokens,
                                     )
@@ -1569,11 +1563,17 @@ internal fun AiUsageLineMaterial(
                         }
                         AiUsageDetailRowMaterial(
                             R.string.ai_usage_cache_hit,
-                            stringResource(
-                                R.string.ai_usage_cache_hit_value,
-                                cachePercent,
-                                formatCompactTokens(usage.cachedTokens),
-                            ),
+                            // 有些渠道（如经 MagPie 转发的 mclaw）的 usage 里完全没有缓存字段，
+                            // 这时不是「命中率 0%」，而是根本没上报，单独显示避免误以为没命中。
+                            if (usage.cacheHitKnown) {
+                                stringResource(
+                                    R.string.ai_usage_cache_hit_value,
+                                    cachePercent,
+                                    formatCompactTokens(usage.cachedTokens),
+                                )
+                            } else {
+                                stringResource(R.string.ai_usage_unreported)
+                            },
                         )
                         AiUsageDetailRowMaterial(
                             R.string.ai_usage_output,
