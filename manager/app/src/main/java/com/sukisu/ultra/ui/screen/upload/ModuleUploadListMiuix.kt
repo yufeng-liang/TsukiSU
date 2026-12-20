@@ -144,6 +144,9 @@ fun ModuleUploadListMiuix(
     mine: MineState,
     /** 酷安头像地址：核验过就有，没有时顶栏退回历史图标。 */
     avatarUrl: String = "",
+    /** 顶栏头像右下角勾是否播放描边动画；从记录页返回时不再重播。 */
+    animateAvatarMark: Boolean = true,
+    onAvatarMarkAnimationStarted: () -> Unit = {},
     /** 打开上传记录页。 */
     onOpenHistory: () -> Unit,
     /** 打开模块商店，并直接把筛选落到酷安社区模块。 */
@@ -245,6 +248,8 @@ fun ModuleUploadListMiuix(
                                             .padding(1.dp),
                                         avatarSize = 28.dp,
                                         markSize = 12.dp,
+                                        animateMark = animateAvatarMark,
+                                        onMarkAnimationStarted = onAvatarMarkAnimationStarted,
                                     )
                                 }
                             }

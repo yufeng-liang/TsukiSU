@@ -163,6 +163,9 @@ fun VerifiedMark(
     tint: Color,
     modifier: Modifier = Modifier,
     size: Dp = 20.dp,
+    /** 为 false 时直接画完成态：用于页面切回来/重组时不要重复播放描边动画。 */
+    animate: Boolean = true,
+    onAnimationStarted: (() -> Unit)? = null,
 ) {
     // 为什么不能直接 targetValue = 1f：animateFloatAsState 没有 initialValue 参数
     // （那是 animateValueAsState 的），它的初值恒等于首帧的 targetValue。所以写死 1f
@@ -176,8 +179,13 @@ fun VerifiedMark(
     // 系统关掉动画（ANIMATOR_DURATION_SCALE = 0）时，Compose 的 MotionDurationScale 会把
     // 每帧 playTime 直接顶到动画总时长（已核对 doAnimationFrameWithScale 的字节码），
     // 于是第一次推进就 isFinished ⇒ 直接落终态，不需要额外判断。
-    var started by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { started = true }
+    var started by remember { mutableStateOf(!animate) }
+    LaunchedEffect(animate) {
+        if (animate) {
+            started = true
+            onAnimationStarted?.invoke()
+        }
+    }
     val ring by animateFloatAsState(
         targetValue = if (started) 1f else 0f,
         animationSpec = tween(durationMillis = 420, easing = LinearEasing),
@@ -244,6 +252,9 @@ fun VerifiedAvatar(
     avatarSize: Dp = 32.dp,
     markSize: Dp = 14.dp,
     showMark: Boolean = true,
+    /** 为 false 时右下角勾直接画完成态，不重播描边动画。 */
+    animateMark: Boolean = true,
+    onMarkAnimationStarted: (() -> Unit)? = null,
 ) {
     val bitmap = rememberUploadAvatar(avatarUrl)
     Box(modifier = modifier.size(avatarSize)) {
@@ -268,6 +279,8 @@ fun VerifiedAvatar(
                 tint = tint,
                 modifier = Modifier.align(Alignment.BottomEnd),
                 size = markSize,
+                animate = animateMark,
+                onAnimationStarted = onMarkAnimationStarted,
             )
         }
     }

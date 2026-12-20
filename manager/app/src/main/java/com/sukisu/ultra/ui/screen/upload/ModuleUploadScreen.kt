@@ -227,6 +227,10 @@ fun ModuleUploadScreen() {
         if (formState.preparingSubmit || formState.submitting) outcomeDialogDismissed = false
     }
 
+    // 顶栏头像右下角勾只在本次进入上传页后播一次：记录页切回来时只换 step，
+// 列表子树会被重建；没有这枚状态的话 VerifiedMark 每次重新组合都会从 0 再描一遍。
+    var avatarMarkPlayed by rememberSaveable { mutableStateOf(false) }
+
     when (step) {
         UploadStep.IDENTITY -> when (uiMode) {
             UiMode.Miuix -> ModuleUploadIdentityMiuix(
@@ -269,6 +273,8 @@ fun ModuleUploadScreen() {
                 onOpenArchiveSettings = { showArchiveSettings = true },
                 mine = mineState,
                 avatarUrl = avatarUrl,
+                animateAvatarMark = !avatarMarkPlayed,
+                onAvatarMarkAnimationStarted = { avatarMarkPlayed = true },
                 onOpenHistory = viewModel::openHistory,
                 // 商店入口：跳过去时把筛选钉在酷安社区模块上，而不是让用户自己再找。
                 onOpenStore = { navigator.push(Route.ModuleRepo(COOLAPK_COMMUNITY_SOURCE_ID)) },
@@ -290,6 +296,8 @@ fun ModuleUploadScreen() {
                 onOpenArchiveSettings = { showArchiveSettings = true },
                 mine = mineState,
                 avatarUrl = avatarUrl,
+                animateAvatarMark = !avatarMarkPlayed,
+                onAvatarMarkAnimationStarted = { avatarMarkPlayed = true },
                 onOpenHistory = viewModel::openHistory,
                 onOpenStore = { navigator.push(Route.ModuleRepo(COOLAPK_COMMUNITY_SOURCE_ID)) },
                 onOpenMyComments = { navigator.push(Route.MyComments) },
@@ -301,7 +309,7 @@ fun ModuleUploadScreen() {
                 state = listState,
                 mine = mineState,
                 onBack = viewModel::backToList,
-                onRefresh = viewModel::refreshMine,
+                onRefresh = { viewModel.refreshMine(force = true) },
                 onPickForMine = pickForMine,
                 onSignOut = signOut,
                 progress = listState.progress,
@@ -318,7 +326,7 @@ fun ModuleUploadScreen() {
                 state = listState,
                 mine = mineState,
                 onBack = viewModel::backToList,
-                onRefresh = viewModel::refreshMine,
+                onRefresh = { viewModel.refreshMine(force = true) },
                 onPickForMine = pickForMine,
                 onSignOut = signOut,
                 progress = listState.progress,

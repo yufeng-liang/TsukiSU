@@ -140,6 +140,8 @@ class ModuleUploadViewModel(
     private var loadJob: Job? = null
     private var lookupJob: Job? = null
     private var mineJob: Job? = null
+    /** /mine 上次成功（且非 degraded）的时间；0 表示没有可信缓存。 */
+    private var mineFetchedAt = 0L
 
     /** 补做待吊销令牌的那个协程：只用来防重入（onEnter 每次进出都会调），与页面生命周期无关。 */
     private var pendingRevokeJob: Job? = null
@@ -1706,6 +1708,7 @@ class ModuleUploadViewModel(
         // 再落 needVerify，与 refreshMine 在没有令牌时的落点保持一致。
         mineJob?.cancel()
         mineJob = null
+        mineFetchedAt = 0L
         _mineState.value = MineState(needVerify = true)
         _listState.update {
             it.copy(progress = emptyMap(), progressLoading = false, progressError = null)
@@ -2075,11 +2078,21 @@ class ModuleUploadViewModel(
      * 四个落点各自对应的界面动作不同，所以状态里不是一句「加载失败」而是四个标志
      * （见 [MineState] 的注释）——把「读不到索引」显示成「你没有模块」，用户会重投一遍。
      */
-    fun refreshMine() {
+    fun refreshMine(force: Boolean = false) {
         if (mineJob?.isActive == true) return
+        // 记录页列表也是读多改少：缓存期内（[MINE_AUTO_REFRESH_MS]）直接复用内存里的那份，
+        // 不再每次进页面都打一次 /mine 并转圈；下拉刷新走 force = true 绕过。
+        val mine = _mineState.value
+        if (!force && mineFetchedAt > 0L &&
+            System.currentTimeMillis() - mineFetchedAt < MINE_AUTO_REFRESH_MS &&
+            !mine.failed && !mine.needVerify && !mine.degraded
+        ) {
+            return
+        }
         val token = ModuleUploadPrefs.readSession()?.token?.takeIf { it.isNotBlank() }
         if (token == null) {
             mineJob?.cancel()
+            mineFetchedAt = 0L
             _mineState.value = MineState(needVerify = true)
             return
         }
@@ -2095,6 +2108,12 @@ class ModuleUploadViewModel(
                 MineResult.Failed
             }
             if (!isActive) return@launch
+            // 只有拿到完整名单才记缓存时间；degraded（索引读不到）不算，下次进页面重试。
+            mineFetchedAt = if (result is MineResult.Ok && !result.degraded) {
+                System.currentTimeMillis()
+            } else {
+                0L
+            }
             _mineState.update { state ->
                 when (result) {
                     // degraded 时服务端回的就是空列表，但语义是「索引读不到」而不是
@@ -2612,6 +2631,8 @@ class ModuleUploadViewModel(
             // 进度是补充信息：拿不到不影响「已提交」这个结论，所以放在成功落定之后
             // 另起一趟，失败了也不会改 outcome。
             loadSubmittedProgress(result.modules)
+            // 刚投出一批：记录页的 /mine 名单已经变了，下次进记录页要重新拉。
+            mineFetchedAt = 0L
             // 这一批已经投出去：草稿清掉，下一批不会把上一批的出处又带一遍。
             ModuleUploadDraft.clear()
             return
@@ -2743,6 +2764,12 @@ class ModuleUploadViewModel(
          * 几分钟无感；弹层里还有 60 秒轮询兜底，数据不会真的变陈。
          */
         const val PROGRESS_AUTO_REFRESH_MS = 5 * 60_000L
+
+        /**
+         * 上传记录页 `/mine` 名单的内存缓存窗口：5 分钟内重复进出页面直接复用上次结果，
+         * 不再每次进入都转圈重拉；用户下拉刷新时会传 `force = true` 强制取新。
+         */
+        const val MINE_AUTO_REFRESH_MS = 5 * 60_000L
 
         /** Worker used-nonce 分支的机器可读码（与旧入口同一条约定）。 */
         const val PROOF_USED_CODE = "proof_used"
