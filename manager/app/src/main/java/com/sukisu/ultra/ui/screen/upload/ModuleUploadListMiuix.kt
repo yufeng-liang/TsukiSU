@@ -533,19 +533,6 @@ fun ModuleUploadListMiuix(
                             )
                         }
 
-                        // 查重进度：只有一句计数，永远占一行 —— 查询由 ViewModel 分批续查跑完，
-                        // 没有「继续查」按钮，也就没有随它出现/消失的高度跳变。
-                        if (state.checking || checked > 0) {
-                            item(key = "check_progress") {
-                                CheckProgressMiuix(
-                                    checked = checked,
-                                    total = state.rows.size,
-                                    checking = state.checking,
-                                    fromCache = state.fromCache,
-                                )
-                            }
-                        }
-
                         item {
                             Card(
                                 modifier = Modifier
@@ -573,19 +560,39 @@ fun ModuleUploadListMiuix(
                         // 「上传记录」不占这一页：它挪到了顶栏图标背后（见 onOpenHistory）。
 
                         // 已装模块这一组也给标题：上面两组都有名有姓，这一组裸着会读成「还没结束的上一组」。
+                        // 查重计数和「已装在本机」组标题同一行、靠右：它说明的就是这一组查了多少。
+                        // 原先单独占一行放在挑包卡上方，对不上任何一组，和这里一行的标题错开看很散。
                         item {
-                            SmallTitle(
-                                text = stringResource(R.string.module_upload_section_installed),
-                                modifier = Modifier.padding(top = 20.dp),
-                                // 纵向内边距收成 0：组与组之间的 20dp、标题与内容的 8dp 由这里和卡片自己给，
-                                // 否则默认内边距会把间距叠成两倍。
-                                insideMargin = PaddingValues(
-                                    start = 16.dp,
-                                    top = 0.dp,
-                                    end = 16.dp,
-                                    bottom = 0.dp,
-                                ),
-                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 20.dp)
+                                    .padding(horizontal = 16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                SmallTitle(
+                                    text = stringResource(R.string.module_upload_section_installed),
+                                    modifier = Modifier.weight(1f),
+                                    // 纵向内边距收成 0：组与组之间的 20dp、标题与内容的 8dp 由这里和卡片自己给，
+                                    // 否则默认内边距会把间距叠成两倍。横向缩进交给外面的 Row，计数和标题才同一条线。
+                                    insideMargin = PaddingValues(
+                                        start = 0.dp,
+                                        top = 0.dp,
+                                        end = 0.dp,
+                                        bottom = 0.dp,
+                                    ),
+                                )
+                                // 查询由 ViewModel 分批续查跑完；一次没查过、也不在查时这一格不占位。
+                                if (state.checking || checked > 0) {
+                                    CheckProgressMiuix(
+                                        checked = checked,
+                                        total = state.rows.size,
+                                        checking = state.checking,
+                                        fromCache = state.fromCache,
+                                        modifier = Modifier.padding(start = 8.dp),
+                                    )
+                                }
+                            }
                         }
 
                         // 加载中不画空态：首帧 rows 一定是空的，先报「没有已安装的模块」，
@@ -694,7 +701,7 @@ private fun FilterRow(
 }
 
 /**
- * 查重进度：**只有一句计数**，永远一行。
+ * 查重进度：**只有一句计数**，跟在「已装在本机」标题右侧。
  *
  * 这里**不画进度条**——顶栏底边那条已经在表达「正在忙」，同一屏两条进度条纯属重复。
  *
@@ -713,14 +720,10 @@ private fun CheckProgressMiuix(
     total: Int,
     checking: Boolean,
     fromCache: Boolean,
+    modifier: Modifier = Modifier,
 ) {
     Text(
-        modifier = Modifier
-            .fillMaxWidth()
-            // 顶部节奏统一 12dp：与筛选行、挑包入口卡同一口径。
-            // 左缘与分组标题（SectionHeader/SmallTitle 的 16dp 首缩）对齐：同一页两个
-            // 「小字说明」落同一条竖线，不再一边贴卡边、一边缩进。
-            .padding(top = 12.dp, start = 16.dp),
+        modifier = modifier,
         text = when {
             checking -> stringResource(R.string.module_upload_checking)
             fromCache -> stringResource(
@@ -733,6 +736,7 @@ private fun CheckProgressMiuix(
         },
         style = MiuixTheme.textStyles.footnote1,
         color = colorScheme.onSurfaceVariantSummary,
+        maxLines = 1,
     )
 }
 

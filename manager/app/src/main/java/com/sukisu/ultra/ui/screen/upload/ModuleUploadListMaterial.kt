@@ -405,19 +405,8 @@ fun ModuleUploadListMaterial(
                     }
                 }
 
-                // 查重进度：一行计数（见 CheckProgressMaterial）。进度条交给顶栏底边那条，
-                // 这里不重复画第二条。一次都没查过、也不在查（checked == 0 && !checking）
-                // 时整块不占位，否则列表顶上会平白多出一行空白。
-                if (checked > 0 || state.checking) {
-                    item(key = "check_progress") {
-                        CheckProgressMaterial(
-                            checked = checked,
-                            total = state.rows.size,
-                            checking = state.checking,
-                            fromCache = state.fromCache,
-                        )
-                    }
-                }
+                // 查重进度不再单独占一行：并进下面的「已装在本机」组标题右侧（见 section_installed）。
+                // 进度条交给顶栏底边那条，这里不重复画第二条。
 
                 item(key = "pick_zip") {
                     SegmentedColumn(
@@ -445,11 +434,30 @@ fun ModuleUploadListMaterial(
 
                 // 第三块「已装在本机」也补上标题：三块并列成同一级的分组，
                 // 而不是「两块有标题 + 一堆平铺卡片」。
+                // 查重计数（已查 X / 共 X）跟在标题右侧、同一行靠右：它统计的就是这一组。
                 item(key = "section_installed") {
-                    SectionHeaderMaterial(
-                        modifier = Modifier.padding(top = 20.dp),
-                        text = stringResource(R.string.module_upload_section_installed),
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 20.dp, bottom = 8.dp)
+                            .padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        SectionHeaderMaterial(
+                            modifier = Modifier.weight(1f),
+                            text = stringResource(R.string.module_upload_section_installed),
+                        )
+                        // 一次都没查过、也不在查时这一格不占位。
+                        if (checked > 0 || state.checking) {
+                            CheckProgressMaterial(
+                                checked = checked,
+                                total = state.rows.size,
+                                checking = state.checking,
+                                fromCache = state.fromCache,
+                                modifier = Modifier.padding(start = 8.dp),
+                            )
+                        }
+                    }
                 }
 
                 // 加载中不画空态：首帧 rows 一定是空的，先报一句「没有已安装的模块」，
@@ -740,7 +748,9 @@ internal fun RowActionMaterial(
 @Composable
 private fun SectionHeaderMaterial(text: String, modifier: Modifier = Modifier) {
     Text(
-        modifier = modifier.padding(start = 16.dp, bottom = 8.dp),
+        // 横向缩进与标题下 8dp 间距由调用方的 Row 统一给，这里不再自带 padding——
+        // 否则同一行右侧的查重计数没法与标题对齐。
+        modifier = modifier,
         text = text,
         style = MaterialTheme.typography.titleSmallEmphasized,
         color = MaterialTheme.colorScheme.primary,
@@ -807,7 +817,7 @@ private fun EmptyStateMaterial(
 }
 
 /**
- * 查重进度：**只有一句计数**，永远一行。
+ * 查重进度：**只有一句计数**，跟在「已装在本机」标题右侧。
  *
  * 这里**不再画进度条**——顶栏底边那条（`bottomProgress`）已经在表达「正在忙」，
  * 同一屏出现两条进度条纯属重复。
@@ -827,11 +837,10 @@ private fun CheckProgressMaterial(
     total: Int,
     checking: Boolean,
     fromCache: Boolean,
+    modifier: Modifier = Modifier,
 ) {
     Text(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 12.dp, start = 16.dp),
+        modifier = modifier,
         text = when {
             checking -> stringResource(R.string.module_upload_checking)
             fromCache -> stringResource(
@@ -844,6 +853,7 @@ private fun CheckProgressMaterial(
         },
         style = MaterialTheme.typography.labelSmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
     )
 }
 
