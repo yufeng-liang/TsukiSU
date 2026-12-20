@@ -228,7 +228,7 @@ fun ModuleUploadScreen() {
     }
 
     // 顶栏头像右下角勾只在本次进入上传页后播一次：记录页切回来时只换 step，
-// 列表子树会被重建；没有这枚状态的话 VerifiedMark 每次重新组合都会从 0 再描一遍。
+    // 列表子树会被重建；没有这枚状态的话 VerifiedMark 每次重新组合都会从 0 再描一遍。
     var avatarMarkPlayed by rememberSaveable { mutableStateOf(false) }
 
     when (step) {

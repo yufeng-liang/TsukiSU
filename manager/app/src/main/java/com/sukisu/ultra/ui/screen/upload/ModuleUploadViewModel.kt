@@ -142,6 +142,8 @@ class ModuleUploadViewModel(
     private var mineJob: Job? = null
     /** /mine 上次成功（且非 degraded）的时间；0 表示没有可信缓存。 */
     private var mineFetchedAt = 0L
+    /** 上面那份 /mine 名单属于哪个酷安 UID；换账号后旧缓存失效。 */
+    private var mineFetchedUid: String? = null
 
     /** 补做待吊销令牌的那个协程：只用来防重入（onEnter 每次进出都会调），与页面生命周期无关。 */
     private var pendingRevokeJob: Job? = null
@@ -262,7 +264,8 @@ class ModuleUploadViewModel(
         // 顶栏那个刷新按钮对整屏负责，不只对「已装模块」负责：同一屏上还挂着
         // 「上传更新」标签，而它读的是 /mine —— 只刷本地扫描的话，标签会停在旧结论上。
         // 两件事互不依赖（一个是本地扫描、一个是带令牌的 GET /mine），并行发即可。
-        refreshMine()
+        // 这里是用户明确要求的整屏刷新，必须绕过 /mine 的缓存窗口。
+        refreshMine(force = true)
     }
 
     fun setFilter(filter: ModuleUploadRules.Filter) {
@@ -1709,6 +1712,7 @@ class ModuleUploadViewModel(
         mineJob?.cancel()
         mineJob = null
         mineFetchedAt = 0L
+        mineFetchedUid = null
         _mineState.value = MineState(needVerify = true)
         _listState.update {
             it.copy(progress = emptyMap(), progressLoading = false, progressError = null)
@@ -2080,19 +2084,22 @@ class ModuleUploadViewModel(
      */
     fun refreshMine(force: Boolean = false) {
         if (mineJob?.isActive == true) return
+        val session = ModuleUploadPrefs.readSession()
+        val token = session?.token?.takeIf { it.isNotBlank() }
+        val uid = session?.uid.orEmpty()
         // 记录页列表也是读多改少：缓存期内（[MINE_AUTO_REFRESH_MS]）直接复用内存里的那份，
         // 不再每次进页面都打一次 /mine 并转圈；下拉刷新走 force = true 绕过。
         val mine = _mineState.value
-        if (!force && mineFetchedAt > 0L &&
+        if (!force && mineFetchedAt > 0L && mineFetchedUid == uid &&
             System.currentTimeMillis() - mineFetchedAt < MINE_AUTO_REFRESH_MS &&
             !mine.failed && !mine.needVerify && !mine.degraded
         ) {
             return
         }
-        val token = ModuleUploadPrefs.readSession()?.token?.takeIf { it.isNotBlank() }
         if (token == null) {
             mineJob?.cancel()
             mineFetchedAt = 0L
+            mineFetchedUid = null
             _mineState.value = MineState(needVerify = true)
             return
         }
@@ -2109,11 +2116,9 @@ class ModuleUploadViewModel(
             }
             if (!isActive) return@launch
             // 只有拿到完整名单才记缓存时间；degraded（索引读不到）不算，下次进页面重试。
-            mineFetchedAt = if (result is MineResult.Ok && !result.degraded) {
-                System.currentTimeMillis()
-            } else {
-                0L
-            }
+            val cacheable = result is MineResult.Ok && !result.degraded && uid.isNotEmpty()
+            mineFetchedAt = if (cacheable) System.currentTimeMillis() else 0L
+            mineFetchedUid = if (cacheable) uid else null
             _mineState.update { state ->
                 when (result) {
                     // degraded 时服务端回的就是空列表，但语义是「索引读不到」而不是
@@ -2174,7 +2179,9 @@ class ModuleUploadViewModel(
             _listState.update { it.copy(progressLoading = false, progressError = null) }
             return
         }
-        val token = ModuleUploadPrefs.readSession()?.token?.takeIf { it.isNotBlank() }
+        val session = ModuleUploadPrefs.readSession()
+        val token = session?.token?.takeIf { it.isNotBlank() }
+        val sessionUid = session?.uid.orEmpty()
         if (token == null) {
             _listState.update {
                 it.copy(
@@ -2201,8 +2208,6 @@ class ModuleUploadViewModel(
                     is ProgressOutcome.Ok -> {
                         // 按 id@版本号 建索引；已到终点的旧记录原样保留（见 mergeProgressWithCache）。
                         val merged = mergeProgressWithCache(state.progress, outcome.items)
-                        // 只把终态写盘：未到终点的继续随 /progress 刷新，落盘会变成陈旧缓存。
-                        ModuleUploadPrefs.writeProgressCache(merged)
                         state.copy(
                             progressLoading = false,
                             progressError = null,
@@ -2229,12 +2234,18 @@ class ModuleUploadViewModel(
                         }
                 }
             }
+            // 落盘放在状态更新之后：失败重试不会重复写盘，只把终态条目写入当前账号名下。
+            if (outcome is ProgressOutcome.Ok && sessionUid.isNotEmpty()) {
+                ModuleUploadPrefs.writeProgressCache(sessionUid, _listState.value.progress)
+            }
         }
     }
 
     /** 把磁盘上缓存的终态进度接回内存；同一进程里已有更新鲜的值时保留内存那一份。 */
     private fun restoreProgressCache() {
-        val cached = ModuleUploadPrefs.readProgressCache()
+        val uid = ModuleUploadPrefs.readSession()?.uid.orEmpty()
+        if (uid.isEmpty()) return
+        val cached = ModuleUploadPrefs.readProgressCache(uid)
         if (cached.isEmpty()) return
         _listState.update { state ->
             state.copy(progress = cached + state.progress)
@@ -2390,6 +2401,11 @@ class ModuleUploadViewModel(
             )
         val next = base.renewed(grant)
         if (!next.wellFormed) return
+        // 换了一个 UID 的身份：上一账号的 /mine 缓存不能继续用。
+        if (current.session?.uid != uid) {
+            mineFetchedAt = 0L
+            mineFetchedUid = null
+        }
         ModuleUploadPrefs.writeSession(next)
         _formState.update { it.copy(session = next) }
     }
@@ -2633,6 +2649,7 @@ class ModuleUploadViewModel(
             loadSubmittedProgress(result.modules)
             // 刚投出一批：记录页的 /mine 名单已经变了，下次进记录页要重新拉。
             mineFetchedAt = 0L
+            mineFetchedUid = null
             // 这一批已经投出去：草稿清掉，下一批不会把上一批的出处又带一遍。
             ModuleUploadDraft.clear()
             return
