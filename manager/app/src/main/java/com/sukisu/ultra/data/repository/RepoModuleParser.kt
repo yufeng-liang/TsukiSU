@@ -261,8 +261,9 @@ object RepoModuleParser {
             val v = versionsJson.optJSONObject(idx) ?: return@mapNotNull null
             val zipUrl = stripTicks(optStringSafe(v, "zipUrl")).trim()
             if (zipUrl.isEmpty()) return@mapNotNull null
-            // `time`（社区索引契约，毫秒）优先，`timestamp`（旧 MMRL 写法）兜底；秒/毫秒按数量级归一。
-            val timestamp = optEpochMillis(v, "time", "timestamp")
+            // 官方索引新版本带 `publishedAt`（真实上架时间），优先用它；老索引/其它源没有这一格，
+            // 仍按 `time`（社区索引旧语义是提交时间，历史行为）→ `timestamp`（旧 MMRL 写法）兜底。
+            val timestamp = optEpochMillis(v, "publishedAt", "time", "timestamp")
             val auto = v.optBoolean("auto", false)
             MmrlVersion(
                 version = optStringSafe(v, "version"),

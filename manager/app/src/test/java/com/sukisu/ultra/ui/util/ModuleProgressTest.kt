@@ -18,6 +18,7 @@ package com.sukisu.ultra.ui.util
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -113,6 +114,26 @@ class ModuleProgressTest {
         assertEquals(20_261_219_001L, item.versionCode)
         assertEquals("device_faker@20261219001", progressKey(item.id, item.versionCode))
         assertTrue(item.allowsStoreLink())
+    }
+
+    @Test
+    fun `all four stages keep their own times and seconds distinguish adjacent stages`() {
+        // 四个阶段的时间各自取自 timeline 的对应字段，不能互相顶替；
+        // 已提交与待检查常只差几秒，显示格式必须带秒，否则同一分钟里看起来一模一样。
+        val outcome = parseProgressBody(
+            "{\"ok\":true,\"items\":[{\"id\":\"zygisk_lsposed\",\"versionCode\":7982," +
+                "\"stage\":\"published\",\"timeline\":{\"submittedAt\":1797683838000," +
+                "\"reviewedAt\":1797683840000,\"mergedAt\":1798104649000,\"publishedAt\":1798104736000}}]}",
+        )
+        val item = (outcome as ProgressOutcome.Ok).items.single()
+        assertEquals(1_797_683_838_000L, item.nodeTimeAt(0))
+        assertEquals(1_797_683_840_000L, item.nodeTimeAt(1))
+        assertEquals(1_798_104_649_000L, item.nodeTimeAt(2))
+        assertEquals(1_798_104_736_000L, item.nodeTimeAt(3))
+        assertNotEquals(
+            formatProgressTime(item.nodeTimeAt(0)!!),
+            formatProgressTime(item.nodeTimeAt(1)!!),
+        )
     }
 
     private fun progressItem(stage: ProgressStage) = ProgressItem(

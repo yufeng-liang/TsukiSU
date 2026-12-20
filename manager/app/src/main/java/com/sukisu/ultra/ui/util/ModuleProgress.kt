@@ -214,8 +214,14 @@ fun ProgressItem?.nodeTimeAt(index: Int): Long? {
     }?.takeIf { it > 0L }
 }
 
-/** 节点时间的显示格式：年内同屏不会跨年，MM-dd HH:mm 足够定位，也不挤步骤条。 */
-private val ProgressTimeFormat = SimpleDateFormat("MM-dd HH:mm", Locale.getDefault())
+/**
+ * 节点时间的显示格式：到秒。
+ *
+ * 「已提交 → 待检查」通常只隔几秒（worker 写台账与 GitHub 创建 PR 几乎同一刻），
+ * 只到分钟的话这两格会显示成同一个时间，看起来像后端把提交时间复制了一遍。
+ * 带上秒才能如实把四个阶段分开。
+ */
+private val ProgressTimeFormat = SimpleDateFormat("MM-dd HH:mm:ss", Locale.getDefault())
 
 /** 把毫秒时间戳格式化成步骤条行尾的短时间；非正数返回 null（调用方不画）。 */
 fun formatProgressTime(ms: Long): String? {
