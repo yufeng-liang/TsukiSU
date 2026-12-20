@@ -274,6 +274,91 @@ fun progressVersions(
         .toList()
 }
 
+/** 进度是否已走到终点：已收录或被拒后时间线不会再变，应该长期缓存、不再随每次查进度覆盖。 */
+fun ProgressStage.isTerminalProgress(): Boolean =
+    this == ProgressStage.PUBLISHED || this == ProgressStage.REJECTED
+
+/** 这条进度是否已到终态（见 [ProgressStage.isTerminalProgress]）。 */
+fun ProgressItem.isTerminalProgress(): Boolean = stage.isTerminalProgress()
+
+/**
+ * 把服务端这一趟的进度与本机已有的进度缓存合并。
+ *
+ * 规则：
+ * - 已在本机缓存的终态（已收录/被拒）**原样保留**：服务端就算返回同一 stage 也不拿它的
+ *   时间覆盖；服务端这一趟没返回这条（比如只查了最近几条）也继续留着，记录一直缓存。
+ * - 服务端返回同一 stage 以外的结果（例如被拒后重开成待审核）以服务端为准；
+ * - 未到终态的条目永远用服务端这一趟的新值。
+ */
+fun mergeProgressWithCache(
+    cached: Map<String, ProgressItem>,
+    incoming: List<ProgressItem>,
+): Map<String, ProgressItem> {
+    val merged = LinkedHashMap<String, ProgressItem>()
+    cached.forEach { (key, item) -> if (item.isTerminalProgress()) merged[key] = item }
+    incoming.forEach { item ->
+        val key = progressKey(item.id, item.versionCode)
+        val prev = cached[key]
+        if (prev != null && prev.isTerminalProgress() && prev.stage == item.stage) {
+            // 终态记录不会变：保留缓存里的那一份（含时间线），不刷新。
+            merged[key] = prev
+        } else {
+            merged[key] = item
+        }
+    }
+    return merged
+}
+
+private fun progressStageRaw(stage: ProgressStage): String = when (stage) {
+    ProgressStage.SUBMITTED -> "pending"
+    ProgressStage.REVIEWING -> "pr_open"
+    ProgressStage.MERGED -> "merged"
+    ProgressStage.PUBLISHED -> "published"
+    ProgressStage.REJECTED -> "rejected"
+}
+
+/**
+ * 终态进度的本机持久化编码（与 `/progress` 应答同构，直接复用 [parseProgressItemObject]）。
+ * 只编码终态条目；未到终态的进度会继续从服务端刷新，不该落盘冒充缓存。
+ */
+internal fun encodeProgressCache(items: Collection<ProgressItem>): String {
+    val array = org.json.JSONArray()
+    items.forEach { item ->
+        if (!item.isTerminalProgress()) return@forEach
+        val row = JSONObject()
+        row.put("id", item.id)
+        row.put("versionCode", item.versionCode)
+        row.put("stage", progressStageRaw(item.stage))
+        item.prUrl?.let { row.put("prUrl", it) }
+        item.reason?.let { row.put("reason", it) }
+        row.put("updatedAt", item.updatedAt)
+        item.timeline?.let { t ->
+            val tl = JSONObject()
+            tl.put("submittedAt", t.submittedAt)
+            t.reviewedAt?.let { tl.put("reviewedAt", it) }
+            t.mergedAt?.let { tl.put("mergedAt", it) }
+            t.rejectedAt?.let { tl.put("rejectedAt", it) }
+            t.publishedAt?.let { tl.put("publishedAt", it) }
+            row.put("timeline", tl)
+        }
+        array.put(row)
+    }
+    return array.toString()
+}
+
+/** 读回本机缓存的终态进度；坏数据、非终态条目一律忽略，不抛。 */
+internal fun parseProgressCache(raw: String?): Map<String, ProgressItem> {
+    val array = runCatching { org.json.JSONArray(raw.orEmpty()) }.getOrNull() ?: return emptyMap()
+    val out = LinkedHashMap<String, ProgressItem>()
+    for (i in 0 until array.length()) {
+        val row = array.optJSONObject(i) ?: continue
+        val item = parseProgressItemObject(row) ?: continue
+        if (!item.isTerminalProgress()) continue
+        out[progressKey(item.id, item.versionCode)] = item
+    }
+    return out
+}
+
 /**
  * 服务端的 `stage` 字符串 → 状态。
  *
@@ -288,6 +373,36 @@ fun progressStageOf(raw: String): ProgressStage = when (raw.trim().lowercase()) 
     "published" -> ProgressStage.PUBLISHED
     "rejected" -> ProgressStage.REJECTED
     else -> ProgressStage.SUBMITTED
+}
+
+/** 单个进度 JSON 对象 → [ProgressItem]；字段缺失按既有兜底，不抛。 */
+internal fun parseProgressItemObject(row: JSONObject): ProgressItem? {
+    val id = row.optString("id").trim()
+    if (id.isEmpty()) return null
+    val unverified = row.optBoolean("unverified", false)
+    val prUrl = row.optString("prUrl").trim()
+    // timeline 是可选字段（旧 worker 应答没有）：缺了就整体为 null，界面不画时间。
+    val timeline = row.optJSONObject("timeline")?.let { t ->
+        ProgressTimeline(
+            submittedAt = t.optLong("submittedAt", 0L),
+            reviewedAt = t.optLong("reviewedAt", 0L).takeIf { it > 0L },
+            mergedAt = t.optLong("mergedAt", 0L).takeIf { it > 0L },
+            rejectedAt = t.optLong("rejectedAt", 0L).takeIf { it > 0L },
+            publishedAt = t.optLong("publishedAt", 0L).takeIf { it > 0L },
+        )
+    }
+    return ProgressItem(
+        id = id,
+        versionCode = row.optLong("versionCode", 0L),
+        // 未核验的那几条按 pending 展示：worker 没去查，别把兜底值说成结论。
+        stage = if (unverified) ProgressStage.SUBMITTED else progressStageOf(row.optString("stage")),
+        // 同上：没核验过就不给 PR 链接，否则用户点过去看到的可能是别人的/不相干的 PR。
+        prUrl = if (unverified) null else prUrl.takeIf { it.isNotEmpty() },
+        reason = row.optString("reason").trim().takeIf { it.isNotEmpty() },
+        updatedAt = row.optLong("updatedAt", 0L),
+        unverified = unverified,
+        timeline = timeline,
+    )
 }
 
 /**
@@ -319,34 +434,7 @@ internal fun parseProgressBody(body: String?): ProgressOutcome {
     val items = ArrayList<ProgressItem>(array?.length() ?: 0)
     for (i in 0 until (array?.length() ?: 0)) {
         val row = array?.optJSONObject(i) ?: continue
-        val id = row.optString("id").trim()
-        if (id.isEmpty()) continue
-        val unverified = row.optBoolean("unverified", false)
-        val prUrl = row.optString("prUrl").trim()
-        // timeline 是可选字段（旧 worker 应答没有）：缺了就整体为 null，界面不画时间。
-        val timeline = row.optJSONObject("timeline")?.let { t ->
-            ProgressTimeline(
-                submittedAt = t.optLong("submittedAt", 0L),
-                reviewedAt = t.optLong("reviewedAt", 0L).takeIf { it > 0L },
-                mergedAt = t.optLong("mergedAt", 0L).takeIf { it > 0L },
-                rejectedAt = t.optLong("rejectedAt", 0L).takeIf { it > 0L },
-                publishedAt = t.optLong("publishedAt", 0L).takeIf { it > 0L },
-            )
-        }
-        items.add(
-            ProgressItem(
-                id = id,
-                versionCode = row.optLong("versionCode", 0L),
-                // 未核验的那几条按 pending 展示：worker 没去查，别把兜底值说成结论。
-                stage = if (unverified) ProgressStage.SUBMITTED else progressStageOf(row.optString("stage")),
-                // 同上：没核验过就不给 PR 链接，否则用户点过去看到的可能是别人的/不相干的 PR。
-                prUrl = if (unverified) null else prUrl.takeIf { it.isNotEmpty() },
-                reason = row.optString("reason").trim().takeIf { it.isNotEmpty() },
-                updatedAt = row.optLong("updatedAt", 0L),
-                unverified = unverified,
-                timeline = timeline,
-            )
-        )
+        items.add(parseProgressItemObject(row) ?: continue)
     }
     return ProgressOutcome.Ok(items, degraded = json.optBoolean("degraded", false))
 }

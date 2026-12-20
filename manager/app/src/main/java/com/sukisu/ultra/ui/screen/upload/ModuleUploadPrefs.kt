@@ -8,7 +8,11 @@ import com.sukisu.ultra.data.backup.CredentialCipher
 import com.sukisu.ultra.data.backup.KeystoreKeyProvider
 import com.sukisu.ultra.data.backup.sha256Hex
 import com.sukisu.ultra.ksuApp
+import com.sukisu.ultra.ui.util.ProgressItem
 import com.sukisu.ultra.ui.util.UploadSession
+import com.sukisu.ultra.ui.util.encodeProgressCache
+import com.sukisu.ultra.ui.util.isTerminalProgress
+import com.sukisu.ultra.ui.util.parseProgressCache
 import java.security.SecureRandom
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -60,6 +64,14 @@ object ModuleUploadPrefs {
     private const val PREFS_NAME = "module_upload_session"
 
     const val KEY_LAST_UID = "module_upload_last_uid"
+
+    // ---- 已到终点的收录进度（已收录 / 未通过收录）----
+    //
+    // 终态记录的时间线不会再变（已合并 PR 的 createdAt/mergedAt、索引里的 publishedAt
+    // 都是定值），所以落盘长期保存：进程重启先读回缓存直接展示，再次查进度时也不覆盖它们；
+    // 所有记录的终态都命中缓存时，页面连 /progress 都不再请求。
+    const val KEY_PROGRESS_CACHE = "module_upload_progress_cache_v1"
+    private const val PROGRESS_CACHE_LIMIT = 200
 
     // ---- 长期会话令牌（一次改签名，九十天免改）----
     //
@@ -129,6 +141,28 @@ object ModuleUploadPrefs {
         val cleaned = sanitizeUid(uid)
         if (cleaned.isEmpty()) return
         runCatching { prefs()?.edit { putString(KEY_LAST_UID, cleaned) } }
+    }
+
+    /** 读本机缓存的终态进度（已收录 / 未通过收录）；没存过或存坏了都返回空表。 */
+    fun readProgressCache(): Map<String, ProgressItem> = runCatching {
+        parseProgressCache(prefs()?.getString(KEY_PROGRESS_CACHE, null))
+    }.getOrDefault(emptyMap())
+
+    /**
+     * 覆写本机终态进度缓存。只存终态条目（[isTerminalProgress]），按最近更新保留
+     * [PROGRESS_CACHE_LIMIT] 条；写失败不影响界面，内存里那一份照常显示。
+     */
+    fun writeProgressCache(items: Map<String, ProgressItem>) {
+        runCatching {
+            val p = prefs() ?: return
+            val terminal = items.values.filter { it.isTerminalProgress() }
+            if (terminal.isEmpty()) {
+                p.edit { remove(KEY_PROGRESS_CACHE) }
+                return
+            }
+            val trimmed = terminal.sortedByDescending { it.updatedAt }.take(PROGRESS_CACHE_LIMIT)
+            p.edit { putString(KEY_PROGRESS_CACHE, encodeProgressCache(trimmed)) }
+        }
     }
 
     /**

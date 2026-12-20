@@ -136,6 +136,97 @@ class ModuleProgressTest {
         )
     }
 
+    @Test
+    fun `terminal progress cache round trips timeline and skips non terminal entries`() {
+        val published = progressItem(stage = ProgressStage.PUBLISHED).copy(
+            prUrl = "https://github.com/o/r/pull/12",
+            updatedAt = 1_798_104_736_000L,
+            timeline = ProgressTimeline(
+                submittedAt = 1_797_683_838_000L,
+                reviewedAt = 1_797_683_840_000L,
+                mergedAt = 1_798_104_649_000L,
+                rejectedAt = null,
+                publishedAt = 1_798_104_736_000L,
+            ),
+        )
+        val rejected = progressItem(stage = ProgressStage.REJECTED).copy(
+            versionCode = 10301,
+            reason = "缺少说明",
+            updatedAt = 1_793_090_000_000L,
+            timeline = ProgressTimeline(
+                submittedAt = 1_793_089_943_000L,
+                reviewedAt = null,
+                mergedAt = null,
+                rejectedAt = 1_793_090_000_000L,
+                publishedAt = null,
+            ),
+        )
+        val reviewing = progressItem(stage = ProgressStage.REVIEWING).copy(versionCode = 10302)
+
+        val raw = encodeProgressCache(listOf(published, rejected, reviewing))
+        val restored = parseProgressCache(raw)
+
+        assertEquals(2, restored.size)
+        assertNull(restored[progressKey(reviewing.id, reviewing.versionCode)])
+        val restoredPublished = restored[progressKey(published.id, published.versionCode)]!!
+        assertEquals(ProgressStage.PUBLISHED, restoredPublished.stage)
+        assertEquals(1_798_104_736_000L, restoredPublished.timeline?.publishedAt)
+        assertEquals(1_797_683_838_000L, restoredPublished.nodeTimeAt(0))
+        assertEquals(1_798_104_649_000L, restoredPublished.nodeTimeAt(2))
+        val restoredRejected = restored[progressKey(rejected.id, rejected.versionCode)]!!
+        assertEquals(ProgressStage.REJECTED, restoredRejected.stage)
+        assertEquals("缺少说明", restoredRejected.reason)
+        assertEquals(1_793_090_000_000L, restoredRejected.nodeTimeAt(1))
+    }
+
+    @Test
+    fun `merge keeps cached terminal records and only takes server values for active ones`() {
+        val cachedPublished = progressItem(stage = ProgressStage.PUBLISHED).copy(
+            updatedAt = 1_798_104_736_000L,
+            timeline = ProgressTimeline(
+                submittedAt = 1_797_683_838_000L,
+                reviewedAt = null,
+                mergedAt = null,
+                rejectedAt = null,
+                publishedAt = 1_798_104_736_000L,
+            ),
+        )
+        val cachedReviewing = progressItem(stage = ProgressStage.REVIEWING).copy(versionCode = 10301)
+        val cachedRejected = progressItem(stage = ProgressStage.REJECTED).copy(versionCode = 10302)
+        val cached = mapOf(
+            progressKey(cachedPublished.id, cachedPublished.versionCode) to cachedPublished,
+            progressKey(cachedReviewing.id, cachedReviewing.versionCode) to cachedReviewing,
+            progressKey(cachedRejected.id, cachedRejected.versionCode) to cachedRejected,
+        )
+
+        // 服务端这次给已收录换了个 updatedAt，并给出待审核的最新值；另一条被拒没出现在结果里。
+        val incoming = listOf(
+            cachedPublished.copy(updatedAt = 1_800_000_000_000L, timeline = null),
+            progressItem(stage = ProgressStage.MERGED).copy(versionCode = 10301),
+        )
+        val merged = mergeProgressWithCache(cached, incoming)
+
+        val publishedKey = progressKey(cachedPublished.id, cachedPublished.versionCode)
+        assertEquals(cachedPublished, merged[publishedKey])
+        assertEquals(ProgressStage.MERGED, merged[progressKey("device_faker", 10301)]?.stage)
+        assertEquals(cachedRejected, merged[progressKey("device_faker", 10302)])
+
+        // 被拒后重新打开审核：stage 变了，以服务端为准。
+        val reopened = mergeProgressWithCache(
+            cached,
+            listOf(progressItem(stage = ProgressStage.REVIEWING).copy(versionCode = 10302)),
+        )
+        assertEquals(ProgressStage.REVIEWING, reopened[progressKey("device_faker", 10302)]?.stage)
+    }
+
+    @Test
+    fun `parse progress cache tolerates broken data`() {
+        assertTrue(parseProgressCache(null).isEmpty())
+        assertTrue(parseProgressCache("not json").isEmpty())
+        assertTrue(parseProgressCache("[]").isEmpty())
+        assertTrue(parseProgressCache("[{\"id\":\"x\",\"stage\":\"reviewing\"}]").isEmpty())
+    }
+
     private fun progressItem(stage: ProgressStage) = ProgressItem(
         id = "device_faker",
         versionCode = 10300,

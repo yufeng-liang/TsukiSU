@@ -42,7 +42,9 @@ import com.sukisu.ultra.ui.util.UpdateEligibility
 import com.sukisu.ultra.ui.util.UploadSession
 import com.sukisu.ultra.ui.util.fetchProgress
 import com.sukisu.ultra.ui.util.formatFileSize
+import com.sukisu.ultra.ui.util.isTerminalProgress
 import com.sukisu.ultra.ui.util.makeNonce
+import com.sukisu.ultra.ui.util.mergeProgressWithCache
 import com.sukisu.ultra.ui.util.progressKey
 import com.sukisu.ultra.ui.util.text
 import kotlinx.coroutines.CancellationException
@@ -207,6 +209,8 @@ class ModuleUploadViewModel(
         attachUploadTask()
         // 令牌先读出来：用户一进表单就该看到「已验证」，不该等网络。
         refreshSession()
+        // 已收录 / 未通过收录的进度时间不会再变：先把本机缓存读回来直接展示（离线也能看）。
+        restoreProgressCache()
         startSessionTicker()
         // 顺手回收上一次进程被杀时留下的暂存副本：onCleared 在那种情况下不会执行，
         // 不在这里清就只能等下一次挑包（而挑包只在 copyIntoStaging 之前顺带清一次）。
@@ -2144,6 +2148,13 @@ class ModuleUploadViewModel(
      */
     fun refreshProgress() {
         if (progressJob?.isActive == true) return
+        // 终点记录（已收录 / 未通过收录）时间线不会变，本机已缓存时不再去刷新它们：
+        // 当前弹层里所有版本都已命中终态缓存，直接跳过这一趟 /progress。
+        val dialogIds = _listState.value.progressDialogIds
+        if (dialogIds != null && allVersionsTerminalCached(dialogIds)) {
+            _listState.update { it.copy(progressLoading = false, progressError = null) }
+            return
+        }
         val token = ModuleUploadPrefs.readSession()?.token?.takeIf { it.isNotBlank() }
         if (token == null) {
             _listState.update {
@@ -2168,16 +2179,19 @@ class ModuleUploadViewModel(
             if (!isActive) return@launch
             _listState.update { state ->
                 when (outcome) {
-                    is ProgressOutcome.Ok -> state.copy(
-                        progressLoading = false,
-                        progressError = null,
-                        // 按 id@版本号 建索引：同一个 id 投过多版时每一版各有自己的进度。
-                        progress = outcome.items.associateBy {
-                            progressKey(it.id, it.versionCode)
-                        },
-                        // 只在成功时打点：失败的那一趟留给自动查下次进页面补发。
-                        progressFetchedAt = System.currentTimeMillis(),
-                    )
+                    is ProgressOutcome.Ok -> {
+                        // 按 id@版本号 建索引；已到终点的旧记录原样保留（见 mergeProgressWithCache）。
+                        val merged = mergeProgressWithCache(state.progress, outcome.items)
+                        // 只把终态写盘：未到终点的继续随 /progress 刷新，落盘会变成陈旧缓存。
+                        ModuleUploadPrefs.writeProgressCache(merged)
+                        state.copy(
+                            progressLoading = false,
+                            progressError = null,
+                            progress = merged,
+                            // 只在成功时打点：失败的那一趟留给自动查下次进页面补发。
+                            progressFetchedAt = System.currentTimeMillis(),
+                        )
+                    }
 
                     is ProgressOutcome.Failed ->
                         if (outcome.message == PROGRESS_SESSION_EXPIRED) {
@@ -2199,16 +2213,54 @@ class ModuleUploadViewModel(
         }
     }
 
+    /** 把磁盘上缓存的终态进度接回内存；同一进程里已有更新鲜的值时保留内存那一份。 */
+    private fun restoreProgressCache() {
+        val cached = ModuleUploadPrefs.readProgressCache()
+        if (cached.isEmpty()) return
+        _listState.update { state ->
+            state.copy(progress = cached + state.progress)
+        }
+    }
+
+    /**
+     * 这几枚模块在 /mine 里列出的**所有版本**是否都已经有终态缓存
+     * （已收录 / 未通过收录）。是的话说明它们的记录不会再变，不必再请求 /progress。
+     */
+    private fun allVersionsTerminalCached(ids: List<String>): Boolean {
+        val idSet = ids.toSet()
+        val modules = _mineState.value.modules.filter { it.id in idSet }
+        if (modules.isEmpty()) return false
+        // 有 id 在 /mine 里找不到版本清单时不当作「全是终态」——可能还有未加载的版本。
+        if (modules.map { it.id }.toSet() != idSet) return false
+        val progress = _listState.value.progress
+        return modules.all { m ->
+            progress[progressKey(m.id, m.versionCode)]?.isTerminalProgress() == true
+        }
+    }
+
+    /** 记录页上所有已列出的版本是否都已是终态缓存（自动查据此跳过整个 /progress 请求）。 */
+    private fun allMineVersionsTerminalCached(): Boolean {
+        val modules = _mineState.value.modules
+        if (modules.isEmpty()) return false
+        val progress = _listState.value.progress
+        return modules.all { m ->
+            progress[progressKey(m.id, m.versionCode)]?.isTerminalProgress() == true
+        }
+    }
+
     /**
      * 进「上传记录」页的自动查：距上次成功不到 [PROGRESS_AUTO_REFRESH_MS] 就不重发。
      *
-     * 与手动刷新的分界：弹层里的重试永远发（用户明确要新读数），自动查是省一次
-     * 「打开页面必然撞上」的请求 —— worker 的 60 秒缓存没过期时，重问拿到的也是
-     * 同一份。上一次失败的（[ModuleUploadListState.progressError] 非 null）不节流：
-     * 进页面先补一发，别让用户手动点重试才能恢复。
+     * 与手动刷新的分界：弹层里的重试永远发（用户明确要新读数；命中终态缓存除外），
+     * 自动查是省一次「打开页面必然撞上」的请求 —— worker 的 60 秒缓存没过期时，
+     * 重问拿到的也是同一份。上一次失败的（[ModuleUploadListState.progressError] 非 null）
+     * 不节流：进页面先补一发，别让用户手动点重试才能恢复。
+     * 所有记录都已是终态缓存时连自动查也不发，见 [allMineVersionsTerminalCached]。
      */
     private fun refreshProgressIfStale() {
         val state = _listState.value
+        // 所有记录都已是终态缓存：时间线不会再变，自动查整趟省掉，也不再去打 /progress。
+        if (allMineVersionsTerminalCached()) return
         val fresh = state.progressFetchedAt > 0L &&
             System.currentTimeMillis() - state.progressFetchedAt < PROGRESS_AUTO_REFRESH_MS
         if (fresh && state.progressError == null) return
@@ -2226,6 +2278,11 @@ class ModuleUploadViewModel(
         val unique = ids.distinct()
         if (unique.isEmpty()) return
         _listState.update { it.copy(progressDialogIds = unique) }
+        // 这个模块投过的所有版本都已是终态缓存时，记录不会变，不请求也不轮询。
+        if (allVersionsTerminalCached(unique)) {
+            _listState.update { it.copy(progressLoading = false, progressError = null) }
+            return
+        }
         refreshProgress()
         startProgressPolling()
     }
@@ -2250,6 +2307,9 @@ class ModuleUploadViewModel(
             while (isActive) {
                 delay(PROGRESS_POLL_INTERVAL_MS)
                 if (_listState.value.progressDialogIds == null) break
+                val ids = _listState.value.progressDialogIds ?: break
+                // 弹层里的版本都已经走到终态并落盘：记录不会再变，停止轮询。
+                if (allVersionsTerminalCached(ids)) break
                 refreshProgress()
             }
         }
