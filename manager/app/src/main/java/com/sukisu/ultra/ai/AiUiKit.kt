@@ -650,28 +650,30 @@ internal fun aiModuleFlashSuccessLabelColor(surface: Color): Color = aiSuccessCo
  * 以前直接用主题的 primary / secondary / tertiary 和它们的半透明变体：多数主题里这几个
  * 本来就是同一色系（蓝/紫/深灰）的深浅档，5 段排在一起几乎分不出谁是谁。
  * 这里改成色相拉开的固定色、明度接近，浅色和深色主题下 6dp 小圆点都能一眼区分。
+ * 色值都按「对白底 #FFFFFF / 深底 #1C1C1E 的对比度都 ≥ 3:1」挑过（非文字元素可读性下限）：
+ * 绿和橙如果取浅一档（#10B981 / #F59E0B），白底上只有 2.5:1 / 2.2:1，小圆点会发虚。
  */
 internal object AiUsageColors {
-    /** 系统提示：蓝 */
+    /** 系统提示：蓝（白底 3.68:1 / 深底 4.63:1） */
     val System = Color(0xFF3B82F6)
 
-    /** 工具定义：青绿 */
-    val Tools = Color(0xFF10B981)
+    /** 工具定义：青绿（白底 3.77:1 / 深底 4.52:1） */
+    val Tools = Color(0xFF059669)
 
-    /** 历史对话：紫 */
+    /** 历史对话：紫（白底 3.96:1 / 深底 4.30:1） */
     val History = Color(0xFFA855F7)
 
-    /** 工具结果：琥珀橙 */
-    val ToolResults = Color(0xFFF59E0B)
+    /** 工具结果：琥珀橙（白底 3.19:1 / 深底 5.34:1） */
+    val ToolResults = Color(0xFFD97706)
 
-    /** 当前请求：玫红 */
+    /** 当前请求：玫红（白底 3.53:1 / 深底 4.82:1） */
     val User = Color(0xFFEC4899)
 
     /** 上下文构成条配色，顺序与 [AiContextParts] 字段一致。 */
     val Parts: List<Color> = listOf(System, Tools, History, ToolResults, User)
 
     /** 无构成明细时的兜底用量条：缓存命中（绿）/ 未命中输入（蓝）/ 输出（紫）。 */
-    val Cached = Color(0xFF10B981)
+    val Cached = Color(0xFF059669)
     val UncachedInput = Color(0xFF3B82F6)
     val Output = Color(0xFFA855F7)
 }
