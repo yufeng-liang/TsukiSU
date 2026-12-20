@@ -10,7 +10,7 @@ import kotlinx.coroutines.withContext
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
- * 酷安工具要能跑起来需要三样东西：本机酷安的登录态（Cookie 里的 sessid）、设备标识、V3 签名用的
+ * 酷安工具要能跑起来需要三样东西：本机酷安的登录态（uid + username + token 三键，或带有效 SESSID 的整串 Cookie）、设备标识、V3 签名用的
  * libauth blob。这三样以前要用户自己在设置页分别点三下，绝大多数人看不懂那些词，所以这里合成一件事。
  *
  * 三条路径刻意分开，按「花不花 root 授权、慢不慢」分层：

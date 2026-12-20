@@ -1014,7 +1014,7 @@ internal class CoolapkLoginStatusTool(private val client: CoolapkHttpClient) : L
     override val name: String = "coolapk_login_status"
 
     override val description: String =
-        "检查当前酷安账号的登录状态：凭据来源、uid 与 token 是否齐全、设备码来源，并联网调用 checkLoginInfo 做一次真实校验（返回 isLogin=false 只说明服务端不认完整登录态，首页、搜索等读接口通常仍可用）。"
+        "检查当前酷安账号的登录状态：凭据来源、uid 与 token 是否齐全、设备码来源，并联网调用 checkLoginInfo 做一次真实校验（服务端返回账号资料即表示登录态有效；返回「登录信息有误」才算不被认可）。"
 
     override val inputSchemaJson: String = """
         {"type":"object","properties":{},"required":[]}
@@ -1065,8 +1065,10 @@ internal class CoolapkLoginStatusTool(private val client: CoolapkHttpClient) : L
             val raw = client.request(method = "GET", path = "/v6/account/checkLoginInfo")
             val payload = payloadOf(CoolapkJson.parse(raw))
             val obj = payload as? JsonObject
-            val flag = primBool(obj, "isLogin") ?: primBool(obj, "is_login") ?: false
-            loggedIn = flag
+            // 16.x 的 checkLoginInfo 没有 isLogin 字段，而是直接返回 data.uid / data.username / data.token：
+            // 拿得到 uid 就说明服务端认了这份登录态（2026-12 实测：三键 Cookie + V3 签名返回完整账号资料）。
+            // 以前只认 isLogin，字段不存在被当成 false，把一切正常的账号误报成「服务端不认当前 Cookie」。
+            loggedIn = obj != null && isCheckLoginInfoLoggedIn(obj)
             remoteUid = primText(obj, "uid")
             remoteName = primText(obj, "username")
         } catch (e: CancellationException) {
@@ -1081,9 +1083,7 @@ internal class CoolapkLoginStatusTool(private val client: CoolapkHttpClient) : L
                 !localOk -> "登录状态：无法判定（本地凭据读不到，见上）"
                 loggedIn -> "登录状态：已登录（服务端校验通过）"
                 remoteError != null -> "登录状态：无法判定（服务端校验失败，见下）"
-                // isLogin=false 只说明服务端不把这枚 token 当成「完整登录态」，
-                // 酷安的读接口（首页/搜索/详情）通常照常可用，别一开口就说「登录态已失效」
-                else -> "登录状态：服务端不认当前 Cookie（读接口一般仍可用）"
+                else -> "登录状态：服务端不认当前 Cookie（返回里没有账号资料）"
             }
         )
         val shownUid = remoteUid.ifEmpty { localUid }
@@ -1098,14 +1098,14 @@ internal class CoolapkLoginStatusTool(private val client: CoolapkHttpClient) : L
                 else -> "缺少 uid 或 token"
             }
         )
-        // 酷安 16.x 起偏好文件只写 uid + token，SESSID 不再落盘，说明一句避免被误读成失效
+        // 酷安 16.x 起偏好文件只写 uid + token，SESSID 不再落盘，说明一句避免被误读成「缺了什么」
         if (localOk && identityOk) {
-            lines.add("说明：酷安 16.x 的偏好文件不再写 SESSID，登录凭据以 uid + token 为准，不影响调用。")
+            lines.add("说明：酷安 16.x 的偏好文件不再写 SESSID，App 登录态以 uid + username + token 三键为准，读写都不受影响。")
         }
         if (localOk && identityOk && remoteError == null && !loggedIn) {
             lines.add(
-                "说明：isLogin=false 只表示服务端不把这枚 token 当作完整登录态；凭据齐全时首页、搜索、详情等读接口一般仍可正常调用，" +
-                    "只有这些读接口也开始报 401/403 时才需要重新导入。"
+                "说明：服务端没有返回账号资料，这份凭据当前不被认可；常见原因是酷安 App 里已退出登录或换了账号，" +
+                    "重新读取本机酷安登录态即可恢复。"
             )
         }
         if (deviceSource.isNotEmpty()) lines.add("设备码：" + deviceSource)
@@ -1119,11 +1119,24 @@ internal class CoolapkLoginStatusTool(private val client: CoolapkHttpClient) : L
         if (remoteError != null) lines.add(remoteError)
         if (localOk && remoteError == null && !loggedIn) {
             lines.add("")
-            lines.add("修复方式（只有读接口也开始报 401/403 时才需要）：在设置 - AI 助手 - 酷安 MCP 里点「一键就绪」重新读取本机酷安登录态；")
+            lines.add("修复方式：在设置 - AI 助手 - 酷安 MCP 里点「一键就绪」重新读取本机酷安登录态；")
             lines.add("仍失败时，在「手动设置」里粘贴浏览器登录 www.coolapk.com 后的完整 Cookie（需包含 uid 与 token）。")
         }
         LocalMcpToolResult(textLines(lines))
     }
+}
+
+/**
+ * 判断 checkLoginInfo 的响应体是否代表「服务端认了这份登录态」。
+ *
+ * 16.x 实测响应形如 {"data":{"uid":"…","username":"…","token":"…","level":4,…}}，没有 isLogin 字段；
+ * 登录态不被认可时返回 {"status":-1,"message":"登录信息有误"}（没有 data）。
+ * 所以优先认显式的 isLogin / is_login（旧版或个别返回），都没有时以「是否返回了 uid」为准。
+ */
+internal fun isCheckLoginInfoLoggedIn(obj: JsonObject): Boolean {
+    primBool(obj, "isLogin")?.let { return it }
+    primBool(obj, "is_login")?.let { return it }
+    return primText(obj, "uid").isNotEmpty()
 }
 // ---- 7) 读图：下载图片并作为图片内容回给模型 ----
 

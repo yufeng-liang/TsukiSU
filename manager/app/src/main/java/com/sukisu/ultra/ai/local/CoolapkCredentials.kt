@@ -311,20 +311,34 @@ internal object CoolapkCredentialsStore {
         }
     }
     
-    /** Cookie 串里是否有有效 SESSID：按分号切键值 strip 后比对，不用子串匹配 */
-    fun hasValidSessid(cookie: String): Boolean {
-        if (cookie.isEmpty()) return false
+    /** Cookie 里 SESSID 的三种状态：没带 / 有效 / 带了但已失效（空值、deleted、expired） */
+    internal enum class SessidState { ABSENT, VALID, INVALID }
+
+    /**
+     * 解析 Cookie 串里 SESSID 的状态：按分号切键值 strip 后精确比对键名，不用子串匹配。
+     *
+     * 注意：SESSID 只是网页端会话 Cookie，酷安 16.x 的偏好文件只写 uid / username / token，
+     * 本机读取的 Cookie 天然是 ABSENT —— 这是正常形态，不代表登录态有问题（三键 Cookie 就是 App 的完整登录态）。
+     */
+    fun sessidState(cookie: String): SessidState {
+        if (cookie.isEmpty()) return SessidState.ABSENT
         for (part in cookie.split(";")) {
             val index = part.indexOf("=")
             if (index < 0) continue
             val key = part.substring(0, index).trim()
             if (key != "SESSID") continue
             val value = part.substring(index + 1).trim()
-            if (value.isEmpty()) return false
-            return !INVALID_SESSID.contains(value.lowercase())
+            return if (value.isEmpty() || INVALID_SESSID.contains(value.lowercase())) {
+                SessidState.INVALID
+            } else {
+                SessidState.VALID
+            }
         }
-        return false
+        return SessidState.ABSENT
     }
+
+    /** Cookie 串里是否有有效 SESSID：等价于 [sessidState] 为 VALID，两者共用同一套解析 */
+    fun hasValidSessid(cookie: String): Boolean = sessidState(cookie) == SessidState.VALID
 
     /**
      * 能否当作可用登录态。酷安 16.x 的偏好文件只写 uid 与 token（SESSID 不再落盘），

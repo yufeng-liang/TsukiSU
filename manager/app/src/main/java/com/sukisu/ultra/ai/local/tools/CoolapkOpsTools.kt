@@ -213,12 +213,21 @@ internal class CoolapkDoctorTool(private val client: CoolapkHttpClient) : LocalM
             lines.add("3. 登录态：读不到本地凭据（只影响写操作，搜索与看帖仍可用）")
             problems.add("本地凭据读不到：到设置页重新读取或粘贴 Cookie")
         } else if (CoolapkCredentialsStore.isLoggedIn(credentials)) {
-            val sessid = CoolapkCredentialsStore.hasValidSessid(credentials.cookie)
             lines.add(
                 "3. 登录态：已登录（uid " + CoolapkFormat.maskSecret(credentials.uid) + "，来源 " + sourceLabel(credentials.source) + "）",
             )
-            lines.add("   SESSID：" + if (sessid) "有效" else "缺失或无效（点赞、评论这类写操作会失败）")
-            if (!sessid) problems.add("Cookie 里没有有效 SESSID：重新读取本机酷安登录态")
+            // SESSID 只是网页端会话 Cookie：酷安 16.x 的偏好文件只写 uid + username + token，
+            // 请求带三键 Cookie 就是 App 的完整登录态（checkLoginInfo 会直接返回账号资料，读写都能用）。
+            // 所以缺 SESSID 是 16.x 的正常形态，不能列进 problems，否则会把「一切正常」误报成「有一项要修」。
+            lines.add(
+                "   SESSID：" + when (CoolapkCredentialsStore.sessidState(credentials.cookie)) {
+                    CoolapkCredentialsStore.SessidState.VALID -> "有效"
+                    CoolapkCredentialsStore.SessidState.ABSENT ->
+                        "未携带（正常：酷安 16.x 偏好文件不写 SESSID，App 登录态以 uid + token 为准，不影响读写）"
+                    CoolapkCredentialsStore.SessidState.INVALID ->
+                        "已失效（不影响：登录态以 uid + token 为准，请求会自动改用三键 Cookie）"
+                },
+            )
         } else {
             lines.add("3. 登录态：未登录（匿名只读：搜索、看帖、看评论可用）")
             problems.add("还没登录：需要写操作时，先在酷安 App 里登录再回设置页读取")
