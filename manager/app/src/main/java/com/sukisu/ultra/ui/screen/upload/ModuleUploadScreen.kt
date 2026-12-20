@@ -399,11 +399,13 @@ fun ModuleUploadScreen() {
 
     // 上传中 / 上传结果弹窗。关闭记录放在界面层而不是清 VM 里的 outcome：
     // 底部提交栏的提示语还要靠 outcome 说「已上传，自动检查通过后收录」。
-    // 每次新提交（preparing / submitting 变真）自动复位，下一次结果照常弹出来。
-    val showOutcomeDialog = step == UploadStep.FORM && (
-        formState.preparingSubmit || formState.submitting ||
-            (formState.outcome != null && !outcomeDialogDismissed)
-        )
+    // 每次新提交（submitting 变真）自动复位，下一次结果照常弹出来。
+    //
+    // preparingSubmit（正在等人机校验拿令牌）刻意不算「上传中」：那段时间屏幕上只有
+    // 人机校验弹窗，进度弹窗如果同时出现会被它整块盖住，用户还会以为进度卡片本身就是
+    // 校验弹窗的一部分。等令牌拿到、submitting 变真后再把进度弹窗亮出来。
+    val showOutcomeDialog = step == UploadStep.FORM &&
+        (formState.submitting || (formState.outcome != null && !outcomeDialogDismissed))
     if (showOutcomeDialog) {
         ModuleUploadOutcomeDialog(
             state = formState,

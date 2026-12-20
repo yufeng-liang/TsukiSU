@@ -1916,7 +1916,7 @@
     <string name="module_upload_submitting_bytes">Uploading %1$d module(s), %2$s in total</string>
     <string name="module_upload_submit_timeout">Upload timed out. The signature string was not consumed, so you can retry with the same one; if it says it was already used, the app will generate a new one.</string>
     <string name="module_upload_submit_success">Uploaded — it is listed once the automated checks pass</string>
-    <string name="module_upload_submit_success_count">Uploaded %1$d module(s) — listed once the automated checks pass</string>
+    <string name="module_upload_submit_success_count">Uploaded %1$d module(s)\nlisted once the automated checks pass</string>
     <string name="module_upload_result_pr">Pull request: %1$s</string>
     <string name="module_upload_limit_too_many">At most %1$d modules can be uploaded at once</string>
     <string name="module_upload_limit_single_too_big">One of the zips is larger than the server allows (%1$s)</string>

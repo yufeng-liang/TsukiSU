@@ -319,6 +319,9 @@ private fun SuccessBodyMiuix(
 ) {
     val uriHandler = LocalUriHandler.current
     val success = miuixSuccessColor()
+    // 成功标题按换行拆成两行：第一行「已上传 N 个模块」当主标题，第二行
+    // 「自动检查通过后收录」放副标题。原来挤成一行时会在窄屏从字中间折行（「收/录」分家）。
+    val titleLines = outcome.message.rendered().split("\n", limit = 2)
     MiuixDialogHeader(
         accent = success,
         icon = {
@@ -329,7 +332,8 @@ private fun SuccessBodyMiuix(
                 modifier = Modifier.size(22.dp),
             )
         },
-        title = outcome.message.rendered(),
+        title = titleLines[0],
+        subtitle = titleLines.getOrNull(1),
     )
 
     outcome.prUrl?.let { url ->
@@ -393,7 +397,6 @@ private fun SuccessBodyMiuix(
                 UploadProgressStepsMiuix(item = item)
                 UploadProgressActionsMiuix(
                     item = item,
-                    onOpenPr = { url -> runCatching { uriHandler.openUri(url) } },
                     onOpenStore = onOpenStore,
                 )
             }
@@ -646,9 +649,11 @@ private fun SuccessBodyMaterial(
     onOpenStore: () -> Unit,
 ) {
     val uriHandler = LocalUriHandler.current
+    val titleLines = outcome.message.rendered().split("\n", limit = 2)
     MaterialDialogHeader(
         accent = MaterialTheme.colorScheme.primary,
-        title = outcome.message.rendered(),
+        title = titleLines[0],
+        subtitle = titleLines.getOrNull(1),
         icon = {
             Icon(
                 imageVector = Icons.Rounded.CheckCircle,
@@ -725,7 +730,6 @@ private fun SuccessBodyMaterial(
                 UploadProgressStepsMaterial(item = item)
                 UploadProgressActionsMaterial(
                     item = item,
-                    onOpenPr = { url -> runCatching { uriHandler.openUri(url) } },
                     onOpenStore = onOpenStore,
                 )
             }

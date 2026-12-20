@@ -182,37 +182,29 @@ internal fun UploadProgressStepsMiuix(
 }
 
 /**
- * 进度下面那两枚按钮（Miuix）：PR 链接所有阶段都给，「打开商店」只在已收录时出现。
+ * 进度下面那枚「打开商店」（Miuix），只在已收录时出现。
+ *
+ * 不再画「打开 PR」：结果弹窗顶部已经展示可点击的 PR 链接，卡片里再放一枚同功能按钮
+ * 既重复又占地方。上传记录页的进度弹层没有那条链接，那里的 PR 按钮保留。
  */
 @Composable
 internal fun UploadProgressActionsMiuix(
     item: ProgressItem?,
-    onOpenPr: (String) -> Unit,
     onOpenStore: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val prUrl = item?.prUrl
-    if (prUrl == null && !item.allowsStoreLink()) return
+    if (!item.allowsStoreLink()) return
     // 不用 weight 均分：Miuix TextButton 只接受纯文本、没有 maxLines，列宽被均分变窄时
-    // 「打开商店 / Open pull request」会从字中间折行。FlowRow 让每枚按钮按文字自然宽度
-    // 排，一行放不下时整枚换行（与 Material 弹窗的按钮流一致）。
+    // 「打开商店 / Open store」会从字中间折行。FlowRow 让按钮按文字自然宽度排。
     FlowRow(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        if (prUrl != null) {
-            TextButton(
-                text = stringResource(R.string.module_upload_open_pr),
-                onClick = { onOpenPr(prUrl) },
-            )
-        }
-        if (item.allowsStoreLink()) {
-            TextButton(
-                text = stringResource(R.string.module_upload_progress_open_store),
-                onClick = onOpenStore,
-            )
-        }
+        TextButton(
+            text = stringResource(R.string.module_upload_progress_open_store),
+            onClick = onOpenStore,
+        )
     }
 }
 

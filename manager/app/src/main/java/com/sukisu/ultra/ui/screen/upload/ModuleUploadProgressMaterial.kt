@@ -182,36 +182,26 @@ internal fun UploadProgressStepsMaterial(
 }
 
 /**
- * 进度下面那两枚按钮（Material）。
+ * 进度下面那枚「打开商店」（Material），只在已收录时出现。
  *
- * PR 链接所有阶段都给（还没开 PR 时 [ProgressItem.prUrl] 为 null，自然不画）；
- * 「打开商店」只在**已收录**时出现（[allowsStoreLink]），否则用户点进去搜不到自己那一版。
+ * 不再画「打开 PR」：结果弹窗顶部已经展示可点击的 PR 链接，卡片里再放一枚同功能按钮
+ * 既重复又占地方。上传记录页的进度弹层没有那条链接，那里的 PR 按钮保留。
  */
 @Composable
 internal fun UploadProgressActionsMaterial(
     item: ProgressItem?,
-    onOpenPr: (String) -> Unit,
     onOpenStore: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val prUrl = item?.prUrl
-    if (prUrl == null && !item.allowsStoreLink()) return
-    // 自然宽度 + FlowRow：英文/大字号下按钮一行放不下时整枚换到下一行，不被 Row 挤窄后
-    // 从字中间折行（与 Miuix 版、AlertDialog 的按钮流保持一致）。
+    if (!item.allowsStoreLink()) return
+    // 自然宽度 + FlowRow：英文/大字号下按钮一行放不下时整枚换到下一行。
     FlowRow(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        if (prUrl != null) {
-            TextButton(onClick = { onOpenPr(prUrl) }) {
-                Text(stringResource(R.string.module_upload_open_pr))
-            }
-        }
-        if (item.allowsStoreLink()) {
-            TextButton(onClick = onOpenStore) {
-                Text(stringResource(R.string.module_upload_progress_open_store))
-            }
+        TextButton(onClick = onOpenStore) {
+            Text(stringResource(R.string.module_upload_progress_open_store))
         }
     }
 }

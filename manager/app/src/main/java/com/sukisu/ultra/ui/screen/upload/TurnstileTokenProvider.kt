@@ -19,10 +19,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text as MaterialText
-import androidx.compose.material3.TextButton as MaterialTextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -48,8 +51,12 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
+import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
+import top.yukonga.miuix.kmp.basic.IconButton as MiuixIconButton
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
-import top.yukonga.miuix.kmp.basic.TextButton as MiuixTextButton
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
@@ -199,13 +206,20 @@ fun TurnstileDialog(provider: WebViewTurnstileProvider) {
                     )
                 }
                 when (uiMode) {
-                    UiMode.Miuix -> MiuixTextButton(
-                        text = stringResource(android.R.string.cancel),
-                        onClick = { provider.cancel() },
-                    )
+                    UiMode.Miuix -> MiuixIconButton(onClick = { provider.cancel() }) {
+                        MiuixIcon(
+                            painter = rememberSymbolPainter(MiuixIcons.Symbol.Close1),
+                            contentDescription = stringResource(android.R.string.cancel),
+                            tint = contentColor,
+                        )
+                    }
 
-                    UiMode.Material -> MaterialTextButton(onClick = { provider.cancel() }) {
-                        MaterialText(stringResource(android.R.string.cancel))
+                    UiMode.Material -> IconButton(onClick = { provider.cancel() }) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = stringResource(android.R.string.cancel),
+                            tint = contentColor,
+                        )
                     }
                 }
             }

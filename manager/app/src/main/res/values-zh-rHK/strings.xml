@@ -494,7 +494,7 @@
     <string name="module_upload_submitting_bytes">正在上傳 %1$d 個模組，共 %2$s</string>
     <string name="module_upload_submit_timeout">上傳逾時。簽名串未被消耗，可用同一串重試；若提示已被使用，App 會產生新的簽名串。</string>
     <string name="module_upload_submit_success">已上傳，自動檢查通過後收錄</string>
-    <string name="module_upload_submit_success_count">已上傳 %1$d 個模組，自動檢查通過後收錄</string>
+    <string name="module_upload_submit_success_count">已上傳 %1$d 個模組\n自動檢查通過後收錄</string>
     <string name="module_upload_progress_step_reviewing">待檢查</string>
     <string name="module_upload_result_pr">PR：%1$s</string>
     <string name="module_upload_limit_too_many">一次最多上傳 %1$d 個模組</string>
