@@ -730,6 +730,7 @@
   <string name="ai_share_user_label">我的提问</string>
   <string name="ai_share_assistant_label">AI 回复</string>
   <string name="ai_share_footer">由 %1$s 生成</string>
+  <string name="ai_share_repo_url" translatable="false">https://github.com/yufeng-liang/TsukiSU</string>
   <string name="ai_share_ai_notice">内容由 AI 生成，请自行核实。</string>
   <string name="ai_share_permission_denied">保存图片需要存储权限。</string>
   <string name="ai_session_untitled">新会话</string>
