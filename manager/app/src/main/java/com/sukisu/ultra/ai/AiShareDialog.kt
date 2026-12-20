@@ -13,6 +13,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -30,16 +31,17 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -61,19 +63,24 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicBoolean
 import top.yukonga.miuix.kmp.basic.Button as MiuixButton
 import top.yukonga.miuix.kmp.basic.ButtonDefaults as MiuixButtonDefaults
 import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
@@ -86,10 +93,21 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.io.File
 import java.io.FileOutputStream
 
+/** 分享图导出的 MIME：与 AiShareImage 里的 .webp 产物保持一致。 */
+private const val SHARE_IMAGE_MIME = "image/webp"
+
 /** 分享图的保存结果，用来决定提示文案。 */
 private enum class AiShareSaveOutcome {
     Saved,
     PermissionDenied,
+    Failed,
+}
+
+/** 「存入相册」按钮内的状态：结果直接替换按钮文字，不再在下方追加一行导致底部高度跳动。 */
+private enum class AiShareSaveButtonState {
+    Idle,
+    Saving,
+    Saved,
     Failed,
 }
 
@@ -114,11 +132,13 @@ internal fun AiShareDialog(
     var result by remember { mutableStateOf<AiShareResult?>(null) }
     var generating by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
-    var status by remember { mutableStateOf<String?>(null) }
+    var saveState by remember { mutableStateOf(AiShareSaveButtonState.Idle) }
     var attempt by remember { mutableIntStateOf(0) }
     var renderGeneration by remember { mutableIntStateOf(0) }
     // 本次渲染产物目录：重绘 / 关闭弹窗时删除，避免旧目录残留到 24h TTL。
     val latestOutputDir = remember { mutableStateOf<File?>(null) }
+    // 24h 过期缓存目录只需在弹窗打开时扫一次，切深浅色/开关不必每次重扫。
+    val cacheCleaned = remember { AtomicBoolean(false) }
 
     DisposableEffect(Unit) {
         onDispose { cleanupAiShareOutputDir(latestOutputDir.value) }
@@ -128,15 +148,20 @@ internal fun AiShareDialog(
         val generation = ++renderGeneration
         generating = true
         error = null
-        status = null
+        saveState = AiShareSaveButtonState.Idle
         result = null
-        // 切换提问开关 / 深浅色 / 重试前，先删掉上一次渲染的产物目录。
+        // 切换提问开关 / 深浅色 / 重试前，先清掉上一次渲染产物：
+        // 只有本次渲染成功才保留目录，取消/失败都在 finally 里自我清理，
+        // 避免快速切换时旧任务写出的目录被新任务覆盖丢失引用。
         cleanupAiShareOutputDir(latestOutputDir.value)
-        val rendered = runCatching {
-            withContext(Dispatchers.Default) {
-                val output = newAiShareOutputDir(context)
-                latestOutputDir.value = output
-                cleanupAiShareCache(context)
+        latestOutputDir.value = null
+        val output = newAiShareOutputDir(context)
+        latestOutputDir.value = output
+        var keepOutput = false
+        try {
+            val rendered = withContext(Dispatchers.Default) {
+                if (cacheCleaned.compareAndSet(false, true)) cleanupAiShareCache(context)
+                val job = coroutineContext[Job]
                 renderAiShareImages(
                     context = context,
                     assistant = assistant,
@@ -145,24 +170,46 @@ internal fun AiShareDialog(
                     includeUser = includeUser && canIncludeQuestion,
                     dark = dark,
                     outputRoot = output,
+                    isCancelled = { job?.isActive == false },
                 )
             }
+            if (generation == renderGeneration) {
+                result = rendered
+                keepOutput = true
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Throwable) {
+            if (generation == renderGeneration) {
+                error = failure.message ?: context.getString(R.string.ai_share_failed)
+            }
+        } finally {
+            if (!keepOutput) {
+                cleanupAiShareOutputDir(output)
+                if (latestOutputDir.value == output) latestOutputDir.value = null
+            }
+            if (generation == renderGeneration) generating = false
         }
-        if (generation != renderGeneration) return@LaunchedEffect
-        rendered.onSuccess { result = it }
-        rendered.onFailure { error = it.message ?: context.getString(R.string.ai_share_failed) }
-        generating = false
     }
 
     fun saveNow() {
         val files = result?.files ?: return
+        if (saveState == AiShareSaveButtonState.Saving) return
+        saveState = AiShareSaveButtonState.Saving
         scope.launch {
-            status = null
             val outcome = withContext(Dispatchers.IO) { saveAiShareImages(context, files) }
-            status = when (outcome) {
-                AiShareSaveOutcome.Saved -> context.getString(R.string.ai_share_saved)
-                AiShareSaveOutcome.PermissionDenied -> context.getString(R.string.ai_share_permission_denied)
-                AiShareSaveOutcome.Failed -> context.getString(R.string.ai_share_save_failed)
+            saveState = when (outcome) {
+                AiShareSaveOutcome.Saved -> AiShareSaveButtonState.Saved
+                AiShareSaveOutcome.PermissionDenied,
+                AiShareSaveOutcome.Failed,
+                -> AiShareSaveButtonState.Failed
+            }
+            if (outcome == AiShareSaveOutcome.PermissionDenied) {
+                Toast.makeText(
+                    context,
+                    context.getString(R.string.ai_share_permission_denied),
+                    Toast.LENGTH_LONG,
+                ).show()
             }
         }
     }
@@ -173,7 +220,12 @@ internal fun AiShareDialog(
         if (granted) {
             saveNow()
         } else {
-            status = context.getString(R.string.ai_share_permission_denied)
+            saveState = AiShareSaveButtonState.Failed
+            Toast.makeText(
+                context,
+                context.getString(R.string.ai_share_permission_denied),
+                Toast.LENGTH_LONG,
+            ).show()
         }
     }
 
@@ -203,12 +255,12 @@ internal fun AiShareDialog(
             }
             val intent = if (uris.size == 1) {
                 Intent(Intent.ACTION_SEND).apply {
-                    type = "image/png"
+                    type = SHARE_IMAGE_MIME
                     putExtra(Intent.EXTRA_STREAM, uris.first())
                 }
             } else {
                 Intent(Intent.ACTION_SEND_MULTIPLE).apply {
-                    type = "image/png"
+                    type = SHARE_IMAGE_MIME
                     putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
                 }
             }
@@ -217,7 +269,11 @@ internal fun AiShareDialog(
                 Intent.createChooser(intent, context.getString(R.string.ai_share_share)),
             )
         }.onFailure {
-            status = context.getString(R.string.ai_share_failed)
+            Toast.makeText(
+                context,
+                context.getString(R.string.ai_share_failed),
+                Toast.LENGTH_LONG,
+            ).show()
         }
     }
 
@@ -238,7 +294,7 @@ internal fun AiShareDialog(
                 onIncludeUserChange = { includeUser = it },
                 dark = dark,
                 onDarkChange = { dark = it },
-                status = status,
+                saveState = saveState,
                 onDismiss = onDismiss,
                 onRetry = { attempt++ },
                 onSave = ::requestSave,
@@ -254,7 +310,7 @@ internal fun AiShareDialog(
                 onIncludeUserChange = { includeUser = it },
                 dark = dark,
                 onDarkChange = { dark = it },
-                status = status,
+                saveState = saveState,
                 onDismiss = onDismiss,
                 onRetry = { attempt++ },
                 onSave = ::requestSave,
@@ -274,7 +330,7 @@ private fun AiShareDialogContentMaterial(
     onIncludeUserChange: (Boolean) -> Unit,
     dark: Boolean,
     onDarkChange: (Boolean) -> Unit,
-    status: String?,
+    saveState: AiShareSaveButtonState,
     onDismiss: () -> Unit,
     onRetry: () -> Unit,
     onSave: () -> Unit,
@@ -291,17 +347,17 @@ private fun AiShareDialogContentMaterial(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            Text(
+                text = stringResource(R.string.ai_share_title),
+                style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.weight(1f).padding(start = 8.dp),
+            )
             IconButton(onClick = onDismiss) {
                 Icon(
                     imageVector = Icons.Rounded.Close,
                     contentDescription = stringResource(R.string.ai_close),
                 )
             }
-            Text(
-                text = stringResource(R.string.ai_share_title),
-                style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.weight(1f),
-            )
         }
         Box(
             modifier = Modifier
@@ -347,27 +403,36 @@ private fun AiShareDialogContentMaterial(
                         )
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
-                        selected = !dark,
-                        onClick = { onDarkChange(false) },
-                        label = { Text(stringResource(R.string.ai_share_style_light)) },
-                        enabled = !generating,
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.ai_share_render_theme),
+                        style = MaterialTheme.typography.titleSmall,
+                        modifier = Modifier.weight(1f),
                     )
-                    FilterChip(
-                        selected = dark,
-                        onClick = { onDarkChange(true) },
-                        label = { Text(stringResource(R.string.ai_share_style_dark)) },
+                    AiShareThemeCapsuleMaterial(
+                        dark = dark,
                         enabled = !generating,
+                        onDarkChange = onDarkChange,
                     )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    val saveEnabled = result != null && !generating && saveState != AiShareSaveButtonState.Saving
                     OutlinedButton(
                         onClick = onSave,
                         modifier = Modifier.weight(1f),
-                        enabled = result != null && !generating,
+                        enabled = saveEnabled,
                     ) {
-                        Text(stringResource(R.string.ai_share_save))
+                        Text(
+                            when (saveState) {
+                                AiShareSaveButtonState.Idle -> stringResource(R.string.ai_share_save)
+                                AiShareSaveButtonState.Saving -> stringResource(R.string.ai_share_saving)
+                                AiShareSaveButtonState.Saved -> stringResource(R.string.ai_share_saved)
+                                AiShareSaveButtonState.Failed -> stringResource(R.string.ai_share_save_failed)
+                            },
+                        )
                     }
                     Button(
                         onClick = onShare,
@@ -377,15 +442,53 @@ private fun AiShareDialogContentMaterial(
                         Text(stringResource(R.string.ai_share_share))
                     }
                 }
-                if (status != null) {
+            }
+        }
+    }
+}
+
+@Composable
+private fun AiShareThemeCapsuleMaterial(
+    dark: Boolean,
+    enabled: Boolean,
+    onDarkChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+            .padding(3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        listOf(false to R.string.ai_share_style_light, true to R.string.ai_share_style_dark)
+            .forEach { (optionDark, labelRes) ->
+                val selected = dark == optionDark
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(
+                            if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                        )
+                        .selectable(
+                            selected = selected,
+                            enabled = enabled,
+                            role = Role.RadioButton,
+                            onClick = { onDarkChange(optionDark) },
+                        )
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
                     Text(
-                        text = status,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary,
+                        text = stringResource(labelRes),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (selected) {
+                            MaterialTheme.colorScheme.onPrimary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
                     )
                 }
             }
-        }
     }
 }
 
@@ -399,7 +502,7 @@ private fun AiShareDialogContentMiuix(
     onIncludeUserChange: (Boolean) -> Unit,
     dark: Boolean,
     onDarkChange: (Boolean) -> Unit,
-    status: String?,
+    saveState: AiShareSaveButtonState,
     onDismiss: () -> Unit,
     onRetry: () -> Unit,
     onSave: () -> Unit,
@@ -416,6 +519,12 @@ private fun AiShareDialogContentMiuix(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            MiuixText(
+                text = stringResource(R.string.ai_share_title),
+                style = MiuixTheme.textStyles.title4,
+                color = MiuixTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f).padding(start = 8.dp),
+            )
             MiuixIconButton(onClick = onDismiss) {
                 MiuixIcon(
                     imageVector = Icons.Rounded.Close,
@@ -423,12 +532,6 @@ private fun AiShareDialogContentMiuix(
                     tint = MiuixTheme.colorScheme.onSurface,
                 )
             }
-            MiuixText(
-                text = stringResource(R.string.ai_share_title),
-                style = MiuixTheme.textStyles.title4,
-                color = MiuixTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(1f),
-            )
         }
         Box(
             modifier = Modifier
@@ -476,40 +579,38 @@ private fun AiShareDialogContentMiuix(
                     )
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MiuixButton(
-                    onClick = { onDarkChange(false) },
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                MiuixText(
+                    text = stringResource(R.string.ai_share_render_theme),
+                    style = MiuixTheme.textStyles.body1,
+                    color = MiuixTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f),
+                )
+                AiShareThemeCapsuleMiuix(
+                    dark = dark,
                     enabled = !generating,
-                    colors = if (!dark) {
-                        MiuixButtonDefaults.buttonColorsPrimary()
-                    } else {
-                        MiuixButtonDefaults.buttonColors()
-                    },
-                ) {
-                    MiuixText(stringResource(R.string.ai_share_style_light))
-                }
-                MiuixButton(
-                    onClick = { onDarkChange(true) },
-                    modifier = Modifier.weight(1f),
-                    enabled = !generating,
-                    colors = if (dark) {
-                        MiuixButtonDefaults.buttonColorsPrimary()
-                    } else {
-                        MiuixButtonDefaults.buttonColors()
-                    },
-                ) {
-                    MiuixText(stringResource(R.string.ai_share_style_dark))
-                }
+                    onDarkChange = onDarkChange,
+                )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                val saveEnabled = result != null && !generating && saveState != AiShareSaveButtonState.Saving
                 MiuixButton(
                     onClick = onSave,
                     modifier = Modifier.weight(1f),
-                    enabled = result != null && !generating,
+                    enabled = saveEnabled,
                     colors = MiuixButtonDefaults.buttonColorsPrimary(),
                 ) {
-                    MiuixText(stringResource(R.string.ai_share_save))
+                    MiuixText(
+                        when (saveState) {
+                            AiShareSaveButtonState.Idle -> stringResource(R.string.ai_share_save)
+                            AiShareSaveButtonState.Saving -> stringResource(R.string.ai_share_saving)
+                            AiShareSaveButtonState.Saved -> stringResource(R.string.ai_share_saved)
+                            AiShareSaveButtonState.Failed -> stringResource(R.string.ai_share_save_failed)
+                        },
+                    )
                 }
                 MiuixButton(
                     onClick = onShare,
@@ -520,14 +621,52 @@ private fun AiShareDialogContentMiuix(
                     MiuixText(stringResource(R.string.ai_share_share))
                 }
             }
-            if (status != null) {
-                MiuixText(
-                    text = status,
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = MiuixTheme.colorScheme.primary,
-                )
-            }
         }
+    }
+}
+
+@Composable
+private fun AiShareThemeCapsuleMiuix(
+    dark: Boolean,
+    enabled: Boolean,
+    onDarkChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(MiuixTheme.colorScheme.surfaceContainerHigh)
+            .padding(3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        listOf(false to R.string.ai_share_style_light, true to R.string.ai_share_style_dark)
+            .forEach { (optionDark, labelRes) ->
+                val selected = dark == optionDark
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(
+                            if (selected) MiuixTheme.colorScheme.primary else Color.Transparent,
+                        )
+                        .selectable(
+                            selected = selected,
+                            enabled = enabled,
+                            role = Role.RadioButton,
+                            onClick = { onDarkChange(optionDark) },
+                        )
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    MiuixText(
+                        text = stringResource(labelRes),
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = if (selected) {
+                            MiuixTheme.colorScheme.onPrimary
+                        } else {
+                            MiuixTheme.colorScheme.onSurfaceVariantSummary
+                        },
+                    )
+                }
+            }
     }
 }
 
@@ -688,7 +827,7 @@ private fun saveViaMediaStore(context: Context, files: List<File>): Boolean {
     files.forEach { file ->
         val values = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, file.name)
-            put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+            put(MediaStore.Images.Media.MIME_TYPE, SHARE_IMAGE_MIME)
             put(
                 MediaStore.Images.Media.RELATIVE_PATH,
                 Environment.DIRECTORY_PICTURES + "/TsukiSU",
@@ -738,7 +877,7 @@ private fun saveViaPicturesDir(context: Context, files: List<File>): Boolean {
         MediaScannerConnection.scanFile(
             context,
             arrayOf(destination.absolutePath),
-            arrayOf("image/png"),
+            arrayOf(SHARE_IMAGE_MIME),
             null,
         )
     }

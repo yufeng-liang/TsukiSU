@@ -10,6 +10,8 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
+import android.graphics.drawable.Drawable
+import android.os.Build
 import android.text.Layout
 import android.text.Spannable
 import android.text.SpannableString
@@ -38,6 +40,7 @@ import java.util.UUID
 import java.util.concurrent.TimeUnit
 import kotlin.math.max
 import kotlin.math.min
+import okhttp3.OkHttpClient
 import okhttp3.Request
 
 private const val SHARE_BRAND = "TsukiSU"
@@ -57,6 +60,24 @@ private const val SHARE_IMAGE_MAX_HEIGHT = 1200
 private const val SHARE_IMAGE_MAX_DECODE_SIDE = 1600
 private const val SHARE_IMAGE_MAX_BYTES = 12L * 1024 * 1024
 private const val SHARE_IMAGE_MAX_URL = 4096
+private const val SHARE_WEBP_QUALITY = 92
+
+// 分享图的网络图片下载客户端：安全策略拦截器与 DNS 复验都是无状态的，整进程复用一份即可，
+// 避免每张 Markdown 外链图片都重新 newBuilder + 新建连接池对象。
+private val ShareImageHttpClient: OkHttpClient by lazy {
+    ksuApp.okhttpClient.newBuilder()
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(20, TimeUnit.SECONDS)
+        .dns(AiImageUrlGuard.verifyingDns(allowPrivate = false))
+        .addNetworkInterceptor(
+            AiImageUrlGuard.redirectGuardInterceptor(AiImageUrlGuard.Policy.PUBLIC_MARKDOWN, null),
+        )
+        .build()
+}
+
+// Typeface 创建成本高于单次绘制，按样式缓存后所有 TextPaint 共用同一份不可变对象。
+private val ShareTypefaceNormal: Typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+private val ShareTypefaceBold: Typeface = Typeface.create("sans-serif", Typeface.BOLD)
 
 internal data class AiShareResult(
     val files: List<File>,
@@ -109,10 +130,24 @@ private val ShareDarkPalette = SharePalette(
     shadow = 0x66000000,
 )
 
+/**
+ * 绘制阶段的复用对象：同一个页面渲染线程内串行复用 Paint / RectF / Path，
+ * 避免每个矩形、图片、分隔线绘制时都新分配一批对象。
+ */
+private class ShareDrawContext {
+    val rect = RectF()
+    val clipPath = Path()
+    val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    val imagePaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+    }
+}
+
 private sealed interface ShareOp {
     val top: Int
     val bottom: Int
-    fun draw(canvas: Canvas, offset: Int)
+    fun draw(canvas: Canvas, offset: Int, draw: ShareDrawContext)
 }
 
 private class ShareTextOp(
@@ -121,7 +156,7 @@ private class ShareTextOp(
     override val top: Int,
 ) : ShareOp {
     override val bottom: Int = top + layout.height
-    override fun draw(canvas: Canvas, offset: Int) {
+    override fun draw(canvas: Canvas, offset: Int, draw: ShareDrawContext) {
         canvas.save()
         canvas.translate(x.toFloat(), (top - offset).toFloat())
         layout.draw(canvas)
@@ -139,9 +174,11 @@ private class ShareRectOp(
     private val stroke: Int? = null,
     private val strokeWidth: Float = 1f,
 ) : ShareOp {
-    override fun draw(canvas: Canvas, offset: Int) {
-        val rect = RectF(left.toFloat(), (top - offset).toFloat(), right.toFloat(), (bottom - offset).toFloat())
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    override fun draw(canvas: Canvas, offset: Int, draw: ShareDrawContext) {
+        val rect = draw.rect.apply {
+            set(left.toFloat(), (top - offset).toFloat(), right.toFloat(), (bottom - offset).toFloat())
+        }
+        val paint = draw.fillPaint
         paint.color = fill
         paint.style = Paint.Style.FILL
         canvas.drawRoundRect(rect, radius, radius, paint)
@@ -163,20 +200,22 @@ private class ShareImageOp(
     private val radius: Float,
 ) : ShareOp {
     override val bottom: Int = top + height
-    override fun draw(canvas: Canvas, offset: Int) {
-        val rect = RectF(
-            left.toFloat(),
-            (top - offset).toFloat(),
-            (left + width).toFloat(),
-            (top - offset + height).toFloat(),
-        )
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            flags = flags or Paint.FILTER_BITMAP_FLAG
+    override fun draw(canvas: Canvas, offset: Int, draw: ShareDrawContext) {
+        val rect = draw.rect.apply {
+            set(
+                left.toFloat(),
+                (top - offset).toFloat(),
+                (left + width).toFloat(),
+                (top - offset + height).toFloat(),
+            )
+        }
+        val clip = draw.clipPath.apply {
+            reset()
+            addRoundRect(rect, radius, radius, Path.Direction.CW)
         }
         canvas.save()
-        val clip = Path().apply { addRoundRect(rect, radius, radius, Path.Direction.CW) }
         canvas.clipPath(clip)
-        canvas.drawBitmap(bitmap, null, rect, paint)
+        canvas.drawBitmap(bitmap, null, rect, draw.imagePaint)
         canvas.restore()
     }
 }
@@ -191,17 +230,20 @@ private class ShareLineOp(
 ) : ShareOp {
     override val top: Int = min(y1, y2).toInt()
     override val bottom: Int = max(y1, y2).toInt() + 1
-    override fun draw(canvas: Canvas, offset: Int) {
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            this.color = color
-            strokeWidth = this@ShareLineOp.width
-            style = Paint.Style.STROKE
-        }
+    override fun draw(canvas: Canvas, offset: Int, draw: ShareDrawContext) {
+        val paint = draw.linePaint
+        paint.color = color
+        paint.strokeWidth = width
         canvas.drawLine(x1, y1 - offset, x2, y2 - offset, paint)
     }
 }
 
-private data class ShareContent(val ops: List<ShareOp>, val breaks: List<Int>, val height: Int)
+private data class ShareContent(
+    val ops: List<ShareOp>,
+    val breaks: List<Int>,
+    val height: Int,
+    val images: List<Bitmap>,
+)
 
 private class ShareContentBuilder(
     private val context: Context,
@@ -209,19 +251,26 @@ private class ShareContentBuilder(
     private val assistant: String,
     private val user: String?,
     private val includeUser: Boolean,
+    private val isCancelled: () -> Boolean = { false },
 ) {
     private val ops = mutableListOf<ShareOp>()
     private val breaks = sortedSetOf<Int>()
     private val imageCache = HashMap<String, Bitmap?>()
+    private val images = mutableListOf<Bitmap>()
 
     fun build(): ShareContent {
-        var cursor = 0
-        if (includeUser && !user.isNullOrBlank()) cursor = addUserQuestion(user, cursor)
-        val blocks = parseAiMarkdown(assistant, Color(palette.accent), Color(palette.codeBg))
-        cursor = addBlocks(blocks, 0, cursor, SHARE_CONTENT_WIDTH)
-        if (cursor <= 0) cursor = 1
-        breaks += cursor
-        return ShareContent(ops, breaks.toList(), cursor)
+        try {
+            var cursor = 0
+            if (includeUser && !user.isNullOrBlank()) cursor = addUserQuestion(user, cursor)
+            val blocks = parseAiMarkdown(assistant, Color(palette.accent), Color(palette.codeBg))
+            cursor = addBlocks(blocks, 0, cursor, SHARE_CONTENT_WIDTH)
+            if (cursor <= 0) cursor = 1
+            breaks += cursor
+            return ShareContent(ops, breaks.toList(), cursor, images.toList())
+        } catch (t: Throwable) {
+            images.forEach { image -> if (!image.isRecycled) image.recycle() }
+            throw t
+        }
     }
 
     private fun addUserQuestion(text: String, y: Int): Int {
@@ -248,6 +297,7 @@ private class ShareContentBuilder(
     private fun addBlocks(blocks: List<AiMarkdownBlock>, x: Int, y: Int, width: Int): Int {
         var cursor = y
         for (block in blocks) {
+            if (isCancelled()) throw InterruptedException("Share image cancelled")
             cursor = when (block) {
                 is AiMarkdownBlock.Paragraph -> addParagraph(block.text, x, cursor, width)
                 is AiMarkdownBlock.Heading -> addHeading(block, x, cursor, width)
@@ -290,6 +340,7 @@ private class ShareContentBuilder(
             runCatching { loadShareImage(block.url) }.getOrNull()
         }
         if (bitmap == null) return addImagePlaceholder(block, x, y, width)
+        if (images.none { it === bitmap }) images += bitmap
         val scale = min(
             width.toFloat() / bitmap.width.coerceAtLeast(1),
             SHARE_IMAGE_MAX_HEIGHT.toFloat() / bitmap.height.coerceAtLeast(1),
@@ -478,6 +529,7 @@ private fun drawSharePage(
     end: Int,
     pageIndex: Int,
     pageCount: Int,
+    appIcon: Drawable?,
 ): Bitmap {
     val bodyHeight = max(1, end - start)
     val pageHeight = max(SHARE_PAGE_MIN_HEIGHT, SHARE_BODY_TOP + bodyHeight + SHARE_FOOTER_HEIGHT + SHARE_BOTTOM_MARGIN)
@@ -485,12 +537,13 @@ private fun drawSharePage(
     val canvas = Canvas(bitmap)
     canvas.drawColor(palette.pageBg)
     drawCard(canvas, palette, pageHeight)
-    drawHeader(context, canvas, palette, title)
+    drawHeader(context, canvas, palette, title, appIcon)
+    val draw = ShareDrawContext()
     canvas.save()
     canvas.translate(SHARE_CONTENT_LEFT.toFloat(), SHARE_BODY_TOP.toFloat())
     canvas.clipRect(0f, 0f, SHARE_CONTENT_WIDTH.toFloat(), bodyHeight.toFloat())
     content.ops.forEach { op ->
-        if (op.bottom > start && op.top < end) op.draw(canvas, start)
+        if (op.bottom > start && op.top < end) op.draw(canvas, start, draw)
     }
     canvas.restore()
     drawFooter(context, canvas, palette, pageHeight, pageIndex, pageCount)
@@ -522,6 +575,7 @@ private fun drawHeader(
     canvas: Canvas,
     palette: SharePalette,
     title: String,
+    icon: Drawable?,
 ) {
     val iconSize = 64
     val iconTop = SHARE_OUTER + 42
@@ -530,7 +584,6 @@ private fun drawHeader(
     val gap = 16
     val brandLeft = SHARE_CONTENT_RIGHT - brandWidth
     val iconLeft = brandLeft - gap - iconSize
-    val icon = runCatching { context.packageManager.getApplicationIcon(context.packageName) }.getOrNull()
     if (icon != null) {
         icon.setBounds(iconLeft, iconTop, iconLeft + iconSize, iconTop + iconSize)
         icon.draw(canvas)
@@ -605,21 +658,40 @@ internal fun renderAiShareImages(
     includeUser: Boolean,
     dark: Boolean,
     outputRoot: File,
+    isCancelled: () -> Boolean = { false },
 ): AiShareResult {
     val palette = if (dark) ShareDarkPalette else ShareLightPalette
-    val content = ShareContentBuilder(context, palette, assistant, user, includeUser).build()
+    val content = ShareContentBuilder(context, palette, assistant, user, includeUser, isCancelled).build()
     val slices = pageSlices(content)
     outputRoot.mkdirs()
+    // 应用图标每页都要画，整个渲染只取一次。
+    val appIcon = runCatching { context.packageManager.getApplicationIcon(context.packageName) }.getOrNull()
     val files = mutableListOf<File>()
     val heights = mutableListOf<Int>()
-    slices.forEachIndexed { index, slice ->
-        if (Thread.currentThread().isInterrupted) throw InterruptedException("Share image cancelled")
-        val bitmap = drawSharePage(context, palette, content, title, slice.first, slice.second, index, slices.size)
-        heights += bitmap.height
-        val file = File(outputRoot, "TsukiSU-" + (index + 1) + ".png")
-        FileOutputStream(file).use { out -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, out) }
-        bitmap.recycle()
-        files += file
+    try {
+        slices.forEachIndexed { index, slice ->
+            if (isCancelled() || Thread.currentThread().isInterrupted) {
+                throw InterruptedException("Share image cancelled")
+            }
+            val bitmap = drawSharePage(
+                context, palette, content, title, slice.first, slice.second, index, slices.size, appIcon,
+            )
+            try {
+                heights += bitmap.height
+                val file = File(outputRoot, "TsukiSU-" + (index + 1) + ".webp")
+                FileOutputStream(file).use { out ->
+                    bitmap.compress(shareImageCompressFormat(), SHARE_WEBP_QUALITY, out)
+                }
+                files += file
+            } finally {
+                bitmap.recycle()
+            }
+        }
+    } finally {
+        // 分享图内嵌的图片只在本次渲染期间使用，画完立即回收，避免长图多图时等待 GC 才释放原生内存。
+        content.images.forEach { image ->
+            if (!image.isRecycled) image.recycle()
+        }
     }
     return AiShareResult(files, SHARE_PAGE_WIDTH, heights)
 }
@@ -655,17 +727,9 @@ private fun downloadShareImage(url: String): ByteArray? {
     // 公网 Markdown 图：http/https 都放行，但内网/环回/链路本地/元数据主机禁止，
     // 每一跳重定向都重新过 scheme + 主机名校验，DNS 建连侧再复验一次。
     val guarded = AiImageUrlGuard.validate(url, AiImageUrlGuard.Policy.PUBLIC_MARKDOWN) ?: return null
-    val client = ksuApp.okhttpClient.newBuilder()
-        .connectTimeout(10, TimeUnit.SECONDS)
-        .readTimeout(20, TimeUnit.SECONDS)
-        .dns(AiImageUrlGuard.verifyingDns(allowPrivate = false))
-        .addNetworkInterceptor(
-            AiImageUrlGuard.redirectGuardInterceptor(AiImageUrlGuard.Policy.PUBLIC_MARKDOWN, null),
-        )
-        .build()
     val request = Request.Builder().url(guarded).build()
     return runCatching {
-        client.newCall(request).execute().use { response ->
+        ShareImageHttpClient.newCall(request).execute().use { response ->
             if (!response.isSuccessful) return@use null
             val body = response.body ?: return@use null
             val source = body.source()
@@ -674,6 +738,15 @@ private fun downloadShareImage(url: String): ByteArray? {
         }
     }.getOrNull()
 }
+
+/** 分享图导出格式：API 30+ 用有损 WebP（编码比 PNG 快得多且体积更小），旧系统回退已废弃的 WEBP。 */
+@Suppress("DEPRECATION")
+private fun shareImageCompressFormat(): Bitmap.CompressFormat =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        Bitmap.CompressFormat.WEBP_LOSSY
+    } else {
+        Bitmap.CompressFormat.WEBP
+    }
 
 private fun decodeShareBitmap(bytes: ByteArray): Bitmap? {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -714,8 +787,8 @@ private fun textPaint(size: Float, color: Int, bold: Boolean = false, mono: Bool
         textSize = size
         typeface = when {
             mono -> Typeface.MONOSPACE
-            bold -> Typeface.create("sans-serif", Typeface.BOLD)
-            else -> Typeface.create("sans-serif", Typeface.NORMAL)
+            bold -> ShareTypefaceBold
+            else -> ShareTypefaceNormal
         }
     }
 }
@@ -733,18 +806,25 @@ private fun wrapLongLines(text: String, paint: TextPaint, maxWidth: Int): String
         val indentLength = line.indexOfFirst { it != ' ' && it != '\t' }.let { if (it < 0) line.length else it }
         val indent = line.substring(0, indentLength)
         val rest = line.substring(indentLength)
+        // 一次取完整行每个字符的步进宽度，逐字符累加判断是否超宽；
+        // 不再每加一个字符都重新 measureText(indent + current + ch)，避免长行 O(n²) 测量与字符串拼接。
+        val advances = FloatArray(rest.length)
+        paint.getTextWidths(rest, advances)
+        val indentWidth = paint.measureText(indent)
         val chunks = mutableListOf<String>()
         val current = StringBuilder()
-        rest.forEach { ch ->
-            if (current.isNotEmpty() &&
-                paint.measureText(indent + current.toString() + ch) > maxWidth
-            ) {
-                chunks += indent + current.toString()
+        var currentWidth = indentWidth
+        rest.forEachIndexed { index, ch ->
+            val advance = advances[index]
+            if (current.isNotEmpty() && currentWidth + advance > maxWidth) {
+                chunks += indent + current
                 current.clear()
+                currentWidth = indentWidth
             }
             current.append(ch)
+            currentWidth += advance
         }
-        if (current.isNotEmpty()) chunks += indent + current.toString()
+        if (current.isNotEmpty()) chunks += indent + current
         chunks.joinToString("\n").ifEmpty { indent }
     }
 }

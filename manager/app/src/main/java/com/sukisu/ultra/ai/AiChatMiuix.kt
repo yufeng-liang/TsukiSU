@@ -292,11 +292,11 @@ fun AiChatMiuix(
     }
     // 点重命名图标弹出输入框；null 表示弹窗关闭。
     var sessionToRename by remember { mutableStateOf<AiSession?>(null) }
-    // 清空当前会话消息：先弹破坏性确认，确认后才走 onClearHistory。
-    val clearHistoryDialog = rememberAiConfirmDialog(
+    // 清空所有会话：入口在会话弹窗标题右侧的删除图标，先弹破坏性确认，确认后才走 onClearAllSessions。
+    val clearAllSessionsDialog = rememberAiConfirmDialog(
         AiUiMode.Miuix,
         onConfirm = {
-            actions.onClearHistory()
+            actions.onClearAllSessions()
             closeSessions()
         },
     )
@@ -695,26 +695,6 @@ fun AiChatMiuix(
             }
         }
         val actionButtons: @Composable () -> Unit = {
-            // 与会话抽屉里的清空按钮共用同一个二次确认回调；空会话不提供清空入口。
-            if (state.messages.isNotEmpty()) {
-                val clearTitle = stringResource(R.string.ai_clear_history_title)
-                val clearMessage = stringResource(R.string.ai_clear_history_message)
-                val clearConfirm = stringResource(R.string.ai_clear_history_confirm)
-                IconButton(onClick = {
-                    haptics.tap()
-                    clearHistoryDialog.showConfirm(
-                        title = clearTitle,
-                        content = clearMessage,
-                        confirm = clearConfirm,
-                    )
-                }) {
-                    Icon(
-                        imageVector = Icons.Rounded.DeleteSweep,
-                        contentDescription = stringResource(R.string.ai_clear_history_action),
-                        tint = colorScheme.onBackground,
-                    )
-                }
-            }
             IconButton(onClick = {
                 haptics.tap()
                 showSessions = true
@@ -752,10 +732,6 @@ fun AiChatMiuix(
                 }
             }
             val glassActions: @Composable () -> Unit = {
-                // 与会话抽屉里的清空按钮共用同一个二次确认回调；空会话不提供清空入口。
-                val clearTitle = stringResource(R.string.ai_clear_history_title)
-                val clearMessage = stringResource(R.string.ai_clear_history_message)
-                val clearConfirm = stringResource(R.string.ai_clear_history_confirm)
                 Row(
                     modifier = Modifier
                         .height(GlassTopAppBarDefaults.ButtonSize)
@@ -770,26 +746,6 @@ fun AiChatMiuix(
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (state.messages.isNotEmpty()) {
-                        IconButton(
-                            onClick = {
-                                haptics.tap()
-                                clearHistoryDialog.showConfirm(
-                                    title = clearTitle,
-                                    content = clearMessage,
-                                    confirm = clearConfirm,
-                                )
-                            },
-                            minWidth = GlassTopAppBarDefaults.ButtonSize,
-                            minHeight = GlassTopAppBarDefaults.ButtonSize,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.DeleteSweep,
-                                contentDescription = stringResource(R.string.ai_clear_history_action),
-                                tint = colorScheme.onBackground,
-                            )
-                        }
-                    }
                     IconButton(
                         onClick = {
                             haptics.tap()
@@ -1011,7 +967,11 @@ fun AiChatMiuix(
                 page = plusPage,
                 servers = state.mcpServers,
                 selectedIds = selectedMcpIds,
-                onPageChange = { plusPage = it },
+                onPageChange = { next ->
+                    plusPage = next
+                    // 进入 MCP 页时刷新已启用服务器的工具清单，避免「已启用 N 个工具」读到空缓存。
+                    if (next == AiPlusSheetPage.MCP) actions.onRefreshMcpServers()
+                },
                 onPickImage = {
                     actions.onPickImage()
                     showPlusSheet = false
@@ -1123,6 +1083,9 @@ fun AiChatMiuix(
                                 modifier = Modifier.size(20.dp),
                             )
                         }
+                        val clearAllTitle = stringResource(R.string.ai_clear_all_sessions_title)
+                        val clearAllMessage = stringResource(R.string.ai_clear_all_sessions_message)
+                        val clearAllConfirm = stringResource(R.string.ai_clear_history_confirm)
                         Row(
                             modifier = Modifier.align(Alignment.Center),
                             verticalAlignment = Alignment.CenterVertically,
@@ -1144,6 +1107,28 @@ fun AiChatMiuix(
                                         style = MiuixTheme.textStyles.footnote2,
                                     )
                                 }
+                            }
+                        }
+                        // 清空所有会话的入口收在标题右侧，与左侧搜索图标对称；
+                        // 会话列表为空时不显示，避免对空表做无意义操作。
+                        if (state.sessions.isNotEmpty()) {
+                            IconButton(
+                                onClick = {
+                                    haptics.tap()
+                                    clearAllSessionsDialog.showConfirm(
+                                        title = clearAllTitle,
+                                        content = clearAllMessage,
+                                        confirm = clearAllConfirm,
+                                    )
+                                },
+                                modifier = Modifier.align(Alignment.CenterEnd),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.DeleteSweep,
+                                    contentDescription = stringResource(R.string.ai_clear_all_sessions_action),
+                                    tint = colorScheme.onSurface,
+                                    modifier = Modifier.size(20.dp),
+                                )
                             }
                         }
                     }
@@ -1221,38 +1206,16 @@ fun AiChatMiuix(
                         }
                     }
                 }
-                Row(
+                // 「新对话」独占整行；清空入口已挪到标题右侧的删除图标。
+                TextButton(
+                    text = stringResource(R.string.ai_new_chat),
+                    onClick = {
+                        actions.onNewSession()
+                        closeSessions()
+                    },
                     modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    if (state.messages.isNotEmpty()) {
-                        // onClick 不是 @Composable 作用域，文案必须先在这里取出
-                        val clearTitle = stringResource(R.string.ai_clear_history_title)
-                        val clearMessage = stringResource(R.string.ai_clear_history_message)
-                        val clearConfirm = stringResource(R.string.ai_clear_history_confirm)
-                        TextButton(
-                            text = stringResource(R.string.ai_clear_history_action),
-                            onClick = {
-                                clearHistoryDialog.showConfirm(
-                                    title = clearTitle,
-                                    content = clearMessage,
-                                    confirm = clearConfirm,
-                                )
-                            },
-                            modifier = Modifier.weight(1f),
-                            colors = destructiveTextButtonColorsMiuix(),
-                        )
-                    }
-                    TextButton(
-                        text = stringResource(R.string.ai_new_chat),
-                        onClick = {
-                            actions.onNewSession()
-                            closeSessions()
-                        },
-                        modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.textButtonColorsPrimary(),
-                    )
-                }
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                )
             },
         )
     }

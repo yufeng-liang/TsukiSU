@@ -320,23 +320,28 @@ internal fun UploadProgressDialogMaterial(
                     }
                 }
                 // 收录动作与关闭同一行：PR / 商店按钮取最近一版（onOpenStore 本来就不带版本）。
-                // FlowRow 让三枚按钮按自然宽度排，放不下时整枚折到下一行，避免窄屏/英文文案
-                // 下 Row 把最后一枚挤到 0 宽或从字中间换行。
+                // 左侧放收录动作（放不下时在自身区域内换行），「关闭」固定在行尾右对齐。
                 val actions = versions.firstOrNull()?.progress
                 val prUrl = actions?.prUrl
-                FlowRow(
+                Row(
                     modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    if (prUrl != null) {
-                        TextButton(onClick = { onOpenPr(prUrl) }) {
-                            Text(stringResource(R.string.module_upload_open_pr))
+                    FlowRow(
+                        modifier = Modifier.weight(1f),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (prUrl != null) {
+                            TextButton(onClick = { onOpenPr(prUrl) }) {
+                                Text(stringResource(R.string.module_upload_open_pr))
+                            }
                         }
-                    }
-                    if (actions.allowsStoreLink()) {
-                        TextButton(onClick = onOpenStore) {
-                            Text(stringResource(R.string.module_upload_progress_open_store))
+                        if (actions.allowsStoreLink()) {
+                            TextButton(onClick = onOpenStore) {
+                                Text(stringResource(R.string.module_upload_progress_open_store))
+                            }
                         }
                     }
                     TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) }

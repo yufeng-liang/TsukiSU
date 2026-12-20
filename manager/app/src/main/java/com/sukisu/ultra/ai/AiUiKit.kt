@@ -619,8 +619,8 @@ internal fun formatDurationShort(ms: Long): String {
 /** 测试连接成功时的绿色容器；Material 与 Miuix 两套按钮共用，避免各自散落色值。 */
 internal val AiTestSuccessContainer = UiSemanticColors.SuccessLight
 
-/** 亮绿容器上的文字与图标颜色：墨绿字，对比度约 8:1。 */
-internal val AiTestSuccessContent = UiSemanticColors.SuccessContent
+/** 亮绿容器上的文字颜色：按要求统一使用白色。 */
+internal val AiTestSuccessContent = Color.White
 
 /** 刷入成功态的图标底：与「测试连接成功」共用同一套语义绿，避免两处绿色不一致。 */
 internal val AiModuleFlashSuccessContainer = UiSemanticColors.SuccessLight

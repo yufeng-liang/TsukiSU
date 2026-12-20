@@ -260,7 +260,7 @@ fun AiChatScreen(
             }
         },
         onStop = tapped(model::stop),
-        onClearHistory = tapped(model::clearHistory),
+        onClearAllSessions = tapped(model::clearAllSessions),
         onApprove = tapped(model::approvePending),
         onApproveAlways = tapped(model::approveAlwaysForRequest),
         onDeny = tapped(model::denyPending),
@@ -308,6 +308,7 @@ fun AiChatScreen(
             model.setSessionMcpEnabled(id, enabled)
         },
         onAddMcpServer = model::addMcpServer,
+        onRefreshMcpServers = model::refreshMcpServers,
         onResumeQueue = tapped(model::resumeQueue),
         onEditQueued = model::editQueued,
         onDeleteQueued = tapped(model::removeQueued),
@@ -426,7 +427,7 @@ data class AiChatActions(
     val onInputChange: (String) -> Unit,
     val onSend: () -> Unit,
     val onStop: () -> Unit,
-    val onClearHistory: () -> Unit,
+    val onClearAllSessions: () -> Unit,
     val onApprove: () -> Unit,
     val onApproveAlways: () -> Unit,
     val onDeny: () -> Unit,
@@ -465,6 +466,8 @@ data class AiChatActions(
     val onToggleSessionMcp: (String, Boolean) -> Unit = { _, _ -> },
     /** 从聊天页加号弹层新增一个 MCP 服务器（写库并刷新列表）。 */
     val onAddMcpServer: (AiMcpServer) -> Unit = {},
+    /** 打开加号弹层的 MCP 页时刷新已启用服务器的工具清单（用于显示「已启用 N 个工具」）。 */
+    val onRefreshMcpServers: () -> Unit = {},
     /** 继续发送被暂停的待发送队列。 */
     val onResumeQueue: () -> Unit = {},
     /** 编辑一条待发送消息的文本。 */

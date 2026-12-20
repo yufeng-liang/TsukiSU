@@ -219,11 +219,11 @@ fun AiChatMaterial(
     }
     // 点重命名图标弹出输入框；null 表示弹窗关闭。
     var sessionToRename by remember { mutableStateOf<AiSession?>(null) }
-    // 清空当前会话消息：先弹破坏性确认，确认后才走 onClearHistory。
-    val clearHistoryDialog = rememberAiConfirmDialog(
+    // 清空所有会话：入口在会话弹窗标题右侧的删除图标，先弹破坏性确认，确认后才走 onClearAllSessions。
+    val clearAllSessionsDialog = rememberAiConfirmDialog(
         AiUiMode.Material,
         onConfirm = {
-            actions.onClearHistory()
+            actions.onClearAllSessions()
             closeSessions()
         },
     )
@@ -626,25 +626,6 @@ fun AiChatMaterial(
                     },
                     navigationIcon = { AiTopBarBackButton(onClick = actions.onBack) },
                     actions = {
-                        // 与会话抽屉里的清空按钮共用同一个二次确认回调；空会话不提供清空入口。
-                        if (state.messages.isNotEmpty()) {
-                            val clearTitle = stringResource(R.string.ai_clear_history_title)
-                            val clearMessage = stringResource(R.string.ai_clear_history_message)
-                            val clearConfirm = stringResource(R.string.ai_clear_history_confirm)
-                            IconButton(onClick = {
-                                haptics.tap()
-                                clearHistoryDialog.showConfirm(
-                                    title = clearTitle,
-                                    content = clearMessage,
-                                    confirm = clearConfirm,
-                                )
-                            }) {
-                                Icon(
-                                    imageVector = Icons.Rounded.DeleteSweep,
-                                    contentDescription = stringResource(R.string.ai_clear_history_action),
-                                )
-                            }
-                        }
                         IconButton(onClick = {
                             haptics.tap()
                             showSessions = true
@@ -784,7 +765,11 @@ fun AiChatMaterial(
                 page = plusPage,
                 servers = state.mcpServers,
                 selectedIds = selectedMcpIds,
-                onPageChange = { plusPage = it },
+                onPageChange = { next ->
+                    plusPage = next
+                    // 进入 MCP 页时刷新已启用服务器的工具清单，避免「已启用 N 个工具」读到空缓存。
+                    if (next == AiPlusSheetPage.MCP) actions.onRefreshMcpServers()
+                },
                 onPickImage = {
                     actions.onPickImage()
                     showPlusSheet = false
@@ -909,32 +894,28 @@ fun AiChatMaterial(
                                 }
                             }
                         }
-                        Row(
-                            modifier = Modifier.align(Alignment.CenterEnd),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            if (state.messages.isNotEmpty()) {
-                                // onClick 不是 @Composable 作用域，文案必须先在这里取出
-                                val clearTitle = stringResource(R.string.ai_clear_history_title)
-                                val clearMessage = stringResource(R.string.ai_clear_history_message)
-                                val clearConfirm = stringResource(R.string.ai_clear_history_confirm)
-                                TextButton(
-                                    onClick = {
-                                        clearHistoryDialog.showConfirm(
-                                            title = clearTitle,
-                                            content = clearMessage,
-                                            confirm = clearConfirm,
-                                        )
-                                    },
-                                    colors = destructiveTextButtonColors(),
-                                ) { Text(stringResource(R.string.ai_clear_history_action)) }
-                            }
-                            TextButton(
+                        // 清空所有会话的入口收在标题右侧（与搜索图标对称）；会话列表为空时不显示。
+                        if (state.sessions.isNotEmpty()) {
+                            val clearAllTitle = stringResource(R.string.ai_clear_all_sessions_title)
+                            val clearAllMessage = stringResource(R.string.ai_clear_all_sessions_message)
+                            val clearAllConfirm = stringResource(R.string.ai_clear_history_confirm)
+                            IconButton(
                                 onClick = {
-                                    actions.onNewSession()
-                                    closeSessions()
+                                    haptics.tap()
+                                    clearAllSessionsDialog.showConfirm(
+                                        title = clearAllTitle,
+                                        content = clearAllMessage,
+                                        confirm = clearAllConfirm,
+                                    )
                                 },
-                            ) { Text(stringResource(R.string.ai_new_chat)) }
+                                modifier = Modifier.align(Alignment.CenterEnd),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.DeleteSweep,
+                                    contentDescription = stringResource(R.string.ai_clear_all_sessions_action),
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
                         }
                     }
                 }
@@ -1002,6 +983,14 @@ fun AiChatMaterial(
                         }
                     }
                 }
+                // 「新对话」独占整行；清空入口已挪到标题右侧的删除图标。
+                TextButton(
+                    onClick = {
+                        actions.onNewSession()
+                        closeSessions()
+                    },
+                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                ) { Text(stringResource(R.string.ai_new_chat)) }
             }
 
             }

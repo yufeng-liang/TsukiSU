@@ -325,26 +325,33 @@ internal fun UploadProgressDialogMiuix(
                     }
                 }
                 // 收录动作与关闭同一行：PR / 商店按钮取最近一版（onOpenStore 本来就不带版本）。
+                // 左侧放收录动作（放不下时在自身区域内换行），「关闭」固定在行尾右对齐。
                 // 横向留白直接沿用 OverlayDialog 自带的 24dp insideMargin，与正文卡片、其他弹窗
                 // 的按钮对齐；不要在这里再叠 padding，否则按钮会比卡片还窄一圈。
                 val actions = versions.firstOrNull()?.progress
                 val prUrl = actions?.prUrl
-                FlowRow(
+                Row(
                     modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    if (prUrl != null) {
-                        TextButton(
-                            text = stringResource(R.string.module_upload_open_pr),
-                            onClick = { onOpenPr(prUrl) },
-                        )
-                    }
-                    if (actions.allowsStoreLink()) {
-                        TextButton(
-                            text = stringResource(R.string.module_upload_progress_open_store),
-                            onClick = onOpenStore,
-                        )
+                    FlowRow(
+                        modifier = Modifier.weight(1f),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (prUrl != null) {
+                            TextButton(
+                                text = stringResource(R.string.module_upload_open_pr),
+                                onClick = { onOpenPr(prUrl) },
+                            )
+                        }
+                        if (actions.allowsStoreLink()) {
+                            TextButton(
+                                text = stringResource(R.string.module_upload_progress_open_store),
+                                onClick = onOpenStore,
+                            )
+                        }
                     }
                     TextButton(
                         colors = MiuixButtonDefaults.textButtonColorsPrimary(),

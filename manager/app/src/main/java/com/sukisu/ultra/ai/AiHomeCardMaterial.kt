@@ -416,7 +416,7 @@ internal fun AiConfigEditorMaterial(
                         )
                         testState.message != null -> ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.error,
-                            contentColor = MaterialTheme.colorScheme.onError,
+                            contentColor = androidx.compose.ui.graphics.Color.White,
                         )
                         else -> ButtonDefaults.buttonColors()
                     },

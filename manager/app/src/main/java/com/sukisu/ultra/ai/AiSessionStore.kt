@@ -264,6 +264,8 @@ object AiSessionStore {
 
         data class Put(val session: AiSession, override val generation: Int) : Op
         data class Delete(val id: String, override val generation: Int) : Op
+        /** 清空全部会话：写空索引并删除目录里的会话文件与附件快照。 */
+        data class DeleteAll(override val generation: Int) : Op
         /** 附件旁路快照随会话一起走串行队列，避免与会话文件写入交错。 */
         data class PutAttachments(
             val sessionId: String,
@@ -494,6 +496,24 @@ object AiSessionStore {
         if (activeId() == id) {
             prefs().edit().remove(KEY_ACTIVE).apply()
         }
+    }
+
+    /**
+     * 清空全部会话：索引、当前会话 id、会话文件与附件快照一起清掉。
+     *
+     * 递增 [restoreGeneration] 让清空之前已经排进落盘队列、还没执行的旧写入失效，
+     * 否则刚删完的会话可能被队列里迟到的 Put 重新写回磁盘和索引。
+     * 旧版迁移遗留的 blob（[KEY_SESSIONS]）也一并删除，避免下次读取时被 [pendingLegacyLocked] 补回列表。
+     */
+    fun deleteAll() {
+        val generation = synchronized(lock) {
+            liveIndex = emptyList()
+            cache.clear()
+            restoreGeneration++
+            restoreGeneration
+        }
+        prefs().edit().remove(KEY_ACTIVE).remove(KEY_SESSIONS).apply()
+        queue.trySend(Op.DeleteAll(generation))
     }
 
     /**
@@ -743,6 +763,16 @@ object AiSessionStore {
                 // 会话删掉后附件快照一并清理，不留垃圾。
                 runCatching { attachFileFor(op.id).delete() }
                 synchronized(lock) { cache.remove(op.id) }
+            }
+
+            is Op.DeleteAll -> {
+                if (isStale(op.generation)) return
+                // 同样先写空索引、再清文件：中途被杀时索引已经指向空表，不会复活旧会话。
+                writeIndex(emptyList())
+                dir().listFiles()?.forEach { file ->
+                    runCatching { if (file.isDirectory) file.deleteRecursively() else file.delete() }
+                }
+                synchronized(lock) { cache.clear() }
             }
 
             is Op.PutAttachments -> {

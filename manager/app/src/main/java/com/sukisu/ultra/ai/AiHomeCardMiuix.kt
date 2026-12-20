@@ -418,7 +418,7 @@ internal fun AiConfigEditorMiuix(
                 )
                 testState.message != null -> ButtonDefaults.buttonColors(
                     color = colorScheme.error,
-                    contentColor = colorScheme.onError,
+                    contentColor = androidx.compose.ui.graphics.Color.White,
                 )
                 else -> ButtonDefaults.buttonColors()
             },
@@ -1405,14 +1405,21 @@ private fun AiProviderRowMiuix(
 ) {
     val rowBackground = if (isCurrent) colorScheme.primaryContainer else colorScheme.surfaceContainerHigh
     val rowContent = if (isCurrent) colorScheme.onPrimaryContainer else colorScheme.onBackground
-    // 每行都描一圈边：非当前项与卡片底色区分开，当前项用主题色描边保持整体一致。
-    val rowBorder = if (isCurrent) colorScheme.primary else colorScheme.outline.copy(alpha = 0.5f)
+    // 非当前项描一圈边与卡片底色区分开；当前项已经有主题蓝底和打勾标识选中，
+    // 外边框会和内部选中底色形成双层描边，因此选中态不再描边。
+    val rowBorder = colorScheme.outline.copy(alpha = 0.5f)
     val haptics = rememberAiHaptics()
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .squircleSurface(color = rowBackground, cornerRadius = 14.dp)
-            .squircleBorder(width = 1.dp, color = rowBorder, cornerRadius = 14.dp)
+            .then(
+                if (isCurrent) {
+                    Modifier
+                } else {
+                    Modifier.squircleBorder(width = 1.dp, color = rowBorder, cornerRadius = 14.dp)
+                },
+            )
             .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),

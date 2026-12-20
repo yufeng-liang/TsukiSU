@@ -963,6 +963,32 @@ class AiChatViewModel : ViewModel() {
         }
     }
 
+    /**
+     * 刷新已启用 MCP 服务器的工具清单，并同步到加号弹层的数据源 [AiChatUiState.mcpServers]。
+     *
+     * 「已启用 N 个工具」数的是 [AiMcpServer.tools] 缓存，而内置酷安 MCP 的工具缓存只有进过设置页
+     * 详情（或新加服务器）才会写入；直接从聊天页点加号进 MCP 页时缓存是空表，就会误显示 0。
+     * 进入 MCP 页时调用：先确保内置服务注册并同步端口，再逐个刷新已启用服务器；
+     * 必须串行刷新，因为 [refreshMcpTools] 内部的 [AiMcpSettings.updateTools] 是对整张配置表做
+     * 读-改-写，多个服务器并发刷新会互相覆盖掉对方刚写入的工具清单。每刷新完一个就重读列表更新界面。
+     */
+    fun refreshMcpServers() {
+        viewModelScope.launch {
+            val servers = withContext(Dispatchers.IO) {
+                runCatching { LocalMcpServer.ensureRegistered() }
+                runCatching { AiMcpSettings.list().filter { it.enabled } }.getOrNull()
+            } ?: return@launch
+            _uiState.update { it.copy(mcpServers = servers) }
+            for (server in servers) {
+                refreshMcpTools(server)
+                val refreshed = withContext(Dispatchers.IO) {
+                    runCatching { AiMcpSettings.list().filter { it.enabled } }.getOrNull()
+                } ?: continue
+                _uiState.update { it.copy(mcpServers = refreshed) }
+            }
+        }
+    }
+
     /** 从聊天页新增 MCP 服务器：写库后刷新会话可见的服务器列表，并拉一遍 tools/list。 */
     fun addMcpServer(server: AiMcpServer) {
         viewModelScope.launch(Dispatchers.IO) {
@@ -1462,6 +1488,34 @@ class AiChatViewModel : ViewModel() {
         val page = pages[fallbackSuggestionRotation % pages.size]
         fallbackSuggestionRotation++
         return page.map { aiContext.getString(it.titleRes) }
+    }
+
+    /**
+     * 清空所有会话：删除本机全部会话文件、附件快照与当前会话 id，再新建一个空会话回到初始态。
+     *
+     * 和 [clearHistory] 不同，这里清的是所有会话而不只是当前会话，所以走 [AiSessionStore.deleteAll]
+     * （会同时让清空前排队未执行的旧落盘失效）；最后调用 [createNewSession] 保证界面仍有一条可用会话。
+     */
+    fun clearAllSessions() {
+        val activeImagePaths = collectMessageImagePaths(_uiState.value.messages)
+        // 停止生成并递增代数闸门，清空后旧协程 / 旧建议响应不能写回新会话。
+        endActiveRunForSessionChange()
+        AiSettings.clearHistory()
+        AiSessionStore.deleteAll()
+        resetStarterCards()
+        _uiState.update {
+            it.copy(
+                error = null,
+                suggestions = defaultSuggestions(),
+                suggestionsLoading = false,
+            )
+        }
+        if (activeImagePaths.isNotEmpty()) {
+            viewModelScope.launch(Dispatchers.IO) {
+                deleteMessageImageCache(aiContext.cacheDir, activeImagePaths)
+            }
+        }
+        createNewSession(persistCurrent = false)
     }
 
     fun clearHistory() {

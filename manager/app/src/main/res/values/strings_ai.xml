@@ -707,17 +707,22 @@
   <string name="ai_slow_status_6">Almost there…</string>
   <string name="ai_clear_history_title">Clear this conversation?</string>
   <string name="ai_clear_history_message">Only the messages in this conversation will be cleared. Other conversations stay on this device.</string>
+  <string name="ai_clear_all_sessions_action">Clear all sessions</string>
+  <string name="ai_clear_all_sessions_title">Clear all sessions?</string>
+  <string name="ai_clear_all_sessions_message">Every session and its chat history, images, and file attachments will be removed from this device. This cannot be undone.</string>
   <!-- AI 消息分享图 -->
   <string name="ai_share">Share</string>
   <string name="ai_share_title">Share image</string>
   <string name="ai_share_include_question">Include my question</string>
   <string name="ai_share_include_question_summary">Adds the message that started this reply to the image.</string>
   <string name="ai_share_style">Image style</string>
+  <string name="ai_share_render_theme">Render theme</string>
   <string name="ai_share_style_light">Light</string>
   <string name="ai_share_style_dark">Dark</string>
   <string name="ai_share_save">Save to gallery</string>
-  <string name="ai_share_saved">Saved to gallery</string>
-  <string name="ai_share_save_failed">Could not save the image</string>
+  <string name="ai_share_saving">Saving…</string>
+  <string name="ai_share_saved">Saved</string>
+  <string name="ai_share_save_failed">Save failed</string>
   <string name="ai_share_share">Share</string>
   <string name="ai_share_generating">Creating image…</string>
   <string name="ai_share_failed">Could not create the share image</string>
