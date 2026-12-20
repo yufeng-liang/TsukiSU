@@ -6,11 +6,14 @@ import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -678,28 +681,37 @@ private fun FilterRow(
         labels.forEach { (filter, label) ->
             val active = filter == selected
             // 触摸区 48dp、视觉高度仍是 28dp：chip 自身不该长胖，但手指要够得着。
-            // 直接给 Text 加 heightIn 会把背景色一起拉高，所以拿 Box 单独撑触摸区。
+            // 点击态的交互指示必须挂在真正有圆角背景的内层 Box 上，并先 clip 再 indication，
+            // 否则水波纹会按外层 48dp 的矩形铺开，冒出 chip 上下（见今天修的「已收录」chip）。
+            val interactionSource = remember { MutableInteractionSource() }
             Box(
                 modifier = Modifier
                     .heightIn(min = 48.dp)
                     .selectable(
                         selected = active,
+                        interactionSource = interactionSource,
+                        indication = null,
                         // 四个 chip 是互斥的筛选条件，不是四个页面：RadioButton 才念得出「单选、已选」。
                         role = Role.RadioButton,
                         onClick = { onFilter(filter) },
                     ),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(
+                Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
                         .background(if (active) colorScheme.primary else colorScheme.surfaceContainer)
+                        .indication(interactionSource, LocalIndication.current)
                         .padding(horizontal = 12.dp, vertical = 6.dp),
-                    text = stringResource(label),
-                    style = MiuixTheme.textStyles.footnote1,
-                    fontWeight = if (active) FontWeight.Medium else FontWeight.Normal,
-                    color = if (active) colorScheme.onPrimary else colorScheme.onSurfaceVariantSummary,
-                )
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = stringResource(label),
+                        style = MiuixTheme.textStyles.footnote1,
+                        fontWeight = if (active) FontWeight.Medium else FontWeight.Normal,
+                        color = if (active) colorScheme.onPrimary else colorScheme.onSurfaceVariantSummary,
+                    )
+                }
             }
         }
     }

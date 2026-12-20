@@ -41,6 +41,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -427,6 +428,8 @@ private fun HistoryCardMiuix(
                     // 上「这一版到哪了」是主信息，按正文小字放大一档。
                     Box(
                         modifier = Modifier
+                            // 先按徽标的 8dp 圆角裁剪再挂点击态，水波纹才贴着圆角签不冒出四角。
+                            .clip(RoundedCornerShape(8.dp))
                             .clickable(onClick = onOpenProgress)
                             .background(
                                 color = when (stage) {
