@@ -426,7 +426,9 @@ fun ModuleUploadListMiuix(
                                     // 刷新中不画：那一刻下拉指示器正悬在列表顶上转，
                                     // 两条进度说同一件事，一条就够 —— 这条留给它管不到的
                                     // 「首次载入」和「查重」。
-                                    if (state.busy && !state.refreshing) {
+                                    // 短于 300ms 的忙碌不露头：重新进入页面时本地扫描一闪而过，
+                                    // 直接画进度条反而像页面卡了一下。
+                                    if (rememberDelayedBusy(state.busy && !state.refreshing)) {
                                         LinearProgressIndicator(
                                             progress = null,
                                             modifier = Modifier.fillMaxSize(),

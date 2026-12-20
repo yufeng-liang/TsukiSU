@@ -280,7 +280,7 @@ fun ModuleUploadListMaterial(
                             .fillMaxWidth()
                             .height(3.dp),
                     ) {
-                        if (state.busy && !state.refreshing) {
+                        if (rememberDelayedBusy(state.busy && !state.refreshing)) {
                             LinearProgressIndicator(modifier = Modifier.fillMaxSize())
                         }
                     }

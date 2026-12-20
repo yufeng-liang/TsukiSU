@@ -575,7 +575,7 @@ class SettingsRepositoryImpl internal constructor(
         set(value) = prefs.edit { putBoolean(KEY_KEEP_MODULE_ZIP, value) }
 
     override var autoDeleteUpdateApk: Boolean
-        get() = prefs.getBoolean(KEY_AUTO_DELETE_UPDATE_APK, false)
+        get() = prefs.getBoolean(KEY_AUTO_DELETE_UPDATE_APK, true)
         set(value) = prefs.edit { putBoolean(KEY_AUTO_DELETE_UPDATE_APK, value) }
 
     override var appIconId: String

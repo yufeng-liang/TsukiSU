@@ -22,7 +22,7 @@ data class SettingsUiState(
     val checkUpdate: Boolean = true,
     val checkModuleUpdate: Boolean = true,
     val autoDeleteModuleZip: Boolean = false,
-    val autoDeleteUpdateApk: Boolean = false,
+    val autoDeleteUpdateApk: Boolean = true,
     val appIconId: String = BuiltinAppIcons.DEFAULT_ID,
     val appIconDynamicColor: Boolean = false,
     val themeMode: Int = 0,

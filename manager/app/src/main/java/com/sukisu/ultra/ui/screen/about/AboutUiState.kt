@@ -13,7 +13,7 @@ data class AboutUiState(
     val links: List<LinkInfo>,
     val checkUpdate: Boolean = true,
     val checkModuleUpdate: Boolean = true,
-    val autoDeleteUpdateApk: Boolean = false,
+    val autoDeleteUpdateApk: Boolean = true,
 )
 
 @Immutable
