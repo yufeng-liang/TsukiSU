@@ -83,6 +83,15 @@ object AiMcpSettings {
         encodeDefaults = true
     }
 
+    /**
+     * 串行化配置的「读整表 → 改一项 → 写整表」。
+     *
+     * updateTools / update / add / remove 都是读出当前列表、改完再整表覆盖保存；聊天页刷新工具
+     * 与设置页保存可能在不同线程同时发生，不串行的话后写的一方会用旧列表盖掉对方刚写入的工具清单。
+     * JVM 的 synchronized 可重入，所以 updateTools 内再调 update/save 不会自锁。
+     */
+    private val writeLock = Any()
+
     private fun prefs() = aiContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     /** 是否出现过「有密文但解不开」的情况（典型是换机恢复后 Keystore 密钥缺失）。 */
@@ -119,38 +128,42 @@ object AiMcpSettings {
      *   避免进程内列表和磁盘不一致。返回值可被调用方忽略（备份恢复路径就是如此）。
      */
     fun save(servers: List<AiMcpServer>): Boolean {
-        val unique = LinkedHashMap<String, AiMcpServer>()
-        servers.forEach { server ->
-            val id = server.id.trim()
-            if (id.isEmpty()) return@forEach
-            unique[id] = server.copy(id = id)
-        }
-        val p = prefs()
-        if (undecryptable) {
-            // 换机恢复后 Keystore 密钥不随备份，旧密文注定解不开。先把原始密文抄到
-            // servers_unreadable 留证，再写入用户的新配置；stash 不参与正常读取，
-            // 也不会覆盖用户刚保存的列表，只是给后续恢复尝试留一份原始数据。
-            p.getString(KEY_SERVERS, null)?.let { raw ->
-                p.edit().putString(KEY_SERVERS_RECOVERY_STASH, raw).apply()
+        synchronized(writeLock) {
+            val unique = LinkedHashMap<String, AiMcpServer>()
+            servers.forEach { server ->
+                val id = server.id.trim()
+                if (id.isEmpty()) return@forEach
+                unique[id] = server.copy(id = id)
             }
+            val p = prefs()
+            if (undecryptable) {
+                // 换机恢复后 Keystore 密钥不随备份，旧密文注定解不开。先把原始密文抄到
+                // servers_unreadable 留证，再写入用户的新配置；stash 不参与正常读取，
+                // 也不会覆盖用户刚保存的列表，只是给后续恢复尝试留一份原始数据。
+                p.getString(KEY_SERVERS, null)?.let { raw ->
+                    p.edit().putString(KEY_SERVERS_RECOVERY_STASH, raw).apply()
+                }
+            }
+            val next = unique.values.toList()
+            // Keystore 不可用时硬失败会抛异常；这里收敛成"跳过本次落盘"，不能把设置页点崩。
+            val stored = runCatching { AiSecureStore.putString(p, KEY_SERVERS, json.encodeToString(next)) }
+            if (stored.isFailure) {
+                Log.w("AiMcpSettings", "保存 MCP 服务器列表失败，保留旧缓存未刷新", stored.exceptionOrNull())
+                return false
+            }
+            cache = next
+            undecryptable = false
+            listeners.forEach { runCatching { it() } }
+            return true
         }
-        val next = unique.values.toList()
-        // Keystore 不可用时硬失败会抛异常；这里收敛成"跳过本次落盘"，不能把设置页点崩。
-        val stored = runCatching { AiSecureStore.putString(p, KEY_SERVERS, json.encodeToString(next)) }
-        if (stored.isFailure) {
-            Log.w("AiMcpSettings", "保存 MCP 服务器列表失败，保留旧缓存未刷新", stored.exceptionOrNull())
-            return false
-        }
-        cache = next
-        undecryptable = false
-        listeners.forEach { runCatching { it() } }
-        return true
     }
 
     /** 新增服务器；同址条目已存在时并入（按 URL 去重，见 [mergeByUrl]），避免出现重复项。 */
     fun add(server: AiMcpServer) {
-        val normalized = server.copy(id = server.id.trim())
-        save(mergeByUrl(list(), normalized))
+        synchronized(writeLock) {
+            val normalized = server.copy(id = server.id.trim())
+            save(mergeByUrl(list(), normalized))
+        }
     }
 
     /**
@@ -189,25 +202,31 @@ object AiMcpSettings {
 
     /** 按 id 更新服务器；找不到时追加。 */
     fun update(server: AiMcpServer) {
-        val normalized = server.copy(id = server.id.trim())
-        val current = list()
-        val next = if (current.any { it.id == normalized.id }) {
-            current.map { if (it.id == normalized.id) normalized else it }
-        } else {
-            current + normalized
+        synchronized(writeLock) {
+            val normalized = server.copy(id = server.id.trim())
+            val current = list()
+            val next = if (current.any { it.id == normalized.id }) {
+                current.map { if (it.id == normalized.id) normalized else it }
+            } else {
+                current + normalized
+            }
+            save(next)
         }
-        save(next)
     }
 
     /** 只覆盖工具缓存，名称、地址和用户关掉的开关都保留（详情页刷新工具时用）。 */
     fun updateTools(id: String, tools: List<AiMcpToolInfo>) {
-        val current = list().firstOrNull { it.id == id.trim() } ?: return
-        update(current.copy(tools = tools))
+        synchronized(writeLock) {
+            val current = list().firstOrNull { it.id == id.trim() } ?: return
+            update(current.copy(tools = tools))
+        }
     }
 
     /** 按 id 删除服务器。 */
     fun remove(id: String) {
-        save(list().filterNot { it.id == id.trim() })
+        synchronized(writeLock) {
+            save(list().filterNot { it.id == id.trim() })
+        }
     }
 
     /** 订阅配置变更（增改删、启停、工具缓存刷新）；返回取消订阅的句柄。 */

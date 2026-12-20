@@ -452,6 +452,10 @@ class AiChatViewModel : ViewModel() {
     private var stopEpoch = 0
     /** 会话标题刷新任务；新一轮完成后取消上一轮，避免旧标题晚到覆盖新标题。 */
     private var titleJob: Job? = null
+    /** MCP 工具刷新任务：重复进入 MCP 页时取消上一轮，避免并发刷新互相覆盖工具缓存。 */
+    private var mcpRefreshJob: Job? = null
+    @Volatile
+    private var mcpRefreshToken = 0
 
     // 流式增量的中转站：攒够 50ms 才写一次 UI，避免每个 chunk 都触发全列表重排。
     private val streamBuffer = StringBuilder()
@@ -466,6 +470,14 @@ class AiChatViewModel : ViewModel() {
     private var approvalDeferred: CompletableDeferred<Boolean>? = null
     private var questionDeferred: CompletableDeferred<String?>? = null
     private var historyGeneration = 0
+    /**
+     * 串行化「历史快照落盘」与「清空聊天记录 / 清空全部会话」。
+     *
+     * persistHistory 会先在 IO 线程做过滤/映射，如果清空动作在这期间完成，旧协程醒来后
+     * 仍会写回清空前的会话与旧版历史，导致刚清掉的内容复活。两边共用这把锁，并在锁内
+     * 复核代数，保证清空后旧落盘一定被放弃；清空前已在写的内容则由清空动作覆盖。
+     */
+    private val historyWriteLock = Any()
     /** 恢复重载的序号：只有最新一次重载的 IO 结果可以落回界面。 */
     private var restoreLoadToken = 0
     /**
@@ -973,18 +985,26 @@ class AiChatViewModel : ViewModel() {
      * 读-改-写，多个服务器并发刷新会互相覆盖掉对方刚写入的工具清单。每刷新完一个就重读列表更新界面。
      */
     fun refreshMcpServers() {
-        viewModelScope.launch {
+        mcpRefreshJob?.cancel()
+        val token = ++mcpRefreshToken
+        mcpRefreshJob = viewModelScope.launch {
             val servers = withContext(Dispatchers.IO) {
                 runCatching { LocalMcpServer.ensureRegistered() }
                 runCatching { AiMcpSettings.list().filter { it.enabled } }.getOrNull()
             } ?: return@launch
+            if (token != mcpRefreshToken) return@launch
             _uiState.update { it.copy(mcpServers = servers) }
-            for (server in servers) {
-                refreshMcpTools(server)
-                val refreshed = withContext(Dispatchers.IO) {
-                    runCatching { AiMcpSettings.list().filter { it.enabled } }.getOrNull()
-                } ?: continue
-                _uiState.update { it.copy(mcpServers = refreshed) }
+            // 整个「拉取工具 + 写回配置」放到 IO 线程：refreshMcpTools 成功后会同步调用
+            // AiMcpSettings.updateTools（涉及配置加密与落盘），不能占用主线程。
+            withContext(Dispatchers.IO) {
+                for (server in servers) {
+                    if (token != mcpRefreshToken) return@withContext
+                    refreshMcpTools(server)
+                    val refreshed = runCatching { AiMcpSettings.list().filter { it.enabled } }.getOrNull()
+                        ?: continue
+                    if (token != mcpRefreshToken) return@withContext
+                    _uiState.update { it.copy(mcpServers = refreshed) }
+                }
             }
         }
     }
@@ -1500,8 +1520,10 @@ class AiChatViewModel : ViewModel() {
         val activeImagePaths = collectMessageImagePaths(_uiState.value.messages)
         // 停止生成并递增代数闸门，清空后旧协程 / 旧建议响应不能写回新会话。
         endActiveRunForSessionChange()
-        AiSettings.clearHistory()
-        AiSessionStore.deleteAll()
+        synchronized(historyWriteLock) {
+            AiSettings.clearHistory()
+            AiSessionStore.deleteAll()
+        }
         resetStarterCards()
         _uiState.update {
             it.copy(
@@ -1524,7 +1546,7 @@ class AiChatViewModel : ViewModel() {
         suggestionRequestedGeneration = -1
         suggestionJob?.cancel()
         stop()
-        AiSettings.clearHistory()
+        synchronized(historyWriteLock) { AiSettings.clearHistory() }
         val activeId = _uiState.value.activeSessionId
         val activeImagePaths = collectMessageImagePaths(_uiState.value.messages)
         // 复用 resetStarterCards：它会取消在途请求并递增代数闸门，防止清空后旧响应回填旧卡片。
@@ -3026,6 +3048,7 @@ class AiChatViewModel : ViewModel() {
         val snapshot = _uiState.value.messages
         val activeId = _uiState.value.activeSessionId
         val sessionTitle = _uiState.value.sessionTitle
+        val storeGeneration = AiSessionStore.writeGeneration()
         viewModelScope.launch(Dispatchers.IO) {
             val persisted = snapshot
                 .filter {
@@ -3064,29 +3087,48 @@ class AiChatViewModel : ViewModel() {
                     ) to AiAttachmentGroup(message.images, message.files)
                 }
             val turns = persisted.map { it.first }
-            // API 历史只喂 user/assistant；工具卡内容留在会话 JSON 里供界面还原。
-            // 旧版全量历史只留最近一部分，避免每轮都把几百轮写进 SharedPreferences。
-            AiSettings.saveHistory(
-                turns.filter { it.role != "tool" }.takeLast(LEGACY_HISTORY_MAX_TURNS)
-            )
-            if (activeId.isNotEmpty()) {
-                // 原子更新：从最新快照出发合并本轮轮次；customTitle 时保留手动标题，
-                // 避免并行的标题刷新 / 改名把标题盖掉（见审查 P2-01、P3）。
-                AiSessionStore.updateSession(activeId) { existing ->
-                    existing.copy(
-                        turns = turns,
-                        updatedAt = System.currentTimeMillis(),
-                        // 用户手动改过名（customTitle）时保留原标题，不被内存里的旧标题回写覆盖。
-                        title = if (existing.customTitle) {
-                            existing.title
-                        } else {
-                            sessionTitle.ifBlank { existing.title }
-                        },
-                    )
+            // 清空 / 恢复可能发生在上面过滤和映射期间：写盘前在锁内复核代数，
+            // 否则清空后旧协程仍会把旧历史写回 SharedPreferences 与会话文件。
+            synchronized(historyWriteLock) {
+                if (generation != historyGeneration ||
+                    AiSessionStore.writeGeneration() != storeGeneration
+                ) {
+                    return@launch
                 }
-                // 附件旁路快照与轮次按序号对齐，供重发 / 进程重建后取回；读不到时按纯文本处理。
-                AiSessionStore.saveAttachmentGroups(activeId, persisted.map { it.second })
-                _uiState.update { it.copy(sessions = AiSessionStore.visible(activeId)) }
+                // API 历史只喂 user/assistant；工具卡内容留在会话 JSON 里供界面还原。
+                // 旧版全量历史只留最近一部分，避免每轮都把几百轮写进 SharedPreferences。
+                AiSettings.saveHistory(
+                    turns.filter { it.role != "tool" }.takeLast(LEGACY_HISTORY_MAX_TURNS)
+                )
+                if (activeId.isNotEmpty()) {
+                    // 原子更新：从最新快照出发合并本轮轮次；customTitle 时保留手动标题，
+                    // 避免并行的标题刷新 / 改名把标题盖掉（见审查 P2-01、P3）。
+                    // expectedGeneration 让已随 restoreGeneration 失效的旧快照无法重建被清掉的会话。
+                    val updated = AiSessionStore.updateSession(
+                        activeId,
+                        expectedGeneration = storeGeneration,
+                    ) { existing ->
+                        existing.copy(
+                            turns = turns,
+                            updatedAt = System.currentTimeMillis(),
+                            // 用户手动改过名（customTitle）时保留原标题，不被内存里的旧标题回写覆盖。
+                            title = if (existing.customTitle) {
+                                existing.title
+                            } else {
+                                sessionTitle.ifBlank { existing.title }
+                            },
+                        )
+                    }
+                    if (updated != null) {
+                        // 附件旁路快照与轮次按序号对齐，供重发 / 进程重建后取回；读不到时按纯文本处理。
+                        AiSessionStore.saveAttachmentGroups(
+                            activeId,
+                            persisted.map { it.second },
+                            expectedGeneration = storeGeneration,
+                        )
+                        _uiState.update { it.copy(sessions = AiSessionStore.visible(activeId)) }
+                    }
+                }
             }
         }
     }

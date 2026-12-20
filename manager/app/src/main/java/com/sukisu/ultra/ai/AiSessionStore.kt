@@ -454,6 +454,13 @@ object AiSessionStore {
     /** 每次恢复写回都会递增；聊天页在回到前台时比对它，变化了就按新的会话表重载界面。 */
     fun restoreEpoch(): Int = synchronized(lock) { restoreEpoch }
 
+    /**
+     * 当前写入代数。调用方在发起后台写任务前取一次，写回时作为 expectedGeneration 传回：
+     * 期间如果发生过清空全部会话 / 备份恢复，代数已经增加，旧任务会被拒绝，
+     * 不能把清空前的会话快照重新写回来。
+     */
+    fun writeGeneration(): Int = synchronized(lock) { restoreGeneration }
+
     fun activeId(): String = prefs().getString(KEY_ACTIVE, "").orEmpty()
 
     fun setActiveId(id: String) {
@@ -463,12 +470,21 @@ object AiSessionStore {
     // ------------------------------------------------------------------ 写
 
     fun save(session: AiSession) {
+        saveChecked(session, expectedGeneration = null)
+    }
+
+    /**
+     * 保存会话；传了 [expectedGeneration] 时，若发起后发生过清空/恢复则放弃本次写入并返回 false。
+     * 代数检查与 liveIndex/cache 更新在同一把锁里，不会在检查通过后又被清空插队。
+     */
+    private fun saveChecked(session: AiSession, expectedGeneration: Int?): Boolean {
         // 先在入口裁好轮次：后面的内存缓存、队列里的 Put 都用这份裁剪后的快照，
         // 保证落盘文件与内存一致（见 [capTurns]）。
         val capped = session.copy(turns = capTurns(session.turns))
         val evicted: List<String>
         val generation: Int
         synchronized(lock) {
+            if (expectedGeneration != null && restoreGeneration != expectedGeneration) return false
             val current = liveLocked()
             val next = (current.filterNot { it.id == capped.id } + metaOf(capped))
                 .sortedByDescending { it.updatedAt }
@@ -484,6 +500,7 @@ object AiSessionStore {
         // 先删被上限挤掉的，再写新的：反过来的话新一轮 Put 会把它们又写回索引。
         evicted.forEach { queue.trySend(Op.Delete(it, generation)) }
         queue.trySend(Op.Put(capped, generation))
+        return true
     }
 
     fun delete(id: String) {
@@ -527,12 +544,17 @@ object AiSessionStore {
      *
      * @return 写回后的快照；放弃更新时返回 null。
      */
-    fun updateSession(id: String, transform: (AiSession) -> AiSession?): AiSession? {
+    fun updateSession(
+        id: String,
+        expectedGeneration: Int? = null,
+        transform: (AiSession) -> AiSession?,
+    ): AiSession? {
         if (id.isBlank()) return null
+        if (expectedGeneration != null && writeGeneration() != expectedGeneration) return null
         synchronized(sessionLock(id)) {
             val current = load(id) ?: AiSession(id = id, updatedAt = System.currentTimeMillis())
             val next = transform(current) ?: return null
-            save(next)
+            if (!saveChecked(next, expectedGeneration)) return null
             return next
         }
     }
@@ -571,8 +593,13 @@ object AiSessionStore {
      * 走串行 IO 队列：不与会话文件写入交错；tmp + rename 原子写。整体超大小上限时降级为
      * 不落盘（重发按纯文本处理），不写半截大文件。失败不影响会话历史本身。
      */
-    fun saveAttachmentGroups(sessionId: String, groups: List<AiAttachmentGroup>) {
+    fun saveAttachmentGroups(
+        sessionId: String,
+        groups: List<AiAttachmentGroup>,
+        expectedGeneration: Int? = null,
+    ) {
         if (sessionId.isBlank()) return
+        if (expectedGeneration != null && writeGeneration() != expectedGeneration) return
         val totalBytes = groups.sumOf { group ->
             group.images.sumOf { it.base64.length } + group.files.sumOf { it.base64.length }
         }
@@ -588,7 +615,10 @@ object AiSessionStore {
                 },
             )
         }
-        val generation = synchronized(lock) { restoreGeneration }
+        val generation = synchronized(lock) {
+            if (expectedGeneration != null && restoreGeneration != expectedGeneration) -1 else restoreGeneration
+        }
+        if (generation < 0) return
         queue.trySend(Op.PutAttachments(sessionId, stored, generation))
     }
 
