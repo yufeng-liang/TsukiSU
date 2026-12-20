@@ -98,6 +98,12 @@ data class AiCompletion(
     val reasoning: String = "",
     /** Token accounting reported by the provider. Null when it sent none. */
     val usage: AiUsage? = null,
+    /**
+     * 是否真的按流式逐帧解析（SSE / NDJSON）。
+     * 非流式响应会一次性把整段正文交给 onDelta，那一刻不是首 token，
+     * 不能拿它当起点去算生成速度（否则会得到几十万 tok/s 的假速度）。
+     */
+    val streamed: Boolean = false,
 )
 
 /** Normalised token accounting across OpenAI, Anthropic and Ollama. */
@@ -202,6 +208,13 @@ object AiApiClient {
         onDelta: (String) -> Unit = {},
         onReasoning: (String) -> Unit = {},
         modelIdOverride: String? = null,
+        /**
+         * 流式过程中第一次收到工具调用增量（OpenAI 的 tool_calls / function_call、
+         * Anthropic 的 tool_use 块、Ollama 的 tool_calls）时回调。
+         * 只用来给「首 token」打点：只回工具调用、不输出正文的轮次，
+         * 否则拿不到首字时刻，TTFT 会被记成整轮耗时、速度也会缺分母。
+         */
+        onToolCallDelta: () -> Unit = {},
     ): AiCompletion {
         // 所有请求统一从多供应商配置里解析当前生效的 endpoint/key/model，
         // 不再直接读 config.endpoint/config.model（否则切换供应商后仍打旧地址）。
@@ -218,11 +231,11 @@ object AiApiClient {
         val trackedReasoning: (String) -> Unit = { progress.mark(); onReasoning(it) }
         return when (resolved.format) {
             AiProviderFormat.OLLAMA ->
-                ollama(config, resolved, options, url, messages, tools, useTools, maxTokens, trackedDelta, trackedReasoning, progress)
+                ollama(config, resolved, options, url, messages, tools, useTools, maxTokens, trackedDelta, trackedReasoning, onToolCallDelta, progress)
             AiProviderFormat.ANTHROPIC ->
-                anthropic(config, resolved, options, url, messages, tools, useTools, maxTokens, trackedDelta, trackedReasoning, progress)
+                anthropic(config, resolved, options, url, messages, tools, useTools, maxTokens, trackedDelta, trackedReasoning, onToolCallDelta, progress)
             AiProviderFormat.OPENAI, AiProviderFormat.AUTO ->
-                openAi(config, resolved, options, url, messages, tools, useTools, maxTokens, trackedDelta, trackedReasoning, progress)
+                openAi(config, resolved, options, url, messages, tools, useTools, maxTokens, trackedDelta, trackedReasoning, onToolCallDelta, progress)
         }
     }
 
@@ -406,6 +419,7 @@ object AiApiClient {
         maxTokens: Int,
         onDelta: (String) -> Unit,
         onReasoning: (String) -> Unit,
+        onToolCallDelta: () -> Unit,
         progress: RunProgress,
     ): AiCompletion {
         // 模型明确不支持推理时不带 reasoning_effort，避免网关 400。
@@ -458,15 +472,18 @@ object AiApiClient {
             val contentType = response.header("Content-Type").orEmpty()
             val readLine = response.readLineSupplier()
             if (config.streaming && contentType.contains("event-stream", ignoreCase = true)) {
-                parseOpenAiStream(readLine, onDelta, onReasoning)
+                parseOpenAiStream(readLine, onDelta, onReasoning, onToolCallDelta)
             } else if (config.streaming && contentType.contains("ndjson", ignoreCase = true)) {
                 // Some gateways stream plain JSON objects one per line.
-                parseOpenAiNdjson(readLine, onDelta, onReasoning)
+                parseOpenAiNdjson(readLine, onDelta, onReasoning, onToolCallDelta)
             } else {
                 val body = response.readBodyText()
                 if (config.streaming && body.trimStart().startsWith("data:")) {
                     // Some proxies omit or mislabel the SSE content type.
-                    parseOpenAiStream(body.lineSupplier(), onDelta, onReasoning)
+                    // 整段 body 已经一次读完，逐行解析只是补拆帧，不是真的边收边吐，
+                    // 所以标记为非流式，避免把解析耗时的几毫秒当成生成耗时算出假速度。
+                    parseOpenAiStream(body.lineSupplier(), onDelta, onReasoning, onToolCallDelta)
+                        .copy(streamed = false)
                 } else {
                     parseOpenAiBody(body, onDelta, onReasoning)
                 }
@@ -478,6 +495,7 @@ object AiApiClient {
         readLine: () -> String?,
         onDelta: (String) -> Unit,
         onReasoning: (String) -> Unit,
+        onToolCallDelta: () -> Unit = {},
     ): AiCompletion {
         val text = StringBuilder()
         val reasoning = StringBuilder()
@@ -490,7 +508,7 @@ object AiApiClient {
         while (line != null) {
             accumulator.feed(line) { payload ->
                 if (payload.isNotEmpty() && payload != "[DONE]") {
-                    parseOpenAiChunk(payload, text, calls, onDelta, reasoning, onReasoning, faults) {
+                    parseOpenAiChunk(payload, text, calls, onDelta, reasoning, onReasoning, faults, onToolCallDelta) {
                         usage = it
                     }?.let { finishReason = it }
                 }
@@ -503,6 +521,7 @@ object AiApiClient {
             finishReason = finishReason,
             reasoning = reasoning.toString(),
             usage = usage,
+            streamed = true,
         )
     }
 
@@ -510,6 +529,7 @@ object AiApiClient {
         readLine: () -> String?,
         onDelta: (String) -> Unit,
         onReasoning: (String) -> Unit,
+        onToolCallDelta: () -> Unit = {},
     ): AiCompletion {
         val text = StringBuilder()
         val reasoning = StringBuilder()
@@ -520,7 +540,7 @@ object AiApiClient {
         var line = readLine()
         while (line != null) {
             if (line.isNotBlank()) {
-                parseOpenAiChunk(line.trim(), text, calls, onDelta, reasoning, onReasoning, faults) {
+                parseOpenAiChunk(line.trim(), text, calls, onDelta, reasoning, onReasoning, faults, onToolCallDelta) {
                     usage = it
                 }?.let { finishReason = it }
             }
@@ -532,6 +552,7 @@ object AiApiClient {
             finishReason = finishReason,
             reasoning = reasoning.toString(),
             usage = usage,
+            streamed = true,
         )
     }
 
@@ -543,6 +564,7 @@ object AiApiClient {
         reasoning: StringBuilder,
         onReasoning: (String) -> Unit,
         faults: SseFaults,
+        onToolCallDelta: () -> Unit = {},
         onUsage: (AiUsage) -> Unit,
     ): String? {
         val root = runCatching { json.parseToJsonElement(raw) as? JsonObject }.getOrNull() ?: run {
@@ -568,25 +590,30 @@ object AiApiClient {
                 reasoning.append(reasoningChunk)
                 onReasoning(reasoningChunk)
             }
-            delta.arr("tool_calls")?.forEach { element ->
-                val call = element as? JsonObject ?: return@forEach
-                val index = call.int("index") ?: 0
-                val acc = calls.getOrPut(index) { MutableToolCall() }
-                call.str("id")?.takeIf { it.isNotBlank() }?.let { acc.id = it }
-                (call["function"] as? JsonObject)?.let { fn ->
-                    fn.str("name")?.takeIf { it.isNotBlank() }?.let { name ->
-                        if (acc.name.isBlank()) acc.name = name
+            delta.arr("tool_calls")?.takeIf { it.isNotEmpty() }?.let { toolCalls ->
+                // 只回工具调用、没有正文的轮次，第一帧 tool_calls 就是首 token。
+                onToolCallDelta()
+                toolCalls.forEach { element ->
+                    val call = element as? JsonObject ?: return@forEach
+                    val index = call.int("index") ?: 0
+                    val acc = calls.getOrPut(index) { MutableToolCall() }
+                    call.str("id")?.takeIf { it.isNotBlank() }?.let { acc.id = it }
+                    (call["function"] as? JsonObject)?.let { fn ->
+                        fn.str("name")?.takeIf { it.isNotBlank() }?.let { name ->
+                            if (acc.name.isBlank()) acc.name = name
+                        }
+                        val argsChunk = when (val args = fn["arguments"]) {
+                            null, is JsonNull -> ""
+                            is JsonPrimitive -> args.contentOrNull.orEmpty()
+                            else -> args.toString()
+                        }
+                        if (argsChunk.isNotEmpty()) acc.arguments.append(argsChunk)
                     }
-                    val argsChunk = when (val args = fn["arguments"]) {
-                        null, is JsonNull -> ""
-                        is JsonPrimitive -> args.contentOrNull.orEmpty()
-                        else -> args.toString()
-                    }
-                    if (argsChunk.isNotEmpty()) acc.arguments.append(argsChunk)
                 }
             }
             // Legacy single function_call shape.
             (delta["function_call"] as? JsonObject)?.let { fn ->
+                onToolCallDelta()
                 val acc = calls.getOrPut(0) { MutableToolCall() }
                 fn.str("name")?.takeIf { it.isNotBlank() }?.let { if (acc.name.isBlank()) acc.name = it }
                 val argsChunk = when (val args = fn["arguments"]) {
@@ -720,6 +747,7 @@ object AiApiClient {
         maxTokens: Int,
         onDelta: (String) -> Unit,
         onReasoning: (String) -> Unit,
+        onToolCallDelta: () -> Unit,
         progress: RunProgress,
     ): AiCompletion {
         val thinkingMode = if (resolved.supportsReasoning) config.thinkingMode else AiThinkingMode.AUTO
@@ -789,7 +817,7 @@ object AiApiClient {
         return withCall(request, config, progress) { response ->
             val readLine = response.readLineSupplier()
             if (config.streaming) {
-                parseOllamaStream(readLine, onDelta, onReasoning)
+                parseOllamaStream(readLine, onDelta, onReasoning, onToolCallDelta)
             } else {
                 parseOllamaBody(response.readBodyText(), onDelta, onReasoning)
             }
@@ -800,6 +828,7 @@ object AiApiClient {
         readLine: () -> String?,
         onDelta: (String) -> Unit,
         onReasoning: (String) -> Unit,
+        onToolCallDelta: () -> Unit = {},
     ): AiCompletion {
         val text = StringBuilder()
         val reasoning = StringBuilder()
@@ -822,25 +851,28 @@ object AiApiClient {
                         reasoning.append(thinking)
                         onReasoning(thinking)
                     }
-                    message?.arr("tool_calls")?.forEach { element ->
-                        val call = element as? JsonObject ?: return@forEach
-                        val fn = call["function"] as? JsonObject ?: return@forEach
-                        // 与 OpenAI/Anthropic 路径对齐：按 index（缺失时用工具 id 哈希）累加，
-                        // 参数分片用 StringBuilder 拼接，避免残缺/重复调用。
-                        val index = call.int("index")
-                            ?: call.str("id")?.takeIf { it.isNotBlank() }?.hashCode()
-                            ?: 0
-                        val acc = calls.getOrPut(index) { MutableToolCall() }
-                        call.str("id")?.takeIf { it.isNotBlank() }?.let { acc.id = it }
-                        fn.str("name")?.takeIf { it.isNotBlank() }?.let { name ->
-                            if (acc.name.isBlank()) acc.name = name
+                    message?.arr("tool_calls")?.takeIf { it.isNotEmpty() }?.let { toolCalls ->
+                        onToolCallDelta()
+                        toolCalls.forEach { element ->
+                            val call = element as? JsonObject ?: return@forEach
+                            val fn = call["function"] as? JsonObject ?: return@forEach
+                            // 与 OpenAI/Anthropic 路径对齐：按 index（缺失时用工具 id 哈希）累加，
+                            // 参数分片用 StringBuilder 拼接，避免残缺/重复调用。
+                            val index = call.int("index")
+                                ?: call.str("id")?.takeIf { it.isNotBlank() }?.hashCode()
+                                ?: 0
+                            val acc = calls.getOrPut(index) { MutableToolCall() }
+                            call.str("id")?.takeIf { it.isNotBlank() }?.let { acc.id = it }
+                            fn.str("name")?.takeIf { it.isNotBlank() }?.let { name ->
+                                if (acc.name.isBlank()) acc.name = name
+                            }
+                            val argsChunk = when (val args = fn["arguments"]) {
+                                null, is JsonNull -> ""
+                                is JsonPrimitive -> args.contentOrNull.orEmpty()
+                                else -> args.toString()
+                            }
+                            if (argsChunk.isNotEmpty()) acc.arguments.append(argsChunk)
                         }
-                        val argsChunk = when (val args = fn["arguments"]) {
-                            null, is JsonNull -> ""
-                            is JsonPrimitive -> args.contentOrNull.orEmpty()
-                            else -> args.toString()
-                        }
-                        if (argsChunk.isNotEmpty()) acc.arguments.append(argsChunk)
                     }
                     root.toOllamaUsage()?.let { usage = it }
                     if (root.bool("done") == true) break
@@ -853,6 +885,7 @@ object AiApiClient {
             toolCalls = calls.values.map { it.toToolCall() }.filter { it.name.isNotBlank() },
             reasoning = reasoning.toString(),
             usage = usage,
+            streamed = true,
         )
     }
 
@@ -904,6 +937,7 @@ object AiApiClient {
         maxTokens: Int,
         onDelta: (String) -> Unit,
         onReasoning: (String) -> Unit,
+        onToolCallDelta: () -> Unit,
         progress: RunProgress,
     ): AiCompletion {
         val system = messages.filter { it.role == "system" }
@@ -981,7 +1015,7 @@ object AiApiClient {
         return withCall(request, config, progress) { response ->
             val contentType = response.header("Content-Type").orEmpty()
             if (config.streaming && contentType.contains("event-stream", ignoreCase = true)) {
-                parseAnthropicStream(response.readLineSupplier(), onDelta, onReasoning)
+                parseAnthropicStream(response.readLineSupplier(), onDelta, onReasoning, onToolCallDelta)
             } else {
                 val body = response.readBodyText()
                 if (config.streaming && (
@@ -989,7 +1023,9 @@ object AiApiClient {
                             body.trimStart().startsWith("data:")
                         )
                 ) {
-                    parseAnthropicStream(body.lineSupplier(), onDelta, onReasoning)
+                    // 与 OpenAI 分支一致：整段 body 一次读完再补拆 SSE 帧，不是真流式。
+                    parseAnthropicStream(body.lineSupplier(), onDelta, onReasoning, onToolCallDelta)
+                        .copy(streamed = false)
                 } else {
                     parseAnthropicBody(body, onDelta, onReasoning)
                 }
@@ -1114,6 +1150,7 @@ object AiApiClient {
         readLine: () -> String?,
         onDelta: (String) -> Unit,
         onReasoning: (String) -> Unit,
+        onToolCallDelta: () -> Unit = {},
     ): AiCompletion {
         val text = StringBuilder()
         val reasoning = StringBuilder()
@@ -1144,6 +1181,8 @@ object AiApiClient {
                         val index = root.int("index") ?: 0
                         val block = root["content_block"] as? JsonObject
                         if (block?.str("type") == "tool_use") {
+                            // tool_use 块一开就是工具调用的首个 token（只回工具调用的轮次靠它打点）。
+                            onToolCallDelta()
                             toolBlocks[index] = MutableToolCall(
                                 id = block.str("id").orEmpty(),
                                 name = block.str("name").orEmpty(),
@@ -1171,6 +1210,7 @@ object AiApiClient {
                             }
 
                             "input_json_delta" -> {
+                                onToolCallDelta()
                                 toolBlocks.getOrPut(index) { MutableToolCall() }.arguments
                                     .append(delta.str("partial_json").orEmpty())
                             }
@@ -1194,8 +1234,10 @@ object AiApiClient {
                             usage = AiUsage(
                                 inputTokens = input,
                                 outputTokens = output,
-                                cachedTokens = base?.cachedTokens ?: next.cachedTokens,
-                                reasoningTokens = base?.reasoningTokens ?: next.reasoningTokens,
+                                // message_start 没带缓存数时是 0，不能拿 0 挡住 message_delta 里的真实值。
+                                cachedTokens = base?.cachedTokens?.takeIf { it > 0 } ?: next.cachedTokens,
+                                reasoningTokens = base?.reasoningTokens?.takeIf { it > 0 }
+                                    ?: next.reasoningTokens,
                                 totalTokens = input + output,
                             )
                         }
@@ -1212,6 +1254,7 @@ object AiApiClient {
             finishReason = stopReason,
             reasoning = reasoning.toString(),
             usage = usage,
+            streamed = true,
         )
     }
 
@@ -1496,13 +1539,23 @@ object AiApiClient {
         val prompt = int("prompt_tokens") ?: 0
         val completion = int("completion_tokens") ?: 0
         val total = int("total_tokens") ?: (prompt + completion)
-        val cached = obj("prompt_tokens_details")?.int("cached_tokens") ?: 0
+        // OpenAI 官方与多数网关用 prompt_tokens_details.cached_tokens；
+        // DeepSeek 自家接口只保证顶层 prompt_cache_hit_tokens，个别中转站只给顶层 cached_tokens。
+        // 只认第一种的话，这些服务的缓存命中率会永远显示 0%。
+        // 三个字段含义相同，取最大值：有的中转站会给 prompt_tokens_details 填默认的 0，
+        // 真实命中数却只写在顶层字段里，只认第一个非空会把命中率算成 0%。
+        val cached = listOfNotNull(
+            obj("prompt_tokens_details")?.int("cached_tokens"),
+            int("prompt_cache_hit_tokens"),
+            int("cached_tokens"),
+        ).maxOrNull() ?: 0
         val reasoning = obj("completion_tokens_details")?.int("reasoning_tokens") ?: 0
         if (prompt == 0 && completion == 0 && total == 0) return null
         return AiUsage(
             inputTokens = prompt,
             outputTokens = completion,
-            cachedTokens = cached,
+            // 个别网关会把 cached 报得比 prompt 还大，先夹回输入总数内，命中率不会超过 100%。
+            cachedTokens = cached.coerceIn(0, prompt.coerceAtLeast(0)),
             reasoningTokens = reasoning,
             totalTokens = total,
         )

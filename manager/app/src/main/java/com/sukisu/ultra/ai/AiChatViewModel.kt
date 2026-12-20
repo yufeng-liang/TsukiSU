@@ -124,6 +124,13 @@ data class AiChatMessage(
     val usage: AiUsage? = null,
     /** 当前工具回合的单轮 token 用量；用于计算本轮速度，避免多轮累计值高估。 */
     val roundUsage: AiUsage? = null,
+    /**
+     * 本回合所有请求轮次「真正在吐 token」的时间之和（毫秒）。
+     * -1 表示未记录（旧历史），展示时退回旧口径；0 表示已记录但没有流式吐字阶段
+     * （非流式响应），此时不显示速度。多轮工具调用时，平均速度与「生成耗时」
+     * 以它为准，才能和累计的「输出」token 对得上。
+     */
+    val turnStreamMs: Long = -1,
     /** 用户主动停止时置位，用来显示「已停止」而不是正常完成。 */
     val stopped: Boolean = false,
     /** 同一轮对话（含工具往返）共用的分组 id。 */
@@ -637,6 +644,7 @@ class AiChatViewModel : ViewModel() {
             firstTokenMs = turn.firstTokenMs,
             usage = turn.usage,
             roundUsage = turn.roundUsage,
+            turnStreamMs = turn.turnStreamMs,
             stopped = turn.stopped,
             turnId = turn.turnId,
             toolName = turn.toolName,
@@ -2183,6 +2191,12 @@ class AiChatViewModel : ViewModel() {
         var questionRounds = 0
         val turnId = newId()
         var turnUsage: AiUsage? = null
+        // 整轮口径的计时：首轮起点、各轮吐字时长之和、首轮的 TTFT。
+        // 多轮工具调用时，token 是整轮累加的，耗时/速度也必须按整轮算，否则
+        // 「输出」是三轮之和、「生成耗时」却只有最后一轮，两个数字对不上。
+        var turnStartedAt = 0L
+        var turnStreamMs = 0L
+        var turnFirstTokenMs: Long? = null
         while (true) {
             if (generation != historyGeneration) return
             val assistantId = newId()
@@ -2190,6 +2204,7 @@ class AiChatViewModel : ViewModel() {
             var started = false
             val reasoningBuilder = StringBuilder()
             val generationStartedAt = SystemClock.uptimeMillis()
+            if (turnStartedAt == 0L) turnStartedAt = generationStartedAt
             var firstTokenAt = 0L
             var firstReasoningAt = 0L
             var lastReasoningAt = 0L
@@ -2219,28 +2234,36 @@ class AiChatViewModel : ViewModel() {
                 started = true
                 appendAssistantDelta(assistantId, chunk)
             }
+            // 实际发出去的工具表：下面 400/404/422 兜底重试会改成空表，
+            // 上下文构成要按真正发出去的那份估算，工具定义占比才不会虚高。
+            var requestTools = tools
             val completion = try {
                 AiApiClient.complete(
                     config = config,
                     messages = apiMessages,
-                    tools = tools,
-                    useTools = tools.isNotEmpty(),
+                    tools = requestTools,
+                    useTools = requestTools.isNotEmpty(),
                     maxTokens = config.advancedOptions().maxOutputTokens,
                     onDelta = deltaSink,
                     onReasoning = reasoningSink,
+                    // 只回工具调用、没有正文/思考的轮次：第一帧 tool_calls 也要记成首 token，
+                    // 否则这一轮的首字时刻为空，TTFT 和生成耗时会失真。
+                    onToolCallDelta = { if (generation == historyGeneration) markFirstToken() },
                 )
             } catch (error: AiApiException) {
-                val rejectedTools = !started && tools.isNotEmpty() &&
+                val rejectedTools = !started && requestTools.isNotEmpty() &&
                     error.statusCode?.let { it in setOf(400, 404, 422) } == true
                 if (!rejectedTools) throw error
+                requestTools = emptyList()
                 AiApiClient.complete(
                     config = config,
                     messages = apiMessages,
-                    tools = emptyList(),
+                    tools = requestTools,
                     useTools = false,
                     maxTokens = config.advancedOptions().maxOutputTokens,
                     onDelta = deltaSink,
                     onReasoning = reasoningSink,
+                    onToolCallDelta = { if (generation == historyGeneration) markFirstToken() },
                 )
             }
 
@@ -2268,12 +2291,34 @@ class AiChatViewModel : ViewModel() {
             } else {
                 0L
             }
+            // 本轮耗时拆成两段：首 token 之前（排队/预填充）和之后真正吐字的时间。
+            // 非流式（或代理把整段 body 一次返回）没有「逐 token 到达」的过程，
+            // 不能把解析耗时的几毫秒当成生成耗时，否则速度会算出几十万 tok/s。
+            val roundDurationMs = (finishedAt - generationStartedAt).coerceAtLeast(0L)
+            val roundFirstTokenMs: Long
+            val roundStreamMs: Long
+            if (completion.streamed && firstTokenAt > 0L) {
+                roundFirstTokenMs = (firstTokenAt - generationStartedAt).coerceAtLeast(0L)
+                roundStreamMs = (finishedAt - firstTokenAt).coerceAtLeast(0L)
+            } else if (completion.streamed) {
+                // 流式但没收到任何正文/推理增量（例如只回了工具调用）：拿不到首 token 时刻，
+                // 首 token 按整轮耗时记，生成耗时不臆造。
+                roundFirstTokenMs = roundDurationMs
+                roundStreamMs = 0L
+            } else {
+                // 非流式：整段正文与响应同时到达，首 token 即整轮结束。
+                roundFirstTokenMs = roundDurationMs
+                roundStreamMs = 0L
+            }
+            turnStreamMs += roundStreamMs
+            if (turnFirstTokenMs == null) turnFirstTokenMs = roundFirstTokenMs
+            val turnDurationMs = (finishedAt - turnStartedAt).coerceAtLeast(0L)
             val roundUsage = completion.usage?.let { usage ->
                 usage.copy(
                     contextInputTokens = usage.inputTokens,
                     // 没有真实 prompt token 时不挂估算值，否则会与累计输入对不上。
                     contextParts = if (usage.inputTokens > 0) {
-                        estimateContextParts(apiMessages, tools, usage.inputTokens)
+                        estimateContextParts(apiMessages, requestTools, usage.inputTokens)
                     } else {
                         null
                     },
@@ -2283,14 +2328,11 @@ class AiChatViewModel : ViewModel() {
             updateAssistantMeta(
                 assistantId,
                 reasoningMs,
-                (finishedAt - generationStartedAt).coerceAtLeast(0L),
-                if (firstTokenAt > 0) {
-                    (firstTokenAt - generationStartedAt).coerceAtLeast(0L)
-                } else {
-                    (finishedAt - generationStartedAt).coerceAtLeast(0L)
-                },
+                turnDurationMs,
+                turnFirstTokenMs ?: 0L,
                 turnUsage,
                 roundUsage = roundUsage,
+                turnStreamMs = turnStreamMs,
                 startedAt = firstReasoningAt,
                 finishedAt = reasoningEndAt,
             )
@@ -2738,6 +2780,7 @@ class AiChatViewModel : ViewModel() {
         firstTokenMs: Long,
         usage: AiUsage?,
         roundUsage: AiUsage? = null,
+        turnStreamMs: Long = -1L,
         startedAt: Long,
         finishedAt: Long,
     ) {
@@ -2750,6 +2793,7 @@ class AiChatViewModel : ViewModel() {
                         firstTokenMs = firstTokenMs,
                         usage = usage,
                         roundUsage = roundUsage,
+                        turnStreamMs = turnStreamMs,
                         startedAt = startedAt,
                         finishedAt = finishedAt,
                     )
@@ -2915,65 +2959,6 @@ class AiChatViewModel : ViewModel() {
     }
 
     /**
-     * API 只返回 prompt 总 token，不会给系统提示、工具定义、历史消息的拆分。
-     * 这里按字符数估算各段占比，再归一化到真实 inputTokens；各项之和就是总输入，
-     * UI 上会标注「按字符估算」。
-     */
-    private fun estimateContextParts(
-        messages: List<AiApiMessage>,
-        tools: List<AiToolSpec>,
-        actualInput: Int,
-    ): AiContextParts {
-        val systemChars = messages.filter { it.role == "system" }.sumOf { it.content.length }
-        val toolChars = tools.sumOf {
-            it.name.length + it.description.length + it.parameters.toString().length + 24
-        } + 80
-        val lastUserIndex = messages.indexOfLast { it.role == "user" }
-        var historyChars = 0
-        var toolResultChars = 0
-        var userChars = 0
-        messages.forEachIndexed { index, message ->
-            when {
-                message.role == "system" -> Unit
-                message.role == "tool" -> toolResultChars += message.content.length + 16
-                index == lastUserIndex && message.role == "user" -> {
-                    userChars += message.content.length + message.images.size * 512
-                }
-                else -> {
-                    val calls = message.toolCalls.sumOf {
-                        it.name.length + it.arguments.length + 16
-                    }
-                    historyChars += message.content.length + calls + 8
-                }
-            }
-        }
-        fun tokens(chars: Int): Int = if (chars <= 0) 0 else (chars / 4).coerceAtLeast(1)
-        val raw = listOf(
-            tokens(systemChars),
-            tokens(toolChars),
-            tokens(historyChars),
-            tokens(toolResultChars),
-            tokens(userChars),
-        )
-        val rawTotal = raw.sum()
-        if (rawTotal <= 0) return AiContextParts()
-        if (actualInput <= 0) {
-            return AiContextParts(raw[0], raw[1], raw[2], raw[3], raw[4])
-        }
-        var assigned = 0
-        val scaled = raw.mapIndexed { index, value ->
-            if (index == raw.lastIndex) {
-                (actualInput - assigned).coerceAtLeast(0)
-            } else {
-                (value.toLong() * actualInput / rawTotal).toInt().coerceAtLeast(0).also {
-                    assigned += it
-                }
-            }
-        }
-        return AiContextParts(scaled[0], scaled[1], scaled[2], scaled[3], scaled[4])
-    }
-
-    /**
      * 单遍按 id 替换消息：命中的交给 [transform] 改写，其余原样搬进新列表。
      *
      * 旧写法先 `any {}` 判断存在、再 `map {}` 改一遍，同一列表要走两趟；流式增量
@@ -3084,6 +3069,7 @@ class AiChatViewModel : ViewModel() {
                         stopped = message.stopped,
                         usage = message.usage,
                         roundUsage = message.roundUsage,
+                        turnStreamMs = message.turnStreamMs,
                     ) to AiAttachmentGroup(message.images, message.files)
                 }
             val turns = persisted.map { it.first }

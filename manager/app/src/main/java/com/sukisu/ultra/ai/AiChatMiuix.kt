@@ -1855,13 +1855,16 @@ internal fun AiUsageLineMiuix(
     val haptics = rememberAiHaptics()
     var showUsage by remember { mutableStateOf(false) }
     // 速度只算真正在吐字的那段：首字之前的排队、建环境不算进 tok/s。
-    val streamMs = (message.generationMs - message.firstTokenMs).coerceAtLeast(0L)
-    val speedUsage = message.roundUsage ?: usage
-    val speed = if (speedUsage != null && streamMs > 0) {
-        (speedUsage.outputTokens * 1000L / streamMs).toInt()
+    // 多轮工具调用时用整轮累计的「输出 ÷ 各轮吐字时长之和」，与卡里显示的「输出」对得上；
+    // 旧历史没有 turnStreamMs，退回旧口径（最后一轮输出 ÷ 最后一轮生成耗时）。
+    val hasTurnStream = message.turnStreamMs >= 0L
+    val streamMs = if (hasTurnStream) {
+        message.turnStreamMs
     } else {
-        0
+        (message.generationMs - message.firstTokenMs).coerceAtLeast(0L)
     }
+    val speedUsage = if (hasTurnStream) usage else (message.roundUsage ?: usage)
+    val speed = aiTokenSpeed(speedUsage?.outputTokens ?: 0, streamMs)
     val summary = buildList {
         if (toolCount > 0) add("$toolCount ${stringResource(R.string.ai_usage_steps)}")
         if (usage != null) {
@@ -1920,7 +1923,7 @@ internal fun AiUsageLineMiuix(
                         val contextTokens = usage.contextInputTokens.takeIf { it > 0 }
                             ?: usage.inputTokens
                         val contextPercent = if (contextWindow > 0) {
-                            (contextTokens * 100 / contextWindow).coerceIn(0, 999)
+                            aiContextPercent(contextTokens, contextWindow)
                         } else {
                             0
                         }
@@ -2042,7 +2045,7 @@ internal fun AiUsageLineMiuix(
                             formatCompactTokens(usage.inputTokens),
                         )
                         val cachePercent = if (usage.inputTokens > 0) {
-                            (usage.cachedTokens * 100 / usage.inputTokens).coerceIn(0, 100)
+                            aiCacheHitPercent(usage.cachedTokens, usage.inputTokens)
                         } else {
                             0
                         }
@@ -2060,7 +2063,12 @@ internal fun AiUsageLineMiuix(
                         )
                         AiUsageDetailRowMiuix(
                             R.string.ai_usage_speed,
-                            stringResource(R.string.ai_usage_tokens_per_sec, speed.toString()),
+                            // 非流式响应没有「生成阶段」，速度为 0 时显示占位符，不写「0 tok/s」。
+                            if (speed > 0) {
+                                stringResource(R.string.ai_usage_tokens_per_sec, speed.toString())
+                            } else {
+                                "—"
+                            },
                         )
                         AiUsageDetailRowMiuix(
                             R.string.ai_usage_ttft,

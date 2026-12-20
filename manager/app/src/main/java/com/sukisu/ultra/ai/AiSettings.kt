@@ -410,6 +410,8 @@ data class AiTurn(
     val stopped: Boolean = false,
     val usage: AiUsage? = null,
     val roundUsage: AiUsage? = null,
+    /** 整轮各次请求真正吐字的时间之和（毫秒）；旧数据缺省 -1 表示未记录，按旧口径回退。 */
+    val turnStreamMs: Long = -1,
     val startedAt: Long = 0,
     val finishedAt: Long = 0,
     val toolArguments: String = "",
