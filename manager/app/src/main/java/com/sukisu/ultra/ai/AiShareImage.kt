@@ -177,9 +177,10 @@ private class ShareRectOp(
     private val strokeWidth: Float = 1f,
 ) : ShareOp {
     override fun draw(canvas: Canvas, offset: Int, draw: ShareDrawContext) {
-        val rect = draw.rect.apply {
-            set(left.toFloat(), (top - offset).toFloat(), right.toFloat(), (bottom - offset).toFloat())
-        }
+        // 注意：这里不能用 draw.rect.apply { set(left, top, ...) }——apply 的作用域里
+        // RectF 自己也有 left/top/right/bottom 属性，会遮蔽本类的同名字段，导致坐标全是旧值（矩形画成 0 尺寸）。
+        val rect = draw.rect
+        rect.set(left.toFloat(), (top - offset).toFloat(), right.toFloat(), (bottom - offset).toFloat())
         val paint = draw.fillPaint
         paint.color = fill
         paint.style = Paint.Style.FILL
@@ -203,14 +204,15 @@ private class ShareImageOp(
 ) : ShareOp {
     override val bottom: Int = top + height
     override fun draw(canvas: Canvas, offset: Int, draw: ShareDrawContext) {
-        val rect = draw.rect.apply {
-            set(
-                left.toFloat(),
-                (top - offset).toFloat(),
-                (left + width).toFloat(),
-                (top - offset + height).toFloat(),
-            )
-        }
+        // 同上：不能在 draw.rect.apply 里读 left/top，否则读到的是 RectF 自身的旧坐标。
+        val rect = draw.rect
+        val topOffset = top - offset
+        rect.set(
+            left.toFloat(),
+            topOffset.toFloat(),
+            (left + width).toFloat(),
+            (topOffset + height).toFloat(),
+        )
         val clip = draw.clipPath.apply {
             reset()
             addRoundRect(rect, radius, radius, Path.Direction.CW)
@@ -305,12 +307,8 @@ private class ShareContentBuilder(
     private fun addAssistantLabel(y: Int): Int {
         val paint = textPaint(24f, palette.accent, bold = true)
         val labelText = context.getString(R.string.ai_share_assistant_label)
-        val dotSize = 12
-        val labelWidth = SHARE_CONTENT_WIDTH - dotSize - 12
-        val layout = layoutOf(labelText, paint, labelWidth, 1f)
-        val dotTop = y + (layout.height - dotSize) / 2
-        ops += ShareRectOp(0, dotTop, dotSize, dotTop + dotSize, palette.accent, dotSize / 2f)
-        ops += ShareTextOp(layout, dotSize + 12, y)
+        val layout = layoutOf(labelText, paint, SHARE_CONTENT_WIDTH, 1f)
+        ops += ShareTextOp(layout, 0, y)
         breaks += y
         for (line in 0 until layout.lineCount) breaks += y + layout.getLineBottom(line)
         val end = y + layout.height + 18
