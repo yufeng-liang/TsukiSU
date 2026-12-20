@@ -17,15 +17,9 @@ import androidx.lifecycle.compose.dropUnlessResumed
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import com.sukisu.ultra.R
-import com.sukisu.ultra.data.repository.ModuleRepositoryImpl
 import com.sukisu.ultra.ui.LocalUiMode
 import com.sukisu.ultra.ui.UiMode
-import com.sukisu.ultra.ui.component.dialog.ConfirmResult
-import com.sukisu.ultra.ui.component.dialog.rememberConfirmDialog
 import com.sukisu.ultra.ui.navigation3.LocalNavigator
 
 @Composable
@@ -52,35 +46,8 @@ fun ExecuteModuleActionScreen(
         }
     }
 
-    // 动作脚本执行前确认：确认后才拉起执行效果；取消则退出页面，不执行任何脚本。
-    val actionConfirmDialog = rememberConfirmDialog()
-    var actionConfirmed by rememberSaveable { mutableStateOf(false) }
-    var scriptName by remember { mutableStateOf("action.sh") }
-
-    LaunchedEffect(moduleId) {
-        // 已确认过（例如旋转屏幕后重组）就不再重复弹确认框。
-        if (actionConfirmed) return@LaunchedEffect
-        val modules = try {
-            withContext(Dispatchers.IO) {
-                ModuleRepositoryImpl().getModules().getOrDefault(emptyList())
-            }
-        } catch (_: Exception) {
-            emptyList()
-        }
-        modules.firstOrNull { it.id == moduleId }?.name
-            ?.takeIf { it.isNotBlank() }
-            ?.let { scriptName = it }
-        if (actionConfirmDialog.awaitConfirm(
-                title = context.getString(R.string.module_action_confirm_title, scriptName),
-                content = context.getString(R.string.module_action_confirm_message),
-                destructive = true,
-            ) == ConfirmResult.Confirmed
-        ) {
-            actionConfirmed = true
-        } else {
-            exitExecute()
-        }
-    }
+    // 模块页点「执行」就是明确的执行意图：进页面直接跑 action.sh，不再弹二次确认。
+    // 缺少模块 / 没有 action.sh / 模块被禁用等情况仍由 ExecuteModuleActionEffect 兜底提示并退出。
 
     SideEffect { onBackEnabledChange(backEnabled) }
     NavigationBackHandler(
@@ -108,17 +75,15 @@ fun ExecuteModuleActionScreen(
         }
     }
 
-    if (actionConfirmed) {
-        ExecuteModuleActionEffect(
-            moduleId = moduleId,
-            text = text,
-            logContent = logContent,
-            fromShortcut = fromShortcut,
-            onTextUpdate = { text = it },
-            onComplete = { isComplete = true },
-            onExit = exitExecute
-        )
-    }
+    ExecuteModuleActionEffect(
+        moduleId = moduleId,
+        text = text,
+        logContent = logContent,
+        fromShortcut = fromShortcut,
+        onTextUpdate = { text = it },
+        onComplete = { isComplete = true },
+        onExit = exitExecute
+    )
 
     val state = ExecuteModuleActionUiState(
         text = text,

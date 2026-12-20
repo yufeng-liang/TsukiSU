@@ -110,7 +110,7 @@ fun ModuleUploadHistoryMaterial(
     onOpenProgress: (String) -> Unit = {},
     onCloseProgress: () -> Unit = {},
     onRefreshProgress: () -> Unit = {},
-    /** 「去商店看看」的去处（只在某版已收录时出现）。 */
+    /** 「打开商店」的去处（只在某版已收录时出现）。 */
     onOpenStore: () -> Unit = {},
 ) {
     val uriHandler = LocalUriHandler.current

@@ -134,7 +134,7 @@ internal const val PROGRESS_SESSION_EXPIRED = "progress_session_expired"
 fun progressKey(id: String, versionCode: Long): String = "$id@$versionCode"
 
 /**
- * 「去商店看看」只在**已收录**时出现。
+ * 「打开商店」只在**已收录**时出现。
  *
  * 抽成纯函数是为了能被单测钉住：一旦有人把判据改成 `stage >= MERGED`，
  * 用户点进商店却搜不到自己那一版，回来只会觉得这个入口在骗人。
@@ -236,7 +236,7 @@ data class ProgressVersion(
     val versionCode: Long,
     val progress: ProgressItem?,
 ) {
-    /** 「去商店看看」只认这一版真的已收录（见 [ProgressItem?.allowsStoreLink]）。 */
+    /** 「打开商店」只认这一版真的已收录（见 [ProgressItem?.allowsStoreLink]）。 */
     val allowsStoreLink: Boolean
         get() = progress.allowsStoreLink()
 }

@@ -141,7 +141,7 @@ fun ModuleUploadFormMiuix(
     onSubmit: () -> Unit,
     /** 「取消本次上传」：取消还在飞的那一次提交（见 ViewModel.cancelSubmit）。 */
     onCancelSubmit: () -> Unit,
-    /** 收录进度里「去商店看看」的去处；由路由层给，表单自己不拼路由。 */
+    /** 收录进度里「打开商店」的去处；由路由层给，表单自己不拼路由。 */
     onOpenStore: () -> Unit = {},
     /** 上传成功且结果弹窗已关闭：底部按钮改成「查看上传结果」，点了重新打开弹窗。 */
     outcomeDismissed: Boolean = false,

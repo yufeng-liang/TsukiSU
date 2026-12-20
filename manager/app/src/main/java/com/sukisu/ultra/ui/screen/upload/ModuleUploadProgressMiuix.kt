@@ -182,7 +182,7 @@ internal fun UploadProgressStepsMiuix(
 }
 
 /**
- * 进度下面那两枚按钮（Miuix）：PR 链接所有阶段都给，「去商店看看」只在已收录时出现。
+ * 进度下面那两枚按钮（Miuix）：PR 链接所有阶段都给，「打开商店」只在已收录时出现。
  */
 @Composable
 internal fun UploadProgressActionsMiuix(

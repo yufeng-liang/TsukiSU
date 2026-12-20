@@ -185,7 +185,7 @@ internal fun UploadProgressStepsMaterial(
  * 进度下面那两枚按钮（Material）。
  *
  * PR 链接所有阶段都给（还没开 PR 时 [ProgressItem.prUrl] 为 null，自然不画）；
- * 「去商店看看」只在**已收录**时出现（[allowsStoreLink]），否则用户点进去搜不到自己那一版。
+ * 「打开商店」只在**已收录**时出现（[allowsStoreLink]），否则用户点进去搜不到自己那一版。
  */
 @Composable
 internal fun UploadProgressActionsMaterial(
@@ -258,7 +258,7 @@ internal fun UploadProgressDialogMaterial(
             }
         },
         confirmButton = {},
-        // 关闭与「去商店看看」/「查看 PR」同一行：Actions 没按钮时关闭自动独占全宽。
+        // 关闭与「打开商店」/「查看 PR」同一行：Actions 没按钮时关闭自动独占全宽。
         text = {
             Column {
                 Column(
