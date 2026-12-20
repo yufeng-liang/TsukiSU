@@ -107,7 +107,7 @@ fun FlashScreen(flashIt: FlashIt, onBackEnabledChange: (Boolean) -> Unit) {
     // 不等到退回模块页才重新拉取，避免商店详情角标滞后、重复安装。
     LaunchedEffect(flashingStatus, flashIt) {
         if (flashingStatus == FlashingStatus.SUCCESS && flashIt is FlashIt.FlashModules) {
-            moduleViewModel.fetchModuleList(checkUpdate = true, resort = false)
+            moduleViewModel.fetchModuleList(checkUpdate = true, resort = false, silent = true)
             moduleRepoViewModel.reloadInstalledModules()
         }
     }

@@ -66,7 +66,7 @@ fun ModulePager(
 
     val webUILauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
-    ) { viewModel.fetchModuleList(resort = false) }
+    ) { viewModel.fetchModuleList(resort = false, silent = true) }
 
     // Request notification permission for download progress notifications
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
@@ -102,6 +102,9 @@ fun ModulePager(
                 viewModel.fetchModuleList(
                     checkUpdate = !state.hasLoaded || viewModel.isNeedRefresh,
                     resort = !state.hasLoaded || viewModel.isNeedRefresh,
+                    // 已加载过列表时（例如从执行页/刷写页返回）静默刷新：
+                    // 不走 PullToRefresh 的 isRefreshing 阻塞态，列表保持可滑动，也不显示顶部转圈。
+                    silent = state.hasLoaded,
                 )
             }
         }

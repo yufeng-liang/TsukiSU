@@ -92,6 +92,7 @@ class ModuleViewModel(
     private val searchQuery = MutableStateFlow("")
 
     private var fetchJob: Job? = null
+    private var fetchRequestId = 0
     private var updateConfirmJob: Job? = null
 
     var isNeedRefresh = false
@@ -395,9 +396,19 @@ class ModuleViewModel(
         }
     }
 
-    fun fetchModuleList(checkUpdate: Boolean = false, resort: Boolean = true) {
+    /**
+     * 刷新模块列表。
+     *
+     * [silent] 为 true 时是「静默刷新」：只重新读取列表，不把 [ModuleUiState.isRefreshing] 置为 true。
+     * 页面上的 PullToRefresh 在 isRefreshing=true 期间会拦截全部滚动事件，而带 [checkUpdate] 的刷新
+     * 还要等待最多 5 秒的更新检查超时；返回页面、开关模块、刷写完成这类后台刷新必须静默进行，
+     * 否则用户会看到顶部长转圈且列表滑不动。首次加载（还没数据）仍然显示指示器。
+     */
+    fun fetchModuleList(checkUpdate: Boolean = false, resort: Boolean = true, silent: Boolean = false) {
+        // 旧请求被取消时，它的 finally 晚于新请求执行，不能把新请求的 isRefreshing 提前关掉。
+        val requestId = ++fetchRequestId
         fetchJob?.cancel()
-        _uiState.update { it.copy(isRefreshing = true) }
+        _uiState.update { it.copy(isRefreshing = !silent || !it.hasLoaded) }
         fetchJob = viewModelScope.launch {
             try {
                 val start = SystemClock.elapsedRealtime()
@@ -408,7 +419,9 @@ class ModuleViewModel(
 
                 Log.i(TAG, "load cost: ${SystemClock.elapsedRealtime() - start}, modules: ${_uiState.value.modules}")
             } finally {
-                _uiState.update { it.copy(isRefreshing = false, hasLoaded = true) }
+                if (requestId == fetchRequestId) {
+                    _uiState.update { it.copy(isRefreshing = false, hasLoaded = true) }
+                }
             }
         }
     }
@@ -570,7 +583,7 @@ class ModuleViewModel(
                 toggleModuleUtil(module.id, !module.enabled)
             }
             if (success) {
-                fetchModuleList(checkUpdate = true, resort = false)
+                fetchModuleList(checkUpdate = true, resort = false, silent = true)
                 emitEffect(ModuleEffect.SnackBar(res.getString(R.string.reboot_to_apply)))
             } else {
                 val message = if (module.enabled) R.string.module_failed_to_disable else R.string.module_failed_to_enable
@@ -586,7 +599,7 @@ class ModuleViewModel(
                 uninstallModuleUtil(module.id)
             }
             if (success) {
-                fetchModuleList(checkUpdate = true, resort = false)
+                fetchModuleList(checkUpdate = true, resort = false, silent = true)
             }
             _uiState.update { it.copy(confirmDialogState = null) }
             emitEffect(
@@ -606,7 +619,7 @@ class ModuleViewModel(
                 undoUninstallModuleUtil(module.id)
             }
             if (success) {
-                fetchModuleList(checkUpdate = true, resort = false)
+                fetchModuleList(checkUpdate = true, resort = false, silent = true)
             }
             emitEffect(
                 ModuleEffect.SnackBar(
