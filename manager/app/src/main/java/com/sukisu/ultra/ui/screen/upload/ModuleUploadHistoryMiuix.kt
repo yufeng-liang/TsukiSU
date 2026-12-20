@@ -296,7 +296,10 @@ fun ModuleUploadHistoryMiuix(
             onRetry = onRefreshProgress,
             onDismiss = onCloseProgress,
             onOpenPr = { url -> runCatching { uriHandler.openUri(url) } },
-            onOpenStore = onOpenStore,
+            onOpenStore = {
+                onCloseProgress()
+                onOpenStore()
+            },
         )
     }
 }

@@ -539,9 +539,8 @@ fun ModuleRepoScreenMiuix(
                                         }
                                         if (sourceBadge != null) {
                                             Text(
-                                                // 绿勾只给校验通过的两态；灰标没有勾。
-                                                text = (if (sourceBadge.isVerified) "✓ " else "") +
-                                                    stringResource(repoSourceBadgeLabel(sourceBadge)),
+                                                // 统一显示「开源」文案，不再在文案前加勾；通过校验的两态仍用强调底色。
+                                                text = stringResource(repoSourceBadgeLabel(sourceBadge)),
                                                 style = MiuixTheme.textStyles.footnote1,
                                                 color = if (sourceBadge.isVerified) {
                                                     colorScheme.onPrimary
@@ -951,9 +950,8 @@ fun ModuleRepoScreenMiuix(
                                                 }
                                                 if (sourceBadge != null) {
                                                     Text(
-                                                        // 绿勾只给校验通过的两态；灰标没有勾。
-                                                        text = (if (sourceBadge.isVerified) "✓ " else "") +
-                                                            stringResource(repoSourceBadgeLabel(sourceBadge)),
+                                                        // 统一显示「开源」文案，不再在文案前加勾；通过校验的两态仍用强调底色。
+                                                        text = stringResource(repoSourceBadgeLabel(sourceBadge)),
                                                         style = MiuixTheme.textStyles.footnote1,
                                                         color = if (sourceBadge.isVerified) {
                                                             colorScheme.onPrimary
@@ -1424,6 +1422,8 @@ fun ReleasesPage(
     onRetry: () -> Unit,
     /** 条目来自磁盘快照（旧缓存、未复核）：安装前需明示并二次确认。 */
     cachedSnapshot: Boolean = false,
+    installedVersionCode: Long = -1L,
+    installedVersion: String = "",
 ) {
     val layoutDirection = LocalLayoutDirection.current
     Box(modifier = Modifier.fillMaxSize().then(if (backdrop != null && isCurrentPage) Modifier.layerBackdrop(backdrop) else Modifier)) {
@@ -1464,30 +1464,24 @@ fun ReleasesPage(
                     Spacer(Modifier.height(6.dp))
                 }
                 detailReleases.forEachIndexed { relIndex, rel ->
-                    // 版本头 + 更新说明独立成一个 item；资产行各自再开 item（退让版：
-                    // 每个资产用同一套卡片底色拼出连续的一组，跨 item 边界不画分隔线）。
-                    item(key = "release_head_$relIndex") {
-                        ReleaseHeadCardMiuix(
+                    // 同一版本的标题、更新日志与所有下载资产合并进一张卡片；
+                    // 资产之间用卡片内分隔线区分，不再各自另起一张卡片。
+                    item(key = "release_$relIndex") {
+                        ReleaseCardMiuix(
                             rel = rel,
+                            installed = rel.matchesInstalledVersion(installedVersionCode, installedVersion),
                             baseUrl = baseUrl,
+                            confirmTitle = confirmTitle,
+                            confirmDialog = confirmDialog,
+                            scope = scope,
+                            context = context,
+                            cachedSnapshot = cachedSnapshot,
+                            onInstallModule = onInstallModule,
+                            setPendingDownload = setPendingDownload,
+                            downloads = downloads,
+                            actionIconTint = actionIconTint,
+                            secondaryContainer = secondaryContainer,
                         )
-                    }
-                    rel.assets.forEachIndexed { assetIndex, asset ->
-                        item(key = "release_asset_${relIndex}_$assetIndex") {
-                            ReleaseAssetCardMiuix(
-                                asset = asset,
-                                confirmTitle = confirmTitle,
-                                confirmDialog = confirmDialog,
-                                scope = scope,
-                                context = context,
-                                cachedSnapshot = cachedSnapshot,
-                                onInstallModule = onInstallModule,
-                                setPendingDownload = setPendingDownload,
-                                downloads = downloads,
-                                actionIconTint = actionIconTint,
-                                secondaryContainer = secondaryContainer,
-                            )
-                        }
                     }
                 }
             }
@@ -1495,13 +1489,23 @@ fun ReleasesPage(
     }
 }
 
-/** 版本头卡片（Miuix）：标题、tag、发布时间与可选的更新日志正文。 */
+/** 单个版本的完整卡片（Miuix）：版本头、更新日志与资产行都放在同一张卡片内。 */
 @Composable
-private fun ReleaseHeadCardMiuix(
+private fun ReleaseCardMiuix(
     rel: ReleaseArg,
+    installed: Boolean,
     baseUrl: String?,
+    confirmTitle: String,
+    confirmDialog: ConfirmDialogHandle,
+    scope: CoroutineScope,
+    context: Context,
+    onInstallModule: (Uri) -> Unit,
+    setPendingDownload: ((() -> Unit)) -> Unit,
+    downloads: AssetDownloads,
+    actionIconTint: Color,
+    secondaryContainer: Color,
+    cachedSnapshot: Boolean = false,
 ) {
-    val title = remember(rel.name, rel.tagName) { rel.name.ifBlank { rel.tagName } }
     AppCard(
         modifier = Modifier
             .fillMaxWidth()
@@ -1509,8 +1513,49 @@ private fun ReleaseHeadCardMiuix(
             .padding(bottom = 12.dp)
     ) {
         Column {
+            ReleaseHeadContentMiuix(
+                rel = rel,
+                installed = installed,
+                baseUrl = baseUrl,
+            )
+            rel.assets.forEach { asset ->
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    thickness = 0.5.dp,
+                    color = colorScheme.outline.copy(alpha = 0.5f),
+                )
+                ReleaseAssetRowMiuix(
+                    asset = asset,
+                    confirmTitle = confirmTitle,
+                    confirmDialog = confirmDialog,
+                    scope = scope,
+                    context = context,
+                    cachedSnapshot = cachedSnapshot,
+                    onInstallModule = onInstallModule,
+                    setPendingDownload = setPendingDownload,
+                    downloads = downloads,
+                    actionIconTint = actionIconTint,
+                    secondaryContainer = secondaryContainer,
+                )
+            }
+        }
+    }
+}
+
+/** 版本头（Miuix）：标题、tag、发布时间与可选的更新日志正文。 */
+@Composable
+private fun ReleaseHeadContentMiuix(
+    rel: ReleaseArg,
+    installed: Boolean,
+    baseUrl: String?,
+) {
+    val title = remember(rel.name, rel.tagName) { rel.name.ifBlank { rel.tagName } }
+    Column {
             Row(
-                verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = if (rel.descriptionHTML.isEmpty()) 12.dp else 0.dp)
             ) {
                 Column(
                     modifier = Modifier
@@ -1521,13 +1566,31 @@ private fun ReleaseHeadCardMiuix(
                         // 卡片标题档 18sp：原来是 main(17)+Medium，和下面的资产名只差一档，层级看不出来。
                         text = title, style = MiuixTheme.textStyles.title4, fontWeight = FontWeight.SemiBold, color = colorScheme.onSurface
                     )
-                    Text(
-                        text = rel.tagName,
-                        style = MiuixTheme.textStyles.footnote1,
-                        fontWeight = FontWeight.Medium,
-                        color = colorScheme.onSurfaceVariantSummary,
-                        modifier = Modifier.padding(top = 2.dp)
-                    )
+                    Row(
+                        modifier = Modifier.padding(top = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = rel.tagName,
+                            style = MiuixTheme.textStyles.footnote1,
+                            fontWeight = FontWeight.Medium,
+                            color = colorScheme.onSurfaceVariantSummary,
+                        )
+                        if (installed) {
+                            Text(
+                                text = stringResource(R.string.module_repo_installed),
+                                style = MiuixTheme.textStyles.footnote1,
+                                color = colorScheme.onPrimary,
+                                modifier = Modifier
+                                    .padding(start = 6.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(colorScheme.primary)
+                                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                            )
+                        }
+                    }
                 }
                 Text(
                     text = rel.publishedAt,
@@ -1588,12 +1651,11 @@ private fun ReleaseHeadCardMiuix(
                 }
             }
         }
-    }
 }
 
-/** 单个资产文件行卡片（Miuix）：只有 .zip 挂下载/安装；非安装包只摆成文件行。 */
+/** 单个资产文件行（Miuix）：只有 .zip 挂下载/安装；非安装包只摆成文件行。 */
 @Composable
-private fun ReleaseAssetCardMiuix(
+private fun ReleaseAssetRowMiuix(
     asset: ReleaseAssetArg,
     confirmTitle: String,
     confirmDialog: ConfirmDialogHandle,
@@ -1637,17 +1699,11 @@ private fun ReleaseAssetCardMiuix(
         setPendingDownload { downloads.start(asset) }
         confirmDialog.showConfirm(title = confirmTitle, content = startText)
     }
-    AppCard(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp)
-            .padding(bottom = 12.dp)
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
             Column(
                 modifier = Modifier
                     .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 16.dp)
@@ -1803,7 +1859,6 @@ private fun ReleaseAssetCardMiuix(
                     }
                 }
             }
-        }
     }
 }
 
@@ -2572,6 +2627,8 @@ fun ModuleRepoDetailScreenMiuix(
                     downloads = downloads,
                     onRetry = actions.onRetry,
                     cachedSnapshot = module.cachedSnapshot,
+                    installedVersionCode = module.installedVersionCode,
+                    installedVersion = module.installedVersion,
                 )
 
                 RepoDetailPageKindMiuix.INFO -> if (isCoolapkModule) {
@@ -2707,25 +2764,44 @@ private fun LazyListScope.sourceEvidenceItemsMiuix(
                 if (evidence.digest.isNotEmpty()) {
                     EvidenceLineMiuix(R.string.module_repo_repo_digest, shortRepoDigest(evidence.digest))
                 }
-                if (evidence.repoCheckedAt > 0L) {
-                    EvidenceLineMiuix(
-                        R.string.module_repo_repo_checked_at,
-                        formatEpochTime(LocalContext.current, evidence.repoCheckedAt)
-                    )
-                }
                 // 第三方自定义源的 repoVerified 只当索引自报：不升绿标，统一落到灰色未复核态。
                 val verified = evidence.repoVerified && isTrustedRepoSource(evidence.sourceId)
-                Text(
-                    text = stringResource(
-                        if (verified) {
-                            R.string.module_repo_repo_valid
-                        } else {
-                            R.string.module_repo_repo_stale
-                        }
-                    ),
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = if (verified) miuixSuccessColor() else colorScheme.onSurfaceVariantSummary
+                val statusText = stringResource(
+                    if (verified) R.string.module_repo_repo_valid else R.string.module_repo_repo_stale
                 )
+                val statusColor = if (verified) miuixSuccessColor() else colorScheme.onSurfaceVariantSummary
+                if (evidence.repoCheckedAt > 0L) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = stringResource(R.string.module_repo_repo_checked_at),
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = colorScheme.onSurfaceVariantSummary
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = formatEpochTime(LocalContext.current, evidence.repoCheckedAt),
+                                style = MiuixTheme.textStyles.body2,
+                                color = colorScheme.onSurface,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                text = statusText,
+                                style = MiuixTheme.textStyles.footnote1,
+                                color = statusColor
+                            )
+                        }
+                    }
+                } else {
+                    Text(
+                        text = statusText,
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = statusColor
+                    )
+                }
             }
         }
     }
@@ -2779,14 +2855,21 @@ private fun LazyListScope.autoCheckItemsMiuix(ac: AutoCheckArg) {
                         )
                     }
                 }
-                Text(
-                    text = stringResource(
-                        R.string.module_auto_check_disclaimer,
-                        formatEpochTime(LocalContext.current, ac.checkedAt)
-                    ),
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = colorScheme.onSurfaceVariantSummary
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = stringResource(R.string.module_auto_check_disclaimer),
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = colorScheme.onSurfaceVariantSummary
+                    )
+                    Text(
+                        text = stringResource(
+                            R.string.module_auto_check_checked_at,
+                            formatEpochTime(LocalContext.current, ac.checkedAt)
+                        ),
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = colorScheme.onSurfaceVariantSummary
+                    )
+                }
             }
         }
     }

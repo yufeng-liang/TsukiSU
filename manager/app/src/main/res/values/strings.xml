@@ -114,7 +114,7 @@
     <string name="module_repo_source_commit">Commit %s</string>
     <string name="module_repo_license">License</string>
     <string name="module_repo_badge_open_source">Open source</string>
-    <string name="module_repo_badge_public_source">Public source</string>
+    <string name="module_repo_badge_public_source">Open source</string>
     <string name="module_repo_badge_latest_not_covered">Latest not covered</string>
     <string name="module_repo_badge_stale">Source check stale</string>
     <string name="module_repo_repo_evidence_title">Source verification</string>
@@ -146,7 +146,8 @@
     <string name="module_auto_check_feature_privacy_desc">Contains emails, user paths, or secret-like strings</string>
     <string name="module_auto_check_feature_partial">Not fully reviewed</string>
     <string name="module_auto_check_feature_partial_desc">Some files could not be fully read (too large, compressed, encrypted, etc.)</string>
-    <string name="module_auto_check_disclaimer">Auto check only marks code characteristics; it does not mean the module is malicious. Checked on %1$s</string>
+    <string name="module_auto_check_disclaimer">Auto check only marks code characteristics; it does not mean the module is malicious.</string>
+    <string name="module_auto_check_checked_at">Checked on %1$s</string>
     <string name="module_repo_homepage">Homepage</string>
     <string name="module_repo_support">Support</string>
     <string name="module_repo_integrity">Integrity</string>

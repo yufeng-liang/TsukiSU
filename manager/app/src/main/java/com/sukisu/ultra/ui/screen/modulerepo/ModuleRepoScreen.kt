@@ -3,6 +3,7 @@ package com.sukisu.ultra.ui.screen.modulerepo
 import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,17 +37,19 @@ fun ModuleRepoScreen(selectedSourceId: String? = null) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val installedVm = viewModel<ModuleViewModel>()
     val installedUiState by installedVm.uiState.collectAsStateWithLifecycle()
+    val isTop by remember { derivedStateOf { navigator.current() is Route.ModuleRepo } }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(isTop) {
+        if (!isTop) return@LaunchedEffect
         if (uiState.modules.isEmpty()) {
             viewModel.refresh()
         }
         // 专栏和模块列表分两条路：refresh() 只在列表为空时才走，第二次进商店就轮不到它了。
         // refreshColumns 自己带「拉过就不再拉」的守卫，重复调用是安全的。
         viewModel.refreshColumns()
-        if (installedUiState.moduleList.isEmpty()) {
-            installedVm.fetchModuleList()
-        }
+        // 从详情/安装页返回时本机模块状态可能已变：重新读本机模块，刷新「已安装」角标与详情参数。
+        installedVm.fetchModuleList(resort = false, silent = true)
+        viewModel.reloadInstalledModules()
     }
 
     // 从上传页的商店入口进来时带着要选中的来源。只在「源存在且已开启」时落筛选：
@@ -68,6 +71,7 @@ fun ModuleRepoScreen(selectedSourceId: String? = null) {
         onSetSortOrder = viewModel::setSortOrder,
         onSelectSource = viewModel::selectSource,
         onOpenRepoDetail = { module ->
+            val installedModule = installedUiState.moduleList.firstOrNull { it.id == module.moduleId }
             val args = RepoModuleArg(
                 moduleId = module.moduleId,
                 moduleName = module.moduleName,
@@ -98,7 +102,10 @@ fun ModuleRepoScreen(selectedSourceId: String? = null) {
                 registryBaseUrl = module.registry?.baseUrl,
                 registryDetailUrl = module.registry?.detailUrl,
                 cachedSnapshot = uiState.indexCached,
-                installedVersionCode = uiState.installedModules[module.moduleId] ?: -1L,
+                installedVersionCode = installedModule?.versionCode
+                    ?: uiState.installedModules[module.moduleId]
+                    ?: -1L,
+                installedVersion = installedModule?.version ?: "",
             )
             navigator.push(Route.ModuleRepoDetail(args))
         },
@@ -123,6 +130,28 @@ fun ModuleRepoScreen(selectedSourceId: String? = null) {
 fun ModuleRepoDetailScreen(module: RepoModuleArg) {
     val navigator = LocalNavigator.current
     val uriHandler = LocalUriHandler.current
+    // 详情页参数是进页时的静态快照：本机已装版本要实时取，否则刚装完新版本返回仍标旧版。
+    val installedVm = viewModel<ModuleViewModel>()
+    val installedUiState by installedVm.uiState.collectAsStateWithLifecycle()
+    val isTop by remember {
+        derivedStateOf {
+            (navigator.current() as? Route.ModuleRepoDetail)?.module?.moduleId == module.moduleId
+        }
+    }
+    LaunchedEffect(isTop) {
+        if (isTop) {
+            installedVm.fetchModuleList(resort = false, silent = true)
+        }
+    }
+    val liveInstalled = installedUiState.moduleList.firstOrNull { it.id == module.moduleId }
+    val displayModule = if (liveInstalled != null || installedUiState.hasLoaded) {
+        module.copy(
+            installedVersionCode = liveInstalled?.versionCode ?: -1L,
+            installedVersion = liveInstalled?.version ?: "",
+        )
+    } else {
+        module
+    }
     var readmeHtml by remember(module.moduleId) { mutableStateOf<String?>(null) }
     var readmeLoaded by remember(module.moduleId) { mutableStateOf(false) }
     var detailReleases by remember(module.moduleId) { mutableStateOf<List<ReleaseArg>>(emptyList()) }
@@ -170,7 +199,8 @@ fun ModuleRepoDetailScreen(module: RepoModuleArg) {
                                     )
                                 },
                                 descriptionHTML = r.descriptionHTML,
-                                changelogUrl = r.changelogUrl
+                                changelogUrl = r.changelogUrl,
+                                versionCode = r.versionCode,
                             )
                         }
                     } else {
@@ -193,7 +223,7 @@ fun ModuleRepoDetailScreen(module: RepoModuleArg) {
     }
 
     val state = ModuleRepoDetailUiState(
-        module = module,
+        module = displayModule,
         readmeHtml = readmeHtml,
         readmeLoaded = readmeLoaded,
         detailReleases = detailReleases,

@@ -44,6 +44,8 @@ data class ReleaseInfo(
     val assets: List<ReleaseAssetInfo>,
     /** 注册表给的 versionCode；数值比较用，0 表示索引没带这个键。 */
     val versionCode: Long = 0L,
+    /** 索引登记的源码仓库 Release tag，用于匹配 GitHub Releases。 */
+    val repoTag: String = "",
 )
 
 data class ReleaseAssetInfo(
@@ -130,35 +132,52 @@ suspend fun fetchModuleDetail(module: RepoModuleArg): ModuleDetail? {
 
 /** MMRL modules carry all metadata in the repository index; only the markdown files are fetched here. */
 private suspend fun fetchMmrlModuleDetail(module: RepoModuleArg): ModuleDetail? {
-    // 索引没给 readme 地址、或者那个地址抓不到时，再从公开仓库根目录兜底一次；
-    // 两处都失败就留空，信息页会把索引里的简介摆出来。
-    val readme = module.readmeUrl
-        ?.let { fetchText(it) }
-        ?.takeIf { it.isNotBlank() }
-        ?: fetchRepoReadme(module)
-    val releases = coroutineScope {
-        module.releases.take(MAX_CHANGELOG_FETCHES).map { rel ->
-            async {
-                val changelog = rel.changelogUrl?.let { fetchText(it) } ?: ""
-                ReleaseInfo(
-                    name = rel.name,
-                    tagName = rel.tagName,
-                    publishedAt = rel.publishedAt,
-                    descriptionHTML = changelog,
-                    changelogUrl = rel.changelogUrl,
-                    assets = rel.assets.map { a ->
-                        ReleaseAssetInfo(
-                            a.name,
-                            a.downloadUrl,
-                            a.size,
-                            a.downloadCount,
-                            a.downloadUrlFallback,
-                            a.sha256,
-                        )
-                    }
-                )
+    val (readme, releases) = coroutineScope {
+        // 索引没给 readme 地址、或者那个地址抓不到时，再从公开仓库根目录兜底一次；
+        // 两处都失败就留空，信息页会把索引里的简介摆出来。
+        val readmeDeferred = async {
+            module.readmeUrl
+                ?.let { fetchText(it) }
+                ?.takeIf { it.isNotBlank() }
+                ?: fetchRepoReadme(module)
+        }
+        val releasesDeferred = async {
+            // 作者填了源码仓库且通过校验时，和索引 changelog 并发拉仓库的 GitHub Releases：
+            // 既补上索引没收录的历史版本，也给每一版补上 Release 正文作为更新日志。
+            // 失败了静默退回索引版本，不影响详情页打开。
+            val githubDeferred = if (module.repoEvidence.repoVerified) {
+                async { fetchGithubReleases(module.repoEvidence.repoUrl) }
+            } else {
+                null
             }
-        }.awaitAll()
+            val indexed = module.releases.take(MAX_CHANGELOG_FETCHES).map { rel ->
+                async {
+                    val changelog = rel.changelogUrl?.let { fetchText(it) } ?: ""
+                    ReleaseInfo(
+                        name = rel.name,
+                        tagName = rel.tagName,
+                        publishedAt = rel.publishedAt,
+                        descriptionHTML = changelog,
+                        changelogUrl = rel.changelogUrl,
+                        assets = rel.assets.map { a ->
+                            ReleaseAssetInfo(
+                                a.name,
+                                a.downloadUrl,
+                                a.size,
+                                a.downloadCount,
+                                a.downloadUrlFallback,
+                                a.sha256,
+                            )
+                        },
+                        versionCode = rel.versionCode,
+                        repoTag = rel.repoTag,
+                    )
+                }
+            }.awaitAll()
+
+            mergeGithubReleases(indexed, githubDeferred?.await().orEmpty())
+        }
+        readmeDeferred.await() to releasesDeferred.await()
     }
     return ModuleDetail(
         readme = readme,
@@ -173,6 +192,148 @@ private suspend fun fetchMmrlModuleDetail(module: RepoModuleArg): ModuleDetail? 
         url = module.webUrl ?: "",
     )
 }
+
+private const val MAX_GITHUB_RELEASES_BYTES = 2 * 1024 * 1024
+private const val GITHUB_RELEASES_PER_PAGE = 100
+private const val GITHUB_DIRECT_TIMEOUT_MS = 3_000L
+private const val GITHUB_MIRROR_TIMEOUT_MS = 5_000L
+
+/**
+ * 拉取作者源码仓库的 GitHub Releases（最多 100 条），解析成与索引版本同构的 [ReleaseInfo]。
+ *
+ * 带 `Accept: application/vnd.github+json` 与 User-Agent（GitHub API 强制要求后者）。
+ * 直连 api.github.com 在国内经常被 RST，失败后按与检查更新相同的镜像顺序重试；
+ * 全部失败、仓库地址不合法或返回格式异常时返回空列表，由调用方保留索引已有版本。
+ */
+internal suspend fun fetchGithubReleases(repoUrl: String): List<ReleaseInfo> = withContext(Dispatchers.IO) {
+    val ownerRepo = GitHubRepoAddress.ownerRepo(repoUrl) ?: return@withContext emptyList()
+    val api = "https://api.github.com/repos/$ownerRepo/releases?per_page=$GITHUB_RELEASES_PER_PAGE"
+    val candidates = listOf(
+        api to GITHUB_DIRECT_TIMEOUT_MS,
+        "https://gh-proxy.org/$api" to GITHUB_MIRROR_TIMEOUT_MS,
+        "https://gh-proxy.com/$api" to GITHUB_MIRROR_TIMEOUT_MS,
+    )
+    var parsed: List<ReleaseInfo>? = null
+    for ((url, timeoutMs) in candidates) {
+        val body = fetchGithubText(url, timeoutMs) ?: continue
+        val result = runCatching { parseGithubReleases(body) }.getOrNull() ?: continue
+        parsed = result
+        break
+    }
+    parsed.orEmpty()
+}
+
+private fun fetchGithubText(url: String, timeoutMs: Long): String? {
+    return try {
+        val request = Request.Builder()
+            .url(url)
+            .header("Accept", "application/vnd.github+json")
+            .header("User-Agent", "TsukiSU-Manager")
+            .build()
+        ksuApp.okhttpClient.newCall(request).also { call ->
+            call.timeout().timeout(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS)
+        }.execute().use { resp ->
+            if (!resp.isSuccessful) null else readLimitedText(resp, MAX_GITHUB_RELEASES_BYTES)
+        }
+    } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        null
+    }
+}
+
+internal fun parseGithubReleases(body: String): List<ReleaseInfo> {
+    val array = JSONArray(body)
+    return buildList {
+        for (i in 0 until array.length()) {
+            val obj = array.optJSONObject(i) ?: continue
+            if (obj.optBoolean("draft", false)) continue
+            val tag = obj.optText("tag_name")
+            if (tag.isEmpty()) continue
+            val assets = buildList {
+                val assetsArray = obj.optJSONArray("assets") ?: return@buildList
+                for (j in 0 until assetsArray.length()) {
+                    val a = assetsArray.optJSONObject(j) ?: continue
+                    val name = a.optText("name")
+                    val downloadUrl = a.optText("browser_download_url")
+                    if (!name.lowercase().endsWith(".zip") || downloadUrl.isEmpty()) continue
+                    add(
+                        ReleaseAssetInfo(
+                            name = name,
+                            downloadUrl = downloadUrl,
+                            size = a.optLong("size", 0L),
+                            downloadCount = a.optInt("download_count", 0),
+                            sha256 = a.optText("digest"),
+                        )
+                    )
+                }
+            }
+            val htmlUrl = obj.optText("html_url")
+            val notes = obj.optText("body")
+            add(
+                ReleaseInfo(
+                    name = obj.optText("name").ifEmpty { tag },
+                    tagName = tag,
+                    publishedAt = obj.optText("published_at").ifEmpty {
+                        obj.optText("created_at")
+                    },
+                    descriptionHTML = notes,
+                    changelogUrl = htmlUrl.takeIf { it.isNotEmpty() && notes.isNotEmpty() },
+                    assets = assets,
+                    versionCode = 0L,
+                    repoTag = tag,
+                )
+            )
+        }
+    }
+}
+
+/**
+ * Android 的 `JSONObject.optString(key, fallback)` 在字段值为 JSON `null` 时返回字面量
+ * `"null"` 而不是 fallback（`JSONObject.NULL` 的 `toString()` 是 `"null"`）。
+ * GitHub Release API 的 `name` / `body` / `digest` / `published_at` 都允许为 `null`，
+ * 不先判 `isNull` 会把标题、日志、哈希写成错误的 `"null"`。
+ */
+private fun JSONObject.optText(name: String): String =
+    if (isNull(name)) "" else optString(name, "").trim()
+
+/**
+ * 把 GitHub Releases 合并进索引已有版本：
+ * - tag 对得上的索引版本：保留索引里的版本号、资产与已拉到的 changelog，用 GitHub 正文替换更新日志
+ *   （置 [ReleaseInfo.changelogUrl] 让渲染层按 markdown 画）。
+ * - 仓库里存在但索引没收录的 Release：作为额外版本追加（versionCode=0，资产取 Release 里的 zip）。
+ * - 合并后按发布时间倒序，保证新版本在最上面；时间缺失时回退到 versionCode。
+ */
+internal fun mergeGithubReleases(
+    indexed: List<ReleaseInfo>,
+    github: List<ReleaseInfo>,
+): List<ReleaseInfo> {
+    if (github.isEmpty()) return indexed
+    val byTag = github.associateBy { normalizeReleaseTag(it.tagName) }
+    val used = mutableSetOf<String>()
+    val enriched = indexed.map { rel ->
+        val repoTagKey = normalizeReleaseTag(rel.repoTag)
+        val gh = repoTagKey.takeIf { it.isNotEmpty() }?.let { byTag[it] }
+            ?: byTag[normalizeReleaseTag(rel.tagName)]
+        if (gh == null) {
+            rel
+        } else {
+            used += normalizeReleaseTag(gh.tagName)
+            rel.copy(
+                descriptionHTML = gh.descriptionHTML.takeIf { it.isNotBlank() } ?: rel.descriptionHTML,
+                changelogUrl = gh.changelogUrl ?: rel.changelogUrl,
+            )
+        }
+    }
+    val extras = github.filter { normalizeReleaseTag(it.tagName) !in used }
+    val merged = enriched + extras
+    return merged.sortedWith(
+        compareByDescending<ReleaseInfo> { isoToEpochMillis(it.publishedAt) }
+            .thenByDescending { it.versionCode }
+    )
+}
+
+private fun normalizeReleaseTag(raw: String): String = raw.trim().lowercase()
 
 /**
  * 索引没给 README 地址时的兜底：公开仓库的 README 通常在默认分支根目录。
@@ -349,10 +510,9 @@ private suspend fun fetchText(url: String): String? = withContext(Dispatchers.IO
  * 限量读取响应体：先 `peekBody(limit + 1)` 再解析，超限直接按失败处理，
  * 不在整段读进内存之后再截断（避免异常大的响应把内存压垮）。
  */
-private fun readLimitedText(resp: okhttp3.Response): String? {
-    val body = resp.body ?: return null
-    val text = resp.peekBody((MAX_TEXT_BYTES + 1).toLong()).string()
-    return if (text.length > MAX_TEXT_BYTES) null else text
+private fun readLimitedText(resp: okhttp3.Response, limitBytes: Int = MAX_TEXT_BYTES): String? {
+    val text = resp.peekBody((limitBytes + 1).toLong()).string()
+    return if (text.length > limitBytes) null else text
 }
 
 private const val MAX_TEXT_BYTES = 512 * 1024

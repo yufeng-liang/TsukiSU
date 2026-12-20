@@ -109,4 +109,20 @@ class RepoModuleReleasesTest {
         val mmrl = MmrlModuleInfo(readmeUrl = null, supportUrl = null, versions = emptyList())
         assertTrue(repoModuleReleases(module(mmrl = mmrl)).isEmpty())
     }
+
+    @Test
+    fun `a release matches installed version by version code or normalized tag`() {
+        val release = ReleaseArg(
+            tagName = "v2.2.3",
+            name = "LSPosed 2.2.3",
+            publishedAt = "2026-01-02T00:00:00Z",
+            assets = emptyList(),
+            versionCode = 7982,
+        )
+
+        assertTrue(release.matchesInstalledVersion(7982, "v2.2.3 (7982)"))
+        assertTrue(release.matchesInstalledVersion(-1, "v2.2.3 (7982)"))
+        assertTrue(release.matchesInstalledVersion(-1, "2.2.3"))
+        assertTrue(!release.matchesInstalledVersion(7983, "v2.2.4 (7983)"))
+    }
 }

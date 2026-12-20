@@ -102,7 +102,7 @@
     <string name="module_repo_source_commit">提交 %s</string>
     <string name="module_repo_license">许可证</string>
     <string name="module_repo_badge_open_source">开源</string>
-    <string name="module_repo_badge_public_source">公开源码</string>
+    <string name="module_repo_badge_public_source">开源</string>
     <string name="module_repo_badge_latest_not_covered">最新版未覆盖</string>
     <string name="module_repo_badge_stale">源码校验失效</string>
     <string name="module_repo_repo_evidence_title">源码校验</string>
@@ -134,7 +134,8 @@
     <string name="module_auto_check_feature_privacy_desc">含邮箱、用户路径、密钥等字样的字符串</string>
     <string name="module_auto_check_feature_partial">未完全审阅</string>
     <string name="module_auto_check_feature_partial_desc">有文件没完全读完（文件过多、压缩、加密等）</string>
-    <string name="module_auto_check_disclaimer">自动检查只标出代码特征，不代表模块有恶意 · 检查于 %1$s</string>
+    <string name="module_auto_check_disclaimer">自动检查只标出代码特征，不代表模块有恶意。</string>
+    <string name="module_auto_check_checked_at">检查于 %1$s</string>
     <string name="module_repo_homepage">主页</string>
     <string name="module_repo_support">支持</string>
     <string name="module_repo_integrity">完整性</string>

@@ -25,4 +25,118 @@ class ModuleRepoApiTest {
     fun sanitizeStripsIllegalChars() {
         assertEquals("1_2_3", sanitizeVersionString("1/2?3"))
     }
+
+    @Test
+    fun parseGithubReleasesKeepsZipAssetsAndChangelogBody() {
+        val json = """
+            [
+              {
+                "tag_name": "v2.2.3",
+                "name": "LSPosed 2.2.3",
+                "published_at": "2026-01-02T03:04:05Z",
+                "html_url": "https://github.com/LSPosed/LSPosed/releases/tag/v2.2.3",
+                "body": "## Changes\n- fixed something",
+                "assets": [
+                  {"name": "LSPosed-v2.2.3.zip", "browser_download_url": "https://github.com/x/y/releases/download/v2.2.3/LSPosed-v2.2.3.zip", "size": 123, "download_count": 7, "digest": "sha256:abcd"},
+                  {"name": "checksums.txt", "browser_download_url": "https://github.com/x/y/releases/download/v2.2.3/checksums.txt", "size": 10, "download_count": 1}
+                ]
+              },
+              {"tag_name": "v2.2.4", "draft": true, "assets": []},
+              {"tag_name": "", "assets": []}
+            ]
+        """.trimIndent()
+
+        val releases = parseGithubReleases(json)
+
+        assertEquals(1, releases.size)
+        val rel = releases.single()
+        assertEquals("v2.2.3", rel.tagName)
+        assertEquals("LSPosed 2.2.3", rel.name)
+        assertEquals("## Changes\n- fixed something", rel.descriptionHTML)
+        assertEquals("https://github.com/LSPosed/LSPosed/releases/tag/v2.2.3", rel.changelogUrl)
+        assertEquals(1, rel.assets.size)
+        assertEquals("LSPosed-v2.2.3.zip", rel.assets.single().name)
+        assertEquals("sha256:abcd", rel.assets.single().sha256)
+        assertEquals(7, rel.assets.single().downloadCount)
+    }
+
+    @Test
+    fun parseGithubReleasesTreatsJsonNullFieldsAsEmpty() {
+        val json = """
+            [
+              {
+                "tag_name": "v2.2.3",
+                "name": null,
+                "published_at": null,
+                "created_at": "2026-01-01T00:00:00Z",
+                "html_url": "https://github.com/LSPosed/LSPosed/releases/tag/v2.2.3",
+                "body": null,
+                "assets": [
+                  {"name": "LSPosed-v2.2.3.zip", "browser_download_url": "https://github.com/x/y/releases/download/v2.2.3/LSPosed-v2.2.3.zip", "size": 123, "digest": null}
+                ]
+              }
+            ]
+        """.trimIndent()
+
+        val rel = parseGithubReleases(json).single()
+
+        assertEquals("v2.2.3", rel.name)
+        assertEquals("", rel.descriptionHTML)
+        assertEquals(null, rel.changelogUrl)
+        assertEquals("2026-01-01T00:00:00Z", rel.publishedAt)
+        assertEquals("", rel.assets.single().sha256)
+    }
+
+    @Test
+    fun mergeGithubReleasesEnrichesMatchingTagAndAppendsExtraVersions() {
+        val indexed = listOf(
+            ReleaseInfo(
+                name = "2.2.3-log",
+                tagName = "v2.2.3-log",
+                publishedAt = "2026-01-02T00:00:00Z",
+                descriptionHTML = "old changelog",
+                changelogUrl = "https://example.com/changelog.md",
+                assets = emptyList(),
+                versionCode = 7982,
+                repoTag = "v2.2.3",
+            )
+        )
+        val github = listOf(
+            ReleaseInfo(
+                name = "2.2.3",
+                tagName = "v2.2.3",
+                publishedAt = "2026-01-01T00:00:00Z",
+                descriptionHTML = "release notes",
+                changelogUrl = "https://github.com/o/r/releases/tag/v2.2.3",
+                assets = listOf(ReleaseAssetInfo("a.zip", "https://example.com/a.zip", 1, 0)),
+            ),
+            ReleaseInfo(
+                name = "2.0.0",
+                tagName = "v2.0.0",
+                publishedAt = "2025-12-01T00:00:00Z",
+                descriptionHTML = "older notes",
+                changelogUrl = "https://github.com/o/r/releases/tag/v2.0.0",
+                assets = emptyList(),
+            ),
+        )
+
+        val merged = mergeGithubReleases(indexed, github)
+
+        assertEquals(listOf("2.2.3-log", "2.0.0"), merged.map { it.name })
+        val matched = merged.first()
+        assertEquals(7982L, matched.versionCode)
+        assertEquals("release notes", matched.descriptionHTML)
+        assertEquals("https://github.com/o/r/releases/tag/v2.2.3", matched.changelogUrl)
+        val extra = merged[1]
+        assertEquals(0L, extra.versionCode)
+        assertEquals("older notes", extra.descriptionHTML)
+    }
+
+    @Test
+    fun mergeGithubReleasesKeepsIndexedListWhenGithubIsEmpty() {
+        val indexed = listOf(
+            ReleaseInfo("1.0", "v1.0", "2026-01-01T00:00:00Z", "html", null, emptyList())
+        )
+        assertEquals(indexed, mergeGithubReleases(indexed, emptyList()))
+    }
 }

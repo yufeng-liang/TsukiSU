@@ -653,10 +653,8 @@ private fun RepoModuleList(
                            }
                             if (sourceBadge != null) {
                                 StatusTag(
-                                    // 绿勾是「校验通过」的唯一记号；两态灰标没有勾，
-                                    // 免得把「最新版未覆盖」也看成已核实。
-                                    label = (if (sourceBadge.isVerified) "✓ " else "") +
-                                        stringResource(repoSourceBadgeLabel(sourceBadge)),
+                                    // 统一显示「开源」文案，不再在文案前加勾；通过校验的两态仍用强调底色。
+                                    label = stringResource(repoSourceBadgeLabel(sourceBadge)),
                                     contentColor = if (sourceBadge.isVerified) {
                                         MaterialTheme.colorScheme.onPrimary
                                     } else {
@@ -1193,6 +1191,8 @@ fun ModuleRepoDetailScreenMaterial(
                         downloads = downloads,
                         onRetry = actions.onRetry,
                         cachedSnapshot = module.cachedSnapshot,
+                        installedVersionCode = module.installedVersionCode,
+                        installedVersion = module.installedVersion,
                     )
 
                     RepoDetailPageKind.INFO -> if (isCoolapkModule) {
@@ -1532,33 +1532,65 @@ private fun LazyListScope.sourceEvidenceItems(
             )
         }
     }
+    // 第三方自定义源的 repoVerified 只当索引自报：不升绿标，统一落到灰色未复核态。
+    val verified = evidence.repoVerified && isTrustedRepoSource(evidence.sourceId)
     if (evidence.repoCheckedAt > 0L) {
         item {
-            EvidenceRow(
-                title = R.string.module_repo_repo_checked_at,
-                value = formatEpochTime(LocalContext.current, evidence.repoCheckedAt),
+            val statusText = stringResource(
+                if (verified) R.string.module_repo_repo_valid else R.string.module_repo_repo_stale
             )
-        }
-    }
-    item {
-        // 第三方自定义源的 repoVerified 只当索引自报：不升绿标，统一落到灰色未复核态。
-        val verified = evidence.repoVerified && isTrustedRepoSource(evidence.sourceId)
-        Text(
-            text = stringResource(
-                if (verified) {
-                    R.string.module_repo_repo_valid
-                } else {
-                    R.string.module_repo_repo_stale
-                }
-            ),
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-            style = MaterialTheme.typography.labelMedium,
-            color = if (verified) {
+            val statusColor = if (verified) {
                 MaterialTheme.colorScheme.primary
             } else {
                 MaterialTheme.colorScheme.onSurfaceVariant
-            },
-        )
+            }
+            SegmentedColumn(
+                title = stringResource(R.string.module_repo_repo_checked_at),
+                modifier = Modifier
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 8.dp),
+                content = listOf(
+                    {
+                        SegmentedListItem(
+                            headlineContent = {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Text(
+                                        text = formatEpochTime(LocalContext.current, evidence.repoCheckedAt),
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Text(
+                                        text = statusText,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = statusColor,
+                                    )
+                                }
+                            },
+                        )
+                    }
+                ),
+            )
+        }
+    } else {
+        item {
+            val statusText = stringResource(
+                if (verified) R.string.module_repo_repo_valid else R.string.module_repo_repo_stale
+            )
+            val statusColor = if (verified) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            }
+            Text(
+                text = statusText,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                style = MaterialTheme.typography.labelMedium,
+                color = statusColor,
+            )
+        }
     }
 }
 
@@ -1603,14 +1635,21 @@ private fun LazyListScope.autoCheckItemsMaterial(ac: AutoCheckArg) {
                 add {
                     SegmentedListItem(
                         headlineContent = {
-                            Text(
-                                text = stringResource(
-                                    R.string.module_auto_check_disclaimer,
-                                    formatEpochTime(LocalContext.current, ac.checkedAt),
-                                ),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = stringResource(R.string.module_auto_check_disclaimer),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Text(
+                                    text = stringResource(
+                                        R.string.module_auto_check_checked_at,
+                                        formatEpochTime(LocalContext.current, ac.checkedAt),
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         },
                     )
                 }
@@ -1761,6 +1800,8 @@ fun ReleasesPage(
     onRetry: () -> Unit,
     /** 条目来自磁盘快照（旧缓存、未复核）：安装前需明示并二次确认。 */
     cachedSnapshot: Boolean = false,
+    installedVersionCode: Long = -1L,
+    installedVersion: String = "",
 ) {
     val layoutDirection = LocalLayoutDirection.current
     LazyColumn(
@@ -1795,19 +1836,38 @@ fun ReleasesPage(
         }
         if (detailReleases.isNotEmpty()) {
             detailReleases.forEachIndexed { relIndex, rel ->
-                // 版本头 + 更新说明独立成一个 item；资产行各自再开 item（退让版：
-                // 每个资产用同一套卡片底色拼出连续的一组，跨 item 边界不画分段分隔线）。
-                item(key = "release_head_$relIndex") {
+                // 同一版本的标题、更新日志与所有下载资产合并进同一个分段卡片；
+                // 资产仍是独立分段项，但不再另起一个 item / 卡片。
+                item(key = "release_$relIndex") {
                     val title = remember(rel.name, rel.tagName) { rel.name.ifBlank { rel.tagName } }
+                    val installed = rel.matchesInstalledVersion(installedVersionCode, installedVersion)
+                    val installedLabel = stringResource(R.string.module_repo_installed)
+                    val tag = rel.tagName.takeIf { it.isNotBlank() && it != title }
                     SegmentedColumn(
                         modifier = Modifier.fillMaxWidth(),
                         content = buildList<@Composable () -> Unit> {
                             add {
                                 SegmentedListItem(
                                     headlineContent = { Text(text = title) },
-                                    supportingContent = rel.tagName
-                                        .takeIf { it.isNotBlank() && it != title }
-                                        ?.let { tag -> { Text(text = tag) } },
+                                    supportingContent = if (tag != null || installed) {
+                                        {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            ) {
+                                                if (tag != null) Text(text = tag)
+                                                if (installed) {
+                                                    StatusTag(
+                                                        label = installedLabel,
+                                                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                                                        backgroundColor = MaterialTheme.colorScheme.primary,
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    } else {
+                                        null
+                                    },
                                     trailingContent = rel.publishedAt
                                         .takeIf { it.isNotBlank() }
                                         ?.let { date ->
@@ -1861,25 +1921,25 @@ fun ReleasesPage(
                                     }
                                 }
                             }
+                            rel.assets.forEach { asset ->
+                                add {
+                                    SegmentedItemContainer {
+                                        ReleaseAssetSegmentedItem(
+                                            asset = asset,
+                                            confirmTitle = confirmTitle,
+                                            confirmDialog = confirmDialog,
+                                            scope = scope,
+                                            context = context,
+                                            onInstallModule = onInstallModule,
+                                            setPendingDownload = setPendingDownload,
+                                            downloads = downloads,
+                                            cachedSnapshot = cachedSnapshot,
+                                        )
+                                    }
+                                }
+                            }
                         }
                     )
-                }
-                rel.assets.forEachIndexed { assetIndex, asset ->
-                    item(key = "release_asset_${relIndex}_$assetIndex") {
-                        SegmentedItemContainer {
-                            ReleaseAssetSegmentedItem(
-                                asset = asset,
-                                confirmTitle = confirmTitle,
-                                confirmDialog = confirmDialog,
-                                scope = scope,
-                                context = context,
-                                onInstallModule = onInstallModule,
-                                setPendingDownload = setPendingDownload,
-                                downloads = downloads,
-                                cachedSnapshot = cachedSnapshot,
-                            )
-                        }
-                    }
                 }
             }
         }

@@ -31,7 +31,11 @@ data class ReleaseArg(
     val publishedAt: String,
     val assets: List<ReleaseAssetArg>,
     val descriptionHTML: String = "",
-    val changelogUrl: String? = null
+    val changelogUrl: String? = null,
+    /** 索引登记的 versionCode；0 表示来源没给（例如只有 GitHub Release 元数据）。 */
+    val versionCode: Long = 0L,
+    /** 索引里与这一版对应的 Release tag，用来匹配仓库的 GitHub Release。 */
+    val repoTag: String = "",
 ) : Parcelable
 
 @Parcelize
@@ -109,6 +113,8 @@ data class RepoModuleArg(
     val cachedSnapshot: Boolean = false,
     /** 本机已装版本号；-1 表示本机未装。详情页据此回显已安装/可更新。 */
     val installedVersionCode: Long = -1L,
+    /** 本机已装版本名（module.prop 的 version）；版本页用来标注对应的版本。 */
+    val installedVersion: String = "",
 ) : Parcelable {
     /**
      * The index listed this module's releases itself, so its readme is markdown that still has to
@@ -154,6 +160,8 @@ internal fun repoModuleReleases(module: RepoModule): List<ReleaseArg> {
                     )
                 ),
                 changelogUrl = version.changelogUrl,
+                versionCode = version.versionCode,
+                repoTag = version.repoTag,
             )
         }
     }
@@ -198,6 +206,30 @@ internal enum class RepoInstallState {
     /** 本机已装，索引版本号更高，可更新。 */
     UpdateAvailable,
 }
+
+/**
+ * 判断版本条目是否对应本机已装版本。
+ *
+ * 优先用 versionCode 精确匹配；GitHub Releases 补出来的额外版本通常没有 versionCode，
+ * 退回用标签/版本名与 module.prop 的 version 比较（去掉前导 v，并忽略 `(7982)` 这类括号后缀）。
+ */
+internal fun ReleaseArg.matchesInstalledVersion(
+    installedVersionCode: Long,
+    installedVersion: String,
+): Boolean {
+    if (versionCode > 0L && installedVersionCode > 0L && versionCode == installedVersionCode) return true
+    if (installedVersion.isBlank()) return false
+    val installedKeys = versionKeys(installedVersion)
+    if (installedKeys.isEmpty()) return false
+    val releaseKeys = (versionKeys(tagName) + versionKeys(name)).toSet()
+    return installedKeys.any { it in releaseKeys }
+}
+
+private fun versionKeys(raw: String): List<String> =
+    listOf(raw, raw.substringBefore('('))
+        .map { it.trim().trimStart('v', 'V').lowercase() }
+        .filter { it.isNotEmpty() }
+        .distinct()
 
 /**
  * 按本机已装集合（id → versionCode）判定商店条目的安装状态。
