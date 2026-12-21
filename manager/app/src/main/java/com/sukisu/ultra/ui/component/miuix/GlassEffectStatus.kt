@@ -6,6 +6,7 @@ import com.sukisu.ultra.ui.theme.LocalBackgroundImagePath
 import com.sukisu.ultra.ui.theme.LocalDynamicWallpaperFrameBackdrop
 import com.sukisu.ultra.ui.theme.LocalEnableBlur
 import com.sukisu.ultra.ui.theme.LocalTopBarStyle
+import com.sukisu.ultra.ui.util.isGlassSampleReady
 import com.sukisu.ultra.ui.util.rememberBackdropWithAppBackground
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.material.isRenderEffectSupported
@@ -28,8 +29,8 @@ fun rememberAppGlassBackdrop(
     pageBackdrop: Backdrop? = LocalGlassBackdrop,
 ): Backdrop? =
     rememberBackdropWithAppBackground(pageBackdrop)
-        ?: LocalDynamicWallpaperFrameBackdrop.current
-        ?: LocalAppBackgroundBackdrop.current
+        ?: LocalDynamicWallpaperFrameBackdrop.current?.takeIf { it.isGlassSampleReady() }
+        ?: LocalAppBackgroundBackdrop.current?.takeIf { it.isGlassSampleReady() }
 
 /**
  * 页面本地玻璃采样源：普通背景直接复用页面录制层；自定义背景或动态壁纸下，
@@ -40,11 +41,14 @@ fun rememberAppGlassBackdrop(
  */
 @Composable
 fun rememberPageGlassBackdrop(pageBackdrop: Backdrop? = LocalGlassBackdrop): Backdrop? {
-    val combined = rememberAppGlassBackdrop(pageBackdrop)
+    // 页面层还没 attach 到录制节点时（首帧、分页/加载态）坐标为空，直接拿去采样会得到
+    // 空白图层，玻璃就会发透；这里统一视为不可用，交给下面的应用背景兜底或实色回退。
+    val recordedPageBackdrop = pageBackdrop?.takeIf { it.isGlassSampleReady() }
+    val combined = rememberAppGlassBackdrop(recordedPageBackdrop)
     val pageIsOpaque = LocalBackgroundImagePath.current.isEmpty() &&
         LocalDynamicWallpaperFrameBackdrop.current == null &&
         LocalAppBackgroundBackdrop.current == null
-    return if (pageBackdrop != null && pageIsOpaque) pageBackdrop else combined
+    return if (recordedPageBackdrop != null && pageIsOpaque) recordedPageBackdrop else combined
 }
 
 /**
@@ -56,7 +60,8 @@ fun rememberPageGlassBackdrop(pageBackdrop: Backdrop? = LocalGlassBackdrop): Bac
  */
 @Composable
 fun rememberAppBackgroundGlassBackdrop(): Backdrop? =
-    LocalDynamicWallpaperFrameBackdrop.current ?: LocalAppBackgroundBackdrop.current
+    LocalDynamicWallpaperFrameBackdrop.current?.takeIf { it.isGlassSampleReady() }
+        ?: LocalAppBackgroundBackdrop.current?.takeIf { it.isGlassSampleReady() }
 
 /** 玻璃浮层是否满足当前主题、模糊开关与设备渲染能力。 */
 @Composable

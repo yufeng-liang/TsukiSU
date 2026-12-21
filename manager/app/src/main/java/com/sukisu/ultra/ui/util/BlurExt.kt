@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import com.sukisu.ultra.ui.component.liquid.CombinedBackdrop
 import com.sukisu.ultra.ui.component.liquid.rememberCombinedBackdrop
 import com.sukisu.ultra.ui.component.miuix.LocalGlassBarBackdrop
 import com.sukisu.ultra.ui.component.miuix.progressiveGlassTopBarEnabled
@@ -105,22 +106,42 @@ fun rememberBlurBackdrop(
  * Returns null when only the page layer is available; [BlurredBar] then falls back to a plain
  * translucent surface instead of blurring an incomplete backdrop.
  */
+/**
+ * 采样层（包括合成层里的每一份子层）是否都已 attach 到真实布局节点。
+ * 未 attach 的 LayerBackdrop 坐标为 null，直接采样会得到空白画面（玻璃发透）；
+ * 合成层只要有一边还没挂载，也要等它真正录到内容后再启用玻璃。
+ */
+fun Backdrop.isGlassSampleReady(): Boolean =
+    backdropCoordinates != null && when (this) {
+        is CombinedBackdrop -> first.isGlassSampleReady() && second.isGlassSampleReady()
+        else -> true
+    }
+
 @Composable
 fun rememberBackdropWithAppBackground(backdrop: Backdrop?): Backdrop? {
+    // 已经把应用背景/动态壁纸叠进去的合成层直接复用，避免上层组件再次包一层合成导致重复采样。
+    if (backdrop is CombinedBackdrop) {
+        return backdrop.takeIf { it.isGlassSampleReady() }
+    }
     // A dynamic wallpaper can never be captured live; its renderer exports frame snapshots as a
     // record-only layer instead. Use that in place of the still-image capture whenever present.
     // The page layer stays mandatory: without it the caller has already decided there is no
     // usable blur (unsupported effect or blur switched off).
-    val dynamicFrame = LocalDynamicWallpaperFrameBackdrop.current
-    if (dynamicFrame != null && backdrop != null) {
-        return rememberCombinedBackdrop(dynamicFrame, backdrop)
+    //
+    // A LayerBackdrop that is not attached to any layout node has no coordinates yet; drawing it
+    // produces an empty sample (visible as transparent glass). Treat an unattached page layer the
+    // same as missing so every caller falls back to an opaque surface until it is recorded.
+    val recordedBackdrop = backdrop?.takeIf { it.isGlassSampleReady() }
+    val dynamicFrame = LocalDynamicWallpaperFrameBackdrop.current?.takeIf { it.isGlassSampleReady() }
+    if (dynamicFrame != null && recordedBackdrop != null) {
+        return rememberCombinedBackdrop(dynamicFrame, recordedBackdrop)
     }
-    if (backdrop == null) return null
-    val appBackground = LocalAppBackgroundBackdrop.current
-    if (appBackground != null) return rememberCombinedBackdrop(appBackground, backdrop)
+    if (recordedBackdrop == null) return null
+    val appBackground = LocalAppBackgroundBackdrop.current?.takeIf { it.isGlassSampleReady() }
+    if (appBackground != null) return rememberCombinedBackdrop(appBackground, recordedBackdrop)
     // Over a custom background the page layer alone is transparent wherever nothing is drawn,
     // so leaving it out is only safe when the layer was filled with the opaque surface color.
-    return backdrop.takeIf { LocalBackgroundImagePath.current.isEmpty() }
+    return recordedBackdrop.takeIf { LocalBackgroundImagePath.current.isEmpty() }
 }
 
 /**
@@ -281,10 +302,10 @@ fun BlurredBar(
             // 「模糊」总开关关掉，但调用方仍塞了采样层（例如 ai 悬浮栏）：画实底，不留透明洞。
             Modifier.background(surfaceColor)
         }
-        backdrop == null -> {
-            // 顶栏模糊关掉（或设备不支持）时必须自己画底色。
-            // 早先这里返回空的 Modifier，配合 TopAppBar(color = Color.Transparent)，
-            // 整条 bar 就是透明的：列表滚上去时标题底下会透着内容，看着像没画顶栏。
+        blurBackdrop == null -> {
+            // 顶栏模糊关掉（或设备不支持/采样层尚未挂载）时必须自己画底色。
+            // 早先这里判断的是原始 backdrop；采样层还没 attach 时 blurBackdrop 为空但
+            // backdrop 非空，会落到空 Modifier，配合 TopAppBar 透明色让整条 bar 发透。
             Modifier.background(surfaceColor)
         }
         else -> Modifier

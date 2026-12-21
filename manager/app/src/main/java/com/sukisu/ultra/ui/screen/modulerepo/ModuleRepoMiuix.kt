@@ -1297,6 +1297,7 @@ private fun CoolapkPostPageMiuix(
     sourceUrl: String,
     innerPadding: PaddingValues,
     scrollBehavior: ScrollBehavior,
+    backdrop: LayerBackdrop?,
     isCurrentPage: Boolean,
     onOpenPost: (String) -> Unit,
     onOpenUrl: (String) -> Unit,
@@ -1326,6 +1327,17 @@ private fun CoolapkPostPageMiuix(
     Box(
         modifier = Modifier.fillMaxSize(),
     ) {
+        // 自述页的 WebView 不能放进 layerBackdrop：部分 MIUI/HyperOS 录制 WebView surface 会崩溃。
+        // 这里只录一块同尺寸的底色占位层（普通背景由 backdrop.backgroundColor 填实底，
+        // 自定义背景录透明、再由顶栏/玻璃 tab 的合成采样源垫上壁纸），保证切到「自述」tab 时
+        // 页面采样层仍有有效坐标与尺寸，玻璃不会因为采空而变透明。
+        if (backdrop != null && isCurrentPage) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .layerBackdrop(backdrop),
+            )
+        }
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -2698,6 +2710,10 @@ fun ModuleRepoDetailScreenMiuix(
     val blurActive = backdrop != null
     val hasCustomBackground = LocalBackgroundImagePath.current.isNotEmpty()
     val detailBarColor = if (blurActive || hasCustomBackground) Color.Transparent else colorScheme.surface
+    // 顶栏和 tab 玻璃都在页面录制子树之外：自定义背景/动态壁纸下页面层未绘制处是透明的，
+    // 必须叠加应用背景层再交给玻璃组件采样，否则「自述」等不占满区域的 tab 会让玻璃发透。
+    // 模糊关闭时 backdrop 为 null，这里保持 null 让 GlassTabRow 走实色回退。
+    val pageGlassBackdrop = rememberPageGlassBackdrop(backdrop).takeIf { backdrop != null }
 
     val tabReadme = stringResource(R.string.tab_readme)
     val tabPost = stringResource(R.string.module_coolapk_post_tab)
@@ -2807,14 +2823,14 @@ fun ModuleRepoDetailScreenMiuix(
                             .padding(bottom = 6.dp)
                             .deferredTopPadding(dynamicTopPadding)
                     ) {
-                        // 官方玻璃选项卡：直接对页面 backdrop 采样，替代原实底 TabRow
+                        // 官方玻璃选项卡：采样「页面层 + 应用背景」合成源，替代原实底 TabRow
                         GlassTabRow(
                             tabs = tabs,
                             selectedIndex = pagerState.settledPage,
                             onSelect = { index ->
                                 coroutineScope.launch { pagerState.scrollToPage(index) }
                             },
-                            backdrop = backdrop,
+                            backdrop = pageGlassBackdrop,
                             height = tabRowHeight,
                         )
                     }
@@ -2860,6 +2876,7 @@ fun ModuleRepoDetailScreenMiuix(
                     sourceUrl = postSourceUrl.orEmpty(),
                     innerPadding = innerPadding,
                     scrollBehavior = scrollBehavior,
+                    backdrop = backdrop,
                     isCurrentPage = pagerState.currentPage == page,
                     onOpenPost = { url ->
                         // 装了酷安就进帖子，没装回落网页；两条都不通才提示。

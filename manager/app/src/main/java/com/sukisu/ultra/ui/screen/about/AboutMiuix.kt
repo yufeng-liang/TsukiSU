@@ -204,6 +204,9 @@ private fun AboutContent(
 
     val isInDark = isInDarkTheme()
     val enableBlur = LocalEnableBlur.current
+    // 背景着色器层尚未 attach（例如设备不支持着色器或首帧）时，textureBlur 采不到任何内容；
+    // 此时卡片必须走实底，否则透明卡片会直接消失/透出下层。
+    val blurReady = enableBlur && backdrop.backdropCoordinates != null
     // 动态背景与「模糊」是两件事：背景是着色器画的渐变，不需要模糊开关；
     // 磨砂卡片、logo 的 textureBlur 才要 enableBlur。所以这里只判着色器能力，
     // 免得默认关着模糊的用户根本看不到这个页面的动态背景。
@@ -332,7 +335,7 @@ private fun AboutContent(
                     modifier = Modifier
                         .requiredSize(200.dp)
                         .then(
-                            if (enableBlur) {
+                            if (blurReady) {
                                 Modifier.textureBlur(
                                     backdrop = backdrop,
                                     shape = RoundedCornerShape(0.dp),
@@ -365,7 +368,7 @@ private fun AboutContent(
                             projectNameY = y + size.height
                         }
                         .then(
-                            if (enableBlur) {
+                            if (blurReady) {
                                 Modifier.textureBlur(
                                     backdrop = backdrop,
                                     shape = RoundedCornerShape(0.dp),
@@ -467,7 +470,7 @@ private fun AboutContent(
                     modifier = Modifier
                         .padding(horizontal = 12.dp, vertical = 6.dp)
                         .then(
-                            if (enableBlur) {
+                            if (blurReady) {
                                 Modifier.textureBlur(
                                     backdrop = backdrop,
                                     shape = RoundedCornerShape(16.dp),
@@ -478,7 +481,7 @@ private fun AboutContent(
                             } else Modifier
                         ),
                     colors = CardDefaults.defaultColors(
-                        if (enableBlur) Color.Transparent else colorScheme.surfaceContainer,
+                        if (blurReady) Color.Transparent else colorScheme.surfaceContainer,
                         Color.Transparent,
                     ),
                 ) {
@@ -541,7 +544,7 @@ private fun AboutContent(
                         modifier = Modifier
                             .padding(horizontal = 12.dp)
                             .then(
-                                if (enableBlur) {
+                                if (blurReady) {
                                     Modifier.textureBlur(
                                         backdrop = backdrop,
                                         shape = RoundedCornerShape(16.dp),
@@ -552,7 +555,7 @@ private fun AboutContent(
                                 } else Modifier
                             ),
                         colors = CardDefaults.defaultColors(
-                            if (enableBlur) Color.Transparent else colorScheme.surfaceContainer,
+                            if (blurReady) Color.Transparent else colorScheme.surfaceContainer,
                             Color.Transparent,
                         ),
                     ) {

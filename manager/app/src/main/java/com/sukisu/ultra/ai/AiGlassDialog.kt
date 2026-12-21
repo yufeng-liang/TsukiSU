@@ -13,13 +13,7 @@ import top.yukonga.miuix.kmp.layout.DialogMotion
  */
 @Composable
 fun aiGlassDialogSurface() =
-    if (LocalAiTopBarMode.current == AiTopBarMode.FloatingGlass && isAiGlassEffectAvailable()) {
-        (AiPageBackdropRegistry.current ?: LocalAiHostBackdrop.current())?.let {
-            glassDialogSurface(backdrop = it)
-        }
-    } else {
-        null
-    }
+    aiGlassSurfaceBackdrop()?.let { glassDialogSurface(backdrop = it) }
 
 /** AI 玻璃弹窗的官方动效：只有玻璃表面真正启用时才用 [DialogMotion.Glass]。 */
 @Composable

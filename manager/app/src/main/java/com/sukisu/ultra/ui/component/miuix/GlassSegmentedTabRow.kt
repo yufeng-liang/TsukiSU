@@ -8,6 +8,7 @@ import com.sukisu.ultra.ui.theme.LocalDynamicWallpaperFrameBackdrop
 import com.sukisu.ultra.ui.theme.LocalEnableBlur
 import com.sukisu.ultra.ui.theme.LocalTopBarStyle
 import com.sukisu.ultra.ui.theme.backgroundAwareColor
+import com.sukisu.ultra.ui.util.isGlassSampleReady
 import top.yukonga.miuix.kmp.basic.TabRowDefaults
 import top.yukonga.miuix.kmp.basic.TabRowWithContour
 import top.yukonga.miuix.kmp.blur.Backdrop
@@ -36,7 +37,7 @@ fun GlassSegmentedTabRowOrFallback(
     // 玻璃档只是外观，仍受“模糊总开关”和设备能力约束；官方纹理模糊依赖 RuntimeShader，
     // 因此同时检查 RenderEffect 与 RuntimeShader，任一不满足都退回实色轨道。
     val effectiveBackdrop = if (LocalEnableBlur.current && isRenderEffectSupported() && isRuntimeShaderSupported()) {
-        backdrop ?: rememberGlassTabBackdrop()
+        (backdrop ?: rememberGlassTabBackdrop())?.takeIf { it.isGlassSampleReady() }
     } else {
         null
     }

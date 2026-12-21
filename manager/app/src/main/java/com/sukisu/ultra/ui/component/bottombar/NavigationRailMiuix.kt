@@ -13,6 +13,7 @@ import com.sukisu.ultra.data.repository.SettingsRepositoryImpl
 import com.sukisu.ultra.ui.LocalMainPagerState
 import com.sukisu.ultra.ui.theme.backgroundAwareColor
 import com.sukisu.ultra.ui.util.customText
+import com.sukisu.ultra.ui.util.isGlassSampleReady
 import top.yukonga.miuix.kmp.basic.NavigationRail
 import top.yukonga.miuix.kmp.basic.NavigationRailItem
 import top.yukonga.miuix.kmp.basic.NavigationRailValue
@@ -124,7 +125,8 @@ fun GlassNavigationRailMiuix(
         items = glassNavigationItems,
         selectedIndex = mainState.selectedPage,
         onSelect = { mainState.animateToPage(it) },
-        backdrop = backdrop,
+        // 首帧/录屏层尚未 attach 时坐标为 null，传给 null 让官方组件回退实底，避免透明。
+        backdrop = backdrop?.takeIf { it.isGlassSampleReady() },
         modifier = modifier,
         state = state,
         selectedColor = MiuixTheme.colorScheme.primary,

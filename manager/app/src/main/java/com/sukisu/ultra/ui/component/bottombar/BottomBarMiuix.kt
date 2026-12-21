@@ -135,8 +135,9 @@ fun BottomBarMiuix(
             onSelected = { mainState.animateToPage(it) },
             backdrop = glassBackdrop ?: emptyBackdrop,
             tabsCount = items.size,
-            isBlurEnabled = enableFloatingBottomBarBlur,
-            progressiveBlur = progressiveBlur,
+            // 模糊总开关关闭或采样层还没就绪时走实底，不能让空图层把胶囊画成透明。
+            isBlurEnabled = blurEnabled && enableFloatingBottomBarBlur && glassBackdrop != null,
+            progressiveBlur = progressiveBlur && glassBackdrop != null,
         ) { activateTab ->
             items.forEachIndexed { index, (destination, label, iconPath) ->
                 FloatingBottomBarItem(

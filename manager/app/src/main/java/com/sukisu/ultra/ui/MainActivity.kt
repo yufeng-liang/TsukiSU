@@ -1238,6 +1238,13 @@ fun MainScreen(
     } else {
         null
     }
+    // 自定义背景/动态壁纸下，侧栏录制层里的页面透明区域会采成空白；与底栏一致叠加应用背景，
+    // 并等录制节点真正 attach（坐标就绪）后再交给玻璃侧栏，首帧先回退实底。
+    val railSampleBackdrop = if (railLayoutActive) {
+        rememberBackdropWithAppBackground(railBackdrop)
+    } else {
+        null
+    }
     val glassRailState = if (railLayoutActive) rememberGlassNavigationRailMiuixState() else null
     // 折叠态侧栏的玻璃胶囊会压在页面左缘上：把它的末端横坐标告诉顶栏，让居中标题收窄避让
     // 而不是钻到胶囊下面（对应上游 1669b9933）。
@@ -1354,7 +1361,7 @@ fun MainScreen(
                                 }
                                 GlassNavigationRailMiuix(
                                     navigationBadge = navigationBadge,
-                                    backdrop = railBackdrop,
+                                    backdrop = railSampleBackdrop,
                                     state = glassRailState,
                                 )
                             }

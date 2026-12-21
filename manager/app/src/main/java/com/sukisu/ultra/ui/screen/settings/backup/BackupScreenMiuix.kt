@@ -83,6 +83,7 @@ import com.sukisu.ultra.ui.util.rememberBlurBackdrop
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import com.sukisu.ultra.ui.component.miuix.AppCard
+import com.sukisu.ultra.ui.component.miuix.rememberPageGlassBackdrop
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Checkbox
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
@@ -132,6 +133,9 @@ fun BackupMiuix(
     val scrollBehavior = MiuixScrollBehavior()
     val enableBlur = LocalEnableBlur.current
     val backdrop = rememberBlurBackdrop(enableBlur)
+    // 分页标签浮在页面录制层之外，自定义背景/动态壁纸下必须叠加应用背景层，
+    // 否则标签玻璃会采到页面层的透明区域而发透。
+    val pageGlassBackdrop = rememberPageGlassBackdrop(backdrop).takeIf { backdrop != null }
     val barColor = if (backdrop != null) Color.Transparent else colorScheme.surface
     // 两个分页各有一份滚动位置：表单和清单的长度差得远，共用一份的话换页会停在
     // 对方那页的偏移上。
@@ -212,7 +216,7 @@ fun BackupMiuix(
                                             tabs = BackupTab.entries.map { tabLabel(it, state.groups.size) },
                                             selectedIndex = state.tab.ordinal,
                                             onSelect = { actions.onSelectTab(BackupTab.entries[it]) },
-                                            backdrop = backdrop,
+                                            backdrop = pageGlassBackdrop,
                                         )
                                     }
                                 }

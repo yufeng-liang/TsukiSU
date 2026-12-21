@@ -567,7 +567,10 @@ private fun ModuleColumnErrorMiuix(onBack: () -> Unit, onRetry: () -> Unit) {
         popupHost = { },
     ) { innerPadding ->
         Box(
-            modifier = Modifier.fillMaxSize().padding(innerPadding),
+            modifier = Modifier
+                .fillMaxSize()
+                .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
+                .padding(innerPadding),
             contentAlignment = Alignment.Center,
         ) {
             Column(
@@ -2004,6 +2007,7 @@ private fun ModuleColumnLoadingMiuix(onBack: () -> Unit) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
                 .padding(innerPadding),
             contentAlignment = Alignment.Center,
         ) {

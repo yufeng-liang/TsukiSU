@@ -12,10 +12,9 @@ import com.sukisu.ultra.ui.theme.LocalCardBackgroundAlpha
 import com.sukisu.ultra.ui.theme.LocalEnableBlur
 import com.sukisu.ultra.ui.theme.LocalEnableProgressiveBlur
 import com.sukisu.ultra.ui.util.OpaqueBarTintAlpha
+import com.sukisu.ultra.ui.util.rememberBackdropWithAppBackground
 import com.sukisu.ultra.ui.util.rememberProgressiveBarBlurModifier
 import androidx.compose.ui.graphics.graphicsLayer
-import com.sukisu.ultra.ui.theme.LocalAppBackgroundBackdrop
-import com.sukisu.ultra.ui.theme.LocalDynamicWallpaperFrameBackdrop
 import com.sukisu.ultra.ui.theme.LocalTopBarBandProgress
 import com.sukisu.ultra.ui.theme.LocalTopBarStyle
 import com.sukisu.ultra.ui.util.BarBlurRadius
@@ -73,13 +72,14 @@ fun TopBarVeil(
     // the band fully visible.
     val bandProgress = LocalTopBarBandProgress.current
     // A custom background needs some wallpaper layer to make the band sampleable. When it is
-    // missing (for example no static capture and no dynamic frame yet), fall back to the scrim
-    // instead of leaving the bar transparent.
-    val wallpaperSampleable = LocalAppBackgroundBackdrop.current != null ||
-        LocalDynamicWallpaperFrameBackdrop.current != null ||
-        !hasCustomBackground
-    val bandDrawn = blurActive && blurBackdrop != null && wallpaperSampleable
+    // missing (for example no static capture and no dynamic frame yet) or the page layer has not
+    // attached to its recording node yet, fall back to the scrim instead of leaving the bar
+    // transparent.
+    val sampleBackdrop = rememberBackdropWithAppBackground(blurBackdrop)
+    val bandDrawn = blurActive && sampleBackdrop != null
     val bandModifier = if (bandDrawn) {
+        // 这里仍传原始 blurBackdrop：rememberProgressiveBarBlurModifier 内部会做一次
+        // 应用背景合成与就绪判断；传 sampleBackdrop 会让壁纸被叠加两次。
         rememberProgressiveBarBlurModifier(
             backdrop = blurBackdrop,
             gradient = ProgressiveBlur.Top,

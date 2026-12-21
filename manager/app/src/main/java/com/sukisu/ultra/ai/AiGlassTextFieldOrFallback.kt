@@ -23,7 +23,8 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 @Composable
 internal fun aiGlassSurfaceBackdrop() =
     if (LocalAiTopBarMode.current == AiTopBarMode.FloatingGlass && isAiGlassEffectAvailable()) {
-        AiPageBackdropRegistry.current ?: LocalAiHostBackdrop.current()
+        (AiPageBackdropRegistry.current ?: LocalAiHostBackdrop.current())
+            ?.takeIf { it.backdropCoordinates != null }
     } else {
         null
     }
