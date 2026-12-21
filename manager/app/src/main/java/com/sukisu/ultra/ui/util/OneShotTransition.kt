@@ -27,7 +27,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
  * - 返回（含预测性返回）时按源组件当前实时位置收回，源已滚出/不可见时由库回落为居中淡出；
  * - 目标页背景必须是不透明且与 `containerColor` 一致的页面底色，否则库会退回到默认 MIUIX 转场。
  *
- * 默认关闭，由 MainActivity 按用户设置 + 是否自定义背景注入 true；关闭时 [oneShotSource]
+ * 默认值由 MainActivity 按用户设置 + 是否自定义背景注入；关闭时 [oneShotSource]
  * 直接返回原 Modifier，不产生任何节点开销。
  */
 val LocalOneShotTransitionEnabled = compositionLocalOf { false }

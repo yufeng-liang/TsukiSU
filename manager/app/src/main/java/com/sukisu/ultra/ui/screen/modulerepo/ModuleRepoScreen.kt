@@ -15,6 +15,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.sukisu.ultra.R
+import com.sukisu.ultra.data.model.RepoModule
 import com.sukisu.ultra.data.registry.DownloadVerificationException
 import com.sukisu.ultra.data.repository.releasePageUrl
 import com.sukisu.ultra.data.repository.repositoryUrl
@@ -27,8 +28,8 @@ import com.sukisu.ultra.ui.util.DownloadManager
 import com.sukisu.ultra.ui.util.formatRepoTime
 import com.sukisu.ultra.ui.util.module.ModuleDetail
 import com.sukisu.ultra.ui.util.module.fetchModuleDetail
+import com.sukisu.ultra.ui.screen.module.ModuleUiState
 import com.sukisu.ultra.ui.viewmodel.ModuleRepoViewModel
-import com.sukisu.ultra.ui.viewmodel.ModuleUiState
 import com.sukisu.ultra.ui.viewmodel.ModuleViewModel
 
 @Composable
