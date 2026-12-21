@@ -195,6 +195,8 @@ fun HomePagerMiuix(
                         WarningCard(
                             customText(CustomTextKey.HOME_WARN_VERSION_SPOOF),
                             onClick = actions.onOpenVersionSpoof,
+                            oneShotRoute = Route.VersionSpoof,
+                            oneShotKey = "home-warning-version-spoof-miuix",
                         )
                     }
                 }
@@ -218,7 +220,9 @@ fun HomePagerMiuix(
                                     if (state.canInstallKernelUpdate) CustomTextKey.HOME_WARN_REQUIRE_KERNEL
                                     else CustomTextKey.HOME_WARN_REQUIRE_KERNEL_GKI
                                 ),
-                                onClick = if (state.canInstallKernelUpdate) actions.onInstallClick else null
+                                onClick = if (state.canInstallKernelUpdate) actions.onInstallClick else null,
+                                oneShotRoute = if (state.canInstallKernelUpdate) Route.Install() else null,
+                                oneShotKey = "home-warning-require-kernel-miuix",
                             )
                         }
                     }
@@ -235,6 +239,8 @@ fun HomePagerMiuix(
                                 message = customText(CustomTextKey.HOME_WARN_LKM_UPDATE),
                                 level = WarningLevel.Notice,
                                 onClick = actions.onInstallClick,
+                                oneShotRoute = Route.Install(),
+                                oneShotKey = "home-warning-lkm-update-miuix",
                             )
                         }
                     }
@@ -578,6 +584,11 @@ private fun ActiveStatusCard(
     val dynamicCardPath = state.dynamicHomeCardPath.takeIf { it.isNotEmpty() && !dynamicCardFailed }
     val hasCardImage = dynamicCardPath != null || cardImagePainter != null
     val showingDynamicMedia = dynamicCardPath != null || LocalDynamicWallpaperActive.current
+    val activeContainerColor = when {
+        isDynamicColor -> colorScheme.secondaryContainerVariant
+        isDark -> UiSemanticColors.SuccessContainerDark
+        else -> UiSemanticColors.SuccessContainerLight
+    }
     val dynamicBorderColor = if (isDark) {
         Color.White.copy(alpha = 0.28f)
     } else {
@@ -586,6 +597,12 @@ private fun ActiveStatusCard(
     Box(
         modifier = Modifier
             .fillMaxWidth()
+            .oneShotSource(
+                route = Route.Install(),
+                containerColor = if (hasCardImage) colorScheme.surfaceContainer else activeContainerColor,
+                cornerRadius = CardDefaults.CornerRadius,
+                sourceKey = "home-status-active-miuix",
+            )
             .squircleClip(cornerRadius = CardDefaults.CornerRadius)
             .then(
                 if (showingDynamicMedia) {
@@ -626,13 +643,7 @@ private fun ActiveStatusCard(
                 color = if (hasCardImage) {
                     Color.Transparent
                 } else {
-                    backgroundAwareColor(
-                        when {
-                            isDynamicColor -> colorScheme.secondaryContainerVariant
-                            isDark -> UiSemanticColors.SuccessContainerDark
-                            else -> UiSemanticColors.SuccessContainerLight
-                        }
-                    )
+                    backgroundAwareColor(activeContainerColor)
                 }
             ),
             onClick = onClick,
@@ -729,7 +740,14 @@ private fun InactiveStatusCard(
     onClick: () -> Unit,
 ) {
     AppCard(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .oneShotSource(
+                route = Route.Install(),
+                containerColor = if (isDynamicColor) colorScheme.errorContainer else colorScheme.surfaceContainer,
+                cornerRadius = CardDefaults.CornerRadius,
+                sourceKey = "home-status-inactive-miuix",
+            ),
         // 未安装/未激活是一張需要被看见的卡：动态取色下用错误色容器，静态主题保持原样。
         colors = if (isDynamicColor) {
             backgroundAwareCardColors(
@@ -813,8 +831,16 @@ private fun StatsRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         tiles.forEach { (count, label, onClick) ->
+            val sourceRoute = if (label == R.string.kpm_title) Route.Kpm else null
             AppCard(
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .oneShotSource(
+                        route = sourceRoute,
+                        containerColor = colorScheme.surfaceContainer,
+                        cornerRadius = CardDefaults.CornerRadius,
+                        sourceKey = if (sourceRoute != null) "home-stat-kpm-miuix" else null,
+                    ),
                 colors = backgroundAwareCardColors(),
                 onClick = onClick,
                 showIndication = true,

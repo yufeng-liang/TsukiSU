@@ -39,6 +39,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sukisu.ultra.R
+import com.sukisu.ultra.ui.navigation3.Route
+import com.sukisu.ultra.ui.util.oneShotSource
 import top.yukonga.miuix.kmp.basic.Badge
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
@@ -79,7 +81,13 @@ fun AiHomeCardMiuix(onOpenChat: () -> Unit) {
     }
     AiAppCard(
         modifier = Modifier
-            .fillMaxWidth(),
+            .fillMaxWidth()
+            .oneShotSource(
+                route = Route.AiAssistant,
+                containerColor = colorScheme.surfaceContainer,
+                cornerRadius = CardDefaults.CornerRadius,
+                sourceKey = "home-ai-card-miuix",
+            ),
     ) {
         Column(
             modifier = Modifier

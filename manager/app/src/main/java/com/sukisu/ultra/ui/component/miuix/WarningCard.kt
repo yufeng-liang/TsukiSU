@@ -18,7 +18,9 @@ import com.sukisu.ultra.ui.component.WarningLevel
 import com.sukisu.ultra.ui.theme.backgroundAwareColor
 import com.sukisu.ultra.ui.theme.miuixWarningContainer
 import com.sukisu.ultra.ui.theme.miuixWarningContent
+import com.sukisu.ultra.ui.util.oneShotSource
 import top.yukonga.miuix.kmp.basic.CardDefaults
+import top.yukonga.miuix.kmp.nav.core.NavKey
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
@@ -33,12 +35,21 @@ fun WarningCard(
     level: WarningLevel = WarningLevel.Error,
     onClick: (() -> Unit)? = null,
     action: (@Composable () -> Unit)? = null,
+    oneShotRoute: NavKey? = null,
+    oneShotKey: String? = null,
 ) {
+    val container = backgroundAwareColor(level.containerColor())
+    val cardModifier = Modifier.oneShotSource(
+        route = oneShotRoute,
+        containerColor = container,
+        cornerRadius = CardDefaults.CornerRadius,
+        sourceKey = oneShotKey,
+    )
     AppCard(
-        modifier = modifier,
+        modifier = modifier.then(cardModifier),
         onClick = { onClick?.invoke() },
         colors = CardDefaults.defaultColors(
-            color = backgroundAwareColor(level.containerColor()),
+            color = container,
             contentColor = level.contentColor(),
         ),
         showIndication = onClick != null,

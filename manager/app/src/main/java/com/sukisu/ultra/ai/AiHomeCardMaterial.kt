@@ -83,6 +83,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sukisu.ultra.R
+import com.sukisu.ultra.ui.navigation3.Route
+import com.sukisu.ultra.ui.util.oneShotSource
 import kotlinx.coroutines.launch
 
 /**
@@ -111,7 +113,13 @@ fun AiHomeCardMaterial(onOpenChat: () -> Unit) {
     }
     AiTonalCard(
         modifier = Modifier
-            .fillMaxWidth(),
+            .fillMaxWidth()
+            .oneShotSource(
+                route = Route.AiAssistant,
+                containerColor = MaterialTheme.colorScheme.surfaceBright,
+                shape = RoundedCornerShape(28.dp),
+                sourceKey = "home-ai-card-material",
+            ),
         // 与首页「超级用户」等统计卡同底色（surfaceBright），避免 AI 卡比其它卡深一档。
         containerColor = MaterialTheme.colorScheme.surfaceBright,
         shape = RoundedCornerShape(28.dp),

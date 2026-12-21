@@ -631,7 +631,7 @@ class MainActivity : ComponentActivity() {
                                 swipeDismiss = swipeDismiss,
                             ) { mainScreenEntry() }
                             entry<Route.About>(swipeDismiss = swipeDismiss, transition = oneShotTransition) { AboutScreen() }
-                            entry<Route.Donate>(swipeDismiss = swipeDismiss) { DonateScreen() }
+                            entry<Route.Donate>(swipeDismiss = swipeDismiss, transition = oneShotTransition) { DonateScreen() }
                             entry<Route.Sulog>(swipeDismiss = swipeDismiss) { SulogScreen() }
                             entry<Route.ColorPalette>(swipeDismiss = swipeDismiss, transition = oneShotTransition) { key -> ColorPaletteScreen(key.section, key.importUri) }
                             entry<Route.AppearanceOverlay>(swipeDismiss = swipeDismiss, transition = oneShotTransition) {
@@ -748,7 +748,7 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                             }
-                            entry<Route.Install>(swipeDismiss = swipeDismiss) { key -> InstallScreen(preselectedKernelUri = key.preselectedKernelUri) }
+                            entry<Route.Install>(swipeDismiss = swipeDismiss, transition = oneShotTransition) { key -> InstallScreen(preselectedKernelUri = key.preselectedKernelUri) }
                             entry<Route.Flash>(swipeDismiss = if (flashBackEnabled) swipeDismiss else NavSwipeDirection.None) { key ->
                                 FlashScreen(
                                     key.flashIt,
@@ -821,6 +821,7 @@ class MainActivity : ComponentActivity() {
                                 entry<Route.AiAssistant>(
                                     // 助手页和别的页面一样吃全局转场风格，不再单独挂容器变换。
                                     swipeDismiss = swipeDismiss,
+                                    transition = oneShotTransition,
                                 ) {
                                     if (!AiFeatureBridge.isAvailable) {
                                         LaunchedEffect(Unit) { navigator.pop() }

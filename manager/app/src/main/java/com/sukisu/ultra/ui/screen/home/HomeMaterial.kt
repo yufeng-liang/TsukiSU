@@ -123,6 +123,7 @@ import com.sukisu.ultra.ui.util.HomeLayout
 import com.sukisu.ultra.ui.util.customText
 import com.sukisu.ultra.ui.util.drawPainterCover
 import com.sukisu.ultra.ui.util.oneShotSource
+import com.sukisu.ultra.ui.util.listItemOneShotSource
 import com.sukisu.ultra.ui.navigation3.Route
 import androidx.compose.ui.draw.alpha
 import com.sukisu.ultra.ui.util.module.LatestVersionInfo
@@ -172,6 +173,8 @@ fun HomePagerMaterial(
                     WarningCard(
                         customText(CustomTextKey.HOME_WARN_VERSION_SPOOF),
                         onClick = actions.onOpenVersionSpoof,
+                        oneShotRoute = Route.VersionSpoof,
+                        oneShotKey = "home-warning-version-spoof-material",
                     )
                 }
             }
@@ -195,7 +198,9 @@ fun HomePagerMaterial(
                                 if (state.canInstallKernelUpdate) CustomTextKey.HOME_WARN_REQUIRE_KERNEL
                                 else CustomTextKey.HOME_WARN_REQUIRE_KERNEL_GKI
                             ),
-                            onClick = if (state.canInstallKernelUpdate) actions.onInstallClick else null
+                            onClick = if (state.canInstallKernelUpdate) actions.onInstallClick else null,
+                            oneShotRoute = if (state.canInstallKernelUpdate) Route.Install() else null,
+                            oneShotKey = "home-warning-require-kernel-material",
                         )
                     }
                 }
@@ -212,6 +217,8 @@ fun HomePagerMaterial(
                             message = customText(CustomTextKey.HOME_WARN_LKM_UPDATE),
                             level = WarningLevel.Notice,
                             onClick = actions.onInstallClick,
+                            oneShotRoute = Route.Install(),
+                            oneShotKey = "home-warning-lkm-update-material",
                         )
                     }
                 }
@@ -489,6 +496,16 @@ private fun ActiveStatusCard(
     Box(
         modifier = Modifier
             .fillMaxWidth()
+            .oneShotSource(
+                route = Route.Install(),
+                containerColor = if (hasCardImage) {
+                    MaterialTheme.colorScheme.surfaceContainer
+                } else {
+                    containerColor
+                },
+                shape = HeroShape,
+                sourceKey = "home-status-active-material",
+            )
             .clip(HeroShape)
             .then(
                 if (showingDynamicMedia) {
@@ -608,7 +625,14 @@ private fun InactiveStatusCard(
     val accentColor = MaterialTheme.colorScheme.error
 
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .oneShotSource(
+                route = Route.Install(),
+                containerColor = MaterialTheme.colorScheme.surfaceBright,
+                shape = HeroShape,
+                sourceKey = "home-status-inactive-material",
+            ),
         color = backgroundAwareColor(MaterialTheme.colorScheme.surfaceBright),
         shape = HeroShape,
         onClick = onClick,
@@ -715,6 +739,8 @@ private fun StatsRow(
                 label = labelText,
                 onClick = onClick,
                 modifier = Modifier.weight(1f),
+                sourceRoute = if (label == R.string.kpm_title) Route.Kpm else null,
+                sourceKey = if (label == R.string.kpm_title) "home-stat-kpm-material" else null,
             )
         }
     }
@@ -726,7 +752,15 @@ private fun StatTile(
     label: String,
     onClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    sourceRoute: Route? = null,
+    sourceKey: String? = null,
 ) {
+    val tileModifier = modifier.oneShotSource(
+        route = sourceRoute,
+        containerColor = MaterialTheme.colorScheme.surfaceBright,
+        shape = TileShape,
+        sourceKey = sourceKey,
+    )
     val content = @Composable {
         Column(
             modifier = Modifier
@@ -750,14 +784,14 @@ private fun StatTile(
     if (onClick != null) {
         Surface(
             onClick = onClick,
-            modifier = modifier,
+            modifier = tileModifier,
             shape = TileShape,
             color = backgroundAwareColor(MaterialTheme.colorScheme.surfaceBright),
             content = content,
         )
     } else {
         Surface(
-            modifier = modifier,
+            modifier = tileModifier,
             shape = TileShape,
             color = backgroundAwareColor(MaterialTheme.colorScheme.surfaceBright),
             content = content,
@@ -769,12 +803,20 @@ private fun StatTile(
 private fun WarningCard(
     message: String,
     level: WarningLevel = WarningLevel.Error,
-    onClick: (() -> Unit)? = null
+    onClick: (() -> Unit)? = null,
+    oneShotRoute: Route? = null,
+    oneShotKey: String? = null,
 ) {
     val containerColor = when (level) {
         WarningLevel.Error -> MaterialTheme.colorScheme.errorContainer
         WarningLevel.Notice -> MaterialTheme.colorScheme.tertiaryContainer
     }
+    val cardModifier = Modifier.oneShotSource(
+        route = oneShotRoute,
+        containerColor = containerColor,
+        shape = MaterialTheme.shapes.large,
+        sourceKey = oneShotKey,
+    )
     val content = @Composable {
         Row(
             modifier = Modifier
@@ -794,9 +836,9 @@ private fun WarningCard(
         }
     }
     if (onClick != null) {
-        TonalCard(containerColor = containerColor, onClick = onClick, content = content)
+        TonalCard(modifier = cardModifier, containerColor = containerColor, onClick = onClick, content = content)
     } else {
-        TonalCard(containerColor = containerColor, content = content)
+        TonalCard(modifier = cardModifier, containerColor = containerColor, content = content)
     }
 }
 
@@ -812,6 +854,10 @@ private fun SupportLinks(
         item {
             SegmentedListItem(
                 onClick = onOpenDonate,
+                modifier = Modifier.listItemOneShotSource(
+                    route = Route.Donate,
+                    sourceKey = "home-support-donate-material",
+                ),
                 headlineContent = { Text(stringResource(R.string.home_support_developer)) },
                 supportingContent = { Text(stringResource(R.string.home_support_developer_summary)) },
                 leadingContent = {
