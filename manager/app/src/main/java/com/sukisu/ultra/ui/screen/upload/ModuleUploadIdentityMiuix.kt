@@ -49,7 +49,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
@@ -127,6 +129,7 @@ fun ModuleUploadIdentityMiuix(
     val backdrop = rememberBlurBackdrop(enableBlur)
     val barColor = if (backdrop != null) Color.Transparent else colorScheme.surface
     val clipboard = LocalClipboard.current
+    val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val commit = state.identityCommit
 
@@ -144,7 +147,10 @@ fun ModuleUploadIdentityMiuix(
                         ),
                         scrollBehavior = scrollBehavior,
                         navigationIcon = {
-                            IconButton(onClick = onExit) {
+                            IconButton(onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                onExit()
+                            }) {
                                 Icon(
                                     painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
                                     contentDescription = stringResource(R.string.action_back),
@@ -455,6 +461,7 @@ fun ModuleUploadIdentityMiuix(
                                             modifier = Modifier
                                                 .clip(RoundedCornerShape(8.dp))
                                                 .clickable(role = Role.Button) {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                                     scope.launch {
                                                         clipboard.setClipEntry(
                                                             ClipEntry(ClipData.newPlainText("identity", commit)),
@@ -512,7 +519,10 @@ fun ModuleUploadIdentityMiuix(
                                         value = state.consent,
                                         enabled = !state.verifying,
                                         role = Role.Checkbox,
-                                        onValueChange = onConsentChange,
+                                        onValueChange = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                            onConsentChange(it)
+                                        },
                                     )
                                     .padding(vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -557,6 +567,7 @@ private fun IdentityBarMiuix(
     commentMode: Boolean,
     backdrop: Backdrop? = null,
 ) {
+    val haptic = LocalHapticFeedback.current
     // 评论模式只看「UID 形状对 + 酷安查得到」：这两项是同一个填号动作的先后检查，
     // 不能当成两步甩给用户。验证串与承诺是投稿链路的门槛，那里也不数。
     //
@@ -643,7 +654,10 @@ private fun IdentityBarMiuix(
                     color = hintColor,
                 )
                 Button(
-                    onClick = onVerify,
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                        onVerify()
+                    },
                     // 等级不足与冷却期间都点不动：前者要用户先去升等级，后者是服务端
                     // 明确要求「过一会儿再来」，让按钮可点只会再吃一次同样的失败。
                     // 评论模式的门里没有承诺与验证串，canVerify 那套（含 consent）用不上。
@@ -678,7 +692,10 @@ private fun IdentityBarMiuix(
                         .align(Alignment.End)
                         .padding(end = 12.dp, bottom = 6.dp),
                     text = stringResource(R.string.module_upload_identity_level_recheck),
-                    onClick = onClearLevelBlock,
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                        onClearLevelBlock()
+                    },
                 )
             }
         }
@@ -765,6 +782,7 @@ private fun UidStatusInlineMiuix(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val haptic = LocalHapticFeedback.current
     when (state.uidState) {
         CoolapkUidState.Checking -> Text(
             modifier = modifier,
@@ -812,7 +830,10 @@ private fun UidStatusInlineMiuix(
             )
             TextButton(
                 text = stringResource(R.string.network_retry),
-                onClick = onRetry,
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                    onRetry()
+                },
                 enabled = !state.submitting,
             )
         }

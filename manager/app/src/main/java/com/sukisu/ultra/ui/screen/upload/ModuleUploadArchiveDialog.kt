@@ -16,6 +16,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -60,6 +62,15 @@ fun ModuleUploadArchiveDialog(
     onDismissRequest: () -> Unit,
 ) {
     val summary = archivedSummary(state)
+    val haptic = LocalHapticFeedback.current
+    val keepZipChange: (Boolean) -> Unit = { checked ->
+        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+        onKeepZipChange(checked)
+    }
+    val close: () -> Unit = {
+        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+        onDismissRequest()
+    }
     // 挑包途中不许清：那一行正在把留存包复制到 staging，清空会把它删掉。
     val clearEnabled = state.archivedCount > 0 && state.pickingFor == null
     // 只有真存在「已卸载模块的包」时才出现这一项：平时列表里少一行，比一直摆着一个
@@ -98,7 +109,7 @@ fun ModuleUploadArchiveDialog(
                                 )
                             },
                             checked = state.keepZip,
-                            onCheckedChange = onKeepZipChange,
+                            onCheckedChange = keepZipChange,
                         )
                     }
                     Card(modifier = Modifier.fillMaxWidth()) {
@@ -114,7 +125,10 @@ fun ModuleUploadArchiveDialog(
                                 )
                             },
                             enabled = clearEnabled,
-                            onClick = onClearArchived,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                onClearArchived()
+                            },
                         )
                     }
                     if (state.orphanCount > 0) {
@@ -131,13 +145,16 @@ fun ModuleUploadArchiveDialog(
                                     )
                                 },
                                 enabled = orphanEnabled,
-                                onClick = onClearOrphans,
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                    onClearOrphans()
+                                },
                             )
                         }
                     }
                     MiuixTextButton(
                         text = stringResource(R.string.close),
-                        onClick = onDismissRequest,
+                        onClick = close,
                         modifier = Modifier.fillMaxWidth(),
                         colors = MiuixButtonDefaults.textButtonColorsPrimary(),
                     )
@@ -158,12 +175,19 @@ fun ModuleUploadArchiveDialog(
                                 title = stringResource(R.string.module_upload_keep_zip),
                                 summary = stringResource(R.string.module_upload_keep_zip_summary),
                                 checked = state.keepZip,
-                                onCheckedChange = onKeepZipChange,
+                                onCheckedChange = keepZipChange,
                             )
                         }
                         add {
                             SegmentedListItem(
-                                onClick = if (clearEnabled) onClearArchived else null,
+                                onClick = if (clearEnabled) {
+                                    {
+                                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                        onClearArchived()
+                                    }
+                                } else {
+                                    null
+                                },
                                 enabled = clearEnabled,
                                 headlineContent = {
                                     Text(stringResource(R.string.module_upload_clear_archived_zip))
@@ -177,7 +201,14 @@ fun ModuleUploadArchiveDialog(
                         if (state.orphanCount > 0) {
                             add {
                                 SegmentedListItem(
-                                    onClick = if (orphanEnabled) onClearOrphans else null,
+                                    onClick = if (orphanEnabled) {
+                                        {
+                                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                            onClearOrphans()
+                                        }
+                                    } else {
+                                        null
+                                    },
                                     enabled = orphanEnabled,
                                     headlineContent = {
                                         Text(stringResource(R.string.module_upload_clear_orphan_zip))
@@ -193,7 +224,7 @@ fun ModuleUploadArchiveDialog(
                 )
             },
             confirmButton = {
-                TextButton(onClick = onDismissRequest) { Text(stringResource(R.string.close)) }
+                TextButton(onClick = close) { Text(stringResource(R.string.close)) }
             },
         )
     }

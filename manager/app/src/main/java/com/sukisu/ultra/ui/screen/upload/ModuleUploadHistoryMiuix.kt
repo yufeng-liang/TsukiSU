@@ -47,6 +47,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -131,6 +133,7 @@ fun ModuleUploadHistoryMiuix(
     val backdrop = rememberBlurBackdrop(enableBlur)
     // 模糊可用时顶栏底色透明，让毛玻璃本身当底色；否则退回表面色。
     val barColor = if (backdrop != null) Color.Transparent else colorScheme.surface
+    val haptic = LocalHapticFeedback.current
     val groups = remember(mine.modules) { ModuleUploadRules.groupMine(mine.modules) }
     val installed = remember(state.rows) { state.rows.associateBy { it.id } }
     var expandedId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -169,7 +172,10 @@ fun ModuleUploadHistoryMiuix(
                             // 换账号只能在这里：身份页核验过就不出现了，退出是唯一回头路。
                             // 登出清身份、代价不小：红字警示，别让它看起来像普通操作。
                             // 用图标而非文字：悬浮顶栏样式会把 actions 塞进 48dp 圆胶囊。
-                            IconButton(onClick = onSignOut) {
+                            IconButton(onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                onSignOut()
+                            }) {
                                 Icon(
                                     // 例外：miuix 符号集没有「登出/退出」字形（Unlock / Power 语义
                                     // 都不是退出账号），暂留 Material ExitToApp，后续拿到对等符号再换。
@@ -180,7 +186,10 @@ fun ModuleUploadHistoryMiuix(
                             }
                         },
                         navigationIcon = {
-                            IconButton(onClick = onBack) {
+                            IconButton(onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                onBack()
+                            }) {
                                 val layoutDirection = LocalLayoutDirection.current
                                 Icon(
                                     modifier = Modifier.graphicsLayer {
@@ -212,7 +221,10 @@ fun ModuleUploadHistoryMiuix(
         Box(modifier = Modifier.fillMaxSize().then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)) {
         PullToRefresh(
             isRefreshing = mine.loading,
-            onRefresh = onRefresh,
+            onRefresh = {
+                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                onRefresh()
+            },
             refreshTexts = refreshTexts,
             // 只留顶部：下拉指示器要落在顶栏下面，不能钻进标题栏里。
             contentPadding = PaddingValues(top = innerPadding.calculateTopPadding()),
@@ -362,6 +374,7 @@ private fun HistoryCardMiuix(
     onOpenProgress: () -> Unit,
 ) {
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     // 名字左缘：图标块 36dp + 12dp 间距。展开区缩进到这条竖线上。
     val nameIndent = 48.dp
     Card(
@@ -371,7 +384,10 @@ private fun HistoryCardMiuix(
             // 展开区不是瞬移出来的：高度变化交给 animateContentSize 缓过去，
             // 与列表页的行卡片同一套节奏（tween 300）。
             .animateContentSize(animationSpec = tween(durationMillis = 300)),
-        onClick = onToggle,
+        onClick = {
+            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+            onToggle()
+        },
     ) {
         Column(
             modifier = Modifier
@@ -418,7 +434,10 @@ private fun HistoryCardMiuix(
                 // 就能看到「这版到哪了」；外面包一层 Box 承接点击（TagMiuix 没有
                 // modifier 参数），点徽标不会触发卡片自己的展开/收起。
                 if (latestProgress == null && progressLoading) {
-                    Box(modifier = Modifier.clickable(onClick = onOpenProgress)) {
+                    Box(modifier = Modifier.clickable {
+                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                        onOpenProgress()
+                    }) {
                         CircularProgressIndicator(
                             progress = null,
                             size = 16.dp,
@@ -433,7 +452,10 @@ private fun HistoryCardMiuix(
                         modifier = Modifier
                             // 先按徽标的 8dp 圆角裁剪再挂点击态，水波纹才贴着圆角签不冒出四角。
                             .clip(RoundedCornerShape(8.dp))
-                            .clickable(onClick = onOpenProgress)
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                onOpenProgress()
+                            }
                             .background(
                                 color = when (stage) {
                                     // 卡片底色本身就是 surfaceContainer，同色签底会和卡片糊在一起；
@@ -535,7 +557,10 @@ private fun HistoryCardMiuix(
                                 .align(Alignment.End)
                                 .padding(top = 2.dp),
                             text = stringResource(R.string.module_upload_mine_update),
-                            onClick = onPick,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                onPick()
+                            },
                             enabled = !picking,
                         )
                     }

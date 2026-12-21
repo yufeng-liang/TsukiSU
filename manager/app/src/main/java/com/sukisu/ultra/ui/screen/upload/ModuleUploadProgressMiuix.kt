@@ -37,6 +37,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -194,6 +196,7 @@ internal fun UploadProgressActionsMiuix(
     modifier: Modifier = Modifier,
 ) {
     if (!item.allowsStoreLink()) return
+    val haptic = LocalHapticFeedback.current
     // 不用 weight 均分：Miuix TextButton 只接受纯文本、没有 maxLines，列宽被均分变窄时
     // 「打开商店 / Open store」会从字中间折行。FlowRow 让按钮按文字自然宽度排。
     FlowRow(
@@ -203,7 +206,10 @@ internal fun UploadProgressActionsMiuix(
     ) {
         TextButton(
             text = stringResource(R.string.module_upload_progress_open_store),
-            onClick = onOpenStore,
+            onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                onOpenStore()
+            },
         )
     }
 }
@@ -224,6 +230,7 @@ internal fun UploadProgressDialogMiuix(
     onOpenPr: (String) -> Unit,
     onOpenStore: () -> Unit,
 ) {
+    val haptic = LocalHapticFeedback.current
     OverlayDialog(surface = miuixGlassDialogSurface(), 
     motion = miuixGlassDialogMotion(),
         show = true,
@@ -273,7 +280,10 @@ internal fun UploadProgressDialogMiuix(
                         )
                         TextButton(
                             text = stringResource(R.string.module_upload_progress_retry),
-                            onClick = onRetry,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                onRetry()
+                            },
                         )
                     }
                 }
@@ -335,20 +345,29 @@ internal fun UploadProgressDialogMiuix(
                         if (prUrl != null) {
                             TextButton(
                                 text = stringResource(R.string.module_upload_open_pr),
-                                onClick = { onOpenPr(prUrl) },
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                    onOpenPr(prUrl)
+                                },
                             )
                         }
                         if (actions.allowsStoreLink()) {
                             TextButton(
                                 text = stringResource(R.string.module_upload_progress_open_store),
-                                onClick = onOpenStore,
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                    onOpenStore()
+                                },
                             )
                         }
                     }
                     TextButton(
                         colors = MiuixButtonDefaults.textButtonColorsPrimary(),
                         text = stringResource(R.string.close),
-                        onClick = onDismiss,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                            onDismiss()
+                        },
                     )
                 }
             }

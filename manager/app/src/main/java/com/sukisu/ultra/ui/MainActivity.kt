@@ -188,7 +188,9 @@ import com.sukisu.ultra.ui.screen.template.AppProfileTemplateScreen
 import com.sukisu.ultra.ui.screen.templateeditor.TemplateEditorScreen
 import com.sukisu.ultra.ui.screen.umountmanager.UmountManagerScreen
 import com.sukisu.ultra.ui.screen.upload.CommentVerifyScreen
+import com.sukisu.ultra.ui.screen.upload.ModuleUploadHistoryScreen
 import com.sukisu.ultra.ui.screen.upload.ModuleUploadScreen
+import com.sukisu.ultra.ui.screen.upload.ModuleUploadViewModel
 import com.sukisu.ultra.ui.screen.upload.MyCommentsScreen
 import com.sukisu.ultra.ui.theme.AiAssistantMaterialTheme
 import com.sukisu.ultra.ui.theme.KernelSUTheme
@@ -550,6 +552,16 @@ class MainActivity : ComponentActivity() {
                     val navDisplay = @Composable {
                         val backgroundActive = uiState.customBackgroundUri.isNotEmpty() ||
                             uiState.dynamicWallpaperPath.isNotEmpty()
+                        // 上传列表与上传记录是两条路由，却共用同一份上传状态（暂存文件、表单、/mine 与
+                        // /progress）：把 ModuleUploadViewModel 提到 activity 作用域，两条路由拿到同一个实例。
+                        // 离开整个上传流程（back stack 里不再有这两条路由）时显式调用 onFlowExited 清理，
+                        // 因为 activity 作用域的 ViewModel 不会随路由出栈自动 onCleared。
+                        val uploadActivityOwner = LocalActivity.current as? ViewModelStoreOwner
+                        // 始终取 activity 作用域的那一份：出栈转场动画期间旧页面还在重组，
+                        // 不能因为 back stack 里已经没有上传路由就换成新实例（会闪回身份页）。
+                        val sharedUploadViewModel: ModuleUploadViewModel? = uploadActivityOwner?.let { owner ->
+                            viewModel<ModuleUploadViewModel>(viewModelStoreOwner = owner)
+                        }
                         // 「转场风格」只有两档，默认 MIUIX；AOSP 是平台跨 Activity 的那套动效。
                         val transitionStyle = NavTransitionStyle.fromValue(uiState.navTransitionStyle)
                         val isAosp = transitionStyle == NavTransitionStyle.AOSP
@@ -777,7 +789,12 @@ class MainActivity : ComponentActivity() {
                                 entry<Route.SuSFS>(swipeDismiss = swipeDismiss)  { key -> SuSFSScreen(key.tab) }
                                 entry<Route.Tool>(swipeDismiss = swipeDismiss)  { ToolsScreen() }
                                 entry<Route.Backup>(swipeDismiss = swipeDismiss)  { BackupScreen() }
-                                entry<Route.ModuleUpload>(swipeDismiss = swipeDismiss) { ModuleUploadScreen() }
+                                entry<Route.ModuleUpload>(swipeDismiss = swipeDismiss) {
+                                    ModuleUploadScreen(sharedUploadViewModel ?: viewModel())
+                                }
+                                entry<Route.ModuleUploadHistory>(swipeDismiss = swipeDismiss) {
+                                    ModuleUploadHistoryScreen(sharedUploadViewModel ?: viewModel())
+                                }
                                 entry<Route.CommentVerify>(swipeDismiss = swipeDismiss) { CommentVerifyScreen() }
                                 entry<Route.MyComments>(swipeDismiss = swipeDismiss) { MyCommentsScreen() }
                                 entry<Route.UmountManager>(swipeDismiss = swipeDismiss)  { UmountManagerScreen() }

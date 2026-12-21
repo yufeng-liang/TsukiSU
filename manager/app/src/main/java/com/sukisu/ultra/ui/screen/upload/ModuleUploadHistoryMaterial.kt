@@ -141,6 +141,7 @@ fun ModuleUploadHistoryMaterial(
     val dialogVersions = remember(progressDialogIds, mine.modules, progress) {
         progressVersions(mine.modules, progressDialogIds.orEmpty(), progress)
     }
+    val haptic = LocalHapticFeedback.current
 
     ExpressiveScaffold(
         topBar = {
@@ -149,12 +150,20 @@ fun ModuleUploadHistoryMaterial(
             // offset 上限恒为 0，滚动其实一点效果都没有（写法看着对、行为是空的）。
             LargeFlexibleTopAppBar(
                 title = { Text(stringResource(R.string.module_upload_mine_entry_title)) },
-                navigationIcon = { TopBarBackButton(onClick = onBack) },
+                navigationIcon = {
+                    TopBarBackButton(onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                        onBack()
+                    })
+                },
                 actions = {
                     // 换账号只能在这里：身份页核验过就不出现了，退出是唯一回头路。
                     // 登出清身份、代价不小：红字警示，别让它看起来像普通操作。
                     // 用图标而非文字：悬浮顶栏样式会把 actions 塞进 48dp 圆胶囊。
-                    IconButton(onClick = onSignOut) {
+                    IconButton(onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                        onSignOut()
+                    }) {
                         TopBarActionIcon(
                             imageVector = Icons.AutoMirrored.Filled.ExitToApp,
                             contentDescription = stringResource(R.string.module_upload_session_signout),
@@ -178,7 +187,6 @@ fun ModuleUploadHistoryMaterial(
         // isRefreshing 跟 mine.loading 走 —— 这一页没有「首次载入」与「重新拉」
         // 两种语义，两者都是打一次 GET /mine。
         val pullToRefreshState = rememberPullToRefreshState()
-        val haptic = LocalHapticFeedback.current
         PullToRefreshBox(
             // padding(innerPadding) 与模块页/仓库页同一个写法：不加这层，
             // 指示器会被顶栏盖住（它是在内容区顶部 0 点往下钻的）。
@@ -334,6 +342,7 @@ private fun HistoryCardMaterial(
     onOpenProgress: () -> Unit,
 ) {
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     // 名字左缘：图标块 36dp + 12dp 间距。展开区缩进到这条竖线上，
     // 一眼能看出它是这张卡的补充，而不是另起一块内容。
     val indent = 48.dp
@@ -342,7 +351,10 @@ private fun HistoryCardMaterial(
             .fillMaxWidth()
             // 展开/收起随内容高度缓动，与列表页的行卡片同一套节奏。
             .animateContentSize(animationSpec = tween(durationMillis = 300)),
-        onClick = onToggle,
+        onClick = {
+            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+            onToggle()
+        },
     ) {
         Column(
             modifier = Modifier
@@ -389,7 +401,10 @@ private fun HistoryCardMaterial(
                     CircularProgressIndicator(
                         modifier = Modifier
                             .size(16.dp)
-                            .clickable(onClick = onOpenProgress),
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                onOpenProgress()
+                            },
                         strokeWidth = 2.dp,
                     )
                 } else {
@@ -401,7 +416,10 @@ private fun HistoryCardMaterial(
                         modifier = Modifier
                             // 先按徽标的 8dp 圆角裁剪再挂点击态，水波纹才贴着圆角签不冒出四角。
                             .clip(RoundedCornerShape(8.dp))
-                            .clickable(onClick = onOpenProgress)
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                onOpenProgress()
+                            }
                             .background(
                                 color = when (stage) {
                                     ProgressStage.SUBMITTED -> scheme.surfaceVariant
@@ -485,7 +503,10 @@ private fun HistoryCardMaterial(
                         // 收成右对齐的一枚小按钮：整幅宽的大动作块 + 说明把展开区撑得
                         // 很空，而版本清单已经把上下文说清了，说明文字是重复的。
                         TextButton(
-                            onClick = onPick,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                onPick()
+                            },
                             enabled = !picking,
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                             modifier = Modifier

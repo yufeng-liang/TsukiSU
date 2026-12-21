@@ -214,10 +214,21 @@ sealed interface Route : NavKey, Parcelable {
     @Serializable
     data object Backup : Route
 
-    /** 模块上传：列表（收录状态）+ 表单（整批提交）两屏共用一个路由。 */
+    /** 模块上传：列表（收录状态）与表单（整批提交）两屏在一条路由里，共用状态与 ViewModel。 */
     @Parcelize
     @Serializable
     data object ModuleUpload : Route
+
+    /**
+     * 上传记录（「我投过什么 / 收录到哪了」）：从列表顶栏头像进入的独立路由。
+     *
+     * 不再作为 `Route.ModuleUpload` 内部的一个 step：独立路由才能走 NavDisplay 的统一转场
+     * （AOSP / MIUIX 风格设置）与系统**预测性返回**（侧滑跟手露出上一页），
+     * 而不是被路由内的 BackHandler 吞掉手势。
+     */
+    @Parcelize
+    @Serializable
+    data object ModuleUploadHistory : Route
 
     /** 评论区验证：为点赞/评论换一张评论级令牌（mode=comment），成功后回详情页。 */
     @Parcelize

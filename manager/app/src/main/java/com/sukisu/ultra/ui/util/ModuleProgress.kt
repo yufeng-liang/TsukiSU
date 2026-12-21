@@ -346,6 +346,52 @@ internal fun encodeProgressCache(items: Collection<ProgressItem>): String {
     return array.toString()
 }
 
+/**
+ * 本机记下的「刚投出去、还没进索引」的投稿（按账号分开存，见 ModuleUploadPrefs）。
+ *
+ * `/mine` 只列已经录进索引的模块；刚提交成功的投稿要等收录之后才会出现在那份名单里。
+ * 这份本机副本只用于在等待收录期间把记录先摆进「上传记录」，字段形状与 /mine 的条目
+ * 完全一致（[MineModule]），收录后由 /mine 返回的同 id 更高版本号条目自然顶替。
+ */
+internal fun encodePendingSubmissions(items: Collection<MineModule>): String {
+    val array = org.json.JSONArray()
+    items.forEach { item ->
+        val row = JSONObject()
+        row.put("id", item.id)
+        row.put("name", item.name)
+        row.put("author", item.author)
+        row.put("version", item.version)
+        row.put("versionCode", item.versionCode)
+        row.put("sha256", item.sha256)
+        row.put("time", item.time)
+        array.put(row)
+    }
+    return array.toString()
+}
+
+/** 读回本机记下的待收录投稿；坏数据、缺 id 的条目忽略，不抛。 */
+internal fun parsePendingSubmissions(raw: String?): List<MineModule> {
+    val array = runCatching { org.json.JSONArray(raw.orEmpty()) }.getOrNull() ?: return emptyList()
+    val out = ArrayList<MineModule>(array.length())
+    for (i in 0 until array.length()) {
+        val row = array.optJSONObject(i) ?: continue
+        val id = row.optString("id").trim()
+        if (id.isEmpty()) continue
+        out.add(
+            MineModule(
+                id = id,
+                name = row.optString("name").trim(),
+                author = row.optString("author").trim(),
+                version = row.optString("version").trim(),
+                versionCode = row.optLong("versionCode", 0L),
+                sha256 = row.optString("sha256").trim(),
+                time = row.optLong("time", 0L),
+            )
+        )
+    }
+    return out
+}
+
 /** 读回本机缓存的终态进度；坏数据、非终态条目一律忽略，不抛。 */
 internal fun parseProgressCache(raw: String?): Map<String, ProgressItem> {
     val array = runCatching { org.json.JSONArray(raw.orEmpty()) }.getOrNull() ?: return emptyMap()

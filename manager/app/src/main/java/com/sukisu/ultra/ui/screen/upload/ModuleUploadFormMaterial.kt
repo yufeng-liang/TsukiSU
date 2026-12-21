@@ -67,9 +67,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -125,10 +127,11 @@ fun ModuleUploadFormMaterial(
     onCancelSubmit: () -> Unit,
     /** 收录进度里「打开商店」的去处；由路由层给，表单自己不拼路由。 */
     onOpenStore: () -> Unit = {},
-    /** 上传成功且结果弹窗已关闭：底部按钮改成「查看上传结果」，点了重新打开弹窗。 */
+    /** 上传成功且结果弹窗已关闭：底部按钮改成「查看结果」，点了重新打开弹窗。 */
     outcomeDismissed: Boolean = false,
     onOpenOutcome: () -> Unit = {},
 ) {
+    val haptic = LocalHapticFeedback.current
     // 这一屏是钉住的小标题，与列表页/记录页的「随滚动收起」刻意不同：
     // 底部已经钉了一条提交栏，可滚区域本来就窄；标题再收一次，填到一半的人会突然
     // 失去「我在哪、怎么返回」这两个参照，而这两个参照在填表时比多出的 40dp 更重要。
@@ -148,7 +151,10 @@ fun ModuleUploadFormMaterial(
                 title = { Text(stringResource(R.string.module_upload_form_title)) },
                 navigationIcon = {
                     TopBarBackButton(
-                        onClick = onBack,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                            onBack()
+                        },
                         contentDescription = stringResource(R.string.action_back),
                     )
                 },
@@ -370,6 +376,7 @@ private fun SubmitBarMaterial(
     showResultAction: Boolean,
     onOpenOutcome: () -> Unit,
 ) {
+    val haptic = LocalHapticFeedback.current
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainer,
         tonalElevation = 3.dp,
@@ -411,7 +418,10 @@ private fun SubmitBarMaterial(
             )
             Button(
                 modifier = Modifier.height(48.dp),
-                onClick = if (showResultAction) onOpenOutcome else onSubmit,
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                    if (showResultAction) onOpenOutcome() else onSubmit()
+                },
                 enabled = if (showResultAction) true else canSubmit,
             ) {
                 when {
@@ -522,6 +532,7 @@ private fun UploadZipCardMaterial(
     onAuthorCoolapkChange: (String) -> Unit,
     onAuthorGithubChange: (String) -> Unit,
 ) {
+    val haptic = LocalHapticFeedback.current
     val problem = ModuleUploadRules.sourceProblem(item.source)
     val repoProblem = ModuleUploadRules.repoProblem(item.repoUrl)
     val authorCoolapkProblem = ModuleUploadRules.authorCoolapkProblem(item.authorCoolapkUrl)
@@ -549,7 +560,10 @@ private fun UploadZipCardMaterial(
                 // 「移除」是破坏性动作，用 error 色，别跟主题主色混在一起——
                 // 与模块页的「卸载」同一个写法（ModuleMaterial）。
                 TextButton(
-                    onClick = onRemove,
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                        onRemove()
+                    },
                     enabled = enabled,
                     colors = ButtonDefaults.textButtonColors(
                         contentColor = MaterialTheme.colorScheme.error,
@@ -809,7 +823,10 @@ private fun UploadZipCardMaterial(
                     ) {
                         TextButton(
                             modifier = Modifier.weight(1f),
-                            onClick = onApplyToAll,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                onApplyToAll()
+                            },
                             // 只判非空会把半截链接（`www.cool`）灌进全部条目，之后每一枚都成 blocker，
                             // 而红字只在当前这一枚上显示。
                             enabled = enabled &&
@@ -819,7 +836,10 @@ private fun UploadZipCardMaterial(
                         }
                         TextButton(
                             modifier = Modifier.weight(1f),
-                            onClick = onApplyRepoToAll,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                onApplyRepoToAll()
+                            },
                             enabled = enabled &&
                                 ModuleUploadRules.repoProblem(item.repoUrl) == ModuleUploadRules.RepoProblem.OK,
                         ) {
@@ -839,6 +859,7 @@ internal fun UidStatusRowMaterial(
     /** 传 null 表示这一屏没有「退出验证」可给。 */
     onSignOut: (() -> Unit)? = null,
 ) {
+    val haptic = LocalHapticFeedback.current
     when (val uidState = state.uidState) {
         // 已验证：头像 + 勾选描边动画 + 昵称，右侧给「退出验证」（只有真握着令牌时才给）。
         is CoolapkUidState.Verified -> Row(verticalAlignment = Alignment.CenterVertically) {
@@ -866,7 +887,13 @@ internal fun UidStatusRowMaterial(
                 color = MaterialTheme.colorScheme.primary,
             )
             if (state.sessionActive && onSignOut != null) {
-                TextButton(onClick = { onSignOut() }, enabled = !state.submitting) {
+                TextButton(
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                        onSignOut()
+                    },
+                    enabled = !state.submitting,
+                ) {
                     Text(stringResource(R.string.module_upload_session_signout))
                 }
             }
@@ -904,7 +931,13 @@ internal fun UidStatusRowMaterial(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error,
             )
-            TextButton(onClick = onRetry, enabled = !state.submitting) {
+            TextButton(
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                    onRetry()
+                },
+                enabled = !state.submitting,
+            ) {
                 Icon(
                     modifier = Modifier.height(16.dp),
                     imageVector = Icons.Filled.Refresh,

@@ -60,7 +60,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
@@ -103,6 +105,7 @@ fun ModuleUploadIdentityMaterial(
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
     val clipboard = LocalClipboard.current
+    val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val commit = state.identityCommit
 
@@ -119,7 +122,12 @@ fun ModuleUploadIdentityMaterial(
                         ),
                     )
                 },
-                navigationIcon = { TopBarBackButton(onClick = onExit) },
+                navigationIcon = {
+                    TopBarBackButton(onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                        onExit()
+                    })
+                },
                 colors = expressiveTopAppBarColors(),
                 windowInsets = WindowInsets.safeDrawing.only(
                     WindowInsetsSides.Top + WindowInsetsSides.Horizontal
@@ -391,6 +399,7 @@ fun ModuleUploadIdentityMaterial(
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                     TextButton(onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                         scope.launch {
                                             clipboard.setClipEntry(
                                                 ClipEntry(ClipData.newPlainText("identity", commit)),
@@ -444,7 +453,10 @@ fun ModuleUploadIdentityMaterial(
                                     value = state.consent,
                                     enabled = !state.verifying,
                                     role = Role.Checkbox,
-                                    onValueChange = onConsentChange,
+                                    onValueChange = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                        onConsentChange(it)
+                                    },
                                 )
                                 .padding(vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -479,6 +491,7 @@ private fun IdentityBarMaterial(
     onClearLevelBlock: () -> Unit,
     commentMode: Boolean,
 ) {
+    val haptic = LocalHapticFeedback.current
     // 评论模式只看「UID 形状对 + 酷安查得到」：这两项是同一个填号动作的先后检查，
     // 不能当成两步甩给用户。验证串与承诺是投稿链路的门槛，那里也不数。
     //
@@ -524,7 +537,10 @@ private fun IdentityBarMaterial(
             if (levelBlocked) {
                 TextButton(
                     modifier = Modifier.padding(start = 8.dp),
-                    onClick = onClearLevelBlock,
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                        onClearLevelBlock()
+                    },
                 ) {
                     Text(stringResource(R.string.module_upload_identity_level_recheck))
                 }
@@ -567,7 +583,10 @@ private fun IdentityBarMaterial(
                     },
                 )
                 Button(
-                    onClick = onVerify,
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                        onVerify()
+                    },
                     // 评论模式的门里没有承诺与验证串，canVerify 那套（含 consent）用不上。
                     enabled = (if (commentMode) state.uidVerified else state.canVerify) && !blocked,
                     modifier = Modifier.height(48.dp),
@@ -670,6 +689,7 @@ private fun UidStatusInlineMaterial(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val haptic = LocalHapticFeedback.current
     when (state.uidState) {
         CoolapkUidState.Checking -> Text(
             modifier = modifier,
@@ -715,7 +735,10 @@ private fun UidStatusInlineMaterial(
                 overflow = TextOverflow.Ellipsis,
                 color = MaterialTheme.colorScheme.error,
             )
-            TextButton(onClick = onRetry, enabled = !state.submitting) {
+            TextButton(onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                onRetry()
+            }, enabled = !state.submitting) {
                 Text(stringResource(R.string.network_retry))
             }
         }

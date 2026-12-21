@@ -8,10 +8,13 @@ import com.sukisu.ultra.data.backup.CredentialCipher
 import com.sukisu.ultra.data.backup.KeystoreKeyProvider
 import com.sukisu.ultra.data.backup.sha256Hex
 import com.sukisu.ultra.ksuApp
+import com.sukisu.ultra.ui.util.MineModule
 import com.sukisu.ultra.ui.util.ProgressItem
 import com.sukisu.ultra.ui.util.UploadSession
+import com.sukisu.ultra.ui.util.encodePendingSubmissions
 import com.sukisu.ultra.ui.util.encodeProgressCache
 import com.sukisu.ultra.ui.util.isTerminalProgress
+import com.sukisu.ultra.ui.util.parsePendingSubmissions
 import com.sukisu.ultra.ui.util.parseProgressCache
 import java.security.SecureRandom
 import kotlinx.coroutines.Dispatchers
@@ -72,6 +75,18 @@ object ModuleUploadPrefs {
     // 所有记录的终态都命中缓存时，页面连 /progress 都不再请求。
     private const val KEY_PROGRESS_CACHE_PREFIX = "module_upload_progress_cache_v1_"
     private const val PROGRESS_CACHE_LIMIT = 200
+
+    // ---- 刚提交成功、还没录进索引的投稿（按账号分开存）----
+    //
+    // `/mine` 只列已经收录的模块，刚投出去的那一枚要等自动检查/合并进了索引才出现。
+    // 提交成功时按表单里那批条目的名字/版本存一份本机记录，上传记录页据此先把
+    // 这一枚（以及它的 /progress 进度）列出来；/mine 返回同 id 且版本号不低于它的
+    // 条目时就把本机记录清掉，避免收录后出现两份。
+    private const val KEY_PENDING_SUBMISSIONS_PREFIX = "module_upload_pending_submissions_v1_"
+    private const val PENDING_SUBMISSIONS_LIMIT = 50
+
+    private fun pendingSubmissionsKey(uid: String): String =
+        KEY_PENDING_SUBMISSIONS_PREFIX + sanitizeUid(uid)
 
     private fun progressCacheKey(uid: String): String =
         KEY_PROGRESS_CACHE_PREFIX + sanitizeUid(uid)
@@ -173,6 +188,38 @@ object ModuleUploadPrefs {
             }
             val trimmed = terminal.sortedByDescending { it.updatedAt }.take(PROGRESS_CACHE_LIMIT)
             p.edit { putString(key, encodeProgressCache(trimmed)) }
+        }
+    }
+
+    /** 读指定酷安 UID 本机记下的「已提交、待收录」投稿；没存过或存坏了返回空表。 */
+    fun readPendingSubmissions(uid: String): List<MineModule> {
+        val cleaned = sanitizeUid(uid)
+        if (cleaned.isEmpty()) return emptyList()
+        return runCatching {
+            parsePendingSubmissions(prefs()?.getString(pendingSubmissionsKey(cleaned), null))
+        }.getOrDefault(emptyList())
+    }
+
+    /**
+     * 覆写指定 UID 的「已提交、待收录」投稿记录（按 模块 id + 版本号 去重，保留最近
+     * [PENDING_SUBMISSIONS_LIMIT] 条）。写失败不影响界面，内存里那一份照常显示。
+     */
+    fun writePendingSubmissions(uid: String, items: List<MineModule>) {
+        val cleaned = sanitizeUid(uid)
+        if (cleaned.isEmpty()) return
+        runCatching {
+            val p = prefs() ?: return
+            val key = pendingSubmissionsKey(cleaned)
+            if (items.isEmpty()) {
+                p.edit { remove(key) }
+                return
+            }
+            val deduped = items
+                .associateBy { it.id to it.versionCode }
+                .values
+                .sortedByDescending { it.time }
+                .take(PENDING_SUBMISSIONS_LIMIT)
+            p.edit { putString(key, encodePendingSubmissions(deduped)) }
         }
     }
 

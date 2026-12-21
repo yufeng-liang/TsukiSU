@@ -42,6 +42,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -194,13 +196,19 @@ internal fun UploadProgressActionsMaterial(
     modifier: Modifier = Modifier,
 ) {
     if (!item.allowsStoreLink()) return
+    val haptic = LocalHapticFeedback.current
     // 自然宽度 + FlowRow：英文/大字号下按钮一行放不下时整枚换到下一行。
     FlowRow(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        TextButton(onClick = onOpenStore) {
+        TextButton(
+            onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                onOpenStore()
+            },
+        ) {
             Text(stringResource(R.string.module_upload_progress_open_store))
         }
     }
@@ -223,6 +231,7 @@ internal fun UploadProgressDialogMaterial(
     onOpenPr: (String) -> Unit,
     onOpenStore: () -> Unit,
 ) {
+    val haptic = LocalHapticFeedback.current
     AlertDialog(
         onDismissRequest = onDismiss,
         // 标题行水平居中；加载中在标题右边转圈（MD3 的 title 是槽位，能放任意组件）。
@@ -265,7 +274,12 @@ internal fun UploadProgressDialogMaterial(
                                 color = MaterialTheme.colorScheme.error,
                                 modifier = Modifier.weight(1f),
                             )
-                            TextButton(onClick = onRetry) {
+                            TextButton(
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                    onRetry()
+                                },
+                            ) {
                                 Text(stringResource(R.string.module_upload_progress_retry))
                             }
                         }
@@ -324,17 +338,32 @@ internal fun UploadProgressDialogMaterial(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         if (prUrl != null) {
-                            TextButton(onClick = { onOpenPr(prUrl) }) {
+                            TextButton(
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                    onOpenPr(prUrl)
+                                },
+                            ) {
                                 Text(stringResource(R.string.module_upload_open_pr))
                             }
                         }
                         if (actions.allowsStoreLink()) {
-                            TextButton(onClick = onOpenStore) {
+                            TextButton(
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                    onOpenStore()
+                                },
+                            ) {
                                 Text(stringResource(R.string.module_upload_progress_open_store))
                             }
                         }
                     }
-                    TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) }
+                    TextButton(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                            onDismiss()
+                        },
+                    ) { Text(stringResource(R.string.close)) }
                 }
             }
         },

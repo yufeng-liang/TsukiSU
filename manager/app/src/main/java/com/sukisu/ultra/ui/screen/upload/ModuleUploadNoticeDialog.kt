@@ -7,6 +7,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.sukisu.ultra.R
@@ -34,13 +36,18 @@ import top.yukonga.miuix.kmp.overlay.OverlayDialog
 @Composable
 internal fun ModuleUploadNoticeDialog(notice: UploadNotice, onDismiss: () -> Unit) {
     val ok = stringResource(R.string.module_upload_notice_ok)
+    val haptic = LocalHapticFeedback.current
+    val confirm: () -> Unit = {
+        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+        onDismiss()
+    }
     when (LocalUiMode.current) {
         UiMode.Material -> ExpressiveDialog(
             onDismissRequest = onDismiss,
             title = { Text(notice.title) },
             text = { Text(notice.body) },
             confirmButton = {
-                TextButton(onClick = onDismiss) { Text(ok) }
+                TextButton(onClick = confirm) { Text(ok) }
             },
         )
 
@@ -62,7 +69,7 @@ internal fun ModuleUploadNoticeDialog(notice: UploadNotice, onDismiss: () -> Uni
                 )
                 MiuixTextButton(
                     text = ok,
-                    onClick = onDismiss,
+                    onClick = confirm,
                     modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.textButtonColorsPrimary(),
                 )

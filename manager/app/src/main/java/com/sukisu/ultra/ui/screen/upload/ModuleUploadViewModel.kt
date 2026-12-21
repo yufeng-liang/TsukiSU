@@ -140,6 +140,8 @@ class ModuleUploadViewModel(
     private var loadJob: Job? = null
     private var lookupJob: Job? = null
     private var mineJob: Job? = null
+    /** 对进程级上传任务状态流的订阅（见 [attachUploadTask]）；离开上传流程时要收掉，免得重进时叠出两条。 */
+    private var uploadTaskJob: Job? = null
     /** /mine 上次成功（且非 degraded）的时间；0 表示没有可信缓存。 */
     private var mineFetchedAt = 0L
     /** 上面那份 /mine 名单属于哪个酷安 UID；换账号后旧缓存失效。 */
@@ -823,12 +825,56 @@ class ModuleUploadViewModel(
         )
     }
 
-    /** 打开「上传记录」：它自己也要一份最新的 /mine，不能只靠进列表时那一次。 */
-    fun openHistory() {
-        _step.value = UploadStep.HISTORY
+    /**
+     * 进入「上传记录」路由（独立 NavKey，返回交给系统导航 / 预测性返回）：
+     * 它自己也要一份最新的 /mine，不能只靠进列表时那一次。
+     */
+    fun onEnterHistory() {
         refreshMine()
         // 徽标长在记录页的每张卡上：进页面不查的话，它只能一直是灰的「已提交」。
         refreshProgressIfStale()
+    }
+
+    /** 离开上传记录路由：把进度弹层与 30 秒轮询一并收掉，别让它在列表页继续跑。 */
+    fun onHistoryLeft() {
+        closeProgress()
+    }
+
+    /**
+     * 离开整个上传流程（回设置/模块页）时的清理。ViewModel 被提成 activity 作用域（上传列表与
+     * 上传记录两条路由共用同一份状态），系统不会在离开路由时自动调用 [onCleared]，
+     * 所以由宿主在 back stack 里不再有上传相关路由时显式调用：取消在飞协程、回收暂存文件、
+     * 把状态复位成下一次进入时的初值。
+     */
+    fun onFlowExited() {
+        if (!entered) return
+        entered = false
+        checkJob?.cancel(); checkJob = null
+        loadJob?.cancel(); loadJob = null
+        lookupJob?.cancel(); lookupJob = null
+        mineJob?.cancel(); mineJob = null
+        indexLoadJob?.cancel(); indexLoadJob = null
+        identityJob?.cancel(); identityJob = null
+        progressJob?.cancel(); progressJob = null
+        progressPollJob?.cancel(); progressPollJob = null
+        sessionJob?.cancel(); sessionJob = null
+        tickerJob?.cancel(); tickerJob = null
+        uploadTaskJob?.cancel(); uploadTaskJob = null
+        if (!_formState.value.submitting) {
+            _formState.value.items.forEach { item -> File(item.path).delete() }
+            ModuleUploadDraft.clear()
+        }
+        checkedIds.clear()
+        eligibilityUid = ""
+        mineFetchedAt = 0L
+        mineFetchedUid = null
+        indexModules = null
+        pendingGeneration = 0
+        _notice.value = null
+        _step.value = UploadStep.IDENTITY
+        _listState.value = ModuleUploadListState()
+        _formState.value = ModuleUploadFormState()
+        _mineState.value = MineState()
     }
 
     /** 只改这一行的「有没有留存包」标记，其余状态不动。 */
@@ -2124,13 +2170,32 @@ class ModuleUploadViewModel(
                     // degraded 时服务端回的就是空列表，但语义是「索引读不到」而不是
                     // 「一枚都没投过」：modules 照实落（空），degraded 单独带出去，
                     // 绝不能在列表为空时把它抹成 false。
-                    is MineResult.Ok -> state.copy(
-                        loading = false,
-                        modules = result.modules,
-                        degraded = result.degraded,
-                        needVerify = false,
-                        failed = false,
-                    )
+                    is MineResult.Ok -> {
+                        // 刚提交、还没收录的模块不在 /mine 里：把本机记下的那几枚补进来，
+                        // 服务端名单已经覆盖到的（同 id 且版本号不低于本机记录）就划掉本机记录。
+                        val pending = if (uid.isNotEmpty()) {
+                            ModuleUploadPrefs.readPendingSubmissions(uid)
+                        } else {
+                            emptyList()
+                        }
+                        val remaining = if (!result.degraded && pending.isNotEmpty()) {
+                            pending.filterNot { row ->
+                                result.modules.any { it.id == row.id && it.versionCode >= row.versionCode }
+                            }
+                        } else {
+                            pending
+                        }
+                        if (uid.isNotEmpty() && remaining.size != pending.size) {
+                            ModuleUploadPrefs.writePendingSubmissions(uid, remaining)
+                        }
+                        state.copy(
+                            loading = false,
+                            modules = mergeMineRows(result.modules, remaining),
+                            degraded = result.degraded,
+                            needVerify = false,
+                            failed = false,
+                        )
+                    }
 
                     MineResult.NeedVerify -> state.copy(
                         loading = false,
@@ -2368,7 +2433,66 @@ class ModuleUploadViewModel(
                 val success = state.outcome as? UploadOutcome.Success ?: return@update state
                 state.copy(outcome = success.copy(progress = items))
             }
+            // 同一份进度也并进记录页那份表：从结果弹窗关掉后立刻进上传记录，
+            // 徽标与进度弹层就地有读数，不必等下一趟 /progress。
+            _listState.update { state ->
+                state.copy(progress = mergeProgressWithCache(state.progress, items))
+            }
         }
+    }
+
+    /**
+     * 刚提交成功、尚未进索引的投稿先记到本机（按账号存），并立刻并进内存里的「我的模块」。
+     *
+     * `/mine` 只列已收录模块，这一笔在收录前不会出现在服务端名单里；本机记录与
+     * [MineModule] 同形状，记录页的分组、版本清单、进度徽标都能直接消费。
+     */
+    private fun rememberPendingSubmissions(uid: String, submitted: List<SubmittedModule>) {
+        if (submitted.isEmpty()) return
+        val cleanUid = uid.trim().ifEmpty { ModuleUploadPrefs.readSession()?.uid.orEmpty() }.trim()
+        if (cleanUid.isEmpty()) return
+        val items = _formState.value.items
+        val now = System.currentTimeMillis()
+        val fresh = submitted.map { module ->
+            val item = items.firstOrNull { it.id == module.id && it.versionCode == module.versionCode }
+            MineModule(
+                id = module.id,
+                name = item?.name?.trim().orEmpty().ifBlank { module.id },
+                author = item?.author?.trim().orEmpty(),
+                version = item?.version?.trim().orEmpty(),
+                versionCode = module.versionCode,
+                sha256 = module.sha256,
+                time = now,
+            )
+        }
+        val mergedPending = (fresh + ModuleUploadPrefs.readPendingSubmissions(cleanUid))
+            .associateBy { it.id to it.versionCode }
+            .values
+            .sortedByDescending { it.time }
+        ModuleUploadPrefs.writePendingSubmissions(cleanUid, mergedPending)
+        _mineState.update { state ->
+            if (state.needVerify) state
+            else state.copy(modules = mergeMineRows(state.modules, fresh))
+        }
+    }
+
+    /**
+     * 把本机记下的「已提交、待收录」条目并进服务端 `/mine` 名单。
+     *
+     * - 服务端已经给出同 id 且版本号不低于本机记录的条目 ⇒ 说明收录已完成，本机记录可以划掉；
+     * - 否则保留，并接在服务端名单后面一起排序（时间倒序，同时间版本号大的在前）。
+     */
+    private fun mergeMineRows(server: List<MineModule>, pending: List<MineModule>): List<MineModule> {
+        if (pending.isEmpty()) return server
+        val serverKeys = server.map { it.id to it.versionCode }.toSet()
+        val extra = pending.filter { row ->
+            (row.id to row.versionCode) !in serverKeys &&
+                server.none { it.id == row.id && it.versionCode > row.versionCode }
+        }
+        if (extra.isEmpty()) return server
+        return (server + extra).sortedWith(
+            compareByDescending<MineModule> { it.time }.thenByDescending { it.versionCode }
+        )
     }
 
     /** 进度轮询协程（见 [startProgressPolling]）。 */
@@ -2584,7 +2708,8 @@ class ModuleUploadViewModel(
                 )
             }
         }
-        viewModelScope.launch {
+        uploadTaskJob?.cancel()
+        uploadTaskJob = viewModelScope.launch {
             ModuleUploadTaskManager.state.collect { taskState ->
                 when {
                     taskState.inFlight -> _formState.update { s ->
@@ -2624,6 +2749,9 @@ class ModuleUploadViewModel(
             // 服务端这一次可能签了一张新令牌（只有真过了一遍签名核对才会签）。
             // 手里已经有一张就换上新的（续期），没有就按这一次核实到的身份建一张。
             adoptGrant(result.session, submittedUid)
+            // 刚投出去的那几枚还不在 /mine 里（要等收录进索引之后才会出现）：先在本地记一笔，
+            // 上传记录页据此把它们连同 /progress 的进度一起列出来，收录后由服务端名单顶替。
+            rememberPendingSubmissions(submittedUid, result.modules)
             // 成功这一批留在屏幕上（用户要能对照自己投了哪几枚），但 outcome 是 Success
             // 之后 canSubmit 恒为 false：改出处、改 UID 都不会再放出一次提交。
             // 文件等「下一批」或离开路由时再删（见 addToForm / onCleared）。
@@ -2700,6 +2828,7 @@ class ModuleUploadViewModel(
     override fun onCleared() {
         sessionJob?.cancel()
         tickerJob?.cancel()
+        uploadTaskJob?.cancel()
         // 进度轮询与一次性请求也挂在这里：它们只在页面活着时有意义，
         // 留着它们会在下一个页面里继续每 30 秒打一次 `GET /progress`。
         progressPollJob?.cancel()

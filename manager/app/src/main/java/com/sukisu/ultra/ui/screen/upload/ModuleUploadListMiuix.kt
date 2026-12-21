@@ -57,11 +57,13 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -179,6 +181,7 @@ fun ModuleUploadListMiuix(
     val checked = state.rows.count { it.status != null }
     // 每个模块投过的最新版本号；「上传更新」标签的判据之一（另一个是这一行的版本号）。
     val uploadedMax = remember(mine.modules) { ModuleUploadRules.uploadedMaxVersions(mine.modules) }
+    val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current
     // 顶栏收起时假搜索条跟着沉下去：与模块页/仓库页同一公式，展开搜索后由 SearchPager 接管。
     val dynamicTopPadding by remember(scrollBehavior) {
@@ -210,7 +213,12 @@ fun ModuleUploadListMiuix(
                         title = stringResource(R.string.module_upload_title),
                         scrollBehavior = scrollBehavior,
                         navigationIcon = {
-                            IconButton(onClick = onBack) {
+                            IconButton(
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                    onBack()
+                                },
+                            ) {
                                 val layoutDirection = LocalLayoutDirection.current
                                 Icon(
                                     modifier = Modifier.graphicsLayer {
@@ -229,7 +237,12 @@ fun ModuleUploadListMiuix(
                         actions = {
                             // 上传记录：回答「我以前投过什么」，与「这一版收录了没有」是两件事。
                             // 有头像就画头像：这颗按钮同时回答「我是谁」，图标答不了。
-                            IconButton(onClick = onOpenHistory) {
+                            IconButton(
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                    onOpenHistory()
+                                },
+                            ) {
                                 if (avatarUrl.isEmpty()) {
                                     Icon(
                                         painter = rememberSymbolPainter(MiuixIcons.Symbol.Recent),
@@ -265,7 +278,10 @@ fun ModuleUploadListMiuix(
                                 onDismissRequest = { showMenu = false },
                                 anchorContent = {
                                     IconButton(
-                                        onClick = { showMenu = true },
+                                        onClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                            showMenu = true
+                                        },
                                         holdDownState = showMenu,
                                         enabled = !state.loading && !state.refreshing,
                                     ) {
@@ -283,6 +299,7 @@ fun ModuleUploadListMiuix(
                                             GlassDropdownItem(
                                                 text = stringResource(R.string.module_upload_info_open),
                                                 onClick = {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                                     showMenu = false
                                                     onOpenInfo()
                                                 },
@@ -290,6 +307,7 @@ fun ModuleUploadListMiuix(
                                             GlassDropdownItem(
                                                 text = stringResource(R.string.module_upload_store_open),
                                                 onClick = {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                                     showMenu = false
                                                     onOpenStore()
                                                 },
@@ -297,6 +315,7 @@ fun ModuleUploadListMiuix(
                                             GlassDropdownItem(
                                                 text = stringResource(R.string.module_my_comments_open),
                                                 onClick = {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                                     showMenu = false
                                                     onOpenMyComments()
                                                 },
@@ -304,6 +323,7 @@ fun ModuleUploadListMiuix(
                                             GlassDropdownItem(
                                                 text = stringResource(R.string.module_upload_archive_title),
                                                 onClick = {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                                     showMenu = false
                                                     onOpenArchiveSettings()
                                                 },
@@ -323,6 +343,7 @@ fun ModuleUploadListMiuix(
                                         },
                                         title = stringResource(R.string.module_upload_info_open),
                                         onClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                             showMenu = false
                                             onOpenInfo()
                                         },
@@ -338,6 +359,7 @@ fun ModuleUploadListMiuix(
                                         },
                                         title = stringResource(R.string.module_upload_store_open),
                                         onClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                             showMenu = false
                                             onOpenStore()
                                         },
@@ -353,6 +375,7 @@ fun ModuleUploadListMiuix(
                                         },
                                         title = stringResource(R.string.module_my_comments_open),
                                         onClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                             showMenu = false
                                             onOpenMyComments()
                                         },
@@ -377,6 +400,7 @@ fun ModuleUploadListMiuix(
                                         },
                                         title = stringResource(R.string.module_upload_archive_title),
                                         onClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                             showMenu = false
                                             onOpenArchiveSettings()
                                         },
@@ -513,7 +537,10 @@ fun ModuleUploadListMiuix(
                 // 只跟刷新走，不跟 busy：busy 里还含「查重」和首次载入，
                 // 那两件事由顶栏底边那条细进度条负责。
                 isRefreshing = state.refreshing,
-                onRefresh = onRefresh,
+                onRefresh = {
+                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                    onRefresh()
+                },
                 refreshTexts = refreshTexts,
                 // 只留顶部：下拉指示器要落在顶栏下面，不能钻进标题栏里。
                 contentPadding = PaddingValues(top = innerPadding.calculateTopPadding()),
@@ -562,7 +589,10 @@ fun ModuleUploadListMiuix(
                                             tint = colorScheme.onBackground,
                                         )
                                     },
-                                    onClick = onPickZip,
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                        onPickZip()
+                                    },
                                 )
                             }
                         }
@@ -659,6 +689,7 @@ private fun FilterRow(
     selected: ModuleUploadRules.Filter,
     onFilter: (ModuleUploadRules.Filter) -> Unit,
 ) {
+    val haptic = LocalHapticFeedback.current
     val labels = listOf(
         ModuleUploadRules.Filter.ALL to R.string.module_upload_filter_all,
         ModuleUploadRules.Filter.NOT_RECORDED to R.string.module_upload_filter_not_recorded,
@@ -695,7 +726,10 @@ private fun FilterRow(
                         indication = null,
                         // 四个 chip 是互斥的筛选条件，不是四个页面：RadioButton 才念得出「单选、已选」。
                         role = Role.RadioButton,
-                        onClick = { onFilter(filter) },
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                            onFilter(filter)
+                        },
                     ),
                 contentAlignment = Alignment.Center,
             ) {
@@ -773,6 +807,7 @@ private fun EmptyStateMiuix(
     failed: Boolean,
     onReset: () -> Unit,
 ) {
+    val haptic = LocalHapticFeedback.current
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -817,7 +852,10 @@ private fun EmptyStateMiuix(
             TextButton(
                 modifier = Modifier.padding(top = 8.dp),
                 text = stringResource(R.string.module_upload_empty_filtered_action),
-                onClick = onReset,
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                    onReset()
+                },
             )
         }
     }
@@ -839,6 +877,7 @@ private fun UploadRowCardMiuix(
     /** 与上一块的间距：组内第一张紧跟组标题用 8dp，其余卡片之间 12dp。 */
     topGap: Dp = 12.dp,
 ) {
+    val haptic = LocalHapticFeedback.current
     // 归属牌 / 功能标签 / 展开区统一缩进到名字左缘（图标块 36dp + 间距 12dp）：
     // 一眼能看出这几段说的都是同一个模块，而不是各说各的。
     val nameIndent = 48.dp
@@ -863,7 +902,10 @@ private fun UploadRowCardMiuix(
             // 与上游仓库页同一套节奏（tween 300）。
             .animateContentSize(animationSpec = tween(durationMillis = 300))
             .semantics { stateDescription = rowStateText },
-        onClick = onToggle,
+        onClick = {
+            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+            onToggle()
+        },
     ) {
         Column(
             modifier = Modifier
@@ -993,7 +1035,10 @@ private fun UploadRowCardMiuix(
                     if (row.archived) {
                         TextButton(
                             text = stringResource(R.string.module_upload_use_archived_zip),
-                            onClick = onUseArchived,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                onUseArchived()
+                            },
                             enabled = !picking,
                         )
                         Text(
@@ -1020,7 +1065,10 @@ private fun UploadRowCardMiuix(
                     } else {
                         TextButton(
                             text = stringResource(R.string.module_upload_pick_original_zip),
-                            onClick = onPick,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                onPick()
+                            },
                             enabled = !picking,
                         )
                         Text(

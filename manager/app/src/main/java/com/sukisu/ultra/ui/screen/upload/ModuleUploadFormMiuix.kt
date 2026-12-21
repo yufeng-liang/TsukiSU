@@ -48,9 +48,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
@@ -143,10 +145,11 @@ fun ModuleUploadFormMiuix(
     onCancelSubmit: () -> Unit,
     /** 收录进度里「打开商店」的去处；由路由层给，表单自己不拼路由。 */
     onOpenStore: () -> Unit = {},
-    /** 上传成功且结果弹窗已关闭：底部按钮改成「查看上传结果」，点了重新打开弹窗。 */
+    /** 上传成功且结果弹窗已关闭：底部按钮改成「查看结果」，点了重新打开弹窗。 */
     outcomeDismissed: Boolean = false,
     onOpenOutcome: () -> Unit = {},
 ) {
+    val haptic = LocalHapticFeedback.current
     val scrollBehavior = MiuixScrollBehavior()
     val enableBlur = LocalEnableBlur.current
     val backdrop = rememberBlurBackdrop(enableBlur)
@@ -171,7 +174,12 @@ fun ModuleUploadFormMiuix(
                         title = stringResource(R.string.module_upload_form_title),
                         scrollBehavior = scrollBehavior,
                         navigationIcon = {
-                            IconButton(onClick = onBack) {
+                            IconButton(
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                    onBack()
+                                },
+                            ) {
                                 val layoutDirection = LocalLayoutDirection.current
                                 Icon(
                                     modifier = Modifier.graphicsLayer {
@@ -390,6 +398,7 @@ private fun SubmitBarMiuix(
     onOpenOutcome: () -> Unit,
     backdrop: Backdrop? = null,
 ) {
+    val haptic = LocalHapticFeedback.current
     GlassBarSurface(backdrop = backdrop) {
         Row(
             modifier = Modifier
@@ -430,7 +439,10 @@ private fun SubmitBarMiuix(
             )
             Button(
                 modifier = Modifier.height(48.dp),
-                onClick = if (showResultAction) onOpenOutcome else onSubmit,
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                    if (showResultAction) onOpenOutcome() else onSubmit()
+                },
                 enabled = if (showResultAction) true else canSubmit,
                 cornerRadius = 12.dp,
                 colors = ButtonDefaults.buttonColorsPrimary(),
@@ -539,6 +551,7 @@ private fun UploadZipCardMiuix(
     onAuthorCoolapkChange: (String) -> Unit,
     onAuthorGithubChange: (String) -> Unit,
 ) {
+    val haptic = LocalHapticFeedback.current
     val problem = ModuleUploadRules.sourceProblem(item.source)
     val repoProblem = ModuleUploadRules.repoProblem(item.repoUrl)
     val authorCoolapkProblem = ModuleUploadRules.authorCoolapkProblem(item.authorCoolapkUrl)
@@ -582,7 +595,10 @@ private fun UploadZipCardMiuix(
                 }
                 TextButton(
                     text = stringResource(R.string.module_upload_remove),
-                    onClick = onRemove,
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                        onRemove()
+                    },
                     enabled = enabled,
                     // 移除是破坏性动作：与 Material 侧同一个色（colorScheme.error），
                     // 两套主题在这里不该各红各的。
@@ -849,7 +865,10 @@ private fun UploadZipCardMiuix(
                         TextButton(
                             modifier = Modifier.weight(1f),
                             text = stringResource(R.string.module_upload_apply_all),
-                            onClick = onApplyToAll,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                onApplyToAll()
+                            },
                             enabled = enabled &&
                                 ModuleUploadRules.sourceProblem(item.source) == ModuleUploadRules.SourceProblem.OK,
                             colors = ButtonDefaults.textButtonColorsPrimary(),
@@ -857,7 +876,10 @@ private fun UploadZipCardMiuix(
                         TextButton(
                             modifier = Modifier.weight(1f),
                             text = stringResource(R.string.module_upload_apply_repo_all),
-                            onClick = onApplyRepoToAll,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                onApplyRepoToAll()
+                            },
                             enabled = enabled &&
                                 ModuleUploadRules.repoProblem(item.repoUrl) == ModuleUploadRules.RepoProblem.OK,
                             colors = ButtonDefaults.textButtonColorsPrimary(),
@@ -876,6 +898,7 @@ internal fun UidStatusRowMiuix(
     /** 传 null 表示这一屏没有「退出验证」可给（身份页本来就是因为没有令牌才来的）。 */
     onSignOut: (() -> Unit)? = null,
 ) {
+    val haptic = LocalHapticFeedback.current
     when (val uidState = state.uidState) {
         // 已验证：头像（有就画、没有就一个底圈）+ 勾选描边动画 + 昵称，右侧给「退出验证」。
         // 这里不用「一行小字」是因为「这个人是谁」比「这个字段填对了」更重要 ——
@@ -907,7 +930,10 @@ internal fun UidStatusRowMiuix(
             if (state.sessionActive && onSignOut != null) {
                 TextButton(
                     text = stringResource(R.string.module_upload_session_signout),
-                    onClick = { onSignOut() },
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                        onSignOut()
+                    },
                     enabled = !state.submitting,
                 )
             }
@@ -940,7 +966,10 @@ internal fun UidStatusRowMiuix(
             )
             TextButton(
                 text = stringResource(R.string.network_retry),
-                onClick = onRetry,
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                    onRetry()
+                },
                 enabled = !state.submitting,
             )
         }

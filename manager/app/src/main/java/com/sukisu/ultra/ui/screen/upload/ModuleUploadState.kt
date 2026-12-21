@@ -122,7 +122,7 @@ data class UploadRow(
     val eligibilityReason: String = "",
 )
 
-/** 当前在哪一屏。身份 / 列表 / 表单 / 上传记录共用同一个路由，靠这个状态切换。 */
+/** 身份 / 列表 / 表单三屏在 `Route.ModuleUpload` 内共用一份状态与 ViewModel，靠这个状态切换；上传记录是独立路由（`Route.ModuleUploadHistory`）。 */
 enum class UploadStep {
     /**
      * 身份页：填酷安 UID、看核验结果、勾统一承诺、抄口令并完成一次签名核验。
@@ -135,9 +135,6 @@ enum class UploadStep {
 
     LIST,
     FORM,
-
-    /** 上传记录：按模块汇总投稿过的版本。从列表顶栏的头像进，返回键回列表。 */
-    HISTORY,
 }
 
 /**

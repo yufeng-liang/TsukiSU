@@ -5,6 +5,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,20 +31,22 @@ import com.sukisu.ultra.ui.util.formatFileSize
 import kotlinx.coroutines.launch
 
 /**
- * 「模块上传」路由的入口：一个路由、四屏（身份 / 列表 / 表单 / 上传记录）、两套主题。
+ * 「模块上传」路由的入口：身份 / 列表 / 表单三屏、两套主题；上传记录是独立路由
+ * （`Route.ModuleUploadHistory`，见 [ModuleUploadHistoryScreen]），由宿主以 activity 作用域
+ * 传入同一个 [ModuleUploadViewModel]，两边共用同一份上传状态。
  *
  * 状态与网络都在 [ModuleUploadViewModel] 里，这里只做三件事：
  * 挑 zip 的 SAF 启动器、一次性提示（Toast）、按当前主题与步骤分派。
  *
- * 系统返回键：列表页退出这个路由；表单页与上传记录页回到列表（[BackHandler]），
- * 与界面上的返回箭头一致——挑完一批还能接着挑，不用把已经选好的包丢掉。
+ * 系统返回键：列表页退出这个路由；表单页回到列表（[BackHandler]），与界面上的返回箭头
+ * 一致——挑完一批还能接着挑，不用把已经选好的包丢掉。身份页与上传记录页不拦返回，
+ * 交给导航处理，才能走系统的**预测性返回**动画。
  */
 @Composable
-fun ModuleUploadScreen() {
+fun ModuleUploadScreen(viewModel: ModuleUploadViewModel = viewModel()) {
     val navigator = LocalNavigator.current
     val context = LocalContext.current
     val uiMode = LocalUiMode.current
-    val viewModel = viewModel<ModuleUploadViewModel>()
 
     val step by viewModel.step.collectAsStateWithLifecycle()
     val listState by viewModel.listState.collectAsStateWithLifecycle()
@@ -65,19 +68,28 @@ fun ModuleUploadScreen() {
     val turnstile = remember { WebViewTurnstileProvider() }
 
     LaunchedEffect(Unit) { viewModel.onEnter() }
+    // 离开整个上传流程（back stack 已不再含上传/记录路由）时再清理，且挂在页面销毁时：
+    // 路由刚出栈时退场动画仍在重组旧页面，提前重置状态会让它闪回身份页。
+    DisposableEffect(Unit) {
+        onDispose {
+            if (navigator.backStack.none { it is Route.ModuleUpload || it is Route.ModuleUploadHistory }) {
+                viewModel.onFlowExited()
+            }
+        }
+    }
 
-    // 上传记录页只在需要时拉一次：进列表时拉（列表行上的「上传更新」标签要它），
-    // 点进记录页时另有一次（[ModuleUploadViewModel.openHistory] 自己会刷）。
+    // 上传记录页只在自己那条路由里拉 /mine 与 /progress（见 ModuleUploadHistoryScreen），
+    // 列表这里只负责进列表时拉一次（列表行上的「上传更新」标签要它）。
     LaunchedEffect(step) {
         if (step == UploadStep.LIST) viewModel.refreshMine()
     }
 
-    // 表单与记录页的系统返回 = 回列表（与左上角箭头同一件事），不是退出整个路由：
+    // 表单的系统返回 = 回列表（与左上角箭头同一件事），不是退出整个路由：
     // 直接 pop 会把这一批已选好的包和算好的 sha 一起丢掉。
     // 身份页与列表页不拦返回：它们是这条路由本身，交给导航处理才能走系统的**预测性返回**
     // 动画（侧滑时页面跟手缩放、露出上一页）。一旦挂上 BackHandler，系统就拿不到这次手势的
     // 进度，动画会直接失效——之前身份页侧滑「没反应」就是这么来的。
-    BackHandler(enabled = step == UploadStep.FORM || step == UploadStep.HISTORY) {
+    BackHandler(enabled = step == UploadStep.FORM) {
         viewModel.backToList()
     }
 
@@ -196,28 +208,8 @@ fun ModuleUploadScreen() {
         }
     }
 
-    // 登出会清掉本机已验证的身份，下次上传要重新走一遍酷安签名验证；
-    // 误触代价不小，所以和清理留存包一样先弹一次确认。
-    val signingOut = remember { mutableStateOf(false) }
-    val signOut: () -> Unit = {
-        if (!signingOut.value) {
-            signingOut.value = true
-            scope.launch {
-                try {
-                    val result = confirmDialog.awaitConfirm(
-                        title = context.getString(R.string.module_upload_signout_confirm_title),
-                        content = context.getString(R.string.module_upload_signout_confirm_body),
-                        confirm = context.getString(R.string.module_upload_signout_confirm_title),
-                        destructive = true,
-                        dismiss = context.getString(R.string.cancel),
-                    )
-                    if (result == ConfirmResult.Confirmed) viewModel.signOut()
-                } finally {
-                    signingOut.value = false
-                }
-            }
-        }
-    }
+    // 登出确认（含「退出会清身份」的警示）与上传记录页共用同一份实现。
+    val signOut = rememberUploadSignOut(viewModel)
 
     // 上传结果弹窗是否已被用户关掉。放在界面层而不是清 VM 里的 outcome：
     // 底部提交栏的提示语还要靠 outcome 说「已上传，自动检查通过后收录」。
@@ -275,7 +267,8 @@ fun ModuleUploadScreen() {
                 avatarUrl = avatarUrl,
                 animateAvatarMark = !avatarMarkPlayed,
                 onAvatarMarkAnimationStarted = { avatarMarkPlayed = true },
-                onOpenHistory = viewModel::openHistory,
+                // 上传记录是独立路由：走 NavDisplay 的统一转场（AOSP / MIUIX 设置）与预测性返回。
+                onOpenHistory = { navigator.push(Route.ModuleUploadHistory) },
                 // 商店入口：跳过去时把筛选钉在酷安社区模块上，而不是让用户自己再找。
                 onOpenStore = { navigator.push(Route.ModuleRepo(COOLAPK_COMMUNITY_SOURCE_ID)) },
                 onOpenMyComments = { navigator.push(Route.MyComments) },
@@ -298,45 +291,9 @@ fun ModuleUploadScreen() {
                 avatarUrl = avatarUrl,
                 animateAvatarMark = !avatarMarkPlayed,
                 onAvatarMarkAnimationStarted = { avatarMarkPlayed = true },
-                onOpenHistory = viewModel::openHistory,
+                onOpenHistory = { navigator.push(Route.ModuleUploadHistory) },
                 onOpenStore = { navigator.push(Route.ModuleRepo(COOLAPK_COMMUNITY_SOURCE_ID)) },
                 onOpenMyComments = { navigator.push(Route.MyComments) },
-            )
-        }
-
-        UploadStep.HISTORY -> when (uiMode) {
-            UiMode.Miuix -> ModuleUploadHistoryMiuix(
-                state = listState,
-                mine = mineState,
-                onBack = viewModel::backToList,
-                onRefresh = { viewModel.refreshMine(force = true) },
-                onPickForMine = pickForMine,
-                onSignOut = signOut,
-                progress = listState.progress,
-                progressLoading = listState.progressLoading,
-                progressError = listState.progressError,
-                progressDialogIds = listState.progressDialogIds,
-                onOpenProgress = { id -> viewModel.openProgress(listOf(id)) },
-                onCloseProgress = viewModel::closeProgress,
-                onRefreshProgress = viewModel::refreshProgress,
-                onOpenStore = { navigator.push(Route.ModuleRepo(COOLAPK_COMMUNITY_SOURCE_ID)) },
-            )
-
-            UiMode.Material -> ModuleUploadHistoryMaterial(
-                state = listState,
-                mine = mineState,
-                onBack = viewModel::backToList,
-                onRefresh = { viewModel.refreshMine(force = true) },
-                onPickForMine = pickForMine,
-                onSignOut = signOut,
-                progress = listState.progress,
-                progressLoading = listState.progressLoading,
-                progressError = listState.progressError,
-                progressDialogIds = listState.progressDialogIds,
-                onOpenProgress = { id -> viewModel.openProgress(listOf(id)) },
-                onCloseProgress = viewModel::closeProgress,
-                onRefreshProgress = viewModel::refreshProgress,
-                onOpenStore = { navigator.push(Route.ModuleRepo(COOLAPK_COMMUNITY_SOURCE_ID)) },
             )
         }
 

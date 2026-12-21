@@ -38,6 +38,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
@@ -104,6 +106,7 @@ private fun UploadOutcomeDialogMiuix(
 ) {
     val inFlight = state.preparingSubmit || state.submitting
     val outcome = state.outcome
+    val haptic = LocalHapticFeedback.current
     val maxHeight = LocalWindowInfo.current.containerDpSize.height * 0.62f
     OverlayDialog(
         show = true,
@@ -142,7 +145,10 @@ private fun UploadOutcomeDialogMiuix(
                     inFlight -> MiuixTextButton(
                         modifier = Modifier.fillMaxWidth(),
                         text = stringResource(R.string.module_upload_submit_cancel),
-                        onClick = onCancelSubmit,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                            onCancelSubmit()
+                        },
                         colors = ButtonDefaults.textButtonColors(
                             color = Color.Transparent,
                             textColor = colorScheme.error,
@@ -153,7 +159,10 @@ private fun UploadOutcomeDialogMiuix(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(46.dp),
-                        onClick = onDismiss,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                            onDismiss()
+                        },
                         cornerRadius = 12.dp,
                         colors = ButtonDefaults.buttonColorsPrimary(),
                     ) {
@@ -318,6 +327,7 @@ private fun SuccessBodyMiuix(
     onOpenStore: () -> Unit,
 ) {
     val uriHandler = LocalUriHandler.current
+    val haptic = LocalHapticFeedback.current
     val success = miuixSuccessColor()
     // 成功标题按换行拆成两行：第一行「已上传 N 个模块」当主标题，第二行
     // 「自动检查通过后收录」放副标题。原来挤成一行时会在窄屏从字中间折行（「收/录」分家）。
@@ -343,6 +353,7 @@ private fun SuccessBodyMiuix(
                 .clip(RoundedCornerShape(12.dp))
                 .background(colorScheme.surfaceContainer)
                 .clickable(onClickLabel = stringResource(R.string.module_upload_open_pr)) {
+                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                     runCatching { uriHandler.openUri(url) }
                 }
                 .padding(horizontal = 12.dp, vertical = 10.dp),
@@ -437,6 +448,7 @@ private fun UploadOutcomeDialogMaterial(
 ) {
     val inFlight = state.preparingSubmit || state.submitting
     val outcome = state.outcome
+    val haptic = LocalHapticFeedback.current
     val maxHeight = LocalWindowInfo.current.containerDpSize.height * 0.66f
     BasicAlertDialog(
         onDismissRequest = { if (!inFlight) onDismiss() },
@@ -481,7 +493,10 @@ private fun UploadOutcomeDialogMaterial(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 24.dp),
-                        onClick = onCancelSubmit,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                            onCancelSubmit()
+                        },
                         colors = MaterialButtonDefaults.textButtonColors(
                             contentColor = MaterialTheme.colorScheme.error,
                         ),
@@ -494,7 +509,10 @@ private fun UploadOutcomeDialogMaterial(
                             .fillMaxWidth()
                             .padding(horizontal = 24.dp)
                             .height(46.dp),
-                        onClick = onDismiss,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                            onDismiss()
+                        },
                     ) {
                         Text(stringResource(R.string.close))
                     }
@@ -649,6 +667,7 @@ private fun SuccessBodyMaterial(
     onOpenStore: () -> Unit,
 ) {
     val uriHandler = LocalUriHandler.current
+    val haptic = LocalHapticFeedback.current
     val titleLines = outcome.message.rendered().split("\n", limit = 2)
     MaterialDialogHeader(
         accent = MaterialTheme.colorScheme.primary,
@@ -674,6 +693,7 @@ private fun SuccessBodyMaterial(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable(onClickLabel = stringResource(R.string.module_upload_open_pr)) {
+                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                         runCatching { uriHandler.openUri(url) }
                     }
                     .padding(horizontal = 12.dp, vertical = 10.dp),

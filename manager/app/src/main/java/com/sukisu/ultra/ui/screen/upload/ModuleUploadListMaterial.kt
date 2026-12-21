@@ -141,6 +141,7 @@ fun ModuleUploadListMaterial(
     val checked = state.rows.count { it.status != null }
     // 每个模块投过的最新版本号；「上传更新」标签的判据之一（另一个是这一行的版本号）。
     val uploadedMax = remember(mine.modules) { ModuleUploadRules.uploadedMaxVersions(mine.modules) }
+    val haptic = LocalHapticFeedback.current
 
     ExpressiveScaffold(
         snackbarHost = { SnackBarHost(hostState = snackbarHostState) },
@@ -152,8 +153,16 @@ fun ModuleUploadListMaterial(
                 searchHint = stringResource(R.string.module_upload_search_hint),
                 onSearchTextChange = onSearchTextChange,
                 // 清除即清空搜索词：VM 的 updateSearchText 会把 searchStatus 一并同步。
-                onClearClick = { onSearchTextChange("") },
-                navigationIcon = { TopBarBackButton(onClick = onBack) },
+                onClearClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                    onSearchTextChange("")
+                },
+                navigationIcon = {
+                    TopBarBackButton(onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                        onBack()
+                    })
+                },
                 // 顶栏只留两颗：头像/记录（我是谁 + 我投过什么）与「更多」菜单。
                 // 悬浮顶栏样式会把 actions 整块塞进 48dp 高的圆胶囊，每多一颗图标就多吃掉
                 // 约 50dp 的标题宽度（397dp 宽的屏上 5 颗时标题只剩不到 90dp），其余入口一律收进菜单。
@@ -162,7 +171,12 @@ fun ModuleUploadListMaterial(
                     // 上传记录：回答的是「我以前投过什么」，与「这一版收录了没有」是两件事。
                     // 有头像就画头像：这颗按钮现在同时回答「我是谁」与「我投过什么」，
                     // 光一个历史图标答不了前半句。
-                    IconButton(onClick = onOpenHistory) {
+                    IconButton(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                            onOpenHistory()
+                        },
+                    ) {
                         if (avatarUrl.isEmpty()) {
                             TopBarActionIcon(
                                 imageVector = Icons.Outlined.History,
@@ -195,7 +209,10 @@ fun ModuleUploadListMaterial(
                     Box {
                         var showMenu by remember { mutableStateOf(false) }
                         IconButton(
-                            onClick = { showMenu = true },
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                showMenu = true
+                            },
                             enabled = !state.loading && !state.refreshing,
                         ) {
                             TopBarActionIcon(
@@ -219,6 +236,7 @@ fun ModuleUploadListMaterial(
                                         )
                                     },
                                     onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                         showMenu = false
                                         onOpenInfo()
                                     },
@@ -232,6 +250,7 @@ fun ModuleUploadListMaterial(
                                         )
                                     },
                                     onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                         showMenu = false
                                         onOpenStore()
                                     },
@@ -247,6 +266,7 @@ fun ModuleUploadListMaterial(
                                         )
                                     },
                                     onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                         showMenu = false
                                         onOpenMyComments()
                                     },
@@ -260,6 +280,7 @@ fun ModuleUploadListMaterial(
                                         )
                                     },
                                     onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                         showMenu = false
                                         onOpenArchiveSettings()
                                     },
@@ -341,7 +362,6 @@ fun ModuleUploadListMaterial(
         // 刷新这颗键原来占着顶栏，要「先找到、再按下」；而这一屏的操作重心就在列表上，
         // 往下拉一把是最短的路。刷的语义没变（重新扫一遍已装模块 + 强制重查）。
         val pullToRefreshState = rememberPullToRefreshState()
-        val haptic = LocalHapticFeedback.current
         PullToRefreshBox(
             // padding(innerPadding) 是这几页的统一写法：指示器要从顶栏下沿钻出来，
             // 不加这层 padding 它会被顶栏盖住，只剩一滴看不见的水珠。
@@ -403,7 +423,10 @@ fun ModuleUploadListMaterial(
                         items(labels, key = { it.first.name }) { (filter, label) ->
                             FilterChip(
                                 selected = state.filter == filter,
-                                onClick = { onFilter(filter) },
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                    onFilter(filter)
+                                },
                                 label = { Text(stringResource(label)) },
                             )
                         }
@@ -417,7 +440,10 @@ fun ModuleUploadListMaterial(
                     SegmentedColumn(
                         content = listOf {
                             SegmentedListItem(
-                                onClick = onPickZip,
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                    onPickZip()
+                                },
                                 headlineContent = { Text(stringResource(R.string.module_upload_pick_zip)) },
                                 supportingContent = { Text(stringResource(R.string.module_upload_pick_zip_summary)) },
                                 leadingContent = {
@@ -519,6 +545,7 @@ private fun UploadRowCardMaterial(
     /** 正在挑的就是这一行。 */
     pickingThis: Boolean = false,
 ) {
+    val haptic = LocalHapticFeedback.current
     // 名字左缘：图标块 36dp + 12dp 间距。归属标签、标签行与展开区都缩进到这条竖线上，
     // 一眼能看出它们说的是同一个模块，而不是三块互不相干的内容。
     val indent = 48.dp
@@ -537,7 +564,10 @@ private fun UploadRowCardMaterial(
             .fillMaxWidth()
             .animateContentSize(animationSpec = tween(durationMillis = 300))
             .semantics { stateDescription = rowStateText },
-        onClick = onToggle,
+        onClick = {
+            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+            onToggle()
+        },
     ) {
         Column(
             modifier = Modifier
@@ -728,9 +758,13 @@ internal fun RowActionMaterial(
     /** 调用方需要额外拉开与上一段的间距时用（列表页靠父 Column 的 spacedBy，不传）。 */
     modifier: Modifier = Modifier,
 ) {
+    val haptic = LocalHapticFeedback.current
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         TextButton(
-            onClick = onClick,
+            onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                onClick()
+            },
             enabled = enabled,
             contentPadding = PaddingValues(horizontal = 0.dp, vertical = 2.dp),
         ) {
@@ -775,6 +809,7 @@ private fun EmptyStateMaterial(
     failed: Boolean,
     onClear: () -> Unit,
 ) {
+    val haptic = LocalHapticFeedback.current
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -814,7 +849,12 @@ private fun EmptyStateMaterial(
             textAlign = TextAlign.Center,
         )
         if (filtered) {
-            TextButton(onClick = onClear) {
+            TextButton(
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                    onClear()
+                },
+            ) {
                 Text(stringResource(R.string.module_upload_empty_filtered_action))
             }
         }
