@@ -77,6 +77,8 @@ import com.sukisu.ultra.ui.util.LocaleHelper
 import com.sukisu.ultra.ui.viewmodel.MainPageRequest
 import com.sukisu.ultra.ui.component.KsuIsValid
 import com.sukisu.ultra.ui.component.material.SegmentedSwitchItem
+import com.sukisu.ultra.ui.navigation3.Route
+import com.sukisu.ultra.ui.util.listItemOneShotSource
 import com.sukisu.ultra.ui.component.material.SendLogBottomSheet
 import com.sukisu.ultra.ui.component.material.SnackBarHost
 import com.sukisu.ultra.ui.component.rebootlistpopup.rememberRebootAction
@@ -237,7 +239,8 @@ private fun AppearanceColumn(
                 SegmentedListItem(
                     modifier = Modifier
                         .bringIntoViewRequester(requester(SettingsSection.THEME))
-                        .settingsAnchorHighlight(SettingsSection.THEME, highlightedAnchor, MaterialTheme.colorScheme.onSurface),
+                        .settingsAnchorHighlight(SettingsSection.THEME, highlightedAnchor, MaterialTheme.colorScheme.onSurface)
+                        .listItemOneShotSource(route = Route.ColorPalette(), sourceKey = "settings-material-theme"),
                     onClick = actions.onOpenTheme,
                     headlineContent = { Text(themeTitle) },
                     supportingContent = { Text(stringResource(id = R.string.settings_theme_summary)) },
@@ -253,7 +256,8 @@ private fun AppearanceColumn(
                     SegmentedListItem(
                         modifier = Modifier
                             .bringIntoViewRequester(requester(SettingsSection.BACKUP))
-                            .settingsAnchorHighlight(SettingsSection.BACKUP, highlightedAnchor, MaterialTheme.colorScheme.onSurface),
+                            .settingsAnchorHighlight(SettingsSection.BACKUP, highlightedAnchor, MaterialTheme.colorScheme.onSurface)
+                            .listItemOneShotSource(route = Route.Backup, sourceKey = "settings-material-backup"),
                         onClick = actions.onOpenBackup,
                         headlineContent = { Text(backupTitle) },
                         supportingContent = { Text(stringResource(id = R.string.backup_entry_summary)) },
@@ -281,13 +285,15 @@ private fun GroupEntryColumn(
         title: String,
         summary: String,
         icon: androidx.compose.ui.graphics.vector.ImageVector,
+        route: Route,
         onClick: () -> Unit
     ): @Composable () -> Unit = {
         SegmentedListItem(
             // 三个入口各挂行级锚点：搜索/AI 跳到「维护」时滚到这一行，而不是整张卡
             modifier = Modifier.bringIntoViewRequester(
                 registry.getOrPut(anchor) { BringIntoViewRequester() },
-            ).settingsAnchorHighlight(anchor, highlightedAnchor, MaterialTheme.colorScheme.onSurface),
+            ).settingsAnchorHighlight(anchor, highlightedAnchor, MaterialTheme.colorScheme.onSurface)
+                .listItemOneShotSource(route = route, sourceKey = "settings-material-$anchor"),
             onClick = onClick,
             headlineContent = { Text(title) },
             supportingContent = { Text(summary) },
@@ -304,6 +310,7 @@ private fun GroupEntryColumn(
                 title = stringResource(R.string.settings_group_module),
                 summary = stringResource(R.string.settings_group_module_summary),
                 icon = Icons.Filled.Extension,
+                route = Route.ModuleSettings,
                 onClick = actions.onOpenModuleSettings
             ),
             entry(
@@ -311,6 +318,7 @@ private fun GroupEntryColumn(
                 title = stringResource(R.string.settings_group_root_security),
                 summary = stringResource(R.string.settings_group_root_security_summary),
                 icon = Icons.Filled.Security,
+                route = Route.RootSecurity,
                 onClick = actions.onOpenRootSecurity
             ),
             entry(
@@ -318,6 +326,7 @@ private fun GroupEntryColumn(
                 title = stringResource(R.string.settings_group_maintenance),
                 summary = stringResource(R.string.settings_group_maintenance_summary),
                 icon = Icons.Filled.BugReport,
+                route = Route.Maintenance,
                 onClick = actions.onOpenMaintenance
             )
         )
@@ -341,6 +350,10 @@ private fun ModuleUploadColumn(
         content = listOf {
             SettingsAnchor(SettingsSection.MODULE_UPLOAD, registry, highlightedAnchor) {
                 SegmentedListItem(
+                    modifier = Modifier.listItemOneShotSource(
+                        route = Route.ModuleUpload,
+                        sourceKey = "settings-material-upload",
+                    ),
                     onClick = actions.onOpenModuleUpload,
                     headlineContent = { Text(uploadTitle) },
                     supportingContent = {
@@ -367,6 +380,10 @@ private fun AboutColumn(
         content = listOf {
             SettingsAnchor(SettingsSection.ABOUT, registry, highlightedAnchor) {
                 SegmentedListItem(
+                    modifier = Modifier.listItemOneShotSource(
+                        route = Route.About,
+                        sourceKey = "settings-material-about",
+                    ),
                     onClick = actions.onOpenAbout,
                     headlineContent = { Text(aboutTitle) },
                     leadingContent = { IconTile(Icons.Filled.Info, aboutTitle) },

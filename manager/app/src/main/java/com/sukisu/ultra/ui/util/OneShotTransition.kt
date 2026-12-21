@@ -11,6 +11,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.sukisu.ultra.ui.LocalUiMode
 import com.sukisu.ultra.ui.UiMode
+import com.sukisu.ultra.ui.component.material.LocalListItemShapes
 import top.yukonga.miuix.kmp.nav.core.NavKey
 import top.yukonga.miuix.kmp.nav.transition.NavTransition
 import top.yukonga.miuix.kmp.nav.transition.NavTransitionCorners
@@ -75,6 +76,28 @@ fun Modifier.oneShotSource(
         containerColor = containerColor,
         cornerRadius = cornerRadius,
         corners = NavTransitionCorners(cornerRadius),
+        sourceKey = sourceKey,
+    )
+}
+
+/**
+ * Material 分段列表项（设置 / 主题页的 SegmentedListItem 入口行）的一镜到底源绑定。
+ *
+ * SegmentedListItem 的底色固定为 surfaceBright，形状由外层 SegmentedColumn / SegmentedItem
+ * 通过 [LocalListItemShapes] 给出（首段 / 中间段 / 末段圆角不同），这里直接复用同一形状，
+ * 锚点轮廓才能和静止态的分段卡片严丝合缝。
+ */
+@Composable
+fun Modifier.listItemOneShotSource(
+    route: NavKey?,
+    sourceKey: String? = null,
+): Modifier {
+    if (route == null || !LocalOneShotTransitionEnabled.current) return this
+    val shape = LocalListItemShapes.current?.shape ?: MaterialTheme.shapes.large
+    return oneShotSource(
+        route = route,
+        containerColor = MaterialTheme.colorScheme.surfaceBright,
+        shape = shape,
         sourceKey = sourceKey,
     )
 }

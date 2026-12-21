@@ -57,6 +57,7 @@ import com.sukisu.ultra.ui.component.miuix.TopAppBar
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 
 
+import com.sukisu.ultra.ui.navigation3.Route
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
@@ -107,6 +108,7 @@ internal fun MaintenanceMiuix(
                     onClick = actions.onOpenProxySettings,
                 )
             },
+            sourceRoutes = mapOf(SettingsSection.GITHUB_PROXY to Route.ProxySettings),
         )
         // 备份与恢复已提级到设置一级页（原主题商店那一行），这里不再重复列出
         miuixSettingsGroup(

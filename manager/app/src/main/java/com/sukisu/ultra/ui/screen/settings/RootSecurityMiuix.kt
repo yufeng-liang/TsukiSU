@@ -60,6 +60,7 @@ import com.sukisu.ultra.ui.component.miuix.TopAppBar
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 
 
+import com.sukisu.ultra.ui.navigation3.Route
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import com.sukisu.ultra.ui.component.miuix.GlassDropdownPreferenceOrFallback as OverlayDropdownPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
@@ -330,6 +331,9 @@ internal fun RootSecurityMiuix(
                     )
                 },
                 extra = builtinZygiskDashboardRow,
+                sourceRoutes = mapOf(
+                    SettingsSection.BUILTIN_ZYGISK_DASHBOARD to Route.BuiltinZygisk,
+                ),
             )
             // Material 版把这一小节标题画在卡内，miuix 用 SmallTitle 更合适：它自带上下留白
             miuixSettingsHeader(R.string.settings_section_spoof)
@@ -367,6 +371,7 @@ internal fun RootSecurityMiuix(
                         onCheckedChange = actions.onSetAutoJailbreak,
                     )
                 },
+                sourceRoutes = mapOf(SettingsSection.PACKAGE_RENAME to Route.PackageRename),
             )
         }
     }

@@ -630,15 +630,15 @@ class MainActivity : ComponentActivity() {
                             entry<Route.Main>(
                                 swipeDismiss = swipeDismiss,
                             ) { mainScreenEntry() }
-                            entry<Route.About>(swipeDismiss = swipeDismiss) { AboutScreen() }
+                            entry<Route.About>(swipeDismiss = swipeDismiss, transition = oneShotTransition) { AboutScreen() }
                             entry<Route.Donate>(swipeDismiss = swipeDismiss) { DonateScreen() }
                             entry<Route.Sulog>(swipeDismiss = swipeDismiss) { SulogScreen() }
-                            entry<Route.ColorPalette>(swipeDismiss = swipeDismiss) { key -> ColorPaletteScreen(key.section, key.importUri) }
-                            entry<Route.AppearanceOverlay>(swipeDismiss = swipeDismiss) {
+                            entry<Route.ColorPalette>(swipeDismiss = swipeDismiss, transition = oneShotTransition) { key -> ColorPaletteScreen(key.section, key.importUri) }
+                            entry<Route.AppearanceOverlay>(swipeDismiss = swipeDismiss, transition = oneShotTransition) {
                                 AppearanceOverlayScreen(onBack = { navigator.pop() })
                             }
-                            entry<Route.CustomTexts>(swipeDismiss = swipeDismiss) { CustomTextScreen() }
-                            entry<Route.ThemeStore>(swipeDismiss = swipeDismiss) { key ->
+                            entry<Route.CustomTexts>(swipeDismiss = swipeDismiss, transition = oneShotTransition) { CustomTextScreen() }
+                            entry<Route.ThemeStore>(swipeDismiss = swipeDismiss, transition = oneShotTransition) { key ->
                                 MaterialExpressivePalette {
                                     ThemeStoreScreen(initialThemeId = key.themeId, initialSourceBaseUrl = key.sourceBaseUrl)
                                 }
@@ -659,17 +659,17 @@ class MainActivity : ComponentActivity() {
                             entry<Route.ThemeAccount>(swipeDismiss = swipeDismiss) {
                                 MaterialExpressivePalette { AccountScreen() }
                             }
-                            entry<Route.AdaptiveThemeBuilder>(swipeDismiss = swipeDismiss) {
+                            entry<Route.AdaptiveThemeBuilder>(swipeDismiss = swipeDismiss, transition = oneShotTransition) {
                                 MaterialExpressivePalette { AdaptiveThemeBuilderScreen() }
                             }
-                            entry<Route.AppIcon>(swipeDismiss = swipeDismiss) { AppIconScreen() }
+                            entry<Route.AppIcon>(swipeDismiss = swipeDismiss, transition = oneShotTransition) { AppIconScreen() }
                             entry<Route.BackgroundCrop>(swipeDismiss = NavSwipeDirection.None) { key ->
                                 BackgroundCropScreen(key.sourcePath)
                             }
-                            entry<Route.DynamicWallpaper>(swipeDismiss = NavSwipeDirection.None) { key ->
+                            entry<Route.DynamicWallpaper>(swipeDismiss = NavSwipeDirection.None, transition = oneShotTransition) { key ->
                                 DynamicWallpaperScreen(card = key.card)
                             }
-                            entry<Route.AppProfileTemplate>(swipeDismiss = swipeDismiss) { AppProfileTemplateScreen() }
+                            entry<Route.AppProfileTemplate>(swipeDismiss = swipeDismiss, transition = oneShotTransition) { AppProfileTemplateScreen() }
                             entry<Route.TemplateEditor>(swipeDismiss = swipeDismiss) { key -> TemplateEditorScreen(key.template, key.readOnly) }
                             entry<Route.AppProfile>(swipeDismiss = swipeDismiss, transition = oneShotTransition) { key -> AppProfileScreen(key.uid) }
                             entry<Route.ModuleRepo>(swipeDismiss = swipeDismiss) { key ->
@@ -778,7 +778,7 @@ class MainActivity : ComponentActivity() {
                             entry<Route.SuperUser>(swipeDismiss = swipeDismiss) { mainScreenEntry() }
                             entry<Route.Module>(swipeDismiss = swipeDismiss) { mainScreenEntry() }
                             entry<Route.Settings>(swipeDismiss = swipeDismiss) { mainScreenEntry() }
-                            entry<Route.ProxySettings>(swipeDismiss = swipeDismiss) {
+                            entry<Route.ProxySettings>(swipeDismiss = swipeDismiss, transition = oneShotTransition) {
                                 proxySettingsEntry()
                             }
                             entry<Route.KernelFlash>(swipeDismiss = kernelFlashSwipeDismiss)  { key ->
@@ -794,9 +794,9 @@ class MainActivity : ComponentActivity() {
                                 }
                                 entry<Route.Kpm>(swipeDismiss = swipeDismiss)  { KpmScreen() }
                                 entry<Route.SuSFS>(swipeDismiss = swipeDismiss)  { key -> SuSFSScreen(key.tab) }
-                                entry<Route.Tool>(swipeDismiss = swipeDismiss)  { ToolsScreen() }
-                                entry<Route.Backup>(swipeDismiss = swipeDismiss)  { BackupScreen() }
-                                entry<Route.ModuleUpload>(swipeDismiss = swipeDismiss) {
+                                entry<Route.Tool>(swipeDismiss = swipeDismiss, transition = oneShotTransition)  { ToolsScreen() }
+                                entry<Route.Backup>(swipeDismiss = swipeDismiss, transition = oneShotTransition)  { BackupScreen() }
+                                entry<Route.ModuleUpload>(swipeDismiss = swipeDismiss, transition = oneShotTransition) {
                                     ModuleUploadScreen(sharedUploadViewModel ?: viewModel())
                                 }
                                 entry<Route.ModuleUploadHistory>(swipeDismiss = swipeDismiss) {
@@ -807,15 +807,15 @@ class MainActivity : ComponentActivity() {
                                 entry<Route.UmountManager>(swipeDismiss = swipeDismiss)  { UmountManagerScreen() }
                                 entry<Route.KernelModules>(swipeDismiss = swipeDismiss)  { KernelModuleInstallerScreen() }
                                 entry<Route.DynamicManagers>(swipeDismiss = swipeDismiss) { DynamicManagersScreen() }
-                                entry<Route.PackageRename>(swipeDismiss = renameSwipeDismiss) {
+                                entry<Route.PackageRename>(swipeDismiss = renameSwipeDismiss, transition = oneShotTransition) {
                                     PackageRenameScreen(onBackEnabledChange = { renameBackEnabled = it })
                                 }
-                                entry<Route.Extensions>(swipeDismiss = swipeDismiss) { ExtensionsScreen() }
-                                entry<Route.ModuleSettings>(swipeDismiss = swipeDismiss) { ModuleSettingsScreen(navigator) }
-                                entry<Route.RootSecurity>(swipeDismiss = swipeDismiss) { RootSecurityScreen(navigator) }
-                                entry<Route.Maintenance>(swipeDismiss = swipeDismiss) { MaintenanceScreen(navigator) }
+                                entry<Route.Extensions>(swipeDismiss = swipeDismiss, transition = oneShotTransition) { ExtensionsScreen() }
+                                entry<Route.ModuleSettings>(swipeDismiss = swipeDismiss, transition = oneShotTransition) { ModuleSettingsScreen(navigator) }
+                                entry<Route.RootSecurity>(swipeDismiss = swipeDismiss, transition = oneShotTransition) { RootSecurityScreen(navigator) }
+                                entry<Route.Maintenance>(swipeDismiss = swipeDismiss, transition = oneShotTransition) { MaintenanceScreen(navigator) }
                                 entry<Route.SettingsSearch>(swipeDismiss = swipeDismiss) { SettingsSearchScreen(navigator) }
-                                entry<Route.BuiltinZygisk>(swipeDismiss = swipeDismiss) { BuiltinZygiskScreen() }
+                                entry<Route.BuiltinZygisk>(swipeDismiss = swipeDismiss, transition = oneShotTransition) { BuiltinZygiskScreen() }
                                 entry<Route.CpuSpoof>(swipeDismiss = swipeDismiss) { CpuSpoofScreen() }
                                 entry<Route.VersionSpoof>(swipeDismiss = swipeDismiss) { VersionSpoofScreen() }
                                 entry<Route.AiAssistant>(

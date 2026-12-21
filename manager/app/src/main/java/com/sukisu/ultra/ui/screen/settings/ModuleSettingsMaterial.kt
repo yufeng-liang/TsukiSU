@@ -51,6 +51,8 @@ import com.sukisu.ultra.ui.component.material.ExpressiveScaffold
 import com.sukisu.ultra.ui.component.material.IconTile
 import com.sukisu.ultra.ui.component.material.SegmentedColumn
 import com.sukisu.ultra.ui.component.material.SegmentedListItem
+import com.sukisu.ultra.ui.navigation3.Route
+import com.sukisu.ultra.ui.util.listItemOneShotSource
 import com.sukisu.ultra.ui.component.material.SegmentedSwitchItem
 import com.sukisu.ultra.ui.component.material.TopBarBackButton
 import com.sukisu.ultra.ui.component.material.expressiveTopAppBarColors
@@ -147,6 +149,10 @@ internal fun ModuleSettingsMaterial(
                         ) { highlighted ->
                             val profileTemplate = customText(CustomTextKey.PAGE_TEMPLATE)
                             SegmentedListItem(
+                                modifier = Modifier.listItemOneShotSource(
+                                    route = Route.AppProfileTemplate,
+                                    sourceKey = "settings-material-profile-template",
+                                ),
                                 onClick = actions.onOpenProfileTemplate,
                                 colors = rowColors(highlighted),
                                 headlineContent = { Text(profileTemplate) },
@@ -173,6 +179,10 @@ internal fun ModuleSettingsMaterial(
                         ) { highlighted ->
                             val extensionsTitle = customText(CustomTextKey.PAGE_EXTENSIONS)
                             SegmentedListItem(
+                                modifier = Modifier.listItemOneShotSource(
+                                    route = Route.Extensions,
+                                    sourceKey = "settings-material-extensions",
+                                ),
                                 onClick = actions.onOpenExtensions,
                                 colors = rowColors(highlighted),
                                 headlineContent = { Text(extensionsTitle) },
@@ -199,6 +209,10 @@ internal fun ModuleSettingsMaterial(
                         ) { highlighted ->
                             val toolsTitle = customText(CustomTextKey.PAGE_TOOLS)
                             SegmentedListItem(
+                                modifier = Modifier.listItemOneShotSource(
+                                    route = Route.Tool,
+                                    sourceKey = "settings-material-tools",
+                                ),
                                 onClick = actions.onOpenTools,
                                 colors = rowColors(highlighted),
                                 headlineContent = { Text(toolsTitle) },

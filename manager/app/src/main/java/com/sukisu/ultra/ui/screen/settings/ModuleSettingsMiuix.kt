@@ -92,6 +92,9 @@ import com.sukisu.ultra.ui.component.miuix.TopAppBar
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 
 
+import com.sukisu.ultra.ui.navigation3.Route
+import com.sukisu.ultra.ui.util.oneShotSource
+import top.yukonga.miuix.kmp.nav.core.NavKey
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -120,6 +123,10 @@ internal class MiuixSettingsSlot(
     val position: MiuixSettingsSegmentPosition = MiuixSettingsSegmentPosition.Middle,
     /** 行体自己就是一张卡（例如临时 Root 偏好块），不能再套分角背景。 */
     val selfCard: Boolean = false,
+    /** 一镜到底：这一行点击后推入的目标路由；null 表示这一行不参与共享元素展开。 */
+    val sourceRoute: NavKey? = null,
+    /** 同一来源页里同一目标的多个绑定之间必须唯一（这里直接用锚点）。 */
+    val sourceKey: String? = null,
     val row: (@Composable () -> Unit)? = null,
 )
 
@@ -132,6 +139,8 @@ internal class MiuixSettingsSlot(
 internal fun MutableList<MiuixSettingsSlot>.miuixSettingsGroup(
     vararg rows: Pair<String, @Composable () -> Unit>,
     extra: Pair<String, @Composable () -> Unit>? = null,
+    /** 本组里哪些行点击后会进行导航（锚点 to 目标路由），供一镜到底记录源卡片。 */
+    sourceRoutes: Map<String, NavKey> = emptyMap(),
 ) {
     val all = if (extra == null) rows.toList() else rows.toList() + extra
     all.forEachIndexed { index, (anchor, content) ->
@@ -141,7 +150,17 @@ internal fun MutableList<MiuixSettingsSlot>.miuixSettingsGroup(
             index == all.lastIndex -> MiuixSettingsSegmentPosition.Bottom
             else -> MiuixSettingsSegmentPosition.Middle
         }
-        add(MiuixSettingsSlot(key = anchor, anchor = anchor, position = position, row = content))
+        val route = sourceRoutes[anchor]
+        add(
+            MiuixSettingsSlot(
+                key = anchor,
+                anchor = anchor,
+                position = position,
+                sourceRoute = route,
+                sourceKey = if (route != null) "miuix-settings-$anchor" else null,
+                row = content,
+            ),
+        )
     }
 }
 
@@ -218,6 +237,8 @@ internal fun MiuixSettingsSegment(
     position: MiuixSettingsSegmentPosition,
     highlighted: Boolean,
     modifier: Modifier = Modifier,
+    sourceRoute: NavKey? = null,
+    sourceKey: String? = null,
     content: @Composable () -> Unit,
 ) {
     val highlightProgress by animateFloatAsState(
@@ -248,11 +269,18 @@ internal fun MiuixSettingsSegment(
         Modifier
     }
     val edge = GlassEdgeStrokes.forTheme(isDark)
+    val sourceModifier = Modifier.oneShotSource(
+        route = sourceRoute,
+        containerColor = backgroundAwareColor(colorScheme.surfaceContainer),
+        shape = shape,
+        sourceKey = sourceKey,
+    )
     Box(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp)
             .then(outerSpacing)
+            .then(sourceModifier)
             // 先裁再铺底色：段内的点按涟漪也必须被裁进圆角，不然会从方角溢出来
             .clip(shape)
             .background(color = container, shape = shape)
@@ -337,6 +365,8 @@ internal fun MiuixSettingsRow(
     highlightAnchor: String?,
     onHighlightConsumed: () -> Unit,
     position: MiuixSettingsSegmentPosition,
+    sourceRoute: NavKey? = null,
+    sourceKey: String? = null,
     content: @Composable () -> Unit,
 ) {
     val requester = remember { BringIntoViewRequester() }
@@ -361,6 +391,8 @@ internal fun MiuixSettingsRow(
         position = position,
         highlighted = highlighted,
         modifier = Modifier.bringIntoViewRequester(requester),
+        sourceRoute = sourceRoute,
+        sourceKey = sourceKey,
     ) {
         content()
     }
@@ -484,6 +516,8 @@ internal fun LazyListScope.miuixSettingsSlots(
                 highlightAnchor = highlightAnchor,
                 onHighlightConsumed = onHighlightConsumed,
                 position = slot.position,
+                sourceRoute = slot.sourceRoute,
+                sourceKey = slot.sourceKey,
                 content = row,
             )
         }
@@ -545,6 +579,7 @@ internal fun ModuleSettingsMiuix(
                         onClick = actions.onOpenProfileTemplate,
                     )
                 },
+                sourceRoutes = mapOf(SettingsSection.PROFILE_TEMPLATES to Route.AppProfileTemplate),
             )
             miuixSettingsGroup(
                 SettingsSection.EXTENSIONS to {
@@ -556,6 +591,7 @@ internal fun ModuleSettingsMiuix(
                         onClick = actions.onOpenExtensions,
                     )
                 },
+                sourceRoutes = mapOf(SettingsSection.EXTENSIONS to Route.Extensions),
             )
             miuixSettingsGroup(
                 SettingsSection.TOOLS to {
@@ -567,6 +603,7 @@ internal fun ModuleSettingsMiuix(
                         onClick = { actions.onOpenTools() },
                     )
                 },
+                sourceRoutes = mapOf(SettingsSection.TOOLS to Route.Tool),
             )
             miuixSettingsGroup(
                 SettingsSection.DEFAULT_UMOUNT_MODULES to {

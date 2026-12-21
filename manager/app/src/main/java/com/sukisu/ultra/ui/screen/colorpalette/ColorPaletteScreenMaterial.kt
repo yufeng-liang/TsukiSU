@@ -47,6 +47,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import coil.compose.AsyncImage
 import com.sukisu.ultra.ui.component.bottombar.BottomBarDestination
+import com.sukisu.ultra.ui.navigation3.Route
 import com.sukisu.ultra.ui.util.BottomBarIconSlot
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -188,6 +189,7 @@ import com.sukisu.ultra.ui.util.HomeLayout
 import com.sukisu.ultra.ui.util.HomeStatusAlignment
 import com.sukisu.ultra.ui.util.HomeStatusStyle
 import com.sukisu.ultra.ui.util.ImageStorage
+import com.sukisu.ultra.ui.util.listItemOneShotSource
 import com.sukisu.ultra.ui.util.ThemePackageStorage
 import com.sukisu.ultra.ui.viewmodel.SettingsViewModel
 
@@ -644,6 +646,10 @@ fun ColorPaletteScreenMaterial(
                     }
                     item(visible = true) {
                         SegmentedListItem(
+                            modifier = Modifier.listItemOneShotSource(
+                                route = Route.AppearanceOverlay,
+                                sourceKey = "colorpalette-material-overlay",
+                            ),
                             onClick = actions.onOpenAppearanceEditor,
                             headlineContent = { Text(stringResource(R.string.appearance_overlay_title)) },
                             supportingContent = {
@@ -789,6 +795,10 @@ fun ColorPaletteScreenMaterial(
                     }
                     item(visible = true) {
                         SegmentedListItem(
+                            modifier = Modifier.listItemOneShotSource(
+                                route = Route.DynamicWallpaper(),
+                                sourceKey = "colorpalette-material-dynamic-wallpaper",
+                            ),
                             onClick = actions.onOpenDynamicWallpaper,
                             headlineContent = {
                                 Text(stringResource(id = R.string.dynamic_wallpaper_title))
@@ -1005,6 +1015,10 @@ fun ColorPaletteScreenMaterial(
                     item(visible = true) {
                         val currentIcon = BuiltinAppIcons.find(uiState.appIconId)
                         SegmentedListItem(
+                            modifier = Modifier.listItemOneShotSource(
+                                route = Route.AppIcon,
+                                sourceKey = "colorpalette-material-app-icon",
+                            ),
                             onClick = actions.onOpenAppIcon,
                             headlineContent = { Text(customText(CustomTextKey.PAGE_APP_ICON)) },
                             supportingContent = {
@@ -1036,6 +1050,10 @@ fun ColorPaletteScreenMaterial(
                     item(visible = true) {
                         val customTextsTitle = customText(CustomTextKey.PAGE_CUSTOM_TEXTS)
                         SegmentedListItem(
+                            modifier = Modifier.listItemOneShotSource(
+                                route = Route.CustomTexts,
+                                sourceKey = "colorpalette-material-custom-texts",
+                            ),
                             onClick = actions.onOpenCustomTexts,
                             headlineContent = { Text(customTextsTitle) },
                             supportingContent = { Text(stringResource(R.string.settings_custom_texts_summary)) },
@@ -1187,6 +1205,10 @@ fun ColorPaletteScreenMaterial(
                     }
                     item(visible = true) {
                         SegmentedListItem(
+                            modifier = Modifier.listItemOneShotSource(
+                                route = Route.DynamicWallpaper(card = true),
+                                sourceKey = "colorpalette-material-dynamic-home-card",
+                            ),
                             onClick = actions.onOpenDynamicHomeCard,
                             headlineContent = { Text(stringResource(R.string.dynamic_home_card_title)) },
                             supportingContent = { Text(dynamicHomeCardSummary) },
@@ -2065,6 +2087,10 @@ fun ColorPaletteScreenMaterial(
                     item(visible = true) {
                         val storeTitle = customText(CustomTextKey.PAGE_THEME_STORE)
                         SegmentedListItem(
+                            modifier = Modifier.listItemOneShotSource(
+                                route = Route.ThemeStore(),
+                                sourceKey = "colorpalette-material-theme-store",
+                            ),
                             onClick = actions.onOpenThemeStore,
                             headlineContent = { Text(storeTitle) },
                             supportingContent = { Text(stringResource(id = R.string.theme_store_summary)) },
@@ -2101,6 +2127,10 @@ fun ColorPaletteScreenMaterial(
                     }
                     item(visible = true) {
                         SegmentedListItem(
+                            modifier = Modifier.listItemOneShotSource(
+                                route = Route.AdaptiveThemeBuilder,
+                                sourceKey = "colorpalette-material-adaptive-builder",
+                            ),
                             onClick = actions.onOpenAdaptiveThemeBuilder,
                             headlineContent = { Text(stringResource(id = R.string.theme_adaptive_builder_title)) },
                             supportingContent = { Text(stringResource(id = R.string.theme_adaptive_builder_summary)) },

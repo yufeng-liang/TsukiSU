@@ -59,6 +59,8 @@ import com.sukisu.ultra.ui.component.material.IconTile
 import com.sukisu.ultra.ui.component.material.SegmentedColumn
 import com.sukisu.ultra.ui.component.material.SegmentedDropdownItem
 import com.sukisu.ultra.ui.component.material.SegmentedListItem
+import com.sukisu.ultra.ui.navigation3.Route
+import com.sukisu.ultra.ui.util.listItemOneShotSource
 import com.sukisu.ultra.ui.component.material.SegmentedSwitchItem
 import com.sukisu.ultra.ui.component.material.TopBarBackButton
 import com.sukisu.ultra.ui.component.material.expressiveTopAppBarColors
@@ -405,6 +407,10 @@ internal fun RootSecurityMaterial(
                                 ) { highlighted ->
                                     val dashboardTitle = customText(CustomTextKey.ZYGISK_DASHBOARD_TITLE)
                                     SegmentedListItem(
+                                        modifier = Modifier.listItemOneShotSource(
+                                            route = Route.BuiltinZygisk,
+                                            sourceKey = "settings-material-builtin-zygisk",
+                                        ),
                                         onClick = actions.onOpenBuiltinZygisk,
                                         colors = rowColors(highlighted),
                                         headlineContent = { Text(dashboardTitle) },
@@ -435,6 +441,10 @@ internal fun RootSecurityMaterial(
                             ) { highlighted ->
                                 val renameTitle = stringResource(R.string.pkg_rename_title)
                                 SegmentedListItem(
+                                    modifier = Modifier.listItemOneShotSource(
+                                        route = Route.PackageRename,
+                                        sourceKey = "settings-material-package-rename",
+                                    ),
                                     onClick = actions.onOpenPackageRename,
                                     colors = rowColors(highlighted),
                                     headlineContent = { Text(renameTitle) },

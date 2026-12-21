@@ -50,6 +50,8 @@ import com.sukisu.ultra.ui.component.material.ExpressiveScaffold
 import com.sukisu.ultra.ui.component.material.IconTile
 import com.sukisu.ultra.ui.component.material.SegmentedColumn
 import com.sukisu.ultra.ui.component.material.SegmentedListItem
+import com.sukisu.ultra.ui.navigation3.Route
+import com.sukisu.ultra.ui.util.listItemOneShotSource
 import com.sukisu.ultra.ui.component.material.SegmentedSwitchItem
 import com.sukisu.ultra.ui.component.material.SendLogBottomSheet
 import com.sukisu.ultra.ui.component.material.SnackBarHost
@@ -126,6 +128,10 @@ internal fun MaintenanceMaterial(
                         onHighlightConsumed = onHighlightConsumed,
                     ) { highlighted ->
                         SegmentedListItem(
+                            modifier = Modifier.listItemOneShotSource(
+                                route = Route.ProxySettings,
+                                sourceKey = "settings-material-proxy",
+                            ),
                             onClick = actions.onOpenProxySettings,
                             colors = rowColors(highlighted),
                             headlineContent = {
