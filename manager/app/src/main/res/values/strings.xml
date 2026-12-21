@@ -103,6 +103,7 @@
     <string name="module_repo_no_installable_archive">This store provides no installable archive</string>
     <string name="module_repo_update_available">Update available</string>
     <string name="module_repo_installed">Installed</string>
+    <string name="module_repo_prerelease">Pre-release</string>
     <string name="module_repo_using_cache">Couldn\'t refresh the store, showing the last downloaded copy</string>
     <string name="module_repo_unsupported_schema">The module store uses a newer format. Please update TsukiSU Manager.</string>
     <string name="module_repo_load_failed">Failed to load the module store</string>

@@ -58,6 +58,7 @@
     <string name="module_repos_source_code">Código-fonte</string>
     <string name="module_repo_update_available">Atualizar</string>
     <string name="module_repo_installed">Instalado</string>
+    <string name="module_repo_prerelease">Pré-lançamento</string>
     <string name="module_repo_using_cache">Não foi possível atualizar o repositório; exibindo a última cópia baixada</string>
     <string name="module_repo_unsupported_schema">O repositório de módulos usa um formato mais recente. Atualize o TsukiSU Manager.</string>
     <string name="module_repo_load_failed">Falha ao carregar o repositório de módulos</string>

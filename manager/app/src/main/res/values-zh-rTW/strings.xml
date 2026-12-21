@@ -1215,6 +1215,7 @@
     <string name="module_sort_manual_drag">拖曳調整順序</string>
     <string name="module_repo_update_available">可更新</string>
     <string name="module_repo_installed">已安裝</string>
+    <string name="module_repo_prerelease">預發布</string>
     <string name="module_repo_using_cache">無法重新整理模組倉庫，正在顯示上次取得的內容</string>
     <string name="module_repo_unsupported_schema">模組倉庫使用了更新的資料格式，請更新 TsukiSU 管理器</string>
     <string name="module_repo_load_failed">載入模組倉庫失敗</string>

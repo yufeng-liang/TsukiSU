@@ -46,6 +46,8 @@ data class ReleaseInfo(
     val versionCode: Long = 0L,
     /** 索引登记的源码仓库 Release tag，用于匹配 GitHub Releases。 */
     val repoTag: String = "",
+    /** 这一版是仓库的 Pre-release（pre-release 标记），界面据此标注「预发布」。 */
+    val prerelease: Boolean = false,
 )
 
 data class ReleaseAssetInfo(
@@ -171,6 +173,7 @@ private suspend fun fetchMmrlModuleDetail(module: RepoModuleArg): ModuleDetail? 
                         },
                         versionCode = rel.versionCode,
                         repoTag = rel.repoTag,
+                        prerelease = rel.prerelease,
                     )
                 }
             }.awaitAll()
@@ -282,6 +285,7 @@ internal fun parseGithubReleases(body: String): List<ReleaseInfo> {
                     assets = assets,
                     versionCode = 0L,
                     repoTag = tag,
+                    prerelease = obj.optBoolean("prerelease", false),
                 )
             )
         }

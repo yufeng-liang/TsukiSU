@@ -1792,6 +1792,20 @@ private fun ReleaseHeadContentMiuix(
                             fontWeight = FontWeight.Medium,
                             color = colorScheme.onSurfaceVariantSummary,
                         )
+                        if (rel.prerelease) {
+                            Text(
+                                text = stringResource(R.string.module_repo_prerelease),
+                                style = MiuixTheme.textStyles.footnote1,
+                                color = colorScheme.onSecondaryContainer,
+                                modifier = Modifier
+                                    .padding(start = 6.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(colorScheme.secondaryContainer)
+                                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                            )
+                        }
                         if (installed) {
                             Text(
                                 text = stringResource(R.string.module_repo_installed),

@@ -91,6 +91,7 @@
     <string name="module_repo_no_installable_archive">该商店未提供可安装的压缩包</string>
     <string name="module_repo_update_available">可更新</string>
     <string name="module_repo_installed">已安装</string>
+    <string name="module_repo_prerelease">预发布</string>
     <string name="module_repo_using_cache">无法刷新模块商店，正在显示上次获取的内容</string>
     <string name="module_repo_unsupported_schema">模块商店使用了更新的数据格式，请更新 TsukiSU 管理器</string>
     <string name="module_repo_load_failed">加载模块商店失败</string>

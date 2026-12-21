@@ -225,6 +225,7 @@
     <string name="module_repos_sort_stars">별표순</string>
     <string name="module_repo_update_available">업데이트</string>
     <string name="module_repo_installed">설치됨</string>
+    <string name="module_repo_prerelease">사전 출시</string>
     <string name="module_repo_using_cache">저장소를 새로고침하지 못해 이전에 다운로드한 데이터를 표시합니다</string>
     <string name="module_repo_unsupported_schema">모듈 저장소가 최신 형식을 사용합니다. TsukiSU 매니저를 업데이트해 주세요.</string>
     <string name="module_repo_load_failed">모듈 저장소를 불러오지 못했습니다</string>

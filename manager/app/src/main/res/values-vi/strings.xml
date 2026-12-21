@@ -323,6 +323,7 @@
     <string name="module_sort_manual_drag">Kéo để sắp xếp lại</string>
     <string name="module_repo_update_available">Cập nhật</string>
     <string name="module_repo_installed">Đã cài đặt</string>
+    <string name="module_repo_prerelease">Bản phát hành trước</string>
     <string name="ci_update_not_newer">Bản dựng CI mới nhất không mới hơn phiên bản đã cài đặt.</string>
     <string name="ci_update_available">Bản dựng CI mới khả dụng (#%1$d)</string>
     <!-- 关于页：提需求 / Bug 反馈入口 -->

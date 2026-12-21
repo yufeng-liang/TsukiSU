@@ -81,6 +81,7 @@ fun ModuleRepoScreen(selectedSourceId: String? = null) {
                 latestRelease = module.latestRelease,
                 latestReleaseTime = module.latestReleaseTime,
                 latestVersionCode = module.latestVersionCode,
+                latestPrerelease = module.latestPrerelease,
                 releases = repoModuleReleases(module),
                 sourceId = module.sourceId,
                 sourceName = module.sourceName,
@@ -201,6 +202,7 @@ fun ModuleRepoDetailScreen(module: RepoModuleArg) {
                                 descriptionHTML = r.descriptionHTML,
                                 changelogUrl = r.changelogUrl,
                                 versionCode = r.versionCode,
+                                prerelease = r.prerelease,
                             )
                         }
                     } else {

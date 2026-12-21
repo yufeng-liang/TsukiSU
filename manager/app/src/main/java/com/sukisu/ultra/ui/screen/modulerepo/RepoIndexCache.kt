@@ -126,6 +126,7 @@ object RepoIndexCache {
         json.put("latestRelease", m.latestRelease)
         json.put("latestReleaseTime", m.latestReleaseTime)
         json.put("latestVersionCode", m.latestVersionCode)
+        json.put("latestPrerelease", m.latestPrerelease)
         json.put("sourceId", m.sourceId)
         json.put("sourceName", m.sourceName)
         json.put("source", m.source)
@@ -190,6 +191,7 @@ object RepoIndexCache {
                         .put("sha256", v.sha256)
                         .put("auto", v.auto)
                         .put("autoVia", v.autoVia)
+                        .put("prerelease", v.prerelease)
                 )
             }
             json.put(
@@ -281,6 +283,7 @@ object RepoIndexCache {
                         sha256 = v.optString("sha256", ""),
                         auto = v.optBoolean("auto", false),
                         autoVia = v.optString("autoVia", ""),
+                        prerelease = v.optBoolean("prerelease", false),
                     )
                 )
             }
@@ -316,6 +319,7 @@ object RepoIndexCache {
             latestRelease = j.optString("latestRelease", ""),
             latestReleaseTime = j.optString("latestReleaseTime", ""),
             latestVersionCode = j.optLong("latestVersionCode", 0L),
+            latestPrerelease = j.optBoolean("latestPrerelease", false),
             latestAsset = latestAsset,
             sourceId = j.optString("sourceId", ""),
             sourceName = j.optString("sourceName", ""),

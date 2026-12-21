@@ -36,6 +36,8 @@ data class ReleaseArg(
     val versionCode: Long = 0L,
     /** 索引里与这一版对应的 Release tag，用来匹配仓库的 GitHub Release。 */
     val repoTag: String = "",
+    /** 这一版来自仓库的 Pre-release（预发布），界面据此标注「预发布」。 */
+    val prerelease: Boolean = false,
 ) : Parcelable
 
 @Parcelize
@@ -69,6 +71,8 @@ data class RepoModuleArg(
     val latestReleaseTime: String,
     /** 索引最新版 versionCode；与本机已装版本号比较，判可更新/已安装。 */
     val latestVersionCode: Long = 0L,
+    /** 默认最新版是预发布（模块没有正式版时才为 true），界面据此标注。 */
+    val latestPrerelease: Boolean = false,
     val releases: List<ReleaseArg>,
     val sourceId: String = "",
     val sourceName: String = "",
@@ -162,6 +166,7 @@ internal fun repoModuleReleases(module: RepoModule): List<ReleaseArg> {
                 changelogUrl = version.changelogUrl,
                 versionCode = version.versionCode,
                 repoTag = version.repoTag,
+                prerelease = version.prerelease,
             )
         }
     }
@@ -181,6 +186,7 @@ internal fun repoModuleReleases(module: RepoModule): List<ReleaseArg> {
                     sha256 = asset.sha256,
                 )
             ),
+            prerelease = module.latestPrerelease,
         )
     )
 }

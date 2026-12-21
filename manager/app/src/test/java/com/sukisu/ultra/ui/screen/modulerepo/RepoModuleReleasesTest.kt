@@ -125,4 +125,27 @@ class RepoModuleReleasesTest {
         assertTrue(release.matchesInstalledVersion(-1, "2.2.3"))
         assertTrue(!release.matchesInstalledVersion(7983, "v2.2.4 (7983)"))
     }
+
+    @Test
+    fun `prerelease flag from mmrl version is carried to release args`() {
+        val mmrl = MmrlModuleInfo(
+            readmeUrl = null,
+            supportUrl = null,
+            versions = listOf(
+                MmrlVersion(
+                    version = "v2.0-pre",
+                    versionCode = 9,
+                    timestamp = 0,
+                    time = "2026-01-02T00:00:00Z",
+                    zipUrl = "https://example.com/9.zip",
+                    zipUrlFallback = null,
+                    changelogUrl = null,
+                    size = 10,
+                    prerelease = true,
+                ),
+            ),
+        )
+        val releases = repoModuleReleases(module(mmrl = mmrl))
+        assertTrue(releases.single().prerelease)
+    }
 }

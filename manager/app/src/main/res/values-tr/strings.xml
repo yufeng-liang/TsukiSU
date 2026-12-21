@@ -287,6 +287,7 @@
     <string name="module_repos_sort_stars">Yıldız sayısı</string>
     <string name="module_repo_update_available">Güncelleme</string>
     <string name="module_repo_installed">Yüklendi</string>
+    <string name="module_repo_prerelease">Ön sürüm</string>
     <string name="module_repo_using_cache">Depo yenilenemedi, en son indirilen kopya gösteriliyor</string>
     <string name="module_repo_unsupported_schema">Modül deposu daha yeni bir biçim kullanıyor. Lütfen KernelSU Yöneticisini güncelleyin.</string>
     <string name="module_repo_load_failed">Modül deposu yüklenemedi</string>

@@ -549,4 +549,41 @@ class RepoModuleParserTest {
         assertEquals("bad_check", module.moduleId)
         assertNull(module.autoCheck)
     }
+
+    @Test
+    fun `prerelease versions are flagged and stable is preferred as latest`() {
+        val body = """
+            {"modules": [{
+              "id": "zygisk_lsposed", "name": "LSPosed", "author": "LSPosed",
+              "versions": [
+                {"version": "v2.2.3", "versionCode": 7982, "zipUrl": "https://example.com/7982.zip", "time": 1766000000000},
+                {"version": "v2.2.3-log (7984)", "versionCode": 7984, "zipUrl": "https://example.com/7984.zip", "time": 1766300000000, "prerelease": true}
+              ]
+            }]}
+        """.trimIndent()
+        val module = RepoModuleParser.parseMmrl(body, "src", "Src").single()
+        val versions = module.mmrl!!.versions
+        assertEquals(7984L, versions[0].versionCode)
+        assertTrue(versions[0].prerelease)
+        assertFalse(versions[1].prerelease)
+        // 最新版默认取正式版，不被 versionCode 更大的预发布顶掉
+        assertEquals(7982L, module.latestVersionCode)
+        assertEquals("v2.2.3", module.latestRelease)
+        assertFalse(module.latestPrerelease)
+    }
+
+    @Test
+    fun `module with only prerelease versions falls back to it and flags latest`() {
+        val body = """
+            {"modules": [{
+              "id": "preonly", "name": "Pre Only", "author": "Alice",
+              "versions": [
+                {"version": "v2.0-pre", "versionCode": 9, "zipUrl": "https://example.com/9.zip", "prerelease": true}
+              ]
+            }]}
+        """.trimIndent()
+        val module = RepoModuleParser.parseMmrl(body, "src", "Src").single()
+        assertEquals(9L, module.latestVersionCode)
+        assertTrue(module.latestPrerelease)
+    }
 }

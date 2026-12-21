@@ -51,6 +51,8 @@ data class MmrlVersion(
     val auto: Boolean = false,
     /** 自动发布走的通道，`repo` 或 `update-json`；只在 [auto] 为 true 时出现。 */
     val autoVia: String = "",
+    /** 这一版来自仓库的 Pre-release（预发布），正式版为 false。 */
+    val prerelease: Boolean = false,
 )
 
 /** Extra data carried by modules from MMRL-format repositories. */
@@ -114,6 +116,8 @@ data class RepoModule(
     val latestRelease: String,
     val latestReleaseTime: String,
     val latestVersionCode: Long,
+    /** 默认「最新版」取自预发布（仅当模块没有任何正式版时才为 true）。 */
+    val latestPrerelease: Boolean = false,
     val latestAsset: ReleaseAsset?,
     val sourceId: String = "",
     val sourceName: String = "",

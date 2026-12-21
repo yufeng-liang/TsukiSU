@@ -2078,19 +2078,27 @@ fun ReleasesPage(
                     val installed = rel.matchesInstalledVersion(installedVersionCode, installedVersion)
                     val installedLabel = stringResource(R.string.module_repo_installed)
                     val tag = rel.tagName.takeIf { it.isNotBlank() && it != title }
+                    val prereleaseLabel = stringResource(R.string.module_repo_prerelease)
                     SegmentedColumn(
                         modifier = Modifier.fillMaxWidth(),
                         content = buildList<@Composable () -> Unit> {
                             add {
                                 SegmentedListItem(
                                     headlineContent = { Text(text = title) },
-                                    supportingContent = if (tag != null || installed) {
+                                    supportingContent = if (tag != null || installed || rel.prerelease) {
                                         {
                                             Row(
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                             ) {
                                                 if (tag != null) Text(text = tag)
+                                                if (rel.prerelease) {
+                                                    StatusTag(
+                                                        label = prereleaseLabel,
+                                                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                                        backgroundColor = MaterialTheme.colorScheme.secondaryContainer,
+                                                    )
+                                                }
                                                 if (installed) {
                                                     StatusTag(
                                                         label = installedLabel,

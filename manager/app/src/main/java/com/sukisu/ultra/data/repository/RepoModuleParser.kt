@@ -286,10 +286,12 @@ object RepoModuleParser {
                 } else {
                     ""
                 },
+                prerelease = v.optBoolean("prerelease", false),
             )
         }.sortedWith(compareByDescending<MmrlVersion> { it.versionCode }.thenByDescending { it.timestamp })
 
-        val latest = versions.firstOrNull()
+        // 默认最新版取正式版；只有模块全是预发布时才退回预发布（详情页会把该行标成「预发布」）。
+        val latest = versions.firstOrNull { !it.prerelease } ?: versions.firstOrNull()
         val latestTime = epochToIso(latest?.timestamp ?: 0L).ifEmpty {
             epochToIso(optEpochMillis(item, "time", "timestamp"))
         }
@@ -309,6 +311,7 @@ object RepoModuleParser {
             latestRelease = latest?.version ?: "",
             latestReleaseTime = latestTime,
             latestVersionCode = latest?.versionCode ?: 0L,
+            latestPrerelease = latest?.prerelease == true,
             latestAsset = latest?.let {
                 ReleaseAsset(
                     name = it.zipUrl.substringAfterLast('/'),
@@ -342,7 +345,7 @@ object RepoModuleParser {
             repoLicense = stripTicks(optStringSafe(item, "repoLicense")).trim(),
             // 索引显式给了布尔就按它；没给时按「最新版有没有 repoTag」派生，
             // 免得旧索引只有仓库地址、却被列表说成「最新版未覆盖」。
-            repoCoversLatest = repoCoversLatestOf(item, latest),
+            repoCoversLatest = repoCoversLatestOf(item, versions.firstOrNull()),
             // 自动检查摘要：只认官方约定的 schema / 风险枚举，读不懂就当索引没给。
             autoCheck = autoCheckOf(item),
             mmrl = MmrlModuleInfo(
