@@ -803,9 +803,9 @@ private fun StatTile(
 private fun WarningCard(
     message: String,
     level: WarningLevel = WarningLevel.Error,
-    onClick: (() -> Unit)? = null,
     oneShotRoute: Route? = null,
     oneShotKey: String? = null,
+    onClick: (() -> Unit)? = null,
 ) {
     val containerColor = when (level) {
         WarningLevel.Error -> MaterialTheme.colorScheme.errorContainer

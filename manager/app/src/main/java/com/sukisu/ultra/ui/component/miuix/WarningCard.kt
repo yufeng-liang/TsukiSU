@@ -34,9 +34,9 @@ fun WarningCard(
     icon: Painter? = null,
     level: WarningLevel = WarningLevel.Error,
     onClick: (() -> Unit)? = null,
-    action: (@Composable () -> Unit)? = null,
     oneShotRoute: NavKey? = null,
     oneShotKey: String? = null,
+    action: (@Composable () -> Unit)? = null,
 ) {
     val container = backgroundAwareColor(level.containerColor())
     val cardModifier = Modifier.oneShotSource(
