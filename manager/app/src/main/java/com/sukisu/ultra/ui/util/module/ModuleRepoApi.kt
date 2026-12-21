@@ -326,6 +326,9 @@ internal fun mergeGithubReleases(
             rel.copy(
                 descriptionHTML = gh.descriptionHTML.takeIf { it.isNotBlank() } ?: rel.descriptionHTML,
                 changelogUrl = gh.changelogUrl ?: rel.changelogUrl,
+                // GitHub 的 Release 当前标记为预发布时也要带上：索引版本可能是旧数据或手工投稿，
+                // 没有 prerelease 字段，合并后不能把 GitHub 的预发布状态丢掉。
+                prerelease = rel.prerelease || gh.prerelease,
             )
         }
     }

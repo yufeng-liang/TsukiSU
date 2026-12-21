@@ -139,4 +139,36 @@ class ModuleRepoApiTest {
         )
         assertEquals(indexed, mergeGithubReleases(indexed, emptyList()))
     }
+
+    @Test
+    fun mergeGithubReleasesPropagatesPrereleaseFlagFromMatchingGithubRelease() {
+        val indexed = listOf(
+            ReleaseInfo(
+                name = "2.0-pre",
+                tagName = "v2.0-pre",
+                publishedAt = "2026-01-01T00:00:00Z",
+                descriptionHTML = "old notes",
+                changelogUrl = null,
+                assets = emptyList(),
+                repoTag = "v2.0-pre",
+                prerelease = false,
+            )
+        )
+        val github = listOf(
+            ReleaseInfo(
+                name = "2.0-pre",
+                tagName = "v2.0-pre",
+                publishedAt = "2026-01-01T00:00:00Z",
+                descriptionHTML = "release notes",
+                changelogUrl = "https://github.com/o/r/releases/tag/v2.0-pre",
+                assets = emptyList(),
+                prerelease = true,
+            )
+        )
+
+        val merged = mergeGithubReleases(indexed, github)
+
+        assertTrue("GitHub 同 tag 是预发布时合并结果要标成预发布", merged.single().prerelease)
+        assertEquals("release notes", merged.single().descriptionHTML)
+    }
 }
