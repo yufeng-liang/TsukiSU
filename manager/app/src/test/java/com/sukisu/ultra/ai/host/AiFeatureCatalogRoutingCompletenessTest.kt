@@ -41,6 +41,7 @@ class AiFeatureCatalogRoutingCompletenessTest {
         "ScriptRun" to "脚本执行瞬时页，需要 ScriptRunArg",
         "ExecuteModuleAction" to "模块动作页，需要 moduleId，入口由 modules 条目说明",
         "ModuleUpload" to "模块投稿上传，需要先选 zip 并离开 App",
+        "ModuleUploadHistory" to "模块投稿记录，属于投稿流程的子页，入口在投稿列表顶栏头像且需要账号上下文",
         "BackgroundCrop" to "背景裁剪浮层，需要源图路径，入口在 appearance 分节内",
         "DynamicWallpaper" to "动态壁纸编辑浮层，入口在 appearance 分节内",
         "AppearanceOverlay" to "外观浮层，入口在 appearance 分节内",
