@@ -438,17 +438,32 @@ private val coolapkClient: CoolapkHttpClient get() = CoolapkToolFactory.client()
         val doc = Jsoup.parse(html, baseUrl)
         val detail = doc.selectFirst("#feed-detail") ?: return null
         val title = detail.selectFirst(".message-title")?.text()?.trim().orEmpty()
+        val coverUrl = extractWebCoverUrl(detail)
         val article = detail.selectFirst(".feed-article-message") ?: return null
         val bodyHtml = sanitizeArticle(article)
-        if (title.isEmpty() && bodyHtml.isBlank()) return null
+        if (title.isEmpty() && bodyHtml.isBlank() && coverUrl == null) return null
         return buildString {
             if (title.isNotEmpty()) {
                 append("<h1 class=\"cp-title\">").append(escapeHtml(title)).append("</h1>\n")
             }
             append("<div class=\"feed-article-message\">")
+            if (coverUrl != null) {
+                append(apiImageBlockHtml(coverUrl, "", isCover = true)).append('\n')
+            }
             append(bodyHtml)
             append("</div>")
         }.trim().takeIf { it.isNotEmpty() }
+    }
+
+    /** 网页版图文帖的封面放在标题下方、正文之外（常见为 `.message-cover` 容器或图片本身）。 */
+    private fun extractWebCoverUrl(detail: Element): String? {
+        val coverEl = detail.selectFirst("img.message-cover, .message-cover img")
+            ?: detail.selectFirst(".message-cover")?.takeIf { it.tagName().equals("img", true) }
+            ?: return null
+        val raw = coverEl.absUrl("src").ifBlank { coverEl.attr("src") }
+            .ifBlank { coverEl.absUrl("data-src") }.ifBlank { coverEl.attr("data-src") }
+            .ifBlank { coverEl.absUrl("data-original") }.ifBlank { coverEl.attr("data-original") }
+        return normalizeImageUrl(raw)
     }
 
     private fun feedObjectOf(raw: String): JsonObject? {
@@ -469,15 +484,31 @@ private val coolapkClient: CoolapkHttpClient get() = CoolapkToolFactory.client()
      * 才退回把 `message` 当纯文本渲染，并把 `picArr` 里的图片补在正文末尾。
      */
     internal fun buildApiFragment(feedObj: JsonObject): String {
+        val models = runCatching { parseMessageModels(feedObj) }.getOrNull()
+        // 旧版图文帖会把题图/标题放在 message_raw_output 的 top 块里：
+        // {"type":"top","url":"封面图地址","description":"标题"}，与酷安发布端解析规则一致作为兜底。
+        val topModel = models?.firstOrNull {
+            CoolapkFormat.str(it, "type").equals("top", ignoreCase = true)
+        }
         val rawTitle = CoolapkFormat.str(feedObj, "messageTitle")
             .ifEmpty { CoolapkFormat.str(feedObj, "title") }
             .ifEmpty { CoolapkFormat.str(feedObj, "message_title") }
+            .ifEmpty { topModel?.let { CoolapkFormat.str(it, "description") }.orEmpty() }
         val title = runCatching { Jsoup.parse(rawTitle).text().trim() }.getOrDefault("").take(200)
         val usedImages = LinkedHashSet<String>()
         val bodyBuilder = StringBuilder()
         var renderedModel = false
 
-        val models = runCatching { parseMessageModels(feedObj) }.getOrNull()
+        // 图文帖（feedArticle）顶部通常有一张横版封面 message_cover；旧数据只有 pic 时仅对图文帖回退读取。
+        val feedType = CoolapkFormat.str(feedObj, "feedType").ifEmpty { CoolapkFormat.str(feedObj, "feed_type") }
+        val isArticle = feedType.equals("feedArticle", ignoreCase = true) ||
+            CoolapkFormat.str(feedObj, "is_html_article").trim() == "1"
+        val rawCover = CoolapkFormat.str(feedObj, "message_cover")
+            .ifEmpty { CoolapkFormat.str(feedObj, "messageCover") }
+            .ifEmpty { topModel?.let { CoolapkFormat.str(it, "url") }.orEmpty() }
+            .ifEmpty { if (isArticle) CoolapkFormat.str(feedObj, "pic") else "" }
+        val coverUrl = normalizeImageUrl(rawCover)?.also { usedImages.add(it) }
+
         if (!models.isNullOrEmpty()) {
             for (model in models) {
                 val type = CoolapkFormat.str(model, "type").lowercase(Locale.ROOT)
@@ -488,7 +519,7 @@ private val coolapkClient: CoolapkHttpClient get() = CoolapkToolFactory.client()
                     "shareurl", "card", "else" -> renderApiLinkCard(model)
                         ?: renderApiTextBlock(CoolapkFormat.str(model, "message")
                             .take(COOLAPK_POST_MESSAGE_MAX_CHARS))
-                    // top 是文章封面（标题/封面单独使用），bottom / relativeInfo 是页尾占位，不塞进正文。
+                    // top 已在开头取出作为标题/封面兜底，不再重复塞进正文；bottom / relativeInfo 是页尾占位。
                     "top", "bottom", "relativeinfo" -> null
                     else -> renderApiLinkCard(model) ?: renderApiTextBlock(CoolapkFormat.str(model, "message")
                         .take(COOLAPK_POST_MESSAGE_MAX_CHARS))
@@ -528,6 +559,9 @@ private val coolapkClient: CoolapkHttpClient get() = CoolapkToolFactory.client()
                 append("<h1 class=\"cp-title\">").append(escapeHtml(title)).append("</h1>\n")
             }
             append("<div class=\"feed-article-message\">")
+            if (coverUrl != null) {
+                append(apiImageBlockHtml(coverUrl, "", isCover = true)).append('\n')
+            }
             if (bodyHtml.isNotBlank()) append(bodyHtml).append('\n')
             append("</div>")
         }.trim()
@@ -618,7 +652,8 @@ private val coolapkClient: CoolapkHttpClient get() = CoolapkToolFactory.client()
 
     private fun renderApiImageBlock(model: JsonObject, usedImages: MutableSet<String>): String? {
         val url = normalizeImageUrl(CoolapkFormat.str(model, "url")) ?: return null
-        usedImages.add(url)
+        // 与封面或前面已渲染的图片重复时跳过，避免同一张图在正文里出现两次。
+        if (!usedImages.add(url)) return null
         val description = CoolapkFormat.str(model, "description")
             .trim()
             .replace(Regex("""\s+"""), " ")
@@ -626,9 +661,12 @@ private val coolapkClient: CoolapkHttpClient get() = CoolapkToolFactory.client()
         return apiImageBlockHtml(url, description)
     }
 
-    private fun apiImageBlockHtml(url: String, description: String): String =
-        "<div class=\"message-image-item\"><img class=\"message-image\" loading=\"lazy\" decoding=\"async\" src=\"" +
+    private fun apiImageBlockHtml(url: String, description: String, isCover: Boolean = false): String {
+        val itemClass = if (isCover) "message-image-item cp-cover-item" else "message-image-item"
+        val imageClass = if (isCover) "message-image cp-cover" else "message-image"
+        return "<div class=\"$itemClass\"><img class=\"$imageClass\" loading=\"lazy\" decoding=\"async\" src=\"" +
             escapeHtml(url) + "\" alt=\"" + escapeHtml(description) + "\"></div>"
+    }
 
     /** 把 shareUrl / card 这类结构化块渲染成可点击的链接卡片；没有合法 http(s) 地址就返回 null。 */
     private fun renderApiLinkCard(model: JsonObject): String? {
@@ -919,7 +957,9 @@ internal fun buildCoolapkPostHtml(fragment: String, darkTheme: Boolean, backgrou
   .feed-article-message p { margin: 10px 0; font-size: 16px; line-height: 1.8; color: $text; word-break: break-all; word-wrap: break-word; }
   .feed-article-message img.feed-emoji { display: inline-block; width: auto; max-width: none; height: 1.35em; margin: 0 1px; vertical-align: -0.25em; border: none; border-radius: 0; background: transparent; }
   .feed-article-message .message-image-item { margin: 14px 0; }
+  .feed-article-message .message-image-item.cp-cover-item { margin: 2px 0 16px; }
   .feed-article-message img.message-image { display: block; width: 100%; height: auto; border: 1px solid $border; border-radius: 6px; background: $codeBg; -webkit-touch-callout: none; transition: opacity .15s ease; }
+  .feed-article-message img.message-image.cp-cover { aspect-ratio: 1264 / 568; object-fit: cover; border: none; border-radius: 8px; background: $codeBg; }
   .feed-article-message img.message-image:active { opacity: .82; }
   .feed-article-message .image-caption { margin: 6px 2px 0; font-size: 13px; line-height: 1.5; color: $muted; text-align: center; word-break: break-word; }
   .feed-article-message a { color: $link; text-decoration: none; word-break: break-all; }

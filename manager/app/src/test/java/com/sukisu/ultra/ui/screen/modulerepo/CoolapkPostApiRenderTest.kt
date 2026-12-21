@@ -107,6 +107,69 @@ class CoolapkPostApiRenderTest {
     }
 
     @Test
+    fun rendersArticleCoverBeforeBodyAndKeepsItInGalleryOnce() {
+        val feedObj = feed(
+            """
+            {
+              "title":"图文封面测试",
+              "feedType":"feedArticle",
+              "message_cover":"http://image.coolapk.com/feed_cover/2026/1107/cover@1264x568.jpg",
+              "picArr":[
+                "http://image.coolapk.com/feed_cover/2026/1107/cover@1264x568.jpg",
+                "http://image.coolapk.com/feed/body.png"
+              ],
+              "message_raw_output":[
+                {"type":"text","message":"正文第一段"},
+                {"type":"image","url":"http://image.coolapk.com/feed/body.png","description":""}
+              ]
+            }
+            """.trimIndent(),
+        )
+        val fragment = CoolapkPostLoader.buildApiFragment(feedObj)
+        val parsed = Jsoup.parseBodyFragment(fragment)
+        val cover = parsed.selectFirst("img.message-image.cp-cover")
+        assertTrue(cover != null)
+        assertEquals("https://image.coolapk.com/feed_cover/2026/1107/cover@1264x568.jpg", cover?.attr("src"))
+        assertTrue(fragment.indexOf("cover@1264x568.jpg") < fragment.indexOf("正文第一段"))
+        // 封面与正文图片各出现一次，picArr 中的同地址封面不会被追加到末尾。
+        assertEquals(2, parsed.select("img.message-image").size)
+        val images = extractCoolapkPostImages(fragment)
+        assertEquals(2, images.size)
+        assertEquals("https://image.coolapk.com/feed_cover/2026/1107/cover@1264x568.jpg", images.first().url)
+        assertEquals("https://image.coolapk.com/feed/body.png", images.last().url)
+    }
+
+    @Test
+    fun usesLegacyTopModelAsCoverAndTitleFallback() {
+        val feedObj = feed(
+            """
+            {
+              "feedType":"feedArticle",
+              "is_html_article":1,
+              "message_raw_output":[
+                {"type":"top","url":"http://image.coolapk.com/feed/legacy_cover.png","description":"旧版题图标题"},
+                {"type":"text","message":"旧图文正文"},
+                {"type":"image","url":"http://image.coolapk.com/feed/legacy_body.png","description":""},
+                {"type":"bottom","message":"页尾占位不应出现"}
+              ]
+            }
+            """.trimIndent(),
+        )
+        val fragment = CoolapkPostLoader.buildApiFragment(feedObj)
+        val parsed = Jsoup.parseBodyFragment(fragment)
+
+        assertEquals("旧版题图标题", parsed.selectFirst(".cp-title")?.text())
+        val cover = parsed.selectFirst("img.message-image.cp-cover")
+        assertEquals("https://image.coolapk.com/feed/legacy_cover.png", cover?.attr("src"))
+        assertTrue(fragment.indexOf("legacy_cover.png") < fragment.indexOf("旧图文正文"))
+        assertEquals(2, parsed.select("img.message-image").size)
+        assertFalse(fragment.contains("页尾占位不应出现"))
+        // top 只当封面/标题用，不再重复进正文；封面在相册里只出现一次。
+        val images = extractCoolapkPostImages(fragment)
+        assertEquals(listOf("https://image.coolapk.com/feed/legacy_cover.png", "https://image.coolapk.com/feed/legacy_body.png"), images.map { it.url })
+    }
+
+    @Test
     fun rejectsExternalDataImagesButKeepsEmbeddedEmoji() {
         val sanitized = CoolapkPostLoader.sanitizeArticle(
             Jsoup.parseBodyFragment(
