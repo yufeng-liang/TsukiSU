@@ -72,10 +72,13 @@ class KernelSUApplication : Application(), ViewModelStoreOwner, coil.ImageLoader
             .readTimeout(30, TimeUnit.SECONDS)
             .writeTimeout(30, TimeUnit.SECONDS)
             .addInterceptor { block ->
+                // 只给没显式指定的请求头兜底；酷安图床等图片请求会自带移动端 UA，
+                // 之前无条件覆盖成 SukiSU/… 导致全屏看图加载不了、界面一直转圈。
                 block.proceed(
-                    block.request().newBuilder()
-                        .header("User-Agent", "SukiSU/${BuildConfig.VERSION_CODE}")
-                        .header("Accept-Language", Locale.getDefault().toLanguageTag()).build()
+                    block.request().withDefaultHeaders(
+                        defaultUserAgent = "SukiSU/${BuildConfig.VERSION_CODE}",
+                        acceptLanguage = Locale.getDefault().toLanguageTag(),
+                    )
                 )
             }
             .build()

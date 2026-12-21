@@ -113,6 +113,12 @@ private val COOLAPK_IMAGE_HEADERS = mapOf(
     "Referer" to COOLAPK_POST_BASE_URL,
 )
 
+/** 酷安图床的图片请求头：只对酷安域名生效，避免把移动端 UA/Referer 带给第三方图床。 */
+internal fun coolapkImageHeadersFor(url: String): Map<String, String> {
+    val host = url.trim().toHttpUrlOrNull()?.host ?: return emptyMap()
+    return if (isCoolapkHost(host)) COOLAPK_IMAGE_HEADERS else emptyMap()
+}
+
 private val COOLAPK_POST_FEED_PATH = Regex("""/(?:m/)?feed/(\d+)""", RegexOption.IGNORE_CASE)
 private val COOLAPK_GENERIC_IMAGE_ALTS = setOf("图片", "image", "img", "photo", "pic", "picture")
 private val COOLAPK_EMOJI_SHORTCODE = Regex("""\[([^\]\r\n]{1,20})\]""")

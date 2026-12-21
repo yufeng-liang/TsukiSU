@@ -1348,7 +1348,6 @@ private fun CoolapkPostPageMiuix(
                     top = innerPadding.calculateTopPadding(),
                     start = innerPadding.calculateStartPadding(layoutDirection),
                     end = innerPadding.calculateEndPadding(layoutDirection),
-                    bottom = innerPadding.calculateBottomPadding(),
                 ),
         ) {
             val fragment = state.fragment
@@ -1371,28 +1370,40 @@ private fun CoolapkPostPageMiuix(
                             .weight(1f)
                             .fillMaxWidth(),
                     )
-                    HorizontalDivider(
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                        thickness = 0.5.dp,
-                        color = colorScheme.outline.copy(alpha = 0.5f),
-                    )
-                    MiuixButton(
-                        onClick = { onOpenPost(sourceUrl) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp)
-                            .padding(top = 8.dp, bottom = 8.dp),
-                        colors = MiuixButtonDefaults.buttonColorsPrimary(),
+                    // 底部操作栏走玻璃底板，和评论区发布条同一套吸底样式；
+                    // 按钮高度/字号对齐其他底栏主操作（46dp 胶囊 + 16sp Medium）。
+                    GlassBarSurface(
+                        modifier = Modifier.fillMaxWidth(),
+                        backdrop = backdrop,
                     ) {
-                        Text(
-                            text = stringResource(R.string.module_coolapk_post_open),
-                            style = MiuixTheme.textStyles.body2,
-                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .navigationBarsPadding()
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                        ) {
+                            MiuixButton(
+                                onClick = { onOpenPost(sourceUrl) },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(46.dp),
+                                cornerRadius = 23.dp,
+                                colors = MiuixButtonDefaults.buttonColorsPrimary(),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.module_coolapk_post_open),
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Medium,
+                                )
+                            }
+                        }
                     }
                 }
 
                 state.error != null -> Box(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(bottom = innerPadding.calculateBottomPadding()),
                     contentAlignment = Alignment.Center,
                 ) {
                     CoolapkPostErrorCardMiuix(
@@ -1405,7 +1416,9 @@ private fun CoolapkPostPageMiuix(
                 }
 
                 else -> Box(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(bottom = innerPadding.calculateBottomPadding()),
                     contentAlignment = Alignment.Center,
                 ) {
                     InfiniteProgressIndicator()

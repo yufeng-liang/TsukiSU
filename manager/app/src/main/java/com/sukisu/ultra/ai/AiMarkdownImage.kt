@@ -40,6 +40,7 @@ import coil.compose.AsyncImage
 import coil.compose.AsyncImagePainter
 import coil.request.ImageRequest
 import com.sukisu.ultra.R
+import com.sukisu.ultra.ui.screen.modulerepo.coolapkImageHeadersFor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -64,9 +65,12 @@ internal fun AiMarkdownImage(
     modifier: Modifier = Modifier,
 ) {
     val source = remember(image.url) { parseAiMarkdownImageSource(image.url) }
-    val previewImage = remember(source, image.url) {
+    val headers = remember(source) {
+        (source as? AiMarkdownImageSource.Network)?.let { coolapkImageHeadersFor(it.url) }.orEmpty()
+    }
+    val previewImage = remember(source, image.url, headers) {
         when (source) {
-            is AiMarkdownImageSource.Network -> AiPreviewImage.RemoteUrl(source.url)
+            is AiMarkdownImageSource.Network -> AiPreviewImage.RemoteUrl(source.url, headers)
             is AiMarkdownImageSource.Inline -> AiPreviewImage.DataUri(image.url.trim())
             null -> null
         }
@@ -94,6 +98,7 @@ internal fun AiMarkdownImage(
     when (source) {
         is AiMarkdownImageSource.Network -> AiMarkdownNetworkImage(
             url = source.url,
+            headers = headers,
             image = image,
             placeholderBackground = placeholderBackground,
             placeholderTextColor = placeholderTextColor,
@@ -189,6 +194,7 @@ internal fun AiMarkdownImage(
 @Composable
 private fun AiMarkdownNetworkImage(
     url: String,
+    headers: Map<String, String>,
     image: MarkdownInline.Image,
     placeholderBackground: Color,
     placeholderTextColor: Color,
@@ -198,10 +204,13 @@ private fun AiMarkdownNetworkImage(
     onClick: () -> Unit,
 ) {
     val context = LocalContext.current
-    val request = remember(url) {
+    val request = remember(url, headers) {
         ImageRequest.Builder(context)
             .data(url)
             .crossfade(false)
+            .apply {
+                headers.forEach { (name, value) -> addHeader(name, value) }
+            }
             .build()
     }
     var loading by remember(url) { mutableStateOf(true) }

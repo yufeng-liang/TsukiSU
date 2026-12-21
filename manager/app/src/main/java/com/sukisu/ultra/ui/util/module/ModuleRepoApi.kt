@@ -3,6 +3,9 @@ package com.sukisu.ultra.ui.util.module
 import com.sukisu.ultra.data.repository.KERNELSU_REGISTRY_BASE
 import com.sukisu.ultra.data.repository.registryDocumentUrl
 import com.sukisu.ultra.data.model.GitHubRepoAddress
+import com.sukisu.ultra.data.model.isContentAddressedAssetName
+import com.sukisu.ultra.data.model.normalizeSha256Digest
+import com.sukisu.ultra.data.model.readableReleaseAssetName
 import com.sukisu.ultra.ksuApp
 import com.sukisu.ultra.ui.screen.modulerepo.RepoModuleArg
 import com.sukisu.ultra.ui.util.isNetworkAvailable
@@ -178,7 +181,23 @@ private suspend fun fetchMmrlModuleDetail(module: RepoModuleArg): ModuleDetail? 
                 }
             }.awaitAll()
 
-            mergeGithubReleases(indexed, githubDeferred?.await().orEmpty())
+            val merged = mergeGithubReleases(indexed, githubDeferred?.await().orEmpty())
+            // 索引镜像按 sha256 命名上传包；对齐不到 GitHub 原始资产名时，至少用模块名 + 版本号兜底，
+            // 不让版本页和下载提示直接显示一串哈希。
+            merged.map { release ->
+                val releaseVersion = release.tagName.ifBlank { release.name }
+                release.copy(
+                    assets = release.assets.map { asset ->
+                        asset.copy(
+                            name = readableReleaseAssetName(
+                                asset.name,
+                                module.moduleName,
+                                releaseVersion,
+                            )
+                        )
+                    }
+                )
+            }
         }
         readmeDeferred.await() to releasesDeferred.await()
     }
@@ -329,6 +348,7 @@ internal fun mergeGithubReleases(
                 // GitHub 的 Release 当前标记为预发布时也要带上：索引版本可能是旧数据或手工投稿，
                 // 没有 prerelease 字段，合并后不能把 GitHub 的预发布状态丢掉。
                 prerelease = rel.prerelease || gh.prerelease,
+                assets = restoreIndexedAssetNames(rel.assets, gh.assets),
             )
         }
     }
@@ -341,6 +361,25 @@ internal fun mergeGithubReleases(
 }
 
 private fun normalizeReleaseTag(raw: String): String = raw.trim().lowercase()
+
+/**
+ * 索引里的下载地址被镜像成内容寻址文件名（`<sha256>.zip`）时，用同一摘要的 GitHub 原始资产名替换展示名。
+ * 只改名称，下载地址、大小与校验摘要保持索引原值，避免破坏镜像地址和完整性校验。
+ */
+private fun restoreIndexedAssetNames(
+    indexedAssets: List<ReleaseAssetInfo>,
+    githubAssets: List<ReleaseAssetInfo>,
+): List<ReleaseAssetInfo> = indexedAssets.map { asset ->
+    if (!isContentAddressedAssetName(asset.name)) return@map asset
+    val digest = normalizeSha256Digest(asset.sha256)
+    if (digest.isEmpty()) return@map asset
+    val matchedName = githubAssets.firstOrNull { candidate ->
+        normalizeSha256Digest(candidate.sha256) == digest &&
+            candidate.name.isNotBlank() &&
+            !isContentAddressedAssetName(candidate.name)
+    }?.name?.trim()
+    if (matchedName.isNullOrEmpty()) asset else asset.copy(name = matchedName)
+}
 
 /**
  * 索引没给 README 地址时的兜底：公开仓库的 README 通常在默认分支根目录。
@@ -373,6 +412,7 @@ suspend fun fetchModuleDetailById(moduleId: String): ModuleDetail? {
         detailUrl = url,
         baseUrl = KERNELSU_REGISTRY_BASE,
         moduleId = moduleId,
+        moduleName = moduleId,
     )
 }
 
@@ -382,15 +422,17 @@ private suspend fun fetchRegistryModuleDetail(module: RepoModuleArg, detailUrl: 
         detailUrl = detailUrl,
         baseUrl = module.registryBaseUrl ?: KERNELSU_REGISTRY_BASE,
         moduleId = module.moduleId,
+        moduleName = module.moduleName,
     )
 
 private suspend fun fetchRegistryModuleDetail(
     detailUrl: String,
     baseUrl: String,
     moduleId: String,
+    moduleName: String,
 ): ModuleDetail? {
     val body = fetchText(detailUrl) ?: return null
-    val parsed = runCatching { parseRegistryDetail(body, baseUrl, moduleId) }.getOrNull() ?: return null
+    val parsed = runCatching { parseRegistryDetail(body, baseUrl, moduleId, moduleName) }.getOrNull() ?: return null
     // The readme is a path on the registry, served as HTML, and only worth a request when the
     // document names one.
     val readme = parsed.readmeUrl?.let { fetchText(it) }?.let { absolutizeSitePaths(it, baseUrl) }.orEmpty()
@@ -427,7 +469,12 @@ internal data class RegistryDetail(
  * is relative to the site root, which is why [baseUrl] is needed and the document's own address is
  * not.
  */
-internal fun parseRegistryDetail(body: String, baseUrl: String, moduleId: String): RegistryDetail {
+internal fun parseRegistryDetail(
+    body: String,
+    baseUrl: String,
+    moduleId: String,
+    moduleName: String = "",
+): RegistryDetail {
     val obj = JSONObject(body)
     val readmePath = obj.optString("readme", "").trim()
     val readmeUrl = readmePath.takeIf { it.isNotEmpty() }?.let { registryDocumentUrl(baseUrl, it) }
@@ -438,12 +485,19 @@ internal fun parseRegistryDetail(body: String, baseUrl: String, moduleId: String
         val r = releasesArray.optJSONObject(rIdx) ?: return@mapNotNull null
         val zip = r.optJSONObject("zip")
         val zipUrl = stripTicks(zip?.optString("url", "") ?: "").trim()
+        val tagName = r.optString("tag", "").trim().ifEmpty { r.optString("version", "").trim() }
+        val releaseName = r.optString("name", "").trim().ifEmpty { tagName }
         val assets = if (zip == null || zipUrl.isEmpty()) {
             emptyList()
         } else {
+            val rawAssetName = zip.optString("name", "").trim().ifEmpty { zipUrl.substringAfterLast('/') }
             listOf(
                 ReleaseAssetInfo(
-                    name = zip.optString("name", "").trim().ifEmpty { zipUrl.substringAfterLast('/') },
+                    name = readableReleaseAssetName(
+                        rawAssetName,
+                        moduleName.ifBlank { moduleId },
+                        tagName.ifEmpty { releaseName },
+                    ),
                     downloadUrl = zipUrl,
                     size = zip.optLong("size", 0L),
                     downloadCount = 0,
@@ -453,8 +507,8 @@ internal fun parseRegistryDetail(body: String, baseUrl: String, moduleId: String
             )
         }
         ReleaseInfo(
-            name = r.optString("name", "").trim().ifEmpty { r.optString("tag", "") },
-            tagName = r.optString("tag", "").trim().ifEmpty { r.optString("version", "") },
+            name = releaseName,
+            tagName = tagName,
             publishedAt = r.optString("publishedAt", ""),
             // The registry renders the changelog to HTML for us, like the module page it sits on.
             descriptionHTML = absolutizeSitePaths(r.optString("changelogHtml", ""), baseUrl),

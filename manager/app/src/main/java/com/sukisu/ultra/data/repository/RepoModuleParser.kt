@@ -9,6 +9,7 @@ import com.sukisu.ultra.data.model.MmrlVersion
 import com.sukisu.ultra.data.model.RepoModule
 import com.sukisu.ultra.data.model.RegistryModuleInfo
 import com.sukisu.ultra.data.model.ReleaseAsset
+import com.sukisu.ultra.data.model.readableReleaseAssetName
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Instant
@@ -218,7 +219,11 @@ object RepoModuleParser {
             latestRelease = lrName
             latestReleaseTime = lrTime
             if (lrUrl.isNotEmpty()) {
-                val fileName = lrUrl.substringAfterLast('/')
+                val fileName = readableReleaseAssetName(
+                    lrUrl.substringAfterLast('/'),
+                    moduleName,
+                    lrName,
+                )
                 latestAsset = ReleaseAsset(name = fileName, downloadUrl = lrUrl, size = 0L)
             }
         }
@@ -314,7 +319,11 @@ object RepoModuleParser {
             latestPrerelease = latest?.prerelease == true,
             latestAsset = latest?.let {
                 ReleaseAsset(
-                    name = it.zipUrl.substringAfterLast('/'),
+                    name = readableReleaseAssetName(
+                        it.zipUrl.substringAfterLast('/'),
+                        moduleName,
+                        it.version,
+                    ),
                     downloadUrl = it.zipUrl,
                     size = it.size,
                     sha256 = it.sha256.ifBlank { it.repoDigest },

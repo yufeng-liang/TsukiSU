@@ -2,6 +2,7 @@ package com.sukisu.ultra.ui.screen.modulerepo
 
 import android.os.Parcelable
 import com.sukisu.ultra.data.model.RepoModule
+import com.sukisu.ultra.data.model.readableReleaseAssetName
 import com.sukisu.ultra.R
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
@@ -155,7 +156,11 @@ internal fun repoModuleReleases(module: RepoModule): List<ReleaseArg> {
                 publishedAt = version.time,
                 assets = listOf(
                     ReleaseAssetArg(
-                        name = version.zipUrl.substringAfterLast('/'),
+                        name = readableReleaseAssetName(
+                            version.zipUrl.substringAfterLast('/'),
+                            module.moduleName,
+                            version.version,
+                        ),
                         downloadUrl = version.zipUrl,
                         size = version.size,
                         downloadCount = 0,

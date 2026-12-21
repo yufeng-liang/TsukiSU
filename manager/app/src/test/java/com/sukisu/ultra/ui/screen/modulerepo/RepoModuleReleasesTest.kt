@@ -127,6 +127,32 @@ class RepoModuleReleasesTest {
     }
 
     @Test
+    fun `content addressed mmrl zip url falls back to readable asset name`() {
+        val digest = "c7b99d668db58bb0acb51cbb01859b8c7736b978957d4dcad83bd177edb65e4d"
+        val mmrl = MmrlModuleInfo(
+            readmeUrl = null,
+            supportUrl = null,
+            versions = listOf(
+                MmrlVersion(
+                    version = "oss-179",
+                    versionCode = 7304662,
+                    timestamp = 0,
+                    time = "2026-12-11T12:19:10Z",
+                    zipUrl = "https://mirror.example/$digest.zip",
+                    zipUrlFallback = null,
+                    changelogUrl = null,
+                    size = 10,
+                ),
+            ),
+        )
+
+        val asset = repoModuleReleases(module(mmrl = mmrl)).single().assets.single()
+
+        assertEquals("Module-oss-179.zip", asset.name)
+        assertEquals("https://mirror.example/$digest.zip", asset.downloadUrl)
+    }
+
+    @Test
     fun `prerelease flag from mmrl version is carried to release args`() {
         val mmrl = MmrlModuleInfo(
             readmeUrl = null,

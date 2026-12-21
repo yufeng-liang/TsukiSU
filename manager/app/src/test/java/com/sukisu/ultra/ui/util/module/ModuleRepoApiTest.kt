@@ -133,6 +133,62 @@ class ModuleRepoApiTest {
     }
 
     @Test
+    fun mergeGithubReleasesRestoresContentAddressedAssetNameByDigest() {
+        val digest = "c7b99d668db58bb0acb51cbb01859b8c7736b978957d4dcad83bd177edb65e4d"
+        val indexed = listOf(
+            ReleaseInfo(
+                name = "oss-179",
+                tagName = "oss-179",
+                publishedAt = "2026-12-11T12:19:10Z",
+                descriptionHTML = "",
+                changelogUrl = null,
+                assets = listOf(
+                    ReleaseAssetInfo(
+                        name = "$digest.zip",
+                        downloadUrl = "https://mirror.example/assets/$digest.zip",
+                        size = 2631968,
+                        downloadCount = 0,
+                        sha256 = digest,
+                    )
+                ),
+                repoTag = "oss-179",
+            )
+        )
+        val github = listOf(
+            ReleaseInfo(
+                name = "oss-179",
+                tagName = "oss-179",
+                publishedAt = "2026-12-11T12:19:10Z",
+                descriptionHTML = "release notes",
+                changelogUrl = "https://github.com/o/r/releases/tag/oss-179",
+                assets = listOf(
+                    ReleaseAssetInfo(
+                        name = "HMA-OSS-ZYGISK-oss-179-debug.zip",
+                        downloadUrl = "https://github.com/o/r/releases/download/oss-179/debug.zip",
+                        size = 10571154,
+                        downloadCount = 1,
+                        sha256 = "sha256:${"eb5b034f".repeat(8)}",
+                    ),
+                    ReleaseAssetInfo(
+                        name = "HMA-OSS-ZYGISK-oss-179-release.zip",
+                        downloadUrl = "https://github.com/o/r/releases/download/oss-179/release.zip",
+                        size = 2631968,
+                        downloadCount = 2,
+                        sha256 = "sha256:$digest",
+                    ),
+                ),
+            )
+        )
+
+        val asset = mergeGithubReleases(indexed, github).single().assets.single()
+
+        assertEquals("HMA-OSS-ZYGISK-oss-179-release.zip", asset.name)
+        assertEquals("https://mirror.example/assets/$digest.zip", asset.downloadUrl)
+        assertEquals(digest, asset.sha256)
+        assertEquals(2631968L, asset.size)
+    }
+
+    @Test
     fun mergeGithubReleasesKeepsIndexedListWhenGithubIsEmpty() {
         val indexed = listOf(
             ReleaseInfo("1.0", "v1.0", "2026-01-01T00:00:00Z", "html", null, emptyList())

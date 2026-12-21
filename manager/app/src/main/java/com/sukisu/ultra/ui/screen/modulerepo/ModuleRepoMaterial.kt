@@ -110,6 +110,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import com.sukisu.ultra.R
@@ -1761,7 +1762,6 @@ private fun CoolapkPostPageMaterial(
                 top = innerPadding.calculateTopPadding(),
                 start = innerPadding.calculateStartPadding(layoutDirection),
                 end = innerPadding.calculateEndPadding(layoutDirection),
-                bottom = innerPadding.calculateBottomPadding(),
             ),
     ) {
         val fragment = state.fragment
@@ -1784,25 +1784,41 @@ private fun CoolapkPostPageMaterial(
                         .weight(1f)
                         .fillMaxWidth(),
                 )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                FilledTonalButton(
-                    onClick = { onOpenPost(sourceUrl) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                // 与 WizardBottomBar / CommentsComposerMaterial 同一套吸底样式：
+                // 底部操作栏自绘导航栏内边距，主按钮 46dp 胶囊 + 16sp 文案。
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    tonalElevation = 3.dp,
                 ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Link,
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(text = stringResource(R.string.module_coolapk_post_open))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                    ) {
+                        Button(
+                            onClick = { onOpenPost(sourceUrl) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(46.dp),
+                            shape = RoundedCornerShape(23.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.module_coolapk_post_open),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Medium,
+                            )
+                        }
+                    }
                 }
             }
 
             state.error != null -> Box(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(bottom = innerPadding.calculateBottomPadding()),
                 contentAlignment = Alignment.Center,
             ) {
                 CoolapkPostErrorCardMaterial(
@@ -1815,7 +1831,9 @@ private fun CoolapkPostPageMaterial(
             }
 
             else -> Box(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(bottom = innerPadding.calculateBottomPadding()),
                 contentAlignment = Alignment.Center,
             ) {
                 LoadingIndicator()
