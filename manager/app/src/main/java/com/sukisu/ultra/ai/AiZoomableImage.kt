@@ -16,19 +16,22 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -50,10 +53,19 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImagePainter
@@ -65,6 +77,8 @@ import com.jvziyaoyao.scale.zoomable.pager.rememberZoomablePagerState
 import com.sukisu.ultra.R
 import java.io.File
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.cos
@@ -77,7 +91,13 @@ import kotlin.math.sqrt
  */
 internal sealed interface AiPreviewImage {
     data class LocalFile(val path: String) : AiPreviewImage
-    data class RemoteUrl(val url: String) : AiPreviewImage
+
+    /** [headers] 用于需要特定 UA / Referer 才放行的网络图床（例如酷安）；普通公网图片留空即可。 */
+    data class RemoteUrl(
+        val url: String,
+        val headers: Map<String, String> = emptyMap(),
+    ) : AiPreviewImage
+
     data class DataUri(val rawUrl: String) : AiPreviewImage
 
     companion object {
@@ -91,8 +111,9 @@ internal sealed interface AiPreviewImage {
  * - 底层直接用 `com.jvziyaoyao.scale:image-viewer` 的 [ImagePager]（rikkahub 用的同一个库）：
  *   双指缩放、放大后拖动带惯性滑动与边界回弹、双击缩放、旋转手势，未放大时左右滑动翻页，切页重置缩放；
  * - 图片加载中每页居中显示转圈指示；加载失败时保持加载态；
- * - 底部居中一个白色下载图标按钮，保存中显示“正在保存…”提示，完成后 toast 成功/失败；
- * - 单击图片关闭（rikkahub 默认不处理单击，这里保留本项目原有的点一下关闭），右上角保留关闭按钮，系统返回键也可关闭。
+ * - 长按图片弹出「保存到相册」按钮，保存中显示“正在保存…”提示，完成后 toast 成功/失败；
+ *   平时不显示任何常驻操作按钮，保证看图区域干净；
+ * - 单击图片关闭（弹出保存按钮时单击先收起按钮），右上角保留关闭按钮，系统返回键也可关闭。
  */
 @Composable
 internal fun AiImagePagerDialog(
@@ -100,6 +121,8 @@ internal fun AiImagePagerDialog(
     initialPage: Int,
     closeLabel: String,
     onDismiss: () -> Unit,
+    showPageIndicator: Boolean = false,
+    captions: List<String> = emptyList(),
 ) {
     if (images.isEmpty()) return
     val context = LocalContext.current
@@ -112,7 +135,25 @@ internal fun AiImagePagerDialog(
     val savingText = stringResource(R.string.ai_image_saving)
     val savedText = stringResource(R.string.ai_image_saved)
     val failedText = stringResource(R.string.ai_image_save_failed)
+    val density = LocalDensity.current
+    val caption = captions.getOrNull(state.currentPage)?.trim().orEmpty()
     var saving by remember { mutableStateOf(false) }
+    var saveActionVisible by remember { mutableStateOf(false) }
+    var captionHeightPx by remember { mutableStateOf(0) }
+    // 翻页后收起上一页弹出的保存按钮，避免把操作带到新图片上。
+    LaunchedEffect(state.currentPage) {
+        saveActionVisible = false
+    }
+    // 按钮弹出后 5 秒没有操作就自动收起，不在画面上常驻。
+    LaunchedEffect(saveActionVisible) {
+        if (saveActionVisible) {
+            delay(5_000L)
+            saveActionVisible = false
+        }
+    }
+    LaunchedEffect(caption) {
+        if (caption.isEmpty()) captionHeightPx = 0
+    }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -130,12 +171,32 @@ internal fun AiImagePagerDialog(
                 .background(Color.Black.copy(alpha = 0.78f)),
         ) {
             ImagePager(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .semantics {
+                        // TalkBack 用户没法“长按”原始手势层，通过自定义无障碍操作提供保存入口。
+                        customActions = listOf(
+                            CustomAccessibilityAction(saveLabel) {
+                                if (!saving) saveActionVisible = true
+                                true
+                            },
+                        )
+                    },
                 pagerState = state,
                 detectGesture = PagerGestureScope(
                     onTap = {
-                        haptics.tap()
-                        onDismiss()
+                        if (saveActionVisible) {
+                            saveActionVisible = false
+                        } else {
+                            haptics.tap()
+                            onDismiss()
+                        }
+                    },
+                    onLongPress = {
+                        if (!saving) {
+                            haptics.longPress()
+                            saveActionVisible = true
+                        }
                     },
                 ),
                 imageLoader = { index ->
@@ -148,40 +209,98 @@ internal fun AiImagePagerDialog(
                     }
                 },
             )
-            Row(
+            Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp)
                     .padding(bottom = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                IconButton(
-                    onClick = {
-                        if (saving) return@IconButton
-                        haptics.tap()
-                        saving = true
-                        val current = images.getOrElse(state.currentPage) { images.first() }
-                        // 与 rikkahub 一样：保存期间一直显示进行中提示，结束后收起再弹结果 toast
-                        val progressToast = Toast.makeText(context, savingText, Toast.LENGTH_LONG)
-                        progressToast.show()
-                        scope.launch {
-                            val ok = saveAiPreviewImageToGallery(context, current)
-                            progressToast.cancel()
-                            saving = false
-                            Toast.makeText(
-                                context,
-                                if (ok) savedText else failedText,
-                                Toast.LENGTH_SHORT,
-                            ).show()
-                        }
-                    },
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.FileDownload,
-                        contentDescription = saveLabel,
-                        tint = Color.White,
+                val captionHeightDp = with(density) { captionHeightPx.toDp() }
+                if (caption.isNotEmpty()) {
+                    Text(
+                        text = caption,
+                        color = Color.White,
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp,
+                        textAlign = TextAlign.Center,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .onSizeChanged { captionHeightPx = it.height }
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color.Black.copy(alpha = 0.45f))
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
                     )
                 }
+                if (saveActionVisible) {
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            // 浮在图注上方，不参与图注布局，弹出/收起时图注位置保持不动。
+                            .padding(
+                                bottom = if (caption.isNotEmpty()) captionHeightDp + 8.dp else 0.dp,
+                            )
+                            .clip(RoundedCornerShape(50))
+                            .background(Color.Black.copy(alpha = 0.62f))
+                            .clickable(enabled = !saving, role = Role.Button) {
+                                if (saving) return@clickable
+                                haptics.tap()
+                                saveActionVisible = false
+                                saving = true
+                                val current = images.getOrElse(state.currentPage) { images.first() }
+                                // 与 rikkahub 一样：保存期间一直显示进行中提示，结束后收起再弹结果 toast
+                                val progressToast = Toast.makeText(context, savingText, Toast.LENGTH_LONG)
+                                progressToast.show()
+                                scope.launch {
+                                    var ok = false
+                                    try {
+                                        ok = saveAiPreviewImageToGallery(context, current)
+                                    } finally {
+                                        // 看图页在保存途中被关闭时协程会被取消，也要收起进度提示。
+                                        progressToast.cancel()
+                                        saving = false
+                                    }
+                                    if (!isActive) return@launch
+                                    Toast.makeText(
+                                        context,
+                                        if (ok) savedText else failedText,
+                                        Toast.LENGTH_SHORT,
+                                    ).show()
+                                }
+                            }
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.FileDownload,
+                            contentDescription = null,
+                            tint = Color.White,
+                        )
+                        Text(
+                            text = saveLabel,
+                            color = Color.White,
+                            fontSize = 14.sp,
+                        )
+                    }
+                }
+            }
+            if (showPageIndicator && images.size > 1) {
+                Text(
+                    text = "${state.currentPage + 1} / ${images.size}",
+                    color = Color.White,
+                    fontSize = 13.sp,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .statusBarsPadding()
+                        .padding(top = 18.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(Color.Black.copy(alpha = 0.45f))
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                )
             }
             Box(
                 modifier = Modifier
@@ -190,7 +309,7 @@ internal fun AiImagePagerDialog(
                     .padding(16.dp)
                     .clip(CircleShape)
                     .background(Color.Black.copy(alpha = 0.45f))
-                    .clickable {
+                    .clickable(role = Role.Button) {
                         haptics.tap()
                         onDismiss()
                     }
@@ -211,17 +330,23 @@ internal fun AiImagePagerDialog(
 @Composable
 private fun rememberAiPreviewPainter(image: AiPreviewImage): Pair<Any?, Size?> = when (image) {
     is AiPreviewImage.LocalFile -> rememberCoilPreviewPainter(File(image.path))
-    is AiPreviewImage.RemoteUrl -> rememberCoilPreviewPainter(image.url)
+    is AiPreviewImage.RemoteUrl -> rememberCoilPreviewPainter(image.url, image.headers)
     is AiPreviewImage.DataUri -> rememberDataUriPreviewPainter(image.rawUrl)
 }
 
 @Composable
-private fun rememberCoilPreviewPainter(model: Any): Pair<Any?, Size?> {
+private fun rememberCoilPreviewPainter(
+    model: Any,
+    headers: Map<String, String> = emptyMap(),
+): Pair<Any?, Size?> {
     val context = LocalContext.current
-    val request = remember(model) {
+    val request = remember(model, headers) {
         ImageRequest.Builder(context)
             .data(model)
             .crossfade(false)
+            .apply {
+                headers.forEach { (name, value) -> addHeader(name, value) }
+            }
             .build()
     }
     val painter = rememberAsyncImagePainter(request)
@@ -301,7 +426,7 @@ internal suspend fun saveAiPreviewImageToGallery(
         saveImageToGallery(context, image.path)
     }
 
-    is AiPreviewImage.RemoteUrl -> saveAiUrlImageToGallery(context, image.url)
+    is AiPreviewImage.RemoteUrl -> saveAiUrlImageToGallery(context, image.url, image.headers)
     is AiPreviewImage.DataUri -> saveAiUrlImageToGallery(context, image.rawUrl)
 }
 

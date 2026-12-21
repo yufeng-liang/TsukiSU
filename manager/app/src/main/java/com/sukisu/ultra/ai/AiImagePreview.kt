@@ -221,7 +221,11 @@ internal fun saveImageToGallery(context: Context, path: String): Boolean = runCa
  * Markdown 图片 / base64 图片存相册：支持 data:image base64 与 http(s) 网络图。
  * 对应 rikkahub FilesManager.saveMessageImage 的多种来源，额外做了 20MB 大小上限与 10s/20s 超时保护。
  */
-internal suspend fun saveAiUrlImageToGallery(context: Context, rawUrl: String): Boolean =
+internal suspend fun saveAiUrlImageToGallery(
+    context: Context,
+    rawUrl: String,
+    headers: Map<String, String> = emptyMap(),
+): Boolean =
     withContext(Dispatchers.IO) {
         runCatching {
             val url = rawUrl.trim()
@@ -235,7 +239,7 @@ internal suspend fun saveAiUrlImageToGallery(context: Context, rawUrl: String): 
                 url.startsWith("http://", ignoreCase = true) ||
                     url.startsWith("https://", ignoreCase = true) -> {
                     if (url.length > MAX_REMOTE_IMAGE_URL_LENGTH) return@runCatching false
-                    downloadRemoteImageBytes(url) ?: return@runCatching false
+                    downloadRemoteImageBytes(url, headers) ?: return@runCatching false
                 }
 
                 else -> return@runCatching false
@@ -249,7 +253,10 @@ internal suspend fun saveAiUrlImageToGallery(context: Context, rawUrl: String): 
         }.getOrDefault(false)
     }
 
-private fun downloadRemoteImageBytes(url: String): ByteArray? {
+private fun downloadRemoteImageBytes(
+    url: String,
+    headers: Map<String, String> = emptyMap(),
+): ByteArray? {
     // 公网 Markdown 图：http/https 都放行，但内网/环回/链路本地/元数据主机禁止，
     // 每一跳重定向都重新过 scheme + 主机名校验，DNS 建连侧再复验一次。
     val guarded = AiImageUrlGuard.validate(url, AiImageUrlGuard.Policy.PUBLIC_MARKDOWN) ?: return null
@@ -261,7 +268,10 @@ private fun downloadRemoteImageBytes(url: String): ByteArray? {
             AiImageUrlGuard.redirectGuardInterceptor(AiImageUrlGuard.Policy.PUBLIC_MARKDOWN, null),
         )
         .build()
-    val request = Request.Builder().url(guarded).build()
+    val request = Request.Builder()
+        .url(guarded)
+        .apply { headers.forEach { (name, value) -> header(name, value) } }
+        .build()
     return runCatching {
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) return@use null
