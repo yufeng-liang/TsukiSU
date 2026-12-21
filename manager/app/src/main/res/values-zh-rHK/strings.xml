@@ -171,6 +171,8 @@
     <string name="settings_transition_style_summary">頁面切換時播放的過渡動畫</string>
     <string name="settings_transition_style_miuix">MIUIX</string>
     <string name="settings_transition_style_aosp">AOSP</string>
+    <string name="settings_one_shot_transition">一鏡到底</string>
+    <string name="settings_one_shot_transition_summary">適合的卡片與清單項目展開為詳情頁時使用連續的共享元素過渡，其餘頁面沿用上方轉場風格；自訂背景下不生效</string>
     <string name="settings_module_check_update">檢查模組更新</string>
     <string name="settings_auto_delete_module_zip">安裝後刪除模組壓縮檔</string>
     <string name="settings_auto_delete_module_zip_summary">安裝成功後自動刪除模組壓縮檔，包含手動選擇、模組更新及從倉庫下載的</string>

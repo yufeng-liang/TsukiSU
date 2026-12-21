@@ -102,6 +102,8 @@ import com.sukisu.ultra.ui.util.BlurredBar
 import com.sukisu.ultra.ui.util.drawPainterCover
 import com.sukisu.ultra.ui.util.module.LatestVersionInfo
 import com.sukisu.ultra.ui.util.rememberBlurBackdrop
+import com.sukisu.ultra.ui.util.oneShotSource
+import com.sukisu.ultra.ui.navigation3.Route
 import androidx.compose.ui.draw.alpha
 import com.sukisu.ultra.ui.component.background.DynamicWallpaperBackground
 import com.sukisu.ultra.ui.theme.AiAssistantMaterialTheme
@@ -1178,8 +1180,21 @@ private fun HideEnvCardMiuix(
     modifier: Modifier = Modifier,
 ) {
     val fraction = (entry.settledSteps.toFloat() / entry.totalSteps.coerceAtLeast(1)).coerceIn(0f, 1f)
+    // 与 HomeScreen.onOpenHideEnv 的分支保持一致：进行中去向导（带上高亮步骤），已完成去看专栏。
+    val oneShotRoute = if (done) {
+        Route.ModuleColumn(entry.columnId)
+    } else {
+        Route.ColumnWizard(entry.columnId, entry.topicId, entry.nextStepId)
+    }
     AppCard(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .oneShotSource(
+                route = oneShotRoute,
+                containerColor = MiuixTheme.colorScheme.surfaceContainer,
+                cornerRadius = CardDefaults.CornerRadius,
+                sourceKey = "home-hide-env-miuix",
+            ),
         onClick = onClick,
     ) {
         Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {

@@ -90,9 +90,12 @@ import com.sukisu.ultra.ui.component.material.SegmentedColumn
 import com.sukisu.ultra.ui.component.material.SegmentedItem
 import com.sukisu.ultra.ui.component.material.SegmentedListItem
 import com.sukisu.ultra.ui.component.material.TonalCard
+import com.sukisu.ultra.ui.component.material.LocalListItemShapes
+import com.sukisu.ultra.ui.navigation3.Route
 import com.sukisu.ultra.ui.component.statustag.StatusTag
 import com.sukisu.ultra.ui.theme.LocalBackgroundImagePath
 import com.sukisu.ultra.ui.util.ownerNameForUid
+import com.sukisu.ultra.ui.util.oneShotSource
 import com.sukisu.ultra.ui.viewmodel.AppSortType
 
 private val AppIconShape = RoundedCornerShape(14.dp)
@@ -348,6 +351,7 @@ fun SuperUserPagerMaterial(
                                         @Composable {
                                             SearchGroupItem(
                                                 group = group,
+                                                sourceKeyPrefix = "recent",
                                                 closeSearch = closeSearch,
                                                 onOpenProfile = actions.onOpenProfile,
                                             )
@@ -379,6 +383,7 @@ fun SuperUserPagerMaterial(
                             SegmentedItem(index = index, count = uiState.searchResults.size) {
                                 SearchGroupItem(
                                     group = group,
+                                    sourceKeyPrefix = "search",
                                     closeSearch = closeSearch,
                                     onOpenProfile = actions.onOpenProfile,
                                 )
@@ -533,11 +538,13 @@ private fun SearchGroupItem(
     group: GroupedApps,
     closeSearch: () -> Unit,
     onOpenProfile: (GroupedApps) -> Unit,
+    sourceKeyPrefix: String = "search",
 ) {
     Column {
         GroupItem(
             group = group,
             selected = false,
+            sourceKeyPrefix = sourceKeyPrefix,
             onToggleExpand = {},
         ) {
             closeSearch()
@@ -614,6 +621,7 @@ private fun GroupItem(
     group: GroupedApps,
     selected: Boolean,
     onToggleExpand: () -> Unit,
+    sourceKeyPrefix: String = "main",
     onClickPrimary: () -> Unit,
 ) {
     val bg = colorScheme.primary
@@ -643,6 +651,12 @@ private fun GroupItem(
         selected = selected,
         onClick = onClickPrimary,
         onLongClick = if (group.apps.size > 1) onToggleExpand else null,
+        modifier = Modifier.oneShotSource(
+            route = Route.AppProfile(group.uid),
+            containerColor = colorScheme.surfaceBright,
+            shape = LocalListItemShapes.current?.shape ?: MaterialTheme.shapes.large,
+            sourceKey = "app-profile-material-$sourceKeyPrefix-${group.uid}",
+        ),
         headlineContent = {
             Text(
                 text = if (group.apps.size > 1) ownerNameForUid(group.uid) else group.primary.label,

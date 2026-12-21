@@ -92,6 +92,9 @@ import com.sukisu.ultra.ui.component.statustag.StatusTag
 import com.sukisu.ultra.ui.theme.LocalBackgroundImagePath
 import com.sukisu.ultra.ui.theme.LocalEnableBlur
 import com.sukisu.ultra.ui.theme.backgroundAwareCardColors
+import com.sukisu.ultra.ui.util.oneShotSource
+import com.sukisu.ultra.ui.navigation3.Route
+import top.yukonga.miuix.kmp.basic.CardDefaults
 import com.sukisu.ultra.ui.theme.isInDarkTheme
 import com.sukisu.ultra.ui.util.BlurredBar
 import com.sukisu.ultra.ui.util.horizontalOnly
@@ -439,6 +442,7 @@ fun SuperUserPagerMiuix(
                                 Column {
                                     GroupItem(
                                         group = group,
+                                        sourceKeyPrefix = "recent",
                                         onToggleExpand = {},
                                     ) {
                                         actions.onOpenProfile(group)
@@ -484,6 +488,7 @@ fun SuperUserPagerMiuix(
                             Column {
                                 GroupItem(
                                     group = group,
+                                    sourceKeyPrefix = "search",
                                     onToggleExpand = {
                                         if (group.apps.size > 1) {
                                             expandedSearchUids.value =
@@ -632,6 +637,7 @@ fun SuperUserPagerMiuix(
                             Column {
                                 GroupItem(
                                     group = group,
+                                    sourceKeyPrefix = "main",
                                     onToggleExpand = {
                                         if (group.apps.size > 1) {
                                             expandedUids.value =
@@ -709,6 +715,7 @@ private fun SimpleAppItem(
 private fun GroupItem(
     group: GroupedApps,
     onToggleExpand: () -> Unit,
+    sourceKeyPrefix: String = "main",
     onClickPrimary: () -> Unit,
 ) {
     val isInDarkTheme = isInDarkTheme()
@@ -731,7 +738,13 @@ private fun GroupItem(
     AppCard(
         modifier = Modifier
             .padding(horizontal = 12.dp)
-            .padding(bottom = 12.dp),
+            .padding(bottom = 12.dp)
+            .oneShotSource(
+                route = Route.AppProfile(group.uid),
+                containerColor = colorScheme.surfaceContainer,
+                cornerRadius = CardDefaults.CornerRadius,
+                sourceKey = "app-profile-miuix-$sourceKeyPrefix-${group.uid}",
+            ),
         colors = backgroundAwareCardColors(),
         onClick = onClickPrimary,
         onLongPress = if (group.apps.size > 1) onToggleExpand else null,

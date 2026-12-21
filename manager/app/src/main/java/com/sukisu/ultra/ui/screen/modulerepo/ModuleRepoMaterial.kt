@@ -165,6 +165,7 @@ import com.sukisu.ultra.ui.navigation3.LocalNavigator
 import com.sukisu.ultra.ui.navigation3.Route
 import com.sukisu.ultra.ui.util.ModuleComments.CommentItem
 import com.sukisu.ultra.ui.util.ModuleComments
+import com.sukisu.ultra.ui.util.oneShotSource
 import com.sukisu.ultra.ui.viewmodel.ModuleCommentsViewModel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -285,6 +286,8 @@ fun ModuleRepoScreenMaterial(
                         installedModules = state.installedModules,
                         unsupportedLikeIds = state.unsupportedLikeIds,
                         onToggleLike = actions.onToggleLike,
+                        detailOneShotRoute = actions.detailOneShotRoute,
+                        oneShotKeyPrefix = "search",
                         onModuleClick = {
                             closeSearch()
                             actions.onOpenRepoDetail(it)
@@ -439,6 +442,8 @@ fun ModuleRepoScreenMaterial(
                     installedModules = state.installedModules,
                     unsupportedLikeIds = state.unsupportedLikeIds,
                     onToggleLike = actions.onToggleLike,
+                    detailOneShotRoute = actions.detailOneShotRoute,
+                    oneShotKeyPrefix = "main",
                     onModuleClick = actions.onOpenRepoDetail
                 )
             }
@@ -490,6 +495,10 @@ private fun RepoModuleList(
     /** 点赞接口 404 的模块：底栏把点赞控件整块收起，不摆一个必然失败的按钮。 */
     unsupportedLikeIds: Set<String> = emptySet(),
     onToggleLike: (RepoModule) -> Unit = {},
+    /** 一镜到底：模块卡片绑定的目标 route；与点击推入的 route 必须逐字段相等。 */
+    detailOneShotRoute: ((RepoModule) -> Route.ModuleRepoDetail)? = null,
+    /** 主列表与搜索列表可能同时组合，sourceKey 用前缀区分，避免同 origin 下重复。 */
+    oneShotKeyPrefix: String = "main",
     onModuleClick: (RepoModule) -> Unit,
     /** 当前列表来自磁盘快照（[RepoIndexCache]）：列表顶部挂一条「离线缓存 · 更新于」提示。 */
     indexCached: Boolean = false,
@@ -585,7 +594,14 @@ private fun RepoModuleList(
             val likeUnsupported = module.moduleId in unsupportedLikeIds
 
             TonalCard(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .oneShotSource(
+                        route = detailOneShotRoute?.invoke(module),
+                        containerColor = MaterialTheme.colorScheme.surfaceBright,
+                        shape = MaterialTheme.shapes.large,
+                        sourceKey = "repo-module-material-$oneShotKeyPrefix-${module.sourceId}-${module.moduleId}",
+                    ),
                 onClick = { onModuleClick(module) }
             ) {
                 Column(

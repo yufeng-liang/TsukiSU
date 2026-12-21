@@ -640,6 +640,12 @@ class SettingsRepositoryImpl internal constructor(
         )
         set(value) = prefs.edit { putInt("nav_transition_style", NavTransitionStyle.fromValue(value).value) }
 
+    // 默认开启：实验分支的主效果，装上即可在模块卡片/应用卡片等位置体验一镜到底；
+    // 自定义背景（页面透明）时 UI 层会自动退回基础转场，不需要用户手动关。
+    override var enableOneShotTransition: Boolean
+        get() = prefs.getBoolean("enable_one_shot_transition", true)
+        set(value) = prefs.edit { putBoolean("enable_one_shot_transition", value) }
+
     override var pagerInterceptionMode: Int
         get() = prefs.getInt("pager_interception_mode", 1)
         set(value) = prefs.edit { putInt("pager_interception_mode", value.coerceIn(0, 2)) }

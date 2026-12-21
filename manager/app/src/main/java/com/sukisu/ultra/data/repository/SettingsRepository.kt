@@ -117,6 +117,8 @@ interface SettingsRepository {
     var enableSwipeDismiss: Boolean
     /** 页面转场风格，存 [com.sukisu.ultra.ui.util.NavTransitionStyle] 的 value。 */
     var navTransitionStyle: Int
+    /** 一镜到底：在 AOSP / MIUIX 基础转场之上，给适合的卡片→页面切换叠加共享元素展开转场。 */
+    var enableOneShotTransition: Boolean
     var pagerInterceptionMode: Int
     var enableBlur: Boolean
     /** Progressive (edge gradient) blur behind the top and bottom bars. */

@@ -122,6 +122,8 @@ import com.sukisu.ultra.ui.util.CustomTextKey
 import com.sukisu.ultra.ui.util.HomeLayout
 import com.sukisu.ultra.ui.util.customText
 import com.sukisu.ultra.ui.util.drawPainterCover
+import com.sukisu.ultra.ui.util.oneShotSource
+import com.sukisu.ultra.ui.navigation3.Route
 import androidx.compose.ui.draw.alpha
 import com.sukisu.ultra.ui.util.module.LatestVersionInfo
 import com.sukisu.ultra.ui.theme.LocalDynamicWallpaperActive
@@ -1116,9 +1118,22 @@ fun HideEnvCard(
     modifier: Modifier = Modifier,
 ) {
     val fraction = (entry.settledSteps.toFloat() / entry.totalSteps.coerceAtLeast(1)).coerceIn(0f, 1f)
+    // 与 HomeScreen.onOpenHideEnv 的分支保持一致：进行中去向导（带上高亮步骤），已完成去看专栏。
+    val oneShotRoute = if (done) {
+        Route.ModuleColumn(entry.columnId)
+    } else {
+        Route.ColumnWizard(entry.columnId, entry.topicId, entry.nextStepId)
+    }
     // 和其它卡片同一套底：默认 surfaceBright、无描边，进度只体现在圆环和文案上。
     TonalCard(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .oneShotSource(
+                route = oneShotRoute,
+                containerColor = MaterialTheme.colorScheme.surfaceBright,
+                shape = MaterialTheme.shapes.large,
+                sourceKey = "home-hide-env-material",
+            ),
         onClick = onClick,
     ) {
         // 左右两栏：左边是圆环 + 标题 + 「下一步」，右边是「继续」胶囊。

@@ -566,6 +566,12 @@ object AiSettingsController : AiSettingsService {
             min = 0,
             max = 1,
         ),
+        booleanSetting(
+            key = "enable_one_shot_transition",
+            description = "expand suitable cards and rows into pages with a one-shot shared-element transition on top of the selected transition style",
+            getter = { repo -> repo.enableOneShotTransition },
+            setter = { repo, value -> repo.enableOneShotTransition = value },
+        ),
     ).associateBy { it.key }
 
     private fun stringSetting(

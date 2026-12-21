@@ -149,6 +149,8 @@
     <string name="settings_transition_style_summary">頁面切換時播放的過渡動畫</string>
     <string name="settings_transition_style_miuix">MIUIX</string>
     <string name="settings_transition_style_aosp">AOSP</string>
+    <string name="settings_one_shot_transition">一鏡到底</string>
+    <string name="settings_one_shot_transition_summary">適合的卡片與清單項目展開為詳情頁時使用連續的共享元素過渡，其餘頁面沿用上方轉場風格；自訂背景下不生效</string>
     <string name="select_file">選擇並修補檔案</string>
     <string name="download_file">下載並修補檔案</string>
     <string name="download_dialog_title">輸入連結</string>

@@ -106,6 +106,9 @@ import com.sukisu.ultra.ui.theme.LocalEnableBlur
 import com.sukisu.ultra.ui.theme.isInDarkTheme
 import com.sukisu.ultra.ui.util.BlurredBar
 import com.sukisu.ultra.ui.util.rememberBlurBackdrop
+import com.sukisu.ultra.ui.util.oneShotSource
+import com.sukisu.ultra.ui.navigation3.Route
+import top.yukonga.miuix.kmp.basic.CardDefaults
 import com.sukisu.ultra.ui.viewmodel.ModuleRepoViewModel
 import java.time.LocalDate
 import kotlinx.coroutines.delay
@@ -203,7 +206,13 @@ private fun ColumnEntryCard(column: RepoColumn, onClick: () -> Unit, modifier: M
     // 比酷安卡和模块卡都暗一档，同一个列表里显得像另一套设计。
     TonalCard(
         onClick = onClick,
-        modifier = if (modifier != Modifier) modifier else Modifier.widthIn(max = 236.dp),
+        modifier = (if (modifier != Modifier) modifier else Modifier.widthIn(max = 236.dp))
+            .oneShotSource(
+                route = Route.ModuleColumn(column.id),
+                containerColor = MaterialTheme.colorScheme.surfaceBright,
+                shape = MaterialTheme.shapes.large,
+                sourceKey = "repo-column-material-${column.id}",
+            ),
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -310,7 +319,13 @@ private fun ColumnEntryCardMiuix(
 ) {
     // insideMargin 就是 AppCard 自带的内边距，内容里不再叠一层 padding。
     AppCard(
-        modifier = if (modifier != Modifier) modifier else Modifier.widthIn(max = 236.dp),
+        modifier = (if (modifier != Modifier) modifier else Modifier.widthIn(max = 236.dp))
+            .oneShotSource(
+                route = Route.ModuleColumn(column.id),
+                containerColor = colorScheme.surfaceContainer,
+                cornerRadius = CardDefaults.CornerRadius,
+                sourceKey = "repo-column-miuix-${column.id}",
+            ),
         insideMargin = PaddingValues(16.dp),
         onClick = onClick,
     ) {
@@ -732,6 +747,7 @@ private fun ModuleColumnScreenMaterial(
             }
             items(column.topics, key = { it.id }) { topic ->
                 TopicCard(
+                    columnId = column.id,
                     topic = topic,
                     progress = progressByTopic[topic.id],
                     onOpenWizard = onOpenWizard,
@@ -785,6 +801,7 @@ private fun ColumnHeaderCard(column: RepoColumn) {
 
 @Composable
 private fun TopicCard(
+    columnId: String,
     topic: RepoColumnTopic,
     progress: ColumnProgressEntry?,
     onOpenWizard: (RepoColumnTopic) -> Unit,
@@ -805,6 +822,12 @@ private fun TopicCard(
                 } else {
                     Modifier
                 },
+            )
+            .oneShotSource(
+                route = Route.ColumnWizard(columnId, topic.id),
+                containerColor = MaterialTheme.colorScheme.surfaceBright,
+                shape = MaterialTheme.shapes.large,
+                sourceKey = "column-topic-material-$columnId-${topic.id}",
             ),
     ) {
         // 卡片内边距包住「标题区 + 折叠区」：展开时详情不会顶到卡片左右边缘，
@@ -1436,6 +1459,7 @@ private fun ModuleColumnScreenMiuix(
                 }
                 items(column.topics, key = { it.id }) { topic ->
                     TopicCardMiuix(
+                        columnId = column.id,
                         topic = topic,
                         progress = progressByTopic[topic.id],
                         onOpenWizard = onOpenWizard,
@@ -1595,6 +1619,7 @@ private fun ColumnGuideCardMiuix(guide: List<RepoColumnGuide>, onSelectTopic: (S
 
 @Composable
 private fun TopicCardMiuix(
+    columnId: String,
     topic: RepoColumnTopic,
     progress: ColumnProgressEntry?,
     onOpenWizard: (RepoColumnTopic) -> Unit,
@@ -1616,6 +1641,12 @@ private fun TopicCardMiuix(
                 } else {
                     Modifier
                 },
+            )
+            .oneShotSource(
+                route = Route.ColumnWizard(columnId, topic.id),
+                containerColor = colorScheme.surfaceContainer,
+                cornerRadius = CardDefaults.CornerRadius,
+                sourceKey = "column-topic-miuix-$columnId-${topic.id}",
             ),
         insideMargin = PaddingValues(16.dp),
     ) {

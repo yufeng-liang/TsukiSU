@@ -1910,6 +1910,22 @@ fun ColorPaletteScreenMiuix(
                             onSelectedIndexChange = actions.onSetNavTransitionStyle,
                             backdropOverride = backdrop,
                         )
+                        // 一镜到底紧跟在转场风格下面：它是叠加在 AOSP / MIUIX 之上的增强，不是第三种基础风格。
+                        HorizontalDivider()
+                        SwitchPreference(
+                            title = stringResource(id = R.string.settings_one_shot_transition),
+                            summary = stringResource(id = R.string.settings_one_shot_transition_summary),
+                            startAction = {
+                                Icon(
+                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.FullScreen),
+                                    modifier = Modifier.padding(end = 6.dp),
+                                    contentDescription = stringResource(id = R.string.settings_one_shot_transition),
+                                    tint = colorScheme.onBackground,
+                                )
+                            },
+                            checked = uiState.enableOneShotTransition,
+                            onCheckedChange = actions.onSetOneShotTransition,
+                        )
                             }
                         }
                     }

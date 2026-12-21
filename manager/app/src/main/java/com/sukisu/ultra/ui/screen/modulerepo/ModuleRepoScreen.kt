@@ -28,6 +28,7 @@ import com.sukisu.ultra.ui.util.formatRepoTime
 import com.sukisu.ultra.ui.util.module.ModuleDetail
 import com.sukisu.ultra.ui.util.module.fetchModuleDetail
 import com.sukisu.ultra.ui.viewmodel.ModuleRepoViewModel
+import com.sukisu.ultra.ui.viewmodel.ModuleUiState
 import com.sukisu.ultra.ui.viewmodel.ModuleViewModel
 
 @Composable
@@ -62,6 +63,11 @@ fun ModuleRepoScreen(selectedSourceId: String? = null) {
         }
     }
 
+    // 点击跳转与源卡片绑定共用同一个构建函数：两次调用产出的 Route.ModuleRepoDetail 逐字段相等，
+    // 一镜到底返回时才能通过 route 相等找回源卡片锚点。
+    val detailOneShotRoute: (RepoModule) -> Route.ModuleRepoDetail = { module ->
+        Route.ModuleRepoDetail(buildModuleRepoDetailArg(module, uiState, installedUiState))
+    }
     val actions = ModuleRepoActions(
         onBack = { navigator.pop() },
         onRefresh = { viewModel.refresh(force = true) },
@@ -70,46 +76,8 @@ fun ModuleRepoScreen(selectedSourceId: String? = null) {
         onSearchStatusChange = viewModel::updateSearchStatus,
         onSetSortOrder = viewModel::setSortOrder,
         onSelectSource = viewModel::selectSource,
-        onOpenRepoDetail = { module ->
-            val installedModule = installedUiState.moduleList.firstOrNull { it.id == module.moduleId }
-            val args = RepoModuleArg(
-                moduleId = module.moduleId,
-                moduleName = module.moduleName,
-                summary = module.summary,
-                authors = module.authors,
-                authorsList = module.authorList.map { AuthorArg(it.name, it.link) },
-                latestRelease = module.latestRelease,
-                latestReleaseTime = module.latestReleaseTime,
-                latestVersionCode = module.latestVersionCode,
-                latestPrerelease = module.latestPrerelease,
-                releases = repoModuleReleases(module),
-                sourceId = module.sourceId,
-                sourceName = module.sourceName,
-                source = module.source,
-                uploader = module.uploader,
-                coolapkUid = module.coolapkUid,
-                likes = module.likes,
-                stargazerCount = module.stargazerCount,
-                metamodule = module.metamodule,
-                zygisk = module.zygisk,
-                submittedAt = module.submittedAt,
-                authorCoolapkUrl = module.authorCoolapkUrl,
-                authorGithubUrl = module.authorGithubUrl,
-                repoEvidence = module.repoEvidenceArg(),
-                autoCheck = module.autoCheckArg(),
-                alternateSourceNames = module.alternateSourceNames,
-                readmeUrl = module.mmrl?.readmeUrl,
-                webUrl = module.mmrl?.supportUrl,
-                registryBaseUrl = module.registry?.baseUrl,
-                registryDetailUrl = module.registry?.detailUrl,
-                cachedSnapshot = uiState.indexCached,
-                installedVersionCode = installedModule?.versionCode
-                    ?: uiState.installedModules[module.moduleId]
-                    ?: -1L,
-                installedVersion = installedModule?.version ?: "",
-            )
-            navigator.push(Route.ModuleRepoDetail(args))
-        },
+        onOpenRepoDetail = { module -> navigator.push(detailOneShotRoute(module)) },
+        detailOneShotRoute = detailOneShotRoute,
         onToggleLike = viewModel::toggleLike,
         onAddSource = viewModel::addSource,
         onRemoveSource = viewModel::removeSource,
@@ -125,6 +93,51 @@ fun ModuleRepoScreen(selectedSourceId: String? = null) {
         UiMode.Miuix -> ModuleRepoScreenMiuix(uiState, actions)
         UiMode.Material -> ModuleRepoScreenMaterial(uiState, actions)
     }
+}
+
+/** 模块商店卡片 → 详情页的 route 参数快照；跳转和源卡片绑定都走这里保证值相等。 */
+private fun buildModuleRepoDetailArg(
+    module: RepoModule,
+    uiState: ModuleRepoUiState,
+    installedUiState: ModuleUiState,
+): RepoModuleArg {
+    val installedModule = installedUiState.moduleList.firstOrNull { it.id == module.moduleId }
+    return RepoModuleArg(
+        moduleId = module.moduleId,
+        moduleName = module.moduleName,
+        summary = module.summary,
+        authors = module.authors,
+        authorsList = module.authorList.map { AuthorArg(it.name, it.link) },
+        latestRelease = module.latestRelease,
+        latestReleaseTime = module.latestReleaseTime,
+        latestVersionCode = module.latestVersionCode,
+        latestPrerelease = module.latestPrerelease,
+        releases = repoModuleReleases(module),
+        sourceId = module.sourceId,
+        sourceName = module.sourceName,
+        source = module.source,
+        uploader = module.uploader,
+        coolapkUid = module.coolapkUid,
+        likes = module.likes,
+        stargazerCount = module.stargazerCount,
+        metamodule = module.metamodule,
+        zygisk = module.zygisk,
+        submittedAt = module.submittedAt,
+        authorCoolapkUrl = module.authorCoolapkUrl,
+        authorGithubUrl = module.authorGithubUrl,
+        repoEvidence = module.repoEvidenceArg(),
+        autoCheck = module.autoCheckArg(),
+        alternateSourceNames = module.alternateSourceNames,
+        readmeUrl = module.mmrl?.readmeUrl,
+        webUrl = module.mmrl?.supportUrl,
+        registryBaseUrl = module.registry?.baseUrl,
+        registryDetailUrl = module.registry?.detailUrl,
+        cachedSnapshot = uiState.indexCached,
+        installedVersionCode = installedModule?.versionCode
+            ?: uiState.installedModules[module.moduleId]
+            ?: -1L,
+        installedVersion = installedModule?.version ?: "",
+    )
 }
 
 @Composable

@@ -207,6 +207,8 @@ import com.sukisu.ultra.ui.util.AospTransition
 import com.sukisu.ultra.ui.util.BackgroundNavTransition
 import com.sukisu.ultra.ui.util.BlurredBar
 import com.sukisu.ultra.ui.util.ImageStorage
+import com.sukisu.ultra.ui.util.LocalOneShotTransitionEnabled
+import com.sukisu.ultra.ui.util.rememberOneShotNavTransition
 import com.sukisu.ultra.ui.util.KsuCli
 import com.sukisu.ultra.ui.util.LocaleHelper
 import com.sukisu.ultra.ui.util.MiuixDefaultKeepCovered
@@ -586,6 +588,11 @@ class MainActivity : ComponentActivity() {
                         } else {
                             Color.Unspecified
                         }
+                        // 一镜到底只在页面不透明时可用：自定义背景（静态图/动态壁纸）下页面透明，
+                        // 没有可展开的不透明容器，此时整体退回上方选中的基础转场。
+                        val oneShotActive = uiState.enableOneShotTransition && !backgroundActive
+                        val oneShotTransition = rememberOneShotNavTransition(oneShotActive)
+                        CompositionLocalProvider(LocalOneShotTransitionEnabled provides oneShotActive) {
                         NavDisplay(
                             backStack = navigator.backStack,
                             transition = navTransition,
@@ -664,12 +671,12 @@ class MainActivity : ComponentActivity() {
                             }
                             entry<Route.AppProfileTemplate>(swipeDismiss = swipeDismiss) { AppProfileTemplateScreen() }
                             entry<Route.TemplateEditor>(swipeDismiss = swipeDismiss) { key -> TemplateEditorScreen(key.template, key.readOnly) }
-                            entry<Route.AppProfile>(swipeDismiss = swipeDismiss) { key -> AppProfileScreen(key.uid) }
+                            entry<Route.AppProfile>(swipeDismiss = swipeDismiss, transition = oneShotTransition) { key -> AppProfileScreen(key.uid) }
                             entry<Route.ModuleRepo>(swipeDismiss = swipeDismiss) { key ->
                                 ModuleRepoScreen(selectedSourceId = key.selectedSourceId)
                             }
-                            entry<Route.ModuleRepoDetail>(swipeDismiss = swipeDismiss) { key -> ModuleRepoDetailScreen(key.module) }
-                            entry<Route.ModuleColumn>(swipeDismiss = swipeDismiss) { key ->
+                            entry<Route.ModuleRepoDetail>(swipeDismiss = swipeDismiss, transition = oneShotTransition) { key -> ModuleRepoDetailScreen(key.module) }
+                            entry<Route.ModuleColumn>(swipeDismiss = swipeDismiss, transition = oneShotTransition) { key ->
                                 ModuleColumnScreen(
                                     columnId = key.columnId,
                                     onBack = { navigator.pop() },
@@ -678,7 +685,7 @@ class MainActivity : ComponentActivity() {
                                     },
                                 )
                             }
-                            entry<Route.ColumnWizard>(swipeDismiss = swipeDismiss) { key ->
+                            entry<Route.ColumnWizard>(swipeDismiss = swipeDismiss, transition = oneShotTransition) { key ->
                                 // 导航 key 只带 id；专栏与专题都从仓库列表按 id 还原，避免大对象撑爆 Binder。
                                 val column = rememberColumnById(
                                     columnId = key.columnId,
@@ -903,6 +910,7 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 }
+                        }
                         }
                     }
 

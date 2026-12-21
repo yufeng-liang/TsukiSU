@@ -279,6 +279,8 @@
     <string name="settings_transition_style_summary">页面切换时播放的过渡动画</string>
     <string name="settings_transition_style_miuix">MIUIX</string>
     <string name="settings_transition_style_aosp">AOSP</string>
+    <string name="settings_one_shot_transition">一镜到底</string>
+    <string name="settings_one_shot_transition_summary">适合的卡片与列表项展开为详情页时使用连续的共享元素过渡，其余页面沿用上方转场风格；自定义背景下不生效</string>
     <string name="settings_module_check_update">检查模块更新</string>
     <string name="settings_auto_delete_module_zip">安装后删除模块压缩包</string>
     <string name="settings_auto_delete_module_zip_summary">安装成功后自动删除模块压缩包，包括手动选择的、模块更新和从商店下载的</string>

@@ -295,6 +295,8 @@
     <string name="settings_transition_style_summary">Animation played when switching between pages.</string>
     <string name="settings_transition_style_miuix">MIUIX</string>
     <string name="settings_transition_style_aosp">AOSP</string>
+    <string name="settings_one_shot_transition">One-shot transition</string>
+    <string name="settings_one_shot_transition_summary">Expand suitable cards and list items into their detail pages as a continuous shared-element transition. Other pages keep the transition style above. Unavailable with a custom background.</string>
     <string name="settings_module_check_update">Check for module updates</string>
     <string name="settings_auto_delete_module_zip">Delete module zip after install</string>
     <string name="settings_auto_delete_module_zip_summary">Automatically delete module zips after a successful installation, including updates, store installs and files you picked manually.</string>

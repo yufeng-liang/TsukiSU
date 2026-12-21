@@ -36,6 +36,8 @@ data class SettingsUiState(
     val enableSwipeDismiss: Boolean = false,
     /** 页面转场风格，存 [com.sukisu.ultra.ui.util.NavTransitionStyle] 的 value。 */
     val navTransitionStyle: Int = 1,
+    /** 一镜到底：在基础转场之上为适合的卡片→页面切换叠加共享元素展开转场。默认与仓库一致为开启。 */
+    val enableOneShotTransition: Boolean = true,
     val pagerInterceptionMode: Int = 1,
     val enableBlur: Boolean = true,
     val enableProgressiveBlur: Boolean = true,

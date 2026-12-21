@@ -102,6 +102,7 @@ import com.sukisu.ultra.ui.component.dialog.ConfirmDialogHandle
 import com.sukisu.ultra.ui.component.dialog.rememberConfirmDialog
 import com.sukisu.ultra.ui.component.markdown.GithubMarkdown
 import com.sukisu.ultra.ui.component.miuix.AppCard
+import top.yukonga.miuix.kmp.basic.CardDefaults
 import com.sukisu.ultra.ui.component.miuix.AppScaffold
 import com.sukisu.ultra.ui.component.miuix.GlassActionMenuOrFallback
 import com.sukisu.ultra.ui.component.miuix.GlassBarSurface
@@ -142,6 +143,7 @@ import com.sukisu.ultra.ui.navigation3.Route
 import com.sukisu.ultra.ui.screen.upload.VerifiedAvatar
 import com.sukisu.ultra.ui.util.ModuleComments.CommentItem
 import com.sukisu.ultra.ui.util.ModuleComments
+import com.sukisu.ultra.ui.util.oneShotSource
 import com.sukisu.ultra.ui.viewmodel.ModuleCommentsViewModel
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.shape.CircleShape
@@ -424,7 +426,13 @@ fun ModuleRepoScreenMiuix(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 12.dp)
-                                .padding(bottom = 12.dp),
+                                .padding(bottom = 12.dp)
+                                .oneShotSource(
+                                    route = actions.detailOneShotRoute(module),
+                                    containerColor = colorScheme.surfaceContainer,
+                                    cornerRadius = CardDefaults.CornerRadius,
+                                    sourceKey = "repo-module-search-${module.sourceId}-${module.moduleId}",
+                                ),
                             insideMargin = PaddingValues(16.dp),
                             showIndication = true,
                             pressFeedbackType = PressFeedbackType.Sink,
@@ -888,7 +896,13 @@ fun ModuleRepoScreenMiuix(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(horizontal = 12.dp)
-                                        .padding(bottom = 12.dp),
+                                        .padding(bottom = 12.dp)
+                                        .oneShotSource(
+                                            route = actions.detailOneShotRoute(module),
+                                            containerColor = colorScheme.surfaceContainer,
+                                            cornerRadius = CardDefaults.CornerRadius,
+                                            sourceKey = "repo-module-main-${module.sourceId}-${module.moduleId}",
+                                        ),
                                     insideMargin = PaddingValues(16.dp),
                                     showIndication = true,
                                     onClick = { actions.onOpenRepoDetail(module) }) {

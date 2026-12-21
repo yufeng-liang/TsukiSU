@@ -8,6 +8,7 @@ import com.sukisu.ultra.data.model.RepoColumn
 import com.sukisu.ultra.data.model.RepoModule
 import com.sukisu.ultra.data.repository.RepoSource
 import com.sukisu.ultra.ui.component.SearchStatus
+import com.sukisu.ultra.ui.navigation3.Route
 
 enum class RepoSort {
     UPDATED,
@@ -147,6 +148,13 @@ data class ModuleRepoActions(
     /** 切换来源筛选；null 是「全部」。 */
     val onSelectSource: (String?) -> Unit,
     val onOpenRepoDetail: (RepoModule) -> Unit,
+    /**
+     * 与 [onOpenRepoDetail] 完全同一个构造器产出的目标路由。
+     *
+     * 一镜到底的源卡片需要用它绑定 navTransitionSource：route 值必须与真正 push 进栈的
+     * Route.ModuleRepoDetail 逐字段相等，否则返回时找不到锚点。
+     */
+    val detailOneShotRoute: (RepoModule) -> Route.ModuleRepoDetail,
     /** 列表卡片底栏的点赞/取消：点赞是模块维度，入口放在商店列表而不是评论页。 */
     val onToggleLike: (RepoModule) -> Unit,
     /** [name] is the display name to store, or null to derive one from the address. */
