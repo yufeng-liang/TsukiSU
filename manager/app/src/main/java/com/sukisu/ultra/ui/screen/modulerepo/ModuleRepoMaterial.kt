@@ -94,6 +94,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
@@ -112,6 +113,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import com.sukisu.ultra.R
+import com.sukisu.ultra.ai.local.ui.CoolapkCaptchaGate
 import com.sukisu.ultra.data.model.RepoColumn
 import com.sukisu.ultra.data.model.RepoModule
 import com.sukisu.ultra.data.registry.ExpectedFile
@@ -137,6 +139,7 @@ import com.sukisu.ultra.ui.util.formatFileSize
 import com.sukisu.ultra.ui.util.formatRepoTime
 import com.sukisu.ultra.ui.util.isDownloadAvailable
 import com.sukisu.ultra.ui.util.rememberContentReady
+import com.sukisu.ultra.ui.theme.isInDarkTheme
 import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.imePadding
@@ -1015,8 +1018,9 @@ fun ModuleRepoDetailScreenMaterial(
     actions: ModuleRepoDetailActions,
 ) {
     val module = state.module
-    // 酷安社区的条目没有 README，也没有 GitHub 仓库/星标：详情页只留「版本」与「信息」，
-    // 「信息」换成出处（帖子链接）、上传者、提交时间这组酷安字段。
+    // 酷安社区的条目没有 README，也没有 GitHub 仓库/星标：详情页留「版本」与「信息」，
+    // 「信息」换成出处（帖子链接）、上传者、提交时间这组酷安字段；来源是酷安帖子的
+    // 无仓库条目再多一页「自述」，用 WebView 显示帖子正文。
     val isCoolapkModule = module.isCoolapkCommunityModule()
     val coolapkMeta = module.coolapkMeta()
     val coolapkOpenFailed = stringResource(R.string.module_repo_coolapk_open_failed)
@@ -1104,16 +1108,26 @@ fun ModuleRepoDetailScreenMaterial(
         contentWindowInsets = WindowInsets.systemBars.add(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal),
     ) { innerPadding ->
         val tabReadme = stringResource(R.string.tab_readme)
+        val tabPost = stringResource(R.string.module_coolapk_post_tab)
         val tabReleases = stringResource(R.string.tab_releases)
         val tabInfo = stringResource(R.string.tab_info)
         val hasRepo = module.repoEvidence.repoUrl.isNotBlank()
-        // 有仓库就摆「自述」；没有仓库的酷安条目按「信息 → 版本 → 评论」排。
+        val postSourceUrl = module.coolapkPostSourceUrl()
+        // 有仓库就摆「自述」（README）；没有仓库的酷安条目若来源是能解析出帖子 id 的酷安链接，
+        // 就在最前面摆「自述」显示帖子内容，其余保持「信息 → 版本 → 评论」的相对顺序。
         // 「信息」在没有出处又没有仓库证据时才不摆，免得留一张空页。
         val pages = when {
             isCoolapkModule && hasRepo -> listOf(
                 RepoDetailPageKind.README,
                 RepoDetailPageKind.RELEASES,
                 RepoDetailPageKind.INFO,
+                RepoDetailPageKind.COMMENTS,
+            )
+
+            isCoolapkModule && postSourceUrl != null -> listOf(
+                RepoDetailPageKind.POST,
+                RepoDetailPageKind.INFO,
+                RepoDetailPageKind.RELEASES,
                 RepoDetailPageKind.COMMENTS,
             )
 
@@ -1138,6 +1152,7 @@ fun ModuleRepoDetailScreenMaterial(
         val tabs = pages.map { kind ->
             when (kind) {
                 RepoDetailPageKind.README -> tabReadme
+                RepoDetailPageKind.POST -> tabPost
                 RepoDetailPageKind.RELEASES -> tabReleases
                 RepoDetailPageKind.INFO -> tabInfo
                 RepoDetailPageKind.COMMENTS ->
@@ -1145,6 +1160,12 @@ fun ModuleRepoDetailScreenMaterial(
             }
         }
         val pagerState = rememberPagerState(initialPage = 0, pageCount = { tabs.size })
+        // 页数收缩（如评论数归零、帖子被删）时夹紧当前页，避免 pagerState 停在已不存在的页上。
+        LaunchedEffect(tabs.size) {
+            if (tabs.isNotEmpty() && pagerState.currentPage >= tabs.size) {
+                pagerState.scrollToPage((tabs.size - 1).coerceAtLeast(0))
+            }
+        }
         val layoutDirection = LocalLayoutDirection.current
         Box(modifier = Modifier.fillMaxSize()) {
             HorizontalPager(
@@ -1173,6 +1194,21 @@ fun ModuleRepoDetailScreenMaterial(
                         innerPadding = paddedInnerPadding,
                         scrollBehavior = scrollBehavior,
                         onRetry = actions.onRetry,
+                    )
+
+                    RepoDetailPageKind.POST -> CoolapkPostPageMaterial(
+                        moduleId = module.moduleId,
+                        sourceUrl = postSourceUrl.orEmpty(),
+                        innerPadding = paddedInnerPadding,
+                        scrollBehavior = scrollBehavior,
+                        isCurrentPage = pagerState.currentPage == page,
+                        onOpenPost = { url ->
+                            // 装了酷安就进帖子，没装回落网页；两条都不通才提示。
+                            if (!CoolapkLinks.openPost(context, url)) {
+                                Toast.makeText(context, coolapkOpenFailed, Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        onOpenUrl = actions.onOpenUrl,
                     )
 
                     RepoDetailPageKind.RELEASES -> ReleasesPage(
@@ -1254,7 +1290,7 @@ fun ModuleRepoDetailScreenMaterial(
 }
 
 /** 详情页的一页。酷安条目没有 README 页，页数与顺序都跟着来源变。 */
-private enum class RepoDetailPageKind { README, RELEASES, INFO, COMMENTS }
+private enum class RepoDetailPageKind { README, POST, RELEASES, INFO, COMMENTS }
 
 /**
  * 酷安条目的「信息」页：介绍、出处（帖子链接）、作者（未验证）、上传者、提交时间，
@@ -1682,6 +1718,205 @@ private fun EvidenceRow(
             }
         ),
     )
+}
+
+/** 酷安社区条目的「自述」页（Material）：WebView 渲染抓来的帖子正文，底部挂「在酷安查看原帖」。 */
+@Composable
+private fun CoolapkPostPageMaterial(
+    moduleId: String,
+    sourceUrl: String,
+    innerPadding: PaddingValues,
+    scrollBehavior: TopAppBarScrollBehavior,
+    isCurrentPage: Boolean,
+    onOpenPost: (String) -> Unit,
+    onOpenUrl: (String) -> Unit,
+) {
+    val layoutDirection = LocalLayoutDirection.current
+    val handle = rememberCoolapkPostHandle(moduleId, sourceUrl)
+    val state = handle.state
+    val darkTheme = isInDarkTheme()
+    val openExternal = rememberCoolapkExternalLinkOpener(onOpenUrl)
+    val surfaceColor = MaterialTheme.colorScheme.surface
+    val appContext = LocalContext.current
+    // 验证失败反馈：弹一次短 Toast，并通知 handle 清掉失败标记，避免切页回来重复提示。
+    LaunchedEffect(state.verifyFailure) {
+        if (state.verifyFailure != null) {
+            Toast.makeText(
+                appContext,
+                appContext.getString(R.string.module_coolapk_post_verify_failed),
+                Toast.LENGTH_SHORT,
+            ).show()
+            handle.onVerifyFailureShown()
+        }
+    }
+    // 挂载后会接管共享客户端的易盾验证码弹窗：自动挑战或点击错误卡上的「过验证码」都能弹验证页。
+    // 仅当前可见页才接管，避免 pager 保活的隐藏页也弹窗。
+    CoolapkCaptchaGate(miuix = false, visible = isCurrentPage)
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .nestedScroll(scrollBehavior.nestedScrollConnection)
+            .padding(
+                top = innerPadding.calculateTopPadding(),
+                start = innerPadding.calculateStartPadding(layoutDirection),
+                end = innerPadding.calculateEndPadding(layoutDirection),
+                bottom = innerPadding.calculateBottomPadding(),
+            ),
+    ) {
+        val fragment = state.fragment
+        when {
+            fragment != null -> {
+                // 过期缓存先展示，后台刷新失败就保留旧内容并标出缓存时间。
+                if (state.error != null) {
+                    CoolapkPostStaleBannerMaterial(
+                        savedAt = state.savedAt,
+                        refreshing = state.refreshing,
+                        onRetry = handle.onRetry,
+                    )
+                }
+                CoolapkPostWebView(
+                    fragment = fragment,
+                    darkTheme = darkTheme,
+                    backgroundArgb = surfaceColor.toArgb(),
+                    onExternalLink = openExternal,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                FilledTonalButton(
+                    onClick = { onOpenPost(sourceUrl) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Link,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(text = stringResource(R.string.module_coolapk_post_open))
+                }
+            }
+
+            state.error != null -> Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) {
+                CoolapkPostErrorCardMaterial(
+                    error = state.error,
+                    verifying = state.verifying,
+                    onRetry = handle.onRetry,
+                    onVerifyCaptcha = handle.onVerifyCaptcha,
+                    onOpenPost = { onOpenPost(sourceUrl) },
+                )
+            }
+
+            else -> Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) {
+                LoadingIndicator()
+            }
+        }
+    }
+}
+
+@Composable
+private fun CoolapkPostStaleBannerMaterial(savedAt: Long, refreshing: Boolean, onRetry: () -> Unit) {
+    val hours = remember(savedAt) {
+        ((System.currentTimeMillis() - savedAt).coerceAtLeast(0L) / 3_600_000L).coerceAtLeast(1L)
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 4.dp, top = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = if (refreshing) {
+                stringResource(R.string.module_coolapk_post_refreshing)
+            } else {
+                stringResource(R.string.module_coolapk_post_cached_ago, hours)
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+        TextButton(onClick = onRetry, enabled = !refreshing) {
+            Text(text = stringResource(R.string.network_retry))
+        }
+    }
+}
+
+@Composable
+private fun CoolapkPostErrorCardMaterial(
+    error: CoolapkPostError?,
+    verifying: Boolean,
+    onRetry: () -> Unit,
+    onVerifyCaptcha: () -> Unit,
+    onOpenPost: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.ErrorOutline,
+                contentDescription = stringResource(R.string.module_coolapk_post_error_icon),
+                modifier = Modifier.size(40.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = coolapkPostErrorText(error),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+            // 主按钮独占一行，避免窄屏下三个按钮挤在一起溢出。
+            if (error == CoolapkPostError.CAPTCHA) {
+                FilledTonalButton(
+                    onClick = onVerifyCaptcha,
+                    enabled = !verifying,
+                ) {
+                    Text(text = stringResource(R.string.module_coolapk_post_verify_captcha))
+                }
+            } else {
+                FilledTonalButton(
+                    onClick = onRetry,
+                    enabled = !verifying,
+                ) {
+                    Text(text = stringResource(R.string.network_retry))
+                }
+            }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                // CAPTCHA 场景额外给一个普通重试；其它错误只保留「在酷安查看原帖」。
+                if (error == CoolapkPostError.CAPTCHA) {
+                    TextButton(onClick = onRetry, enabled = !verifying) {
+                        Text(text = stringResource(R.string.network_retry))
+                    }
+                }
+                TextButton(onClick = onOpenPost) {
+                    Text(text = stringResource(R.string.module_coolapk_post_open))
+                }
+            }
+        }
+    }
 }
 
 @Composable

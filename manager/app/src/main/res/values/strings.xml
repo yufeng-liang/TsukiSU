@@ -2611,6 +2611,21 @@
     <string name="module_fab_upload">Upload module</string>
 
     <!-- 模块商店评论区 -->
+    <string name="module_coolapk_post_tab">About</string>
+    <string name="module_coolapk_post_open">View original post on Coolapk</string>
+    <string name="module_coolapk_post_verify_captcha">Verify</string>
+    <string name="module_coolapk_post_error_network">Couldn\'t load the post — network unavailable</string>
+    <string name="module_coolapk_post_error_captcha">Coolapk asked for human verification. Verify to keep viewing, or open the post on Coolapk.</string>
+    <string name="module_coolapk_post_error_removed">The post may have been deleted or hidden.</string>
+    <string name="module_coolapk_post_error_generic">Couldn\'t load the post</string>
+    <string name="module_coolapk_post_cached_ago">Cached %1$d h ago</string>
+    <string name="module_coolapk_post_link_title">Open external link?</string>
+    <string name="module_coolapk_post_link_message">This link is outside the module store and will open in your browser:\n%1$s</string>
+    <string name="module_coolapk_post_verify_failed">Verification was not completed. Please try again.</string>
+    <string name="module_coolapk_post_error_risk">Coolapk is limiting requests. Please try again later.</string>
+    <string name="module_coolapk_post_error_auth">Coolapk sign-in has expired. Please update your credentials in settings.</string>
+    <string name="module_coolapk_post_refreshing">Refreshing…</string>
+    <string name="module_coolapk_post_error_icon">Load failed</string>
     <string name="module_comments_tab">Comments</string>
     <string name="module_comments_tab_count">%1$s (%2$d)</string>
     <string name="module_comments_title">Comments</string>

@@ -22,6 +22,15 @@ internal object CoolapkRuntime {
     @Volatile
     var appContext: Context? = null
 
+    /**
+     * 注入进程级应用上下文；已注入过时不覆盖（避免后续传入的临时上下文顶替最早的 Application 上下文）。
+     * 调用方优先用这个入口，而不是直接给 [appContext] 赋值。
+     */
+    @Synchronized
+    fun ensureContext(context: Context) {
+        if (appContext == null) appContext = context.applicationContext
+    }
+
     /** 取应用上下文；两处都没有时抛 config 类异常 */
     fun requireContext(): Context {
         appContext?.let { return it }

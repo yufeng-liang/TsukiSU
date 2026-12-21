@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ai.local
 
+import android.content.Context
 import com.sukisu.ultra.ui.util.sharedOkHttpBuilder
 import com.sukisu.ultra.ai.local.crypto.CoolapkAuth
 import com.sukisu.ultra.ai.local.crypto.LibauthBlob
@@ -40,6 +41,18 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlin.math.max
 import kotlin.math.min
+
+/**
+ * 显式验证（手动「过验证码」入口）的结果分类，供上层区分「还没挑战 / 没有界面 / 设备码不可用 /
+ * 用户取消」与真正通过，不再只有一个 Boolean。
+ */
+internal enum class CoolapkCaptchaVerifyResult {
+    VERIFIED,
+    NO_CHALLENGE,
+    NO_UI,
+    DEVICE_UNAVAILABLE,
+    CANCELLED,
+}
 
 /**
  * 酷安 API 的 OkHttp 客户端。
@@ -749,10 +762,26 @@ internal class CoolapkHttpClient {
     }
 
     /**
+     * 取设备码：手动码优先，为空时在 IO 上从本机酷安 / 设备派生。
+     *
+     * 与请求端组装身份头时用的 [deviceCode] 同一套口径：手动填了设备码就用手动值；没填才现场生成。
+     * 取不到（既没装酷安、也没 root 授权）时返回空串而不是抛异常，供验证码入口 / 工具层判断「设备码不可用」。
+     */
+    suspend fun deviceCodeFor(credentials: CoolapkCredentials, context: Context): String {
+        val manual = credentials.deviceCode.trim()
+        if (manual.isNotEmpty()) return manual
+        return withContext(Dispatchers.IO) {
+            runCatching { CoolapkRuntime.deviceCodeOrThrow(context) }.getOrNull().orEmpty().trim()
+        }
+    }
+
+    /**
      * 取设备码：手动码优先，为空时现场生成。
      *
      * 生成要 spawn su 读酷安偏好（最多等 25 秒），必须放在 IO 上；老实现是非 suspend 的同步调用，
      * 一路堵在调用方线程里，连限流之后的请求头组装都跟着卡。
+     * 与 [deviceCodeFor] 保持同一口径（手动码优先），但保留原有异常语义：取不到时照样抛错，
+     * 由调用方按配置类错误分类，不静默退化成空设备码。
      */
     private suspend fun deviceCode(credentials: CoolapkCredentials): String {
         val manual = credentials.deviceCode.trim()
@@ -927,6 +956,40 @@ internal class CoolapkHttpClient {
         val key = CoolapkCaptchaStore.identityKey(credentials, deviceCode(credentials))
         withContext(Dispatchers.IO) { CoolapkCaptchaStore.clear(context, key) }
         return CoolapkCaptchaHub.request(context, key, challenge)
+    }
+
+    /**
+     * 显式验证入口：用最近一次捕获的挑战弹窗让用户过验证码，供页面错误卡上的「过验证码」按钮调用。
+     *
+     * 与自动验证共用同一套身份键和凭证存储；设备码口径与请求端一致（[deviceCodeFor]，手动码优先），
+     * 避免「从酷安 App 读登录态、未手填设备码」时凭证写到错误身份键、重试仍被拦。
+     *
+     * 返回 [CoolapkCaptchaVerifyResult] 细化失败原因：
+     * [CoolapkCaptchaVerifyResult.NO_CHALLENGE] 没有捕获到挑战；
+     * [CoolapkCaptchaVerifyResult.NO_UI] 当前没有界面挂载（后台、导出）；
+     * [CoolapkCaptchaVerifyResult.DEVICE_UNAVAILABLE] 设备码取不到；
+     * [CoolapkCaptchaVerifyResult.CANCELLED] 用户取消或超时；
+     * [CoolapkCaptchaVerifyResult.VERIFIED] 验证成功（已清最近挑战与全部验证码冷却）。
+     */
+    suspend fun verifyLatestCaptcha(context: Context): CoolapkCaptchaVerifyResult {
+        val challenge = lastCaptchaChallenge ?: return CoolapkCaptchaVerifyResult.NO_CHALLENGE
+        if (!CoolapkCaptchaHub.canPrompt()) return CoolapkCaptchaVerifyResult.NO_UI
+        val app = context.applicationContext
+        val credentials = withContext(Dispatchers.IO) { CoolapkCredentialsStore.resolve(app) }
+        val device = deviceCodeFor(credentials, app)
+        if (device.isEmpty()) return CoolapkCaptchaVerifyResult.DEVICE_UNAVAILABLE
+        val key = CoolapkCaptchaStore.identityKey(credentials, device)
+        // 旧凭证先删：服务端这次仍然挑战，说明上一份已经失效。
+        withContext(Dispatchers.IO) { CoolapkCaptchaStore.clear(app, key) }
+        val verified = CoolapkCaptchaHub.request(app, key, challenge)
+        return if (verified) {
+            clearCaptchaChallenge()
+            // 成功后清掉所有端点的验证码冷却：否则验完仍被各自冷却拦住，看起来就是「验了没用」
+            clearCaptchaCooldowns()
+            CoolapkCaptchaVerifyResult.VERIFIED
+        } else {
+            CoolapkCaptchaVerifyResult.CANCELLED
+        }
     }
 
     /**
@@ -1211,6 +1274,18 @@ internal class CoolapkHttpClient {
     /** 验证通过后清掉该端点的验证码冷却：人已经过了一遍验证，再用冷却拦自己就没有道理了 */
     private fun clearBlocked(basePath: String, kind: CooldownKind = CooldownKind.CAPTCHA) {
         synchronized(blockedLock) { blockedUntil.remove(cooldownKey(basePath, kind)) }
+    }
+
+    /**
+     * 清掉所有端点的验证码冷却：验证通过后，不该再被各自端点的 CAPTCHA 冷却拦在接口上。
+     *
+     * 只删 CAPTCHA 前缀（`captcha@`）的键；RISK（风控限流）冷却保留不动 —— 那是服务端正在限流
+     * 的信号，不能靠一次人工验证就忘掉。
+     */
+    fun clearCaptchaCooldowns() {
+        synchronized(blockedLock) {
+            blockedUntil.keys.removeAll { it.startsWith(CooldownKind.CAPTCHA.key + "@") }
+        }
     }
 
     // ------------------------------------------------------------ 小工具

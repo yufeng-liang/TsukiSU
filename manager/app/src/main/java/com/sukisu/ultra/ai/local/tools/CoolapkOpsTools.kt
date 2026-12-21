@@ -58,9 +58,9 @@ internal class CoolapkCaptchaTool(private val client: CoolapkHttpClient) : Local
     private suspend fun status(): LocalMcpToolResult = withContext(Dispatchers.IO) {
         val context = CoolapkRuntime.requireContext()
         val credentials = CoolapkCredentialsStore.resolve(context)
-        // 身份键必须跟请求端同一套算法：设备码取不到时请求端根本发不出请求，
+        // 身份键必须跟请求端同一套算法：设备码口径与请求端一致（手动码优先），取不到时返回空串；
         // 这里若拿空串去拼，只会去查一个永远不存在的文件，报出「无凭证」的假结论
-        val device = runCatching { CoolapkRuntime.deviceCodeOrThrow(context) }.getOrNull().orEmpty()
+        val device = client.deviceCodeFor(credentials, context)
         val key = if (device.isEmpty()) null else CoolapkCaptchaStore.identityKey(credentials, device)
         val credential = key?.let { CoolapkCaptchaStore.load(context, it) }
         val challenge = client.lastCaptchaChallenge
@@ -99,7 +99,7 @@ internal class CoolapkCaptchaTool(private val client: CoolapkHttpClient) : Local
         }
         val context = CoolapkRuntime.requireContext()
         val credentials = CoolapkCredentialsStore.resolve(context)
-        val device = runCatching { CoolapkRuntime.deviceCodeOrThrow(context) }.getOrNull().orEmpty()
+        val device = client.deviceCodeFor(credentials, context)
         if (device.isEmpty()) {
             // 空串会算出一个请求端永远读不到的身份键：凭证会被写进一个死文件，
             // 用户以为验过了，下一次请求还是从头挑战一遍
@@ -112,8 +112,10 @@ internal class CoolapkCaptchaTool(private val client: CoolapkHttpClient) : Local
         CoolapkCaptchaStore.clear(context, key)
         val verified = CoolapkCaptchaHub.request(context, key, challenge)
         if (verified) {
-            // 验过了：挑战作废，别让下一轮请求拿着过期 id 再弹一次窗
+            // 验过了：挑战作废，别让下一轮请求拿着过期 id 再弹一次窗；
+            // 同时清掉所有端点的验证码冷却，避免验完仍被各自冷却拦住
             client.clearCaptchaChallenge()
+            client.clearCaptchaCooldowns()
             LocalMcpToolResult.of("验证已通过，凭证已保存；现在可以重试刚才失败的请求（端点冷却会自动解除）。")
         } else {
             LocalMcpToolResult.fail(

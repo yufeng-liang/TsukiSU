@@ -65,27 +65,43 @@ private const val CAPTCHA_BASE_URL = "https://cstaticdun.126.net/"
 private const val CAPTCHA_PAGE_ASSET = "ai/coolapk_captcha.html"
 
 /**
- * 挂在聊天页外层的验证码门。
+ * 挂在聊天页/模块详情外层的验证码门。
  *
  * 网络层命中易盾挑战后，[CoolapkCaptchaHub.prompt] 会变成非空；
  * 这里弹出验证窗口，用户验完凭证落盘，原请求在 [CoolapkCaptchaHub.request] 里继续。
  * 只有挂了这个门的界面才能弹窗：后台任务不该干等两分钟。
+ *
+ * 多窗口/双栏时可能同时挂着多个门（聊天页 + 模块详情自述 tab）。每个门用自己的 token
+ * 向 Hub 登记，归属先到先得：只有当前持有归属（[CoolapkCaptchaHub.activeGate] 等于自己）
+ * 的那个门才渲染弹窗；它离开后归属自动交给下一个仍可用的门。所有门都不可用时 Hub 会
+ * 主动失败 pending，不再空等 45 秒超时。
+ *
+ * @param visible 本门当前是否需要出窗；false 时不登记也不渲染（默认 true，兼容聊天页旧调用）
  */
 @Composable
-internal fun CoolapkCaptchaGate(miuix: Boolean) {
+internal fun CoolapkCaptchaGate(miuix: Boolean, visible: Boolean = true) {
     val prompt by CoolapkCaptchaHub.prompt.collectAsStateWithLifecycle()
-    // 只有真正在前台（RESUMED）时才算「有界面能弹验证窗」。只挂 DisposableEffect(Unit)
+    val activeGate by CoolapkCaptchaHub.activeGate.collectAsStateWithLifecycle()
+    // 每个门实例一个稳定 token，用于在 Hub 里标识「是谁在挂载/谁持有归属」
+    val gateToken = remember { Any() }
+    // 只有真正在前台（RESUMED）且 visible 时才算「有界面能弹验证窗」。只挂 DisposableEffect(Unit)
     // 的话，App 退到后台、页面已经 STOPPED 但组合还在时 attachCount 依然是 1，网络层
     // 会以为有人在看，于是白等到超时；而后台根本弹不出窗口。
     val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner) {
+    DisposableEffect(lifecycleOwner, visible, gateToken) {
         val lifecycle = lifecycleOwner.lifecycle
         var attached = false
         fun sync(state: Lifecycle.State) {
-            val visible = state.isAtLeast(Lifecycle.State.RESUMED)
-            if (visible == attached) return
-            attached = visible
-            if (visible) CoolapkCaptchaHub.attach() else CoolapkCaptchaHub.detach()
+            val should = visible && state.isAtLeast(Lifecycle.State.RESUMED)
+            if (should == attached) return
+            attached = should
+            if (should) {
+                CoolapkCaptchaHub.attach()
+                CoolapkCaptchaHub.attachGate(gateToken)
+            } else {
+                CoolapkCaptchaHub.detachGate(gateToken)
+                CoolapkCaptchaHub.detach()
+            }
         }
         val observer = LifecycleEventObserver { _, _ -> sync(lifecycle.currentState) }
         lifecycle.addObserver(observer)
@@ -93,10 +109,13 @@ internal fun CoolapkCaptchaGate(miuix: Boolean) {
         sync(lifecycle.currentState)
         onDispose {
             lifecycle.removeObserver(observer)
+            // 退到 CREATED 走一次 false 分支：摘 observer 同时注销自己与归属
             sync(Lifecycle.State.CREATED)
         }
     }
     val current = prompt ?: return
+    // 多重把关：不可见、没有挑战、或归属在别的门手上时都不出窗；归属变化会触发重组再判定
+    if (!visible || activeGate !== gateToken) return
     if (miuix) {
         CoolapkCaptchaDialogMiuix(current)
     } else {

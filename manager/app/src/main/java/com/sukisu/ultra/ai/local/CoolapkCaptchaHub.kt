@@ -56,17 +56,48 @@ internal object CoolapkCaptchaHub {
     @Volatile
     private var counter = 0L
 
+    /** 已挂载界面的 token：先挂载的优先，多窗口/双栏时只允许一个界面渲染弹窗 */
+    private val gateTokens = LinkedHashSet<Any>()
+    private val _activeGate = MutableStateFlow<Any?>(null)
+
+    /** 当前有权渲染弹窗的界面 token；空表示没有任何界面可用，由 Gate 自己判断是否该出窗 */
+    val activeGate: StateFlow<Any?> = _activeGate.asStateFlow()
+
     /** 聊天页挂载时登记，离开时注销；卸载不会打断正在进行的那一次 */
     fun attach() {
-        attachCount += 1
+        synchronized(lock) {
+            attachCount += 1
+        }
     }
 
     fun detach() {
-        if (attachCount > 0) attachCount -= 1
+        synchronized(lock) {
+            if (attachCount > 0) attachCount -= 1
+        }
     }
 
     /** 当前是否有界面能弹验证窗；分屏下两个聊天页都挂载时不能因为一个退出就判「没人」 */
     fun canPrompt(): Boolean = attachCount > 0
+
+    /** 界面可用（前台且可见）时登记自己；先登记的拿到弹窗归属，后续挂载的排队等待 */
+    fun attachGate(token: Any) {
+        synchronized(lock) {
+            if (gateTokens.add(token) && _activeGate.value == null) _activeGate.value = token
+        }
+    }
+
+    /**
+     * 界面离开前台/不可见时注销。归属随队首转移；若所有界面都没了，主动失败当前 pending，
+     * 不再空等 45 秒超时（[failAllPending] 在锁外调用，避免与 finish 内部的锁自锁）。
+     */
+    fun detachGate(token: Any) {
+        val emptied = synchronized(lock) {
+            gateTokens.remove(token)
+            if (_activeGate.value === token) _activeGate.value = gateTokens.firstOrNull()
+            gateTokens.isEmpty()
+        }
+        if (emptied) failAllPending()
+    }
 
     /**
      * 请界面弹一次验证并等结果。

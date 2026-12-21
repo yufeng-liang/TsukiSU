@@ -68,6 +68,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
@@ -90,6 +91,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import com.sukisu.ultra.R
+import com.sukisu.ultra.ai.local.ui.CoolapkCaptchaGate
 import com.sukisu.ultra.data.model.RepoColumn
 import com.sukisu.ultra.data.registry.ExpectedFile
 import com.sukisu.ultra.data.repository.RepoSource
@@ -1288,6 +1290,220 @@ private fun RepoEmptyPrompt(hint: String?, actionLabel: String? = null, onAction
     }
 }
 
+/** 酷安社区条目的「自述」页（Miuix）：WebView 渲染抓来的帖子正文，底部挂「在酷安查看原帖」。 */
+@Composable
+private fun CoolapkPostPageMiuix(
+    moduleId: String,
+    sourceUrl: String,
+    innerPadding: PaddingValues,
+    scrollBehavior: ScrollBehavior,
+    isCurrentPage: Boolean,
+    onOpenPost: (String) -> Unit,
+    onOpenUrl: (String) -> Unit,
+) {
+    val layoutDirection = LocalLayoutDirection.current
+    val handle = rememberCoolapkPostHandle(moduleId, sourceUrl)
+    val state = handle.state
+    val darkTheme = isInDarkTheme()
+    val openExternal = rememberCoolapkExternalLinkOpener(onOpenUrl)
+    val surfaceColor = colorScheme.surface
+    val appContext = LocalContext.current
+    // 验证失败反馈：弹一次短 Toast，并通知 handle 清掉失败标记，避免切页回来重复提示。
+    LaunchedEffect(state.verifyFailure) {
+        if (state.verifyFailure != null) {
+            Toast.makeText(
+                appContext,
+                appContext.getString(R.string.module_coolapk_post_verify_failed),
+                Toast.LENGTH_SHORT,
+            ).show()
+            handle.onVerifyFailureShown()
+        }
+    }
+    // 挂载后会接管共享客户端的易盾验证码弹窗：自动挑战或点击错误卡上的「过验证码」都能弹验证页。
+    // 仅当前可见页才接管，避免 pager 保活的隐藏页也弹窗。
+    CoolapkCaptchaGate(miuix = true, visible = isCurrentPage)
+
+    Box(
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .scrollEndHaptic()
+                .overScrollVertical()
+                .nestedScroll(scrollBehavior.nestedScrollConnection)
+                .padding(
+                    top = innerPadding.calculateTopPadding(),
+                    start = innerPadding.calculateStartPadding(layoutDirection),
+                    end = innerPadding.calculateEndPadding(layoutDirection),
+                    bottom = innerPadding.calculateBottomPadding(),
+                ),
+        ) {
+            val fragment = state.fragment
+            when {
+                fragment != null -> {
+                    // 过期缓存先展示，后台刷新失败就保留旧内容并标出缓存时间。
+                    if (state.error != null) {
+                        CoolapkPostStaleBannerMiuix(
+                            savedAt = state.savedAt,
+                            refreshing = state.refreshing,
+                            onRetry = handle.onRetry,
+                        )
+                    }
+                    CoolapkPostWebView(
+                        fragment = fragment,
+                        darkTheme = darkTheme,
+                        backgroundArgb = surfaceColor.toArgb(),
+                        onExternalLink = openExternal,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                    )
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        thickness = 0.5.dp,
+                        color = colorScheme.outline.copy(alpha = 0.5f),
+                    )
+                    MiuixButton(
+                        onClick = { onOpenPost(sourceUrl) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
+                            .padding(top = 8.dp, bottom = 8.dp),
+                        colors = MiuixButtonDefaults.buttonColorsPrimary(),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.module_coolapk_post_open),
+                            style = MiuixTheme.textStyles.body2,
+                        )
+                    }
+                }
+
+                state.error != null -> Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CoolapkPostErrorCardMiuix(
+                        error = state.error,
+                        verifying = state.verifying,
+                        onRetry = handle.onRetry,
+                        onVerifyCaptcha = handle.onVerifyCaptcha,
+                        onOpenPost = { onOpenPost(sourceUrl) },
+                    )
+                }
+
+                else -> Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    InfiniteProgressIndicator()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CoolapkPostStaleBannerMiuix(savedAt: Long, refreshing: Boolean, onRetry: () -> Unit) {
+    val hours = remember(savedAt) {
+        ((System.currentTimeMillis() - savedAt).coerceAtLeast(0L) / 3_600_000L).coerceAtLeast(1L)
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 8.dp, top = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = if (refreshing) {
+                stringResource(R.string.module_coolapk_post_refreshing)
+            } else {
+                stringResource(R.string.module_coolapk_post_cached_ago, hours)
+            },
+            style = MiuixTheme.textStyles.footnote2,
+            color = colorScheme.onSurfaceVariantSummary,
+            modifier = Modifier.weight(1f),
+        )
+        TextButton(
+            text = stringResource(R.string.network_retry),
+            onClick = onRetry,
+            enabled = !refreshing,
+        )
+    }
+}
+
+@Composable
+private fun CoolapkPostErrorCardMiuix(
+    error: CoolapkPostError?,
+    verifying: Boolean,
+    onRetry: () -> Unit,
+    onVerifyCaptcha: () -> Unit,
+    onOpenPost: () -> Unit,
+) {
+    AppCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp),
+        insideMargin = PaddingValues(0.dp),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(
+                painter = rememberSymbolPainter(MiuixIcons.Symbol.Error2),
+                contentDescription = stringResource(R.string.module_coolapk_post_error_icon),
+                modifier = Modifier.size(40.dp),
+                tint = colorScheme.onSurfaceVariantSummary,
+            )
+            Text(
+                text = coolapkPostErrorText(error),
+                style = MiuixTheme.textStyles.body2,
+                color = colorScheme.onSurfaceVariantSummary,
+                textAlign = TextAlign.Center,
+            )
+            // 主按钮独占一行，避免窄屏下三个按钮挤在一起溢出。
+            if (error == CoolapkPostError.CAPTCHA) {
+                MiuixButton(
+                    onClick = onVerifyCaptcha,
+                    enabled = !verifying,
+                    colors = MiuixButtonDefaults.buttonColorsPrimary(),
+                ) {
+                    Text(text = stringResource(R.string.module_coolapk_post_verify_captcha))
+                }
+            } else {
+                MiuixButton(
+                    onClick = onRetry,
+                    enabled = !verifying,
+                    colors = MiuixButtonDefaults.buttonColorsPrimary(),
+                ) {
+                    Text(text = stringResource(R.string.network_retry))
+                }
+            }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                // CAPTCHA 场景额外给一个普通重试；其它错误只保留「在酷安查看原帖」。
+                if (error == CoolapkPostError.CAPTCHA) {
+                    TextButton(
+                        text = stringResource(R.string.network_retry),
+                        onClick = onRetry,
+                        enabled = !verifying,
+                    )
+                }
+                TextButton(
+                    text = stringResource(R.string.module_coolapk_post_open),
+                    onClick = onOpenPost,
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun ReadmePage(
     readmeHtml: String?,
@@ -2137,7 +2353,7 @@ fun InfoPage(
 }
 
 /** 详情页的一页（Miuix 版）。酷安条目没有 README 页，页数与顺序都跟着来源变。 */
-private enum class RepoDetailPageKindMiuix { README, RELEASES, INFO, COMMENTS }
+private enum class RepoDetailPageKindMiuix { README, POST, RELEASES, INFO, COMMENTS }
 
 /**
  * 酷安条目的「信息」页：出处（帖子链接）、上传者（昵称，有 UID 时挂主页入口）、提交时间，
@@ -2433,8 +2649,9 @@ fun ModuleRepoDetailScreenMiuix(
     val actionIconTint = colorScheme.onSurface.copy(alpha = if (isInDarkTheme()) 0.7f else 0.9f)
     val secondaryContainer = colorScheme.secondaryContainer.copy(alpha = 0.8f)
     val module = state.module
-    // 酷安社区的条目没有 README，也没有 GitHub 仓库/星标：详情页只留「版本」与「信息」，
-    // 「信息」换成出处（帖子链接）、上传者、提交时间这组酷安字段。
+    // 酷安社区的条目没有 README，也没有 GitHub 仓库/星标：详情页留「版本」与「信息」，
+    // 「信息」换成出处（帖子链接）、上传者、提交时间这组酷安字段；来源是酷安帖子的
+    // 无仓库条目再多一页「自述」，用 WebView 显示帖子正文。
     val isCoolapkModule = module.isCoolapkCommunityModule()
     val coolapkMeta = module.coolapkMeta()
     val coolapkOpenFailed = stringResource(R.string.module_repo_coolapk_open_failed)
@@ -2469,16 +2686,26 @@ fun ModuleRepoDetailScreenMiuix(
     val detailBarColor = if (blurActive || hasCustomBackground) Color.Transparent else colorScheme.surface
 
     val tabReadme = stringResource(R.string.tab_readme)
+    val tabPost = stringResource(R.string.module_coolapk_post_tab)
     val tabReleases = stringResource(R.string.tab_releases)
     val tabInfo = stringResource(R.string.tab_info)
     val hasRepo = module.repoEvidence.repoUrl.isNotBlank()
-    // 有仓库就摆「自述」；没有仓库的酷安条目按「信息 → 版本 → 评论」排。
+    val postSourceUrl = module.coolapkPostSourceUrl()
+    // 有仓库就摆「自述」；没有仓库的酷安条目若来源是能解析出帖子 id 的酷安链接，
+    // 就在最前面摆「自述」显示帖子内容，其余保持「信息 → 版本 → 评论」的相对顺序。
     // 出处信息与仓库证据都没有时才不摆「信息」页。
     val pages = when {
         isCoolapkModule && hasRepo -> listOf(
             RepoDetailPageKindMiuix.README,
             RepoDetailPageKindMiuix.RELEASES,
             RepoDetailPageKindMiuix.INFO,
+            RepoDetailPageKindMiuix.COMMENTS,
+        )
+
+        isCoolapkModule && postSourceUrl != null -> listOf(
+            RepoDetailPageKindMiuix.POST,
+            RepoDetailPageKindMiuix.INFO,
+            RepoDetailPageKindMiuix.RELEASES,
             RepoDetailPageKindMiuix.COMMENTS,
         )
 
@@ -2503,6 +2730,7 @@ fun ModuleRepoDetailScreenMiuix(
     val tabs = pages.map { kind ->
         when (kind) {
             RepoDetailPageKindMiuix.README -> tabReadme
+            RepoDetailPageKindMiuix.POST -> tabPost
             RepoDetailPageKindMiuix.RELEASES -> tabReleases
             RepoDetailPageKindMiuix.INFO -> tabInfo
             RepoDetailPageKindMiuix.COMMENTS ->
@@ -2510,6 +2738,12 @@ fun ModuleRepoDetailScreenMiuix(
         }
     }
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { tabs.size })
+    // 页数收缩（如评论数归零、帖子被删）时夹紧当前页，避免 pagerState 停在已不存在的页上。
+    LaunchedEffect(tabs.size) {
+        if (tabs.isNotEmpty() && pagerState.currentPage >= tabs.size) {
+            pagerState.scrollToPage((tabs.size - 1).coerceAtLeast(0))
+        }
+    }
     val tabRowHeight = 40.dp
     val dynamicTopPadding = remember(scrollBehavior) {
         { 12.dp * (1f - scrollBehavior.state.collapsedFraction) }
@@ -2605,6 +2839,21 @@ fun ModuleRepoDetailScreenMiuix(
                     backdrop = backdrop,
                     isCurrentPage = pagerState.currentPage == page,
                     onRetry = actions.onRetry,
+                )
+
+                RepoDetailPageKindMiuix.POST -> CoolapkPostPageMiuix(
+                    moduleId = module.moduleId,
+                    sourceUrl = postSourceUrl.orEmpty(),
+                    innerPadding = innerPadding,
+                    scrollBehavior = scrollBehavior,
+                    isCurrentPage = pagerState.currentPage == page,
+                    onOpenPost = { url ->
+                        // 装了酷安就进帖子，没装回落网页；两条都不通才提示。
+                        if (!CoolapkLinks.openPost(context, url)) {
+                            Toast.makeText(context, coolapkOpenFailed, Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    onOpenUrl = actions.onOpenUrl,
                 )
 
                 RepoDetailPageKindMiuix.RELEASES -> ReleasesPage(
