@@ -50,12 +50,30 @@ data class ProxyHealth(
     val message: String = "",
 )
 
-/** 内置代理列表（实测可用的一批；其余由远程 proxies.json 增补）。 */
+/**
+ * 内置代理列表（2026-12 用真实 Release 附件 `SukiSU_mod_41151-release.apk`（17.3 MB）
+ * 在本机逐条实测；其余由远程 proxies.json 增补）。
+ *
+ * 顺序只决定「还没跑过首包竞速」时的兜底尝试顺序，实际下载走哪条由竞速结果决定：
+ * - v4.gh-proxy.org：完整下载 12.3s（约 1.43 MB/s），抽到好线路全场最快，但偶发卡住；
+ * - ghproxy.monkeyray.net：完整下载 23.7s（约 763 KB/s），几轮采样最稳；
+ * - v6.gh-proxy.org：完整下载 30.6s（约 592 KB/s）；DNS 有 AAAA，无 IPv6 时回落 IPv4；
+ * - gh.chjina.com：完整下载 29.4s（约 617 KB/s）；
+ * - gh-proxy.org：原主站，实测偏慢（采样 59～142 KB/s），留作兜底。
+ * 前四条完整下载的 SHA-256 均与 GitHub API 摘要一致；gh-proxy.org 本轮只做了 15 秒采样
+ * （59～142 KB/s，曾作为原主站长期可用），留作兜底，未重新做完整下载校验。
+ * 五条的 Range / HEAD 请求均正常（206/3xx），能被首包竞速（Range）与设置页连通性探测（HEAD）测到。
+ * 移出的：gh-proxy.com（采样 12～20 KB/s）、hk.gh-proxy.com（本地卡在 302、下不来）、
+ * ghproxy.net（15s 内无响应）、ghproxy.imciel.com（完整下载虽可用，但带 Range 或 HEAD 请求一律 403，
+ * 竞速和「测试全部」都会把它判成失败，按远程列表的收录规则也不收）。
+ * 注意远程 proxies.json 非空时以远程为准，内置仅兜底。
+ */
 val BUILTIN_PROXIES: List<ProxyEntry> = listOf(
-    ProxyEntry("gh-proxy-org", "gh-proxy.org", "https://gh-proxy.org", "实测最快"),
-    ProxyEntry("gh-proxy-com", "gh-proxy.com", "https://gh-proxy.com", "稳定"),
-    ProxyEntry("ghproxy-net", "ghproxy.net", "https://ghproxy.net", "速度波动较大"),
-    ProxyEntry("hk-gh-proxy", "hk.gh-proxy.com", "https://hk.gh-proxy.com", "境外节点，偏慢"),
+    ProxyEntry("v4-gh-proxy", "v4.gh-proxy.org", "https://v4.gh-proxy.org", "实测最快，波动较大"),
+    ProxyEntry("ghproxy-monkeyray", "ghproxy.monkeyray.net", "https://ghproxy.monkeyray.net", "稳定较快"),
+    ProxyEntry("v6-gh-proxy", "v6.gh-proxy.org", "https://v6.gh-proxy.org", "较稳定"),
+    ProxyEntry("gh-chjina", "gh.chjina.com", "https://gh.chjina.com", "速度较快"),
+    ProxyEntry("gh-proxy-org", "gh-proxy.org", "https://gh-proxy.org", "原主站，兜底"),
 )
 
 /**

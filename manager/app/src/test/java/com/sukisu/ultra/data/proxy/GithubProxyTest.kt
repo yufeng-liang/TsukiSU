@@ -131,6 +131,20 @@ class GithubProxyTest {
     }
 
     @Test
+    fun builtinProxiesAreValidAndUnique() {
+        assertTrue(BUILTIN_PROXIES.isNotEmpty())
+        for (entry in BUILTIN_PROXIES) {
+            assertTrue(entry.id, entry.id.isNotBlank())
+            assertTrue(entry.name, entry.name.isNotBlank())
+            // 内置列表写错一个 http 或带路径的地址，筛选时会被静默过滤掉，这里提前拦住。
+            assertTrue(entry.baseUrl, ProxyUrl.isValidBaseUrl(entry.baseUrl))
+            assertTrue(entry.id, entry.builtin)
+        }
+        assertEquals(BUILTIN_PROXIES.size, BUILTIN_PROXIES.map { it.id }.toSet().size)
+        assertEquals(BUILTIN_PROXIES.size, BUILTIN_PROXIES.map { it.baseUrl }.toSet().size)
+    }
+
+    @Test
     fun parsesProxyDocumentAndDropsBadEntries() {
         val body = """
             {
