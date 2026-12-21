@@ -45,6 +45,8 @@ import com.sukisu.ultra.ui.component.material.SegmentedColumn
 import com.sukisu.ultra.ui.component.material.SegmentedListItem
 import com.sukisu.ultra.ui.component.material.TopBarBackButton
 import com.sukisu.ultra.ui.component.material.expressiveTopAppBarColors
+import com.sukisu.ultra.ui.navigation3.Route
+import com.sukisu.ultra.ui.util.listItemOneShotSource
 import com.sukisu.ultra.ui.viewmodel.ExtensionItem
 import com.sukisu.ultra.ui.viewmodel.ExtensionsUiState
 
@@ -99,12 +101,18 @@ fun ExtensionsScreenMaterial(
                     val onOpen = if (canOpen) {
                         { onOpenDetails(item) }
                     } else null
+                    val sourceRoute = if (canOpen) {
+                        (item.descriptor.entry as? ExtensionEntry.Screen)?.route
+                    } else {
+                        null
+                    }
                     {
                         ExtensionCardMaterial(
                             item = item,
                             busy = item.wireName in state.busy,
                             onOpenDetails = onOpen,
                             onToggle = { enabled -> onToggle(item, enabled) },
+                            sourceRoute = sourceRoute,
                         )
                     }
                 },
@@ -149,6 +157,7 @@ private fun ExtensionCardMaterial(
     busy: Boolean,
     onOpenDetails: (() -> Unit)?,
     onToggle: (Boolean) -> Unit,
+    sourceRoute: Route?,
     modifier: Modifier = Modifier,
 ) {
     val extState = item.state
@@ -157,7 +166,10 @@ private fun ExtensionCardMaterial(
     val canToggle = descriptor.entry == ExtensionEntry.Generic && extState.userToggleable
 
     SegmentedListItem(
-        modifier = modifier,
+        modifier = modifier.listItemOneShotSource(
+            route = sourceRoute,
+            sourceKey = "extensions-material-${item.wireName}",
+        ),
         onClick = onOpenDetails,
         enabled = extState.supported,
         leadingContent = {

@@ -792,8 +792,8 @@ class MainActivity : ComponentActivity() {
                                         },
                                     )
                                 }
-                                entry<Route.Kpm>(swipeDismiss = swipeDismiss)  { KpmScreen() }
-                                entry<Route.SuSFS>(swipeDismiss = swipeDismiss)  { key -> SuSFSScreen(key.tab) }
+                                entry<Route.Kpm>(swipeDismiss = swipeDismiss, transition = oneShotTransition)  { KpmScreen() }
+                                entry<Route.SuSFS>(swipeDismiss = swipeDismiss, transition = oneShotTransition)  { key -> SuSFSScreen(key.tab) }
                                 entry<Route.Tool>(swipeDismiss = swipeDismiss, transition = oneShotTransition)  { ToolsScreen() }
                                 entry<Route.Backup>(swipeDismiss = swipeDismiss, transition = oneShotTransition)  { BackupScreen() }
                                 entry<Route.ModuleUpload>(swipeDismiss = swipeDismiss, transition = oneShotTransition) {
@@ -804,9 +804,9 @@ class MainActivity : ComponentActivity() {
                                 }
                                 entry<Route.CommentVerify>(swipeDismiss = swipeDismiss) { CommentVerifyScreen() }
                                 entry<Route.MyComments>(swipeDismiss = swipeDismiss) { MyCommentsScreen() }
-                                entry<Route.UmountManager>(swipeDismiss = swipeDismiss)  { UmountManagerScreen() }
+                                entry<Route.UmountManager>(swipeDismiss = swipeDismiss, transition = oneShotTransition)  { UmountManagerScreen() }
                                 entry<Route.KernelModules>(swipeDismiss = swipeDismiss)  { KernelModuleInstallerScreen() }
-                                entry<Route.DynamicManagers>(swipeDismiss = swipeDismiss) { DynamicManagersScreen() }
+                                entry<Route.DynamicManagers>(swipeDismiss = swipeDismiss, transition = oneShotTransition) { DynamicManagersScreen() }
                                 entry<Route.PackageRename>(swipeDismiss = renameSwipeDismiss, transition = oneShotTransition) {
                                     PackageRenameScreen(onBackEnabledChange = { renameBackEnabled = it })
                                 }
@@ -816,8 +816,8 @@ class MainActivity : ComponentActivity() {
                                 entry<Route.Maintenance>(swipeDismiss = swipeDismiss, transition = oneShotTransition) { MaintenanceScreen(navigator) }
                                 entry<Route.SettingsSearch>(swipeDismiss = swipeDismiss) { SettingsSearchScreen(navigator) }
                                 entry<Route.BuiltinZygisk>(swipeDismiss = swipeDismiss, transition = oneShotTransition) { BuiltinZygiskScreen() }
-                                entry<Route.CpuSpoof>(swipeDismiss = swipeDismiss) { CpuSpoofScreen() }
-                                entry<Route.VersionSpoof>(swipeDismiss = swipeDismiss) { VersionSpoofScreen() }
+                                entry<Route.CpuSpoof>(swipeDismiss = swipeDismiss, transition = oneShotTransition) { CpuSpoofScreen() }
+                                entry<Route.VersionSpoof>(swipeDismiss = swipeDismiss, transition = oneShotTransition) { VersionSpoofScreen() }
                                 entry<Route.AiAssistant>(
                                     // 助手页和别的页面一样吃全局转场风格，不再单独挂容器变换。
                                     swipeDismiss = swipeDismiss,

@@ -40,6 +40,8 @@ import androidx.compose.ui.unit.dp
 import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.component.miuix.AppCard
 import com.sukisu.ultra.ui.component.miuix.AppScaffold
+import com.sukisu.ultra.ui.navigation3.Route
+import com.sukisu.ultra.ui.util.oneShotSource
 import com.sukisu.ultra.ui.theme.LocalBackgroundImagePath
 import com.sukisu.ultra.ui.theme.LocalEnableBlur
 import com.sukisu.ultra.ui.util.BlurredBar
@@ -47,6 +49,7 @@ import com.sukisu.ultra.ui.util.rememberBlurBackdrop
 import com.sukisu.ultra.ui.viewmodel.ExtensionItem
 import com.sukisu.ultra.ui.viewmodel.ExtensionsUiState
 import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
@@ -162,11 +165,17 @@ fun ExtensionsScreenMiuix(
                     val onOpen = if (canOpen) {
                         { onOpenDetails(item) }
                     } else null
+                    val sourceRoute = if (canOpen) {
+                        (item.descriptor.entry as? ExtensionEntry.Screen)?.route
+                    } else {
+                        null
+                    }
                     ExtensionCardMiuix(
                         item = item,
                         busy = item.wireName in state.busy,
                         onOpenDetails = onOpen,
                         onToggle = { enabled -> onToggle(item, enabled) },
+                        sourceRoute = sourceRoute,
                     )
                 }
                 // Same pattern as HomePagerMiuix: a trailing spacer, not
@@ -192,6 +201,7 @@ private fun ExtensionCardMiuix(
     busy: Boolean,
     onOpenDetails: (() -> Unit)?,
     onToggle: (Boolean) -> Unit,
+    sourceRoute: Route?,
     modifier: Modifier = Modifier,
 ) {
     val extState = item.state
@@ -211,7 +221,13 @@ private fun ExtensionCardMiuix(
     AppCard(
         modifier = modifier
             .padding(top = 12.dp)
-            .fillMaxWidth(),
+            .fillMaxWidth()
+            .oneShotSource(
+                route = sourceRoute,
+                containerColor = colorScheme.surfaceContainer,
+                cornerRadius = CardDefaults.CornerRadius,
+                sourceKey = "extensions-miuix-${item.wireName}",
+            ),
     ) {
         BasicComponent(
             modifier = Modifier.fillMaxWidth(),
