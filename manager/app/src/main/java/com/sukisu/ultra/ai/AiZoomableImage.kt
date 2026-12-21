@@ -13,7 +13,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -33,6 +36,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -61,6 +66,7 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
@@ -140,6 +146,8 @@ internal fun AiImagePagerDialog(
     var saving by remember { mutableStateOf(false) }
     var saveActionVisible by remember { mutableStateOf(false) }
     var captionHeightPx by remember { mutableStateOf(0) }
+    var reloadKey by remember { mutableIntStateOf(0) }
+    val failedPages = remember { mutableStateMapOf<Int, Boolean>() }
     // 翻页后收起上一页弹出的保存按钮，避免把操作带到新图片上。
     LaunchedEffect(state.currentPage) {
         saveActionVisible = false
@@ -201,7 +209,17 @@ internal fun AiImagePagerDialog(
                 ),
                 imageLoader = { index ->
                     val image = images.getOrElse(index) { images.first() }
-                    rememberAiPreviewPainter(image)
+                    rememberAiPreviewPainter(
+                        image = image,
+                        reloadKey = reloadKey,
+                        onErrorChange = { failed ->
+                            if (failed) {
+                                failedPages[index] = true
+                            } else {
+                                failedPages.remove(index)
+                            }
+                        },
+                    )
                 },
                 imageLoading = {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -209,6 +227,36 @@ internal fun AiImagePagerDialog(
                     }
                 },
             )
+            if (failedPages[state.currentPage] == true) {
+                // 加载失败不能永远停在转圈：给出明确失败态与手动重试入口。
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Color.Black.copy(alpha = 0.62f))
+                            .clickable(role = Role.Button) {
+                                haptics.tap()
+                                failedPages.remove(state.currentPage)
+                                reloadKey++
+                            }
+                            .padding(horizontal = 24.dp, vertical = 18.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.ai_image_load_failed),
+                            color = Color.White,
+                            fontSize = 14.sp,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = stringResource(R.string.ai_image_retry),
+                            color = Color(0xFF7BB8FF),
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
+                    }
+                }
+            }
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -328,19 +376,38 @@ internal fun AiImagePagerDialog(
 
 /** 把三种来源统一解析成 ImagePager 需要的 (model, intrinsicSize)；未加载完成时返回 (null, null) 显示加载圈。 */
 @Composable
-private fun rememberAiPreviewPainter(image: AiPreviewImage): Pair<Any?, Size?> = when (image) {
-    is AiPreviewImage.LocalFile -> rememberCoilPreviewPainter(File(image.path))
-    is AiPreviewImage.RemoteUrl -> rememberCoilPreviewPainter(image.url, image.headers)
-    is AiPreviewImage.DataUri -> rememberDataUriPreviewPainter(image.rawUrl)
+private fun rememberAiPreviewPainter(
+    image: AiPreviewImage,
+    reloadKey: Int,
+    onErrorChange: (Boolean) -> Unit,
+): Pair<Any?, Size?> = when (image) {
+    is AiPreviewImage.LocalFile -> rememberCoilPreviewPainter(
+        model = File(image.path),
+        reloadKey = reloadKey,
+        onErrorChange = onErrorChange,
+    )
+    is AiPreviewImage.RemoteUrl -> rememberCoilPreviewPainter(
+        model = image.url,
+        headers = image.headers,
+        reloadKey = reloadKey,
+        onErrorChange = onErrorChange,
+    )
+    is AiPreviewImage.DataUri -> rememberDataUriPreviewPainter(
+        rawUrl = image.rawUrl,
+        reloadKey = reloadKey,
+        onErrorChange = onErrorChange,
+    )
 }
 
 @Composable
 private fun rememberCoilPreviewPainter(
     model: Any,
     headers: Map<String, String> = emptyMap(),
+    reloadKey: Int = 0,
+    onErrorChange: (Boolean) -> Unit = {},
 ): Pair<Any?, Size?> {
     val context = LocalContext.current
-    val request = remember(model, headers) {
+    val request = remember(model, headers, reloadKey) {
         ImageRequest.Builder(context)
             .data(model)
             .crossfade(false)
@@ -351,6 +418,17 @@ private fun rememberCoilPreviewPainter(
     }
     val painter = rememberAsyncImagePainter(request)
     val painterState = painter.state
+    LaunchedEffect(painterState) {
+        val failed = painterState is AsyncImagePainter.State.Error
+        onErrorChange(failed)
+        if (failed) {
+            android.util.Log.w(
+                "AiPreviewImage",
+                "Coil load failed: model=$model headers=${headers.keys}",
+                painterState.result.throwable,
+            )
+        }
+    }
     val size = remember(painter, painterState) {
         if (painterState is AsyncImagePainter.State.Success) {
             painter.intrinsicSize.takeIf { it.isSpecified && it.width > 0f && it.height > 0f }
@@ -362,15 +440,23 @@ private fun rememberCoilPreviewPainter(
 }
 
 @Composable
-private fun rememberDataUriPreviewPainter(rawUrl: String): Pair<Any?, Size?> {
+private fun rememberDataUriPreviewPainter(
+    rawUrl: String,
+    reloadKey: Int,
+    onErrorChange: (Boolean) -> Unit,
+): Pair<Any?, Size?> {
     val base64 = remember(rawUrl) { extractBase64FromDataUri(rawUrl) }
-    val bitmap by produceState<ImageBitmap?>(initialValue = null, key1 = base64) {
-        if (base64 != null) {
-            value = withContext(Dispatchers.IO) {
+    val bitmap by produceState<ImageBitmap?>(initialValue = null, key1 = base64, key2 = reloadKey) {
+        value = if (base64 == null) {
+            null
+        } else {
+            withContext(Dispatchers.IO) {
                 decodeAiInlineImage(base64, PreviewMaxDecodedImageSide)
             }
         }
     }
+    val failed = base64 == null
+    LaunchedEffect(failed) { onErrorChange(failed) }
     val shown = bitmap
     return if (shown == null) {
         null to null

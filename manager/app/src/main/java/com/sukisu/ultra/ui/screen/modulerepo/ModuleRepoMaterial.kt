@@ -1737,7 +1737,6 @@ private fun CoolapkPostPageMaterial(
     val state = handle.state
     val darkTheme = isInDarkTheme()
     val openExternal = rememberCoolapkExternalLinkOpener(onOpenUrl)
-    val surfaceColor = MaterialTheme.colorScheme.surface
     val appContext = LocalContext.current
     // 验证失败反馈：弹一次短 Toast，并通知 handle 清掉失败标记，避免切页回来重复提示。
     LaunchedEffect(state.verifyFailure) {
@@ -1754,40 +1753,42 @@ private fun CoolapkPostPageMaterial(
     // 仅当前可见页才接管，避免 pager 保活的隐藏页也弹窗。
     CoolapkCaptchaGate(miuix = false, visible = isCurrentPage)
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .nestedScroll(scrollBehavior.nestedScrollConnection)
-            .padding(
-                top = innerPadding.calculateTopPadding(),
-                start = innerPadding.calculateStartPadding(layoutDirection),
-                end = innerPadding.calculateEndPadding(layoutDirection),
-            ),
-    ) {
+    Box(modifier = Modifier.fillMaxSize()) {
         val fragment = state.fragment
         when {
             fragment != null -> {
-                // 过期缓存先展示，后台刷新失败就保留旧内容并标出缓存时间。
-                if (state.error != null) {
-                    CoolapkPostStaleBannerMaterial(
-                        savedAt = state.savedAt,
-                        refreshing = state.refreshing,
-                        onRetry = handle.onRetry,
-                    )
-                }
-                CoolapkPostWebView(
+                CoolapkPostContent(
                     fragment = fragment,
                     darkTheme = darkTheme,
-                    backgroundArgb = surfaceColor.toArgb(),
                     onExternalLink = openExternal,
                     modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
+                        .fillMaxSize()
+                        .nestedScroll(scrollBehavior.nestedScrollConnection),
+                    contentPadding = PaddingValues(
+                        top = innerPadding.calculateTopPadding() + 8.dp,
+                        start = innerPadding.calculateStartPadding(layoutDirection) + 16.dp,
+                        end = innerPadding.calculateEndPadding(layoutDirection) + 16.dp,
+                        // 底部操作栏覆盖在正文上方，正文底部留出操作栏高度，避免最后一段被挡住。
+                        bottom = innerPadding.calculateBottomPadding() + 78.dp,
+                    ),
+                    header = if (state.error != null) {
+                        {
+                            CoolapkPostStaleBannerMaterial(
+                                savedAt = state.savedAt,
+                                refreshing = state.refreshing,
+                                onRetry = handle.onRetry,
+                            )
+                        }
+                    } else {
+                        null
+                    },
                 )
                 // 与 WizardBottomBar / CommentsComposerMaterial 同一套吸底样式：
                 // 底部操作栏自绘导航栏内边距，主按钮 46dp 胶囊 + 16sp 文案。
                 Surface(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth(),
                     color = MaterialTheme.colorScheme.surfaceContainer,
                     tonalElevation = 3.dp,
                 ) {
@@ -1818,7 +1819,12 @@ private fun CoolapkPostPageMaterial(
             state.error != null -> Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(bottom = innerPadding.calculateBottomPadding()),
+                    .padding(
+                        top = innerPadding.calculateTopPadding(),
+                        start = innerPadding.calculateStartPadding(layoutDirection),
+                        end = innerPadding.calculateEndPadding(layoutDirection),
+                        bottom = innerPadding.calculateBottomPadding(),
+                    ),
                 contentAlignment = Alignment.Center,
             ) {
                 CoolapkPostErrorCardMaterial(
@@ -1833,7 +1839,12 @@ private fun CoolapkPostPageMaterial(
             else -> Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(bottom = innerPadding.calculateBottomPadding()),
+                    .padding(
+                        top = innerPadding.calculateTopPadding(),
+                        start = innerPadding.calculateStartPadding(layoutDirection),
+                        end = innerPadding.calculateEndPadding(layoutDirection),
+                        bottom = innerPadding.calculateBottomPadding(),
+                    ),
                 contentAlignment = Alignment.Center,
             ) {
                 LoadingIndicator()
@@ -1850,7 +1861,7 @@ private fun CoolapkPostStaleBannerMaterial(savedAt: Long, refreshing: Boolean, o
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, end = 4.dp, top = 4.dp),
+            .padding(start = 2.dp, end = 8.dp, top = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(

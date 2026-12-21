@@ -81,6 +81,19 @@ class KernelSUApplication : Application(), ViewModelStoreOwner, coil.ImageLoader
                     )
                 )
             }
+            // EdgeOne 风控的 567 拦截页带 30 天 Cache-Control，而 OkHttp 缓存键只含 URL、
+            // 不看请求头；若被缓存，后续即使带上正确 UA 也会命中 HTML 直到过期。
+            .addNetworkInterceptor { chain ->
+                val response = chain.proceed(chain.request())
+                if (response.code == 567) {
+                    response.newBuilder()
+                        .header("Cache-Control", "no-store")
+                        .removeHeader("Expires")
+                        .build()
+                } else {
+                    response
+                }
+            }
             .build()
     }
 

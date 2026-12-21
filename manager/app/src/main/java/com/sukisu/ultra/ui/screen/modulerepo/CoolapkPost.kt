@@ -111,6 +111,9 @@ private const val COOLAPK_POST_MOBILE_UA =
 private val COOLAPK_IMAGE_HEADERS = mapOf(
     "User-Agent" to COOLAPK_POST_MOBILE_UA,
     "Referer" to COOLAPK_POST_BASE_URL,
+    // EdgeOne 的 567 拦截页带 30 天 max-age；OkHttp 的磁盘缓存只按 URL 命中，不区分请求头，
+    // 一旦旧版本用错 UA 把 567 缓存下来，换对 UA 后仍会一直拿到 HTML。no-cache 强制向源站校验。
+    "Cache-Control" to "no-cache",
 )
 
 /** 酷安图床的图片请求头：只对酷安域名生效，避免把移动端 UA/Referer 带给第三方图床。 */
@@ -1092,7 +1095,7 @@ internal fun mapVerifyFailure(result: CoolapkCaptchaVerifyResult): CoolapkPostVe
     CoolapkCaptchaVerifyResult.CANCELLED -> CoolapkPostVerifyFailure.CANCELLED
 }
 
-private data class CoolapkPostGallery(
+internal data class CoolapkPostGallery(
     val images: List<CoolapkPostImage>,
     val initialIndex: Int,
 )
@@ -1106,7 +1109,7 @@ private fun normalizeImageMatchKey(raw: String): String? {
     return parsed.host.lowercase(Locale.ROOT) + parsed.encodedPath
 }
 
-private fun findCoolapkImageIndex(images: List<CoolapkPostImage>, tappedUrl: String): Int {
+internal fun findCoolapkImageIndex(images: List<CoolapkPostImage>, tappedUrl: String): Int {
     val tappedKey = normalizeImageMatchKey(tappedUrl)
     if (tappedKey == null) {
         // 解析失败回退原字符串精确比较。

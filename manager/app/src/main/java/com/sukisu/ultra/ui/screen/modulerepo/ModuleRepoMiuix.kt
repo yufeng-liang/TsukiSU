@@ -1307,7 +1307,6 @@ private fun CoolapkPostPageMiuix(
     val state = handle.state
     val darkTheme = isInDarkTheme()
     val openExternal = rememberCoolapkExternalLinkOpener(onOpenUrl)
-    val surfaceColor = colorScheme.surface
     val appContext = LocalContext.current
     // 验证失败反馈：弹一次短 Toast，并通知 handle 清掉失败标记，避免切页回来重复提示。
     LaunchedEffect(state.verifyFailure) {
@@ -1327,107 +1326,118 @@ private fun CoolapkPostPageMiuix(
     Box(
         modifier = Modifier.fillMaxSize(),
     ) {
-        // 自述页的 WebView 不能放进 layerBackdrop：部分 MIUI/HyperOS 录制 WebView surface 会崩溃。
-        // 这里只录一块同尺寸的底色占位层（普通背景由 backdrop.backgroundColor 填实底，
-        // 自定义背景录透明、再由顶栏/玻璃 tab 的合成采样源垫上壁纸），保证切到「自述」tab 时
-        // 页面采样层仍有有效坐标与尺寸，玻璃不会因为采空而变透明。
-        if (backdrop != null && isCurrentPage) {
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .layerBackdrop(backdrop),
-            )
-        }
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .scrollEndHaptic()
-                .overScrollVertical()
-                .nestedScroll(scrollBehavior.nestedScrollConnection)
-                .padding(
-                    top = innerPadding.calculateTopPadding(),
-                    start = innerPadding.calculateStartPadding(layoutDirection),
-                    end = innerPadding.calculateEndPadding(layoutDirection),
-                ),
-        ) {
-            val fragment = state.fragment
-            when {
-                fragment != null -> {
-                    // 过期缓存先展示，后台刷新失败就保留旧内容并标出缓存时间。
-                    if (state.error != null) {
-                        CoolapkPostStaleBannerMiuix(
-                            savedAt = state.savedAt,
-                            refreshing = state.refreshing,
-                            onRetry = handle.onRetry,
-                        )
-                    }
-                    CoolapkPostWebView(
+        val fragment = state.fragment
+        when {
+            fragment != null -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .then(
+                            if (backdrop != null && isCurrentPage) {
+                                Modifier.layerBackdrop(backdrop)
+                            } else {
+                                Modifier
+                            }
+                        ),
+                ) {
+                    CoolapkPostContent(
                         fragment = fragment,
                         darkTheme = darkTheme,
-                        backgroundArgb = surfaceColor.toArgb(),
                         onExternalLink = openExternal,
                         modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth(),
-                    )
-                    // 底部操作栏走玻璃底板，和评论区发布条同一套吸底样式；
-                    // 按钮高度/字号对齐其他底栏主操作（46dp 胶囊 + 16sp Medium）。
-                    GlassBarSurface(
-                        modifier = Modifier.fillMaxWidth(),
-                        backdrop = backdrop,
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .navigationBarsPadding()
-                                .padding(horizontal = 16.dp, vertical = 10.dp),
-                        ) {
-                            MiuixButton(
-                                onClick = { onOpenPost(sourceUrl) },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(46.dp),
-                                cornerRadius = 23.dp,
-                                colors = MiuixButtonDefaults.buttonColorsPrimary(),
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.module_coolapk_post_open),
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.Medium,
+                            .fillMaxSize()
+                            .scrollEndHaptic()
+                            .overScrollVertical()
+                            .nestedScroll(scrollBehavior.nestedScrollConnection),
+                        contentPadding = PaddingValues(
+                            top = innerPadding.calculateTopPadding() + 8.dp,
+                            start = innerPadding.calculateStartPadding(layoutDirection) + 16.dp,
+                            end = innerPadding.calculateEndPadding(layoutDirection) + 16.dp,
+                            // 底部操作栏悬浮在正文上方：正文底部留出栏高（46dp 按钮 + 上下 10dp + 12dp 呼吸），
+                            // 这样最后一段能完整滚出来，同时栏后面确实压着正文供 GlassBarSurface 采样。
+                            bottom = innerPadding.calculateBottomPadding() + 78.dp,
+                        ),
+                        header = if (state.error != null) {
+                            {
+                                CoolapkPostStaleBannerMiuix(
+                                    savedAt = state.savedAt,
+                                    refreshing = state.refreshing,
+                                    onRetry = handle.onRetry,
                                 )
                             }
+                        } else {
+                            null
+                        },
+                    )
+                }
+                // 底部操作栏走玻璃底板，和评论区发布条同一套吸底样式；
+                // 按钮高度/字号对齐其他底栏主操作（46dp 胶囊 + 16sp Medium）。
+                GlassBarSurface(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth(),
+                    backdrop = backdrop,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                    ) {
+                        MiuixButton(
+                            onClick = { onOpenPost(sourceUrl) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(46.dp),
+                            cornerRadius = 23.dp,
+                            colors = MiuixButtonDefaults.buttonColorsPrimary(),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.module_coolapk_post_open),
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Medium,
+                            )
                         }
                     }
                 }
+            }
 
-                state.error != null -> Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(bottom = innerPadding.calculateBottomPadding()),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    CoolapkPostErrorCardMiuix(
-                        error = state.error,
-                        verifying = state.verifying,
-                        onRetry = handle.onRetry,
-                        onVerifyCaptcha = handle.onVerifyCaptcha,
-                        onOpenPost = { onOpenPost(sourceUrl) },
-                    )
-                }
+            state.error != null -> Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(
+                        top = innerPadding.calculateTopPadding(),
+                        start = innerPadding.calculateStartPadding(layoutDirection),
+                        end = innerPadding.calculateEndPadding(layoutDirection),
+                        bottom = innerPadding.calculateBottomPadding(),
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                CoolapkPostErrorCardMiuix(
+                    error = state.error,
+                    verifying = state.verifying,
+                    onRetry = handle.onRetry,
+                    onVerifyCaptcha = handle.onVerifyCaptcha,
+                    onOpenPost = { onOpenPost(sourceUrl) },
+                )
+            }
 
-                else -> Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(bottom = innerPadding.calculateBottomPadding()),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    InfiniteProgressIndicator()
-                }
+            else -> Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(
+                        top = innerPadding.calculateTopPadding(),
+                        start = innerPadding.calculateStartPadding(layoutDirection),
+                        end = innerPadding.calculateEndPadding(layoutDirection),
+                        bottom = innerPadding.calculateBottomPadding(),
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                InfiniteProgressIndicator()
             }
         }
     }
 }
-
 @Composable
 private fun CoolapkPostStaleBannerMiuix(savedAt: Long, refreshing: Boolean, onRetry: () -> Unit) {
     val hours = remember(savedAt) {
@@ -1436,7 +1446,7 @@ private fun CoolapkPostStaleBannerMiuix(savedAt: Long, refreshing: Boolean, onRe
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, end = 8.dp, top = 4.dp),
+            .padding(start = 2.dp, end = 8.dp, top = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
