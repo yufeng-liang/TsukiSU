@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -87,6 +86,7 @@ import android.content.Intent
 import androidx.compose.material.icons.filled.Settings
 import com.sukisu.ultra.ui.component.uninstalldialog.UninstallDialog
 import kotlinx.coroutines.delay
+import com.sukisu.ultra.ui.util.stableSafeDrawing
 
 /**
  * 设置一级页（Material 3）。
@@ -150,7 +150,7 @@ fun SettingPagerMaterial(
         topBar = {
             TopBar(scrollBehavior = scrollBehavior, onSearch = actions.onOpenSearch)
         },
-        contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+        contentWindowInsets = WindowInsets.stableSafeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
     ) { paddingValues ->
         // 一级页拆成按卡片的 LazyColumn item：滚动时只组合/测量视口附近的卡片，
         // 不再每次重组都把四张卡和全部行一起过一遍（与 Miuix 设置页的 LazyColumn 对齐）。
@@ -416,7 +416,7 @@ private fun TopBar(
             containerColor = if (hasCustomBackground) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer,
             scrolledContainerColor = if (hasCustomBackground) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer,
         ),
-        windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
+        windowInsets = WindowInsets.stableSafeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
         scrollBehavior = scrollBehavior
     )
 }

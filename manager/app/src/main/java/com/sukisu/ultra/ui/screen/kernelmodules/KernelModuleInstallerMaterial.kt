@@ -19,10 +19,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -92,6 +90,8 @@ import com.sukisu.ultra.ui.component.statustag.StatusTag
 import com.sukisu.ultra.ui.util.CustomTextKey
 import com.sukisu.ultra.ui.util.customText
 import com.sukisu.ultra.ui.util.vermagicKmi
+import com.sukisu.ultra.ui.util.stableNavigationBars
+import com.sukisu.ultra.ui.util.stableSafeDrawing
 
 private val KmodLoadMethodsMaterial = listOf(
     KmodLoadMethod.KSUD,
@@ -166,7 +166,7 @@ internal fun KernelModuleInstallerMaterial(
                     }
                 },
                 colors = expressiveTopAppBarColors(),
-                windowInsets = WindowInsets.safeDrawing.only(
+                windowInsets = WindowInsets.stableSafeDrawing.only(
                     WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
                 ),
                 scrollBehavior = scrollBehavior,
@@ -186,7 +186,7 @@ internal fun KernelModuleInstallerMaterial(
                 text = { Text(installLabel) },
             )
         },
-        contentWindowInsets = WindowInsets.safeDrawing.only(
+        contentWindowInsets = WindowInsets.stableSafeDrawing.only(
             WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
         ),
     ) { padding ->
@@ -603,7 +603,7 @@ internal fun KernelModuleInstallerMaterial(
                     item(key = "bottom-inset") {
                         Spacer(
                             Modifier.height(
-                                WindowInsets.navigationBars
+                                WindowInsets.stableNavigationBars
                                     .asPaddingValues()
                                     .calculateBottomPadding(),
                             ),

@@ -35,6 +35,7 @@ import com.sukisu.ultra.ui.util.CustomTextKey
 import com.sukisu.ultra.ui.util.InjectedZygiskModule
 import com.sukisu.ultra.ui.util.customText
 import com.sukisu.ultra.ui.util.rememberBlurBackdrop
+import com.sukisu.ultra.ui.util.stableSystemBarsForVisualComponents
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
@@ -92,7 +93,7 @@ fun BuiltinZygiskMiuix(
                 )
             }
         },
-        contentWindowInsets = WindowInsets.systemBars.add(WindowInsets.displayCutout)
+        contentWindowInsets = WindowInsets.stableSystemBarsForVisualComponents
             .only(WindowInsetsSides.Horizontal),
     ) { padding ->
         Box(modifier = if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier) {

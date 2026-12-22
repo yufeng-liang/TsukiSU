@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -90,6 +89,7 @@ import com.sukisu.ultra.ui.component.miuix.TopAppBar
 
 
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.sukisu.ultra.ui.util.stableSafeDrawing
 
 /**
  * 「GitHub 下载加速」子页：从设置页的一行入口点进来。
@@ -137,11 +137,11 @@ private fun ProxySettingsScreenMaterial(
                     })
                 },
                 colors = expressiveTopAppBarColors(),
-                windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
+                windowInsets = WindowInsets.stableSafeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
                 scrollBehavior = scrollBehavior,
             )
         },
-        contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
+        contentWindowInsets = WindowInsets.stableSafeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
     ) { paddingValues ->
         Column(
             modifier = Modifier

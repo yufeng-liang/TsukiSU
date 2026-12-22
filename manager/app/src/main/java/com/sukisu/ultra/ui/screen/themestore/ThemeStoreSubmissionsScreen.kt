@@ -10,10 +10,8 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -56,6 +54,8 @@ import androidx.compose.ui.unit.dp
 import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.component.material.ExpressiveScaffold
 import com.sukisu.ultra.ui.component.material.TopBarBackButton
+import com.sukisu.ultra.ui.util.stableNavigationBars
+import com.sukisu.ultra.ui.util.stableSafeDrawing
 
 /**
  * Aggregated user content across every logged-in mirror source: editable themes, the newest
@@ -137,12 +137,12 @@ internal fun ThemeStoreSubmissionsScreen(
                     containerColor = container,
                     scrolledContainerColor = container,
                 ),
-                windowInsets = WindowInsets.safeDrawing.only(
+                windowInsets = WindowInsets.stableSafeDrawing.only(
                     WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
                 ),
             )
         },
-        contentWindowInsets = WindowInsets.safeDrawing.only(
+        contentWindowInsets = WindowInsets.stableSafeDrawing.only(
             WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
         ),
     ) { padding ->
@@ -154,7 +154,7 @@ internal fun ThemeStoreSubmissionsScreen(
                 start = 18.dp,
                 end = 18.dp,
                 top = 10.dp,
-                bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 24.dp,
+                bottom = WindowInsets.stableNavigationBars.asPaddingValues().calculateBottomPadding() + 24.dp,
             ),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {

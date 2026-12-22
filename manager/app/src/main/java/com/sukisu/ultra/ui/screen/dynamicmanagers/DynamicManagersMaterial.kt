@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -84,6 +83,7 @@ import com.sukisu.ultra.ui.util.customText
 import com.sukisu.ultra.ui.util.DynamicManagerState
 import kotlinx.coroutines.flow.drop
 import top.yukonga.miuix.kmp.nav.gesture.WindowNavigationEventBridge
+import com.sukisu.ultra.ui.util.stableSafeDrawing
 
 @Composable
 internal fun DynamicManagersMaterial(
@@ -124,7 +124,7 @@ internal fun DynamicManagersMaterial(
                 text = { Text(text = addManager) },
             )
         },
-        contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
+        contentWindowInsets = WindowInsets.stableSafeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
     ) { innerPadding ->
         val pullToRefreshState = rememberPullToRefreshState()
         PullToRefreshBox(

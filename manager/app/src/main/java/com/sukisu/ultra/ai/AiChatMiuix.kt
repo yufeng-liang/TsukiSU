@@ -31,23 +31,16 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.add
-import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -59,7 +52,6 @@ import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.maxLengthTrim
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.union
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.ProgressiveBlur
 import top.yukonga.miuix.kmp.blur.blur
@@ -171,6 +163,11 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import java.io.File
+import com.sukisu.ultra.ui.util.stableStatusBars
+import com.sukisu.ultra.ui.util.stableNavigationBars
+import com.sukisu.ultra.ui.util.stableStatusBarsPadding
+import com.sukisu.ultra.ui.util.stableNavigationBarsPadding
+import com.sukisu.ultra.ui.util.stableSystemBarsForVisualComponents
 
 /** 风险确认短语的最大长度限制，与原 phraseInput.take(32) 行为一致。 */
 private val PhraseInputTransformation = InputTransformation.maxLengthTrim(32)
@@ -185,7 +182,7 @@ private fun AiChatFixedTitleRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .statusBarsPadding()
+            .stableStatusBarsPadding()
             .heightIn(min = 64.dp)
             .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -334,7 +331,7 @@ fun AiChatMiuix(
     // 首次实测值直接替换估算值（估算偏大时不留多余空白），之后只增不减。
     // 估算值要算上导航栏 inset：输入区自己挂了 navigationBarsPadding，键盘没弹起时这段高度确实占位。
     val composerEstimate = AiComposerEstimatedHeight +
-        WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        WindowInsets.stableNavigationBars.asPaddingValues().calculateBottomPadding()
     var composerMeasuredPx by remember { mutableIntStateOf(0) }
     val composerHeightPx = composerMeasuredPx.takeIf { it > 0 }
         ?: with(LocalDensity.current) { composerEstimate.roundToPx() }
@@ -368,7 +365,7 @@ fun AiChatMiuix(
     val blurBackdrop = rememberLayerBackdrop(backgroundColor = topBarSurface)
     // 把聊天页自己的采样源登记给 ai 弹窗（会话历史、更多等），不然弹窗只能退回实底。
     AiPageBackdropRegistration(if (blurEnabled) blurBackdrop else null)
-    val topBarInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val topBarInset = WindowInsets.stableStatusBars.asPaddingValues().calculateTopPadding()
     // 顶栏不再显示模型名，标题最多两行，行高扩到 64dp。
     val topBarContentBottom = topBarInset + 64.dp
     // 渐隐尾巴再收 3dp，尽量不压到正文首行。
@@ -401,7 +398,7 @@ fun AiChatMiuix(
         containerColor = colorScheme.surface,
         topBar = {},
         popupHost = { },
-        contentWindowInsets = WindowInsets.systemBars.add(WindowInsets.displayCutout)
+        contentWindowInsets = WindowInsets.stableSystemBarsForVisualComponents
             .only(WindowInsetsSides.Horizontal),
     ) { padding ->
         Box(modifier = Modifier.fillMaxSize()) {
@@ -2180,7 +2177,7 @@ private fun AiComposerMiuix(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .navigationBarsPadding()
+            .stableNavigationBarsPadding()
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {

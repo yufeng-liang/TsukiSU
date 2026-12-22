@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -56,6 +55,7 @@ import com.sukisu.ultra.ai.api.AiModuleFlashPhase
 import com.sukisu.ultra.ai.api.AiModuleFlashState
 import com.sukisu.ultra.ui.theme.isInDarkTheme
 import kotlinx.coroutines.launch
+import com.sukisu.ultra.ui.util.stableSafeDrawing
 
 /**
  * Material 3 版「模块刷入全屏浮层」。
@@ -98,7 +98,7 @@ internal fun AiModuleFlashDialogMaterial(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .windowInsetsPadding(WindowInsets.stableSafeDrawing)
                 .padding(horizontal = 16.dp, vertical = 20.dp),
             contentAlignment = Alignment.Center,
         ) {

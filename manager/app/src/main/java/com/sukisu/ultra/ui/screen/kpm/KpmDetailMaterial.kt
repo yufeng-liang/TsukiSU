@@ -8,16 +8,12 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.add
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -58,6 +54,8 @@ import com.sukisu.ultra.ui.component.dialog.rememberConfirmDialog
 import com.sukisu.ultra.ui.component.material.expressiveTopAppBarColors
 import com.sukisu.ultra.ui.viewmodel.KpmDetailViewModel
 import kotlinx.coroutines.launch
+import com.sukisu.ultra.ui.util.stableNavigationBars
+import com.sukisu.ultra.ui.util.stableSystemBarsForVisualComponents
 
 @Composable
 fun KpmDetailMaterial(moduleId: String, onBack: () -> Unit) {
@@ -88,7 +86,7 @@ fun KpmDetailMaterial(moduleId: String, onBack: () -> Unit) {
                 colors = expressiveTopAppBarColors(),
             )
         },
-        contentWindowInsets = WindowInsets.systemBars.add(WindowInsets.displayCutout)
+        contentWindowInsets = WindowInsets.stableSystemBarsForVisualComponents
             .only(WindowInsetsSides.Horizontal),
     ) { padding ->
         Column(Modifier.fillMaxSize()) {
@@ -113,7 +111,7 @@ fun KpmDetailMaterial(moduleId: String, onBack: () -> Unit) {
                         end = 16.dp,
                         top = padding.calculateTopPadding() + 8.dp,
                         bottom = padding.calculateBottomPadding() +
-                            WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 24.dp,
+                            WindowInsets.stableNavigationBars.asPaddingValues().calculateBottomPadding() + 24.dp,
                     ),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {

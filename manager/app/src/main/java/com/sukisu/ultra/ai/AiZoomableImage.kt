@@ -33,10 +33,8 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -114,6 +112,8 @@ import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
+import com.sukisu.ultra.ui.util.stableSafeDrawing
+import com.sukisu.ultra.ui.util.stableNavigationBarsPadding
 
 // 全屏原图请求最多等 12 秒；超时后即使小图占位还在，也浮出轻量重试提示，避免“看起来没问题实际卡死”。
 private const val PREVIEW_LOAD_TIMEOUT_MS = 12_000L
@@ -322,7 +322,9 @@ internal fun AiImagePagerDialog(
             decorFitsSystemWindows = false,
         ),
     ) {
-        // 黑色半透明看图浮层：固定用浅色系统栏图标，并隐藏手机状态栏，让画面真正铺满全屏。
+        // 黑色半透明看图浮层：铺满整屏并隐藏状态栏（沉浸式看图），图标固定为浅色。
+        // 隐藏状态栏会让宿主页面拿到的实时 insets 归零，宿主页面与浮层控件都改用 stable* insets 留白，
+        // 布局不随状态栏显隐变化，所以不会出现页面高度跳变。
         DialogSystemBarAppearance(darkTheme = true, hideStatusBar = true)
         Box(
             modifier = Modifier
@@ -407,7 +409,7 @@ internal fun AiImagePagerDialog(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
-                            .navigationBarsPadding()
+                            .stableNavigationBarsPadding()
                             .padding(horizontal = 24.dp)
                             .padding(
                                 bottom = 16.dp +
@@ -493,7 +495,7 @@ internal fun AiImagePagerDialog(
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
+                    .stableNavigationBarsPadding()
                     .fillMaxWidth()
                     .padding(horizontal = 24.dp)
                     .padding(bottom = 16.dp),
@@ -520,7 +522,7 @@ internal fun AiImagePagerDialog(
                 visible = showPageIndicator && images.size > 1 && viewerChromeVisible && !isZoomed,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
+                    .windowInsetsPadding(WindowInsets.stableSafeDrawing.only(WindowInsetsSides.Top))
                     .padding(top = 18.dp),
                 enter = fadeIn(animationSpec = tween(durationMillis = 180)) +
                     scaleIn(initialScale = 0.92f, animationSpec = tween(durationMillis = 180)),
@@ -541,7 +543,7 @@ internal fun AiImagePagerDialog(
                 visible = viewerChromeVisible && !isZoomed,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
+                    .windowInsetsPadding(WindowInsets.stableSafeDrawing.only(WindowInsetsSides.Top))
                     .padding(16.dp),
                 enter = fadeIn(animationSpec = tween(durationMillis = 180)) +
                     scaleIn(initialScale = 0.92f, animationSpec = tween(durationMillis = 180)),
@@ -599,7 +601,7 @@ internal fun AiImagePagerDialog(
                     Box(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
-                            .navigationBarsPadding()
+                            .stableNavigationBarsPadding()
                             .padding(horizontal = 24.dp)
                             .padding(
                                 bottom = 16.dp +

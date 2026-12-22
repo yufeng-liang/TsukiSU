@@ -12,16 +12,12 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.add
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.captionBar
-import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -72,6 +68,8 @@ import com.sukisu.ultra.ui.component.material.SnackBarHost
 import com.sukisu.ultra.ui.component.material.TopBarBackButton
 import com.sukisu.ultra.ui.component.material.expressiveTopAppBarColors
 import com.sukisu.ultra.ui.component.statustag.StatusTag
+import com.sukisu.ultra.ui.util.stableNavigationBars
+import com.sukisu.ultra.ui.util.stableSystemBarsForVisualComponents
 
 /**
  * @author weishu
@@ -138,12 +136,12 @@ fun AppProfileTemplateScreenMaterial(
                 icon = { Icon(Icons.Filled.Add, null) },
                 text = { Text(stringResource(id = R.string.app_profile_template_create)) },
                 modifier = Modifier.padding(
-                    bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() +
+                    bottom = WindowInsets.stableNavigationBars.asPaddingValues().calculateBottomPadding() +
                             WindowInsets.captionBar.asPaddingValues().calculateBottomPadding(),
                 ),
             )
         },
-        contentWindowInsets = WindowInsets.systemBars.add(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal)
+        contentWindowInsets = WindowInsets.stableSystemBarsForVisualComponents.only(WindowInsetsSides.Horizontal)
     ) { innerPadding ->
         PullToRefreshBox(
             modifier = Modifier
@@ -186,7 +184,7 @@ fun AppProfileTemplateScreenMaterial(
                 }
             } else {
                 val templateList = state.templateList
-                val navBars = WindowInsets.navigationBars.asPaddingValues()
+                val navBars = WindowInsets.stableNavigationBars.asPaddingValues()
                 val captionBar = WindowInsets.captionBar.asPaddingValues()
                 LazyColumn(
                     modifier = Modifier

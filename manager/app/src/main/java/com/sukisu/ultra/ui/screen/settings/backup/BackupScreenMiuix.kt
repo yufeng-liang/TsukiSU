@@ -30,18 +30,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.add
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.captionBar
-import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -115,6 +111,8 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import kotlin.math.roundToInt
+import com.sukisu.ultra.ui.util.stableNavigationBars
+import com.sukisu.ultra.ui.util.stableSystemBarsForVisualComponents
 
 /** 不可用的操作降到这个不透明度：还是那个颜色，但一眼看得出点不动。 */
 private const val DISABLED_ALPHA = 0.38f
@@ -233,7 +231,7 @@ fun BackupMiuix(
                 modifier = Modifier.padding(bottom = 20.dp),
             )
         },
-        contentWindowInsets = WindowInsets.systemBars.add(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal)
+        contentWindowInsets = WindowInsets.stableSystemBarsForVisualComponents.only(WindowInsetsSides.Horizontal)
     ) { innerPadding ->
         Box(modifier = if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier) {
             LazyColumn(
@@ -1155,7 +1153,7 @@ private fun LazyListScope.bottomSpacerItem() {
         Spacer(
             Modifier.height(
                 12.dp +
-                    WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() +
+                    WindowInsets.stableNavigationBars.asPaddingValues().calculateBottomPadding() +
                     WindowInsets.captionBar.asPaddingValues().calculateBottomPadding()
             )
         )

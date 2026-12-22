@@ -14,10 +14,8 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -66,6 +64,8 @@ import com.sukisu.ultra.data.repository.ThemeStoreRepository
 import com.sukisu.ultra.ui.component.material.ExpressiveScaffold
 import com.sukisu.ultra.ui.component.material.TopBarBackButton
 import com.sukisu.ultra.ui.component.material.expressiveTopAppBarColors
+import com.sukisu.ultra.ui.util.stableNavigationBars
+import com.sukisu.ultra.ui.util.stableSafeDrawing
 
 /**
  * Shows every catalog theme from one author, aggregated across configured sources.
@@ -194,12 +194,12 @@ internal fun ThemeStoreAuthorScreen(
                     }
                 },
                 colors = expressiveTopAppBarColors(),
-                windowInsets = WindowInsets.safeDrawing.only(
+                windowInsets = WindowInsets.stableSafeDrawing.only(
                     WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
                 ),
             )
         },
-        contentWindowInsets = WindowInsets.safeDrawing.only(
+        contentWindowInsets = WindowInsets.stableSafeDrawing.only(
             WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
         ),
     ) { paddingValues ->
@@ -346,7 +346,7 @@ internal fun ThemeStoreAuthorScreen(
             item(key = "bottom-inset", span = { GridItemSpan(maxLineSpan) }) {
                 Spacer(
                     Modifier.height(
-                        WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 24.dp,
+                        WindowInsets.stableNavigationBars.asPaddingValues().calculateBottomPadding() + 24.dp,
                     ),
                 )
             }

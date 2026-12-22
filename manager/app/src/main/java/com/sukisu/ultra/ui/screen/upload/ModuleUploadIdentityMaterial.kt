@@ -19,12 +19,9 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.selection.toggleable
@@ -80,6 +77,8 @@ import com.sukisu.ultra.ui.component.material.expressiveTopAppBarColors
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import com.sukisu.ultra.ui.util.stableNavigationBars
+import com.sukisu.ultra.ui.util.stableSafeDrawing
 
 /**
  * 身份页（Material）：与 [ModuleUploadIdentityMiuix] 同一份状态、同一套判据，只换控件。
@@ -129,7 +128,7 @@ fun ModuleUploadIdentityMaterial(
                     })
                 },
                 colors = expressiveTopAppBarColors(),
-                windowInsets = WindowInsets.safeDrawing.only(
+                windowInsets = WindowInsets.stableSafeDrawing.only(
                     WindowInsetsSides.Top + WindowInsetsSides.Horizontal
                 ),
                 scrollBehavior = scrollBehavior,
@@ -143,7 +142,7 @@ fun ModuleUploadIdentityMaterial(
                 commentMode = commentMode,
             )
         },
-        contentWindowInsets = WindowInsets.safeDrawing.only(
+        contentWindowInsets = WindowInsets.stableSafeDrawing.only(
             WindowInsetsSides.Top + WindowInsetsSides.Horizontal
         ),
     ) { innerPadding ->
@@ -553,7 +552,7 @@ private fun IdentityBarMaterial(
                         start = 16.dp,
                         end = 16.dp,
                         top = 10.dp,
-                        bottom = 10.dp + WindowInsets.navigationBars.union(WindowInsets.ime)
+                        bottom = 10.dp + WindowInsets.stableNavigationBars.union(WindowInsets.ime)
                             .asPaddingValues().calculateBottomPadding(),
                     ),
                 verticalAlignment = Alignment.CenterVertically,

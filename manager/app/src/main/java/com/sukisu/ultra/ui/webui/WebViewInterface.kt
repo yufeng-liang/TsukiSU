@@ -19,8 +19,10 @@ import android.widget.Toast
 import androidx.annotation.RequiresApi
 import androidx.core.app.NotificationCompat
 import androidx.core.net.toUri
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import com.sukisu.ultra.ui.util.setSystemBarInsetsPassthrough
 import com.sukisu.ultra.ui.util.listModules
 import com.sukisu.ultra.ui.util.shellQuote
 import com.sukisu.ultra.ui.util.withNewRootShell
@@ -233,11 +235,16 @@ class WebViewInterface(private val state: WebUIState) {
         val context = webView?.context
         if (context is Activity) {
             Handler(Looper.getMainLooper()).post {
+                // 模块页 JS 全屏时页面要实时 insets（隐藏系统栏后立刻变 0）自己铺满全屏，所以暂时放行
+                // MainActivity 根部的「系统栏 insets 稳定化」（只对当前窗口生效）；退出全屏恢复稳定化并重新分发一次 insets。
+                val decorView = context.window.decorView
+                setSystemBarInsetsPassthrough(decorView, enable)
                 if (enable) {
                     hideSystemUI(context.window)
                 } else {
                     showSystemUI(context.window)
                 }
+                ViewCompat.requestApplyInsets(decorView)
             }
         }
         enableEdgeToEdge(enable)

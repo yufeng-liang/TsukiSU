@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.captionBar
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
@@ -61,6 +60,7 @@ import com.sukisu.ultra.ui.component.material.SegmentedSwitchItem
 import com.sukisu.ultra.ui.component.material.TonalCard
 import com.sukisu.ultra.ui.component.material.TopBarBackButton
 import com.sukisu.ultra.ui.component.material.expressiveTopAppBarColors
+import com.sukisu.ultra.ui.util.stableNavigationBars
 
 @Composable
 fun AboutScreenMaterial(
@@ -235,7 +235,7 @@ fun AboutScreenMaterial(
             item {
                 Spacer(
                     Modifier.height(
-                    WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() +
+                    WindowInsets.stableNavigationBars.asPaddingValues().calculateBottomPadding() +
                             WindowInsets.captionBar.asPaddingValues().calculateBottomPadding()
                     )
                 )

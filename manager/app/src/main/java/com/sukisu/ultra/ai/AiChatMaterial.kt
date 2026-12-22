@@ -17,8 +17,6 @@ import com.sukisu.ultra.ui.component.RevealAnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.clickable
 import androidx.compose.animation.core.tween
 import androidx.compose.material3.CardDefaults
@@ -48,11 +46,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -159,6 +154,10 @@ import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.component.material.destructiveTextButtonColors
 import com.sukisu.ultra.ui.theme.isInDarkTheme
 import java.io.File
+import com.sukisu.ultra.ui.util.stableStatusBars
+import com.sukisu.ultra.ui.util.stableNavigationBars
+import com.sukisu.ultra.ui.util.stableSafeDrawing
+import com.sukisu.ultra.ui.util.stableNavigationBarsPadding
 
 @Composable
 fun AiChatMaterial(
@@ -301,7 +300,7 @@ fun AiChatMaterial(
     val blurEnabled = blurSupported && LocalAiEnableBlur.current
     val topBarSurface = MaterialTheme.colorScheme.surface
     val blurBackdrop = aiRememberLayerBackdrop(backgroundColor = topBarSurface)
-    val topBarInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val topBarInset = WindowInsets.stableStatusBars.asPaddingValues().calculateTopPadding()
     // 顶栏不再显示模型名，标题最多两行，行高扩到 64dp。
     val topBarContentBottom = topBarInset + 64.dp
     // Material 档是固定不透明顶栏，不需要 Miuix 玻璃档的 12dp 渐隐尾巴；
@@ -313,7 +312,7 @@ fun AiChatMaterial(
     // 首次实测值直接替换估算值（估算偏大时不留多余空白），之后只增不减。
     // 估算值要算上导航栏 inset：输入区自己挂了 navigationBarsPadding，键盘没弹起时这段高度确实占位。
     val composerEstimate = AiComposerEstimatedHeight +
-        WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        WindowInsets.stableNavigationBars.asPaddingValues().calculateBottomPadding()
     var composerMeasuredPx by remember { mutableIntStateOf(0) }
     val composerHeightPx = composerMeasuredPx.takeIf { it > 0 }
         ?: with(LocalDensity.current) { composerEstimate.roundToPx() }
@@ -324,7 +323,7 @@ fun AiChatMaterial(
     AiExpressiveScaffold(
         containerColor = topBarSurface,
         topBar = {},
-        contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal),
+        contentWindowInsets = WindowInsets.stableSafeDrawing.only(WindowInsetsSides.Horizontal),
     ) { _ ->
         Box(modifier = Modifier.fillMaxSize()) {
             Box(
@@ -647,7 +646,7 @@ fun AiChatMaterial(
                         containerColor = topBarSurface,
                         scrolledContainerColor = topBarSurface,
                     ),
-                    windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
+                    windowInsets = WindowInsets.stableSafeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
                 )
             }
 
@@ -813,7 +812,7 @@ fun AiChatMaterial(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = minSheetHeight)
-                    .navigationBarsPadding()
+                    .stableNavigationBarsPadding()
                     .padding(start = 16.dp, end = 16.dp, bottom = 20.dp),
             ) {
                 // 搜索默认收起：标题行左上角一枚图标按钮，点开才展开成输入框，
@@ -1865,7 +1864,7 @@ private fun AiComposerMaterial(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .navigationBarsPadding()
+            .stableNavigationBarsPadding()
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {

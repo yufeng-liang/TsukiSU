@@ -62,10 +62,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.add
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
-import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -75,11 +73,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -221,6 +217,9 @@ import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
+import com.sukisu.ultra.ui.util.stableSystemBars
+import com.sukisu.ultra.ui.util.stableNavigationBarsPadding
+import com.sukisu.ultra.ui.util.stableSystemBarsForVisualComponents
 
 /** 日志默认折叠时露出的行数。够看到「正在做什么 / 为什么失败」，又不至于把步骤列表挤到屏幕外。 */
 private const val LOG_COLLAPSED_LINES = 5
@@ -1096,7 +1095,7 @@ private fun ColumnWizardScreenMiuix(
         popupHost = {},
         // 左右让给系统栏与挖孔；上下由顶栏、列表 contentPadding 与底部操作条各自负责，
         // 否则列表会被顶栏和导航栏各让一次，页面上下多出一截空白。
-        contentWindowInsets = WindowInsets.systemBars.add(WindowInsets.displayCutout)
+        contentWindowInsets = WindowInsets.stableSystemBarsForVisualComponents
             .only(WindowInsetsSides.Horizontal),
     ) { innerPadding ->
         Box(modifier = if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier) {
@@ -2262,7 +2261,7 @@ private fun WizardBottomBarMiuix(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
+                .stableNavigationBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -2503,7 +2502,7 @@ private fun ColumnWizardScreenMaterial(
                 )
             }
         },
-        contentWindowInsets = WindowInsets.systemBars.only(WindowInsetsSides.Horizontal),
+        contentWindowInsets = WindowInsets.stableSystemBars.only(WindowInsetsSides.Horizontal),
     ) { innerPadding ->
         LazyColumn(
             state = listState,
@@ -2515,7 +2514,7 @@ private fun ColumnWizardScreenMaterial(
                 // 没有底部操作条时（完成态 / 空列表）没人替列表让出导航栏，这里自己让。
                 .then(
                     if (state.done || total == 0) {
-                        Modifier.navigationBarsPadding()
+                        Modifier.stableNavigationBarsPadding()
                     } else {
                         Modifier
                     },
@@ -3438,7 +3437,7 @@ private fun WizardBottomBar(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
+                .stableNavigationBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {

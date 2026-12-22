@@ -21,21 +21,17 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.add
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBars
 import androidx.annotation.StringRes
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -145,7 +141,6 @@ import com.sukisu.ultra.ui.theme.isInDarkTheme
 import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material3.OutlinedTextField
@@ -182,6 +177,10 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import com.sukisu.ultra.ui.util.stableSystemBars
+import com.sukisu.ultra.ui.util.stableNavigationBars
+import com.sukisu.ultra.ui.util.stableNavigationBarsPadding
+import com.sukisu.ultra.ui.util.stableSystemBarsForVisualComponents
 
 @SuppressLint("LocalContextGetResourceValueCall")
 @Composable
@@ -299,7 +298,7 @@ fun ModuleRepoScreenMaterial(
                 }
             )
         },
-        contentWindowInsets = WindowInsets.systemBars.add(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal)
+        contentWindowInsets = WindowInsets.stableSystemBarsForVisualComponents.only(WindowInsetsSides.Horizontal)
     ) { innerPadding ->
         // An empty list means "loading" only until the first fetch settles; after that it
         // means every source failed and the error banner below is the thing to show.
@@ -473,7 +472,7 @@ private fun RepoModuleList(
     modules: List<RepoModule>,
     listState: LazyListState,
     modifier: Modifier = Modifier,
-    bottomPadding: Dp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
+    bottomPadding: Dp = WindowInsets.stableNavigationBars.asPaddingValues().calculateBottomPadding(),
     sourceErrors: Map<String, String> = emptyMap(),
     sources: List<RepoSource> = emptyList(),
     dismissedErrors: Set<String> = emptySet(),
@@ -1107,7 +1106,7 @@ fun ModuleRepoDetailScreenMaterial(
                 scrollBehavior = scrollBehavior
             )
         },
-        contentWindowInsets = WindowInsets.systemBars.add(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal),
+        contentWindowInsets = WindowInsets.stableSystemBarsForVisualComponents.only(WindowInsetsSides.Horizontal),
     ) { innerPadding ->
         val tabReadme = stringResource(R.string.tab_readme)
         val tabPost = stringResource(R.string.module_coolapk_post_tab)
@@ -1221,7 +1220,7 @@ fun ModuleRepoDetailScreenMaterial(
                     start = innerPadding.calculateStartPadding(layoutDirection),
                     end = innerPadding.calculateEndPadding(layoutDirection),
                     bottom = innerPadding.calculateBottomPadding()
-                            + WindowInsets.systemBars.asPaddingValues().calculateBottomPadding() + 16.dp
+                            + WindowInsets.stableSystemBars.asPaddingValues().calculateBottomPadding() + 16.dp
                 )
                 when (pages[page]) {
                     RepoDetailPageKind.README -> ReadmePage(
@@ -1836,7 +1835,7 @@ private fun CoolapkPostPageMaterial(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .navigationBarsPadding()
+                            .stableNavigationBarsPadding()
                             .padding(horizontal = 16.dp, vertical = 10.dp),
                     ) {
                         Button(
@@ -3038,7 +3037,7 @@ private fun CommentsComposerMaterial(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
+                .stableNavigationBarsPadding()
                 .imePadding()
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),

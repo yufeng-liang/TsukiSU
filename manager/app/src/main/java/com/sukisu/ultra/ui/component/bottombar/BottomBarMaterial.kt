@@ -9,7 +9,6 @@ import com.sukisu.ultra.ui.component.FloatingBottomBarItem
 import com.sukisu.ultra.ui.component.FloatingBottomBar
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -27,13 +26,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.systemBars
-import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.selection.selectable
@@ -72,6 +68,8 @@ import com.sukisu.ultra.ui.theme.backgroundAwareColor
 import com.sukisu.ultra.ui.util.CustomTextKey
 import com.sukisu.ultra.ui.util.customText
 import com.sukisu.ultra.ui.util.rememberUniformBarBlurModifier
+import com.sukisu.ultra.ui.util.stableNavigationBars
+import com.sukisu.ultra.ui.util.stableSystemBarsForVisualComponents
 
 @Composable
 fun BottomBarMaterial(
@@ -109,7 +107,7 @@ fun BottomBarMaterial(
         modifier = modifier
             .fillMaxWidth()
             .windowInsetsPadding(
-                WindowInsets.systemBars.union(WindowInsets.displayCutout).only(
+                WindowInsets.stableSystemBarsForVisualComponents.only(
                     WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom
                 )
             )
@@ -163,7 +161,7 @@ private fun LiquidBottomBarMaterial(
     modifier: Modifier,
 ) {
     val mainPagerState = LocalMainPagerState.current
-    val bottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val bottomPadding = WindowInsets.stableNavigationBars.asPaddingValues().calculateBottomPadding()
         .let { inset -> if (inset != 0.dp) 8.dp + inset else 28.dp }
 
     FloatingBottomBar(

@@ -27,10 +27,8 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -94,6 +92,8 @@ import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.io.File
 import java.io.FileOutputStream
+import com.sukisu.ultra.ui.util.stableStatusBarsPadding
+import com.sukisu.ultra.ui.util.stableNavigationBarsPadding
 
 /** 分享图片弹窗上次使用的设置（是否包含提问、渲染主题），下次打开直接沿用。 */
 internal object AiSharePrefs {
@@ -387,8 +387,8 @@ private fun AiShareDialogContentMaterial(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.surfaceContainer)
-            .statusBarsPadding()
-            .navigationBarsPadding(),
+            .stableStatusBarsPadding()
+            .stableNavigationBarsPadding(),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
@@ -559,8 +559,8 @@ private fun AiShareDialogContentMiuix(
         modifier = Modifier
             .fillMaxSize()
             .background(MiuixTheme.colorScheme.surface)
-            .statusBarsPadding()
-            .navigationBarsPadding(),
+            .stableStatusBarsPadding()
+            .stableNavigationBarsPadding(),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),

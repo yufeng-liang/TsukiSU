@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
@@ -67,6 +66,7 @@ import com.sukisu.ultra.ui.theme.LocalBackgroundImagePath
 import com.sukisu.ultra.ui.util.CustomTextKey
 import com.sukisu.ultra.ui.util.customText
 import kotlinx.coroutines.delay
+import com.sukisu.ultra.ui.util.stableSafeDrawing
 
 /** 二级页卡片的统一外边距，与拆分前的一级设置页保持一致。 */
 private val CardPadding = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 13.dp)
@@ -110,13 +110,13 @@ internal fun RootSecurityMaterial(
                 title = { Text(stringResource(R.string.settings_group_root_security)) },
                 navigationIcon = { TopBarBackButton(onBack) },
                 colors = expressiveTopAppBarColors(),
-                windowInsets = WindowInsets.safeDrawing.only(
+                windowInsets = WindowInsets.stableSafeDrawing.only(
                     WindowInsetsSides.Top + WindowInsetsSides.Horizontal
                 ),
                 scrollBehavior = scrollBehavior,
             )
         },
-        contentWindowInsets = WindowInsets.safeDrawing.only(
+        contentWindowInsets = WindowInsets.stableSafeDrawing.only(
             WindowInsetsSides.Top + WindowInsetsSides.Horizontal
         ),
     ) { paddingValues ->

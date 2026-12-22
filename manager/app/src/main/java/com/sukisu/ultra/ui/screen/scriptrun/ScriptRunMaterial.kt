@@ -13,10 +13,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -64,6 +62,8 @@ import com.sukisu.ultra.ui.component.material.TopBarBackButton
 import com.sukisu.ultra.ui.component.material.expressiveTopAppBarColors
 import com.sukisu.ultra.ui.util.ShellHighlightColors
 import com.sukisu.ultra.ui.util.rememberShellHighlight
+import com.sukisu.ultra.ui.util.stableNavigationBars
+import com.sukisu.ultra.ui.util.stableSafeDrawing
 
 @Composable
 internal fun ScriptRunScreenMaterial(
@@ -74,7 +74,7 @@ internal fun ScriptRunScreenMaterial(
 
     ExpressiveScaffold(
         topBar = { TopBar(onBack = actions.onBack, scrollBehavior = scrollBehavior) },
-        contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+        contentWindowInsets = WindowInsets.stableSafeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
     ) { innerPadding ->
         val prepared = state.prepared
         when {
@@ -134,7 +134,7 @@ internal fun ScriptRunScreenMaterial(
                     Icon(Icons.Filled.PlayArrow, contentDescription = null)
                     Text(stringResource(R.string.script_run), modifier = Modifier.padding(start = 8.dp))
                 }
-                Spacer(Modifier.height(16.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()))
+                Spacer(Modifier.height(16.dp + WindowInsets.stableNavigationBars.asPaddingValues().calculateBottomPadding()))
             }
         }
     }
@@ -312,7 +312,7 @@ private fun TopBar(
         title = { Text(stringResource(R.string.script_run_title)) },
         navigationIcon = { TopBarBackButton(onClick = onBack) },
         colors = expressiveTopAppBarColors(),
-        windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
+        windowInsets = WindowInsets.stableSafeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
         scrollBehavior = scrollBehavior
     )
 }

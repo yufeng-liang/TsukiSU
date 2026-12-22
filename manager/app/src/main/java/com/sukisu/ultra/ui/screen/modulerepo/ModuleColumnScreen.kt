@@ -27,7 +27,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -130,6 +129,7 @@ import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
+import com.sukisu.ultra.ui.util.stableSystemBars
 
 /**
  * 商店列表头的专栏横滑区。
@@ -507,7 +507,7 @@ private fun ModuleColumnErrorMaterial(onBack: () -> Unit, onRetry: () -> Unit) {
                 scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState()),
             )
         },
-        contentWindowInsets = WindowInsets.systemBars.only(WindowInsetsSides.Horizontal),
+        contentWindowInsets = WindowInsets.stableSystemBars.only(WindowInsetsSides.Horizontal),
     ) { innerPadding ->
         Box(
             modifier = Modifier.fillMaxSize().padding(innerPadding),
@@ -615,7 +615,7 @@ private fun ModuleColumnLoadingMaterial(onBack: () -> Unit) {
                 scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState()),
             )
         },
-        contentWindowInsets = WindowInsets.systemBars.only(WindowInsetsSides.Horizontal),
+        contentWindowInsets = WindowInsets.stableSystemBars.only(WindowInsetsSides.Horizontal),
     ) { innerPadding ->
         Box(
             modifier = Modifier
@@ -713,7 +713,7 @@ private fun ModuleColumnScreenMaterial(
                 scrollBehavior = scrollBehavior,
             )
         },
-        contentWindowInsets = WindowInsets.systemBars.only(WindowInsetsSides.Horizontal),
+        contentWindowInsets = WindowInsets.stableSystemBars.only(WindowInsetsSides.Horizontal),
     ) { innerPadding ->
         LazyColumn(
             state = listState,

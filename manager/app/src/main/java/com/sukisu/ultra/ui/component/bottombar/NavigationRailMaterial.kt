@@ -3,12 +3,9 @@ package com.sukisu.ultra.ui.component.bottombar
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.systemBars
-import androidx.compose.foundation.layout.union
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuOpen
 import androidx.compose.material.icons.filled.Extension
@@ -47,6 +44,7 @@ import com.sukisu.ultra.data.repository.SettingsRepositoryImpl
 import com.sukisu.ultra.ui.LocalMainPagerState
 import com.sukisu.ultra.ui.util.CustomTextKey
 import com.sukisu.ultra.ui.util.customText
+import com.sukisu.ultra.ui.util.stableSystemBarsForVisualComponents
 
 @Composable
 fun NavigationRailMaterial(
@@ -88,7 +86,7 @@ fun NavigationRailMaterial(
             containerColor = if (hasCustomBackground) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer,
             contentColor = MaterialTheme.colorScheme.onSurface,
         ),
-        windowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout).only(
+        windowInsets = WindowInsets.stableSystemBarsForVisualComponents.only(
             WindowInsetsSides.Start + WindowInsetsSides.Vertical
         ),
         contentPadding = PaddingValues(vertical = 20.dp),

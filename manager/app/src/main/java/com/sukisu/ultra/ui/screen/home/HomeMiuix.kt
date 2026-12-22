@@ -24,19 +24,15 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.add
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.lazy.LazyColumn
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.*
@@ -130,6 +126,9 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme.isDynamicColor
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
+import com.sukisu.ultra.ui.util.stableSystemBars
+import com.sukisu.ultra.ui.util.stableNavigationBars
+import com.sukisu.ultra.ui.util.stableSystemBarsForVisualComponents
 
 @Composable
 fun HomePagerMiuix(
@@ -156,7 +155,7 @@ fun HomePagerMiuix(
             )
         },
         popupHost = { },
-        contentWindowInsets = WindowInsets.systemBars.add(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal)
+        contentWindowInsets = WindowInsets.stableSystemBarsForVisualComponents.only(WindowInsetsSides.Horizontal)
     ) { innerPadding ->
         Box(modifier = if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier) {
             LazyColumn(
@@ -288,7 +287,7 @@ fun HomePagerMiuix(
                     Spacer(
                         Modifier.height(
                             bottomInnerPadding + if (!Natives.isFullFeatured())
-                                WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() else 0.dp
+                                WindowInsets.stableNavigationBars.asPaddingValues().calculateBottomPadding() else 0.dp
                         )
                     )
                 }
@@ -499,7 +498,7 @@ private fun EcoBadgeOverlay(scrollBehavior: ScrollBehavior) {
     val badgeOffsetY = with(density) {
         // TopAppBar 自己吃掉了 systemBars 顶部 inset，大标题顶 = 状态栏高 + CollapsedHeight；
         // 徽标在大标题行内垂直居中，徽标实高约 27dp（14sp 字号 + 上下 4dp 内边距）。
-        WindowInsets.systemBars.asPaddingValues().calculateTopPadding() +
+        WindowInsets.stableSystemBars.asPaddingValues().calculateTopPadding() +
                 TopAppBarDefaults.CollapsedHeight +
                 ((titleLayout.size.height.toDp() - 27.dp).coerceAtLeast(0.dp) / 2)
     }

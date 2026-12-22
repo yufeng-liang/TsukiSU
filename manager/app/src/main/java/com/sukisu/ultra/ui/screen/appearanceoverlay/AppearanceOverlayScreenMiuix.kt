@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
@@ -92,6 +91,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
+import com.sukisu.ultra.ui.util.stableSystemBars
 
 @Composable
 fun AppearanceOverlayScreenMiuix(
@@ -429,7 +429,7 @@ private fun AppScaffoldMiuix(
             }
         },
         popupHost = { },
-        contentWindowInsets = WindowInsets.systemBars
+        contentWindowInsets = WindowInsets.stableSystemBars
             .add(WindowInsets.displayCutout)
             .only(WindowInsetsSides.Horizontal),
         content = content,

@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -48,6 +47,7 @@ import androidx.compose.ui.unit.sp
 import com.sukisu.ultra.R
 import kotlinx.coroutines.delay
 import kotlin.math.max
+import com.sukisu.ultra.ui.util.stableNavigationBarsPadding
 
 private const val EXIT_DURATION_MS = 360
 
@@ -257,7 +257,7 @@ fun SplashScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .navigationBarsPadding(),
+                    .stableNavigationBarsPadding(),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Spacer(modifier = Modifier.height(titleTopDp))
@@ -294,7 +294,7 @@ fun SplashScreen(
                 enter = fadeIn(tween(ANIM_FOOTER_DURATION, delayMillis = ANIM_FOOTER_DELAY, easing = FastOutSlowInEasing)),
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
+                    .stableNavigationBarsPadding()
                     .padding(bottom = 30.dp, start = 16.dp, end = 16.dp),
             ) {
                 Text(

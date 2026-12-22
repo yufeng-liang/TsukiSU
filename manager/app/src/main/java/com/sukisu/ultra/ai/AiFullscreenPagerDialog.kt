@@ -11,9 +11,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -39,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.delay
+import com.sukisu.ultra.ui.util.stableSafeDrawing
 
 /**
  * 全屏翻页看图浮层。左右滑动翻页、双击空白关闭、点遮罩关闭、右上角关闭按钮。
@@ -65,7 +67,9 @@ fun AiFullscreenPagerDialog(
             decorFitsSystemWindows = false,
         ),
     ) {
-        // 黑色半透明看图浮层：固定用浅色系统栏图标，并隐藏状态栏铺满全屏。
+        // 黑色半透明看图浮层：铺满整屏并隐藏状态栏（沉浸式看图），图标固定为浅色。
+        // 隐藏状态栏会让宿主页面拿到的实时 insets 归零，宿主页面与浮层控件都改用 stable* insets 留白，
+        // 布局不随状态栏显隐变化，所以不会出现页面高度跳变。
         DialogSystemBarAppearance(darkTheme = true, hideStatusBar = true)
         val pagerState = rememberPagerState(
             initialPage = initialPage.coerceIn(0, pageCount - 1),
@@ -97,65 +101,70 @@ fun AiFullscreenPagerDialog(
                     }
                 },
         ) {
-            Box(
+            // 翻页容器铺满整屏（延伸到状态栏 / 导航栏后面），只有关闭按钮、页码这些控件按安全区避让。
+            HorizontalPager(
+                state = pagerState,
                 modifier = Modifier
                     .fillMaxSize()
-                    .windowInsetsPadding(WindowInsets.safeDrawing),
+                    .pointerInput(Unit) {
+                        detectTapGestures(onDoubleTap = {
+                            onDismiss()
+                        })
+                    },
+            ) { page ->
+                content(Modifier.fillMaxSize(), page)
+            }
+            AnimatedVisibility(
+                visible = pageCount > 1 && pageIndicatorVisible,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .windowInsetsPadding(
+                        WindowInsets.stableSafeDrawing.only(
+                            WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal,
+                        ),
+                    )
+                    .padding(bottom = 20.dp),
+                enter = fadeIn(animationSpec = tween(durationMillis = 180)) +
+                    scaleIn(initialScale = 0.92f, animationSpec = tween(durationMillis = 180)),
+                exit = fadeOut(animationSpec = tween(durationMillis = 280)) +
+                    scaleOut(targetScale = 0.96f, animationSpec = tween(durationMillis = 280)),
             ) {
-                HorizontalPager(
-                    state = pagerState,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .pointerInput(Unit) {
-                            detectTapGestures(onDoubleTap = {
-                                onDismiss()
-                            })
-                        },
-                ) { page ->
-                    content(Modifier.fillMaxSize(), page)
-                }
-                AnimatedVisibility(
-                    visible = pageCount > 1 && pageIndicatorVisible,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = 20.dp),
-                    enter = fadeIn(animationSpec = tween(durationMillis = 180)) +
-                        scaleIn(initialScale = 0.92f, animationSpec = tween(durationMillis = 180)),
-                    exit = fadeOut(animationSpec = tween(durationMillis = 280)) +
-                        scaleOut(targetScale = 0.96f, animationSpec = tween(durationMillis = 280)),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.45f))
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
-                    ) {
-                        Text(
-                            text = "${pagerState.currentPage + 1} / $pageCount",
-                            color = Color.White,
-                            style = MaterialTheme.typography.labelMedium,
-                        )
-                    }
-                }
                 Box(
                     modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(16.dp)
                         .clip(CircleShape)
                         .background(Color.Black.copy(alpha = 0.45f))
-                        .clickable {
-                            haptics.tap()
-                            onDismiss()
-                        }
-                        .padding(10.dp),
-                    contentAlignment = Alignment.Center,
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Close,
-                        contentDescription = closeLabel,
-                        tint = Color.White,
+                    Text(
+                        text = "${pagerState.currentPage + 1} / $pageCount",
+                        color = Color.White,
+                        style = MaterialTheme.typography.labelMedium,
                     )
                 }
+            }
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .windowInsetsPadding(
+                        WindowInsets.stableSafeDrawing.only(
+                            WindowInsetsSides.Top + WindowInsetsSides.End,
+                        ),
+                    )
+                    .padding(16.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.45f))
+                    .clickable {
+                        haptics.tap()
+                        onDismiss()
+                    }
+                    .padding(10.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = closeLabel,
+                    tint = Color.White,
+                )
             }
         }
     }

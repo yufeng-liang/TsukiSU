@@ -5,6 +5,7 @@ import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
+import android.view.View
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -16,7 +17,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawWithContent
@@ -46,13 +46,10 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerDefaults.flingBehavior
 import androidx.compose.foundation.pager.PagerDefaults.pageNestedScrollConnection
@@ -78,6 +75,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -85,6 +83,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.core.view.ViewCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStoreOwner
@@ -94,6 +93,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
+import com.sukisu.ultra.ui.util.isSystemBarInsetsPassthrough
+import com.sukisu.ultra.ui.util.stabilizeSystemBarInsets
 import androidx.navigationevent.compose.rememberNavigationEventState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
@@ -244,6 +245,9 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.PagerNavigationSpringSpec
 import androidx.core.graphics.drawable.toDrawable
 import com.sukisu.ultra.R
+import com.sukisu.ultra.ui.util.stableSystemBars
+import com.sukisu.ultra.ui.util.stableStatusBarsPadding
+import com.sukisu.ultra.ui.util.stableSystemBarsForVisualComponents
 
 
 class MainActivity : ComponentActivity() {
@@ -276,6 +280,23 @@ class MainActivity : ComponentActivity() {
         if (showSplash) SplashGate.markShown()
 
         setContent {
+            // 沉浸式看图会在 Dialog 窗口里隐藏状态栏，而系统栏显隐是整块屏幕的全局状态：状态栏隐藏期间，
+            // Activity 窗口收到的实时 WindowInsets 里 statusBars 会变成 0 —— 不仅页面里显式读 insets 的地方会变，
+            // MIUIX TopAppBar 这种库内部写死 WindowInsets.systemBars 的组件也会跟着变矮，页面高度就跳一下。
+            // 在内容视图入口把系统栏 insets 改写成「一直显示时的大小」（*IgnoringVisibility），键盘 ime 等其余类型
+            // 保持实时；ViewGroup 会把改写后的 insets 继续分发给子 View（ComposeView），整棵树拿到的都稳定。
+            // API 30 以下 stabilizeSystemBarInsets 原样返回（对应地，看图在低版本不隐藏状态栏）。
+            val composeView = LocalView.current
+            DisposableEffect(composeView) {
+                val contentRoot = composeView.rootView.findViewById<View>(android.R.id.content)
+                if (contentRoot != null) {
+                    ViewCompat.setOnApplyWindowInsetsListener(contentRoot) { view, insets ->
+                        if (isSystemBarInsetsPassthrough(view.rootView)) insets else stabilizeSystemBarInsets(insets)
+                    }
+                }
+                onDispose { }
+            }
+
             val viewModel = viewModel<MainActivityViewModel>()
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
             val selectedMainPage by viewModel.selectedMainPage.collectAsStateWithLifecycle()
@@ -422,7 +443,7 @@ class MainActivity : ComponentActivity() {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .statusBarsPadding()
+                            .stableStatusBarsPadding()
                             .height(64.dp),
                     )
                 }
@@ -1083,7 +1104,7 @@ class MainActivity : ComponentActivity() {
                                 .align(Alignment.TopCenter)
                                 .zIndex(10f)
                                 .windowInsetsPadding(
-                                    WindowInsets.systemBars.only(WindowInsetsSides.Top)
+                                    WindowInsets.stableSystemBars.only(WindowInsetsSides.Top)
                                 )
                                 .padding(top = 8.dp, start = 16.dp, end = 16.dp),
                         )
@@ -1328,9 +1349,9 @@ fun MainScreen(
         }
 
         if (useNavigationRail) {
-            val startInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
+            val startInsets = WindowInsets.stableSystemBarsForVisualComponents
                 .only(WindowInsetsSides.Start)
-            val navBarBottomPadding = WindowInsets.systemBars.asPaddingValues().calculateBottomPadding()
+            val navBarBottomPadding = WindowInsets.stableSystemBars.asPaddingValues().calculateBottomPadding()
 
             when (uiMode) {
                 UiMode.Material -> androidx.compose.material3.Scaffold(
