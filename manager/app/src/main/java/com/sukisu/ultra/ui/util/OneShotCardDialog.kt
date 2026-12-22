@@ -30,6 +30,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -308,7 +309,7 @@ internal fun OneShotCardDialogFrame(
 /** 关掉 Dialog 自带的窗口遮罩，改由 [OneShotCardDialogFrame] 自己随动画进度画遮罩。 */
 @Composable
 internal fun DisableOneShotDialogDimBehind() {
-    val dialogWindow = (LocalView.current.parent as? android.view.WindowManager.DialogWindowProvider)?.window
+    val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
     SideEffect {
         dialogWindow?.setDimAmount(0f)
     }
