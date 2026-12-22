@@ -28,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.Color
@@ -151,11 +152,24 @@ private fun AiImageThumb(
 ) {
     val context = LocalContext.current
     var state by remember(path) { mutableStateOf(AiImageThumbState.Loading) }
-    val clickModifier = if (state == AiImageThumbState.Failed) Modifier else Modifier.clickable(onClick = onClick)
+    var bounds by remember(path) { mutableStateOf<Rect?>(null) }
+    val clickModifier = if (state == AiImageThumbState.Failed) {
+        Modifier
+    } else {
+        Modifier.clickable(onClick = {
+            recordAiImageOneShot(
+                bounds = bounds,
+                cornerRadiusDp = 12f,
+                placeholder = AiLoadedThumbnailCache.get(path),
+            )
+            onClick()
+        })
+    }
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(12.dp))
             .background(ImagePlaceholderBackground)
+            .onAiImageBoundsChanged { bounds = it }
             .then(clickModifier),
         contentAlignment = Alignment.Center,
     ) {

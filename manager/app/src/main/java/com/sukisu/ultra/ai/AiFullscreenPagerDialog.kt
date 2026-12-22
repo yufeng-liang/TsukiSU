@@ -34,7 +34,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -58,8 +61,16 @@ fun AiFullscreenPagerDialog(
 ) {
     if (!show || pageCount <= 0) return
     val haptics = rememberAiHaptics()
+    val initialClampedPage = initialPage.coerceIn(0, pageCount - 1)
+    var displayedPage by remember { mutableIntStateOf(initialClampedPage) }
+    var containerSize by remember { mutableStateOf(IntSize.Zero) }
+    val oneShot = rememberAiImageOneShot(containerSize = containerSize, onDismiss = onDismiss)
+    val closeViewer: () -> Unit = {
+        // 用户左右翻过页后没有当前页对应的源缩略图位置，直接关闭避免缩回成另一张图。
+        oneShot.requestClose(animate = displayedPage == initialClampedPage)
+    }
     Dialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = closeViewer,
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
             decorFitsSystemWindows = false,
@@ -67,10 +78,14 @@ fun AiFullscreenPagerDialog(
     ) {
         // 黑色半透明看图浮层：固定用浅色系统栏图标，并隐藏状态栏铺满全屏。
         DialogSystemBarAppearance(darkTheme = true, hideStatusBar = true)
+        DisableDialogDimBehind()
         val pagerState = rememberPagerState(
-            initialPage = initialPage.coerceIn(0, pageCount - 1),
+            initialPage = initialClampedPage,
             pageCount = { pageCount },
         )
+        LaunchedEffect(pagerState.currentPage) {
+            displayedPage = pagerState.currentPage
+        }
         // 页码只在大图打开或左右切页后短暂显示 1.5 秒，之后自动隐藏，避免干扰看图。
         var pageIndicatorVisible by remember(pageCount) { mutableStateOf(pageCount > 1) }
         var pageIndicatorGeneration by remember { mutableIntStateOf(0) }
@@ -89,18 +104,20 @@ fun AiFullscreenPagerDialog(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.78f))
+                .background(Color.Black.copy(alpha = 0.78f * oneShot.progress.value))
+                .onSizeChanged { containerSize = it }
                 .pointerInput(Unit) {
                     detectTapGestures {
                         // 单击空白处只关闭，不触感；只有点右上角叉号才给轻触反馈。
-                        onDismiss()
+                        closeViewer()
                     }
                 },
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .windowInsetsPadding(WindowInsets.safeDrawing),
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .graphicsLayer { alpha = oneShot.progress.value },
             ) {
                 HorizontalPager(
                     state = pagerState,
@@ -108,7 +125,7 @@ fun AiFullscreenPagerDialog(
                         .fillMaxSize()
                         .pointerInput(Unit) {
                             detectTapGestures(onDoubleTap = {
-                                onDismiss()
+                                closeViewer()
                             })
                         },
                 ) { page ->
@@ -145,7 +162,7 @@ fun AiFullscreenPagerDialog(
                         .background(Color.Black.copy(alpha = 0.45f))
                         .clickable {
                             haptics.tap()
-                            onDismiss()
+                            closeViewer()
                         }
                         .padding(10.dp),
                     contentAlignment = Alignment.Center,
@@ -156,6 +173,12 @@ fun AiFullscreenPagerDialog(
                         tint = Color.White,
                     )
                 }
+            }
+            if (oneShot.overlayVisible) {
+                AiImageOneShotOverlay(
+                    controller = oneShot,
+                    modifier = Modifier.fillMaxSize(),
+                )
             }
         }
     }

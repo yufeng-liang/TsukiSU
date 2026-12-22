@@ -73,6 +73,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -314,8 +315,14 @@ internal fun AiImagePagerDialog(
         }
     }
 
+    val initialClampedPage = initialPage.coerceIn(0, images.lastIndex)
+    val oneShot = rememberAiImageOneShot(containerSize = containerSize, onDismiss = onDismiss)
+    val closeViewer: () -> Unit = {
+        // 用户左右翻过页后没有当前页对应的源缩略图位置，直接关闭避免缩回成另一张图。
+        oneShot.requestClose(animate = state.currentPage == initialClampedPage)
+    }
     Dialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = closeViewer,
         properties = DialogProperties(
             dismissOnClickOutside = false,
             usePlatformDefaultWidth = false,
@@ -324,10 +331,11 @@ internal fun AiImagePagerDialog(
     ) {
         // 黑色半透明看图浮层：固定用浅色系统栏图标，并隐藏手机状态栏，让画面真正铺满全屏。
         DialogSystemBarAppearance(darkTheme = true, hideStatusBar = true)
+        DisableDialogDimBehind()
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.78f))
+                .background(Color.Black.copy(alpha = 0.78f * oneShot.progress.value))
                 .onSizeChanged { containerSize = it }
                 .pointerInput(Unit) {
                     // PagerGestureScope.onLongPress 不带坐标，先在按下阶段（Initial pass）记住按压点，
@@ -341,6 +349,11 @@ internal fun AiImagePagerDialog(
                     }
                 },
         ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { alpha = oneShot.progress.value },
+            ) {
             ImagePager(
                 modifier = Modifier
                     .fillMaxSize()
@@ -364,7 +377,7 @@ internal fun AiImagePagerDialog(
                             saveActionVisible = false
                             saveActionAnchor = null
                         } else {
-                            onDismiss()
+                            closeViewer()
                         }
                     },
                     onLongPress = {
@@ -554,7 +567,7 @@ internal fun AiImagePagerDialog(
                         .background(Color.Black.copy(alpha = 0.45f))
                         .clickable(role = Role.Button) {
                             haptics.tap()
-                            onDismiss()
+                            closeViewer()
                         }
                         .padding(10.dp),
                     contentAlignment = Alignment.Center,
@@ -613,6 +626,13 @@ internal fun AiImagePagerDialog(
                         )
                     }
                 }
+            }
+            }
+            if (oneShot.overlayVisible) {
+                AiImageOneShotOverlay(
+                    controller = oneShot,
+                    modifier = Modifier.fillMaxSize(),
+                )
             }
         }
     }

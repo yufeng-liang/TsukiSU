@@ -43,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.Color
@@ -83,6 +84,8 @@ import com.sukisu.ultra.ai.PREVIEW_RETRY_DELAYS_MS
 import com.sukisu.ultra.ai.decodeAiInlineImage
 import com.sukisu.ultra.ai.extractBase64FromDataUri
 import com.sukisu.ultra.ai.isTransientPreviewNetworkError
+import com.sukisu.ultra.ai.onAiImageBoundsChanged
+import com.sukisu.ultra.ai.recordAiImageOneShot
 import com.sukisu.ultra.ui.util.rememberVpnActive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -796,6 +799,8 @@ private fun PostImage(
     var retryWithOriginal by remember(block.url) { mutableStateOf(false) }
     var retrying by remember(block.url) { mutableStateOf(false) }
     var failure by remember(block.url) { mutableStateOf<Throwable?>(null) }
+    var bounds by remember(block.url) { mutableStateOf<Rect?>(null) }
+    var loadedPlaceholder by remember(block.url) { mutableStateOf<AiPreviewPlaceholder?>(null) }
     val fallbackRatio = remember(block.url, block.isCover) {
         if (block.isCover) 1264f / 568f else coolapkImageAspectRatioFromUrl(block.url) ?: (16f / 9f)
     }
@@ -845,10 +850,19 @@ private fun PostImage(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(aspectRatio)
+                .onAiImageBoundsChanged { bounds = it }
                 .clip(imageShape)
                 .background(colors.codeBg)
                 .then(if (block.isCover) Modifier else Modifier.border(1.dp, colors.border, imageShape))
-                .clickable(onClick = onClick),
+                .clickable {
+                    recordAiImageOneShot(
+                        bounds = bounds,
+                        cornerRadiusDp = if (block.isCover) 8f else 6f,
+                        placeholder = loadedPlaceholder,
+                        contentScale = if (block.isCover) ContentScale.Crop else ContentScale.FillWidth,
+                    )
+                    onClick()
+                },
             onError = { state ->
                 failure = state.result.throwable
             },
@@ -938,6 +952,7 @@ private fun PostImage(
                         if (!block.isCover && ratio > 0.05f && kotlin.math.abs(ratio - aspectRatio) > 0.005f) {
                             aspectRatio = ratio
                         }
+                        loadedPlaceholder = AiPreviewPlaceholder(painter, intrinsic)
                         onImageLoaded(painter, intrinsic)
                     }
                 }

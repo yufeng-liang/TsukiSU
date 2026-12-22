@@ -32,7 +32,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -68,13 +71,24 @@ internal fun SentImagesRowMiuix(
         images.forEachIndexed { index, _ ->
             val bitmap = thumbnails.getOrNull(index)
             if (bitmap != null) {
+                var bounds by remember(index, bitmap) { mutableStateOf<Rect?>(null) }
                 Image(
                     bitmap = bitmap,
                     contentDescription = stringResource(R.string.ai_image_preview),
                     modifier = Modifier
                         .size(64.dp)
                         .clip(RoundedCornerShape(10.dp))
+                        .onAiImageBoundsChanged { bounds = it }
                         .clickable {
+                            recordAiImageOneShot(
+                                bounds = bounds,
+                                cornerRadiusDp = 10f,
+                                placeholder = AiPreviewPlaceholder(
+                                    painter = BitmapPainter(bitmap),
+                                    size = Size(bitmap.width.toFloat(), bitmap.height.toFloat()),
+                                ),
+                                contentScale = ContentScale.Crop,
+                            )
                             haptics.tap()
                             previewIndex = index
                         },
@@ -178,10 +192,25 @@ internal fun PendingImagesRowMiuix(
         ) {
             images.forEachIndexed { index, _ ->
                 val bitmap = thumbnails.getOrNull(index)
+                var bounds by remember(index, bitmap) { mutableStateOf<Rect?>(null) }
                 Box(
                     modifier = Modifier
                         .size(itemSize)
-                        .clickable { previewIndex = index },
+                        .onAiImageBoundsChanged { bounds = it }
+                        .clickable {
+                            recordAiImageOneShot(
+                                bounds = bounds,
+                                cornerRadiusDp = 10f,
+                                placeholder = bitmap?.let {
+                                    AiPreviewPlaceholder(
+                                        painter = BitmapPainter(it),
+                                        size = Size(it.width.toFloat(), it.height.toFloat()),
+                                    )
+                                },
+                                contentScale = ContentScale.Crop,
+                            )
+                            previewIndex = index
+                        },
                 ) {
                     if (bitmap != null) {
                         Image(

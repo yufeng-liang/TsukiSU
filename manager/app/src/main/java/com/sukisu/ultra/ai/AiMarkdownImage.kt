@@ -26,6 +26,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.Color
@@ -167,10 +168,19 @@ internal fun AiMarkdownImage(
                         )
                     }
                     LaunchedEffect(placeholder) { onPlaceholderLoaded(placeholder) }
+                    var inlineBounds by remember(image.url, shown) { mutableStateOf<Rect?>(null) }
                     BoxWithConstraints(
                         modifier = modifier
                             .clip(RoundedCornerShape(8.dp))
-                            .clickable { previewOpen = true },
+                            .onAiImageBoundsChanged { inlineBounds = it }
+                            .clickable {
+                                recordAiImageOneShot(
+                                    bounds = inlineBounds,
+                                    cornerRadiusDp = 8f,
+                                    placeholder = placeholder,
+                                )
+                                previewOpen = true
+                            },
                     ) {
                         val density = LocalDensity.current
                         val hasBoundedWidth = constraints.hasBoundedWidth
@@ -250,6 +260,8 @@ private fun AiMarkdownNetworkImage(
     var loading by remember(url) { mutableStateOf(true) }
     var failed by remember(url) { mutableStateOf(false) }
     var placeholderReported by remember(url) { mutableStateOf(false) }
+    var bounds by remember(url) { mutableStateOf<Rect?>(null) }
+    var loadedPlaceholder by remember(url) { mutableStateOf<AiPreviewPlaceholder?>(null) }
 
     if (failed) {
         AiMarkdownImagePlaceholder(
@@ -263,7 +275,15 @@ private fun AiMarkdownNetworkImage(
         Box(
             modifier = modifier
                 .clip(RoundedCornerShape(8.dp))
-                .clickable(onClick = onClick),
+                .onAiImageBoundsChanged { bounds = it }
+                .clickable {
+                    recordAiImageOneShot(
+                        bounds = bounds,
+                        cornerRadiusDp = 8f,
+                        placeholder = loadedPlaceholder,
+                    )
+                    onClick()
+                },
         ) {
             AsyncImage(
                 model = request,
@@ -281,7 +301,9 @@ private fun AiMarkdownNetworkImage(
                                 val size = painter.intrinsicSize
                                 if (size.isSpecified && size.width > 0f && size.height > 0f) {
                                     placeholderReported = true
-                                    onLoaded(AiPreviewPlaceholder(painter, size))
+                                    val placeholder = AiPreviewPlaceholder(painter, size)
+                                    loadedPlaceholder = placeholder
+                                    onLoaded(placeholder)
                                 }
                             }
                         }
@@ -291,6 +313,7 @@ private fun AiMarkdownNetworkImage(
                                 useOriginalOnRetry = true
                                 loading = true
                                 placeholderReported = false
+                                loadedPlaceholder = null
                                 failed = false
                             } else {
                                 loading = false

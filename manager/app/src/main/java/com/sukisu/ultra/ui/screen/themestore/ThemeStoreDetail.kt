@@ -76,6 +76,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
@@ -91,6 +92,9 @@ import coil.compose.rememberAsyncImagePainter
 import coil.request.ImageRequest
 import com.sukisu.ultra.BuildConfig
 import com.sukisu.ultra.R
+import com.sukisu.ultra.ai.AiPreviewPlaceholder
+import com.sukisu.ultra.ai.onAiImageBoundsChanged
+import com.sukisu.ultra.ai.recordAiImageOneShot
 import com.sukisu.ultra.data.model.ThemeComment
 import com.sukisu.ultra.data.model.ThemeStoreEntry
 import com.sukisu.ultra.data.repository.ThemeStoreRepository
@@ -736,6 +740,7 @@ private fun ThemeGalleryImage(
     }
     val showBackdrop = rawAspectRatio != null &&
         kotlin.math.abs(rawAspectRatio - aspectRatio) > 0.02f
+    var bounds by remember(url) { mutableStateOf<Rect?>(null) }
 
     Box(
         modifier = Modifier
@@ -743,9 +748,24 @@ private fun ThemeGalleryImage(
             .height(cardWidth * aspectRatio)
             .clip(MaterialTheme.shapes.large)
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .onAiImageBoundsChanged { bounds = it }
             .clickable(
                 onClickLabel = stringResource(R.string.theme_store_view_image),
-                onClick = onClick,
+                onClick = {
+                    val placeholder = intrinsic.takeIf {
+                        it.width > 0f && it.height > 0f &&
+                            it.width.isFinite() && it.height.isFinite()
+                    }?.let { AiPreviewPlaceholder(painter, it) }
+                    recordAiImageOneShot(
+                        bounds = bounds,
+                        cornerRadiusDp = 16f,
+                        placeholder = placeholder,
+                        contentScale = ContentScale.Fit,
+                        targetHorizontalPaddingDp = 8f,
+                        targetVerticalPaddingDp = 44f,
+                    )
+                    onClick()
+                },
             ),
     ) {
         if (showBackdrop) {
