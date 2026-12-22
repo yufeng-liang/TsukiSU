@@ -247,6 +247,7 @@ class AiChatViewModelTest {
         AiSessionStore.setActiveId("s1")
         runBlocking { AiSessionStore.awaitIdleForTest() }
         val vm = AiChatViewModel()
+        awaitInitialLoad(vm)
         val ownerSession = vm.uiState.value.activeSessionId
         val done = AiModuleFlashState(
             id = "flash-1",
