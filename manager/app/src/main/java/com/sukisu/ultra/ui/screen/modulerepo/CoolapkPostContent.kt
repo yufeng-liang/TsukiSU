@@ -3,6 +3,7 @@ package com.sukisu.ultra.ui.screen.modulerepo
 import android.util.Log
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
@@ -55,6 +56,7 @@ import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.LinkInteractionListener
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.style.BaselineShift
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -115,6 +117,16 @@ internal fun CoolapkPostContent(
     // 正文小图成功解码后的画布：全屏预览同一张图时先用它立即占位，再在后台加载原图淡入。
     // 保持最近 16 张即可，长帖滑远后释放旧的已解码 Painter，避免位图长期占内存。
     val loadedPostImages = remember(fragment) { mutableStateMapOf<String, AiPreviewPlaceholder>() }
+    val registerPostImage: (String, Painter, Size) -> Unit = { url, painter, size ->
+        if (url !in loadedPostImages && loadedPostImages.size >= MAX_LOADED_POST_IMAGES) {
+            loadedPostImages.keys.firstOrNull()?.let { loadedPostImages.remove(it) }
+        }
+        loadedPostImages[url] = AiPreviewPlaceholder(painter, size)
+    }
+    val openPostGallery: (String) -> Unit = { url ->
+        val index = findCoolapkImageIndex(images, url)
+        if (index >= 0) preview = CoolapkPostGallery(images, index)
+    }
 
     LazyColumn(
         modifier = modifier,
@@ -137,19 +149,18 @@ internal fun CoolapkPostContent(
                 is CoolapkBlock.Image -> PostImage(
                     block = block,
                     colors = colors,
-                    onImageLoaded = { painter, size ->
-                        if (block.url !in loadedPostImages && loadedPostImages.size >= MAX_LOADED_POST_IMAGES) {
-                            loadedPostImages.keys.firstOrNull()?.let { loadedPostImages.remove(it) }
-                        }
-                        loadedPostImages[block.url] = AiPreviewPlaceholder(painter, size)
-                    },
-                    onClick = {
-                        val index = findCoolapkImageIndex(images, block.url)
-                        if (index >= 0) preview = CoolapkPostGallery(images, index)
-                    },
+                    onImageLoaded = { painter, size -> registerPostImage(block.url, painter, size) },
+                    onExternalLink = currentOnExternalLink,
+                    onClick = { openPostGallery(block.url) },
                 )
                 is CoolapkBlock.LinkCard -> PostLinkCard(block, colors, currentOnExternalLink)
-                is CoolapkBlock.Quote -> PostQuote(block.blocks, colors, currentOnExternalLink)
+                is CoolapkBlock.Quote -> PostQuote(
+                    blocks = block.blocks,
+                    colors = colors,
+                    onExternalLink = currentOnExternalLink,
+                    onImageLoaded = registerPostImage,
+                    onImageClick = openPostGallery,
+                )
                 is CoolapkBlock.ListBlock -> PostList(block.items, colors, currentOnExternalLink)
                 is CoolapkBlock.Code -> PostCode(block.text, colors)
                 CoolapkBlock.Divider -> PostDivider(colors)
@@ -206,6 +217,7 @@ private data class CoolapkInlineStyle(
     val strike: Boolean = false,
     val code: Boolean = false,
     val link: String? = null,
+    val baselineShift: BaselineShift? = null,
 )
 
 private sealed interface CoolapkInline {
@@ -272,7 +284,9 @@ private fun parseBlockContainer(container: Element, out: MutableList<CoolapkBloc
             }
 
             tag == "p" || tag == "div" || tag == "figcaption" -> {
-                if (node.select("img.message-image").isNotEmpty()) {
+                if (node.select("img.message-image").isNotEmpty() ||
+                    node.selectFirst("a.cp-link-card") != null
+                ) {
                     flushInline()
                     parseMixedInlineAndImages(node, out)
                 } else {
@@ -338,11 +352,25 @@ private fun parseMixedInlineAndImages(container: Element, out: MutableList<Coola
         if (inlines.isNotEmpty()) out += CoolapkBlock.Paragraph(inlines)
     }
     for (node in container.childNodes()) {
-        if (node is Element && (node.hasClass("message-image-item") || (node.tagName().equals("img", true) && node.hasClass("message-image")))) {
-            flush()
-            parseImageBlock(node)?.let { out += it }
+        if (node is Element) {
+            when {
+                node.hasClass("message-image-item") ||
+                    (node.tagName().equals("img", true) && node.hasClass("message-image")) -> {
+                    flush()
+                    parseImageBlock(node)?.let { out += it }
+                }
+
+                node.tagName().equals("a", true) && node.hasClass("cp-link-card") -> {
+                    flush()
+                    parseLinkCard(node)?.let { out += it }
+                }
+
+                else -> {
+                    pending.add(node)
+                }
+            }
         } else {
-            pending += node
+            pending.add(node)
         }
     }
     flush()
@@ -477,6 +505,12 @@ private fun parseInlineNodes(nodes: List<Node>): List<CoolapkInline> {
                     "u", "ins" -> node.childNodes().forEach { walk(it, style.copy(underline = true)) }
                     "s", "del", "strike" -> node.childNodes().forEach { walk(it, style.copy(strike = true)) }
                     "code" -> node.childNodes().forEach { walk(it, style.copy(code = true)) }
+                    "sub" -> node.childNodes().forEach {
+                        walk(it, style.copy(baselineShift = BaselineShift.Subscript))
+                    }
+                    "sup" -> node.childNodes().forEach {
+                        walk(it, style.copy(baselineShift = BaselineShift.Superscript))
+                    }
                     else -> node.childNodes().forEach { walk(it, style) }
                 }
             }
@@ -607,7 +641,12 @@ private fun PostInlineText(
                             else -> null
                         },
                         fontFamily = if (style.code) FontFamily.Monospace else null,
-                        fontSize = if (style.code) 14.5.sp else TextUnit.Unspecified,
+                        fontSize = when {
+                            style.baselineShift != null -> 0.75.em
+                            style.code -> 14.5.sp
+                            else -> TextUnit.Unspecified
+                        },
+                        baselineShift = style.baselineShift,
                         background = if (style.code) colors.codeBg else Color.Unspecified,
                         color = if (style.link != null) colors.link else Color.Unspecified,
                     )
@@ -746,6 +785,7 @@ private fun PostImage(
     block: CoolapkBlock.Image,
     colors: CoolapkPostColors,
     onImageLoaded: (Painter, Size) -> Unit,
+    onExternalLink: (String) -> Unit,
     onClick: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -792,6 +832,7 @@ private fun PostImage(
         }
     }
     val caption = block.caption.toPlainText()
+    val imageShape = RoundedCornerShape(if (block.isCover) 8.dp else 6.dp)
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -804,8 +845,9 @@ private fun PostImage(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(aspectRatio)
-                .clip(RoundedCornerShape(if (block.isCover) 8.dp else 6.dp))
+                .clip(imageShape)
                 .background(colors.codeBg)
+                .then(if (block.isCover) Modifier else Modifier.border(1.dp, colors.border, imageShape))
                 .clickable(onClick = onClick),
             onError = { state ->
                 failure = state.result.throwable
@@ -922,7 +964,7 @@ private fun PostImage(
                         lineHeight = 19.5.sp,
                         color = colors.muted,
                     ),
-                    onExternalLink = {},
+                    onExternalLink = onExternalLink,
                 )
             }
         }
@@ -935,12 +977,14 @@ private fun PostLinkCard(
     colors: CoolapkPostColors,
     onExternalLink: (String) -> Unit,
 ) {
+    val shape = RoundedCornerShape(8.dp)
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 4.dp)
-            .clip(RoundedCornerShape(8.dp))
+            .clip(shape)
             .background(colors.quoteBg)
+            .border(1.dp, colors.border, shape)
             .clickable { onExternalLink(block.url) }
             .padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
@@ -978,6 +1022,8 @@ private fun PostQuote(
     blocks: List<CoolapkBlock>,
     colors: CoolapkPostColors,
     onExternalLink: (String) -> Unit,
+    onImageLoaded: (String, Painter, Size) -> Unit,
+    onImageClick: (String) -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -996,18 +1042,32 @@ private fun PostQuote(
     ) {
         for (block in blocks) {
             when (block) {
+                is CoolapkBlock.Title -> PostTitle(block.inlines, colors, onExternalLink)
+                is CoolapkBlock.Heading -> PostHeading(block.level, block.inlines, colors, onExternalLink)
                 is CoolapkBlock.Paragraph -> PostInlineText(
                     inlines = block.inlines,
                     colors = colors,
                     baseStyle = TextStyle(fontSize = 15.sp, lineHeight = 26.sp, color = colors.muted),
                     onExternalLink = onExternalLink,
                 )
-                is CoolapkBlock.Heading -> PostHeading(block.level, block.inlines, colors, onExternalLink)
-                is CoolapkBlock.Quote -> PostQuote(block.blocks, colors, onExternalLink)
+                is CoolapkBlock.Image -> PostImage(
+                    block = block,
+                    colors = colors,
+                    onImageLoaded = { painter, size -> onImageLoaded(block.url, painter, size) },
+                    onExternalLink = onExternalLink,
+                    onClick = { onImageClick(block.url) },
+                )
+                is CoolapkBlock.LinkCard -> PostLinkCard(block, colors, onExternalLink)
+                is CoolapkBlock.Quote -> PostQuote(
+                    blocks = block.blocks,
+                    colors = colors,
+                    onExternalLink = onExternalLink,
+                    onImageLoaded = onImageLoaded,
+                    onImageClick = onImageClick,
+                )
                 is CoolapkBlock.ListBlock -> PostList(block.items, colors, onExternalLink)
                 is CoolapkBlock.Code -> PostCode(block.text, colors)
                 CoolapkBlock.Divider -> PostDivider(colors)
-                else -> Unit
             }
         }
     }

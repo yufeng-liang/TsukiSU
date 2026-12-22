@@ -755,7 +755,7 @@ private val coolapkClient: CoolapkHttpClient get() = CoolapkToolFactory.client()
         "track", "noscript", "template",
     )
     private val BARE_TAGS = setOf(
-        "p", "br", "span", "strong", "b", "em", "i", "u", "s", "del", "ins", "sub", "sup",
+        "p", "br", "span", "strong", "b", "em", "i", "u", "s", "strike", "del", "ins", "sub", "sup",
         "blockquote", "ul", "ol", "li", "h1", "h2", "h3", "h4", "h5", "h6", "code", "pre", "hr",
     )
     private val CAPTION_TAGS = setOf("p", "div", "figcaption")
