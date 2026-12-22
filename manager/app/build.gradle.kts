@@ -169,7 +169,9 @@ android {
         }
         jniLibs {
             useLegacyPackaging = true
-            excludes += "lib/*/libandroidx.graphics.path.so"
+            // 一镜到底（Miuix NavTransitions.expansion）用 androidx.graphics.path 的 Path/Outline
+            // 做轮廓变形，需要 AAR 自带的 libandroidx.graphics.path.so；上游曾把它当未使用库剔除，
+            // 启用一镜到底后点击源卡片会因 dlopen 失败闪退，这里恢复打包。
         }
     }
 
