@@ -71,6 +71,9 @@ import com.sukisu.ultra.ui.theme.LocalBackgroundImagePath
 import com.sukisu.ultra.ui.theme.LocalEnableBlur
 import com.sukisu.ultra.ui.theme.LocalTopBarStyle
 import com.sukisu.ultra.ui.theme.backgroundAwareColor
+import com.sukisu.ultra.ui.navigation3.Route
+import com.sukisu.ultra.ui.util.oneShotSource
+import top.yukonga.miuix.kmp.basic.CardDefaults
 import com.sukisu.ultra.ui.util.BlurredBar
 import com.sukisu.ultra.ui.util.horizontalOnly
 import com.sukisu.ultra.ui.util.verticalOnly
@@ -360,7 +363,17 @@ fun KpmMiuix(viewModel: KpmViewModel, actions: KpmActions, bottomInnerPadding: D
 @Composable
 private fun KpmMiuixModule(module: KpmModule, busy: Boolean, actions: KpmActions, modifier: Modifier) {
     val haptic = LocalHapticFeedback.current
-    AppCard(modifier = modifier.fillMaxWidth(), insideMargin = PaddingValues(20.dp)) {
+    AppCard(
+        modifier = modifier
+            .fillMaxWidth()
+            .oneShotSource(
+                route = Route.KpmDetail(module.id),
+                containerColor = colorScheme.surfaceContainer,
+                cornerRadius = CardDefaults.CornerRadius,
+                sourceKey = "kpm-card-miuix-${module.id}",
+            ),
+        insideMargin = PaddingValues(20.dp),
+    ) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(Modifier.clip(RoundedCornerShape(14.dp)).background(colorScheme.secondaryContainer).padding(12.dp)) {

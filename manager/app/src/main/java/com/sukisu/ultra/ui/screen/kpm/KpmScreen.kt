@@ -3,7 +3,6 @@ package com.sukisu.ultra.ui.screen.kpm
 import android.annotation.SuppressLint
 import android.content.Context
 import android.widget.Toast
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
@@ -12,7 +11,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
@@ -45,7 +43,10 @@ import kotlin.time.Duration.Companion.milliseconds
 
 @SuppressLint("LocalContextGetResourceValueCall")
 @Composable
-fun KpmScreen(bottomInnerPadding: Dp = 0.dp) {
+fun KpmScreen(
+    bottomInnerPadding: Dp = 0.dp,
+    onOpenDetail: (String) -> Unit = {},
+) {
     val context = LocalContext.current
     val appContext = context.applicationContext
     val scope = rememberCoroutineScope()
@@ -54,7 +55,6 @@ fun KpmScreen(bottomInnerPadding: Dp = 0.dp) {
     val confirmDialog = rememberConfirmDialog()
     var pickingFile by remember { mutableStateOf(false) }
     var confirmingUninstall by remember { mutableStateOf(false) }
-    var detailModuleId by rememberSaveable { mutableStateOf<String?>(null) }
 
     val showToast: suspend (String) -> Unit = { message ->
         withContext(Dispatchers.Main) {
@@ -176,13 +176,9 @@ fun KpmScreen(bottomInnerPadding: Dp = 0.dp) {
             viewModel.updateInputArgs(args)
             viewModel.executeControl(args)
         },
-        onOpenDetail = { detailModuleId = it }
+        onOpenDetail = onOpenDetail
     )
-    val detailId = detailModuleId
-    BackHandler(enabled = detailId != null) { detailModuleId = null }
-    if (detailId != null) {
-        KpmDetailScreen(detailId, onBack = { detailModuleId = null })
-    } else when (LocalUiMode.current) {
+    when (LocalUiMode.current) {
         UiMode.Miuix -> KpmMiuix(viewModel, actions, bottomInnerPadding)
         UiMode.Material -> KpmMaterial(viewModel, actions, bottomInnerPadding)
     }

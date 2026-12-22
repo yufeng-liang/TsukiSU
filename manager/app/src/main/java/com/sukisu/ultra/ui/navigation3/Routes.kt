@@ -201,6 +201,10 @@ sealed interface Route : NavKey, Parcelable {
     @Serializable
     data object Kpm: Route
 
+    @Parcelize
+    @Serializable
+    data class KpmDetail(val moduleId: String) : Route
+
     
     @Parcelize
     @Serializable

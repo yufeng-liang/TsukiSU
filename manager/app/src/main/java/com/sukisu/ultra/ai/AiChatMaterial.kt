@@ -158,6 +158,8 @@ import coil.compose.AsyncImage
 import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.component.material.destructiveTextButtonColors
 import com.sukisu.ultra.ui.theme.isInDarkTheme
+import com.sukisu.ultra.ui.navigation3.Route
+import com.sukisu.ultra.ui.util.oneShotSource
 import java.io.File
 
 @Composable
@@ -1146,6 +1148,12 @@ private fun AiSetupCardMaterial(
     onOpenSettings: () -> Unit,
 ) {
     Surface(
+        modifier = Modifier.oneShotSource(
+            route = Route.AiSettings,
+            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+            cornerRadius = 16.dp,
+            sourceKey = "ai-setup-card-material",
+        ),
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.tertiaryContainer,
         contentColor = MaterialTheme.colorScheme.onTertiaryContainer,

@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ErrorOutline
 import com.sukisu.ultra.ai.api.AiModuleFlashPhase
 import com.sukisu.ultra.ai.api.AiModuleFlashState
+import com.sukisu.ultra.ui.util.oneShotDialogSource
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
@@ -66,13 +67,15 @@ internal fun AiModuleFlashCardMiuix(
     // 同 Material 版：收尾之后即使日志尾巴仍能匹配按键提示，也不再高亮。
     val highlight = state.awaitingKey && state.isRunning
     val accent = aiModuleFlashAccentMiuix(state.phase)
+    val oneShotKey = moduleFlashOneShotKey(state.id)
+    val containerColor = colorScheme.surfaceContainer
     Card(
         onClick = onOpen,
         cornerRadius = 16.dp,
         insideMargin = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
         // 聊天页背景是 surface：卡片取 surfaceContainer 比它高一档，深浅两套主题下都能拉出边界。
         // 与 Material 侧（AiModuleFlashCardMaterial 用 surfaceContainer）保持同一方向，避免一套凸一套凹。
-        colors = CardDefaults.defaultColors(color = colorScheme.surfaceContainer),
+        colors = CardDefaults.defaultColors(color = containerColor),
         pressFeedbackType = PressFeedbackType.Sink,
         showIndication = true,
         modifier = Modifier
@@ -93,6 +96,11 @@ internal fun AiModuleFlashCardMiuix(
                 } else {
                     Modifier
                 },
+            )
+            .oneShotDialogSource(
+                originKey = oneShotKey,
+                cornerRadius = 16.dp,
+                containerColor = containerColor,
             ),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {

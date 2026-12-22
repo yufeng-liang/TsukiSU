@@ -145,6 +145,8 @@ import coil.compose.AsyncImage
 import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.component.miuix.destructiveTextButtonColorsMiuix
 import com.sukisu.ultra.ui.theme.isInDarkTheme
+import com.sukisu.ultra.ui.navigation3.Route
+import com.sukisu.ultra.ui.util.oneShotSource
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.Badge
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
@@ -1478,7 +1480,14 @@ private fun AiSetupCardMiuix(
     onOpenSettings: () -> Unit,
 ) {
     AiAppCard(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .oneShotSource(
+                route = Route.AiSettings,
+                containerColor = colorScheme.tertiaryContainer,
+                cornerRadius = CardDefaults.CornerRadius,
+                sourceKey = "ai-setup-card-miuix",
+            ),
         colors = CardDefaults.defaultColors(color = colorScheme.tertiaryContainer),
     ) {
         Column(

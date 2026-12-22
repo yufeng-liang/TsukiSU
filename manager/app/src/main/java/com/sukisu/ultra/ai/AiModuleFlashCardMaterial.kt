@@ -47,6 +47,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sukisu.ultra.ai.api.AiModuleFlashPhase
 import com.sukisu.ultra.ai.api.AiModuleFlashState
+import com.sukisu.ultra.ui.util.oneShotDialogSource
 
 /**
  * Material 3 版「模块刷入进度卡片」。
@@ -73,10 +74,12 @@ internal fun AiModuleFlashCardMaterial(
     // 不加 isRunning 的话成功态会一直挂着「等你按键」的描边与提示。
     val highlight = state.awaitingKey && state.isRunning
     val accent = aiModuleFlashAccentMaterial(state.phase)
+    val oneShotKey = moduleFlashOneShotKey(state.id)
+    val containerColor = MaterialTheme.colorScheme.surfaceContainer
     Card(
         onClick = onOpen,
         shape = shape,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        colors = CardDefaults.cardColors(containerColor = containerColor),
         modifier = Modifier
             .fillMaxWidth()
             // 水平边距交给聊天列表的 contentPadding（Material 16.dp）：工具执行卡与设置卡都不自己加，
@@ -88,6 +91,11 @@ internal fun AiModuleFlashCardMaterial(
                 } else {
                     Modifier
                 },
+            )
+            .oneShotDialogSource(
+                originKey = oneShotKey,
+                cornerRadius = 16.dp,
+                containerColor = containerColor,
             ),
     ) {
         // 阶段切换会同时换掉进度条、日志盒与按钮行：整块高度一次跳完太硬，交给内容动画过渡。

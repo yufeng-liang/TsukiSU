@@ -85,6 +85,8 @@ import com.sukisu.ultra.ui.component.material.TonalCard
 import com.sukisu.ultra.ui.component.material.TopBarBackButton
 import com.sukisu.ultra.ui.component.material.expressiveTopAppBarColors
 import com.sukisu.ultra.ui.navigation3.LocalNavigator
+import com.sukisu.ultra.ui.navigation3.Route
+import com.sukisu.ultra.ui.util.oneShotSource
 import com.sukisu.ultra.ui.theme.backgroundAwareColor
 import com.sukisu.ultra.ui.util.CustomTextKey
 import com.sukisu.ultra.ui.util.customText
@@ -314,7 +316,17 @@ fun KpmMaterial(viewModel: KpmViewModel, actions: KpmActions, bottomInnerPadding
 @Composable
 private fun KpmMaterialModule(module: KpmModule, busy: Boolean, actions: KpmActions, modifier: Modifier) {
     val haptic = LocalHapticFeedback.current
-    TonalCard(modifier = modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge) {
+    TonalCard(
+        modifier = modifier
+            .fillMaxWidth()
+            .oneShotSource(
+                route = Route.KpmDetail(module.id),
+                containerColor = backgroundAwareColor(MaterialTheme.colorScheme.surfaceBright),
+                shape = MaterialTheme.shapes.extraLarge,
+                sourceKey = "kpm-card-material-${module.id}",
+            ),
+        shape = MaterialTheme.shapes.extraLarge,
+    ) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.secondaryContainer) {

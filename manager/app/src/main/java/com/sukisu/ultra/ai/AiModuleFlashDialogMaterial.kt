@@ -46,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
@@ -55,6 +56,8 @@ import androidx.compose.ui.window.DialogProperties
 import com.sukisu.ultra.ai.api.AiModuleFlashPhase
 import com.sukisu.ultra.ai.api.AiModuleFlashState
 import com.sukisu.ultra.ui.theme.isInDarkTheme
+import com.sukisu.ultra.ui.util.OneShotCardDialogFrame
+import com.sukisu.ultra.ui.util.rememberOneShotCardDialogController
 import kotlinx.coroutines.launch
 
 /**
@@ -79,8 +82,12 @@ internal fun AiModuleFlashDialogMaterial(
     cleaned: Boolean = false,
 ) {
     if (!show) return
+    val oneShotKey = remember(state?.id) { moduleFlashOneShotKey(state?.id) }
+    val oneShot = rememberOneShotCardDialogController(oneShotKey, onDismiss)
+    val requestClose = { oneShot.requestClose() }
+    val surfaceColor = MaterialTheme.colorScheme.surfaceContainerLow
     Dialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = requestClose,
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
             decorFitsSystemWindows = false,
@@ -93,19 +100,19 @@ internal fun AiModuleFlashDialogMaterial(
         ),
     ) {
         DialogSystemBarAppearance(darkTheme = isInDarkTheme())
-        // 不铺满全屏：外层先让开系统栏、再留 20dp 呼吸位，里面是一张圆角卡片。
-        // 之前 fillMaxSize 直接顶到状态栏和手势条，在 2400px 高的真机上非常压。
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
+        DisableDialogDimBehind()
+        OneShotCardDialogFrame(
+            controller = oneShot,
+            targetCornerRadius = 28.dp,
+            targetColor = surfaceColor,
+            containerModifier = Modifier
                 .windowInsetsPadding(WindowInsets.safeDrawing)
                 .padding(horizontal = 16.dp, vertical = 20.dp),
-            contentAlignment = Alignment.Center,
         ) {
             Surface(
                 modifier = Modifier.fillMaxSize(),
                 shape = RoundedCornerShape(28.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                color = Color.Transparent,
             ) {
                 Column(
                     modifier = Modifier
@@ -120,7 +127,7 @@ internal fun AiModuleFlashDialogMaterial(
                     )
                     // 刷入进行中把关闭按钮也禁掉，与「返回键 / 点外部都不关」保持一致，
                     // 否则用户仍能从这里把正在跑的进度关掉。
-                    IconButton(onClick = onDismiss, enabled = state?.isRunning != true) {
+                    IconButton(onClick = requestClose, enabled = state?.isRunning != true) {
                         Icon(
                             imageVector = Icons.Rounded.Close,
                             contentDescription = stringResource(R.string.ai_module_flash_close),
@@ -140,7 +147,7 @@ internal fun AiModuleFlashDialogMaterial(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.End,
                     ) {
-                        OutlinedButton(onClick = onDismiss) {
+                        OutlinedButton(onClick = requestClose) {
                             Text(text = stringResource(R.string.ai_module_flash_close))
                         }
                     }

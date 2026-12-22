@@ -41,6 +41,8 @@ import androidx.compose.ui.window.DialogProperties
 import com.sukisu.ultra.ai.api.AiModuleFlashPhase
 import com.sukisu.ultra.ai.api.AiModuleFlashState
 import com.sukisu.ultra.ui.theme.isInDarkTheme
+import com.sukisu.ultra.ui.util.OneShotCardDialogFrame
+import com.sukisu.ultra.ui.util.rememberOneShotCardDialogController
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
@@ -74,8 +76,12 @@ internal fun AiModuleFlashDialogMiuix(
     cleaned: Boolean = false,
 ) {
     if (!show) return
+    val oneShotKey = remember(state?.id) { moduleFlashOneShotKey(state?.id) }
+    val oneShot = rememberOneShotCardDialogController(oneShotKey, onDismiss)
+    val requestClose = { oneShot.requestClose() }
+    val surfaceColor = colorScheme.surface
     Dialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = requestClose,
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
             decorFitsSystemWindows = false,
@@ -88,20 +94,19 @@ internal fun AiModuleFlashDialogMiuix(
         ),
     ) {
         DialogSystemBarAppearance(darkTheme = isInDarkTheme())
-        // 不铺满全屏：外层让开系统栏再留 16dp 呼吸位，里面是 squircle 圆角卡片，
-        // 避免顶栏贴状态栏、按钮贴手势条。
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
+        DisableDialogDimBehind()
+        OneShotCardDialogFrame(
+            controller = oneShot,
+            targetCornerRadius = 24.dp,
+            targetColor = surfaceColor,
+            containerModifier = Modifier
                 .windowInsetsPadding(WindowInsets.safeDrawing)
                 // miuix 页面水平边距 12.dp（AGENTS.md 第 2 节）。
                 .padding(horizontal = 12.dp, vertical = 16.dp),
-            contentAlignment = Alignment.Center,
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .squircleBackground(color = colorScheme.surface, cornerRadius = 24.dp)
                     .padding(horizontal = 12.dp, vertical = 12.dp),
             ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -114,7 +119,7 @@ internal fun AiModuleFlashDialogMiuix(
                 // 关闭图标用 Material 的 X：miuix 的 Symbol.Close2 在 0.9.5-rc04 里画的是电源符号，
                 // Symbol.Clear 是橡皮擦，两者都不是「关闭」语义。FlashMiuix.kt:130 已有同款混用先例。
                 // 刷入进行中把关闭按钮也禁掉，与「返回键 / 点外部都不关」保持一致。
-                IconButton(onClick = onDismiss, enabled = state?.isRunning != true) {
+                IconButton(onClick = requestClose, enabled = state?.isRunning != true) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
                         contentDescription = stringResource(R.string.ai_module_flash_close),
@@ -137,7 +142,7 @@ internal fun AiModuleFlashDialogMiuix(
                     horizontalArrangement = Arrangement.End,
                 ) {
                     Button(
-                        onClick = onDismiss,
+                        onClick = requestClose,
                         colors = ButtonDefaults.buttonColors(),
                         insideMargin = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                     ) {

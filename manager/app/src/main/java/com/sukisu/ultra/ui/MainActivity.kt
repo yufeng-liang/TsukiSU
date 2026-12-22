@@ -163,6 +163,7 @@ import com.sukisu.ultra.ui.screen.home.HomePager
 import com.sukisu.ultra.ui.screen.home.UpdateProgressOverlay
 import com.sukisu.ultra.ui.screen.install.InstallScreen
 import com.sukisu.ultra.ui.screen.kernelmodules.KernelModuleInstallerScreen
+import com.sukisu.ultra.ui.screen.kpm.KpmDetailScreen
 import com.sukisu.ultra.ui.screen.kpm.KpmScreen
 import com.sukisu.ultra.ui.screen.module.ModulePager
 import com.sukisu.ultra.ui.screen.modulerepo.ColumnWizardScreen
@@ -791,7 +792,10 @@ class MainActivity : ComponentActivity() {
                                         },
                                     )
                                 }
-                                entry<Route.Kpm>(swipeDismiss = swipeDismiss, transition = oneShotTransition)  { KpmScreen() }
+                                entry<Route.Kpm>(swipeDismiss = swipeDismiss, transition = oneShotTransition)  { KpmScreen(onOpenDetail = { moduleId -> navigator.push(Route.KpmDetail(moduleId)) }) }
+                                entry<Route.KpmDetail>(swipeDismiss = swipeDismiss, transition = oneShotTransition) { key ->
+                                    KpmDetailScreen(key.moduleId, onBack = { navigator.pop() })
+                                }
                                 entry<Route.SuSFS>(swipeDismiss = swipeDismiss, transition = oneShotTransition)  { key -> SuSFSScreen(key.tab) }
                                 entry<Route.Tool>(swipeDismiss = swipeDismiss, transition = oneShotTransition)  { ToolsScreen() }
                                 entry<Route.Backup>(swipeDismiss = swipeDismiss, transition = oneShotTransition)  { BackupScreen() }
@@ -866,7 +870,7 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 }
-                                entry<Route.AiSettings>(swipeDismiss = swipeDismiss) {
+                                entry<Route.AiSettings>(swipeDismiss = swipeDismiss, transition = oneShotTransition) {
                                     if (!AiFeatureBridge.isAvailable) {
                                         LaunchedEffect(Unit) { navigator.pop() }
                                     } else {
