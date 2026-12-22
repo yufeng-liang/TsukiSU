@@ -63,6 +63,7 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.sukisu.ultra.ai.api.AiNavigationTarget
 import com.sukisu.ultra.ai.api.AiModuleFlashState
@@ -282,16 +283,24 @@ internal fun AiTurnBlockMaterial(
 
 private val AiChainRailWidth = 22.dp
 private val AiChainTrailingWidth = 16.dp
+private val AiChainNodeSize = 16.dp
+// 标题行本身的上下内边距，节点中心要加上它才能和标题第一行对齐。
+private val AiThinkingTitleVerticalPadding = 2.dp
+private val AiToolTitleVerticalPadding = 4.dp
 
 // 左侧纵向时间线轨道：竖线穿过每个步骤，首尾节点不画多余线段。
 //
 // 这里用两子 Layout 自己摆位：节点和正文各测一次，正文高度就是整行高度。
 // 旧写法让轨道 fillMaxHeight() 撑满，外层 Row 就必须挂 height(IntrinsicSize.Min)，
 // 等于每帧多一次内在测量（正文是多行文本，代价不低）；改成 Layout 后这次测量彻底消失。
+//
+// nodeCenterY 由调用方按「标题第一行行高 / 2 + 标题行顶部内边距」算好传进来：
+// 以前写死 9dp，只能保证节点在轨道里居中，和标题文字（尤其是两行工具卡）对不齐。
 @Composable
 private fun AiChainStepMaterial(
     first: Boolean,
     last: Boolean,
+    nodeCenterY: Dp,
     node: @Composable () -> Unit,
     content: @Composable () -> Unit,
 ) {
@@ -301,8 +310,8 @@ private fun AiChainStepMaterial(
             .fillMaxWidth()
             .drawBehind {
                 val centerX = AiChainRailWidth.toPx() / 2f
-                val centerY = 9.dp.toPx()
-                val nodeHalf = 8.dp.toPx()
+                val centerY = nodeCenterY.toPx()
+                val nodeHalf = AiChainNodeSize.toPx() / 2f
                 val stroke = 1.dp.toPx()
                 if (!first) {
                     drawLine(lineColor, Offset(centerX, 0f), Offset(centerX, centerY - nodeHalf), stroke)
@@ -312,12 +321,13 @@ private fun AiChainStepMaterial(
                 }
             },
         content = {
+            // 轨道槽高度取节点中心的两倍，节点在其中垂直居中，中心正好落在 nodeCenterY。
             Box(
-                modifier = Modifier.width(AiChainRailWidth),
-                contentAlignment = Alignment.TopCenter,
+                modifier = Modifier.width(AiChainRailWidth).height(nodeCenterY * 2),
+                contentAlignment = Alignment.Center,
             ) {
                 Box(
-                    modifier = Modifier.padding(top = 1.dp).size(16.dp),
+                    modifier = Modifier.size(AiChainNodeSize),
                     contentAlignment = Alignment.Center,
                 ) {
                     node()
@@ -470,9 +480,12 @@ private fun AiThinkingStepMaterial(
     val reasoningLive = lastAssistant?.let {
         it.streaming && it.startedAt > 0L && it.content.isBlank() && !turn.pendingApproval
     } == true
+    // 节点图标对齐标题文字第一行的中心，而不是固定在轨道顶部。
+    val titleLineHeight = rememberChainFirstLineHeight(MaterialTheme.typography.bodySmall)
     AiChainStepMaterial(
         first = first,
         last = last,
+        nodeCenterY = AiThinkingTitleVerticalPadding + titleLineHeight / 2,
         node = {
             Icon(
                 imageVector = AiBulbIcon,
@@ -492,7 +505,7 @@ private fun AiThinkingStepMaterial(
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(8.dp))
                     .clickable(onClick = onToggle)
-                    .padding(vertical = 2.dp),
+                    .padding(vertical = AiThinkingTitleVerticalPadding),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
@@ -661,21 +674,25 @@ private fun AiToolStepMaterial(
         tool.streaming -> scheme.secondary
         else -> scheme.onSurfaceVariant
     }
+    // 节点颜色与思考区灯泡一致，都用 secondary。
+    val nodeTint = if (denied) scheme.error else scheme.secondary
+    val titleLineHeight = rememberChainFirstLineHeight(MaterialTheme.typography.bodySmall)
     AiChainStepMaterial(
         first = first,
         last = last,
+        nodeCenterY = AiToolTitleVerticalPadding + titleLineHeight / 2,
         node = {
             if (tool.streaming) {
                 AiDotLoading(
                     modifier = Modifier.size(width = 14.dp, height = 14.dp),
-                    color = scheme.secondary,
+                    color = nodeTint,
                 )
             } else {
                 Icon(
                     imageVector = Icons.Rounded.Terminal,
                     contentDescription = null,
                     modifier = Modifier.size(15.dp),
-                    tint = if (denied) scheme.error else scheme.secondary,
+                    tint = nodeTint,
                 )
             }
         },
@@ -686,7 +703,7 @@ private fun AiToolStepMaterial(
                 .padding(start = 7.dp)
                 .clip(RoundedCornerShape(8.dp))
                 .clickable(onClick = onClick)
-                .padding(vertical = 4.dp),
+                .padding(vertical = AiToolTitleVerticalPadding),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {

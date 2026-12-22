@@ -35,6 +35,11 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 
@@ -113,6 +118,27 @@ internal val AiBulbIcon: ImageVector by lazy {
             verticalLineTo(3.49976f)
         }
     }.build()
+}
+
+/**
+ * 量出某个文字样式排一行时的实际行高，供时间线节点对齐标题第一行的视觉中心。
+ *
+ * 不能直接读 style.lineHeight：Miuix 的 body2 只设了 fontSize，没写 lineHeight，
+ * 实际行高由字体度量决定；用 TextMeasurer 按真实排版量一遍，字体缩放变化时也会跟着更新。
+ */
+@Composable
+internal fun rememberChainFirstLineHeight(style: TextStyle): Dp {
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer()
+    return remember(style, density, measurer) {
+        val measured = measurer.measure(
+            text = AnnotatedString("Mg"),
+            style = style,
+            maxLines = 1,
+            softWrap = false,
+        )
+        with(density) { measured.size.height.toDp() }
+    }
 }
 
 /**
