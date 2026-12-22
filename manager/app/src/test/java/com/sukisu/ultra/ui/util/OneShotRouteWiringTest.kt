@@ -151,7 +151,7 @@ class OneShotRouteWiringTest {
         assertEquals(
             "这些 oneShotSource 目标路由的 entry 没有挂 transition = oneShotTransition：" + missingTransition.sorted(),
             emptySet<String>(),
-            missingTransition,
+            missingTransition.toSet(),
         )
     }
 

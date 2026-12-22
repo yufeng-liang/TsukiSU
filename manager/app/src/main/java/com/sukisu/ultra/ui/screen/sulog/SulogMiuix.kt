@@ -129,6 +129,7 @@ import com.sukisu.ultra.ui.component.miuix.isAppGlassDialogActive
 import com.sukisu.ultra.ui.component.miuix.rememberPageGlassBackdrop
 import top.yukonga.miuix.kmp.glass.GlassDialogDefaults
 import top.yukonga.miuix.kmp.glass.glassPanel
+import top.yukonga.miuix.kmp.layout.DialogDefaults
 import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.utils.MiuixPopupUtils.Companion.DialogLayout
 import com.sukisu.ultra.ui.component.miuix.GlassDropdownPreferenceOrFallback as OverlayDropdownPreference
@@ -714,7 +715,7 @@ private fun SulogOneShotGlassDialog(
         renderInRootScaffold = true,
     ) {
         val pageBackdrop = rememberPageGlassBackdrop()
-        val glassShape = remember { GlassShape(24.dp) }
+        val glassShape = remember { GlassShape(DialogDefaults.CornerRadius) }
         val glassFallback = Modifier
             .clip(glassShape)
             .background(GlassDialogDefaults.containerColor())
@@ -738,7 +739,7 @@ private fun SulogOneShotGlassDialog(
         ) {
             OneShotCardDialogFrame(
                 controller = oneShot,
-                targetCornerRadius = 24.dp,
+                targetCornerRadius = DialogDefaults.CornerRadius,
                 // 稳态由 glassPanel 画玻璃/实色兜底，插值底板只负责动画过程中的底色衔接。
                 targetColor = Color.Transparent,
                 containerModifier = Modifier
