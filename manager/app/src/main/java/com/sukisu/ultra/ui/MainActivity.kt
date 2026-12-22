@@ -294,7 +294,9 @@ class MainActivity : ComponentActivity() {
                         if (isSystemBarInsetsPassthrough(view.rootView)) insets else stabilizeSystemBarInsets(insets)
                     }
                 }
-                onDispose { }
+                onDispose {
+                    contentRoot?.let { ViewCompat.setOnApplyWindowInsetsListener(it, null) }
+                }
             }
 
             val viewModel = viewModel<MainActivityViewModel>()

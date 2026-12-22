@@ -89,19 +89,24 @@ fun Modifier.stableSafeDrawingPadding(): Modifier =
  * 置为 true 时 MainActivity 的根拦截器只对它所在的那个窗口原样放行实时 insets；退出全屏 / 离开 WebUI 页面时复位。
  *
  * 按窗口（DecorView）分别记录：新 Activity 实例天然是默认关闭状态，弱引用表也不会持有已销毁的窗口。
- * 只在主线程读写。
+ * 按约定只在主线程读写；下面仍对弱引用表加锁，防御异常跨线程调用或并发访问。
  */
 private val passthroughWindows = WeakHashMap<View, Boolean>()
+private val passthroughLock = Any()
 
 fun setSystemBarInsetsPassthrough(decorView: View, passthrough: Boolean) {
-    if (passthrough) {
-        passthroughWindows[decorView] = true
-    } else {
-        passthroughWindows.remove(decorView)
+    synchronized(passthroughLock) {
+        if (passthrough) {
+            passthroughWindows[decorView] = true
+        } else {
+            passthroughWindows.remove(decorView)
+        }
     }
 }
 
-fun isSystemBarInsetsPassthrough(decorView: View): Boolean = passthroughWindows[decorView] == true
+fun isSystemBarInsetsPassthrough(decorView: View): Boolean = synchronized(passthroughLock) {
+    passthroughWindows[decorView] == true
+}
 
 /**
  * 把一个窗口的实时 [WindowInsetsCompat] 改写成「状态栏 / 导航栏一直可见」的稳定版本：

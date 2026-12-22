@@ -60,6 +60,9 @@ fun rememberFileLauncher(webUIState: WebUIState): ActivityResultLauncher<Intent>
 fun WebUIScreen(webUIState: WebUIState) {
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
+    // 模块 WebUI 配合 setSystemBarInsetsPassthrough 机制把 insets 实时透传给页面：
+    // JS 进入 fullScreen 后系统栏会被隐藏，这里必须取随窗口实时变化的 safeDrawing/systemBars，
+    // 后续不要改成 stable* 系列（stable 不随系统栏显隐更新，会残留旧间距导致布局跳变）。
     val drawingInsets = WindowInsets.safeDrawing
     val deviceInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
     val imeInsets = WindowInsets.ime

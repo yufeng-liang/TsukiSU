@@ -88,7 +88,6 @@ import com.sukisu.ultra.ui.component.material.TopBarBackButton
 import com.sukisu.ultra.ui.component.material.expressiveTopAppBarColors
 import com.sukisu.ultra.ui.util.BatchItemResult
 import com.sukisu.ultra.ui.util.BatchLimits
-import com.sukisu.ultra.ui.util.ProgressItem
 import kotlinx.coroutines.launch
 import com.sukisu.ultra.ui.util.stableNavigationBars
 import com.sukisu.ultra.ui.util.stableSystemBarsForVisualComponents

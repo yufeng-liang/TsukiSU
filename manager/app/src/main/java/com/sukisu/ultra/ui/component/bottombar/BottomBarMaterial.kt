@@ -67,7 +67,6 @@ import com.sukisu.ultra.ui.LocalMainPagerState
 import com.sukisu.ultra.ui.theme.backgroundAwareColor
 import com.sukisu.ultra.ui.util.CustomTextKey
 import com.sukisu.ultra.ui.util.customText
-import com.sukisu.ultra.ui.util.rememberUniformBarBlurModifier
 import com.sukisu.ultra.ui.util.stableNavigationBars
 import com.sukisu.ultra.ui.util.stableSystemBarsForVisualComponents
 
