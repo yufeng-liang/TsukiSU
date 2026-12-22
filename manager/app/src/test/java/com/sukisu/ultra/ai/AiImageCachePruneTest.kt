@@ -63,4 +63,40 @@ class AiImageCachePruneTest {
         // 识别不出兜底 png。
         assertEquals("png", imageExtension(ByteArray(4)))
     }
+
+    @Test
+    fun whitelistAllowsGeneratedEditSourceAndMcpImages() {
+        val dir = kotlin.io.path.createTempDirectory("ai-whitelist-allow").toFile()
+        try {
+            val mcpDir = File(dir, MCP_IMAGE_DIR).apply { mkdirs() }
+            File(mcpDir, "a.png").writeBytes(ByteArray(1))
+
+            assertTrue(isAllowedMessageImageCachePath(dir, File(dir, "ai-generated-123.png").absolutePath))
+            assertTrue(isAllowedMessageImageCachePath(dir, File(dir, "ai-edit-source-456.png").absolutePath))
+            assertTrue(isAllowedMessageImageCachePath(dir, File(mcpDir, "a.png").absolutePath))
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun whitelistRejectsOutOfBoundsPaths() {
+        val dir = kotlin.io.path.createTempDirectory("ai-whitelist-reject").toFile()
+        try {
+            // cacheDir 根目录下其他文件名：前缀不匹配，拒绝。
+            assertFalse(isAllowedMessageImageCachePath(dir, File(dir, "other.png").absolutePath))
+            // 外部目录里的同名文件：父目录不在白名单内，拒绝。
+            val outside = File(System.getProperty("java.io.tmpdir"), "ai-generated-outside.png")
+            assertFalse(isAllowedMessageImageCachePath(dir, outside.absolutePath))
+            // `..` 穿越到 cacheDir 之外：canonical 比对后越界，拒绝。
+            val traversal = File(File(dir, ".."), "ai-generated-1.png").absolutePath
+            assertFalse(isAllowedMessageImageCachePath(dir, traversal))
+            // 相册相对路径：父目录解析不到 cacheDir，拒绝。
+            assertFalse(isAllowedMessageImageCachePath(dir, "DCIM/photo.jpg"))
+            // 空串 / 非法路径：拒绝。
+            assertFalse(isAllowedMessageImageCachePath(dir, ""))
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
 }

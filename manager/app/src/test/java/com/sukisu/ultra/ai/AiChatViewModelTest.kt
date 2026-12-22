@@ -19,6 +19,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.io.File
 
 /**
  * P1-4：AiChatViewModel 直接单测。
@@ -124,8 +125,28 @@ class AiChatViewModelTest {
     }
 
     @Test
+    fun toolImageTurnCountsAsPersistedTurn() {
+        val toolWithImagePath = AiChatMessage("t1", AiMessageRole.TOOL, "", imagePath = "/cache/ai-generated-x.png")
+        val toolWithImagePaths = AiChatMessage(
+            "t2",
+            AiMessageRole.TOOL,
+            "",
+            imagePaths = listOf("/cache/mcp_images/a.png"),
+        )
+        val blankTool = AiChatMessage("t3", AiMessageRole.TOOL, "")
+        val userWithImagePath = AiChatMessage("u1", AiMessageRole.USER, "", imagePath = "/cache/ai-generated-x.png")
+
+        assertTrue(toolWithImagePath.isPersistedTurn())
+        assertTrue(toolWithImagePaths.isPersistedTurn())
+        assertFalse(blankTool.isPersistedTurn())
+        // 用户角色不带工具图路径口径：谓词仍按角色闸门过滤，不保留。
+        assertFalse(userWithImagePath.isPersistedTurn())
+    }
+
+    @Test
     fun sendWhenDisabledReportsErrorAndKeepsInput() {
-        AiSettings.save(AiConfig(enabled = false))
+        // 关闭历史落盘，避免 init 的 loadInitialSession 在后台创建/写入会话，跨测试污染存储。
+        AiSettings.save(AiConfig(enabled = false, keepHistory = false))
         val vm = AiChatViewModel()
 
         vm.onInputChange("  hello  ")
@@ -143,7 +164,7 @@ class AiChatViewModelTest {
 
     @Test
     fun sendWhenEndpointOrModelMissingReportsNotConfigured() {
-        AiSettings.save(AiConfig(enabled = true, endpoint = "", model = ""))
+        AiSettings.save(AiConfig(enabled = true, endpoint = "", model = "", keepHistory = false))
         val vm = AiChatViewModel()
 
         vm.onInputChange("hello")
@@ -159,7 +180,7 @@ class AiChatViewModelTest {
         // 这个测试要把发送协程卡在启动前，才能稳定验证 isSending 期间的排队与用户停止
         val dispatcher = StandardTestDispatcher()
         Dispatchers.setMain(dispatcher)
-        AiSettings.save(AiConfig(endpoint = "https://invalid host", model = "m", enabled = true))
+        AiSettings.save(AiConfig(endpoint = "https://invalid host", model = "m", enabled = true, keepHistory = false))
         val vm = AiChatViewModel()
 
         vm.onInputChange("first")
@@ -198,6 +219,7 @@ class AiChatViewModelTest {
 
     @Test
     fun updateConfigPersistsAndRefreshesState() {
+        AiSettings.save(AiConfig(keepHistory = false))
         val vm = AiChatViewModel()
         val updated = vm.currentConfig().copy(
             endpoint = "https://new.example.com",
@@ -242,6 +264,7 @@ class AiChatViewModelTest {
 
     @Test
     fun renameSessionValidatesEmptyAndTooLongTitles() {
+        AiSettings.save(AiConfig(keepHistory = false))
         val vm = AiChatViewModel()
         val id = vm.uiState.value.activeSessionId
 
@@ -384,6 +407,101 @@ class AiChatViewModelTest {
         awaitInitialLoad(vm2)
         assertTrue(vm2.uiState.value.messages.isEmpty())
         assertEquals("c1", vm2.uiState.value.activeSessionId)
+    }
+
+    @Test
+    fun persistedAttachmentOnlyTurnSurvivesSaveAndReload() = runBlocking {
+        AiSettings.save(AiConfig(endpoint = "https://e.example.com", model = "m1", keepHistory = true))
+        val cacheDir = host.context.cacheDir
+        // 在白名单位置建真实文件：回填路径要通过 cacheDir 白名单校验。
+        val generatedFile = File(cacheDir, "ai-generated-loop.png").apply { writeBytes(ByteArray(1)) }
+        val mcpDir = File(cacheDir, MCP_IMAGE_DIR).apply { mkdirs() }
+        val mcpA = File(mcpDir, "loop-a.png").apply { writeBytes(ByteArray(1)) }
+        val mcpB = File(mcpDir, "loop-b.png").apply { writeBytes(ByteArray(1)) }
+
+        val messages = listOf(
+            AiChatMessage(
+                "u-img",
+                AiMessageRole.USER,
+                "",
+                images = listOf(AiImage("image/jpeg", "img-base64")),
+            ),
+            AiChatMessage(
+                "u-file",
+                AiMessageRole.USER,
+                "",
+                files = listOf(AiFileAttachment("note.txt", "text/plain", "file-base64", 12L)),
+            ),
+            // 正文空白但带工具单图路径：靠谓词保留。
+            AiChatMessage("t1", AiMessageRole.TOOL, "", imagePath = generatedFile.absolutePath),
+            AiChatMessage(
+                "t2",
+                AiMessageRole.TOOL,
+                "MCP 返回 2 张图片",
+                imagePaths = listOf(mcpA.absolutePath, mcpB.absolutePath),
+            ),
+            // 空正文 / 空附件：应被过滤，不落盘。
+            AiChatMessage("blank", AiMessageRole.USER, ""),
+        )
+        val persisted = buildPersistedHistory(messages)
+        val turns = persisted.map { it.first }
+        val groups = persisted.map { it.second }
+
+        AiSessionStore.save(AiSession(id = "close", updatedAt = 1L, turns = turns))
+        AiSessionStore.saveAttachmentGroups("close", groups)
+        AiSessionStore.setActiveId("close")
+        AiSessionStore.awaitIdleForTest()
+
+        val vm = AiChatViewModel()
+        awaitInitialLoad(vm)
+        val restored = vm.uiState.value.messages
+
+        assertEquals(4, restored.size)
+        assertEquals(
+            listOf(AiMessageRole.USER, AiMessageRole.USER, AiMessageRole.TOOL, AiMessageRole.TOOL),
+            restored.map { it.role },
+        )
+        // 图片-only 用户消息：附件 base64 从旁路快照回填。
+        assertEquals("", restored[0].content)
+        assertEquals(listOf("img-base64"), restored[0].images.map { it.base64 })
+        // 文件-only 用户消息：文件名 / base64 / 大小元数据原样回填。
+        assertEquals(listOf("note.txt"), restored[1].files.map { it.name })
+        assertEquals("file-base64", restored[1].files.single().base64)
+        assertEquals(12L, restored[1].files.single().sizeBytes)
+        // 工具单图 / 多图路径原样回填。
+        assertEquals(generatedFile.absolutePath, restored[2].imagePath)
+        assertEquals(listOf(mcpA.absolutePath, mcpB.absolutePath), restored[3].imagePaths)
+    }
+
+    @Test
+    fun restoredMessagesDropsUntrustedImagePaths() = runBlocking {
+        AiSettings.save(AiConfig(keepHistory = true))
+        val cacheDir = host.context.cacheDir
+        val mcpDir = File(cacheDir, MCP_IMAGE_DIR).apply { mkdirs() }
+        val mcpOk = File(mcpDir, "trusted.png").apply { writeBytes(ByteArray(1)) }
+
+        val turns = listOf(
+            AiTurn(role = "tool", content = "外部单图", imagePath = "/outside/ai-generated-x.png"),
+            AiTurn(
+                role = "tool",
+                content = "混合多图",
+                imagePaths = listOf("/outside/a.png", mcpOk.absolutePath),
+            ),
+        )
+        AiSessionStore.save(AiSession(id = "untrusted", updatedAt = 1L, turns = turns))
+        AiSessionStore.setActiveId("untrusted")
+        AiSessionStore.awaitIdleForTest()
+
+        val vm = AiChatViewModel()
+        awaitInitialLoad(vm)
+        val restored = vm.uiState.value.messages
+
+        assertEquals(2, restored.size)
+        // cacheDir 外的单图路径丢弃。
+        assertNull(restored[0].imagePath)
+        assertTrue(restored[0].imagePaths.isEmpty())
+        // 多图列表里越界项被过滤，白名单内的保留。
+        assertEquals(listOf(mcpOk.absolutePath), restored[1].imagePaths)
     }
 
     /** 等待冷启动的 IO 会话回填完成；keepHistory 关闭或无历史时立即返回。 */
