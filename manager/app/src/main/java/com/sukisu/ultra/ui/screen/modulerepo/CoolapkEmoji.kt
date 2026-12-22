@@ -16,6 +16,10 @@
 
 package com.sukisu.ultra.ui.screen.modulerepo
 
+import android.content.Context
+import android.util.Base64
+import java.util.concurrent.ConcurrentHashMap
+
 /**
  * 酷安原生表情短码到图片资源的映射，完整覆盖桌面端酷安表情表：
  * - 官方主表 141 个：直接引用酷安 v9 线上表情图；
@@ -227,6 +231,54 @@ internal object CoolapkEmoji {
     )
 
     private val EMBEDDED_SOURCES = EMBEDDED.values.toSet()
+
+    // 官方主表 141 个表情已预下载并压成 96x96 WebP，打包在 assets/coolapk_emojis/ 下；
+    // 显示时优先走本地资源，不再每次向 static.coolapk.com 发请求。
+    private const val BUNDLED_ASSET_DIR = "coolapk_emojis"
+    private val FILE_TO_ASSET = FILES.values.associateWith { file ->
+        "$BUNDLED_ASSET_DIR/${file.substringBeforeLast('.')}.webp"
+    }
+    private val BUNDLED_DATA_URI_CACHE = ConcurrentHashMap<String, String>()
+    private const val BUNDLED_REMOTE_HOST_PATH = "static.coolapk.com/emoticons/v9/"
+    private val BUNDLED_REMOTE_REGEX = Regex("""https?://static\.coolapk\.com/emoticons/v9/([A-Za-z0-9_.-]+)""")
+
+    private fun bundledDataUri(context: Context, assetPath: String): String? {
+        BUNDLED_DATA_URI_CACHE[assetPath]?.let { return it }
+        val bytes = runCatching {
+            context.applicationContext.assets.open(assetPath).use { it.readBytes() }
+        }.getOrNull() ?: return null
+        val uri = "data:image/webp;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP)
+        BUNDLED_DATA_URI_CACHE[assetPath] = uri
+        return uri
+    }
+
+    /** WebView 离线兜底路径：把正文 HTML 里的线上酷安表情链接替换成打包在本地的 data URI，避免再请求图床。 */
+    fun localizeBundledEmojiHtml(context: Context, html: String): String {
+        if (!html.contains(BUNDLED_REMOTE_HOST_PATH)) return html
+        return BUNDLED_REMOTE_REGEX.replace(html) { match ->
+            val fileName = match.groupValues[1]
+            val assetPath = FILE_TO_ASSET[fileName] ?: return@replace match.value
+            bundledDataUri(context, assetPath) ?: match.value
+        }
+    }
+
+    /** 把酷安 v9 远程表情地址或已本地化的 asset 路径映射到 assets 下的相对路径；查不到返回 null。 */
+    fun bundledAssetPathFor(source: String): String? {
+        val trimmed = source.trim()
+        if (trimmed.isEmpty()) return null
+        val assetPrefix = "file:///android_asset/"
+        if (trimmed.startsWith(assetPrefix)) {
+            val path = trimmed.removePrefix(assetPrefix).substringBefore('?')
+            return path.takeIf { it.startsWith("$BUNDLED_ASSET_DIR/") }
+        }
+        val remotePrefixes = listOf(
+            BASE_URL,
+            "http://static.coolapk.com/emoticons/v9/",
+        )
+        val prefix = remotePrefixes.firstOrNull { trimmed.startsWith(it) } ?: return null
+        val fileName = trimmed.removePrefix(prefix).substringBefore('?').substringBefore('#')
+        return FILE_TO_ASSET[fileName]
+    }
 
     /** 返回可直接放进 `<img src>` 的完整地址：远程表情是 https 链接，补充/牛牛表情是内嵌 data URI。 */
     fun sourceFor(name: String): String? {

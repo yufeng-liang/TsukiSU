@@ -28,7 +28,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -48,6 +52,48 @@ import kotlinx.coroutines.withContext
 import okhttp3.Request
 
 /**
+ * 聊天里刚显示过的缩略图画布缓存（路径 → 已解码小图）。缩略图还在列表里时点开全屏，
+ * 可以直接拿它先占位，不用等原图重新解码出第一帧；只保留最近少量条目，避免长期占内存。
+ */
+private object AiLoadedThumbnailCache {
+    // 单张宽图最多约 1080×720×4 ≈ 3MB；限制 8 条且总估算内存不超过 12MB，
+    // 避免全局单例长期把大图 painter 钉在内存里（Coil 自己的内存缓存还会另持一份）。
+    private const val MAX_ENTRIES = 8
+    private const val MAX_BYTES = 12L * 1024 * 1024
+    private val entries = object : LinkedHashMap<String, AiPreviewPlaceholder>(16, 0.75f, true) {}
+    private val entryBytes = HashMap<String, Long>()
+    private var totalBytes = 0L
+
+    private fun estimateBytes(placeholder: AiPreviewPlaceholder): Long {
+        val width = placeholder.size.width
+        val height = placeholder.size.height
+        if (width <= 0f || height <= 0f) return 0L
+        return (width * height * 4f).toLong().coerceAtLeast(1L)
+    }
+
+    @Synchronized
+    fun put(path: String, placeholder: AiPreviewPlaceholder) {
+        entries.remove(path)?.let { old ->
+            totalBytes -= entryBytes.remove(path) ?: estimateBytes(old)
+        }
+        val bytes = estimateBytes(placeholder)
+        entries[path] = placeholder
+        entryBytes[path] = bytes
+        totalBytes += bytes
+        val iterator = entries.entries.iterator()
+        while (iterator.hasNext() && (entries.size > MAX_ENTRIES || totalBytes > MAX_BYTES)) {
+            val eldest = iterator.next()
+            iterator.remove()
+            totalBytes -= entryBytes.remove(eldest.key) ?: estimateBytes(eldest.value)
+        }
+        totalBytes = totalBytes.coerceAtLeast(0L)
+    }
+
+    @Synchronized
+    fun get(path: String): AiPreviewPlaceholder? = entries[path]
+}
+
+/**
  * 聊天里的图片（AI 生图、MCP 工具图）共用这一层缩略图：加载中流光占位、加载失败明确提示、点一下进全屏看图。
  * 单图按整个宽度以 Fit 比例完整显示（最多 240dp 高，不裁切竖屏截图）；多图用两列网格节省纵向空间。
  * 全屏看图复用 [AiImagePagerDialog]（底层是 rikkahub 同款 image-viewer 库），同一条消息里的多张图可左右滑动。
@@ -62,6 +108,7 @@ internal fun AiImageStrip(paths: List<String>, onPreview: (Int) -> Unit) {
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 120.dp, max = 240.dp),
+            onLoaded = { placeholder -> AiLoadedThumbnailCache.put(paths[0], placeholder) },
             onClick = {
                 haptics.tap()
                 onPreview(0)
@@ -82,6 +129,7 @@ internal fun AiImageStrip(paths: List<String>, onPreview: (Int) -> Unit) {
                     modifier = Modifier
                         .width(tileWidth)
                         .height(140.dp),
+                    onLoaded = { placeholder -> AiLoadedThumbnailCache.put(path, placeholder) },
                     onClick = {
                         haptics.tap()
                         onPreview(index)
@@ -98,6 +146,7 @@ private enum class AiImageThumbState { Loading, Loaded, Failed }
 private fun AiImageThumb(
     path: String,
     modifier: Modifier,
+    onLoaded: (AiPreviewPlaceholder) -> Unit,
     onClick: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -138,7 +187,15 @@ private fun AiImageThumb(
                 modifier = Modifier.fillMaxSize(),
                 onState = { imageState ->
                     when (imageState) {
-                        is AsyncImagePainter.State.Success -> state = AiImageThumbState.Loaded
+                        is AsyncImagePainter.State.Success -> {
+                            state = AiImageThumbState.Loaded
+                            val painter = imageState.painter
+                            val size = painter.intrinsicSize
+                            if (size.isSpecified && size.width > 0f && size.height > 0f) {
+                                onLoaded(AiPreviewPlaceholder(painter, size))
+                            }
+                        }
+
                         is AsyncImagePainter.State.Error -> state = AiImageThumbState.Failed
                         else -> Unit
                     }
@@ -163,8 +220,11 @@ private fun AiImageThumb(
 @Composable
 internal fun AiImagePreviewHost(paths: List<String>, initialIndex: Int?, onDismiss: () -> Unit) {
     if (initialIndex == null || paths.isEmpty()) return
+    val images = remember(paths) {
+        paths.map { path -> AiPreviewImage.LocalFile(path, AiLoadedThumbnailCache.get(path)) }
+    }
     AiImagePagerDialog(
-        images = paths.map { AiPreviewImage.LocalFile(it) },
+        images = images,
         initialPage = initialIndex,
         closeLabel = stringResource(R.string.ai_image_close),
         onDismiss = onDismiss,
@@ -177,10 +237,22 @@ internal fun AiPendingImagePreviewHost(
     images: List<AiImage>,
     initialIndex: Int?,
     onDismiss: () -> Unit,
+    thumbnails: List<ImageBitmap?> = emptyList(),
 ) {
     if (initialIndex == null || images.isEmpty()) return
+    val previewImages = remember(images, thumbnails) {
+        images.mapIndexed { index, image ->
+            val placeholder = thumbnails.getOrNull(index)?.let { bitmap ->
+                AiPreviewPlaceholder(
+                    painter = BitmapPainter(bitmap),
+                    size = Size(bitmap.width.toFloat(), bitmap.height.toFloat()),
+                )
+            }
+            AiPreviewImage.fromAiImage(image).withPlaceholder(placeholder)
+        }
+    }
     AiImagePagerDialog(
-        images = images.map(AiPreviewImage::fromAiImage),
+        images = previewImages,
         initialPage = initialIndex,
         closeLabel = stringResource(R.string.ai_image_close),
         onDismiss = onDismiss,

@@ -1,10 +1,8 @@
 package com.sukisu.ultra.data.repository
 
 import android.content.Context
-import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
 import com.sukisu.ultra.ksuApp
-import java.net.NetworkInterface
+import com.sukisu.ultra.ui.util.isVpnActive
 import java.util.Locale
 import java.util.TimeZone
 
@@ -57,8 +55,6 @@ object ThemeStoreDefaults {
     /** ConnectivityManager lookups are cached because this runs on every source resolution. */
     private const val VPN_CACHE_MS = 10_000L
 
-    private val VPN_INTERFACE_PREFIXES = listOf("tun", "tap", "ppp", "utun")
-
     @Volatile
     private var unavailableBaseUrl: String? = null
 
@@ -98,24 +94,11 @@ object ThemeStoreDefaults {
     fun isVpnActive(): Boolean {
         val now = System.currentTimeMillis()
         if (now - vpnCheckedAtMs < VPN_CACHE_MS) return vpnDetected
-        val detected = runCatching {
-            val manager = ksuApp.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-            val network = manager?.activeNetwork ?: return@runCatching false
-            val capabilities = manager.getNetworkCapabilities(network) ?: return@runCatching false
-            capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN) ||
-                manager.getLinkProperties(network)?.httpProxy != null
-        }.getOrDefault(false) || hasVpnInterface()
+        val detected = com.sukisu.ultra.ui.util.isVpnActive(ksuApp)
         vpnDetected = detected
         vpnCheckedAtMs = now
         return detected
     }
-
-    private fun hasVpnInterface(): Boolean = runCatching {
-        NetworkInterface.getNetworkInterfaces()?.toList().orEmpty().any { iface ->
-            iface.isUp && !iface.isLoopback &&
-                VPN_INTERFACE_PREFIXES.any { prefix -> iface.name.startsWith(prefix) }
-        }
-    }.getOrDefault(false)
 
     private fun isPrimaryUnavailable(): Boolean {
         val primary = ThemeStoreRepository.normalizeBaseUrl(regionalBaseUrls().first()) ?: return false

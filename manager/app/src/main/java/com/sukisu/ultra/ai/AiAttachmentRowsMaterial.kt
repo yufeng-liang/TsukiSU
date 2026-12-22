@@ -62,6 +62,7 @@ fun PendingImagesRow(
 ) {
     if (images.isEmpty()) return
     var previewIndex by remember { mutableStateOf<Int?>(null) }
+    val thumbnails = remember(images.map { it.base64 }) { images.map { decodeAiThumbnail(it.base64) } }
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         // 每张缩略图按输入区宽度五等分：5 张刚好排满一行，超过 5 张自动换行。
         val gap = 8.dp
@@ -70,8 +71,8 @@ fun PendingImagesRow(
             horizontalArrangement = Arrangement.spacedBy(gap),
             verticalArrangement = Arrangement.spacedBy(gap),
         ) {
-            images.forEachIndexed { index, image ->
-                val bitmap = remember(image.base64) { decodeAiThumbnail(image.base64) }
+            images.forEachIndexed { index, _ ->
+                val bitmap = thumbnails.getOrNull(index)
                 Box(
                     modifier = Modifier
                         .size(itemSize)
@@ -112,7 +113,12 @@ fun PendingImagesRow(
             }
         }
     }
-    AiPendingImagePreviewHost(images = images, initialIndex = previewIndex, onDismiss = { previewIndex = null })
+    AiPendingImagePreviewHost(
+        images = images,
+        initialIndex = previewIndex,
+        onDismiss = { previewIndex = null },
+        thumbnails = thumbnails,
+    )
 }
 
 /**
@@ -174,14 +180,15 @@ fun SentImagesRow(
     if (images.isEmpty()) return
     var previewIndex by remember { mutableStateOf<Int?>(null) }
     val haptics = rememberAiHaptics()
+    val thumbnails = remember(images.map { it.base64 }) { images.map { decodeAiThumbnail(it.base64) } }
     // 消息里最多 5 张图，窄屏放不下一行时自动换行，而不是把用户气泡顶出屏幕。
     FlowRow(
         modifier = modifier,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        images.forEachIndexed { index, image ->
-            val bitmap = remember(image.base64) { decodeAiThumbnail(image.base64) }
+        images.forEachIndexed { index, _ ->
+            val bitmap = thumbnails.getOrNull(index)
             if (bitmap != null) {
                 Image(
                     bitmap = bitmap,
@@ -206,7 +213,12 @@ fun SentImagesRow(
             }
         }
     }
-    AiPendingImagePreviewHost(images = images, initialIndex = previewIndex, onDismiss = { previewIndex = null })
+    AiPendingImagePreviewHost(
+        images = images,
+        initialIndex = previewIndex,
+        onDismiss = { previewIndex = null },
+        thumbnails = thumbnails,
+    )
 }
 
 /**

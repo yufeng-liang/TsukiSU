@@ -407,7 +407,8 @@
   <string name="ai_mcp_tools_empty">No tools returned by this server.</string>
   <string name="ai_mcp_tool_images">%1$s returned %2$d pictures</string>
   <string name="ai_image_close">Close</string>
-  <string name="ai_image_load_failed">Couldn\'t load image</string>
+  <string name="ai_image_load_failed">Couldn\'t load original image</string>
+  <string name="ai_image_retry">Tap to retry</string>
   <string name="ai_image_save_to_gallery">Save to gallery</string>
   <string name="ai_image_saving">Saving…</string>
   <string name="ai_image_saved">Saved to gallery</string>

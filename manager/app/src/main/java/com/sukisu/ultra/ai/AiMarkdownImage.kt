@@ -14,7 +14,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -24,10 +26,13 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -41,6 +46,8 @@ import coil.compose.AsyncImagePainter
 import coil.request.ImageRequest
 import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.screen.modulerepo.coolapkImageHeadersFor
+import com.sukisu.ultra.ui.screen.modulerepo.coolapkOriginalImageUrl
+import com.sukisu.ultra.ui.screen.modulerepo.coolapkThumbnailImageUrl
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -70,21 +77,34 @@ internal fun AiMarkdownImage(
     }
     val previewImage = remember(source, image.url, headers) {
         when (source) {
-            is AiMarkdownImageSource.Network -> AiPreviewImage.RemoteUrl(source.url, headers)
+            is AiMarkdownImageSource.Network ->
+                AiPreviewImage.RemoteUrl(coolapkOriginalImageUrl(source.url), headers)
+
             is AiMarkdownImageSource.Inline -> AiPreviewImage.DataUri(image.url.trim())
             null -> null
         }
     }
+    var loadedPlaceholder by remember(image.url) { mutableStateOf<AiPreviewPlaceholder?>(null) }
     // 把同一条消息里的所有 Markdown 图片登记到共享列表，点开任意一张都能左右滑看其它图片。
     val gallery = LocalAiMarkdownImageGallery.current
     val galleryToken = remember { arrayOfNulls<Any>(1) }
+    val onPlaceholderLoaded: (AiPreviewPlaceholder) -> Unit = { placeholder ->
+        if (loadedPlaceholder?.painter !== placeholder.painter) {
+            loadedPlaceholder = placeholder
+            gallery?.updatePlaceholder(galleryToken[0], placeholder)
+        }
+    }
     DisposableEffect(gallery, previewImage) {
         val token = if (gallery != null && previewImage != null) gallery.register(previewImage) else null
         galleryToken[0] = token
+        loadedPlaceholder?.let { gallery?.updatePlaceholder(token, it) }
         onDispose {
             gallery?.unregister(token)
             if (galleryToken[0] === token) galleryToken[0] = null
         }
+    }
+    LaunchedEffect(loadedPlaceholder) {
+        gallery?.updatePlaceholder(galleryToken[0], loadedPlaceholder)
     }
     var previewOpen by remember(image.url) { mutableStateOf(false) }
     val shimmerColor = remember(placeholderBackground) {
@@ -106,6 +126,7 @@ internal fun AiMarkdownImage(
             shimmerColor = shimmerColor,
             modifier = modifier,
             onClick = { previewOpen = true },
+            onLoaded = onPlaceholderLoaded,
         )
 
         is AiMarkdownImageSource.Inline -> {
@@ -139,6 +160,13 @@ internal fun AiMarkdownImage(
 
                 is AiInlineImageState.Ready -> {
                     val shown = current.bitmap
+                    val placeholder = remember(shown) {
+                        AiPreviewPlaceholder(
+                            painter = BitmapPainter(shown),
+                            size = Size(shown.width.toFloat(), shown.height.toFloat()),
+                        )
+                    }
+                    LaunchedEffect(placeholder) { onPlaceholderLoaded(placeholder) }
                     BoxWithConstraints(
                         modifier = modifier
                             .clip(RoundedCornerShape(8.dp))
@@ -180,7 +208,8 @@ internal fun AiMarkdownImage(
     if (previewOpen && previewImage != null) {
         val token = galleryToken[0]
         val galleryImages = gallery?.snapshot().orEmpty()
-        val pagerImages = galleryImages.takeIf { it.isNotEmpty() } ?: listOf(previewImage)
+        val fallbackImage = previewImage.withPlaceholder(loadedPlaceholder)
+        val pagerImages = galleryImages.takeIf { it.isNotEmpty() } ?: listOfNotNull(fallbackImage)
         val page = gallery?.indexOf(token)?.takeIf { it in pagerImages.indices } ?: 0
         AiImagePagerDialog(
             images = pagerImages,
@@ -202,11 +231,16 @@ private fun AiMarkdownNetworkImage(
     shimmerColor: Color,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
+    onLoaded: (AiPreviewPlaceholder) -> Unit,
 ) {
     val context = LocalContext.current
-    val request = remember(url, headers) {
+    val thumbnailUrl = remember(url) { coolapkThumbnailImageUrl(url) }
+    val originalUrl = remember(url) { coolapkOriginalImageUrl(url) }
+    var useOriginalOnRetry by remember(url) { mutableStateOf(false) }
+    val requestUrl = if (useOriginalOnRetry) originalUrl else thumbnailUrl
+    val request = remember(requestUrl, headers) {
         ImageRequest.Builder(context)
-            .data(url)
+            .data(requestUrl)
             .crossfade(false)
             .apply {
                 headers.forEach { (name, value) -> addHeader(name, value) }
@@ -215,6 +249,7 @@ private fun AiMarkdownNetworkImage(
     }
     var loading by remember(url) { mutableStateOf(true) }
     var failed by remember(url) { mutableStateOf(false) }
+    var placeholderReported by remember(url) { mutableStateOf(false) }
 
     if (failed) {
         AiMarkdownImagePlaceholder(
@@ -239,10 +274,28 @@ private fun AiMarkdownNetworkImage(
                     .heightIn(min = MarkdownImageMinSize),
                 onState = { state ->
                     when (state) {
-                        is AsyncImagePainter.State.Success -> loading = false
-                        is AsyncImagePainter.State.Error -> {
+                        is AsyncImagePainter.State.Success -> {
                             loading = false
-                            failed = true
+                            if (!placeholderReported) {
+                                val painter = state.painter
+                                val size = painter.intrinsicSize
+                                if (size.isSpecified && size.width > 0f && size.height > 0f) {
+                                    placeholderReported = true
+                                    onLoaded(AiPreviewPlaceholder(painter, size))
+                                }
+                            }
+                        }
+                        is AsyncImagePainter.State.Error -> {
+                            if (!useOriginalOnRetry && originalUrl != thumbnailUrl) {
+                                // 缩略图变体失败时自动退回原图再试一次，与列表配图的降级策略一致。
+                                useOriginalOnRetry = true
+                                loading = true
+                                placeholderReported = false
+                                failed = false
+                            } else {
+                                loading = false
+                                failed = true
+                            }
                         }
 
                         else -> Unit
@@ -306,13 +359,19 @@ private sealed interface AiInlineImageState {
 }
 
 /**
- * 同一条助手消息内 Markdown 图片的共享登记表：只用于点击大图时拿到整条消息的图片列表与当前索引。
- * 不需要触发重组，所以用普通列表；token 用引用相等定位，重复 URL 的多张图也能各占一页。
+ * 同一条助手消息内 Markdown 图片的共享登记表：用于点击大图时拿到整条消息的图片列表与当前索引。
+ * 用 SnapshotStateList，缩略图加载完成后补 placeholder 时已打开的浮层能收到更新并重组；
+ * token 用引用相等定位，重复 URL 的多张图也能各占一页。
  */
 internal class AiMarkdownImageGallery {
     private data class Entry(val token: Any, val image: AiPreviewImage, val order: Long)
 
-    private val entries = mutableListOf<Entry>()
+    private companion object {
+        // 一条长消息里可能有很多图，只给最近 12 张保留已解码缩略图占位，避免把整条消息的位图都钉在内存。
+        const val MAX_PLACEHOLDERS = 12
+    }
+
+    private val entries = mutableStateListOf<Entry>()
     private var nextOrder = 0L
 
     fun register(image: AiPreviewImage): Any {
@@ -323,6 +382,25 @@ internal class AiMarkdownImageGallery {
 
     fun unregister(token: Any?) {
         if (token != null) entries.removeAll { it.token === token }
+    }
+
+    /** 缩略图加载完成后补上 placeholder，全屏打开时可立即显示小图再淡入原图。 */
+    fun updatePlaceholder(token: Any?, placeholder: AiPreviewPlaceholder?) {
+        if (token == null || placeholder == null) return
+        val index = entries.indexOfFirst { it.token === token }
+        if (index >= 0) {
+            val entry = entries[index]
+            if (entry.image.placeholder == null &&
+                entries.count { it.image.placeholder != null } >= MAX_PLACEHOLDERS
+            ) {
+                val oldestIndex = entries.indexOfFirst { it.image.placeholder != null && it.token !== token }
+                if (oldestIndex >= 0) {
+                    val oldest = entries[oldestIndex]
+                    entries[oldestIndex] = oldest.copy(image = oldest.image.withPlaceholder(null))
+                }
+            }
+            entries[index] = entry.copy(image = entry.image.withPlaceholder(placeholder))
+        }
     }
 
     fun snapshot(): List<AiPreviewImage> = entries.map { it.image }

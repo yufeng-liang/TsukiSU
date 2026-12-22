@@ -59,10 +59,13 @@ data class ProxyHealth(
  * - ghproxy.monkeyray.net：完整下载 23.7s（约 763 KB/s），几轮采样最稳；
  * - v6.gh-proxy.org：完整下载 30.6s（约 592 KB/s）；DNS 有 AAAA，无 IPv6 时回落 IPv4；
  * - gh.chjina.com：完整下载 29.4s（约 617 KB/s）；
+ * - cdn.gh-proxy.org：手机端实测下载快（手机 4 MB 分段约 0.61 MB/s）；本机复测 HEAD/Range 正常，
+ *   64 KB 分段约 1.6s、首包约 0.9s，但早先本机三轮采样只有 40～60 KB/s，速度随网络波动，补入作候选；
  * - gh-proxy.org：原主站，实测偏慢（采样 59～142 KB/s），留作兜底。
  * 前四条完整下载的 SHA-256 均与 GitHub API 摘要一致；gh-proxy.org 本轮只做了 15 秒采样
- * （59～142 KB/s，曾作为原主站长期可用），留作兜底，未重新做完整下载校验。
- * 五条的 Range / HEAD 请求均正常（206/3xx），能被首包竞速（Range）与设置页连通性探测（HEAD）测到。
+ * （59～142 KB/s，曾作为原主站长期可用），留作兜底；cdn.gh-proxy.org 本轮复测 HEAD/Range/CORS
+ * 均正常（200/206、Access-Control-Allow-Origin: *），未做整包 SHA 校验。
+ * 以上各条的 Range / HEAD 请求均正常（206/3xx），能被首包竞速（Range）与设置页连通性探测（HEAD）测到。
  * 移出的：gh-proxy.com（采样 12～20 KB/s）、hk.gh-proxy.com（本地卡在 302、下不来）、
  * ghproxy.net（15s 内无响应）、ghproxy.imciel.com（完整下载虽可用，但带 Range 或 HEAD 请求一律 403，
  * 竞速和「测试全部」都会把它判成失败，按远程列表的收录规则也不收）。
@@ -73,6 +76,7 @@ val BUILTIN_PROXIES: List<ProxyEntry> = listOf(
     ProxyEntry("ghproxy-monkeyray", "ghproxy.monkeyray.net", "https://ghproxy.monkeyray.net", "稳定较快"),
     ProxyEntry("v6-gh-proxy", "v6.gh-proxy.org", "https://v6.gh-proxy.org", "较稳定"),
     ProxyEntry("gh-chjina", "gh.chjina.com", "https://gh.chjina.com", "速度较快"),
+    ProxyEntry("cdn-gh-proxy", "cdn.gh-proxy.org", "https://cdn.gh-proxy.org", "手机端较快"),
     ProxyEntry("gh-proxy-org", "gh-proxy.org", "https://gh-proxy.org", "原主站，兜底"),
 )
 

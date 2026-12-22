@@ -183,4 +183,19 @@ class CoolapkPostApiRenderTest {
         assertEquals(CoolapkEmoji.sourceFor("牛牛点赞"), CoolapkEmoji.sourceFor("点赞"))
         assertTrue(CoolapkEmoji.sourceFor("酷币1$")!!.startsWith("https://static.coolapk.com/emoticons/v9/"))
     }
+
+    @Test
+    fun keepsSubSupStrikeAndLinkCardsInsideParagraphsAfterSanitizing() {
+        val sanitized = CoolapkPostLoader.sanitizeArticle(
+            Jsoup.parseBodyFragment(
+                "<p>公式 <sub>2</sub> 和 <sup>3</sup>，<strike>旧内容</strike>" +
+                    "<a class=\"cp-link-card\" href=\"https://example.com/\"><strong>标题</strong><span>说明</span></a></p>",
+                "https://www.coolapk.com/",
+            ).body(),
+        )
+        assertTrue(sanitized.contains("<sub>2</sub>"))
+        assertTrue(sanitized.contains("<sup>3</sup>"))
+        assertTrue(sanitized.contains("<strike>旧内容</strike>"))
+        assertTrue(sanitized.contains("class=\"cp-link-card\""))
+    }
 }
