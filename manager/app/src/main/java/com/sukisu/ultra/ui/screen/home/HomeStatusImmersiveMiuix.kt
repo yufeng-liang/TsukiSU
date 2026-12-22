@@ -108,8 +108,9 @@ fun ImmersiveStatusCardMiuix(
                     .heightIn(min = HomeStatusStyle.PillTouchTarget)
                     .oneShotSource(
                         route = Route.Install(),
-                        containerColor = colorScheme.surfaceContainer,
-                        cornerRadius = 24.dp,
+                        containerColor = colorScheme.surfaceContainer.copy(alpha = if (hasBackground) 0.88f else 1f),
+                        // AppCard 实际用 cornerRadius = PillTouchTarget（48dp），按真实圆角登记。
+                        cornerRadius = HomeStatusStyle.PillTouchTarget,
                         sourceKey = "home-immersive-pill-miuix",
                     )
                     .border(

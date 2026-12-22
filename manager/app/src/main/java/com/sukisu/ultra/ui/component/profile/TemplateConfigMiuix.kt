@@ -8,6 +8,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -38,6 +39,11 @@ fun TemplateConfigMiuix(
 ) {
     val profileTemplates = listAppProfileTemplates()
     val noTemplates = profileTemplates.isEmpty()
+    val rootTemplateId = profile.rootTemplate ?: profileTemplates.firstOrNull().orEmpty()
+    val viewTemplateInfo = remember(rootTemplateId) {
+        if (rootTemplateId.isEmpty()) null
+        else runCatching { getTemplateInfoById(rootTemplateId) }.getOrNull()
+    }
 
     if (noTemplates) {
         ArrowPreference(
@@ -88,6 +94,14 @@ fun TemplateConfigMiuix(
                 maxHeight = 280.dp
             )
             ArrowPreference(
+                modifier = viewTemplateInfo?.let { info ->
+                    Modifier.oneShotSource(
+                        route = Route.TemplateEditor(info, true),
+                        containerColor = colorScheme.surfaceContainer,
+                        cornerRadius = CardDefaults.CornerRadius,
+                        sourceKey = "profile-template-view-miuix-${info.id}",
+                    )
+                } ?: Modifier,
                 title = stringResource(R.string.app_profile_template_view),
                 onClick = { onViewTemplate(template) }
             )

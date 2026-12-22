@@ -37,7 +37,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.FilterList
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CheckableDropdownMenuItem
@@ -76,8 +75,10 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sukisu.ultra.R
+import com.sukisu.ultra.ai.DialogSystemBarAppearance
 import com.sukisu.ultra.ui.component.ScrollToTopOnChange
 import com.sukisu.ultra.ui.component.material.ExpressiveScaffold
+import com.sukisu.ultra.ui.component.material.LocalListItemShapes
 import com.sukisu.ultra.ui.component.material.SearchAppBar
 import com.sukisu.ultra.ui.component.material.SegmentedColumn
 import com.sukisu.ultra.ui.component.material.SegmentedDropdownItem
@@ -86,9 +87,11 @@ import com.sukisu.ultra.ui.component.material.SegmentedListItem
 import com.sukisu.ultra.ui.component.material.TonalCard
 import com.sukisu.ultra.ui.component.material.TopBarBackButton
 import com.sukisu.ultra.ui.component.statustag.StatusTag
+import com.sukisu.ultra.ui.theme.backgroundAwareColor
+import com.sukisu.ultra.ui.theme.isInDarkTheme
 import com.sukisu.ultra.ui.util.SulogEntry
 import com.sukisu.ultra.ui.util.SulogEventFilter
-import com.sukisu.ultra.ui.util.DisableOneShotDialogDimBehind
+import com.sukisu.ultra.ui.util.DisableDialogDimBehind
 import com.sukisu.ultra.ui.util.OneShotCardDialogFrame
 import com.sukisu.ultra.ui.util.oneShotDialogSource
 import com.sukisu.ultra.ui.util.rememberOneShotCardDialogController
@@ -300,6 +303,10 @@ private fun LazyListScope.sulogEntriesSection(
         else -> {
             itemsIndexed(entries, key = { index, entry -> "$index-${entry.key}" }) { index, entry ->
                 SegmentedItem(index = index, count = entries.size) {
+                    // 分段列表的行形状由所在位置决定（首/尾 24dp、中间 6dp），底色走 backgroundAwareColor；
+                    // 源锚点按真实形状和底色登记，展开/收回才能贴合行本身。
+                    val rowShape = LocalListItemShapes.current?.shape ?: RoundedCornerShape(16.dp)
+                    val rowColor = backgroundAwareColor(colorScheme.surfaceBright)
                     SegmentedListItem(
                         modifier = (if (index < entries.lastIndex) {
                             Modifier.padding(bottom = 2.dp)
@@ -307,8 +314,8 @@ private fun LazyListScope.sulogEntriesSection(
                             Modifier
                         }).oneShotDialogSource(
                             originKey = sulogOneShotKey(entry.key),
-                            cornerRadius = 16.dp,
-                            containerColor = colorScheme.surfaceBright,
+                            shape = rowShape,
+                            containerColor = rowColor,
                         ),
                         onClick = { onEntryClick(entry) },
                         headlineContent = { Text(sulogEntryTitle(entry)) },
@@ -458,7 +465,8 @@ private fun SulogDetailDialog(
             decorFitsSystemWindows = false,
         ),
     ) {
-        DisableOneShotDialogDimBehind()
+        DialogSystemBarAppearance(darkTheme = isInDarkTheme())
+        DisableDialogDimBehind()
         OneShotCardDialogFrame(
             controller = oneShot,
             targetCornerRadius = 28.dp,

@@ -114,7 +114,29 @@ internal fun CoolapkPostContent(
 ) {
     val blocks = remember(fragment) { parseCoolapkPost(fragment) }
     val images = remember(fragment) { extractCoolapkPostImages(fragment) }
-    val originKeysByUrl = remember(images) { images.associate { it.url to Any() } }
+    // 每个图片块各自一个 origin key：正文同一个 URL 出现多次时，按 block 实例分别登记，
+    // 滑走其中一个不会误删另一个仍可见的锚点；图库按 URL 取第一次出现位置作为收回目标。
+    val imageOriginKeys = remember(blocks) {
+        val byBlock = java.util.IdentityHashMap<CoolapkBlock.Image, Any>()
+        val firstByUrl = HashMap<String, Any>()
+        fun visit(list: List<CoolapkBlock>) {
+            for (item in list) {
+                when (item) {
+                    is CoolapkBlock.Image -> {
+                        val key = Any()
+                        byBlock[item] = key
+                        if (item.url !in firstByUrl) firstByUrl[item.url] = key
+                    }
+                    is CoolapkBlock.Quote -> visit(item.blocks)
+                    else -> Unit
+                }
+            }
+        }
+        visit(blocks)
+        byBlock to firstByUrl
+    }
+    val originKeysByBlock = imageOriginKeys.first
+    val originKeysByFirstUrl = imageOriginKeys.second
     val colors = remember(darkTheme) { coolapkPostColors(darkTheme) }
     val currentOnExternalLink by rememberUpdatedState(onExternalLink)
     var preview by remember(fragment) { mutableStateOf<CoolapkPostGallery?>(null) }
@@ -153,7 +175,7 @@ internal fun CoolapkPostContent(
                 is CoolapkBlock.Image -> PostImage(
                     block = block,
                     colors = colors,
-                    originKey = originKeysByUrl[block.url],
+                    originKey = originKeysByBlock[block],
                     onImageLoaded = { painter, size -> registerPostImage(block.url, painter, size) },
                     onExternalLink = currentOnExternalLink,
                     onClick = { openPostGallery(block.url) },
@@ -162,7 +184,7 @@ internal fun CoolapkPostContent(
                 is CoolapkBlock.Quote -> PostQuote(
                     blocks = block.blocks,
                     colors = colors,
-                    originKeysByUrl = originKeysByUrl,
+                    originKeysByBlock = originKeysByBlock,
                     onExternalLink = currentOnExternalLink,
                     onImageLoaded = registerPostImage,
                     onImageClick = openPostGallery,
@@ -185,7 +207,7 @@ internal fun CoolapkPostContent(
                     placeholder = loadedPostImages[image.url],
                 )
             },
-            originKeys = gallery.images.map { image -> originKeysByUrl.getValue(image.url) },
+            originKeys = gallery.images.map { image -> originKeysByFirstUrl[image.url] },
             initialPage = gallery.initialIndex,
             closeLabel = stringResource(R.string.ai_image_close),
             onDismiss = { preview = null },
@@ -1041,7 +1063,7 @@ private fun PostLinkCard(
 private fun PostQuote(
     blocks: List<CoolapkBlock>,
     colors: CoolapkPostColors,
-    originKeysByUrl: Map<String, Any>,
+    originKeysByBlock: Map<CoolapkBlock.Image, Any>,
     onExternalLink: (String) -> Unit,
     onImageLoaded: (String, Painter, Size) -> Unit,
     onImageClick: (String) -> Unit,
@@ -1074,7 +1096,7 @@ private fun PostQuote(
                 is CoolapkBlock.Image -> PostImage(
                     block = block,
                     colors = colors,
-                    originKey = originKeysByUrl[block.url],
+                    originKey = originKeysByBlock[block],
                     onImageLoaded = { painter, size -> onImageLoaded(block.url, painter, size) },
                     onExternalLink = onExternalLink,
                     onClick = { onImageClick(block.url) },
@@ -1083,7 +1105,7 @@ private fun PostQuote(
                 is CoolapkBlock.Quote -> PostQuote(
                     blocks = block.blocks,
                     colors = colors,
-                    originKeysByUrl = originKeysByUrl,
+                    originKeysByBlock = originKeysByBlock,
                     onExternalLink = onExternalLink,
                     onImageLoaded = onImageLoaded,
                     onImageClick = onImageClick,

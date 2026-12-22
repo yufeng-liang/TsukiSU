@@ -747,14 +747,17 @@ private fun ThemeGalleryImage(
     val showBackdrop = rawAspectRatio != null &&
         kotlin.math.abs(rawAspectRatio - aspectRatio) > 0.02f
     var bounds by remember(url) { mutableStateOf<Rect?>(null) }
-    val oneShotPlaceholder = intrinsic.takeIf {
-        it.width > 0f && it.height > 0f &&
-            it.width.isFinite() && it.height.isFinite()
-    }?.let { AiPreviewPlaceholder(painter, it) }
+    val oneShotPlaceholder = remember(painter, intrinsic) {
+        intrinsic.takeIf {
+            it.width > 0f && it.height > 0f &&
+                it.width.isFinite() && it.height.isFinite()
+        }?.let { AiPreviewPlaceholder(painter, it) }
+    }
     RegisterAiImageOneShot(
         originKey = originKey,
         bounds = bounds,
-        cornerRadiusDp = 16f,
+        // 缩略图实际用 MaterialTheme.shapes.large（24dp）裁剪。
+        cornerRadiusDp = 24f,
         placeholder = oneShotPlaceholder,
         contentScale = ContentScale.Fit,
         targetHorizontalPaddingDp = 8f,

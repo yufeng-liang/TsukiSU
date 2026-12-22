@@ -104,6 +104,7 @@ import com.jvziyaoyao.scale.image.pager.ImagePager
 import com.jvziyaoyao.scale.zoomable.pager.PagerGestureScope
 import com.jvziyaoyao.scale.zoomable.pager.rememberZoomablePagerState
 import com.sukisu.ultra.R
+import com.sukisu.ultra.ui.util.DisableDialogDimBehind
 import com.sukisu.ultra.ui.util.rememberVpnActive
 import java.io.File
 import kotlinx.coroutines.Dispatchers

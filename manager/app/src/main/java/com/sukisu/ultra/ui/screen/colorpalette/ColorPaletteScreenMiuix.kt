@@ -2369,7 +2369,8 @@ private fun MiuixCompactPreviewCard(
             .oneShotDialogSource(
                 originKey = THEME_PREVIEW_ONESHOT_KEY,
                 cornerRadius = CardDefaults.CornerRadius,
-                containerColor = colorScheme.surfaceContainer,
+                // AppCard 默认走 backgroundAwareCardColors()（surfaceContainer 半透明底）。
+                containerColor = backgroundAwareColor(colorScheme.surfaceContainer),
             ),
         insideMargin = PaddingValues(0.dp),
         onClick = onClick,

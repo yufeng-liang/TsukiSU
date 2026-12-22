@@ -72,6 +72,7 @@ import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import com.sukisu.ultra.ui.theme.backgroundAwareColor
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
@@ -664,7 +665,7 @@ private fun McpServerRowMiuix(
             .fillMaxWidth()
             .oneShotSource(
                 route = Route.McpServerDetail(server.id),
-                containerColor = colorScheme.surfaceContainer,
+                containerColor = backgroundAwareColor(colorScheme.surfaceContainer),
                 cornerRadius = 12.dp,
                 sourceKey = "ai-mcp-row-miuix-${server.id}",
             )

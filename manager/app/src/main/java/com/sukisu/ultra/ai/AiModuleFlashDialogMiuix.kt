@@ -3,7 +3,6 @@ import com.sukisu.ultra.R
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -41,6 +40,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.sukisu.ultra.ai.api.AiModuleFlashPhase
 import com.sukisu.ultra.ai.api.AiModuleFlashState
 import com.sukisu.ultra.ui.theme.isInDarkTheme
+import com.sukisu.ultra.ui.util.DisableDialogDimBehind
 import com.sukisu.ultra.ui.util.OneShotCardDialogFrame
 import com.sukisu.ultra.ui.util.rememberOneShotCardDialogController
 import kotlinx.coroutines.launch
@@ -98,7 +98,9 @@ internal fun AiModuleFlashDialogMiuix(
         OneShotCardDialogFrame(
             controller = oneShot,
             targetCornerRadius = 24.dp,
-            targetColor = surfaceColor,
+            // 插值底板只负责动画中的底色连续性；稳态由内容自己画 squircle 表面，
+            // 这样 miuix 页面里的轮廓与普通 Miuix 弹窗保持一致（不是普通 RRect）。
+            targetColor = androidx.compose.ui.graphics.Color.Transparent,
             containerModifier = Modifier
                 .windowInsetsPadding(WindowInsets.safeDrawing)
                 // miuix 页面水平边距 12.dp（AGENTS.md 第 2 节）。
@@ -107,6 +109,7 @@ internal fun AiModuleFlashDialogMiuix(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    .squircleBackground(color = surfaceColor, cornerRadius = 24.dp)
                     .padding(horizontal = 12.dp, vertical = 12.dp),
             ) {
             Row(verticalAlignment = Alignment.CenterVertically) {

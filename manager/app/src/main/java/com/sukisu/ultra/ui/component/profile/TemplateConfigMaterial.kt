@@ -39,6 +39,11 @@ fun TemplateConfigMaterial(
 ) {
     val showDialog = remember { mutableStateOf(false) }
     val template = profile.rootTemplate ?: ""
+    // 「查看模板」行跳转到只读 TemplateEditor，提前按模板 id 解析 TemplateInfo 才能登记
+    // 与目标路由完全一致的 oneShotSource（拿不到信息时就不登记，自动回退普通转场）。
+    val viewTemplateInfo = remember(template) {
+        if (template.isEmpty()) null else runCatching { getTemplateInfoById(template) }.getOrNull()
+    }
     val profileTemplates = listAppProfileTemplates()
     val noTemplates = profileTemplates.isEmpty()
 
@@ -114,6 +119,12 @@ fun TemplateConfigMaterial(
             }
             if (template.isNotEmpty()) add {
                 SegmentedListItem(
+                    modifier = viewTemplateInfo?.let { info ->
+                        Modifier.listItemOneShotSource(
+                            route = Route.TemplateEditor(info, true),
+                            sourceKey = "profile-template-view-material-${info.id}",
+                        )
+                    } ?: Modifier,
                     headlineContent = { Text(stringResource(R.string.app_profile_template_view)) },
                     trailingContent = {
                         Icon(Icons.AutoMirrored.Filled.ReadMore, contentDescription = null)

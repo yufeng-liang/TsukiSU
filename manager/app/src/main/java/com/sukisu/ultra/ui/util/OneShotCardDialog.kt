@@ -1,11 +1,13 @@
 package com.sukisu.ultra.ui.util
 
+import android.view.View
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -20,20 +22,24 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogWindowProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlin.math.max
@@ -42,20 +48,30 @@ import kotlin.math.min
 /**
  * 「卡片 → 弹窗/浮层」一镜到底的源卡片信息。
  *
- * 页面级跳转由 miuix-nav 的 [oneShotSource] 负责；但弹窗（Dialog / OverlayDialog）不在
- * NavDisplay 路由树里，没法直接用 route 共享元素。这里在源卡片存活期间持续登记它在窗口里的
- * 矩形、圆角和底色，弹窗打开时按 key 取出来做容器展开，关闭时再缩回卡片位置。
+ * [cornerRadiiDp] 按物理角顺序记录 `[左上, 右上, 右下, 左下]` 的圆角，分段列表里的卡片
+ * 四个角半径可能不同，逐角插值才不会在展开/收回时出现形状跳变；等圆角卡片四项相同。
+ * [ownerView] 用来在 Activity 重建/旋转后判断登记的坐标是否还属于当前窗口里的源视图。
  */
 internal data class OneShotCardOrigin(
     val bounds: Rect,
-    val cornerRadiusDp: Float,
+    val cornerRadiiDp: List<Float>,
     val containerColor: Color,
-)
+    val ownerView: View? = null,
+) {
+    val cornerRadiusDp: Float
+        get() = cornerRadiiDp.maxOrNull() ?: 0f
+}
 
 internal object OneShotCardOriginStore {
     private val origins = HashMap<Any, OneShotCardOrigin>()
 
-    fun update(key: Any, bounds: Rect?, cornerRadiusDp: Float, containerColor: Color) {
+    fun update(
+        key: Any,
+        bounds: Rect?,
+        cornerRadiiDp: List<Float>,
+        containerColor: Color,
+        ownerView: View? = null,
+    ) {
         if (bounds == null || !bounds.width.isFinite() || !bounds.height.isFinite() ||
             bounds.width <= 0f || bounds.height <= 0f
         ) {
@@ -64,8 +80,9 @@ internal object OneShotCardOriginStore {
         }
         origins[key] = OneShotCardOrigin(
             bounds = bounds,
-            cornerRadiusDp = cornerRadiusDp,
+            cornerRadiiDp = cornerRadiiDp,
             containerColor = containerColor,
+            ownerView = ownerView,
         )
     }
 
@@ -73,10 +90,17 @@ internal object OneShotCardOriginStore {
         origins.remove(key)
     }
 
-    /** 源卡片已不在当前窗口可见范围内（滚走 / 被回收 / 尺寸非法）时返回 null，调用方直接打开弹窗。 */
+    /**
+     * 源卡片已不在当前窗口可见范围内（滚走 / 被回收 / 尺寸非法 / 所属视图已随 Activity 销毁）时
+     * 返回 null，调用方直接打开弹窗。
+     */
     fun resolve(key: Any?, containerSize: IntSize): OneShotCardOrigin? {
         if (key == null) return null
         val current = origins[key] ?: return null
+        if (current.ownerView?.isAttachedToWindow == false) {
+            origins.remove(key)
+            return null
+        }
         if (!current.bounds.width.isFinite() || !current.bounds.height.isFinite() ||
             current.bounds.width <= 0f || current.bounds.height <= 0f
         ) return null
@@ -89,20 +113,17 @@ internal object OneShotCardOriginStore {
         }
         return current
     }
-
-    fun clear() {
-        origins.clear()
-    }
 }
 
 @Composable
 internal fun RegisterOneShotCardOrigin(
     originKey: Any?,
     bounds: Rect?,
-    cornerRadiusDp: Float,
+    cornerRadiiDp: List<Float>,
     containerColor: Color,
 ) {
     if (originKey == null) return
+    val ownerView = LocalView.current
     DisposableEffect(originKey) {
         onDispose { OneShotCardOriginStore.remove(originKey) }
     }
@@ -110,8 +131,9 @@ internal fun RegisterOneShotCardOrigin(
         OneShotCardOriginStore.update(
             key = originKey,
             bounds = bounds,
-            cornerRadiusDp = cornerRadiusDp,
+            cornerRadiiDp = cornerRadiiDp,
             containerColor = containerColor,
+            ownerView = ownerView,
         )
     }
 }
@@ -121,17 +143,84 @@ internal fun RegisterOneShotCardOrigin(
  *
  * 放在卡片外层 padding 之后、surface/clip 之前；[cornerRadius] 与 [containerColor]
  * 填卡片实际的圆角和底色，展开起点才能和静止态对齐。
+ * 一镜到底开关关闭时直接短路，不挂布局监听也不登记源信息。
  */
 @Composable
 fun Modifier.oneShotDialogSource(
     originKey: Any?,
     cornerRadius: Dp,
     containerColor: Color,
+): Modifier = oneShotDialogSource(
+    originKey = originKey,
+    shape = RoundedCornerShape(cornerRadius),
+    containerColor = containerColor,
+)
+
+/**
+ * 与 [oneShotDialogSource] 相同，但用真实的 [Shape] 登记四个角的圆角，适合分段列表等
+ * 四角半径不一致的卡片。
+ */
+@Composable
+fun Modifier.oneShotDialogSource(
+    originKey: Any?,
+    shape: Shape,
+    containerColor: Color,
 ): Modifier {
-    val radiusDp = cornerRadius.value
+    if (!LocalOneShotTransitionEnabled.current) return this
+    val density = LocalDensity.current
+    val layoutDirection = LocalLayoutDirection.current
+    val radiiDp = remember(shape, density, layoutDirection) {
+        shape.roundCornerRadiiDp(density = density, layoutDirection = layoutDirection)
+    }
     var bounds by remember(originKey) { mutableStateOf<Rect?>(null) }
-    RegisterOneShotCardOrigin(originKey, bounds, radiusDp, containerColor)
+    RegisterOneShotCardOrigin(originKey, bounds, radiiDp, containerColor)
     return onGloballyPositioned { bounds = it.boundsInWindow() }
+}
+
+/** 从 [Shape] 的圆角轮廓里取出四个角的 dp 半径；非圆角形状回退为 0。 */
+private fun Shape.roundCornerRadiiDp(
+    density: androidx.compose.ui.unit.Density,
+    layoutDirection: androidx.compose.ui.unit.LayoutDirection,
+): List<Float> {
+    val fallback = List(4) { 0f }
+    return runCatching {
+        val outline = createOutline(Size(1000f, 1000f), layoutDirection, density)
+        val rounded = outline as? Outline.Rounded ?: return@runCatching fallback
+        val rect = rounded.roundRect
+        listOf(
+            rect.topLeftCornerRadius.x,
+            rect.topRightCornerRadius.x,
+            rect.bottomRightCornerRadius.x,
+            rect.bottomLeftCornerRadius.x,
+        ).map { px -> with(density) { px.toDp().value }.coerceAtLeast(0f) }
+    }.getOrDefault(fallback)
+}
+
+/** 目标内容相对展开进度的淡入曲线：前 25% 只展开底板，之后内容才开始显现。 */
+internal fun oneShotContentAlpha(progress: Float, hasOrigin: Boolean): Float {
+    if (!hasOrigin) return 1f
+    val p = progress.coerceIn(0f, 1f)
+    val t = ((p - 0.25f) / 0.75f).coerceIn(0f, 1f)
+    return t * t * (3f - 2f * t)
+}
+
+/** 遮罩随展开进度线性淡入，所有目标统一同一条曲线，避免透明目标首尾帧跳暗/中段变亮。 */
+internal fun oneShotScrimAlpha(progress: Float, maxScrimAlpha: Float): Float {
+    val p = progress.coerceIn(0f, 1f)
+    return (maxScrimAlpha * p).coerceIn(0f, 1f)
+}
+
+internal enum class OneShotCloseAction { DISMISS, ANIMATE_BACK }
+
+/** 关闭决策：只有动画已开始、有可用目标且调用方允许动画时才缩回，否则直接关闭。 */
+internal fun decideOneShotCloseAction(
+    animate: Boolean,
+    started: Boolean,
+    hasTarget: Boolean,
+): OneShotCloseAction = if (!animate || !started || !hasTarget) {
+    OneShotCloseAction.DISMISS
+} else {
+    OneShotCloseAction.ANIMATE_BACK
 }
 
 internal class OneShotCardDialogController(
@@ -168,20 +257,24 @@ internal class OneShotCardDialogController(
         if (closed) return
         if (dismissing) return
         val target = if (animate && started) resolveCurrentOrigin(containerSize) else null
-        if (!animate || target == null || !started) {
-            closed = true
-            onDismissed()
-            return
-        }
-        origin = target
-        dismissing = true
-        scope.launch {
-            progress.animateTo(
-                targetValue = 0f,
-                animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
-            )
-            closed = true
-            onDismissed()
+        when (decideOneShotCloseAction(animate, started, target != null)) {
+            OneShotCloseAction.DISMISS -> {
+                closed = true
+                onDismissed()
+                return
+            }
+            OneShotCloseAction.ANIMATE_BACK -> {
+                origin = target
+                dismissing = true
+                scope.launch {
+                    progress.animateTo(
+                        targetValue = 0f,
+                        animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
+                    )
+                    closed = true
+                    onDismissed()
+                }
+            }
         }
     }
 }
@@ -224,6 +317,14 @@ internal fun rememberOneShotCardDialogController(
  *
  * [containerModifier] 应包含弹窗原本的外边距与系统栏避让，用来测量最终弹窗矩形的边界；
  * [content] 里的弹窗本体不再自己画不透明背景，由本帧的插值底板负责，保证动画中底色连续。
+ *
+ * 坐标系前提：源卡片用 `boundsInWindow()` 记录，本帧也在 Dialog 窗口里用 `boundsInWindow()`
+ * 测量目标；两者只有在页面窗口与 Dialog 窗口都铺满全屏（edge-to-edge、`decorFitsSystemWindows = false`）
+ * 时才处在同一坐标系。调用方必须给承载本帧的 Dialog 设置 `usePlatformDefaultWidth = false`
+ * 与 `decorFitsSystemWindows = false`，否则源/目标坐标会因系统栏或窗口边距错位。
+ *
+ * [scrimAlpha] 是本帧自绘遮罩的最大不透明度；目标弹窗自己已经画全屏黑底（如看图浮层）时传 0，
+ * 由内容自己的黑底随 [content] 淡入，避免遮罩叠两层导致中段变亮或首尾跳变。
  */
 @Composable
 internal fun OneShotCardDialogFrame(
@@ -232,6 +333,7 @@ internal fun OneShotCardDialogFrame(
     targetColor: Color,
     modifier: Modifier = Modifier,
     containerModifier: Modifier = Modifier,
+    scrimAlpha: Float = 0.32f,
     content: @Composable () -> Unit,
 ) {
     var targetBounds by remember { mutableStateOf<Rect?>(null) }
@@ -239,15 +341,11 @@ internal fun OneShotCardDialogFrame(
     val progress = controller.progress.value.coerceIn(0f, 1f)
     val origin = controller.origin
     val targetCornerPx = with(density) { targetCornerRadius.toPx() }
-    val sourceCornerPx = with(density) {
-        (origin?.cornerRadiusDp ?: targetCornerRadius.value).dp.toPx()
-    }
-    val contentAlpha = if (origin == null) {
-        1f
-    } else {
-        val t = ((progress - 0.25f) / 0.75f).coerceIn(0f, 1f)
-        t * t * (3f - 2f * t)
-    }
+    val targetRadiiPx = remember(targetCornerPx) { List(4) { targetCornerPx } }
+    val sourceRadiiPx = origin?.cornerRadiiDp?.map { with(density) { it.dp.toPx() } }
+        ?.takeIf { it.size == 4 }
+        ?: targetRadiiPx
+    val contentAlpha = oneShotContentAlpha(progress, hasOrigin = origin != null)
 
     LaunchedEffect(controller, targetBounds) {
         if (targetBounds != null) controller.playEnter()
@@ -262,33 +360,41 @@ internal fun OneShotCardDialogFrame(
     ) {
         Canvas(Modifier.fillMaxSize()) {
             val t = progress
-            if (t > 0f) {
-                val scrimAlpha = if (targetColor.alpha < 0.99f) {
-                    0.32f * (1f - t)
-                } else {
-                    0.32f * t
-                }
-                drawRect(color = Color.Black.copy(alpha = scrimAlpha))
+            val alpha = oneShotScrimAlpha(t, scrimAlpha)
+            if (alpha > 0f) {
+                drawRect(color = Color.Black.copy(alpha = alpha))
             }
             val target = targetBounds ?: return@Canvas
             val rect: Rect
-            val radiusPx: Float
+            val radiiPx: List<Float>
             val color: Color
             if (origin != null) {
                 rect = lerpRect(origin.bounds, target, t)
-                radiusPx = sourceCornerPx + (targetCornerPx - sourceCornerPx) * t
+                radiiPx = List(4) { index ->
+                    sourceRadiiPx[index] + (targetRadiiPx[index] - sourceRadiiPx[index]) * t
+                }
                 color = lerp(origin.containerColor, targetColor, t)
             } else {
                 rect = target
-                radiusPx = targetCornerPx
+                radiiPx = targetRadiiPx
                 color = targetColor
             }
-            drawRoundRect(
-                color = color,
-                topLeft = Offset(rect.left, rect.top),
-                size = Size(rect.width, rect.height),
-                cornerRadius = CornerRadius(radiusPx.coerceAtLeast(0f)),
-            )
+            if (color.alpha <= 0f) return@Canvas
+            val path = Path().apply {
+                addRoundRect(
+                    RoundRect(
+                        rect.left,
+                        rect.top,
+                        rect.right,
+                        rect.bottom,
+                        CornerRadius(radiiPx[0].coerceAtLeast(0f)),
+                        CornerRadius(radiiPx[1].coerceAtLeast(0f)),
+                        CornerRadius(radiiPx[2].coerceAtLeast(0f)),
+                        CornerRadius(radiiPx[3].coerceAtLeast(0f)),
+                    ),
+                )
+            }
+            drawPath(path = path, color = color)
         }
         Box(
             modifier = Modifier
@@ -311,9 +417,12 @@ internal fun OneShotCardDialogFrame(
     }
 }
 
-/** 关掉 Dialog 自带的窗口遮罩，改由 [OneShotCardDialogFrame] 自己随动画进度画遮罩。 */
+/**
+ * 关掉 Dialog 自带的窗口遮罩，改由 [OneShotCardDialogFrame] / [com.sukisu.ultra.ai.AiImageOneShotOverlay]
+ * 自己随动画进度画遮罩。所有带一镜到底的独立 Dialog 都统一调用这一份，避免多处重复实现。
+ */
 @Composable
-internal fun DisableOneShotDialogDimBehind() {
+internal fun DisableDialogDimBehind() {
     val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
     SideEffect {
         dialogWindow?.setDimAmount(0f)

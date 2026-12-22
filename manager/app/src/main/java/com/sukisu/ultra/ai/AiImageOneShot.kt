@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ai
 
+import android.view.View
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -30,8 +31,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.DialogWindowProvider
 import com.sukisu.ultra.ui.util.LocalOneShotTransitionEnabled
+import com.sukisu.ultra.ui.util.OneShotCloseAction
+import com.sukisu.ultra.ui.util.decideOneShotCloseAction
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlin.math.max
@@ -54,6 +56,8 @@ internal data class AiImageOneShotOrigin(
     val contentScale: ContentScale = ContentScale.Fit,
     val targetHorizontalPaddingDp: Float = 0f,
     val targetVerticalPaddingDp: Float = 0f,
+    /** 缩略图所属 View；Activity 重建/旋转后旧登记随视图销毁自动失效。 */
+    val ownerView: View? = null,
 )
 
 internal object AiImageOneShotOriginStore {
@@ -67,6 +71,7 @@ internal object AiImageOneShotOriginStore {
         contentScale: ContentScale = ContentScale.Fit,
         targetHorizontalPaddingDp: Float = 0f,
         targetVerticalPaddingDp: Float = 0f,
+        ownerView: View? = null,
     ) {
         if (bounds == null || !bounds.width.isFinite() || !bounds.height.isFinite() ||
             bounds.width <= 0f || bounds.height <= 0f
@@ -81,6 +86,7 @@ internal object AiImageOneShotOriginStore {
             contentScale = contentScale,
             targetHorizontalPaddingDp = targetHorizontalPaddingDp,
             targetVerticalPaddingDp = targetVerticalPaddingDp,
+            ownerView = ownerView,
         )
     }
 
@@ -89,12 +95,17 @@ internal object AiImageOneShotOriginStore {
     }
 
     /**
-     * 查找目标页缩略图的实时位置。找不到、没有占位图、或者缩略图已经不在当前窗口可见范围时返回 null，
-     * 调用方直接关闭浮层，避免动画飞向屏幕外或已经销毁的缩略图。
+     * 查找目标页缩略图的实时位置。找不到、没有占位图、缩略图所属视图已随 Activity 销毁、
+     * 或者缩略图已经不在当前窗口可见范围时返回 null，调用方直接关闭浮层，避免动画飞向屏幕外
+     * 或已经销毁的缩略图。
      */
     fun resolve(key: Any?, containerSize: IntSize): AiImageOneShotOrigin? {
         if (key == null) return null
         val current = origins[key] ?: return null
+        if (current.ownerView?.isAttachedToWindow == false) {
+            origins.remove(key)
+            return null
+        }
         if (!current.bounds.width.isFinite() || !current.bounds.height.isFinite() ||
             current.bounds.width <= 0f || current.bounds.height <= 0f
         ) return null
@@ -107,10 +118,6 @@ internal object AiImageOneShotOriginStore {
             if (right - left <= 0f || bottom - top <= 0f) return null
         }
         return current
-    }
-
-    fun clear() {
-        origins.clear()
     }
 }
 
@@ -129,6 +136,7 @@ internal fun RegisterAiImageOneShot(
     targetVerticalPaddingDp: Float = 0f,
 ) {
     if (originKey == null) return
+    val ownerView = LocalView.current
     DisposableEffect(originKey) {
         onDispose { AiImageOneShotOriginStore.remove(originKey) }
     }
@@ -141,11 +149,16 @@ internal fun RegisterAiImageOneShot(
             contentScale = contentScale,
             targetHorizontalPaddingDp = targetHorizontalPaddingDp,
             targetVerticalPaddingDp = targetVerticalPaddingDp,
+            ownerView = ownerView,
         )
     }
 }
 
-/** 记录缩略图在窗口坐标系里的实时位置，供看图浮层做展开/收起动画。 */
+/**
+ * 看图浮层也是独立 Dialog 窗口：源缩略图与浮层都用 `boundsInWindow()` 记录/测量，
+ * 依赖页面窗口与 Dialog 窗口都铺满全屏（`usePlatformDefaultWidth = false` 且
+ * `decorFitsSystemWindows = false`）处于同一坐标系，调用方不要改成带默认边距的 Dialog。
+ */
 internal fun Modifier.onAiImageBoundsChanged(onBounds: (Rect) -> Unit): Modifier =
     onGloballyPositioned { onBounds(it.boundsInWindow()) }
 
@@ -166,7 +179,12 @@ internal class AiImageOneShotController(
 
     /** 进入尚未结束、正在收起或进度还没到全屏时，才把展开画面叠在 ImagePager 之上。 */
     val overlayVisible: Boolean
-        get() = origin != null && (!started || dismissing || progress.value < 0.999f)
+        get() = aiImageOverlayVisible(
+            hasOrigin = origin != null,
+            started = started,
+            dismissing = dismissing,
+            progress = progress.value,
+        )
 
     suspend fun playEnter() {
         if (started) return
@@ -186,23 +204,35 @@ internal class AiImageOneShotController(
         if (closed) return
         if (dismissing) return
         val target = if (animate && started) resolveCurrentOrigin() else null
-        if (!animate || target == null || !started) {
-            closed = true
-            onDismissed()
-            return
-        }
-        origin = target
-        dismissing = true
-        scope.launch {
-            progress.animateTo(
-                targetValue = 0f,
-                animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
-            )
-            closed = true
-            onDismissed()
+        when (decideOneShotCloseAction(animate, started, target != null)) {
+            OneShotCloseAction.DISMISS -> {
+                closed = true
+                onDismissed()
+                return
+            }
+            OneShotCloseAction.ANIMATE_BACK -> {
+                origin = target
+                dismissing = true
+                scope.launch {
+                    progress.animateTo(
+                        targetValue = 0f,
+                        animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
+                    )
+                    closed = true
+                    onDismissed()
+                }
+            }
         }
     }
 }
+
+/** 看图展开遮罩是否仍需要显示（进入未完成、正在收起、或进度尚未到全屏）。 */
+internal fun aiImageOverlayVisible(
+    hasOrigin: Boolean,
+    started: Boolean,
+    dismissing: Boolean,
+    progress: Float,
+): Boolean = hasOrigin && (!started || dismissing || progress < 0.999f)
 
 @Composable
 internal fun rememberAiImageOneShot(
@@ -313,18 +343,6 @@ internal fun AiImageOneShotOverlay(
                 }
             }
         }
-    }
-}
-
-/**
- * 看图浮层的黑色遮罩由 [AiImageOneShotController] 的进度自行控制淡入淡出；
- * 关掉系统 Dialog 自带的背景压暗，避免打开第一帧源缩略图周围突然变暗、破坏一镜到底连续性。
- */
-@Composable
-internal fun DisableDialogDimBehind() {
-    val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
-    SideEffect {
-        dialogWindow?.setDimAmount(0f)
     }
 }
 

@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.delay
+import com.sukisu.ultra.ui.util.DisableDialogDimBehind
 import com.sukisu.ultra.ui.util.OneShotCardDialogFrame
 import com.sukisu.ultra.ui.util.rememberOneShotCardDialogController
 
@@ -79,9 +80,10 @@ fun AiFullscreenPagerDialog(
     )
     val cardOneShot = rememberOneShotCardDialogController(cardOriginKey, onDismiss)
     val useCardOneShot = cardOriginKey != null
+    // 卡片一镜到底路径的进度由 OneShotCardDialogFrame 的 contentAlpha 统一驱动，内部不再做第二重淡入，
+    // 否则背景与内容会被乘两次（中段变亮、首尾跳变）；非卡片路径仍由图片展开进度驱动。
     val transitionProgress: () -> Float = when {
-        useCardOneShot && cardOneShot.origin == null -> { { 1f } }
-        useCardOneShot -> { { cardOneShot.progress.value } }
+        useCardOneShot -> { { 1f } }
         else -> { { oneShot.progress.value } }
     }
     val closeViewer: () -> Unit = {
@@ -199,6 +201,8 @@ fun AiFullscreenPagerDialog(
                 controller = cardOneShot,
                 targetCornerRadius = 0.dp,
                 targetColor = Color.Transparent,
+                // 浮层内容自带 0.78 黑底并随 frame 的 contentAlpha 淡入，frame 不再叠加第二层遮罩。
+                scrimAlpha = 0f,
             ) {
                 pagerContent()
             }

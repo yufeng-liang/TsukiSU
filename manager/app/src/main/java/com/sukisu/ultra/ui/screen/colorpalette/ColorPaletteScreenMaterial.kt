@@ -2301,7 +2301,8 @@ private fun MaterialCompactPreviewCard(
             .fillMaxWidth()
             .oneShotDialogSource(
                 originKey = THEME_PREVIEW_ONESHOT_KEY,
-                cornerRadius = 16.dp,
+                // TonalCard 使用 MaterialTheme.shapes.large（24dp）。
+                cornerRadius = 24.dp,
                 containerColor = backgroundAwareColor(MaterialTheme.colorScheme.surfaceBright),
             ),
         shape = MaterialTheme.shapes.large,

@@ -599,7 +599,8 @@ private fun ActiveStatusCard(
             .fillMaxWidth()
             .oneShotSource(
                 route = Route.Install(),
-                containerColor = if (hasCardImage) colorScheme.surfaceContainer else activeContainerColor,
+                // 有封面图时内部 AppCard 是透明底、由图片铺底，锚点也按透明登记，避免展开瞬间多出一块纯色。
+                containerColor = if (hasCardImage) Color.Transparent else backgroundAwareColor(activeContainerColor),
                 cornerRadius = CardDefaults.CornerRadius,
                 sourceKey = "home-status-active-miuix",
             )

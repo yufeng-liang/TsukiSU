@@ -893,8 +893,8 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 }
-                                // MCP 详情页已是独立路由：转场直接用 NavDisplay 的全局配置，
-                                // 与「聊天页 → 助手设置页」完全一致（下层页左移 25% 并淡出）。
+                                // MCP 详情页已接入一镜到底：设置页的服务器行挂了 oneShotSource，entry 使用共享的
+                                // oneShotTransition；开关关闭时 oneShotTransition 为 null，自动回落全局转场。
                                 entry<Route.McpServerDetail>(swipeDismiss = swipeDismiss, transition = oneShotTransition) { key ->
                                     if (!AiFeatureBridge.isAvailable) {
                                         LaunchedEffect(Unit) { navigator.pop() }

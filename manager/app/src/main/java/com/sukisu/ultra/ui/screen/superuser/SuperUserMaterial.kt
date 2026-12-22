@@ -70,6 +70,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -94,6 +95,7 @@ import com.sukisu.ultra.ui.component.material.LocalListItemShapes
 import com.sukisu.ultra.ui.navigation3.Route
 import com.sukisu.ultra.ui.component.statustag.StatusTag
 import com.sukisu.ultra.ui.theme.LocalBackgroundImagePath
+import com.sukisu.ultra.ui.theme.backgroundAwareColor
 import com.sukisu.ultra.ui.util.ownerNameForUid
 import com.sukisu.ultra.ui.util.oneShotSource
 import com.sukisu.ultra.ui.viewmodel.AppSortType
@@ -565,7 +567,7 @@ private fun SearchGroupItem(
                         app = app,
                         matched = group.matchedIdentifiers.contains(app.displayIdentifier),
                         profileUid = group.uid,
-                        sourceKeyPrefix = "search",
+                        sourceKeyPrefix = sourceKeyPrefix,
                     ) {
                         closeSearch()
                         onOpenProfile(group)
@@ -597,7 +599,8 @@ private fun SimpleAppItem(
                         } else {
                             colorScheme.surfaceColorAtElevation(3.dp)
                         },
-                        shape = MaterialTheme.shapes.extraSmall,
+                        // ListItem 本体用矩形底色（无 clip），锚点也按真实矩形登记。
+                        shape = RectangleShape,
                         sourceKey = "app-profile-material-$sourceKeyPrefix-$profileUid-${app.uid}",
                     )
                 } else {
@@ -678,7 +681,7 @@ private fun GroupItem(
         onLongClick = if (group.apps.size > 1) onToggleExpand else null,
         modifier = Modifier.oneShotSource(
             route = Route.AppProfile(group.uid),
-            containerColor = colorScheme.surfaceBright,
+            containerColor = backgroundAwareColor(colorScheme.surfaceBright),
             shape = LocalListItemShapes.current?.shape ?: MaterialTheme.shapes.large,
             sourceKey = "app-profile-material-$sourceKeyPrefix-${group.uid}",
         ),
