@@ -54,6 +54,7 @@ class AiFeatureCatalogRoutingCompletenessTest {
         "MyComments" to "我的评论列表，需要账号上下文",
         "BuiltinZygisk" to "内置 Zygisk 列表，入口由 modules 条目说明",
         "McpServerDetail" to "MCP 服务器详情，需要 serverId，且由 ai_settings 覆盖",
+        "KpmDetail" to "KPM 模块详情，需要 moduleId，入口由 KPM 列表覆盖",
     )
 
     /** 全部开关打开的配置：按登记表的写入函数逐项打开，避免手写字段清单。 */
