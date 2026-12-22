@@ -13,6 +13,7 @@ set -euxo pipefail
 
 remote="${CI_REMOTE:-https://git.zako.shirkneko.top:20004}"
 mirror="/ci/repo-cache/${GITHUB_REPOSITORY}.git"
+remote_url="${remote}/${GITHUB_REPOSITORY}.git"
 token="${TOKEN:-${GITHUB_TOKEN:-}}"
 
 mkdir -p "$(dirname "$mirror")"
@@ -25,9 +26,9 @@ if [ ! -d "$mirror" ]; then
 	set +x
 	if [ -n "$token" ]; then
 		git -c "http.${remote}/.extraHeader=Authorization: token ${token}" \
-			clone -q --mirror "${remote}/${GITHUB_REPOSITORY}.git" "$mirror"
+			clone -q --mirror "${remote_url}" "$mirror"
 	else
-		git clone -q --mirror "${remote}/${GITHUB_REPOSITORY}.git" "$mirror"
+		git clone -q --mirror "${remote_url}" "$mirror"
 	fi
 	set -x
 elif command -v flock >/dev/null 2>&1; then
@@ -35,11 +36,11 @@ elif command -v flock >/dev/null 2>&1; then
 	# git fails with "cannot lock ref".
 	(
 		flock 9
-		git --git-dir="$mirror" fetch -q --prune origin \
+		git --git-dir="$mirror" fetch -q --prune "${remote_url}" \
 			"+refs/heads/*:refs/heads/*" "+refs/tags/*:refs/tags/*" "+refs/pull/*:refs/pull/*"
 	) 9>"${mirror}.lock"
 else
-	git --git-dir="$mirror" fetch -q --prune origin \
+	git --git-dir="$mirror" fetch -q --prune "${remote_url}" \
 		"+refs/heads/*:refs/heads/*" "+refs/tags/*:refs/tags/*" "+refs/pull/*:refs/pull/*"
 fi
 

@@ -488,7 +488,6 @@ class MainActivity : ComponentActivity() {
                 LocalCustomTexts provides uiState.customTexts,
             ) {
                 KernelSUTheme(appSettings = themedAppSettings, uiMode = uiMode) {
-                    IntentDispatcher(intentChannel = intentChannel)
                     val swipeDismiss = if (uiState.enableSwipeDismiss) {
                         if (LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl) {
                             NavSwipeDirection.RightToLeft
@@ -1062,11 +1061,19 @@ class MainActivity : ComponentActivity() {
                             when (uiMode) {
                                 UiMode.Material -> androidx.compose.material3.Scaffold(
                                     containerColor = if (hasCustomBackground) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer
-                                ) { navDisplay() }
+                                ) {
+                                    navDisplay()
+                                    IntentDispatcher(intentChannel = intentChannel)
+                                }
 
                                 UiMode.Miuix -> Scaffold(
                                     containerColor = if (hasCustomBackground) Color.Transparent else MiuixTheme.colorScheme.surface
-                                ) { navDisplay() }
+                                ) {
+                                    navDisplay()
+                                    // 外部文件确认弹窗是 Miuix OverlayDialog，状态要登记到 Scaffold
+                                    // 提供的弹窗宿主里才能渲染；放在 Scaffold 外会弹不出来。
+                                    IntentDispatcher(intentChannel = intentChannel)
+                                }
                             }
                         }
 
