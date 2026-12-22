@@ -18,15 +18,20 @@ import com.sukisu.ultra.ui.component.FullscreenPagerDialog
  * Pages are the Miuix and the Material 3 Expressive renderings of the same live
  * [ThemePreviewSpec], so swiping compares both UI styles; double-tap or the close button exits.
  */
+/** 紧凑预览卡 → 全屏双页预览的共享元素 key（Material / Miuix 共用同一张可见卡片）。 */
+internal const val THEME_PREVIEW_ONESHOT_KEY = "theme-preview-compact-card"
+
 @Composable
 internal fun ThemeFullscreenPreviewDialog(
     show: Boolean,
     onDismiss: () -> Unit,
+    cardOriginKey: Any? = null,
     content: @Composable (Modifier, Int) -> Unit,
 ) {
     FullscreenPagerDialog(
         show = show,
         pageCount = 2,
+        cardOriginKey = cardOriginKey,
         onDismiss = onDismiss,
     ) { modifier, page ->
         Column(

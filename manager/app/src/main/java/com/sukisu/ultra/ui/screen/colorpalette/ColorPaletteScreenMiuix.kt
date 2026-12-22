@@ -160,7 +160,11 @@ import top.yukonga.miuix.kmp.basic.SliderDefaults
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import com.sukisu.ultra.ui.theme.backgroundAwareCardColors
+import com.sukisu.ultra.ui.navigation3.Route
+import com.sukisu.ultra.ui.util.oneShotSource
 import com.sukisu.ultra.ui.theme.backgroundAwareColor
+import com.sukisu.ultra.ui.util.oneShotDialogSource
+import top.yukonga.miuix.kmp.basic.CardDefaults
 import com.sukisu.ultra.ui.component.miuix.TopAppBar
 import com.sukisu.ultra.ui.component.miuix.GlassSegmentedTabRowOrFallback
 import top.yukonga.miuix.kmp.blur.layerBackdrop
@@ -674,6 +678,12 @@ fun ColorPaletteScreenMiuix(
                                         )
                                     },
                                     onClick = actions.onOpenAppearanceEditor,
+                                    modifier = Modifier.oneShotSource(
+                                        route = Route.AppearanceOverlay,
+                                        containerColor = colorScheme.surfaceContainer,
+                                        cornerRadius = CardDefaults.CornerRadius,
+                                        sourceKey = "colorpalette-miuix-overlay",
+                                    ),
                                 )
                             }
                         }
@@ -806,6 +816,12 @@ fun ColorPaletteScreenMiuix(
                                         }
                                     },
                                     onClick = actions.onOpenDynamicWallpaper,
+                                    modifier = Modifier.oneShotSource(
+                                        route = Route.DynamicWallpaper(),
+                                        containerColor = colorScheme.surfaceContainer,
+                                        cornerRadius = CardDefaults.CornerRadius,
+                                        sourceKey = "colorpalette-miuix-dynamic-wallpaper",
+                                    ),
                                 )
                                 if (usingSystemWallpaper || hasCustomBg) {
                                     HorizontalDivider()
@@ -986,6 +1002,12 @@ fun ColorPaletteScreenMiuix(
                                         )
                                     },
                                     onClick = actions.onOpenAppIcon,
+                                    modifier = Modifier.oneShotSource(
+                                        route = Route.AppIcon,
+                                        containerColor = colorScheme.surfaceContainer,
+                                        cornerRadius = CardDefaults.CornerRadius,
+                                        sourceKey = "colorpalette-miuix-app-icon",
+                                    ),
                                 )
                                 val customTextsTitle = customText(CustomTextKey.PAGE_CUSTOM_TEXTS)
                                 ArrowPreference(
@@ -1000,6 +1022,12 @@ fun ColorPaletteScreenMiuix(
                                         )
                                     },
                                     onClick = actions.onOpenCustomTexts,
+                                    modifier = Modifier.oneShotSource(
+                                        route = Route.CustomTexts,
+                                        containerColor = colorScheme.surfaceContainer,
+                                        cornerRadius = CardDefaults.CornerRadius,
+                                        sourceKey = "colorpalette-miuix-custom-texts",
+                                    ),
                                 )
                                 SwitchPreference(
                                     title = stringResource(id = R.string.settings_show_fullstatus),
@@ -1154,6 +1182,12 @@ fun ColorPaletteScreenMiuix(
                                         }
                                     },
                                     onClick = actions.onOpenDynamicHomeCard,
+                                    modifier = Modifier.oneShotSource(
+                                        route = Route.DynamicWallpaper(card = true),
+                                        containerColor = colorScheme.surfaceContainer,
+                                        cornerRadius = CardDefaults.CornerRadius,
+                                        sourceKey = "colorpalette-miuix-dynamic-home-card",
+                                    ),
                                 )
                                 if (state.homeLayout == HomeLayout.CLASSIC && (state.homeCardImagePath.isNotBlank() || state.dynamicHomeCardPath.isNotBlank())) {
                                     SwitchPreference(
@@ -2042,6 +2076,12 @@ fun ColorPaletteScreenMiuix(
                                         )
                                     },
                                     onClick = actions.onOpenThemeStore,
+                                    modifier = Modifier.oneShotSource(
+                                        route = Route.ThemeStore(),
+                                        containerColor = colorScheme.surfaceContainer,
+                                        cornerRadius = CardDefaults.CornerRadius,
+                                        sourceKey = "colorpalette-miuix-theme-store",
+                                    ),
                                 )
                                 BasicComponent(
                                     title = stringResource(id = R.string.theme_import),
@@ -2095,6 +2135,12 @@ fun ColorPaletteScreenMiuix(
                                         )
                                     },
                                     onClick = actions.onOpenAdaptiveThemeBuilder,
+                                    modifier = Modifier.oneShotSource(
+                                        route = Route.AdaptiveThemeBuilder,
+                                        containerColor = colorScheme.surfaceContainer,
+                                        cornerRadius = CardDefaults.CornerRadius,
+                                        sourceKey = "colorpalette-miuix-adaptive-builder",
+                                    ),
                                 )
                                 BasicComponent(
                                     title = stringResource(id = R.string.theme_reset),
@@ -2268,6 +2314,7 @@ fun ColorPaletteScreenMiuix(
     ThemeFullscreenPreviewDialog(
         show = showFullPreview,
         onDismiss = { showFullPreview = false },
+        cardOriginKey = THEME_PREVIEW_ONESHOT_KEY,
     ) { previewModifier, page ->
         if (page == 0) {
             ThemePreviewMiuix(
@@ -2317,7 +2364,13 @@ private fun MiuixCompactPreviewCard(
     modifier: Modifier = Modifier,
 ) {
     AppCard(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .oneShotDialogSource(
+                originKey = THEME_PREVIEW_ONESHOT_KEY,
+                cornerRadius = CardDefaults.CornerRadius,
+                containerColor = colorScheme.surfaceContainer,
+            ),
         insideMargin = PaddingValues(0.dp),
         onClick = onClick,
         pressFeedbackType = PressFeedbackType.Sink,

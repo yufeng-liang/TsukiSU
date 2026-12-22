@@ -18,6 +18,7 @@ fun FullscreenPagerDialog(
     pageCount: Int,
     initialPage: Int = 0,
     originKeys: List<Any?> = emptyList(),
+    cardOriginKey: Any? = null,
     onDismiss: () -> Unit,
     content: @Composable (Modifier, Int) -> Unit,
 ) {
@@ -26,6 +27,7 @@ fun FullscreenPagerDialog(
         pageCount = pageCount,
         initialPage = initialPage,
         originKeys = originKeys,
+        cardOriginKey = cardOriginKey,
         closeLabel = stringResource(R.string.fullscreen_close),
         onDismiss = onDismiss,
         content = content,

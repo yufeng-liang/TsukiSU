@@ -24,8 +24,12 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.safeDrawing
 import com.sukisu.ultra.ui.util.customText
 import com.sukisu.ultra.ui.util.CustomTextKey
 import androidx.compose.foundation.layout.only
@@ -66,6 +70,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.component.ScrollToTopOnChange
 import com.sukisu.ultra.ui.component.SearchStatus
@@ -84,9 +90,14 @@ import com.sukisu.ultra.ui.util.horizontalOnly
 import com.sukisu.ultra.ui.util.verticalOnly
 import com.sukisu.ultra.ui.util.SulogEntry
 import com.sukisu.ultra.ui.util.SulogEventFilter
+import com.sukisu.ultra.ui.util.DisableOneShotDialogDimBehind
+import com.sukisu.ultra.ui.util.OneShotCardDialogFrame
+import com.sukisu.ultra.ui.util.oneShotDialogSource
+import com.sukisu.ultra.ui.util.rememberOneShotCardDialogController
 import com.sukisu.ultra.ui.util.rememberBlurBackdrop
 import com.sukisu.ultra.ui.util.expandTopBar
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.DropdownEntry
 import top.yukonga.miuix.kmp.basic.DropdownImpl
 import top.yukonga.miuix.kmp.basic.DropdownItem as GlassDropdownItem
@@ -480,7 +491,12 @@ private fun SulogEntryCard(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp)
-            .padding(bottom = 12.dp),
+            .padding(bottom = 12.dp)
+            .oneShotDialogSource(
+                originKey = sulogOneShotKey(entry.key),
+                cornerRadius = CardDefaults.CornerRadius,
+                containerColor = colorScheme.surfaceContainer,
+            ),
         onClick = onClick,
         showIndication = true,
         insideMargin = PaddingValues(16.dp),
@@ -593,35 +609,57 @@ private fun SulogDetailDialog(
     entry: SulogEntry?,
     onDismiss: () -> Unit,
 ) {
-    var lastEntry by remember { mutableStateOf(entry) }
-    if (entry != null) lastEntry = entry
-    val displayEntry = lastEntry ?: return
-    OverlayDialog(surface = miuixGlassDialogSurface(), 
-    motion = miuixGlassDialogMotion(),
-        show = show,
-        title = sulogEntryTitle(displayEntry),
-        onDismissRequest = onDismiss,
-        content = {
-            Column {
+    if (!show || entry == null) return
+    val originKey = remember(entry.key) { sulogOneShotKey(entry.key) }
+    val oneShot = rememberOneShotCardDialogController(originKey, onDismiss)
+    val requestClose = { oneShot.requestClose() }
+    Dialog(
+        onDismissRequest = requestClose,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+        ),
+    ) {
+        DisableOneShotDialogDimBehind()
+        OneShotCardDialogFrame(
+            controller = oneShot,
+            targetCornerRadius = 24.dp,
+            targetColor = colorScheme.surface,
+            containerModifier = Modifier
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(horizontal = 24.dp, vertical = 24.dp),
+        ) {
+            Column(
+                modifier = Modifier
+                    .widthIn(min = 280.dp, max = 520.dp)
+                    .padding(horizontal = 4.dp, vertical = 4.dp),
+            ) {
+                Text(
+                    text = sulogEntryTitle(entry),
+                    style = MiuixTheme.textStyles.title3,
+                    color = colorScheme.onSurface,
+                )
+                Spacer(Modifier.height(12.dp))
                 SelectionContainer(
                     modifier = Modifier
-                        .weight(1f, fill = false)
+                        .heightIn(max = 400.dp)
                         .verticalScroll(rememberScrollState()),
                 ) {
                     Text(
-                        text = sulogEntryDetailText(displayEntry),
+                        text = sulogEntryDetailText(entry),
                         style = MiuixTheme.textStyles.body2,
                         fontFamily = FontFamily.Monospace,
+                        color = colorScheme.onSurface,
                     )
                 }
                 Spacer(Modifier.height(12.dp))
                 TextButton(
                     modifier = Modifier.fillMaxWidth(),
                     text = stringResource(android.R.string.ok),
-                    onClick = onDismiss,
+                    onClick = requestClose,
                     colors = ButtonDefaults.textButtonColorsPrimary(),
                 )
             }
-        },
-    )
+        }
+    }
 }

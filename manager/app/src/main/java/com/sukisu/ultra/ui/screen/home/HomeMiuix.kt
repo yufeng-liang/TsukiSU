@@ -890,6 +890,12 @@ private fun SupportLinks(
         ArrowPreference(
             title = stringResource(R.string.home_support_developer),
             summary = stringResource(R.string.home_support_developer_summary),
+            modifier = Modifier.oneShotSource(
+                route = Route.Donate,
+                containerColor = colorScheme.surfaceContainer,
+                cornerRadius = CardDefaults.CornerRadius,
+                sourceKey = "home-support-developer-miuix",
+            ),
             startAction = {
                 Icon(
                     painter = rememberSymbolPainter(MiuixIcons.Symbol.FavoritesFill),

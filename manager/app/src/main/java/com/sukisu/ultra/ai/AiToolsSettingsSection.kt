@@ -1,4 +1,7 @@
 package com.sukisu.ultra.ai
+
+import com.sukisu.ultra.ui.navigation3.Route
+import com.sukisu.ultra.ui.util.oneShotSource
 import com.sukisu.ultra.R
 
 import android.widget.Toast
@@ -567,6 +570,12 @@ private fun McpServerRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .oneShotSource(
+                route = Route.McpServerDetail(server.id),
+                containerColor = MaterialTheme.colorScheme.surfaceBright,
+                shape = SettingsRowShape,
+                sourceKey = "ai-mcp-row-material-${server.id}",
+            )
             .clip(SettingsRowShape)
             .clickable(onClick = {
                 haptics.tap()

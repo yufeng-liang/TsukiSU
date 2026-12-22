@@ -190,6 +190,7 @@ import com.sukisu.ultra.ui.util.HomeStatusAlignment
 import com.sukisu.ultra.ui.util.HomeStatusStyle
 import com.sukisu.ultra.ui.util.ImageStorage
 import com.sukisu.ultra.ui.util.listItemOneShotSource
+import com.sukisu.ultra.ui.util.oneShotDialogSource
 import com.sukisu.ultra.ui.util.ThemePackageStorage
 import com.sukisu.ultra.ui.viewmodel.SettingsViewModel
 
@@ -2171,6 +2172,7 @@ fun ColorPaletteScreenMaterial(
         ThemeFullscreenPreviewDialog(
             show = showFullPreview,
             onDismiss = { showFullPreview = false },
+            cardOriginKey = THEME_PREVIEW_ONESHOT_KEY,
         ) { previewModifier, page ->
             if (page == 0) {
                 ThemePreviewMaterial(
@@ -2295,7 +2297,13 @@ private fun MaterialCompactPreviewCard(
 ) {
     val colors = MaterialTheme.colorScheme
     TonalCard(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .oneShotDialogSource(
+                originKey = THEME_PREVIEW_ONESHOT_KEY,
+                cornerRadius = 16.dp,
+                containerColor = backgroundAwareColor(MaterialTheme.colorScheme.surfaceBright),
+            ),
         shape = MaterialTheme.shapes.large,
         onClick = onClick,
     ) {

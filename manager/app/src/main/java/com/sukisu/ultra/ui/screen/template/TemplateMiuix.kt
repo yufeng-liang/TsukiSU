@@ -1,5 +1,9 @@
 package com.sukisu.ultra.ui.screen.template
 
+import com.sukisu.ultra.ui.navigation3.Route
+import com.sukisu.ultra.ui.util.oneShotSource
+import top.yukonga.miuix.kmp.basic.CardDefaults
+
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.*
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
@@ -292,7 +296,14 @@ private fun TemplateItem(
     onClick: () -> Unit,
 ) {
     AppCard(
-        modifier = Modifier.padding(bottom = 12.dp),
+        modifier = Modifier
+            .padding(bottom = 12.dp)
+            .oneShotSource(
+                route = Route.TemplateEditor(template, !template.local),
+                containerColor = colorScheme.surfaceContainer,
+                cornerRadius = CardDefaults.CornerRadius,
+                sourceKey = "template-miuix-${template.id}",
+            ),
         onClick = onClick,
         showIndication = true,
         pressFeedbackType = PressFeedbackType.Sink

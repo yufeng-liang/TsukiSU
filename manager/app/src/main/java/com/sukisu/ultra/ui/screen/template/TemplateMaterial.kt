@@ -1,5 +1,8 @@
 package com.sukisu.ultra.ui.screen.template
 
+import com.sukisu.ultra.ui.navigation3.Route
+import com.sukisu.ultra.ui.util.listItemOneShotSource
+
 import com.sukisu.ultra.ui.component.material.TopBarActionIcon
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.font.FontFamily
@@ -221,6 +224,10 @@ private fun TemplateItem(
     onClick: () -> Unit,
 ) {
     SegmentedListItem(
+        modifier = Modifier.listItemOneShotSource(
+            route = Route.TemplateEditor(template, !template.local),
+            sourceKey = "template-material-${template.id}",
+        ),
         onClick = onClick,
         headlineContent = { Text(template.name, fontWeight = FontWeight.Bold) },
         supportingContent = {

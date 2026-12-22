@@ -3,6 +3,8 @@ package com.sukisu.ultra.ui.screen.home
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import com.sukisu.ultra.ui.navigation3.Route
+import com.sukisu.ultra.ui.util.oneShotSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -104,6 +106,12 @@ fun ImmersiveStatusCardMiuix(
         AppCard(
                 modifier = Modifier
                     .heightIn(min = HomeStatusStyle.PillTouchTarget)
+                    .oneShotSource(
+                        route = Route.Install(),
+                        containerColor = colorScheme.surfaceContainer,
+                        cornerRadius = 24.dp,
+                        sourceKey = "home-immersive-pill-miuix",
+                    )
                     .border(
                         1.dp,
                         colorScheme.onSurface.copy(alpha = if (hasBackground) 0.14f else 0.08f),
@@ -177,6 +185,12 @@ fun ImmersiveStatusCardMiuix(
                 modifier = Modifier
                     .fillMaxWidth(widthFraction)
                     .height(HomeStatusStyle.scaledDp(HomeStatusStyle.BannerHeight, scale))
+                    .oneShotSource(
+                        route = Route.Install(),
+                        containerColor = colorScheme.surfaceContainer,
+                        shape = bannerShape,
+                        sourceKey = "home-immersive-banner-miuix",
+                    )
                     .clip(bannerShape)
                     .background(colorScheme.surfaceContainer)
                     .border(1.dp, borderColor, bannerShape)

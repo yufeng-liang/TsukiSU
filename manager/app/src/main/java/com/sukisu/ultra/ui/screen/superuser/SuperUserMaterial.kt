@@ -519,7 +519,11 @@ fun SuperUserPagerMaterial(
                             ) {
                                 Column {
                                     group.apps.forEach { app ->
-                                        SimpleAppItem(app = app) {
+                                        SimpleAppItem(
+                                            app = app,
+                                            profileUid = group.uid,
+                                            sourceKeyPrefix = "main",
+                                        ) {
                                             actions.onOpenProfile(group)
                                         }
                                     }
@@ -560,6 +564,8 @@ private fun SearchGroupItem(
                     SimpleAppItem(
                         app = app,
                         matched = group.matchedIdentifiers.contains(app.displayIdentifier),
+                        profileUid = group.uid,
+                        sourceKeyPrefix = "search",
                     ) {
                         closeSearch()
                         onOpenProfile(group)
@@ -574,11 +580,30 @@ private fun SearchGroupItem(
 private fun SimpleAppItem(
     app: AppInfo,
     matched: Boolean = false,
+    profileUid: Int? = null,
+    sourceKeyPrefix: String = "main",
     onNavigate: () -> Unit,
 ) {
     ListItem(
         onClick = onNavigate,
-        modifier = Modifier.padding(horizontal = 4.dp),
+        modifier = Modifier
+            .padding(horizontal = 4.dp)
+            .then(
+                if (profileUid != null) {
+                    Modifier.oneShotSource(
+                        route = Route.AppProfile(profileUid),
+                        containerColor = if (matched) {
+                            colorScheme.secondaryContainer
+                        } else {
+                            colorScheme.surfaceColorAtElevation(3.dp)
+                        },
+                        shape = MaterialTheme.shapes.extraSmall,
+                        sourceKey = "app-profile-material-$sourceKeyPrefix-$profileUid-${app.uid}",
+                    )
+                } else {
+                    Modifier
+                },
+            ),
         colors = ListItemDefaults.colors(
             containerColor = if (matched) {
                 colorScheme.secondaryContainer

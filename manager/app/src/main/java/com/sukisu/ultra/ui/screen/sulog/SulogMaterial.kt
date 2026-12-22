@@ -14,11 +14,16 @@ import androidx.compose.foundation.layout.captionBar
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -60,6 +65,9 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -80,6 +88,10 @@ import com.sukisu.ultra.ui.component.material.TopBarBackButton
 import com.sukisu.ultra.ui.component.statustag.StatusTag
 import com.sukisu.ultra.ui.util.SulogEntry
 import com.sukisu.ultra.ui.util.SulogEventFilter
+import com.sukisu.ultra.ui.util.DisableOneShotDialogDimBehind
+import com.sukisu.ultra.ui.util.OneShotCardDialogFrame
+import com.sukisu.ultra.ui.util.oneShotDialogSource
+import com.sukisu.ultra.ui.util.rememberOneShotCardDialogController
 
 @Composable
 fun SulogScreenMaterial(
@@ -289,11 +301,15 @@ private fun LazyListScope.sulogEntriesSection(
             itemsIndexed(entries, key = { index, entry -> "$index-${entry.key}" }) { index, entry ->
                 SegmentedItem(index = index, count = entries.size) {
                     SegmentedListItem(
-                        modifier = if (index < entries.lastIndex) {
+                        modifier = (if (index < entries.lastIndex) {
                             Modifier.padding(bottom = 2.dp)
                         } else {
                             Modifier
-                        },
+                        }).oneShotDialogSource(
+                            originKey = sulogOneShotKey(entry.key),
+                            cornerRadius = 16.dp,
+                            containerColor = colorScheme.surfaceBright,
+                        ),
                         onClick = { onEntryClick(entry) },
                         headlineContent = { Text(sulogEntryTitle(entry)) },
                         supportingContent = {
@@ -432,25 +448,63 @@ private fun SulogDetailDialog(
     entry: SulogEntry,
     onDismiss: () -> Unit,
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(sulogEntryTitle(entry)) },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState())
+    val originKey = remember(entry.key) { sulogOneShotKey(entry.key) }
+    val oneShot = rememberOneShotCardDialogController(originKey, onDismiss)
+    val requestClose = { oneShot.requestClose() }
+    Dialog(
+        onDismissRequest = requestClose,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+        ),
+    ) {
+        DisableOneShotDialogDimBehind()
+        OneShotCardDialogFrame(
+            controller = oneShot,
+            targetCornerRadius = 28.dp,
+            targetColor = colorScheme.surfaceContainerHigh,
+            containerModifier = Modifier
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(horizontal = 24.dp, vertical = 24.dp),
+        ) {
+            Surface(
+                shape = RoundedCornerShape(28.dp),
+                color = Color.Transparent,
             ) {
-                SelectionContainer {
+                Column(
+                    modifier = Modifier
+                        .widthIn(min = 280.dp, max = 520.dp)
+                        .padding(horizontal = 24.dp, vertical = 24.dp),
+                ) {
                     Text(
-                        text = sulogEntryDetailText(entry),
-                        fontFamily = FontFamily.Monospace,
+                        text = sulogEntryTitle(entry),
+                        style = typography.headlineSmall,
                     )
+                    Spacer(Modifier.height(16.dp))
+                    Column(
+                        modifier = Modifier
+                            .heightIn(max = 400.dp)
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        SelectionContainer {
+                            Text(
+                                text = sulogEntryDetailText(entry),
+                                style = typography.bodyMedium,
+                                fontFamily = FontFamily.Monospace,
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        TextButton(onClick = requestClose) {
+                            Text(stringResource(android.R.string.ok))
+                        }
+                    }
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(android.R.string.ok))
-            }
-        },
-    )
+        }
+    }
 }

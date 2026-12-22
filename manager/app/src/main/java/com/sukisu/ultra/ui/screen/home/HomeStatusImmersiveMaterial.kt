@@ -4,6 +4,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import com.sukisu.ultra.ui.navigation3.Route
+import com.sukisu.ultra.ui.util.oneShotSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -101,7 +103,13 @@ fun ImmersiveStatusCardMaterial(
     ) {
         Surface(
             modifier = Modifier
-                .heightIn(min = HomeStatusStyle.PillTouchTarget),
+                .heightIn(min = HomeStatusStyle.PillTouchTarget)
+                .oneShotSource(
+                    route = Route.Install(),
+                    containerColor = colors.surfaceContainer,
+                    shape = CircleShape,
+                    sourceKey = "home-immersive-pill-material",
+                ),
                 shape = CircleShape,
                 color = colors.surfaceContainer.copy(alpha = if (hasBackground) 0.9f else 1f),
                 contentColor = colors.onSurface,
@@ -165,6 +173,12 @@ fun ImmersiveStatusCardMaterial(
                 modifier = Modifier
                     .fillMaxWidth(widthFraction)
                     .height(HomeStatusStyle.scaledDp(HomeStatusStyle.BannerHeight, scale))
+                    .oneShotSource(
+                        route = Route.Install(),
+                        containerColor = colors.surfaceContainer,
+                        shape = bannerShape,
+                        sourceKey = "home-immersive-banner-material",
+                    )
                     .clip(bannerShape)
                     .background(colors.surfaceContainer)
                     .border(1.dp, borderColor, bannerShape)

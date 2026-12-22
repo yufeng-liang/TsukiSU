@@ -16,6 +16,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.CornerRadius
@@ -28,6 +29,7 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -286,21 +288,29 @@ internal fun OneShotCardDialogFrame(
             modifier = Modifier
                 .fillMaxSize()
                 .then(containerModifier),
+            contentAlignment = Alignment.Center,
         ) {
             Box(
                 modifier = Modifier
-                    .fillMaxSize()
                     .onGloballyPositioned { targetBounds = it.boundsInWindow() },
             ) {
                 Box(
                     modifier = Modifier
-                        .fillMaxSize()
                         .alpha(contentAlpha),
                 ) {
                     content()
                 }
             }
         }
+    }
+}
+
+/** 关掉 Dialog 自带的窗口遮罩，改由 [OneShotCardDialogFrame] 自己随动画进度画遮罩。 */
+@Composable
+internal fun DisableOneShotDialogDimBehind() {
+    val dialogWindow = (LocalView.current.parent as? android.view.WindowManager.DialogWindowProvider)?.window
+    SideEffect {
+        dialogWindow?.setDimAmount(0f)
     }
 }
 

@@ -42,6 +42,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.delay
+import com.sukisu.ultra.ui.util.OneShotCardDialogFrame
+import com.sukisu.ultra.ui.util.rememberOneShotCardDialogController
 
 /**
  * 全屏翻页看图浮层。左右滑动翻页、双击空白关闭、点遮罩关闭、右上角关闭按钮。
@@ -56,6 +58,7 @@ fun AiFullscreenPagerDialog(
     pageCount: Int,
     initialPage: Int = 0,
     originKeys: List<Any?> = emptyList(),
+    cardOriginKey: Any? = null,
     closeLabel: String,
     onDismiss: () -> Unit,
     content: @Composable (Modifier, Int) -> Unit,
@@ -74,8 +77,11 @@ fun AiFullscreenPagerDialog(
         currentOriginKey = { originKeys.getOrNull(pagerState.currentPage) },
         onDismiss = onDismiss,
     )
+    val cardOneShot = rememberOneShotCardDialogController(cardOriginKey, onDismiss)
+    val useCardOneShot = cardOriginKey != null
+    val transitionProgress = if (useCardOneShot) cardOneShot.progress else oneShot.progress
     val closeViewer: () -> Unit = {
-        oneShot.requestClose()
+        if (useCardOneShot) cardOneShot.requestClose() else oneShot.requestClose()
     }
     Dialog(
         onDismissRequest = closeViewer,
@@ -102,10 +108,11 @@ fun AiFullscreenPagerDialog(
                 pageIndicatorVisible = false
             }
         }
+        val pagerContent: @Composable () -> Unit = {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.78f * oneShot.progress.value))
+                .background(Color.Black.copy(alpha = 0.78f * transitionProgress.value))
                 .onSizeChanged { containerSize = it }
                 .pointerInput(Unit) {
                     detectTapGestures {
@@ -118,7 +125,7 @@ fun AiFullscreenPagerDialog(
                 modifier = Modifier
                     .fillMaxSize()
                     .windowInsetsPadding(WindowInsets.safeDrawing)
-                    .graphicsLayer { alpha = oneShot.progress.value },
+                    .graphicsLayer { alpha = transitionProgress.value },
             ) {
                 HorizontalPager(
                     state = pagerState,
@@ -181,6 +188,18 @@ fun AiFullscreenPagerDialog(
                     modifier = Modifier.fillMaxSize(),
                 )
             }
+        }
+        }
+        if (useCardOneShot) {
+            OneShotCardDialogFrame(
+                controller = cardOneShot,
+                targetCornerRadius = 0.dp,
+                targetColor = Color.Transparent,
+            ) {
+                pagerContent()
+            }
+        } else {
+            pagerContent()
         }
     }
 }

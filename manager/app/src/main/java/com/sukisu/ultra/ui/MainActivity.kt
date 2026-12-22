@@ -670,7 +670,7 @@ class MainActivity : ComponentActivity() {
                                 DynamicWallpaperScreen(card = key.card)
                             }
                             entry<Route.AppProfileTemplate>(swipeDismiss = swipeDismiss, transition = oneShotTransition) { AppProfileTemplateScreen() }
-                            entry<Route.TemplateEditor>(swipeDismiss = swipeDismiss) { key -> TemplateEditorScreen(key.template, key.readOnly) }
+                            entry<Route.TemplateEditor>(swipeDismiss = swipeDismiss, transition = oneShotTransition) { key -> TemplateEditorScreen(key.template, key.readOnly) }
                             entry<Route.AppProfile>(swipeDismiss = swipeDismiss, transition = oneShotTransition) { key -> AppProfileScreen(key.uid) }
                             entry<Route.ModuleRepo>(swipeDismiss = swipeDismiss) { key ->
                                 ModuleRepoScreen(selectedSourceId = key.selectedSourceId)
@@ -895,7 +895,7 @@ class MainActivity : ComponentActivity() {
                                 }
                                 // MCP 详情页已是独立路由：转场直接用 NavDisplay 的全局配置，
                                 // 与「聊天页 → 助手设置页」完全一致（下层页左移 25% 并淡出）。
-                                entry<Route.McpServerDetail>(swipeDismiss = swipeDismiss) { key ->
+                                entry<Route.McpServerDetail>(swipeDismiss = swipeDismiss, transition = oneShotTransition) { key ->
                                     if (!AiFeatureBridge.isAvailable) {
                                         LaunchedEffect(Unit) { navigator.pop() }
                                     } else {

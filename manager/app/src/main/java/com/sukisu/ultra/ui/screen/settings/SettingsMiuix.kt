@@ -55,6 +55,9 @@ import com.sukisu.ultra.ui.component.miuix.AppCard
 import com.sukisu.ultra.ui.component.miuix.GlassCard
 import com.sukisu.ultra.ui.component.miuix.AppScaffold
 import com.sukisu.ultra.ui.component.miuix.sinkPressFeedback
+import com.sukisu.ultra.ui.navigation3.Route
+import com.sukisu.ultra.ui.util.oneShotSource
+import top.yukonga.miuix.kmp.basic.CardDefaults
 import com.sukisu.ultra.ui.theme.LocalBackgroundImagePath
 import com.sukisu.ultra.ui.theme.LocalEnableBlur
 import com.sukisu.ultra.ui.theme.backgroundAwareCardColors
@@ -338,6 +341,12 @@ private fun AppearancePreferences(
             .bringIntoViewRequester(requester(SettingsSection.THEME))
             .settingsAnchorHighlight(SettingsSection.THEME, highlightedAnchor, colorScheme.onSurface)
             .sinkPressFeedback()
+            .oneShotSource(
+                route = Route.ColorPalette(),
+                containerColor = colorScheme.surfaceContainer,
+                cornerRadius = CardDefaults.CornerRadius,
+                sourceKey = "settings-miuix-theme",
+            )
     )
     // 主题商店入口已隐藏；原来的位置让给「备份与恢复」，从诊断与维护页提级上来。
     // 备份依赖管理器身份，非管理器身份下整行不渲染（与维护页原来的显示条件一致）。
@@ -359,6 +368,12 @@ private fun AppearancePreferences(
                 .bringIntoViewRequester(requester(SettingsSection.BACKUP))
                 .settingsAnchorHighlight(SettingsSection.BACKUP, highlightedAnchor, colorScheme.onSurface)
                 .sinkPressFeedback()
+                .oneShotSource(
+                    route = Route.Backup,
+                    containerColor = colorScheme.surfaceContainer,
+                    cornerRadius = CardDefaults.CornerRadius,
+                    sourceKey = "settings-miuix-backup",
+                )
         )
     }
 }
@@ -387,6 +402,12 @@ private fun ModuleUploadPreference(actions: SettingsScreenActions, highlightedAn
         modifier = Modifier
             .settingsAnchorHighlight(SettingsSection.MODULE_UPLOAD, highlightedAnchor, colorScheme.onSurface)
             .sinkPressFeedback()
+            .oneShotSource(
+                route = Route.ModuleUpload,
+                containerColor = colorScheme.surfaceContainer,
+                cornerRadius = CardDefaults.CornerRadius,
+                sourceKey = "settings-miuix-upload",
+            )
     )
 }
 
@@ -408,6 +429,12 @@ private fun AboutPreference(actions: SettingsScreenActions, highlightedAnchor: S
         modifier = Modifier
             .settingsAnchorHighlight(SettingsSection.ABOUT, highlightedAnchor, colorScheme.onSurface)
             .sinkPressFeedback()
+            .oneShotSource(
+                route = Route.About,
+                containerColor = colorScheme.surfaceContainer,
+                cornerRadius = CardDefaults.CornerRadius,
+                sourceKey = "settings-miuix-about",
+            )
     )
 }
 
@@ -423,6 +450,7 @@ private fun GroupEntryPreferences(
     @Composable
     fun entry(
         anchor: String,
+        route: Route,
         title: String,
         summary: String,
         icon: ImageVector,
@@ -433,7 +461,13 @@ private fun GroupEntryPreferences(
             modifier = Modifier
                 .bringIntoViewRequester(requester(anchor))
                 .settingsAnchorHighlight(anchor, highlightedAnchor, colorScheme.onSurface)
-                .sinkPressFeedback(),
+                .sinkPressFeedback()
+                .oneShotSource(
+                    route = route,
+                    containerColor = colorScheme.surfaceContainer,
+                    cornerRadius = CardDefaults.CornerRadius,
+                    sourceKey = "settings-miuix-$anchor",
+                ),
             summary = summary,
             startAction = {
                 Icon(
@@ -449,6 +483,7 @@ private fun GroupEntryPreferences(
 
     entry(
         anchor = SettingsSection.MODULE_SETTINGS_ENTRY,
+        route = Route.ModuleSettings,
         title = stringResource(R.string.settings_group_module),
         summary = stringResource(R.string.settings_group_module_summary),
         icon = Icons.Rounded.Extension,
@@ -456,6 +491,7 @@ private fun GroupEntryPreferences(
     )
     entry(
         anchor = SettingsSection.ROOT_SECURITY_ENTRY,
+        route = Route.RootSecurity,
         title = stringResource(R.string.settings_group_root_security),
         summary = stringResource(R.string.settings_group_root_security_summary),
         icon = Icons.Rounded.Security,
@@ -463,6 +499,7 @@ private fun GroupEntryPreferences(
     )
     entry(
         anchor = SettingsSection.MAINTENANCE_ENTRY,
+        route = Route.Maintenance,
         title = stringResource(R.string.settings_group_maintenance),
         summary = stringResource(R.string.settings_group_maintenance_summary),
         icon = Icons.Rounded.BugReport,

@@ -1,4 +1,7 @@
 package com.sukisu.ultra.ai
+
+import com.sukisu.ultra.ui.navigation3.Route
+import com.sukisu.ultra.ui.util.oneShotSource
 import com.sukisu.ultra.R
 
 import android.widget.Toast
@@ -659,6 +662,12 @@ private fun McpServerRowMiuix(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .oneShotSource(
+                route = Route.McpServerDetail(server.id),
+                containerColor = colorScheme.surfaceContainer,
+                cornerRadius = 12.dp,
+                sourceKey = "ai-mcp-row-miuix-${server.id}",
+            )
             .squircleClip(12.dp)
             .clickable(onClick = {
                 haptics.tap()

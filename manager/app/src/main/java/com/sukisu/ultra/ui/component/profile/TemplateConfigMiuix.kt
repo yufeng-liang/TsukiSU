@@ -1,5 +1,10 @@
 package com.sukisu.ultra.ui.component.profile
 
+import com.sukisu.ultra.ui.navigation3.Route
+import com.sukisu.ultra.ui.util.oneShotSource
+import top.yukonga.miuix.kmp.basic.CardDefaults
+import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
+
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -36,7 +41,12 @@ fun TemplateConfigMiuix(
 
     if (noTemplates) {
         ArrowPreference(
-            modifier = modifier,
+            modifier = modifier.oneShotSource(
+                route = Route.AppProfileTemplate,
+                containerColor = colorScheme.surfaceContainer,
+                cornerRadius = CardDefaults.CornerRadius,
+                sourceKey = "profile-template-manage-miuix",
+            ),
             title = stringResource(R.string.app_profile_template_create),
             startAction = {
                 Icon(

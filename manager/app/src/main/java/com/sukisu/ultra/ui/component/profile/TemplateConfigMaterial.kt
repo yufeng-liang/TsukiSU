@@ -1,5 +1,8 @@
 package com.sukisu.ultra.ui.component.profile
 
+import com.sukisu.ultra.ui.navigation3.Route
+import com.sukisu.ultra.ui.util.listItemOneShotSource
+
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ReadMore
@@ -85,6 +88,14 @@ fun TemplateConfigMaterial(
         content = buildList {
             add {
                 SegmentedListItem(
+                    modifier = if (noTemplates) {
+                        Modifier.listItemOneShotSource(
+                            route = Route.AppProfileTemplate,
+                            sourceKey = "profile-template-manage-material",
+                        )
+                    } else {
+                        Modifier
+                    },
                     headlineContent = { Text(stringResource(R.string.profile_template)) },
                     supportingContent = { Text(selectedTemplateName) },
                     trailingContent = {
