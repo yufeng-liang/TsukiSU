@@ -753,7 +753,9 @@ private fun AiToolExtrasMaterial(
     onFlashAsk: () -> Unit = {},
     onFlashCancel: () -> Unit = {},
 ) {
-    val shotPaths = listOfNotNull(message.imagePath) + message.imagePaths
+    val shotPaths = remember(message.id, message.imagePath, message.imagePaths) {
+        listOfNotNull(message.imagePath) + message.imagePaths
+    }
     var previewIndex by remember(message.id) { mutableStateOf<Int?>(null) }
     // 刷入卡片：宿主状态里的任务 id 与这条工具消息记下的 flashId 相同才画，
     // 否则刷新历史时会拿当前任务的状态去渲染旧消息。
@@ -911,7 +913,9 @@ private fun AiToolDetailSheetMaterial(
                 )
             }
             AiDetailDurationMaterial(duration)
-            val shotPaths = listOfNotNull(message.imagePath) + message.imagePaths
+            val shotPaths = remember(message.id, message.imagePath, message.imagePaths) {
+                listOfNotNull(message.imagePath) + message.imagePaths
+            }
             if (shotPaths.isNotEmpty()) {
                 var previewIndex by remember { mutableStateOf<Int?>(null) }
                 AiImageStrip(paths = shotPaths, onPreview = { previewIndex = it })

@@ -454,14 +454,15 @@ private fun DownloadCard(
                 contentAlignment = Alignment.Center,
             ) {
                 if (preview != null) {
+                    val request = remember(context, preview, thumbPx) {
+                        ImageRequest.Builder(context)
+                            .data(preview)
+                            .crossfade(true)
+                            .size(thumbPx, thumbPx)
+                            .build()
+                    }
                     Image(
-                        painter = rememberAsyncImagePainter(
-                            model = ImageRequest.Builder(context)
-                                .data(preview)
-                                .crossfade(true)
-                                .size(thumbPx, thumbPx)
-                                .build()
-                        ),
+                        painter = rememberAsyncImagePainter(model = request),
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),

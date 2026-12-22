@@ -6,6 +6,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -36,13 +37,15 @@ fun BottomBarIconContent(
     val file = iconPath?.takeIf { it.isNotBlank() }?.let(::File)?.takeIf { it.isFile }
     if (file != null) {
         val iconPx = with(LocalDensity.current) { size.roundToPx().coerceAtLeast(1) }
+        val context = LocalContext.current
+        val request = remember(context, file.path, iconPx) {
+            ImageRequest.Builder(context)
+                .data(file)
+                .size(iconPx, iconPx)
+                .build()
+        }
         Image(
-            painter = rememberAsyncImagePainter(
-                model = ImageRequest.Builder(LocalContext.current)
-                    .data(file)
-                    .size(iconPx, iconPx)
-                    .build()
-            ),
+            painter = rememberAsyncImagePainter(model = request),
             contentDescription = contentDescription,
             modifier = modifier.size(size),
             contentScale = ContentScale.Fit,

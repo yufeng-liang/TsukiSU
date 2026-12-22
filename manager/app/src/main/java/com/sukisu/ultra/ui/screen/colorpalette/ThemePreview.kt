@@ -693,12 +693,16 @@ private fun MiuixPreviewHeroCard(spec: ThemePreviewSpec) {
     val tagContent = if (isDark) UiSemanticColors.OnSuccessTagDark else UiSemanticColors.OnSuccessTagLight
 
     val cardImagePainter = spec.homeCardImagePath.takeIf { it.isNotEmpty() }?.let { path ->
-        rememberAsyncImagePainter(
-            model = ImageRequest.Builder(LocalContext.current)
+        val context = LocalContext.current
+        val request = remember(context, path, previewWidthPx, previewHeightPx) {
+            ImageRequest.Builder(context)
                 .data(File(path))
                 .crossfade(true)
                 .size(previewWidthPx, previewHeightPx)
-                .build(),
+                .build()
+        }
+        rememberAsyncImagePainter(
+            model = request,
             contentScale = ContentScale.Crop,
         )
     }
@@ -869,12 +873,16 @@ private fun MiuixPreviewImmersiveStatus(spec: ThemePreviewSpec) {
                     .background(colors.surfaceContainer)
                     .border(1.dp, colors.onSurface.copy(alpha = 0.2f), bannerShape)
             ) {
-                AsyncImage(
-                    model = ImageRequest.Builder(LocalContext.current)
+                val context = LocalContext.current
+                val cardRequest = remember(context, spec.homeCardImagePath) {
+                    ImageRequest.Builder(context)
                         .data(File(spec.homeCardImagePath))
                         .crossfade(true)
                         .precision(Precision.EXACT)
-                        .build(),
+                        .build()
+                }
+                AsyncImage(
+                    model = cardRequest,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     filterQuality = FilterQuality.High,
@@ -1281,12 +1289,16 @@ private fun MaterialPreviewHeroCard(spec: ThemePreviewSpec) {
     }
     val previewHeightPx = with(LocalDensity.current) { 148.dp.roundToPx().coerceAtLeast(1) }
     val cardImagePainter = spec.homeCardImagePath.takeIf { it.isNotEmpty() }?.let { path ->
-        rememberAsyncImagePainter(
-            model = ImageRequest.Builder(LocalContext.current)
+        val context = LocalContext.current
+        val request = remember(context, path, previewWidthPx, previewHeightPx) {
+            ImageRequest.Builder(context)
                 .data(File(path))
                 .crossfade(true)
                 .size(previewWidthPx, previewHeightPx)
-                .build(),
+                .build()
+        }
+        rememberAsyncImagePainter(
+            model = request,
             contentScale = ContentScale.Crop,
         )
     }
@@ -1442,12 +1454,16 @@ private fun MaterialPreviewImmersiveStatus(spec: ThemePreviewSpec) {
                     .background(colors.surfaceContainer)
                     .border(1.dp, colors.outline.copy(alpha = 0.24f), bannerShape)
             ) {
-                AsyncImage(
-                    model = ImageRequest.Builder(LocalContext.current)
+                val context = LocalContext.current
+                val cardRequest = remember(context, spec.homeCardImagePath) {
+                    ImageRequest.Builder(context)
                         .data(File(spec.homeCardImagePath))
                         .crossfade(true)
                         .precision(Precision.EXACT)
-                        .build(),
+                        .build()
+                }
+                AsyncImage(
+                    model = cardRequest,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     filterQuality = FilterQuality.High,

@@ -558,12 +558,16 @@ private fun ActiveStatusCard(
         heroConfiguration.screenHeightDp.dp.roundToPx().coerceAtLeast(1)
     }
     val cardImagePainter = state.homeCardImagePath.takeIf { it.isNotEmpty() }?.let { path ->
-        rememberAsyncImagePainter(
-            model = ImageRequest.Builder(LocalContext.current)
+        val context = LocalContext.current
+        val request = remember(context, path, heroMaxWidthPx, heroMaxHeightPx) {
+            ImageRequest.Builder(context)
                 .data(File(path))
                 .crossfade(true)
                 .size(heroMaxWidthPx, heroMaxHeightPx)
-                .build(),
+                .build()
+        }
+        rememberAsyncImagePainter(
+            model = request,
             contentScale = ContentScale.Crop,
         )
     }
