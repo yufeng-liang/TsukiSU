@@ -1061,15 +1061,6 @@ jobs:
           test -n "$APK"
           VERSION_CODE=$(python3 -c 'import re,sys; m=re.search(r"_(\d+)-(?:(?:arm64-v8a|armeabi-v7a|x86_64|riscv64)-)?release",sys.argv[1]); print(m.group(1) if m else "")' "$APK")
           test -n "$VERSION_CODE"
-          if ! gh release view manager-ci >/dev/null 2>&1; then
-            gh release create manager-ci --target "$GITHUB_SHA" --prerelease --latest=false \
-              --title "Manager CI ($VERSION_CODE)" --notes 'Rolling main-branch CI build. Experimental; may be unstable.'
-          fi
-          # Publish architecture-specific APKs with their original versioned names.
-          gh release view manager-ci --json assets --jq '.assets[].name' | while IFS= read -r name; do
-            gh release delete-asset manager-ci "$name" --yes
-          done
-          gh release upload manager-ci ci-release/split/*.apk --clobber
           {
             printf '## Manager CI\n\n'
             printf -- '- **Branch:** `main`\n'
@@ -1079,6 +1070,19 @@ jobs:
             printf '> Experimental build; may be unstable.\n\n### Recent changes\n\n'
             git log -5 --format='- %s (`%h`)' "$GITHUB_SHA"
           } > ci-release/notes.md
-          gh release edit manager-ci --prerelease --latest=false \
+          # 滚动 release 每次必须重建，不能只 edit/upload：
+          # GitHub 的 release 页面日期取发布日期，编辑标题、说明或覆盖上传资产都不会刷新它，
+          # 所以持续使用同一个 release 会一直显示最初创建时的“上个月”。
+          # 这里保留稳定的 manager-ci tag/URL，删掉旧 release 和 tag 后按当前提交重新发布，
+          # 既刷新发布时间，也保证下载地址不变。
+          if gh release view manager-ci >/dev/null 2>&1; then
+            gh release delete manager-ci --yes --cleanup-tag
+          else
+            # 没有 release 但残留同名 tag 时清掉，避免 create 时复用旧提交。
+            gh api -X DELETE "repos/$GH_REPO/git/ref/tags/manager-ci" >/dev/null 2>&1 || true
+          fi
+          gh release create manager-ci ci-release/split/*.apk \
+            --target "$GITHUB_SHA" \
+            --prerelease --latest=false \
             --title "Manager CI ($VERSION_CODE)" \
             --notes-file ci-release/notes.md
