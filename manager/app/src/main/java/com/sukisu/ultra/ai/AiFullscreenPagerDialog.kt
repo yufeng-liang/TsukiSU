@@ -55,6 +55,7 @@ fun AiFullscreenPagerDialog(
     show: Boolean,
     pageCount: Int,
     initialPage: Int = 0,
+    originKeys: List<Any?> = emptyList(),
     closeLabel: String,
     onDismiss: () -> Unit,
     content: @Composable (Modifier, Int) -> Unit,
@@ -62,12 +63,19 @@ fun AiFullscreenPagerDialog(
     if (!show || pageCount <= 0) return
     val haptics = rememberAiHaptics()
     val initialClampedPage = initialPage.coerceIn(0, pageCount - 1)
-    var displayedPage by remember { mutableIntStateOf(initialClampedPage) }
+    val pagerState = rememberPagerState(
+        initialPage = initialClampedPage,
+        pageCount = { pageCount },
+    )
     var containerSize by remember { mutableStateOf(IntSize.Zero) }
-    val oneShot = rememberAiImageOneShot(containerSize = containerSize, onDismiss = onDismiss)
+    val oneShot = rememberAiImageOneShot(
+        containerSize = containerSize,
+        initialOriginKey = originKeys.getOrNull(initialClampedPage),
+        currentOriginKey = { originKeys.getOrNull(pagerState.currentPage) },
+        onDismiss = onDismiss,
+    )
     val closeViewer: () -> Unit = {
-        // 用户左右翻过页后没有当前页对应的源缩略图位置，直接关闭避免缩回成另一张图。
-        oneShot.requestClose(animate = displayedPage == initialClampedPage)
+        oneShot.requestClose()
     }
     Dialog(
         onDismissRequest = closeViewer,
@@ -79,13 +87,6 @@ fun AiFullscreenPagerDialog(
         // 黑色半透明看图浮层：固定用浅色系统栏图标，并隐藏状态栏铺满全屏。
         DialogSystemBarAppearance(darkTheme = true, hideStatusBar = true)
         DisableDialogDimBehind()
-        val pagerState = rememberPagerState(
-            initialPage = initialClampedPage,
-            pageCount = { pageCount },
-        )
-        LaunchedEffect(pagerState.currentPage) {
-            displayedPage = pagerState.currentPage
-        }
         // 页码只在大图打开或左右切页后短暂显示 1.5 秒，之后自动隐藏，避免干扰看图。
         var pageIndicatorVisible by remember(pageCount) { mutableStateOf(pageCount > 1) }
         var pageIndicatorGeneration by remember { mutableIntStateOf(0) }

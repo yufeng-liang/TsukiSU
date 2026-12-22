@@ -81,11 +81,11 @@ import com.sukisu.ultra.ai.AiImagePagerDialog
 import com.sukisu.ultra.ai.AiPreviewImage
 import com.sukisu.ultra.ai.AiPreviewPlaceholder
 import com.sukisu.ultra.ai.PREVIEW_RETRY_DELAYS_MS
+import com.sukisu.ultra.ai.RegisterAiImageOneShot
 import com.sukisu.ultra.ai.decodeAiInlineImage
 import com.sukisu.ultra.ai.extractBase64FromDataUri
 import com.sukisu.ultra.ai.isTransientPreviewNetworkError
 import com.sukisu.ultra.ai.onAiImageBoundsChanged
-import com.sukisu.ultra.ai.recordAiImageOneShot
 import com.sukisu.ultra.ui.util.rememberVpnActive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -114,6 +114,7 @@ internal fun CoolapkPostContent(
 ) {
     val blocks = remember(fragment) { parseCoolapkPost(fragment) }
     val images = remember(fragment) { extractCoolapkPostImages(fragment) }
+    val originKeysByUrl = remember(images) { images.associate { it.url to Any() } }
     val colors = remember(darkTheme) { coolapkPostColors(darkTheme) }
     val currentOnExternalLink by rememberUpdatedState(onExternalLink)
     var preview by remember(fragment) { mutableStateOf<CoolapkPostGallery?>(null) }
@@ -152,6 +153,7 @@ internal fun CoolapkPostContent(
                 is CoolapkBlock.Image -> PostImage(
                     block = block,
                     colors = colors,
+                    originKey = originKeysByUrl[block.url],
                     onImageLoaded = { painter, size -> registerPostImage(block.url, painter, size) },
                     onExternalLink = currentOnExternalLink,
                     onClick = { openPostGallery(block.url) },
@@ -160,6 +162,7 @@ internal fun CoolapkPostContent(
                 is CoolapkBlock.Quote -> PostQuote(
                     blocks = block.blocks,
                     colors = colors,
+                    originKeysByUrl = originKeysByUrl,
                     onExternalLink = currentOnExternalLink,
                     onImageLoaded = registerPostImage,
                     onImageClick = openPostGallery,
@@ -182,6 +185,7 @@ internal fun CoolapkPostContent(
                     placeholder = loadedPostImages[image.url],
                 )
             },
+            originKeys = gallery.images.map { image -> originKeysByUrl.getValue(image.url) },
             initialPage = gallery.initialIndex,
             closeLabel = stringResource(R.string.ai_image_close),
             onDismiss = { preview = null },
@@ -787,6 +791,7 @@ private fun coolapkImageAspectRatioFromUrl(url: String): Float? {
 private fun PostImage(
     block: CoolapkBlock.Image,
     colors: CoolapkPostColors,
+    originKey: Any?,
     onImageLoaded: (Painter, Size) -> Unit,
     onExternalLink: (String) -> Unit,
     onClick: () -> Unit,
@@ -801,6 +806,14 @@ private fun PostImage(
     var failure by remember(block.url) { mutableStateOf<Throwable?>(null) }
     var bounds by remember(block.url) { mutableStateOf<Rect?>(null) }
     var loadedPlaceholder by remember(block.url) { mutableStateOf<AiPreviewPlaceholder?>(null) }
+    val sourceScale = if (block.isCover) ContentScale.Crop else ContentScale.FillWidth
+    RegisterAiImageOneShot(
+        originKey = originKey,
+        bounds = bounds,
+        cornerRadiusDp = if (block.isCover) 8f else 6f,
+        placeholder = loadedPlaceholder,
+        contentScale = sourceScale,
+    )
     val fallbackRatio = remember(block.url, block.isCover) {
         if (block.isCover) 1264f / 568f else coolapkImageAspectRatioFromUrl(block.url) ?: (16f / 9f)
     }
@@ -854,15 +867,7 @@ private fun PostImage(
                 .clip(imageShape)
                 .background(colors.codeBg)
                 .then(if (block.isCover) Modifier else Modifier.border(1.dp, colors.border, imageShape))
-                .clickable {
-                    recordAiImageOneShot(
-                        bounds = bounds,
-                        cornerRadiusDp = if (block.isCover) 8f else 6f,
-                        placeholder = loadedPlaceholder,
-                        contentScale = if (block.isCover) ContentScale.Crop else ContentScale.FillWidth,
-                    )
-                    onClick()
-                },
+                .clickable { onClick() },
             onError = { state ->
                 failure = state.result.throwable
             },
@@ -1036,6 +1041,7 @@ private fun PostLinkCard(
 private fun PostQuote(
     blocks: List<CoolapkBlock>,
     colors: CoolapkPostColors,
+    originKeysByUrl: Map<String, Any>,
     onExternalLink: (String) -> Unit,
     onImageLoaded: (String, Painter, Size) -> Unit,
     onImageClick: (String) -> Unit,
@@ -1068,6 +1074,7 @@ private fun PostQuote(
                 is CoolapkBlock.Image -> PostImage(
                     block = block,
                     colors = colors,
+                    originKey = originKeysByUrl[block.url],
                     onImageLoaded = { painter, size -> onImageLoaded(block.url, painter, size) },
                     onExternalLink = onExternalLink,
                     onClick = { onImageClick(block.url) },
@@ -1076,6 +1083,7 @@ private fun PostQuote(
                 is CoolapkBlock.Quote -> PostQuote(
                     blocks = block.blocks,
                     colors = colors,
+                    originKeysByUrl = originKeysByUrl,
                     onExternalLink = onExternalLink,
                     onImageLoaded = onImageLoaded,
                     onImageClick = onImageClick,

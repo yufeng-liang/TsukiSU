@@ -65,6 +65,7 @@ fun PendingImagesRow(
 ) {
     if (images.isEmpty()) return
     var previewIndex by remember { mutableStateOf<Int?>(null) }
+    val originKeys = remember(images) { images.map { Any() } }
     val thumbnails = remember(images.map { it.base64 }) { images.map { decodeAiThumbnail(it.base64) } }
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         // 每张缩略图按输入区宽度五等分：5 张刚好排满一行，超过 5 张自动换行。
@@ -77,24 +78,23 @@ fun PendingImagesRow(
             images.forEachIndexed { index, _ ->
                 val bitmap = thumbnails.getOrNull(index)
                 var bounds by remember(index, bitmap) { mutableStateOf<Rect?>(null) }
+                RegisterAiImageOneShot(
+                    originKey = originKeys.getOrNull(index),
+                    bounds = bounds,
+                    cornerRadiusDp = 10f,
+                    placeholder = bitmap?.let {
+                        AiPreviewPlaceholder(
+                            painter = BitmapPainter(it),
+                            size = Size(it.width.toFloat(), it.height.toFloat()),
+                        )
+                    },
+                    contentScale = ContentScale.Crop,
+                )
                 Box(
                     modifier = Modifier
                         .size(itemSize)
                         .onAiImageBoundsChanged { bounds = it }
-                        .clickable {
-                            recordAiImageOneShot(
-                                bounds = bounds,
-                                cornerRadiusDp = 10f,
-                                placeholder = bitmap?.let {
-                                    AiPreviewPlaceholder(
-                                        painter = BitmapPainter(it),
-                                        size = Size(it.width.toFloat(), it.height.toFloat()),
-                                    )
-                                },
-                                contentScale = ContentScale.Crop,
-                            )
-                            previewIndex = index
-                        },
+                        .clickable { previewIndex = index },
                 ) {
                     Surface(
                         modifier = Modifier.fillMaxSize(),
@@ -133,6 +133,7 @@ fun PendingImagesRow(
     }
     AiPendingImagePreviewHost(
         images = images,
+        originKeys = originKeys,
         initialIndex = previewIndex,
         onDismiss = { previewIndex = null },
         thumbnails = thumbnails,
@@ -197,6 +198,7 @@ fun SentImagesRow(
 ) {
     if (images.isEmpty()) return
     var previewIndex by remember { mutableStateOf<Int?>(null) }
+    val originKeys = remember(images) { images.map { Any() } }
     val haptics = rememberAiHaptics()
     val thumbnails = remember(images.map { it.base64 }) { images.map { decodeAiThumbnail(it.base64) } }
     // 消息里最多 5 张图，窄屏放不下一行时自动换行，而不是把用户气泡顶出屏幕。
@@ -209,6 +211,16 @@ fun SentImagesRow(
             val bitmap = thumbnails.getOrNull(index)
             if (bitmap != null) {
                 var bounds by remember(index, bitmap) { mutableStateOf<Rect?>(null) }
+                RegisterAiImageOneShot(
+                    originKey = originKeys.getOrNull(index),
+                    bounds = bounds,
+                    cornerRadiusDp = 10f,
+                    placeholder = AiPreviewPlaceholder(
+                        painter = BitmapPainter(bitmap),
+                        size = Size(bitmap.width.toFloat(), bitmap.height.toFloat()),
+                    ),
+                    contentScale = ContentScale.Crop,
+                )
                 Image(
                     bitmap = bitmap,
                     contentDescription = stringResource(R.string.ai_image_preview),
@@ -217,15 +229,6 @@ fun SentImagesRow(
                         .clip(RoundedCornerShape(10.dp))
                         .onAiImageBoundsChanged { bounds = it }
                         .clickable {
-                            recordAiImageOneShot(
-                                bounds = bounds,
-                                cornerRadiusDp = 10f,
-                                placeholder = AiPreviewPlaceholder(
-                                    painter = BitmapPainter(bitmap),
-                                    size = Size(bitmap.width.toFloat(), bitmap.height.toFloat()),
-                                ),
-                                contentScale = ContentScale.Crop,
-                            )
                             haptics.tap()
                             previewIndex = index
                         },
@@ -244,6 +247,7 @@ fun SentImagesRow(
     }
     AiPendingImagePreviewHost(
         images = images,
+        originKeys = originKeys,
         initialIndex = previewIndex,
         onDismiss = { previewIndex = null },
         thumbnails = thumbnails,

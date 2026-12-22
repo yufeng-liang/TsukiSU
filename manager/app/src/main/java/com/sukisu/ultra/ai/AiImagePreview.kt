@@ -100,12 +100,17 @@ private object AiLoadedThumbnailCache {
  * 全屏看图复用 [AiImagePagerDialog]（底层是 rikkahub 同款 image-viewer 库），同一条消息里的多张图可左右滑动。
  */
 @Composable
-internal fun AiImageStrip(paths: List<String>, onPreview: (Int) -> Unit) {
+internal fun AiImageStrip(
+    paths: List<String>,
+    originKeys: List<Any>,
+    onPreview: (Int) -> Unit,
+) {
     if (paths.isEmpty()) return
     val haptics = rememberAiHaptics()
     if (paths.size == 1) {
         AiImageThumb(
             path = paths[0],
+            originKey = originKeys.getOrNull(0),
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 120.dp, max = 240.dp),
@@ -127,6 +132,7 @@ internal fun AiImageStrip(paths: List<String>, onPreview: (Int) -> Unit) {
             paths.forEachIndexed { index, path ->
                 AiImageThumb(
                     path = path,
+                    originKey = originKeys.getOrNull(index),
                     modifier = Modifier
                         .width(tileWidth)
                         .height(140.dp),
@@ -146,6 +152,7 @@ private enum class AiImageThumbState { Loading, Loaded, Failed }
 @Composable
 private fun AiImageThumb(
     path: String,
+    originKey: Any?,
     modifier: Modifier,
     onLoaded: (AiPreviewPlaceholder) -> Unit,
     onClick: () -> Unit,
@@ -153,17 +160,17 @@ private fun AiImageThumb(
     val context = LocalContext.current
     var state by remember(path) { mutableStateOf(AiImageThumbState.Loading) }
     var bounds by remember(path) { mutableStateOf<Rect?>(null) }
+    var loadedPlaceholder by remember(path) { mutableStateOf<AiPreviewPlaceholder?>(null) }
+    RegisterAiImageOneShot(
+        originKey = originKey,
+        bounds = bounds,
+        cornerRadiusDp = 12f,
+        placeholder = loadedPlaceholder,
+    )
     val clickModifier = if (state == AiImageThumbState.Failed) {
         Modifier
     } else {
-        Modifier.clickable(onClick = {
-            recordAiImageOneShot(
-                bounds = bounds,
-                cornerRadiusDp = 12f,
-                placeholder = AiLoadedThumbnailCache.get(path),
-            )
-            onClick()
-        })
+        Modifier.clickable(onClick = onClick)
     }
     Box(
         modifier = modifier
@@ -206,7 +213,9 @@ private fun AiImageThumb(
                             val painter = imageState.painter
                             val size = painter.intrinsicSize
                             if (size.isSpecified && size.width > 0f && size.height > 0f) {
-                                onLoaded(AiPreviewPlaceholder(painter, size))
+                                val placeholder = AiPreviewPlaceholder(painter, size)
+                                loadedPlaceholder = placeholder
+                                onLoaded(placeholder)
                             }
                         }
 
@@ -232,13 +241,19 @@ private fun AiImageThumb(
 
 /** 已发送的工具图 / AI 生图的全屏看图宿主：initialIndex 为 null 时不显示，非 null 时打开对应那一页。 */
 @Composable
-internal fun AiImagePreviewHost(paths: List<String>, initialIndex: Int?, onDismiss: () -> Unit) {
+internal fun AiImagePreviewHost(
+    paths: List<String>,
+    originKeys: List<Any>,
+    initialIndex: Int?,
+    onDismiss: () -> Unit,
+) {
     if (initialIndex == null || paths.isEmpty()) return
     val images = remember(paths) {
         paths.map { path -> AiPreviewImage.LocalFile(path, AiLoadedThumbnailCache.get(path)) }
     }
     AiImagePagerDialog(
         images = images,
+        originKeys = originKeys,
         initialPage = initialIndex,
         closeLabel = stringResource(R.string.ai_image_close),
         onDismiss = onDismiss,
@@ -249,6 +264,7 @@ internal fun AiImagePreviewHost(paths: List<String>, initialIndex: Int?, onDismi
 @Composable
 internal fun AiPendingImagePreviewHost(
     images: List<AiImage>,
+    originKeys: List<Any>,
     initialIndex: Int?,
     onDismiss: () -> Unit,
     thumbnails: List<ImageBitmap?> = emptyList(),
@@ -267,6 +283,7 @@ internal fun AiPendingImagePreviewHost(
     }
     AiImagePagerDialog(
         images = previewImages,
+        originKeys = originKeys,
         initialPage = initialIndex,
         closeLabel = stringResource(R.string.ai_image_close),
         onDismiss = onDismiss,

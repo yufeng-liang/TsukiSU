@@ -88,24 +88,22 @@ internal fun AiMarkdownImage(
     var loadedPlaceholder by remember(image.url) { mutableStateOf<AiPreviewPlaceholder?>(null) }
     // 把同一条消息里的所有 Markdown 图片登记到共享列表，点开任意一张都能左右滑看其它图片。
     val gallery = LocalAiMarkdownImageGallery.current
-    val galleryToken = remember { arrayOfNulls<Any>(1) }
+    val originKey = remember { Any() }
     val onPlaceholderLoaded: (AiPreviewPlaceholder) -> Unit = { placeholder ->
         if (loadedPlaceholder?.painter !== placeholder.painter) {
             loadedPlaceholder = placeholder
-            gallery?.updatePlaceholder(galleryToken[0], placeholder)
+            gallery?.updatePlaceholder(originKey, placeholder)
         }
     }
     DisposableEffect(gallery, previewImage) {
-        val token = if (gallery != null && previewImage != null) gallery.register(previewImage) else null
-        galleryToken[0] = token
-        loadedPlaceholder?.let { gallery?.updatePlaceholder(token, it) }
-        onDispose {
-            gallery?.unregister(token)
-            if (galleryToken[0] === token) galleryToken[0] = null
+        if (gallery != null && previewImage != null) {
+            gallery.register(originKey, previewImage)
+            loadedPlaceholder?.let { gallery.updatePlaceholder(originKey, it) }
         }
+        onDispose { gallery?.unregister(originKey) }
     }
     LaunchedEffect(loadedPlaceholder) {
-        gallery?.updatePlaceholder(galleryToken[0], loadedPlaceholder)
+        gallery?.updatePlaceholder(originKey, loadedPlaceholder)
     }
     var previewOpen by remember(image.url) { mutableStateOf(false) }
     val shimmerColor = remember(placeholderBackground) {
@@ -118,6 +116,7 @@ internal fun AiMarkdownImage(
 
     when (source) {
         is AiMarkdownImageSource.Network -> AiMarkdownNetworkImage(
+            originKey = originKey,
             url = source.url,
             headers = headers,
             image = image,
@@ -169,18 +168,17 @@ internal fun AiMarkdownImage(
                     }
                     LaunchedEffect(placeholder) { onPlaceholderLoaded(placeholder) }
                     var inlineBounds by remember(image.url, shown) { mutableStateOf<Rect?>(null) }
+                    RegisterAiImageOneShot(
+                        originKey = originKey,
+                        bounds = inlineBounds,
+                        cornerRadiusDp = 8f,
+                        placeholder = placeholder,
+                    )
                     BoxWithConstraints(
                         modifier = modifier
                             .clip(RoundedCornerShape(8.dp))
                             .onAiImageBoundsChanged { inlineBounds = it }
-                            .clickable {
-                                recordAiImageOneShot(
-                                    bounds = inlineBounds,
-                                    cornerRadiusDp = 8f,
-                                    placeholder = placeholder,
-                                )
-                                previewOpen = true
-                            },
+                            .clickable { previewOpen = true },
                     ) {
                         val density = LocalDensity.current
                         val hasBoundedWidth = constraints.hasBoundedWidth
@@ -216,13 +214,15 @@ internal fun AiMarkdownImage(
         )
     }
     if (previewOpen && previewImage != null) {
-        val token = galleryToken[0]
         val galleryImages = gallery?.snapshot().orEmpty()
+        val galleryKeys = gallery?.originKeys().orEmpty()
         val fallbackImage = previewImage.withPlaceholder(loadedPlaceholder)
         val pagerImages = galleryImages.takeIf { it.isNotEmpty() } ?: listOfNotNull(fallbackImage)
-        val page = gallery?.indexOf(token)?.takeIf { it in pagerImages.indices } ?: 0
+        val pagerKeys = galleryKeys.takeIf { it.size == pagerImages.size } ?: listOf(originKey)
+        val page = gallery?.indexOf(originKey)?.takeIf { it in pagerImages.indices } ?: 0
         AiImagePagerDialog(
             images = pagerImages,
+            originKeys = pagerKeys,
             initialPage = page,
             closeLabel = stringResource(R.string.ai_image_close),
             onDismiss = { previewOpen = false },
@@ -232,6 +232,7 @@ internal fun AiMarkdownImage(
 
 @Composable
 private fun AiMarkdownNetworkImage(
+    originKey: Any,
     url: String,
     headers: Map<String, String>,
     image: MarkdownInline.Image,
@@ -262,6 +263,12 @@ private fun AiMarkdownNetworkImage(
     var placeholderReported by remember(url) { mutableStateOf(false) }
     var bounds by remember(url) { mutableStateOf<Rect?>(null) }
     var loadedPlaceholder by remember(url) { mutableStateOf<AiPreviewPlaceholder?>(null) }
+    RegisterAiImageOneShot(
+        originKey = originKey,
+        bounds = if (failed) null else bounds,
+        cornerRadiusDp = 8f,
+        placeholder = if (failed) null else loadedPlaceholder,
+    )
 
     if (failed) {
         AiMarkdownImagePlaceholder(
@@ -276,14 +283,7 @@ private fun AiMarkdownNetworkImage(
             modifier = modifier
                 .clip(RoundedCornerShape(8.dp))
                 .onAiImageBoundsChanged { bounds = it }
-                .clickable {
-                    recordAiImageOneShot(
-                        bounds = bounds,
-                        cornerRadiusDp = 8f,
-                        placeholder = loadedPlaceholder,
-                    )
-                    onClick()
-                },
+                .clickable { onClick() },
         ) {
             AsyncImage(
                 model = request,
@@ -397,10 +397,8 @@ internal class AiMarkdownImageGallery {
     private val entries = mutableStateListOf<Entry>()
     private var nextOrder = 0L
 
-    fun register(image: AiPreviewImage): Any {
-        val token = Any()
+    fun register(token: Any, image: AiPreviewImage) {
         entries += Entry(token, image, nextOrder++)
-        return token
     }
 
     fun unregister(token: Any?) {
@@ -427,6 +425,9 @@ internal class AiMarkdownImageGallery {
     }
 
     fun snapshot(): List<AiPreviewImage> = entries.map { it.image }
+
+    /** 与 [snapshot] 一一对应的缩略图登记 key，供看图浮层按当前页解析缩略图位置。 */
+    fun originKeys(): List<Any> = entries.map { it.token }
 
     fun indexOf(token: Any?): Int =
         if (token == null) -1 else entries.indexOfFirst { it.token === token }

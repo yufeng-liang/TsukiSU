@@ -186,6 +186,7 @@ internal sealed interface AiPreviewImage {
 @Composable
 internal fun AiImagePagerDialog(
     images: List<AiPreviewImage>,
+    originKeys: List<Any?> = emptyList(),
     initialPage: Int,
     closeLabel: String,
     onDismiss: () -> Unit,
@@ -316,10 +317,14 @@ internal fun AiImagePagerDialog(
     }
 
     val initialClampedPage = initialPage.coerceIn(0, images.lastIndex)
-    val oneShot = rememberAiImageOneShot(containerSize = containerSize, onDismiss = onDismiss)
+    val oneShot = rememberAiImageOneShot(
+        containerSize = containerSize,
+        initialOriginKey = originKeys.getOrNull(initialClampedPage),
+        currentOriginKey = { originKeys.getOrNull(state.currentPage) },
+        onDismiss = onDismiss,
+    )
     val closeViewer: () -> Unit = {
-        // 用户左右翻过页后没有当前页对应的源缩略图位置，直接关闭避免缩回成另一张图。
-        oneShot.requestClose(animate = state.currentPage == initialClampedPage)
+        oneShot.requestClose()
     }
     Dialog(
         onDismissRequest = closeViewer,

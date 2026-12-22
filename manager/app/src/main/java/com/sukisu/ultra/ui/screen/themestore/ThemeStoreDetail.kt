@@ -93,8 +93,8 @@ import coil.request.ImageRequest
 import com.sukisu.ultra.BuildConfig
 import com.sukisu.ultra.R
 import com.sukisu.ultra.ai.AiPreviewPlaceholder
+import com.sukisu.ultra.ai.RegisterAiImageOneShot
 import com.sukisu.ultra.ai.onAiImageBoundsChanged
-import com.sukisu.ultra.ai.recordAiImageOneShot
 import com.sukisu.ultra.data.model.ThemeComment
 import com.sukisu.ultra.data.model.ThemeStoreEntry
 import com.sukisu.ultra.data.repository.ThemeStoreRepository
@@ -182,6 +182,7 @@ internal fun ThemeStoreDetailScreen(
     val galleryImages = remember(previewUrl, screenshotUrls) {
         (listOfNotNull(previewUrl) + screenshotUrls).distinct()
     }
+    val galleryOriginKeys = remember(galleryImages) { galleryImages.map { Any() } }
     val pageContainer = MaterialTheme.colorScheme.surface
 
     ExpressiveScaffold(
@@ -268,6 +269,7 @@ internal fun ThemeStoreDetailScreen(
             item(key = "gallery") {
                 ThemeStoreGallery(
                     images = galleryImages,
+                    originKeys = galleryOriginKeys,
                     token = item.source.token,
                     onImageClick = { galleryViewerIndex = it },
                 )
@@ -587,6 +589,7 @@ internal fun ThemeStoreDetailScreen(
             show = true,
             pageCount = galleryImages.size,
             initialPage = viewerIndex.coerceIn(0, galleryImages.lastIndex),
+            originKeys = galleryOriginKeys,
             onDismiss = { galleryViewerIndex = -1 },
         ) { modifier, page ->
             AsyncImage(
@@ -663,6 +666,7 @@ private fun ThemeStoreDownloadProgressCard(
 @Composable
 private fun ThemeStoreGallery(
     images: List<String>,
+    originKeys: List<Any>,
     token: String,
     onImageClick: (Int) -> Unit,
 ) {
@@ -699,6 +703,7 @@ private fun ThemeStoreGallery(
                 ThemeGalleryImage(
                     url = url,
                     token = token,
+                    originKey = originKeys.getOrNull(index),
                     portraitWidth = portraitWidth,
                     landscapeWidth = landscapeWidth,
                     onClick = { onImageClick(index) },
@@ -712,6 +717,7 @@ private fun ThemeStoreGallery(
 private fun ThemeGalleryImage(
     url: String,
     token: String,
+    originKey: Any?,
     portraitWidth: Dp,
     landscapeWidth: Dp,
     onClick: () -> Unit,
@@ -741,6 +747,19 @@ private fun ThemeGalleryImage(
     val showBackdrop = rawAspectRatio != null &&
         kotlin.math.abs(rawAspectRatio - aspectRatio) > 0.02f
     var bounds by remember(url) { mutableStateOf<Rect?>(null) }
+    val oneShotPlaceholder = intrinsic.takeIf {
+        it.width > 0f && it.height > 0f &&
+            it.width.isFinite() && it.height.isFinite()
+    }?.let { AiPreviewPlaceholder(painter, it) }
+    RegisterAiImageOneShot(
+        originKey = originKey,
+        bounds = bounds,
+        cornerRadiusDp = 16f,
+        placeholder = oneShotPlaceholder,
+        contentScale = ContentScale.Fit,
+        targetHorizontalPaddingDp = 8f,
+        targetVerticalPaddingDp = 44f,
+    )
 
     Box(
         modifier = Modifier
@@ -751,21 +770,7 @@ private fun ThemeGalleryImage(
             .onAiImageBoundsChanged { bounds = it }
             .clickable(
                 onClickLabel = stringResource(R.string.theme_store_view_image),
-                onClick = {
-                    val placeholder = intrinsic.takeIf {
-                        it.width > 0f && it.height > 0f &&
-                            it.width.isFinite() && it.height.isFinite()
-                    }?.let { AiPreviewPlaceholder(painter, it) }
-                    recordAiImageOneShot(
-                        bounds = bounds,
-                        cornerRadiusDp = 16f,
-                        placeholder = placeholder,
-                        contentScale = ContentScale.Fit,
-                        targetHorizontalPaddingDp = 8f,
-                        targetVerticalPaddingDp = 44f,
-                    )
-                    onClick()
-                },
+                onClick = { onClick() },
             ),
     ) {
         if (showBackdrop) {

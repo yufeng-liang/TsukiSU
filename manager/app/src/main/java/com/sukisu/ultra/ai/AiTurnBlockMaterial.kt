@@ -749,6 +749,7 @@ private fun AiToolExtrasMaterial(
     onFlashCancel: () -> Unit = {},
 ) {
     val shotPaths = listOfNotNull(message.imagePath) + message.imagePaths
+    val shotOriginKeys = remember(shotPaths) { shotPaths.map { Any() } }
     var previewIndex by remember(message.id) { mutableStateOf<Int?>(null) }
     // 刷入卡片：宿主状态里的任务 id 与这条工具消息记下的 flashId 相同才画，
     // 否则刷新历史时会拿当前任务的状态去渲染旧消息。
@@ -784,9 +785,10 @@ private fun AiToolExtrasMaterial(
         }
     }
     if (shotPaths.isNotEmpty()) {
-        AiImageStrip(paths = shotPaths, onPreview = { previewIndex = it })
+        AiImageStrip(paths = shotPaths, originKeys = shotOriginKeys, onPreview = { previewIndex = it })
         AiImagePreviewHost(
             paths = shotPaths,
+            originKeys = shotOriginKeys,
             initialIndex = previewIndex,
             onDismiss = { previewIndex = null },
         )
@@ -909,9 +911,11 @@ private fun AiToolDetailSheetMaterial(
             val shotPaths = listOfNotNull(message.imagePath) + message.imagePaths
             if (shotPaths.isNotEmpty()) {
                 var previewIndex by remember { mutableStateOf<Int?>(null) }
-                AiImageStrip(paths = shotPaths, onPreview = { previewIndex = it })
+                val shotOriginKeys = remember(shotPaths) { shotPaths.map { Any() } }
+                AiImageStrip(paths = shotPaths, originKeys = shotOriginKeys, onPreview = { previewIndex = it })
                 AiImagePreviewHost(
                     paths = shotPaths,
+                    originKeys = shotOriginKeys,
                     initialIndex = previewIndex,
                     onDismiss = { previewIndex = null },
                 )

@@ -1,12 +1,12 @@
 package com.sukisu.ultra.ai
 
-import android.os.SystemClock
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -39,10 +39,13 @@ import kotlin.math.min
 
 /**
  * 全屏看图「一镜到底」的源缩略图信息：点击缩略图时记录它在窗口里的位置、圆角和
- * 已解码的小图，浮层打开时把这张小图从原位置展开到全屏，关闭时再缩回原位置。
+ * 已解码的小图，浮层打开时把这张小图从原位置展开到全屏，关闭时再缩回目标图片的缩略图位置。
  *
  * 看图浮层是独立 Dialog 窗口，没法直接用 miuix-nav 的 route 共享元素；这里在浮层内
  * 叠一层从缩略图坐标出发的展开/收起画面，视觉语义与页面一镜到底一致。
+ *
+ * 缩略图存活期间会持续登记在 [AiImageOneShotOriginStore] 中，因此翻到下一张图再返回时，
+ * 只要那张图的缩略图还在当前页面可见，也能缩回它的位置；缩略图已被滚出/回收则直接关闭。
  */
 internal data class AiImageOneShotOrigin(
     val bounds: Rect,
@@ -51,28 +54,27 @@ internal data class AiImageOneShotOrigin(
     val contentScale: ContentScale = ContentScale.Fit,
     val targetHorizontalPaddingDp: Float = 0f,
     val targetVerticalPaddingDp: Float = 0f,
-    val timestampMs: Long = SystemClock.uptimeMillis(),
 )
 
 internal object AiImageOneShotOriginStore {
-    private const val MAX_AGE_MS = 1_500L
-    private var origin: AiImageOneShotOrigin? = null
+    private val origins = HashMap<Any, AiImageOneShotOrigin>()
 
-    fun record(
-        bounds: Rect,
+    fun update(
+        key: Any,
+        bounds: Rect?,
         cornerRadiusDp: Float,
         placeholder: AiPreviewPlaceholder?,
         contentScale: ContentScale = ContentScale.Fit,
         targetHorizontalPaddingDp: Float = 0f,
         targetVerticalPaddingDp: Float = 0f,
     ) {
-        if (!bounds.width.isFinite() || !bounds.height.isFinite() ||
+        if (bounds == null || !bounds.width.isFinite() || !bounds.height.isFinite() ||
             bounds.width <= 0f || bounds.height <= 0f
         ) {
-            origin = null
+            origins.remove(key)
             return
         }
-        origin = AiImageOneShotOrigin(
+        origins[key] = AiImageOneShotOrigin(
             bounds = bounds,
             cornerRadiusDp = cornerRadiusDp,
             placeholder = placeholder,
@@ -82,23 +84,43 @@ internal object AiImageOneShotOriginStore {
         )
     }
 
-    fun consumeFresh(): AiImageOneShotOrigin? {
-        val current = origin
-        origin = null
-        if (current == null) return null
-        val age = SystemClock.uptimeMillis() - current.timestampMs
-        if (age !in 0..MAX_AGE_MS) return null
+    fun remove(key: Any) {
+        origins.remove(key)
+    }
+
+    /**
+     * 查找目标页缩略图的实时位置。找不到、没有占位图、或者缩略图已经不在当前窗口可见范围时返回 null，
+     * 调用方直接关闭浮层，避免动画飞向屏幕外或已经销毁的缩略图。
+     */
+    fun resolve(key: Any?, containerSize: IntSize): AiImageOneShotOrigin? {
+        if (key == null) return null
+        val current = origins[key] ?: return null
+        if (!current.bounds.width.isFinite() || !current.bounds.height.isFinite() ||
+            current.bounds.width <= 0f || current.bounds.height <= 0f
+        ) return null
         if (current.placeholder?.isValid != true) return null
+        if (containerSize.width > 0 && containerSize.height > 0) {
+            val left = max(current.bounds.left, 0f)
+            val top = max(current.bounds.top, 0f)
+            val right = min(current.bounds.right, containerSize.width.toFloat())
+            val bottom = min(current.bounds.bottom, containerSize.height.toFloat())
+            if (right - left <= 0f || bottom - top <= 0f) return null
+        }
         return current
     }
 
     fun clear() {
-        origin = null
+        origins.clear()
     }
 }
 
-/** 在缩略图点击前调用；bounds 还没测量出来时清空记录，避免下次误用旧位置。 */
-internal fun recordAiImageOneShot(
+/**
+ * 在缩略图可组合项里调用：缩略图的窗口位置 / 占位图 / 圆角变化时更新实时登记，
+ * 离开组合时注销。看图浮层关闭时会按当前页对应的 key 查这张缩略图的最新位置。
+ */
+@Composable
+internal fun RegisterAiImageOneShot(
+    originKey: Any?,
     bounds: Rect?,
     cornerRadiusDp: Float,
     placeholder: AiPreviewPlaceholder?,
@@ -106,18 +128,21 @@ internal fun recordAiImageOneShot(
     targetHorizontalPaddingDp: Float = 0f,
     targetVerticalPaddingDp: Float = 0f,
 ) {
-    if (bounds == null) {
-        AiImageOneShotOriginStore.clear()
-        return
+    if (originKey == null) return
+    DisposableEffect(originKey) {
+        onDispose { AiImageOneShotOriginStore.remove(originKey) }
     }
-    AiImageOneShotOriginStore.record(
-        bounds = bounds,
-        cornerRadiusDp = cornerRadiusDp,
-        placeholder = placeholder,
-        contentScale = contentScale,
-        targetHorizontalPaddingDp = targetHorizontalPaddingDp,
-        targetVerticalPaddingDp = targetVerticalPaddingDp,
-    )
+    SideEffect {
+        AiImageOneShotOriginStore.update(
+            key = originKey,
+            bounds = bounds,
+            cornerRadiusDp = cornerRadiusDp,
+            placeholder = placeholder,
+            contentScale = contentScale,
+            targetHorizontalPaddingDp = targetHorizontalPaddingDp,
+            targetVerticalPaddingDp = targetVerticalPaddingDp,
+        )
+    }
 }
 
 /** 记录缩略图在窗口坐标系里的实时位置，供看图浮层做展开/收起动画。 */
@@ -125,12 +150,15 @@ internal fun Modifier.onAiImageBoundsChanged(onBounds: (Rect) -> Unit): Modifier
     onGloballyPositioned { onBounds(it.boundsInWindow()) }
 
 internal class AiImageOneShotController(
-    val origin: AiImageOneShotOrigin?,
+    initialOrigin: AiImageOneShotOrigin?,
+    private val resolveCurrentOrigin: () -> AiImageOneShotOrigin?,
     private val scope: CoroutineScope,
     private val onDismissed: () -> Unit,
 ) {
-    val progress = Animatable(if (origin == null) 1f else 0f)
-    var started by mutableStateOf(origin == null)
+    var origin by mutableStateOf(initialOrigin)
+        private set
+    val progress = Animatable(if (initialOrigin == null) 1f else 0f)
+    var started by mutableStateOf(initialOrigin == null)
         private set
     var dismissing by mutableStateOf(false)
         private set
@@ -150,15 +178,20 @@ internal class AiImageOneShotController(
         )
     }
 
-    /** 关闭浮层：有一镜到底源时先播收起动画，结束后再通知宿主真正关闭。 */
+    /**
+     * 关闭浮层：先按「当前停留在哪一页」查那张图缩略图的实时位置，找到且仍在当前页面可见时
+     * 缩回它的位置；找不到（翻到没有可见缩略图的图片、或缩略图被滚走）则直接关闭。
+     */
     fun requestClose(animate: Boolean = true) {
         if (closed) return
-        if (!animate || origin == null || !started) {
+        if (dismissing) return
+        val target = if (animate && started) resolveCurrentOrigin() else null
+        if (!animate || target == null || !started) {
             closed = true
             onDismissed()
             return
         }
-        if (dismissing) return
+        origin = target
         dismissing = true
         scope.launch {
             progress.animateTo(
@@ -174,22 +207,36 @@ internal class AiImageOneShotController(
 @Composable
 internal fun rememberAiImageOneShot(
     containerSize: IntSize,
+    initialOriginKey: Any?,
+    currentOriginKey: () -> Any?,
     onDismiss: () -> Unit,
 ): AiImageOneShotController {
     val scope = rememberCoroutineScope()
     val enabled = LocalOneShotTransitionEnabled.current
-    val origin = remember(enabled) {
+    val enabledState = rememberUpdatedState(enabled)
+    val currentKeyState = rememberUpdatedState(currentOriginKey)
+    val containerSizeState = rememberUpdatedState(containerSize)
+    val initialOrigin = remember(enabled, initialOriginKey) {
         if (enabled) {
-            AiImageOneShotOriginStore.consumeFresh()
+            AiImageOneShotOriginStore.resolve(initialOriginKey, IntSize.Zero)
         } else {
-            AiImageOneShotOriginStore.clear()
             null
         }
     }
     val currentOnDismiss by rememberUpdatedState(onDismiss)
-    val controller = remember(origin, scope) {
+    val controller = remember(initialOrigin, scope) {
         AiImageOneShotController(
-            origin = origin,
+            initialOrigin = initialOrigin,
+            resolveCurrentOrigin = resolve@{
+                if (!enabledState.value) {
+                    null
+                } else {
+                    AiImageOneShotOriginStore.resolve(
+                        key = currentKeyState.value(),
+                        containerSize = containerSizeState.value,
+                    )
+                }
+            },
             scope = scope,
             onDismissed = { currentOnDismiss() },
         )
