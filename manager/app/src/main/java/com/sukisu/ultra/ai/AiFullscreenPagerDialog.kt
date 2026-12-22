@@ -79,7 +79,11 @@ fun AiFullscreenPagerDialog(
     )
     val cardOneShot = rememberOneShotCardDialogController(cardOriginKey, onDismiss)
     val useCardOneShot = cardOriginKey != null
-    val transitionProgress = if (useCardOneShot) cardOneShot.progress else oneShot.progress
+    val transitionProgress: () -> Float = when {
+        useCardOneShot && cardOneShot.origin == null -> { { 1f } }
+        useCardOneShot -> { { cardOneShot.progress.value } }
+        else -> { { oneShot.progress.value } }
+    }
     val closeViewer: () -> Unit = {
         if (useCardOneShot) cardOneShot.requestClose() else oneShot.requestClose()
     }
@@ -112,7 +116,7 @@ fun AiFullscreenPagerDialog(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.78f * transitionProgress.value))
+                .background(Color.Black.copy(alpha = 0.78f * transitionProgress()))
                 .onSizeChanged { containerSize = it }
                 .pointerInput(Unit) {
                     detectTapGestures {
@@ -125,7 +129,7 @@ fun AiFullscreenPagerDialog(
                 modifier = Modifier
                     .fillMaxSize()
                     .windowInsetsPadding(WindowInsets.safeDrawing)
-                    .graphicsLayer { alpha = transitionProgress.value },
+                    .graphicsLayer { alpha = transitionProgress() },
             ) {
                 HorizontalPager(
                     state = pagerState,

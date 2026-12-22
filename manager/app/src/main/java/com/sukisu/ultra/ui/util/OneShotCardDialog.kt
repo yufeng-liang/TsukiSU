@@ -263,7 +263,12 @@ internal fun OneShotCardDialogFrame(
         Canvas(Modifier.fillMaxSize()) {
             val t = progress
             if (t > 0f) {
-                drawRect(color = Color.Black.copy(alpha = 0.32f * t))
+                val scrimAlpha = if (targetColor.alpha < 0.99f) {
+                    0.32f * (1f - t)
+                } else {
+                    0.32f * t
+                }
+                drawRect(color = Color.Black.copy(alpha = scrimAlpha))
             }
             val target = targetBounds ?: return@Canvas
             val rect: Rect
