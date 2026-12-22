@@ -114,6 +114,7 @@ fun AiMarkdownMaterial(
     // 文档按新文本增量重算；文本追平后再重组（切主题、滚进滚出）不会重复解析同一篇 Markdown。
     // 主题色/字号不进解析 key：AST 与配色无关，主题切换只重绘不重解析。
     val document = rememberMarkdownDocument(display.text, true, display.streaming)
+    AiMarkdownDocumentTailPin(document)
 
     // 同一条消息内的 Markdown 图片共用一份登记表，点开任一张可左右滑动查看其余图片。
     val imageGallery = remember { AiMarkdownImageGallery() }

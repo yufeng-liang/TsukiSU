@@ -93,6 +93,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -270,6 +271,16 @@ fun AiChatMaterial(
         lastUserKey = lastUserKey,
         isSending = state.isSending,
     )
+    val pinTailOnStreamTick = remember(listState, scrollAnchor) {
+        { scrollAnchor.pinTailNow(listState) }
+    }
+    // 只在消息结构变化（新增消息、工具出图/出卡等）时由页面层补贴一次贴底；
+    // 正文（含流式代码块、表格等 Markdown 块）由渲染文档换新时同帧贴底，展开的思考过程由思考区自己贴底，
+    // 不跟着 50ms 一次的消息内容刷新重复触发整表重测。
+    val streamingLayoutKey = remember(state.messages) { state.messages.aiStreamingLayoutKey() }
+    LaunchedEffect(streamingLayoutKey, state.isSending) {
+        if (state.isSending) scrollAnchor.pinTailNow(listState)
+    }
     // 刷入脚本卡在「等音量键」时是阻塞态：用户不按键就永远不往下走，所以要保证提示在眼前。
     // 但只在用户本来就在底部时跟过去：他正上滑读日志时把视图硬拽回末尾，比没提示更让人恼火。
     // 不在底部时靠卡片高亮、通知与「回到底部」按钮兜住。
@@ -359,6 +370,7 @@ fun AiChatMaterial(
                                     .firstOrNull()?.contextWindow ?: 0
                             }
                         }
+                        CompositionLocalProvider(LocalAiChatTailPinner provides pinTailOnStreamTick) {
                         LazyColumn(
                             state = listState,
                             // 固定顶栏不透明，列表视口整体下移，避免消息顶部被顶栏硬切。
@@ -484,6 +496,7 @@ fun AiChatMaterial(
                             item(key = "bottom") {
                                 Spacer(Modifier.height(4.dp))
                             }
+                        }
                         }
                     }
                 }

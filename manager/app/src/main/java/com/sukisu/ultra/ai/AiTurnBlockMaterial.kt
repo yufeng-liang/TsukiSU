@@ -51,6 +51,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -515,7 +516,11 @@ private fun AiThinkingStepMaterial(
                 }
             }
             if (expanded && config.showThinkingContent && turn.reasoningText.isNotBlank()) {
+                // 思考区文本直接铺在聊天列表里，每来一段都可能把下面的图片顶下去；
+                // 只在这里（真正展开且可见时）补贴底，折叠时完全不触发。
+                val pinTailState = rememberUpdatedState(LocalAiChatTailPinner.current)
                 LaunchedEffect(turn.reasoningText.length) {
+                    pinTailState.value?.invoke()
                     if (reasoningLive) reasoningScroll.animateScrollTo(reasoningScroll.maxValue)
                 }
                 Box(

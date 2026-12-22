@@ -87,6 +87,7 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -319,6 +320,16 @@ fun AiChatMiuix(
         lastUserKey = lastUserKey,
         isSending = state.isSending,
     )
+    val pinTailOnStreamTick = remember(listState, scrollAnchor) {
+        { scrollAnchor.pinTailNow(listState) }
+    }
+    // 只在消息结构变化（新增消息、工具出图/出卡等）时由页面层补贴一次贴底；
+    // 正文（含流式代码块、表格等 Markdown 块）由渲染文档换新时同帧贴底，展开的思考过程由思考区自己贴底，
+    // 不跟着 50ms 一次的消息内容刷新重复触发整表重测。
+    val streamingLayoutKey = remember(state.messages) { state.messages.aiStreamingLayoutKey() }
+    LaunchedEffect(streamingLayoutKey, state.isSending) {
+        if (state.isSending) scrollAnchor.pinTailNow(listState)
+    }
     // 刷入脚本卡在「等音量键」时是阻塞态：用户不按键就永远不往下走，所以要保证提示在眼前。
     // 但只在用户本来就在底部时跟过去：他正上滑读日志时把视图硬拽回末尾，比没提示更让人恼火。
     // 不在底部时靠卡片高亮、通知与「回到底部」按钮兜住。
@@ -438,6 +449,7 @@ fun AiChatMiuix(
             // 发送后继续跟随到底：以前这里会把本轮提问强行顶到屏幕上方并关掉跟随，
             // 导致回复越长越看不见、右下角「回到底部」常驻。现在只在用户自己拖动时暂停跟随。
 
+            CompositionLocalProvider(LocalAiChatTailPinner provides pinTailOnStreamTick) {
             LazyColumn(
                 state = listState,
                 // 与 Material 侧对齐：欢迎空态禁止拖动，避免空列表被拉出回弹；有消息后才允许滚动。
@@ -565,6 +577,7 @@ fun AiChatMiuix(
                     }
                 }
                 item(key = "bottom") { Spacer(Modifier.height(4.dp)) }
+            }
             }
         }
         }

@@ -13,6 +13,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
@@ -108,6 +109,55 @@ internal class AiChatScrollAnchorState(val followReply: Boolean) {
 /** 加在置顶的那条用户消息本身上，量出它有多高 */
 internal fun Modifier.aiChatAnchorMessage(state: AiChatScrollAnchorState): Modifier =
     onSizeChanged { state.anchorMessageHeight = it.height }
+
+/**
+ * 流式输出期间「立刻贴底」的入口。
+ *
+ * 正文逐字显示时，每吐出一段文字都可能让当前这一轮多折出一行。只靠 layoutInfo 的 snapshotFlow
+ * 跟随贴底，要等这一帧布局和绘制结束、下一帧才补滚动：期间新文字已经先多伸出一行，底部静止的
+ * 图片因此被顶下去再弹回来，连续换行时就表现为图片一直抖动闪烁。
+ *
+ * 聊天页把这个能力通过 CompositionLocal 交给流式正文：正文写下一个可见长度的同一帧（仍在测量前）
+ * 调用 requestScrollToItem，让 LazyColumn 同步重新测量并把滚动位置落到末尾，文字和滚动同帧生效，
+ * 就不会再有中间那一帧的错位。不在跟随末尾（用户上滑或置顶模式）时调用为空操作。
+ */
+internal val LocalAiChatTailPinner = staticCompositionLocalOf<(() -> Unit)?> { null }
+
+/** 立刻把列表钉回末尾；只在「跟随回复且仍停在底部」时生效。 */
+internal fun AiChatScrollAnchorState.pinTailNow(listState: LazyListState) {
+    // 用户正在拖动/惯性滑动，或「回到底部」动画还没结束时不抢滚动，等手势落定后再由跟随逻辑接手。
+    if (!atBottom || nodeKey != null || listState.isScrollInProgress) return
+    val total = listState.layoutInfo.totalItemsCount
+    if (total > 0) listState.requestScrollToItem(total - 1 + TailOvershoot)
+}
+
+/**
+ * 页面层「同帧贴底」的触发指纹：只包含会改变列表项数量/高度、但不由逐字正文或展开的思考区
+ * 自己负责的结构字段（消息增删、工具状态、工具图片/卡片出现等）。
+ *
+ * 助手 content 与 reasoning 每几十毫秒增长，它们分别由 Markdown 文档渲染更新时和展开的
+ * 思考区调用 [LocalAiChatTailPinner] 负责同帧贴底；这里故意不包含这些高频文本字段，避免页面层
+ * 跟着 50ms 状态刷新重复触发整表重测。
+ */
+internal fun List<AiChatMessage>.aiStreamingLayoutKey(): Int {
+    var key = size
+    for (message in this) {
+        key = 31 * key + message.id.hashCode()
+        key = 31 * key + message.role.ordinal
+        key = 31 * key + message.streaming.hashCode()
+        key = 31 * key + message.stopped.hashCode()
+        if (message.role == AiMessageRole.TOOL) {
+            key = 31 * key + message.imagePath.hashCode()
+            key = 31 * key + message.imagePaths.hashCode()
+            key = 31 * key + message.navigation.hashCode()
+            key = 31 * key + message.navigationTitle.hashCode()
+            key = 31 * key + message.capability.hashCode()
+            key = 31 * key + message.flashId.hashCode()
+            key = 31 * key + (message.flashSnapshot != null).hashCode()
+        }
+    }
+    return key
+}
 
 /**
  * 处理置顶滚动与底部跟随，返回最后一条消息应有的最小高度（px），用 [Modifier.aiChatAnchorMinHeight] 加到最后一条消息上。
