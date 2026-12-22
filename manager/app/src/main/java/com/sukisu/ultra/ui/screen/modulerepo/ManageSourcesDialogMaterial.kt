@@ -64,6 +64,10 @@ fun ManageSourcesDialogMaterial(
         }
     }
     val deleteConfirmTitle = stringResource(R.string.module_repo_source_delete_confirm)
+    // 弹窗一打开就刷新候选源模块数：静态清单只是快照，实时数字回来前先显示快照，回来后自动替换。
+    LaunchedEffect(show) {
+        if (show) actions.onRefreshCandidateCounts()
+    }
     val deleteDialog = rememberConfirmDialog(onConfirm = {
         pendingDelete?.let { actions.onRemoveSource(it.id) }
         pendingDelete = null

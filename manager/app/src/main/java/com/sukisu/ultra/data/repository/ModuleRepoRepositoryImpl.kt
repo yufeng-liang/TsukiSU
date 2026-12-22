@@ -44,6 +44,37 @@ class ModuleRepoRepositoryImpl(
         }
     }
 
+    /**
+     * 拉取内置候选源的实时模块数：每个索引抓一次、解析后取条目数，15 个源并发跑。
+     *
+     * 单个源失败只丢掉它自己的数字（界面继续显示快照数），不影响其他源，也不向调用方抛错。
+     */
+    override suspend fun fetchCandidateCounts(): Map<String, Int> = withContext(Dispatchers.IO) {
+        coroutineScope {
+            defaultRepoCandidates.map { candidate ->
+                async {
+                    val count = try {
+                        val modules = fetchIndexModules(
+                            client = indexClient,
+                            indexUrl = candidate.url,
+                        )
+                        // 和商店列表走同一套聚合去重，弹窗里的数字与单独选中该源后「全部 · N」
+                        // 的条数保持同一口径（索引里 id/名称重复的条目只算一个）。
+                        aggregateModuleSources(
+                            sources = listOf(RepoSource(id = candidate.url, name = candidate.name, url = candidate.url)),
+                            outcomes = listOf(Result.success(modules)),
+                        ).modules.size
+                    } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        null
+                    }
+                    candidate.url to count
+                }
+            }.awaitAll().mapNotNull { (url, count) -> count?.let { url to it } }.toMap()
+        }
+    }
+
     private suspend fun fetchSource(source: RepoSource): Result<List<RepoModule>> = withContext(Dispatchers.IO) {
         try {
             // 注册表索引只指向模块清单，fetchIndexModules 会替它走完那一跳；超时与响应体上限

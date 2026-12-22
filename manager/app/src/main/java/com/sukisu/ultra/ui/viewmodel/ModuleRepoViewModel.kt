@@ -26,6 +26,7 @@ import com.sukisu.ultra.data.backup.BackupRepository
 import com.sukisu.ultra.data.repository.RepoSourceRepositoryImpl
 import com.sukisu.ultra.data.repository.SettingsRepository
 import com.sukisu.ultra.data.repository.SettingsRepositoryImpl
+import com.sukisu.ultra.data.repository.RepoCandidate
 import com.sukisu.ultra.data.repository.defaultRepoCandidates
 import com.sukisu.ultra.data.repository.isSameSource
 import com.sukisu.ultra.ksuApp
@@ -72,6 +73,21 @@ class ModuleRepoViewModel(
         /** 与 [lastModules] 同一趟的专栏：命中缓存时连 columns.json 都不必再请求一次。 */
         @Volatile
         private var lastColumns: List<com.sukisu.ultra.data.model.RepoColumn> = emptyList()
+
+        /** 候选源实时模块数（url → 数量）；成功拉过一次后回填，失败时界面退回 [RepoCandidate.moduleCount] 快照。 */
+        @Volatile
+        private var liveCandidateCounts: Map<String, Int> = emptyMap()
+
+        /** 上次成功拉到候选源实时模块数的时刻（[SystemClock.elapsedRealtime]）。 */
+        @Volatile
+        private var liveCandidateCountsAtMs = 0L
+
+        /** 是否已有一趟候选源计数请求在飞，避免弹窗反复开关时并发重复拉。 */
+        @Volatile
+        private var candidateCountsRefreshing = false
+
+        /** 候选源实时模块数的进程级缓存有效期：索引一天才变几次，没必要每次开弹窗都重拉。 */
+        private const val CANDIDATE_COUNTS_TTL_MS = 30 * 60 * 1000L
 
         private fun isCacheFresh(): Boolean {
             if (lastFetchAtMs == 0L || lastModules.isEmpty()) return false
@@ -173,10 +189,49 @@ class ModuleRepoViewModel(
             RepoCandidateUi(
                 name = candidate.name,
                 url = candidate.url,
-                moduleCount = candidate.moduleCount,
+                moduleCount = liveCandidateCounts[candidate.url] ?: candidate.moduleCount,
                 isAdded = sources.any { source -> isSameSource(source.url, candidate.url) },
             )
+        }.sortedByDescending { it.moduleCount }
+
+    /**
+     * 管理源弹窗打开时刷新内置候选源的模块数。
+     *
+     * 清单里的 [RepoCandidate.moduleCount] 只是复核时的快照，索引会一直长（KernelSU Modules
+     * 就从 18 长到了 86）。这里并发拉一遍各候选索引，把真实条目数回填到 candidates；个别源
+     * 抓取失败就保留它的快照数，不弹错、不阻塞弹窗。结果记在进程级缓存里，30 分钟内再次
+     * 打开弹窗不重复请求。
+     */
+    fun refreshCandidateCounts() {
+        if (candidateCountsRefreshing) return
+        if (liveCandidateCounts.isNotEmpty() &&
+            SystemClock.elapsedRealtime() - liveCandidateCountsAtMs < CANDIDATE_COUNTS_TTL_MS
+        ) return
+        if (!hasAnyNetwork(ksuApp)) return
+        candidateCountsRefreshing = true
+        viewModelScope.launch {
+            try {
+                val counts = withContext(Dispatchers.IO) { repo.fetchCandidateCounts() }
+                if (counts.isNotEmpty()) {
+                    liveCandidateCounts = liveCandidateCounts + counts
+                    liveCandidateCountsAtMs = SystemClock.elapsedRealtime()
+                    _uiState.update { state ->
+                        state.copy(
+                            candidates = state.candidates
+                                .map { candidate ->
+                                    liveCandidateCounts[candidate.url]
+                                        ?.let { candidate.copy(moduleCount = it) }
+                                        ?: candidate
+                                }
+                                .sortedByDescending { it.moduleCount },
+                        )
+                    }
+                }
+            } finally {
+                candidateCountsRefreshing = false
+            }
         }
+    }
 
     /** Re-reads the configured sources and refreshes which candidates are already added. */
     private fun reloadSources() {
