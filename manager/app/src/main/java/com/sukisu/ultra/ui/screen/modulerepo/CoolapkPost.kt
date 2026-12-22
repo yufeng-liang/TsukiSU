@@ -35,6 +35,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -111,14 +112,55 @@ private const val COOLAPK_POST_MOBILE_UA =
 private val COOLAPK_IMAGE_HEADERS = mapOf(
     "User-Agent" to COOLAPK_POST_MOBILE_UA,
     "Referer" to COOLAPK_POST_BASE_URL,
-    // EdgeOne 的 567 拦截页带 30 天 max-age；OkHttp 的磁盘缓存只按 URL 命中，不区分请求头，
-    // 一旦旧版本用错 UA 把 567 缓存下来，换对 UA 后仍会一直拿到 HTML。no-cache 强制向源站校验。
-    "Cache-Control" to "no-cache",
+    // 不要加 Cache-Control: no-cache。加了之后 Coil/OkHttp 每次看图都被迫重新联网校验，
+    // 明明正文小图已经下载过，全屏大图（内存缓存 key 的尺寸不同）仍要再请求一次；
+    // VPN 出口被酷安图床拦截时连已经缓存好的小图/表情都会一起加载失败。
+    // 错误拦截页（567）改由 KernelSUApplication 的网络拦截器标成 no-store，不污染正常缓存。
 )
+
+private val COOLAPK_IMAGE_SUFFIX_REGEX = Regex("""\.(?:xs|s|m|b|t)\.jpg$""", RegexOption.IGNORE_CASE)
+
+/** 把酷安图床常见的 `//` 协议相对地址与明文 http 统一成 https，避免请求头匹配和图片加载各走一套。 */
+internal fun normalizeCoolapkImageUrl(url: String): String {
+    val trimmed = url.trim()
+    return when {
+        trimmed.startsWith("//") -> "https:$trimmed"
+        trimmed.startsWith("http://", ignoreCase = true) -> "https://" + trimmed.substring(7)
+        else -> trimmed
+    }
+}
+
+/**
+ * 列表/正文里用的小图地址：对齐 coolapk-desktop 的 CDN 分层做法，
+ * 去掉 `image.coolapk.com` 路径末尾已有的 `.xs/.s/.m/.b/.t.jpg` 后拼上 `.m.jpg`（高清缩略图）。
+ * 鉴权 query 原样保留，避免带 token 的图片被改成 403。
+ */
+internal fun coolapkThumbnailImageUrl(url: String): String {
+    val normalized = normalizeCoolapkImageUrl(url)
+    val parsed = normalized.toHttpUrlOrNull() ?: return url
+    if (!parsed.host.equals("image.coolapk.com", ignoreCase = true)) return url
+    val stripped = parsed.encodedPath.replace(COOLAPK_IMAGE_SUFFIX_REGEX, "")
+    val thumbPath = "$stripped.m.jpg"
+    if (thumbPath == parsed.encodedPath) return parsed.toString()
+    return parsed.newBuilder().encodedPath(thumbPath).build().toString()
+}
+
+/**
+ * 全屏看图用的原图地址：只对 `image.coolapk.com` 去掉缩略图后缀，保留 `?token` 等 query 参数。
+ * 与 [coolapkThumbnailImageUrl] 配合后，小图和大图拥有两个独立的缓存 key，点开时才会去请求真正原图。
+ */
+internal fun coolapkOriginalImageUrl(url: String): String {
+    val normalized = normalizeCoolapkImageUrl(url)
+    val parsed = normalized.toHttpUrlOrNull() ?: return url
+    if (!parsed.host.equals("image.coolapk.com", ignoreCase = true)) return url
+    val originalPath = parsed.encodedPath.replace(COOLAPK_IMAGE_SUFFIX_REGEX, "")
+    if (originalPath == parsed.encodedPath) return parsed.toString()
+    return parsed.newBuilder().encodedPath(originalPath).build().toString()
+}
 
 /** 酷安图床的图片请求头：只对酷安域名生效，避免把移动端 UA/Referer 带给第三方图床。 */
 internal fun coolapkImageHeadersFor(url: String): Map<String, String> {
-    val host = url.trim().toHttpUrlOrNull()?.host ?: return emptyMap()
+    val host = normalizeCoolapkImageUrl(url).toHttpUrlOrNull()?.host ?: return emptyMap()
     return if (isCoolapkHost(host)) COOLAPK_IMAGE_HEADERS else emptyMap()
 }
 
@@ -1187,8 +1229,15 @@ internal fun CoolapkPostWebView(
     onExternalLink: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val html = remember(fragment, darkTheme, backgroundArgb) {
+    val context = LocalContext.current.applicationContext
+    val baseHtml = remember(fragment, darkTheme, backgroundArgb) {
         buildCoolapkPostHtml(fragment, darkTheme, backgroundArgb)
+    }
+    // 本地化表情需要读 assets 并做 Base64 编码，放到 IO 线程生成，避免首帧在主线程读文件。
+    val html by produceState<String?>(initialValue = null, baseHtml, context) {
+        value = withContext(Dispatchers.IO) {
+            CoolapkEmoji.localizeBundledEmojiHtml(context, baseHtml)
+        }
     }
     val images = remember(fragment) { extractCoolapkPostImages(fragment) }
     var preview by remember { mutableStateOf<CoolapkPostGallery?>(null) }
@@ -1254,9 +1303,10 @@ internal fun CoolapkPostWebView(
                 val index = findCoolapkImageIndex(galleryImages, tappedUrl)
                 if (index >= 0) preview = CoolapkPostGallery(galleryImages, index)
             }
-            if (webView.tag != html) {
-                webView.tag = html
-                webView.loadDataWithBaseURL(COOLAPK_POST_BASE_URL, html, "text/html", "utf-8", null)
+            val currentHtml = html
+            if (currentHtml != null && webView.tag != currentHtml) {
+                webView.tag = currentHtml
+                webView.loadDataWithBaseURL(COOLAPK_POST_BASE_URL, currentHtml, "text/html", "utf-8", null)
             }
         },
         onRelease = { webView ->
@@ -1274,7 +1324,10 @@ internal fun CoolapkPostWebView(
     val gallery = preview
     if (gallery != null) {
         AiImagePagerDialog(
-            images = gallery.images.map { AiPreviewImage.RemoteUrl(it.url, COOLAPK_IMAGE_HEADERS) },
+            images = gallery.images.map { image ->
+                val originalUrl = coolapkOriginalImageUrl(image.url)
+                AiPreviewImage.RemoteUrl(originalUrl, coolapkImageHeadersFor(originalUrl))
+            },
             initialPage = gallery.initialIndex,
             closeLabel = stringResource(R.string.ai_image_close),
             onDismiss = { preview = null },

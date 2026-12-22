@@ -61,6 +61,7 @@ object ThemeStorePreviewLoader {
             // Shares the app's default memory cache so decoded covers are reusable across the
             // grid and the detail screen; the shared disk cache still stores the raw files.
             .memoryCache { sharedMemoryCache(context) }
+            .diskCache { ksuApp.imageDiskCache }
             .okHttpClient(client)
             .crossfade(true)
             .build()

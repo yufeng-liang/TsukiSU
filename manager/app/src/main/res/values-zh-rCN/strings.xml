@@ -2620,6 +2620,7 @@
     <string name="module_coolapk_post_error_icon">加载失败</string>
     <string name="module_coolapk_post_image_failed">图片加载失败</string>
     <string name="module_coolapk_post_image_retry">点击重试</string>
+    <string name="module_coolapk_vpn_image_hint">检测到当前开启了 VPN，酷安图片可能被 VPN 出口拦截；请关闭 VPN 或将 TsukiSU 加入 VPN 排除列表</string>
     <string name="module_comments_tab">评论</string>
     <string name="module_comments_tab_count">%1$s (%2$d)</string>
     <string name="module_comments_title">评论</string>

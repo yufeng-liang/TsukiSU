@@ -42,6 +42,14 @@ import java.util.Locale
 
 lateinit var ksuApp: KernelSUApplication
 
+// 图片缓存目录升级到 v2：旧版本可能把 EdgeOne 的 567 拦截 HTML 按 30 天 max-age
+// 存进了旧目录，继续复用旧目录会在去掉 no-cache 后重新命中这些坏缓存。换新目录让旧条目
+// 自然失效，启动后再在后台把旧目录清掉。Coil 默认磁盘缓存目录名是 image_cache。
+private const val OKHTTP_CACHE_DIR = "okhttp"
+private const val COIL_DISK_CACHE_DIR = "image_cache"
+private const val OKHTTP_CACHE_DIR_V2 = "okhttp_v2"
+private const val COIL_DISK_CACHE_DIR_V2 = "image_cache_v2"
+
 class KernelSUApplication : Application(), ViewModelStoreOwner, coil.ImageLoaderFactory {
 
     companion object {
@@ -63,7 +71,7 @@ class KernelSUApplication : Application(), ViewModelStoreOwner, coil.ImageLoader
      * 改成首次真正发请求时才初始化；`newImageLoader` 里也会在这时补上主题拦截器。
      */
     val okhttpClient: OkHttpClient by lazy {
-        OkHttpClient.Builder().cache(Cache(File(cacheDir, "okhttp"), 10 * 1024 * 1024))
+        OkHttpClient.Builder().cache(Cache(File(cacheDir, OKHTTP_CACHE_DIR_V2), 10 * 1024 * 1024))
             // 兜底超时：连接 15s、读/写各 30s，避免某个慢地址把请求无限挂起。
             // 这里刻意不设 callTimeout（整次调用上限）：主题/模块大包下载链路本来就不设整次上限，
             // 靠 readTimeout 做「两次收包之间停顿多久」的检测；在全局加整次上限会让慢速镜像下载被掐断。
@@ -94,6 +102,16 @@ class KernelSUApplication : Application(), ViewModelStoreOwner, coil.ImageLoader
                     response
                 }
             }
+            .build()
+    }
+
+    /**
+     * 应用内所有 Coil ImageLoader 共用的磁盘缓存。默认的 SingletonDiskCache 会落在旧目录
+     * `image_cache`，和 [okhttpClient] 一样统一切到 v2 目录，避开旧版可能缓存的 567 HTML。
+     */
+    val imageDiskCache: coil.disk.DiskCache by lazy {
+        coil.disk.DiskCache.Builder()
+            .directory(File(cacheDir, COIL_DISK_CACHE_DIR_V2))
             .build()
     }
 
@@ -152,10 +170,16 @@ class KernelSUApplication : Application(), ViewModelStoreOwner, coil.ImageLoader
      */
     override fun newImageLoader(): coil.ImageLoader {
         val builder = coil.ImageLoader.Builder(this).crossfade(true)
+            .diskCache { imageDiskCache }
             // Shares the theme preview loader's memory cache so a cover decoded for the store
             // grid is reused by the detail screen instead of being decoded a second time.
             .memoryCache { com.sukisu.ultra.data.repository.ThemeStorePreviewLoader.sharedMemoryCache(this) }
         val client = okhttpClient.newBuilder()
+            // 图片同主机并发降到 2：VPN 下同时新建多条 TLS 连接容易在握手阶段被对端提前关闭
+            // （SSLHandshakeException: connection closed），排队复用已有 keep-alive 连接更稳。
+            .dispatcher(Dispatcher().apply {
+                maxRequestsPerHost = 2
+            })
             .addInterceptor(ThemeMediaInterceptor)
             .protectThemeStoreRedirectCredentials()
             // Screenshots are loaded through this loader; send them straight to the
@@ -242,6 +266,15 @@ class KernelSUApplication : Application(), ViewModelStoreOwner, coil.ImageLoader
             appScope.launch {
                 val webroot = File(dataDir, "webroot")
                 if (!webroot.exists()) webroot.mkdir()
+                // 旧版图片/接口缓存已不再被读取；后台清理一次，避免占空间。
+                try {
+                    File(cacheDir, OKHTTP_CACHE_DIR).deleteRecursively()
+                } catch (_: Throwable) {
+                }
+                try {
+                    File(cacheDir, COIL_DISK_CACHE_DIR).deleteRecursively()
+                } catch (_: Throwable) {
+                }
             }
 
             // Provide working env for rust's temp_dir()

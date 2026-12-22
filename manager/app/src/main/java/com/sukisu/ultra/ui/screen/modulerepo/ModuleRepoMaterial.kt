@@ -86,6 +86,7 @@ import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -1167,6 +1168,36 @@ fun ModuleRepoDetailScreenMaterial(
                 pagerState.scrollToPage((tabs.size - 1).coerceAtLeast(0))
             }
         }
+        // 与 Miuix 详情页同一根因：所有 tab 共用一个 TopAppBarScrollBehavior，但每个 tab 的
+        // LazyColumn 各自保活、各自记滚动位置。切 tab 时按页保存/恢复顶栏的折叠与内容滚动
+        // 状态，避免拿上一个 tab 的状态渲染当前 tab（例如自述页已滑到底部时顶栏却是展开态）。
+        val pageTopBarStates = remember { mutableStateMapOf<Int, Pair<Float, Float>>() }
+        var topBarStatePage by remember { mutableIntStateOf(pagerState.currentPage) }
+        // 页数收缩时清理已不存在页的顶栏快照，避免以后 tab 动态增删后恢复旧状态。
+        LaunchedEffect(tabs.size) {
+            val validPages = 0 until tabs.size
+            pageTopBarStates.keys.removeAll { it !in validPages }
+        }
+        // 点击 tab 时先切换顶栏快照再驱动 pager，目标页第一帧就是正确的折叠状态，不会闪一帧旧值。
+        val syncTopBarStateForPage: (Int) -> Unit = { targetPage ->
+            val previousPage = topBarStatePage
+            if (targetPage != previousPage) {
+                val appBarState = scrollBehavior.state
+                pageTopBarStates[previousPage] = appBarState.heightOffset to appBarState.contentOffset
+                val restored = pageTopBarStates[targetPage]
+                if (restored != null) {
+                    appBarState.heightOffset = restored.first
+                    appBarState.contentOffset = restored.second
+                } else {
+                    appBarState.heightOffset = 0f
+                    appBarState.contentOffset = 0f
+                }
+                topBarStatePage = targetPage
+            }
+        }
+        LaunchedEffect(pagerState.currentPage) {
+            syncTopBarStateForPage(pagerState.currentPage)
+        }
         val layoutDirection = LocalLayoutDirection.current
         Box(modifier = Modifier.fillMaxSize()) {
             HorizontalPager(
@@ -1178,6 +1209,13 @@ fun ModuleRepoDetailScreenMaterial(
                 overscrollEffect = null,
                 userScrollEnabled = false,
             ) { page ->
+                // 与 Miuix 详情页同款门禁：所有 tab 共用顶栏 state，但只有当前页的滚动/惯性
+                // 能更新它，防止保活页面的残留 fling 把刚切过来的页面顶栏状态带走。
+                val pageScrollBehavior = remember(scrollBehavior) {
+                    PageScopedTopAppBarScrollBehavior(scrollBehavior) {
+                        pagerState.currentPage == page
+                    }
+                }
                 val paddedInnerPadding = PaddingValues(
                     top = innerPadding.calculateTopPadding() + 56.dp + 8.dp,
                     start = innerPadding.calculateStartPadding(layoutDirection),
@@ -1193,7 +1231,7 @@ fun ModuleRepoDetailScreenMaterial(
                         baseUrl = state.readmeBaseUrl,
                         isMarkdown = module.isMmrl,
                         innerPadding = paddedInnerPadding,
-                        scrollBehavior = scrollBehavior,
+                        scrollBehavior = pageScrollBehavior,
                         onRetry = actions.onRetry,
                     )
 
@@ -1201,7 +1239,7 @@ fun ModuleRepoDetailScreenMaterial(
                         moduleId = module.moduleId,
                         sourceUrl = postSourceUrl.orEmpty(),
                         innerPadding = paddedInnerPadding,
-                        scrollBehavior = scrollBehavior,
+                        scrollBehavior = pageScrollBehavior,
                         isCurrentPage = pagerState.currentPage == page,
                         onOpenPost = { url ->
                             // 装了酷安就进帖子，没装回落网页；两条都不通才提示。
@@ -1218,7 +1256,7 @@ fun ModuleRepoDetailScreenMaterial(
                         failed = state.failed,
                         baseUrl = state.readmeBaseUrl,
                         innerPadding = paddedInnerPadding,
-                        scrollBehavior = scrollBehavior,
+                        scrollBehavior = pageScrollBehavior,
                         confirmTitle = confirmTitle,
                         confirmDialog = confirmDialog,
                         scope = scope,
@@ -1242,7 +1280,7 @@ fun ModuleRepoDetailScreenMaterial(
                             evidence = module.repoEvidence,
                             autoCheck = module.autoCheck,
                             innerPadding = paddedInnerPadding,
-                            scrollBehavior = scrollBehavior,
+                            scrollBehavior = pageScrollBehavior,
                             onOpenPost = { url ->
                                 // 装了酷安就进帖子，没装回落网页；两条都不通才提示。
                                 if (!CoolapkLinks.openPost(context, url)) {
@@ -1262,7 +1300,7 @@ fun ModuleRepoDetailScreenMaterial(
                             summary = module.summary,
                             showSummary = showSummary,
                             innerPadding = paddedInnerPadding,
-                            scrollBehavior = scrollBehavior,
+                            scrollBehavior = pageScrollBehavior,
                             uriHandler = object : UriHandler {
                                 override fun openUri(uri: String) = actions.onOpenUrl(uri)
                             },
@@ -1275,7 +1313,7 @@ fun ModuleRepoDetailScreenMaterial(
                         initialLikeCount = module.likes,
                         draftVersion = module.latestRelease,
                         innerPadding = paddedInnerPadding,
-                        scrollBehavior = scrollBehavior,
+                        scrollBehavior = pageScrollBehavior,
                         onCommentCountChange = { commentCount = it },
                     )
                 }
@@ -1283,7 +1321,10 @@ fun ModuleRepoDetailScreenMaterial(
             ExpressiveTabRow(
                 selectedTabIndex = pagerState.settledPage,
                 tabs = tabs,
-                onTabClick = { scope.launch { pagerState.scrollToPage(it) } },
+                onTabClick = { index ->
+                    syncTopBarStateForPage(index)
+                    scope.launch { pagerState.scrollToPage(index) }
+                },
                 modifier = Modifier.padding(top = innerPadding.calculateTopPadding()),
             )
         }

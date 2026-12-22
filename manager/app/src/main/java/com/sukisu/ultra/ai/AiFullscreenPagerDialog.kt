@@ -1,5 +1,11 @@
 package com.sukisu.ultra.ai
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -18,6 +24,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -26,6 +38,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.delay
 
 /**
  * 全屏翻页看图浮层。左右滑动翻页、双击空白关闭、点遮罩关闭、右上角关闭按钮。
@@ -52,19 +65,34 @@ fun AiFullscreenPagerDialog(
             decorFitsSystemWindows = false,
         ),
     ) {
-        // 黑色半透明看图浮层：固定用浅色系统栏图标，浅色主题下也不会变成看不清的深色图标。
-        DialogSystemBarAppearance(darkTheme = true)
+        // 黑色半透明看图浮层：固定用浅色系统栏图标，并隐藏状态栏铺满全屏。
+        DialogSystemBarAppearance(darkTheme = true, hideStatusBar = true)
         val pagerState = rememberPagerState(
             initialPage = initialPage.coerceIn(0, pageCount - 1),
             pageCount = { pageCount },
         )
+        // 页码只在大图打开或左右切页后短暂显示 1.5 秒，之后自动隐藏，避免干扰看图。
+        var pageIndicatorVisible by remember(pageCount) { mutableStateOf(pageCount > 1) }
+        var pageIndicatorGeneration by remember { mutableIntStateOf(0) }
+        LaunchedEffect(pagerState.currentPage, pageCount) {
+            if (pageCount > 1) {
+                pageIndicatorVisible = true
+                pageIndicatorGeneration++
+            }
+        }
+        LaunchedEffect(pageIndicatorGeneration) {
+            if (pageIndicatorGeneration > 0) {
+                delay(1_500L)
+                pageIndicatorVisible = false
+            }
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(Color.Black.copy(alpha = 0.78f))
                 .pointerInput(Unit) {
                     detectTapGestures {
-                        haptics.tap()
+                        // 单击空白处只关闭，不触感；只有点右上角叉号才给轻触反馈。
                         onDismiss()
                     }
                 },
@@ -80,18 +108,24 @@ fun AiFullscreenPagerDialog(
                         .fillMaxSize()
                         .pointerInput(Unit) {
                             detectTapGestures(onDoubleTap = {
-                                haptics.tap()
                                 onDismiss()
                             })
                         },
                 ) { page ->
                     content(Modifier.fillMaxSize(), page)
                 }
-                if (pageCount > 1) {
+                AnimatedVisibility(
+                    visible = pageCount > 1 && pageIndicatorVisible,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 20.dp),
+                    enter = fadeIn(animationSpec = tween(durationMillis = 180)) +
+                        scaleIn(initialScale = 0.92f, animationSpec = tween(durationMillis = 180)),
+                    exit = fadeOut(animationSpec = tween(durationMillis = 280)) +
+                        scaleOut(targetScale = 0.96f, animationSpec = tween(durationMillis = 280)),
+                ) {
                     Box(
                         modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(bottom = 20.dp)
                             .clip(CircleShape)
                             .background(Color.Black.copy(alpha = 0.45f))
                             .padding(horizontal = 12.dp, vertical = 6.dp),

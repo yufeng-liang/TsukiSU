@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ui.screen.modulerepo
 
+import android.util.Log
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
@@ -26,8 +28,10 @@ import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -42,6 +46,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -56,6 +61,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
@@ -63,15 +69,21 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImagePainter
 import coil.compose.SubcomposeAsyncImage
 import coil.compose.rememberAsyncImagePainter
 import coil.request.ImageRequest
 import com.sukisu.ultra.R
 import com.sukisu.ultra.ai.AiImagePagerDialog
 import com.sukisu.ultra.ai.AiPreviewImage
+import com.sukisu.ultra.ai.AiPreviewPlaceholder
+import com.sukisu.ultra.ai.PREVIEW_RETRY_DELAYS_MS
 import com.sukisu.ultra.ai.decodeAiInlineImage
 import com.sukisu.ultra.ai.extractBase64FromDataUri
+import com.sukisu.ultra.ai.isTransientPreviewNetworkError
+import com.sukisu.ultra.ui.util.rememberVpnActive
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
@@ -100,6 +112,9 @@ internal fun CoolapkPostContent(
     val colors = remember(darkTheme) { coolapkPostColors(darkTheme) }
     val currentOnExternalLink by rememberUpdatedState(onExternalLink)
     var preview by remember(fragment) { mutableStateOf<CoolapkPostGallery?>(null) }
+    // 正文小图成功解码后的画布：全屏预览同一张图时先用它立即占位，再在后台加载原图淡入。
+    // 保持最近 16 张即可，长帖滑远后释放旧的已解码 Painter，避免位图长期占内存。
+    val loadedPostImages = remember(fragment) { mutableStateMapOf<String, AiPreviewPlaceholder>() }
 
     LazyColumn(
         modifier = modifier,
@@ -122,6 +137,12 @@ internal fun CoolapkPostContent(
                 is CoolapkBlock.Image -> PostImage(
                     block = block,
                     colors = colors,
+                    onImageLoaded = { painter, size ->
+                        if (block.url !in loadedPostImages && loadedPostImages.size >= MAX_LOADED_POST_IMAGES) {
+                            loadedPostImages.keys.firstOrNull()?.let { loadedPostImages.remove(it) }
+                        }
+                        loadedPostImages[block.url] = AiPreviewPlaceholder(painter, size)
+                    },
                     onClick = {
                         val index = findCoolapkImageIndex(images, block.url)
                         if (index >= 0) preview = CoolapkPostGallery(images, index)
@@ -139,7 +160,14 @@ internal fun CoolapkPostContent(
     val gallery = preview
     if (gallery != null) {
         AiImagePagerDialog(
-            images = gallery.images.map { AiPreviewImage.RemoteUrl(it.url, coolapkImageHeadersFor(it.url)) },
+            images = gallery.images.map { image ->
+                val originalUrl = coolapkOriginalImageUrl(image.url)
+                AiPreviewImage.RemoteUrl(
+                    url = originalUrl,
+                    headers = coolapkImageHeadersFor(originalUrl),
+                    placeholder = loadedPostImages[image.url],
+                )
+            },
             initialPage = gallery.initialIndex,
             closeLabel = stringResource(R.string.ai_image_close),
             onDismiss = { preview = null },
@@ -148,6 +176,8 @@ internal fun CoolapkPostContent(
         )
     }
 }
+
+private const val MAX_LOADED_POST_IMAGES = 16
 
 private data class CoolapkPostColors(
     val text: Color,
@@ -655,14 +685,36 @@ private fun CoolapkEmoji(src: String) {
         }
     } else {
         val context = LocalContext.current
-        val request = remember(src) {
+        val bundledAssetPath = remember(src) { CoolapkEmoji.bundledAssetPathFor(src) }
+        val model = bundledAssetPath?.let { "file:///android_asset/$it" } ?: src
+        var retryAttempt by remember(src) { mutableIntStateOf(0) }
+        val request = remember(src, model, bundledAssetPath, retryAttempt) {
             val builder = ImageRequest.Builder(context)
-                .data(src)
+                .data(model)
                 .crossfade(false)
-            coolapkImageHeadersFor(src).forEach { (name, value) -> builder.addHeader(name, value) }
+            if (bundledAssetPath == null) {
+                coolapkImageHeadersFor(src).forEach { (name, value) -> builder.addHeader(name, value) }
+                if (retryAttempt > 0) {
+                    // ImageRequest.equals 会比较 tags；没有 tag 时重试请求与上一次相等，Coil 不会重新加载。
+                    builder.tag(PostImageRetryTag(retryAttempt))
+                }
+            }
             builder.build()
         }
         val painter = rememberAsyncImagePainter(request)
+        LaunchedEffect(painter.state, bundledAssetPath) {
+            if (bundledAssetPath != null) return@LaunchedEffect
+            val state = painter.state
+            if (state is AsyncImagePainter.State.Error) {
+                val throwable = state.result.throwable
+                if (throwable.isTransientPreviewNetworkError() &&
+                    retryAttempt < PREVIEW_RETRY_DELAYS_MS.size
+                ) {
+                    delay(PREVIEW_RETRY_DELAYS_MS[retryAttempt])
+                    retryAttempt++
+                }
+            }
+        }
         Image(
             painter = painter,
             contentDescription = null,
@@ -672,20 +724,72 @@ private fun CoolapkEmoji(src: String) {
     }
 }
 
+private data class PostImageRetryTag(val attempt: Int)
+
+private val COOLAPK_IMAGE_DIMENSION_REGEX = Regex("""@(\d+)x(\d+)""")
+
+/**
+ * 酷安图床地址里带有 `@宽x高`（如 `...@1080x2400.jpg.m.jpg`），
+ * 提前解析出宽高比，转圈/失败/成功三个状态都按同一比例占位，避免加载状态切换时正文上下跳动。
+ */
+private fun coolapkImageAspectRatioFromUrl(url: String): Float? {
+    val match = COOLAPK_IMAGE_DIMENSION_REGEX.find(url) ?: return null
+    val width = match.groupValues[1].toFloatOrNull() ?: return null
+    val height = match.groupValues[2].toFloatOrNull() ?: return null
+    if (width <= 0f || height <= 0f) return null
+    val ratio = width / height
+    return ratio.takeIf { it in 0.2f..5f }
+}
+
 @Composable
 private fun PostImage(
     block: CoolapkBlock.Image,
     colors: CoolapkPostColors,
+    onImageLoaded: (Painter, Size) -> Unit,
     onClick: () -> Unit,
 ) {
     val context = LocalContext.current
-    var attempt by remember(block.url) { mutableIntStateOf(0) }
-    val request = remember(block.url, attempt) {
+    val thumbnailUrl = remember(block.url) { coolapkThumbnailImageUrl(block.url) }
+    val originalUrl = remember(block.url) { coolapkOriginalImageUrl(block.url) }
+    var manualAttempt by remember(block.url) { mutableIntStateOf(0) }
+    var autoRetryAttempt by remember(block.url) { mutableIntStateOf(0) }
+    var retryWithOriginal by remember(block.url) { mutableStateOf(false) }
+    var retrying by remember(block.url) { mutableStateOf(false) }
+    var failure by remember(block.url) { mutableStateOf<Throwable?>(null) }
+    val fallbackRatio = remember(block.url, block.isCover) {
+        if (block.isCover) 1264f / 568f else coolapkImageAspectRatioFromUrl(block.url) ?: (16f / 9f)
+    }
+    var aspectRatio by remember(block.url) { mutableStateOf(fallbackRatio) }
+    val displayUrl = if (retryWithOriginal) originalUrl else thumbnailUrl
+    val request = remember(block.url, displayUrl, manualAttempt, autoRetryAttempt) {
         val builder = ImageRequest.Builder(context)
-            .data(block.url)
+            .data(displayUrl)
             .crossfade(false)
-        coolapkImageHeadersFor(block.url).forEach { (name, value) -> builder.addHeader(name, value) }
+        coolapkImageHeadersFor(displayUrl).forEach { (name, value) -> builder.addHeader(name, value) }
+        if (manualAttempt > 0 || autoRetryAttempt > 0) {
+            builder.tag(PostImageRetryTag(manualAttempt * 1000 + autoRetryAttempt))
+        }
         builder.build()
+    }
+    LaunchedEffect(failure, displayUrl) {
+        val throwable = failure ?: return@LaunchedEffect
+        if (throwable.isTransientPreviewNetworkError() &&
+            autoRetryAttempt < PREVIEW_RETRY_DELAYS_MS.size
+        ) {
+            retrying = true
+            Log.w(
+                "CoolapkPostImage",
+                "auto retry ${autoRetryAttempt + 1}/${PREVIEW_RETRY_DELAYS_MS.size} url=$displayUrl " +
+                    "cause=${throwable.javaClass.simpleName}: ${throwable.message}",
+            )
+            delay(PREVIEW_RETRY_DELAYS_MS[autoRetryAttempt])
+            failure = null
+            retrying = false
+            autoRetryAttempt++
+        } else {
+            retrying = false
+            Log.w("CoolapkPostImage", "load failed url=$displayUrl", throwable)
+        }
     }
     val caption = block.caption.toPlainText()
     Column(
@@ -699,15 +803,20 @@ private fun PostImage(
             contentScale = if (block.isCover) ContentScale.Crop else ContentScale.FillWidth,
             modifier = Modifier
                 .fillMaxWidth()
-                .then(if (block.isCover) Modifier.aspectRatio(1264f / 568f) else Modifier)
+                .aspectRatio(aspectRatio)
                 .clip(RoundedCornerShape(if (block.isCover) 8.dp else 6.dp))
                 .background(colors.codeBg)
                 .clickable(onClick = onClick),
+            onError = { state ->
+                failure = state.result.throwable
+            },
+            onSuccess = {
+                failure = null
+                retrying = false
+            },
             loading = {
                 Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .then(if (block.isCover) Modifier.fillMaxHeight() else Modifier.height(220.dp)),
+                    modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center,
                 ) {
                     CircularProgressIndicator(
@@ -718,31 +827,58 @@ private fun PostImage(
                 }
             },
             error = {
+                val vpnActive = rememberVpnActive()
                 Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .then(if (block.isCover) Modifier.fillMaxHeight() else Modifier.height(150.dp)),
+                    modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable { attempt++ }
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.module_coolapk_post_image_failed),
+                    if (retrying) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(28.dp),
                             color = colors.muted,
-                            fontSize = 13.sp,
+                            strokeWidth = 2.5.dp,
                         )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = stringResource(R.string.module_coolapk_post_image_retry),
-                            color = colors.link,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium,
-                        )
+                    } else {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable {
+                                    // 缩略图失败时像 coolapk-desktop 一样改试原图地址，避免反复请求同一个坏链。
+                                    if (!retryWithOriginal && originalUrl != thumbnailUrl) {
+                                        retryWithOriginal = true
+                                    }
+                                    manualAttempt++
+                                    autoRetryAttempt = 0
+                                    failure = null
+                                    retrying = false
+                                }
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.module_coolapk_post_image_failed),
+                                color = colors.muted,
+                                fontSize = 13.sp,
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = stringResource(R.string.module_coolapk_post_image_retry),
+                                color = colors.link,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium,
+                            )
+                            if (vpnActive) {
+                                Spacer(Modifier.height(8.dp))
+                                Text(
+                                    text = stringResource(R.string.module_coolapk_vpn_image_hint),
+                                    color = colors.muted.copy(alpha = 0.85f),
+                                    fontSize = 11.sp,
+                                    lineHeight = 15.sp,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.widthIn(max = 280.dp),
+                                )
+                            }
+                        }
                     }
                 }
             },
@@ -752,15 +888,22 @@ private fun PostImage(
                 val ratio = if (intrinsic.isSpecified && intrinsic.width > 0f && intrinsic.height > 0f) {
                     intrinsic.width / intrinsic.height
                 } else {
-                    16f / 9f
+                    aspectRatio
+                }
+                if (intrinsic.isSpecified && intrinsic.width > 0f && intrinsic.height > 0f) {
+                    LaunchedEffect(painter, intrinsic) {
+                        // 极少数没有 @宽x高 后缀的旧图，等实际解码尺寸出来后再修正一次占位比例。
+                        if (!block.isCover && ratio > 0.05f && kotlin.math.abs(ratio - aspectRatio) > 0.005f) {
+                            aspectRatio = ratio
+                        }
+                        onImageLoaded(painter, intrinsic)
+                    }
                 }
                 Image(
                     painter = painter,
                     contentDescription = caption.ifEmpty { null },
                     contentScale = if (block.isCover) ContentScale.Crop else ContentScale.FillWidth,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .then(if (block.isCover) Modifier.fillMaxHeight() else Modifier.aspectRatio(ratio)),
+                    modifier = Modifier.fillMaxSize(),
                 )
             },
         )

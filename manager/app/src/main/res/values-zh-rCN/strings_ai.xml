@@ -406,7 +406,7 @@
   <string name="ai_mcp_tools_empty">该服务器没有返回任何工具。</string>
   <string name="ai_mcp_tool_images">%1$s 返回了 %2$d 张图片</string>
   <string name="ai_image_close">关闭</string>
-  <string name="ai_image_load_failed">图片加载失败</string>
+  <string name="ai_image_load_failed">原图加载失败</string>
   <string name="ai_image_retry">点击重试</string>
   <string name="ai_image_save_to_gallery">保存到相册</string>
   <string name="ai_image_saving">正在保存…</string>

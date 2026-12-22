@@ -2629,6 +2629,7 @@
     <string name="module_coolapk_post_error_icon">Load failed</string>
     <string name="module_coolapk_post_image_failed">Image failed to load</string>
     <string name="module_coolapk_post_image_retry">Tap to retry</string>
+    <string name="module_coolapk_vpn_image_hint">VPN is detected. Coolapk images may be blocked by the VPN exit; turn off VPN or exclude TsukiSU from VPN.</string>
     <string name="module_comments_tab">Comments</string>
     <string name="module_comments_tab_count">%1$s (%2$d)</string>
     <string name="module_comments_title">Comments</string>
