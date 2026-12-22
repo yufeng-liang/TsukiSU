@@ -2029,7 +2029,7 @@ internal fun ThemeGridCardMaterial(
     }
     val painter = previewUrl?.let { url ->
         rememberAsyncImagePainter(
-            model = themeImageRequest(
+            model = rememberThemeImageRequest(
                 context, url, item.source.token, previewBounds.first, previewBounds.second
             ),
             imageLoader = previewImageLoader,

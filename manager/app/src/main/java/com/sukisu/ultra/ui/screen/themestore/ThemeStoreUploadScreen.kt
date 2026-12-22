@@ -967,7 +967,7 @@ private fun UploadAuthorAvatar(url: String, token: String) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             AsyncImage(
-                model = themeImageRequest(LocalContext.current, url, token),
+                model = rememberThemeImageRequest(LocalContext.current, url, token),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier

@@ -386,7 +386,7 @@ private fun HistoryCard(
         ?.let { ThemeStoreRepository.assetUrl(it.baseUrl, entry.previewPath) }
     val painter = if (imageUrl != null) {
         rememberAsyncImagePainter(
-            themeImageRequest(context, imageUrl, source.token, thumbPx, thumbPx),
+            rememberThemeImageRequest(context, imageUrl, source.token, thumbPx, thumbPx),
         )
     } else {
         null

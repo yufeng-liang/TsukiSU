@@ -503,7 +503,7 @@ internal fun ThemeStoreDetailScreen(
                                     )
                                     if (avatarUrl != null) {
                                         AsyncImage(
-                                            model = themeImageRequest(
+                                            model = rememberThemeImageRequest(
                                                 context = LocalContext.current,
                                                 url = avatarUrl,
                                                 token = item.source.token,
@@ -586,7 +586,7 @@ internal fun ThemeStoreDetailScreen(
             onDismiss = { galleryViewerIndex = -1 },
         ) { modifier, page ->
             AsyncImage(
-                model = themeImageRequest(
+                model = rememberThemeImageRequest(
                     context = LocalContext.current,
                     url = galleryImages[page],
                     token = item.source.token,
@@ -719,7 +719,7 @@ private fun ThemeGalleryImage(
     val boundWidthPx = with(density) { landscapeWidth.roundToPx() }.coerceAtLeast(1)
     val boundHeightPx = with(density) { (portraitWidth * 2.2f).roundToPx() }.coerceAtLeast(1)
     val painter = rememberAsyncImagePainter(
-        themeImageRequest(context, url, token, boundWidthPx, boundHeightPx)
+        rememberThemeImageRequest(context, url, token, boundWidthPx, boundHeightPx)
     )
     val intrinsic = painter.intrinsicSize
     val rawAspectRatio = if (intrinsic.width > 0f && intrinsic.height > 0f) {
@@ -845,7 +845,7 @@ internal fun ThemeBannerImage(
     val context = LocalContext.current
     val previewImageLoader = remember(context) { ThemeStorePreviewLoader.get(context) }
     AsyncImage(
-        model = themeImageRequest(context, url, token),
+        model = rememberThemeImageRequest(context, url, token),
         imageLoader = previewImageLoader,
         placeholder = null,
         contentDescription = entry.name,
@@ -878,3 +878,18 @@ internal fun themeImageRequest(
             addHeader(ThemeStoreRepository.MEDIA_DIRECT_HEADER, ThemeStoreRepository.MEDIA_DIRECT_VALUE)
         }
         .build()
+
+@Composable
+internal fun rememberThemeImageRequest(
+    context: android.content.Context,
+    url: String,
+    token: String,
+    widthPx: Int? = null,
+    heightPx: Int? = null,
+): ImageRequest {
+    // 访问凭证可能随会话刷新，把解析后的当前凭证也纳入 remember 键，避免缓存住过期的 header。
+    val resolvedToken = com.sukisu.ultra.data.repository.ThemeStoreAccessRepository.currentForUrl(url, token)
+    return remember(context, url, token, resolvedToken, widthPx, heightPx) {
+        themeImageRequest(context, url, token, widthPx, heightPx)
+    }
+}

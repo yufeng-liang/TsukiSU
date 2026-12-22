@@ -240,7 +240,7 @@ internal fun ThemeStoreAuthorScreen(
                             )
                             if (avatarUrl != null) {
                                 AsyncImage(
-                                    model = themeImageRequest(context, avatarUrl, avatarToken),
+                                    model = rememberThemeImageRequest(context, avatarUrl, avatarToken),
                                     contentDescription = author,
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier.fillMaxSize(),
