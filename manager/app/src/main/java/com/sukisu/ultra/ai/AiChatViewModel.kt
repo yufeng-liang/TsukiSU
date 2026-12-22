@@ -141,9 +141,9 @@ data class AiChatMessage(
     val navigationTitle: String? = null,
     /** Set when a write tool was blocked by a disabled capability. */
     val capability: AiCapability? = null,
-    /** 用户消息随文发送的图片；只存在当前会话内存，不写入历史。 */
+    /** 用户消息随文发送的图片；随会话附件旁路快照持久化，重启后仍可显示/点开大图。 */
     val images: List<AiImage> = emptyList(),
-    /** 用户消息随文发送的文件；重发时带上，仍不写入历史。 */
+    /** 用户消息随文发送的文件；随会话附件旁路快照持久化，重启后仍可点开系统「打开方式」。 */
     val files: List<AiFileAttachment> = emptyList(),
     /** Local image produced or selected by an image tool. */
     val imagePath: String? = null,
@@ -165,6 +165,16 @@ data class AiChatMessage(
      */
     val flashSnapshot: AiFlashSnapshot? = null,
 )
+
+/**
+ * 是否作为轮次落盘（同时决定附件快照里的序号）。
+ *
+ * 除了有正文/思考的消息，只发了图片或文件、正文为空的用户消息也必须保留，
+ * 否则重启后这条消息连同附件会一起从历史里消失。
+ */
+internal fun AiChatMessage.isPersistedTurn(): Boolean =
+    (role == AiMessageRole.USER || role == AiMessageRole.ASSISTANT || role == AiMessageRole.TOOL) &&
+        (content.isNotBlank() || reasoning.isNotBlank() || images.isNotEmpty() || files.isNotEmpty())
 
 enum class AiFilePickerMode { OPEN_IMAGE, CREATE_IMAGE, OPEN_FILE, CREATE_FILE }
 
@@ -651,6 +661,8 @@ class AiChatViewModel : ViewModel() {
             startedAt = turn.startedAt,
             finishedAt = turn.finishedAt,
             toolArguments = turn.toolArguments,
+            imagePath = turn.imagePath,
+            imagePaths = turn.imagePaths,
             flashId = turn.flashId,
             flashSnapshot = turn.flash,
             images = group?.images.orEmpty(),
@@ -2012,10 +2024,7 @@ class AiChatViewModel : ViewModel() {
     ): AiAttachmentGroup? {
         var index = -1
         for (message in messages) {
-            val persisted = message.role == AiMessageRole.USER ||
-                message.role == AiMessageRole.ASSISTANT ||
-                message.role == AiMessageRole.TOOL
-            if (persisted && (message.content.isNotBlank() || message.reasoning.isNotBlank())) {
+            if (message.isPersistedTurn()) {
                 index++
                 if (message.id == messageId) return snapshot.getOrNull(index)
             }
@@ -3043,12 +3052,7 @@ class AiChatViewModel : ViewModel() {
         val storeGeneration = AiSessionStore.writeGeneration()
         viewModelScope.launch(Dispatchers.IO) {
             val persisted = snapshot
-                .filter {
-                    it.role == AiMessageRole.USER ||
-                        it.role == AiMessageRole.ASSISTANT ||
-                        it.role == AiMessageRole.TOOL
-                }
-                .filter { it.content.isNotBlank() || it.reasoning.isNotBlank() }
+                .filter { it.isPersistedTurn() }
                 // 落盘保留完整会话（最多 500 条，见 AiSessionStore.MAX_TURNS_PER_SESSION）：
                 // 以前这里按 maxHistoryTurns（默认 40）裁，模型上下文窗口把用户看得见的
                 // 历史也一起裁没了，重进会话/恢复备份后翻不到更早的对话。
@@ -3070,6 +3074,10 @@ class AiChatViewModel : ViewModel() {
                         startedAt = message.startedAt,
                         finishedAt = message.finishedAt,
                         toolArguments = message.toolArguments,
+                        // 图片路径必须跟着消息落盘：只写 content 的话重启后只剩「返回 N 张图片」的文字，
+                        // 聊天里对应的图片条会消失。
+                        imagePath = message.imagePath,
+                        imagePaths = message.imagePaths,
                         flashId = message.flashId,
                         flash = message.flashSnapshot,
                         turnId = message.turnId,
@@ -3091,7 +3099,7 @@ class AiChatViewModel : ViewModel() {
                 // API 历史只喂 user/assistant；工具卡内容留在会话 JSON 里供界面还原。
                 // 旧版全量历史只留最近一部分，避免每轮都把几百轮写进 SharedPreferences。
                 AiSettings.saveHistory(
-                    turns.filter { it.role != "tool" }.takeLast(LEGACY_HISTORY_MAX_TURNS)
+                    turns.filter { it.role != "tool" && it.content.isNotBlank() }.takeLast(LEGACY_HISTORY_MAX_TURNS)
                 )
                 if (activeId.isNotEmpty()) {
                     // 原子更新：从最新快照出发合并本轮轮次；customTitle 时保留手动标题，

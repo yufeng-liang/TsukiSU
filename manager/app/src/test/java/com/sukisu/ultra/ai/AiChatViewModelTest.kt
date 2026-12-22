@@ -70,6 +70,60 @@ class AiChatViewModelTest {
     }
 
     @Test
+    fun attachmentOnlyUserTurnRestoresImagesAndFilesFromSnapshot() = runBlocking {
+        AiSettings.save(AiConfig(endpoint = "https://e.example.com", model = "m1", keepHistory = true))
+        val s = AiSession(
+            id = "att",
+            updatedAt = 10L,
+            turns = listOf(
+                AiTurn(role = "user", content = ""),
+                AiTurn(role = "assistant", content = "收到"),
+            ),
+        )
+        AiSessionStore.save(s)
+        AiSessionStore.saveAttachmentGroups(
+            "att",
+            listOf(
+                AiAttachmentGroup(
+                    images = listOf(AiImage("image/jpeg", "aW1n")),
+                    files = listOf(AiFileAttachment("note.txt", "text/plain", "aGk=", 2L)),
+                ),
+                AiAttachmentGroup(),
+            ),
+        )
+        AiSessionStore.setActiveId("att")
+        AiSessionStore.awaitIdleForTest()
+
+        val vm = AiChatViewModel()
+        awaitInitialLoad(vm)
+        val restored = vm.uiState.value.messages
+
+        assertEquals(2, restored.size)
+        assertEquals("", restored[0].content)
+        assertEquals(listOf("aW1n"), restored[0].images.map { it.base64 })
+        assertEquals(listOf("note.txt"), restored[0].files.map { it.name })
+        assertEquals("aGk=", restored[0].files.single().base64)
+    }
+
+    @Test
+    fun attachmentOnlyUserMessageCountsAsPersistedTurn() {
+        val imageOnly = AiChatMessage("u1", AiMessageRole.USER, "", images = listOf(AiImage("image/jpeg", "aW1n")))
+        val fileOnly = AiChatMessage(
+            "u2",
+            AiMessageRole.USER,
+            "",
+            files = listOf(AiFileAttachment("a.txt", "text/plain", "aGk=", 2L)),
+        )
+        val blankUser = AiChatMessage("u3", AiMessageRole.USER, "")
+        val blankAssistant = AiChatMessage("a1", AiMessageRole.ASSISTANT, "")
+
+        assertTrue(imageOnly.isPersistedTurn())
+        assertTrue(fileOnly.isPersistedTurn())
+        assertFalse(blankUser.isPersistedTurn())
+        assertFalse(blankAssistant.isPersistedTurn())
+    }
+
+    @Test
     fun sendWhenDisabledReportsErrorAndKeepsInput() {
         AiSettings.save(AiConfig(enabled = false))
         val vm = AiChatViewModel()

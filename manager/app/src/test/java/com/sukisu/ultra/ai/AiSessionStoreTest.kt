@@ -85,6 +85,30 @@ class AiSessionStoreTest {
     }
 
     @Test
+    fun toolImagePathsSurviveReload() = runBlocking {
+        val single = turn("tool", "生成图片").copy(
+            toolName = "generate_image",
+            imagePath = "/cache/ai-generated-1.png",
+        )
+        val batch = turn("tool", "MCP 工具返回 2 张图片").copy(
+            toolName = "coolapk_read_image",
+            imagePaths = listOf("/cache/mcp_images/a.png", "/cache/mcp_images/b.png"),
+        )
+        AiSessionStore.save(AiSession(id = "img", updatedAt = 1L, turns = listOf(single, batch)))
+        AiSessionStore.awaitIdleForTest()
+
+        // 模拟进程重启：内存缓存清空后重新从磁盘读回。
+        AiSessionStore.resetForTest()
+        val reloaded = AiSessionStore.load("img")
+        assertNotNull(reloaded)
+        assertEquals("/cache/ai-generated-1.png", reloaded?.turns?.get(0)?.imagePath)
+        assertEquals(
+            listOf("/cache/mcp_images/a.png", "/cache/mcp_images/b.png"),
+            reloaded?.turns?.get(1)?.imagePaths,
+        )
+    }
+
+    @Test
     fun capTurnsKeepsSystemHeadAndNewestTurns() {
         val turns = (1..AiSessionStore.MAX_TURNS_PER_SESSION + 20).map { turn("user", "u$it") }
             .toMutableList()

@@ -415,6 +415,10 @@ data class AiTurn(
     val startedAt: Long = 0,
     val finishedAt: Long = 0,
     val toolArguments: String = "",
+    /** 工具生成/选中的单张图片路径；工具消息用，重启后据此恢复图片展示。 */
+    val imagePath: String? = null,
+    /** 工具返回的图片落盘路径（MCP 工具可返回多张）；重启后据此恢复图片展示。 */
+    val imagePaths: List<String> = emptyList(),
     /** 模块刷入任务 id；只有刷入类工具消息会带。 */
     val flashId: String? = null,
     /**
