@@ -62,7 +62,7 @@ import com.sukisu.ultra.ui.util.stableSafeDrawing
  *
  * 从卡片点进来（[AiModuleFlashCardMaterial] 的 onOpen）：阶段英雄区 + 完整可滚动安装日志 + 底部操作区。
  * Dialog 写法与 AiFullscreenPagerDialog 一致：usePlatformDefaultWidth = false + decorFitsSystemWindows = false，
- * 自己用 WindowInsets.safeDrawing 让开状态栏与手势区。
+ * 自己用 WindowInsets.stableSafeDrawing 让开状态栏与手势区。
  * 关闭只走右上角 X（刷入成功后底部不再放「关闭」，避免和「重启」并列时误触）。
  * [state] 为 null 表示当前没有刷入任务，浮层只显示「无任务」占位。
  */

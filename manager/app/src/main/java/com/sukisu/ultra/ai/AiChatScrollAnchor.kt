@@ -21,6 +21,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import com.sukisu.ultra.ai.api.AiNavigationTarget
 
 // 置顶时用户消息最多露出这么高（从消息底部往上算），再长的话上面的部分滚到标题栏上面去
 private val AnchorPeekHeight = 120.dp
@@ -132,32 +133,76 @@ internal fun AiChatScrollAnchorState.pinTailNow(listState: LazyListState) {
 }
 
 /**
- * 页面层「同帧贴底」的触发指纹：只包含会改变列表项数量/高度、但不由逐字正文或展开的思考区
- * 自己负责的结构字段（消息增删、工具状态、工具图片/卡片出现等）。
+ * 单条消息影响列表项数量/高度的结构性字段。
  *
- * 助手 content 与 reasoning 每几十毫秒增长，它们分别由 Markdown 文档渲染更新时和展开的
- * 思考区调用 [LocalAiChatTailPinner] 负责同帧贴底；这里故意不包含这些高频文本字段，避免页面层
- * 跟着 50ms 状态刷新重复触发整表重测。
+ * 用结构化 data class 逐字段比较，而不是把各字段折成一个乘性哈希 Int：
+ * 31 倍增哈希在不同字段排列下会撞出同一个 Int，键相等却代表结构不同，
+ * 这里直接比较每个字段，不存在哈希碰撞，字段不同就一定不相等。
+ *
+ * 字段只覆盖「会改变列表项数量/高度」的结构信息；高频变化的 content 与 reasoning 故意不含——
+ * 正文由 Markdown 文档换新时贴底，展开的思考区由思考区自己贴底，加进去会每 50ms 触发整表重测。
  */
-internal fun List<AiChatMessage>.aiStreamingLayoutKey(): Int {
-    var key = size
-    for (message in this) {
-        key = 31 * key + message.id.hashCode()
-        key = 31 * key + message.role.ordinal
-        key = 31 * key + message.streaming.hashCode()
-        key = 31 * key + message.stopped.hashCode()
-        if (message.role == AiMessageRole.TOOL) {
-            key = 31 * key + message.imagePath.hashCode()
-            key = 31 * key + message.imagePaths.hashCode()
-            key = 31 * key + message.navigation.hashCode()
-            key = 31 * key + message.navigationTitle.hashCode()
-            key = 31 * key + message.capability.hashCode()
-            key = 31 * key + message.flashId.hashCode()
-            key = 31 * key + (message.flashSnapshot != null).hashCode()
-        }
-    }
-    return key
-}
+internal data class MessageLayoutKey(
+    val id: String,
+    val role: AiMessageRole,
+    val streaming: Boolean,
+    val stopped: Boolean,
+    val images: List<AiImage>,
+    val files: List<AiFileAttachment>,
+    val imagePath: String?,
+    val imagePaths: List<String>,
+    val toolName: String?,
+    val toolArguments: String,
+    val navigation: AiNavigationTarget?,
+    val navigationTitle: String?,
+    val capability: AiCapability?,
+    val flashId: String?,
+    val hasFlashSnapshot: Boolean,
+    val usage: AiUsage?,
+    val roundUsage: AiUsage?,
+    val reasoningMs: Long,
+    val generationMs: Long,
+    val turnStreamMs: Long,
+)
+
+/**
+ * 页面层「同帧贴底」的触发指纹：一条消息对应一个 [MessageLayoutKey]，整条列表是顺序的
+ * [MessageLayoutKey] 列表。data class 自带按字段的结构性相等比较，与顺序无关地逐字段对齐，
+ * 不同字段不会被乘性哈希压成同一个 Int（无碰撞）。
+ *
+ * 只包含会改变列表项数量/高度、但不由逐字正文或展开的思考区自己负责的结构字段
+ * （消息增删、工具状态、工具图片/卡片出现等）。助手 content 与 reasoning 每几十毫秒增长，
+ * 分别由 Markdown 文档渲染更新时和展开的思考区调用 [LocalAiChatTailPinner] 负责同帧贴底；
+ * 这里故意不包含这些高频文本字段，避免页面层跟着 50ms 状态刷新重复触发整表重测。
+ */
+internal data class AiStreamingLayoutKey(val messages: List<MessageLayoutKey>)
+
+private fun AiChatMessage.toLayoutKey(): MessageLayoutKey = MessageLayoutKey(
+    id = id,
+    role = role,
+    streaming = streaming,
+    stopped = stopped,
+    images = images,
+    files = files,
+    imagePath = imagePath,
+    imagePaths = imagePaths,
+    toolName = toolName,
+    toolArguments = toolArguments,
+    navigation = navigation,
+    navigationTitle = navigationTitle,
+    capability = capability,
+    flashId = flashId,
+    hasFlashSnapshot = flashSnapshot != null,
+    usage = usage,
+    roundUsage = roundUsage,
+    reasoningMs = reasoningMs,
+    generationMs = generationMs,
+    turnStreamMs = turnStreamMs,
+)
+
+/** 把整段消息列表折成结构化布局键；返回类型可直接作为 `remember` / `LaunchedEffect` 的 key 比较。 */
+internal fun List<AiChatMessage>.aiStreamingLayoutKey(): AiStreamingLayoutKey =
+    AiStreamingLayoutKey(messages = map { it.toLayoutKey() })
 
 /**
  * 处理置顶滚动与底部跟随，返回最后一条消息应有的最小高度（px），用 [Modifier.aiChatAnchorMinHeight] 加到最后一条消息上。

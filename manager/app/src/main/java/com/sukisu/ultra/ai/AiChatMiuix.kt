@@ -134,7 +134,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.DpOffset
-import coil.compose.AsyncImage
 import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.component.miuix.destructiveTextButtonColorsMiuix
 import com.sukisu.ultra.ui.theme.isInDarkTheme

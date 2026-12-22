@@ -46,6 +46,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -296,6 +297,8 @@ private val AiToolTitleVerticalPadding = 4.dp
 //
 // nodeCenterY 由调用方按「标题第一行行高 / 2 + 标题行顶部内边距」算好传进来：
 // 以前写死 9dp，只能保证节点在轨道里居中，和标题文字（尤其是两行工具卡）对不齐。
+// 标题行顶对齐（Row = Top）：标题/工具名第一行始终从 Row 顶部开始，
+// nodeCenterY = 顶部内边距 + 首行行高/2 在任何字号、换行情况下都精确；右侧箭头单独垂直居中。
 @Composable
 private fun AiChainStepMaterial(
     first: Boolean,
@@ -506,7 +509,7 @@ private fun AiThinkingStepMaterial(
                     .clip(RoundedCornerShape(8.dp))
                     .clickable(onClick = onToggle)
                     .padding(vertical = AiThinkingTitleVerticalPadding),
-                verticalAlignment = Alignment.CenterVertically,
+                verticalAlignment = Alignment.Top,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 AiReasoningTitleMaterial(
@@ -515,7 +518,9 @@ private fun AiThinkingStepMaterial(
                     modifier = Modifier.weight(1f),
                 )
                 Box(
-                    modifier = Modifier.width(AiChainTrailingWidth),
+                    modifier = Modifier
+                        .width(AiChainTrailingWidth)
+                        .align(Alignment.CenterVertically),
                     contentAlignment = Alignment.CenterEnd,
                 ) {
                     if (turn.reasoningText.isNotBlank()) {
@@ -531,9 +536,19 @@ private fun AiThinkingStepMaterial(
             if (expanded && config.showThinkingContent && turn.reasoningText.isNotBlank()) {
                 // 思考区文本直接铺在聊天列表里，每来一段都可能把下面的图片顶下去；
                 // 只在这里（真正展开且可见时）补贴底，折叠时完全不触发。
+                // 贴底放在组合期 SideEffect，与正文 Markdown 文档换新同口径：文本长度变化、
+                // 或折叠→展开重新进入分支时补贴一次；用户不在底部时 pinTailNow 内部守卫空操作。
                 val pinTailState = rememberUpdatedState(LocalAiChatTailPinner.current)
+                val lastThinkingPinKey = remember(turn.turnId) { arrayOfNulls<Pair<Int, Boolean>>(1) }
+                SideEffect {
+                    val pinKey = turn.reasoningText.length to expanded
+                    if (lastThinkingPinKey[0] != pinKey) {
+                        lastThinkingPinKey[0] = pinKey
+                        pinTailState.value?.invoke()
+                    }
+                }
+                // 思考框内部自动滚动仍挂在文本长度变化上；reasoningLive 只控制动画是否播放。
                 LaunchedEffect(turn.reasoningText.length) {
-                    pinTailState.value?.invoke()
                     if (reasoningLive) reasoningScroll.animateScrollTo(reasoningScroll.maxValue)
                 }
                 Box(
@@ -674,7 +689,9 @@ private fun AiToolStepMaterial(
         tool.streaming -> scheme.secondary
         else -> scheme.onSurfaceVariant
     }
-    // 节点颜色与思考区灯泡一致，都用 secondary。
+    // 节点颜色与本侧思考区灯泡一致：Material 侧灯泡与静态工具图标都用本主题 secondary；
+    // 与 Miuix 侧各自对齐本侧灯泡色（Miuix 侧用本主题 onSurfaceSecondary），不是跨主题要求同色。
+    // denied 保持 error；运行中圆点仍走 secondary。
     val nodeTint = if (denied) scheme.error else scheme.secondary
     val titleLineHeight = rememberChainFirstLineHeight(MaterialTheme.typography.bodySmall)
     AiChainStepMaterial(
@@ -704,7 +721,7 @@ private fun AiToolStepMaterial(
                 .clip(RoundedCornerShape(8.dp))
                 .clickable(onClick = onClick)
                 .padding(vertical = AiToolTitleVerticalPadding),
-            verticalAlignment = Alignment.CenterVertically,
+            verticalAlignment = Alignment.Top,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Column(modifier = Modifier.weight(1f)) {
@@ -727,7 +744,9 @@ private fun AiToolStepMaterial(
                 }
             }
             Box(
-                modifier = Modifier.width(AiChainTrailingWidth),
+                modifier = Modifier
+                    .width(AiChainTrailingWidth)
+                    .align(Alignment.CenterVertically),
                 contentAlignment = Alignment.CenterEnd,
             ) {
                 Icon(

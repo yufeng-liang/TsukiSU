@@ -150,7 +150,6 @@ import androidx.compose.ui.unit.DpOffset
 // RenderEffect.createBlurEffect 做高斯模糊，叠加到前景下；同时自己维护渐变遮罩与背景采样失效
 // 时机，工作量与一套小型玻璃容器相当，当前没有必要为此拆两套。
 // 引擎入口已收敛到 AiBackdrop.kt，本文件不再直接 import miuix blur 包。
-import coil.compose.AsyncImage
 import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.component.material.destructiveTextButtonColors
 import com.sukisu.ultra.ui.theme.isInDarkTheme
@@ -159,6 +158,7 @@ import com.sukisu.ultra.ui.util.stableStatusBars
 import com.sukisu.ultra.ui.util.stableNavigationBars
 import com.sukisu.ultra.ui.util.stableSafeDrawing
 import com.sukisu.ultra.ui.util.stableNavigationBarsPadding
+import com.sukisu.ultra.ui.util.stableSystemBarsForVisualComponents
 
 @Composable
 fun AiChatMaterial(
@@ -334,7 +334,8 @@ fun AiChatMaterial(
     AiExpressiveScaffold(
         containerColor = topBarSurface,
         topBar = {},
-        contentWindowInsets = WindowInsets.stableSafeDrawing.only(WindowInsetsSides.Horizontal),
+        contentWindowInsets = WindowInsets.stableSystemBarsForVisualComponents
+            .only(WindowInsetsSides.Horizontal),
     ) { _ ->
         Box(modifier = Modifier.fillMaxSize()) {
             Box(
