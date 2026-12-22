@@ -561,7 +561,7 @@ private fun AiThinkingStepMaterial(
                             text = turn.reasoningText,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                // 思考区滚到边缘后吃掉手势，避免外层聊天列表跟着滑动。
+                                // 思考区滚到边缘后吃掉拖拽与惯性滚动，避免外层聊天列表跟着滑动。
                                 .consumeScrollAtEdge(reasoningScroll)
                                 .verticalScroll(reasoningScroll)
                                 .padding(vertical = 2.dp),

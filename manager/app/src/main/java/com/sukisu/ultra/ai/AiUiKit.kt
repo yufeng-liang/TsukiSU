@@ -74,6 +74,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
@@ -131,30 +132,65 @@ private fun TopBarVeil(color: Color, content: @Composable () -> Unit) {
 }
 
 /**
- * 内层滚动到达边界后，把剩余拖动全部吃掉。
+ * 内层滚动到达边界后，把剩余拖拽和惯性滚动全部吃掉。
  *
- * 工具卡正文有自己的 [ScrollState]；默认情况下它滚到底后，剩余手势会交给外层
- * LazyColumn，表现为「在卡片里继续滑，整页跟着走」。这里在 post-scroll 阶段
- * 把 child 吃不掉的部分消费掉，页面就只在卡片之外滚动。
+ * 思考区等放在外层 LazyColumn 里的独立 [ScrollState]，滚到上下边界后默认会把
+ * 吃不掉的增量继续交给父级 nestedScroll，表现为「在思考区滑到顶/底后，整页
+ * 跟着走」。这里在 post-scroll 阶段消费边界上的剩余纵向增量（拖拽 UserInput
+ * 与惯性滚动 SideEffect 都处理），并在 post-fling 阶段吃掉剩余速度，页面就只在
+ * 该滚动区域之外滚动。
  */
 internal fun Modifier.consumeScrollAtEdge(state: ScrollState): Modifier = nestedScroll(
-    object : NestedScrollConnection {
-        override fun onPostScroll(
-            consumed: Offset,
-            available: Offset,
-            source: NestedScrollSource,
-        ): Offset {
-            if (source != NestedScrollSource.UserInput) return Offset.Zero
-            val atTop = !state.canScrollBackward
-            val atBottom = !state.canScrollForward
-            return when {
-                available.y > 0f && atTop -> available
-                available.y < 0f && atBottom -> available
-                else -> Offset.Zero
-            }
-        }
-    },
+    EdgeConsumingNestedScrollConnection(
+        canScrollBackward = { state.canScrollBackward },
+        canScrollForward = { state.canScrollForward },
+    ),
 )
+
+internal class EdgeConsumingNestedScrollConnection(
+    private val canScrollBackward: () -> Boolean,
+    private val canScrollForward: () -> Boolean,
+) : NestedScrollConnection {
+    override fun onPostScroll(
+        consumed: Offset,
+        available: Offset,
+        source: NestedScrollSource,
+    ): Offset {
+        // 不限制 source：拖拽（UserInput）、惯性动画/程序滚动（SideEffect）的边界剩余量都要吞掉。
+        val consumedY = edgeOverscrollDelta(
+            availableY = available.y,
+            canScrollBackward = canScrollBackward(),
+            canScrollForward = canScrollForward(),
+        )
+        return if (consumedY == 0f) Offset.Zero else Offset(0f, consumedY)
+    }
+
+    // 内层惯性滚动撞到边缘后剩下的纵向速度也由这里吸收，避免外层聊天列表接着惯性滑动。
+    override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity =
+        if (available.y == 0f) Velocity.Zero else Velocity(0f, available.y)
+}
+
+/**
+ * 计算边界上应被吞掉的纵向滚动增量。
+ *
+ * nestedScroll 的 available.y 与拖拽方向一致：正值朝内容顶部滚动（向下拉），
+ * 负值朝内容底部滚动（向上推）。因此到顶时吞正值、到底时吞负值；内容不足一屏
+ * （既不能向后也不能向前）时两个方向都吞。
+ */
+internal fun edgeOverscrollDelta(
+    availableY: Float,
+    canScrollBackward: Boolean,
+    canScrollForward: Boolean,
+): Float {
+    if (availableY == 0f) return 0f
+    val atTop = !canScrollBackward
+    val atBottom = !canScrollForward
+    return when {
+        availableY > 0f && atTop -> availableY
+        availableY < 0f && atBottom -> availableY
+        else -> 0f
+    }
+}
 
 /** Material 3 scaffold that follows the host's custom background image. */
 @Composable
