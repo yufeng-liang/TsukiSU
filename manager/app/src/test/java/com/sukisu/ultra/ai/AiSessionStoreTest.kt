@@ -109,6 +109,53 @@ class AiSessionStoreTest {
     }
 
     @Test
+    fun orderedAssistantPartsSurviveReload() = runBlocking {
+        val parts = listOf(
+            AiMessagePart.Reasoning(text = "先思考", reasoningMs = 600L, startedAt = 10L, finishedAt = 610L),
+            AiMessagePart.Text("再正文"),
+            AiMessagePart.Reasoning(text = "又思考", reasoningMs = 300L, startedAt = 700L, finishedAt = 1000L),
+            AiMessagePart.Text("最终正文"),
+        )
+        AiSessionStore.save(
+            AiSession(
+                id = "parts",
+                updatedAt = 1L,
+                turns = listOf(
+                    AiTurn(role = "assistant", content = "再正文最终正文", parts = parts),
+                ),
+            ),
+        )
+        AiSessionStore.awaitIdleForTest()
+        AiSessionStore.resetForTest()
+
+        val reloaded = AiSessionStore.load("parts")
+        assertNotNull(reloaded)
+        assertEquals(parts, reloaded?.turns?.single()?.parts)
+    }
+
+    @Test
+    fun legacySessionWithoutPartsStillDecodes() = runBlocking {
+        AiSessionStore.save(
+            AiSession(
+                id = "legacy",
+                updatedAt = 1L,
+                turns = listOf(
+                    AiTurn(role = "assistant", content = "旧正文", reasoning = "旧思考", reasoningMs = 400L),
+                ),
+            ),
+        )
+        AiSessionStore.awaitIdleForTest()
+        AiSessionStore.resetForTest()
+
+        val reloaded = AiSessionStore.load("legacy")
+        assertNotNull(reloaded)
+        val turn = reloaded?.turns?.single()
+        assertTrue(turn?.parts?.isEmpty() == true)
+        assertEquals("旧思考", turn?.reasoning)
+        assertEquals("旧正文", turn?.content)
+    }
+
+    @Test
     fun capTurnsKeepsSystemHeadAndNewestTurns() {
         val turns = (1..AiSessionStore.MAX_TURNS_PER_SESSION + 20).map { turn("user", "u$it") }
             .toMutableList()

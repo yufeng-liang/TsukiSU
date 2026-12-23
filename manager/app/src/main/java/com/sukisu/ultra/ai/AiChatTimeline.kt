@@ -60,6 +60,65 @@ internal fun buildAiTimeline(messages: List<AiChatMessage>): List<AiTimelineEntr
     return entries
 }
 
+/**
+ * 思考链里的一个步骤：思考分段或工具调用。
+ *
+ * 对齐 rikkahub 的 `ThinkingStep`：连续出现的推理/工具步骤按原始顺序排在同一条链里，
+ * 正文或图片内容出现时打断当前思维块，开启下一段。
+ */
+@Immutable
+internal sealed interface AiThinkingStep {
+    val key: String
+    val live: Boolean
+
+    @Immutable
+    data class Reasoning(
+        override val key: String,
+        val messageId: String,
+        val text: String,
+        val reasoningMs: Long,
+        val startedAt: Long,
+        val finishedAt: Long,
+        override val live: Boolean,
+    ) : AiThinkingStep
+
+    @Immutable
+    data class Tool(
+        override val key: String,
+        val message: AiChatMessage,
+    ) : AiThinkingStep {
+        override val live: Boolean get() = message.streaming
+    }
+}
+
+/**
+ * 一轮回复按原始事件顺序切出的渲染块。
+ *
+ * 对齐 rikkahub `groupMessageParts` 的粒度：连续 Reasoning/Tool 组成一个 [Thinking]，
+ * 非空正文出现时先结束当前思维块再生成 [Content]；之后若再次出现思考/工具，会开新的思维块。
+ */
+@Immutable
+internal sealed interface AiTurnBlock {
+    val key: String
+
+    @Immutable
+    data class Thinking(
+        override val key: String,
+        val steps: List<AiThinkingStep>,
+    ) : AiTurnBlock {
+        /** 当前块里是否还有正在推理/执行的步骤；用于决定流式期整条链展开、结束后收起。 */
+        val active: Boolean get() = steps.any { it.live }
+    }
+
+    @Immutable
+    data class Content(
+        override val key: String,
+        val message: AiChatMessage,
+        val text: String,
+        val streaming: Boolean,
+    ) : AiTurnBlock
+}
+
 @Immutable
 internal data class AiTurnView(
     val turnId: String,
@@ -70,6 +129,8 @@ internal data class AiTurnView(
     val reasoningFinishedAt: Long,
     val toolMessages: List<AiChatMessage>,
     val contentMessages: List<AiChatMessage>,
+    /** 按原始 part/事件顺序切出的渲染块（思考块与正文块交错）。 */
+    val blocks: List<AiTurnBlock>,
     val finalAssistant: AiChatMessage?,
     val streaming: Boolean,
     val stopped: Boolean,
@@ -92,6 +153,8 @@ internal fun buildAiTurnView(messages: List<AiChatMessage>): AiTurnView {
     val reasoning = assistants.mapNotNull { it.reasoning.takeIf(String::isNotBlank) }
     val started = assistants.map { it.startedAt }.filter { it > 0L }.minOrNull() ?: 0L
     val finished = assistants.map { it.finishedAt }.filter { it > 0L }.maxOrNull() ?: 0L
+    val toolMessages = messages.filter { it.role == AiMessageRole.TOOL }
+    val pendingApproval = toolMessages.any { it.streaming }
     return AiTurnView(
         turnId = messages.firstOrNull()?.turnId.orEmpty(),
         messages = messages,
@@ -99,10 +162,102 @@ internal fun buildAiTurnView(messages: List<AiChatMessage>): AiTurnView {
         reasoningMs = assistants.sumOf { it.reasoningMs },
         reasoningStartedAt = started,
         reasoningFinishedAt = finished,
-        toolMessages = messages.filter { it.role == AiMessageRole.TOOL },
+        toolMessages = toolMessages,
         contentMessages = assistants.filter { it.content.isNotBlank() },
+        blocks = buildAiTurnBlocks(messages, pendingApproval),
         finalAssistant = assistants.lastOrNull(),
         streaming = messages.any { it.streaming },
         stopped = assistants.any { it.stopped },
     )
+}
+
+/**
+ * 按原始消息与消息内部 part 顺序切分思维块 / 正文块。
+ *
+ * 规则与 rikkahub `groupMessageParts` 对齐：
+ * - 连续 Reasoner 分段与 Tool 消息累积进当前思维块，彼此不打断；
+ * - 空白正文分段直接忽略，不打断当前思维块；
+ * - 非空正文先把当前思维块 flush 出来，再生成正文块；
+ * - 一轮结束时 flush 剩余思考/工具步骤。
+ *
+ * 旧消息没有 `parts` 时由 [effectiveParts] 还原成「思考在前、正文在后」，因此旧会话
+ * 也能按相同的多段顺序渲染；单段旧会话的展示与改动前保持一致。
+ */
+internal fun buildAiTurnBlocks(
+    messages: List<AiChatMessage>,
+    pendingApproval: Boolean = messages.any { it.role == AiMessageRole.TOOL && it.streaming },
+): List<AiTurnBlock> {
+    val blocks = mutableListOf<AiTurnBlock>()
+    var currentSteps = mutableListOf<AiThinkingStep>()
+
+    fun flushThinking() {
+        if (currentSteps.isEmpty()) return
+        blocks += AiTurnBlock.Thinking(
+            key = "thinking:" + currentSteps.first().key,
+            steps = currentSteps.toList(),
+        )
+        currentSteps = mutableListOf()
+    }
+
+    val lastAssistantId = messages.lastOrNull { it.role == AiMessageRole.ASSISTANT }?.id
+
+    for (message in messages) {
+        when (message.role) {
+            AiMessageRole.ASSISTANT -> {
+                val parts = message.effectiveParts()
+                val reasoningCount = parts.count { it is AiMessagePart.Reasoning }
+                parts.forEachIndexed { index, part ->
+                    when (part) {
+                        is AiMessagePart.Reasoning -> {
+                            val startedAt = part.startedAt.takeIf { it > 0L } ?: message.startedAt
+                            val finishedAt = part.finishedAt.takeIf { it > 0L } ?: message.finishedAt
+                            val ms = when {
+                                part.reasoningMs > 0L -> part.reasoningMs
+                                finishedAt > startedAt -> finishedAt - startedAt
+                                reasoningCount == 1 -> message.reasoningMs
+                                else -> 0L
+                            }
+                            if (part.text.isNotBlank() || ms > 0L) {
+                                val live = message.id == lastAssistantId &&
+                                    message.streaming &&
+                                    message.finishedAt <= 0L &&
+                                    !pendingApproval &&
+                                    index == parts.lastIndex &&
+                                    startedAt > 0L
+                                currentSteps += AiThinkingStep.Reasoning(
+                                    key = "${message.id}:reasoning:$index",
+                                    messageId = message.id,
+                                    text = part.text,
+                                    reasoningMs = ms,
+                                    startedAt = startedAt,
+                                    finishedAt = finishedAt,
+                                    live = live,
+                                )
+                            }
+                        }
+                        is AiMessagePart.Text -> {
+                            if (part.text.isNotBlank()) {
+                                flushThinking()
+                                blocks += AiTurnBlock.Content(
+                                    key = "${message.id}:text:$index",
+                                    message = message,
+                                    text = part.text,
+                                    streaming = message.streaming && index == parts.lastIndex,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            AiMessageRole.TOOL -> {
+                currentSteps += AiThinkingStep.Tool(
+                    key = "tool:${message.id}",
+                    message = message,
+                )
+            }
+            else -> Unit
+        }
+    }
+    flushThinking()
+    return blocks
 }

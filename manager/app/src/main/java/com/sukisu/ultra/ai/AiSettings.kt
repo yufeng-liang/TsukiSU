@@ -401,6 +401,13 @@ data class AiFastTask(
 data class AiTurn(
     val role: String,
     val content: String,
+    /**
+     * 助手消息内部按事件顺序记录的内容分段（思考/正文可交错）。
+     *
+     * 对齐 rikkahub 的 UIMessagePart 顺序；旧会话没有该字段时保持空列表，
+     * 恢复后由 [AiChatMessage.effectiveParts] 按旧 reasoning/content 字段推导顺序。
+     */
+    val parts: List<AiMessagePart> = emptyList(),
     val reasoning: String = "",
     val reasoningMs: Long = 0,
     val generationMs: Long = 0,

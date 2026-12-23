@@ -164,6 +164,14 @@ data class AiChatMessage(
      * 有快照兜底，历史会话里仍能画出结果卡片（只读，进度类字段不再变）。
      */
     val flashSnapshot: AiFlashSnapshot? = null,
+    /**
+     * 助手消息内部按事件顺序记录的内容分段（思考/正文可交错）。
+     *
+     * 对齐 rikkahub 的 UIMessagePart：正文与思考不再靠两个聚合字段排序，而是按模型
+     * 实际吐出的先后存入 parts；旧数据或尚未写出首段增量时为空，由
+     * [effectiveParts] 按旧字段兜底推导。
+     */
+    val parts: List<AiMessagePart> = emptyList(),
 )
 
 /**
@@ -176,7 +184,9 @@ data class AiChatMessage(
 internal fun AiChatMessage.isPersistedTurn(): Boolean {
     if (role != AiMessageRole.USER && role != AiMessageRole.ASSISTANT && role != AiMessageRole.TOOL) return false
     val hasToolImage = role == AiMessageRole.TOOL && (!imagePath.isNullOrBlank() || imagePaths.isNotEmpty())
-    return content.isNotBlank() || reasoning.isNotBlank() || images.isNotEmpty() || files.isNotEmpty() || hasToolImage
+    val hasParts = role == AiMessageRole.ASSISTANT && parts.any { it.text.isNotBlank() }
+    return content.isNotBlank() || reasoning.isNotBlank() || hasParts ||
+        images.isNotEmpty() || files.isNotEmpty() || hasToolImage
 }
 
 /**
@@ -198,6 +208,8 @@ internal fun buildPersistedHistory(
                     else -> "user"
                 },
                 content = message.content,
+                // 助手消息把内部 part 顺序一起落盘；工具/用户消息仍走各自字段，parts 留空。
+                parts = if (message.role == AiMessageRole.ASSISTANT) message.effectiveParts() else emptyList(),
                 reasoning = message.reasoning,
                 reasoningMs = message.reasoningMs,
                 generationMs = message.generationMs,
@@ -702,6 +714,7 @@ class AiChatViewModel : ViewModel() {
                 else -> AiMessageRole.USER
             },
             content = turn.content,
+            parts = if (turn.role == "assistant") turn.parts else emptyList(),
             reasoning = turn.reasoning,
             reasoningMs = turn.reasoningMs,
             generationMs = turn.generationMs,
@@ -1738,8 +1751,10 @@ class AiChatViewModel : ViewModel() {
         questionDeferred = null
         rootRequestDeferred?.cancel()
         rootRequestDeferred = null
-        flushAssistantDelta()
+        // 先补思考再补正文：同一条消息里 part 顺序必须按事件先后落进 parts，
+        // 否则流结束时最后一批思考可能被写到正文后面。
         flushAssistantReasoning()
+        flushAssistantDelta()
         _uiState.update { state ->
             state.copy(
                 isSending = false,
@@ -2333,8 +2348,9 @@ class AiChatViewModel : ViewModel() {
             if (generation != historyGeneration) return
 
             // 非流式返回要整段写，先把流式缓冲里剩的字补上，顺序才不会乱。
-            flushAssistantDelta()
+            // 同一条消息里先写思考再写正文；流式交错时由 append* 里的互斥预刷保持事件顺序。
             flushAssistantReasoning()
+            flushAssistantDelta()
             val reasoningText = reasoningBuilder.toString().ifBlank { completion.reasoning }
             if (reasoningBuilder.isEmpty() && reasoningText.isNotBlank()) {
                 writeAssistantReasoning(assistantId, reasoningText)
@@ -2851,6 +2867,12 @@ class AiChatViewModel : ViewModel() {
             state.copy(messages = state.messages.map { message ->
                 if (message.id == id) {
                     message.copy(
+                        parts = applyReasoningMetaToParts(
+                            parts = message.parts,
+                            reasoningMs = reasoningMs,
+                            startedAt = startedAt,
+                            finishedAt = finishedAt,
+                        ),
                         reasoningMs = reasoningMs,
                         generationMs = generationMs,
                         firstTokenMs = firstTokenMs,
@@ -2936,6 +2958,8 @@ class AiChatViewModel : ViewModel() {
      * 依旧连贯（每秒 20 次刷新），主线程的列表重排与解析次数却降到原来的几分之一。
      */
     private fun appendAssistantDelta(id: String, chunk: String) {
+        // 若思考缓冲里还压着上一批增量，先把它刷进 UI 再收正文，确保 parts 保持事件顺序。
+        flushAssistantReasoning()
         val pending = synchronized(streamBufferLock) {
             streamBufferId = id
             streamBuffer.append(chunk)
@@ -2968,6 +2992,8 @@ class AiChatViewModel : ViewModel() {
 
     /** 思考增量同样先缓冲，再按 100ms 合并写 UI。 */
     private fun appendAssistantReasoning(id: String, chunk: String) {
+        // 与 appendAssistantDelta 对称：先刷掉压着的正文再收思考，保持交错事件在 parts 里的先后。
+        flushAssistantDelta()
         val pending = synchronized(reasoningBufferLock) {
             reasoningBufferId = id
             reasoningBuffer.append(chunk)
@@ -2998,9 +3024,20 @@ class AiChatViewModel : ViewModel() {
     }
 
     private fun writeAssistantReasoning(id: String, chunk: String) {
+        val now = SystemClock.uptimeMillis()
         _uiState.update { state ->
             // 单遍替换；目标不存在时保持原状态（旧实现 map 不命中就等于什么都没写）。
-            val replaced = state.messages.replaceById(id) { it.copy(reasoning = it.reasoning + chunk) }
+            val replaced = state.messages.replaceById(id) {
+                it.copy(
+                    reasoning = it.reasoning + chunk,
+                    parts = appendReasoningPart(
+                        parts = it.parts,
+                        chunk = chunk,
+                        now = now,
+                        fallbackStartedAt = it.startedAt,
+                    ),
+                )
+            }
             if (replaced == null) state else state.copy(messages = replaced)
         }
     }
@@ -3055,20 +3092,26 @@ class AiChatViewModel : ViewModel() {
     private fun writeAssistantDelta(id: String, chunk: String) {
         _uiState.update { state ->
             // 单遍替换；没命中时才追加一条新的流式助手消息（与旧实现的分支保持一致）。
-            val replaced = state.messages.replaceById(id) { it.copy(content = it.content + chunk) }
+            val replaced = state.messages.replaceById(id) {
+                it.copy(
+                    content = it.content + chunk,
+                    parts = appendTextPart(it.parts, chunk),
+                )
+            }
             val messages = replaced ?: (state.messages + AiChatMessage(
                 id = id,
                 role = AiMessageRole.ASSISTANT,
                 content = chunk,
                 streaming = true,
+                parts = listOf(AiMessagePart.Text(chunk)),
             ))
             state.copy(messages = messages)
         }
     }
 
     private fun finishAssistantMessage(id: String) {
-        flushAssistantDelta()
         flushAssistantReasoning()
+        flushAssistantDelta()
         _uiState.update { state ->
             // 单遍替换；目标不存在时返回原状态（旧实现产出的等值列表本来也不会触发重组）。
             val replaced = state.messages.replaceById(id) { it.copy(streaming = false) }

@@ -474,6 +474,42 @@ class AiChatViewModelTest {
     }
 
     @Test
+    fun orderedAssistantPartsRestoreAndBuildSameBlockOrder() = runBlocking {
+        AiSettings.save(AiConfig(endpoint = "https://e.example.com", model = "m1", keepHistory = true))
+        val parts = listOf(
+            AiMessagePart.Reasoning(text = "第一段思考", reasoningMs = 320L, startedAt = 10L, finishedAt = 330L),
+            AiMessagePart.Text("第一段正文"),
+            AiMessagePart.Reasoning(text = "第二段思考", reasoningMs = 280L, startedAt = 500L, finishedAt = 780L),
+            AiMessagePart.Text("第二段正文"),
+        )
+        val turns = listOf(
+            AiTurn(role = "user", content = "问题"),
+            AiTurn(role = "assistant", content = "第一段正文第二段正文", reasoning = "第一段思考第二段思考", parts = parts),
+        )
+        AiSessionStore.save(AiSession(id = "ordered-parts", updatedAt = 1L, turns = turns))
+        AiSessionStore.setActiveId("ordered-parts")
+        AiSessionStore.awaitIdleForTest()
+
+        val vm = AiChatViewModel()
+        awaitInitialLoad(vm)
+        val restored = vm.uiState.value.messages
+        val assistant = restored.last()
+        assertEquals(parts, assistant.parts)
+
+        val blocks = buildAiTurnView(restored).blocks
+        assertEquals(4, blocks.size)
+        assertEquals(
+            listOf("第一段思考", "第二段思考"),
+            blocks.filterIsInstance<AiTurnBlock.Thinking>()
+                .flatMap { block -> block.steps.filterIsInstance<AiThinkingStep.Reasoning>().map { it.text } },
+        )
+        assertEquals(
+            listOf("第一段正文", "第二段正文"),
+            blocks.filterIsInstance<AiTurnBlock.Content>().map { it.text },
+        )
+    }
+
+    @Test
     fun restoredMessagesDropsUntrustedImagePaths() = runBlocking {
         AiSettings.save(AiConfig(keepHistory = true))
         val cacheDir = host.context.cacheDir

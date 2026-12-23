@@ -38,6 +38,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -112,33 +113,82 @@ internal fun AiTurnBlockMiuix(
     // 数据层 streaming 转 false 后，正文逐字动画还要跑几百毫秒；操作行必须等显示层追平再出现，
     // 否则「复制/分享」会比最后几个字先冒出来。初始为 true，历史消息不挂回调，视为已追平。
     var contentSettled by remember(turn.turnId) { mutableStateOf(true) }
+    // 整轮共用一个 100ms 心跳，所有思维块与工具步骤共用；时长文字下沉到叶子后不再整链重组。
+    val elapsedClock = rememberAiElapsedClock(turn.streaming && !paused)
+    val lastContentKey = remember(turn.blocks) {
+        turn.blocks.filterIsInstance<AiTurnBlock.Content>().lastOrNull()?.key
+    }
 
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        if (turn.reasoningText.isNotBlank() || turn.reasoningMs > 0L || turn.toolMessages.isNotEmpty()) {
-            AiThinkingChainMiuix(
-                turn = turn,
-                config = config,
-                paused = paused,
-                onOpenTool = { detailMessage = it },
-            )
-        }
-
-        turn.contentMessages.forEachIndexed { index, message ->
-            AiMarkdownMiuix(
-                content = message.content,
-                allowCodeExecution = config.allowCodeExecution,
-                onRunCode = onRunCode,
-                streaming = message.streaming,
-                // 只让最后一条正文上报：历史消息若也上报，会把门控永久卡在未追平状态。
-                onStreamingSettled = if (index == turn.contentMessages.lastIndex) {
-                    { settled -> contentSettled = settled }
-                } else {
-                    null
-                },
-            )
+        // 按 rikkahub 的分组粒度顺序渲染：思维块与正文块交错，不再整轮聚合成「一条链 + 全部正文」。
+        turn.blocks.forEach { block ->
+            key(block.key) {
+                when (block) {
+                    is AiTurnBlock.Thinking -> {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            AiThinkingChainMiuix(
+                                block = block,
+                                tailStreaming = turn.streaming &&
+                                    turn.blocks.lastOrNull()?.key == block.key,
+                                config = config,
+                                paused = paused,
+                                clock = elapsedClock,
+                                onOpenTool = { detailMessage = it },
+                            )
+                            // 能力开关与页面跳转必须保持可见；工具附加区跟随所属思维块的位置，
+                            // 始终渲染在链外，链折叠时图片/卡片也不会消失。
+                            block.steps.forEach { step ->
+                                if (step is AiThinkingStep.Tool) {
+                                    key(step.key) {
+                                        AiToolExtrasMiuix(
+                                            message = step.message,
+                                            config = config,
+                                            rootGrantedForRequest = rootGrantedForRequest,
+                                            onNavigate = onNavigate,
+                                            onCapabilityChange = { capability, enabled ->
+                                                if (!enabled) {
+                                                    onCapabilityChange(capability, false)
+                                                } else if (capability.riskKind() != null) {
+                                                    pendingRiskCapability = capability
+                                                } else {
+                                                    onCapabilityChange(capability, true)
+                                                }
+                                            },
+                                            onGrantRoot = { pendingRootGrant = true },
+                                            flashState = flashState,
+                                            flashSoftReboot = flashSoftReboot,
+                                            flashCleanedIds = flashCleanedIds,
+                                            onFlashAdopt = onFlashAdopt,
+                                            onFlashOpen = onFlashOpen,
+                                            onFlashReboot = onFlashReboot,
+                                            onFlashUninstall = onFlashUninstall,
+                                            onFlashAsk = onFlashAsk,
+                                            onFlashCancel = onFlashCancel,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    is AiTurnBlock.Content -> {
+                        AiMarkdownMiuix(
+                            content = block.text,
+                            allowCodeExecution = config.allowCodeExecution,
+                            onRunCode = onRunCode,
+                            streaming = block.streaming,
+                            // 只让最后一个正文块上报：历史块若也上报，会把门控永久卡在未追平状态。
+                            onStreamingSettled = if (block.key == lastContentKey) {
+                                { settled -> contentSettled = settled }
+                            } else {
+                                null
+                            },
+                        )
+                    }
+                }
+            }
         }
 
         if (turn.streaming) {
@@ -152,34 +202,6 @@ internal fun AiTurnBlockMiuix(
                 text = stringResource(R.string.ai_generation_stopped),
                 style = MiuixTheme.textStyles.footnote1,
                 color = colorScheme.onSurfaceVariantSummary,
-            )
-        }
-
-        turn.toolMessages.forEach { tool ->
-            AiToolExtrasMiuix(
-                message = tool,
-                config = config,
-                rootGrantedForRequest = rootGrantedForRequest,
-                onNavigate = onNavigate,
-                onCapabilityChange = { capability, enabled ->
-                    if (!enabled) {
-                        onCapabilityChange(capability, false)
-                    } else if (capability.riskKind() != null) {
-                        pendingRiskCapability = capability
-                    } else {
-                        onCapabilityChange(capability, true)
-                    }
-                },
-                onGrantRoot = { pendingRootGrant = true },
-                flashState = flashState,
-                flashSoftReboot = flashSoftReboot,
-                flashCleanedIds = flashCleanedIds,
-                onFlashAdopt = onFlashAdopt,
-                onFlashOpen = onFlashOpen,
-                onFlashReboot = onFlashReboot,
-                onFlashUninstall = onFlashUninstall,
-                onFlashAsk = onFlashAsk,
-                onFlashCancel = onFlashCancel,
             )
         }
 
@@ -354,65 +376,37 @@ private fun AiChainStepMiuix(
 
 @Composable
 private fun AiThinkingChainMiuix(
-    turn: AiTurnView,
+    block: AiTurnBlock.Thinking,
+    tailStreaming: Boolean,
     config: AiConfig,
     paused: Boolean,
+    clock: State<Long>,
     onOpenTool: (AiChatMessage) -> Unit,
 ) {
     val haptics = rememberAiHaptics()
-    // 整条思考链的展开状态与单个思考步骤正文的展开状态分开：
-    // rikkahub 里顶部的步骤折叠控制与点击思考步骤是两套交互，点思考行只折叠思考正文。
-    var chainExpanded by remember(turn.turnId) { mutableStateOf(turn.streaming || !config.autoCloseThinking) }
-    LaunchedEffect(turn.streaming, config.autoCloseThinking) {
-        // 流式生成时保持整条链展开，避免多轮工具调用后新一段思考被折叠隐藏；
-        // 结束后再按 autoCloseThinking 决定整条链的默认折叠状态。
-        chainExpanded = if (turn.streaming) true else !config.autoCloseThinking
+    // 当前最后一个思维块在整轮流式期间保持展开（包括工具刚结束、下一段推理还没到的间隙），
+    // 避免折叠/展开来回跳；较早的块一旦被正文打断就按 autoCloseThinking 收起。
+    val active = block.active || tailStreaming
+    var chainExpanded by remember(block.key) {
+        mutableStateOf(active || !config.autoCloseThinking)
     }
-    val tools = turn.toolMessages
-    val hasReasoning = turn.reasoningText.isNotBlank() || turn.reasoningMs > 0L
-    val thinkingStepCount = if (hasReasoning) 1 else 0
-    val totalSteps = thinkingStepCount + tools.size
-    // 对齐 rikkahub：等待审批的步骤不能被折叠隐藏，从第一条 pending 工具起全部露出。
-    val firstPendingStep = if (turn.pendingApproval) {
-        thinkingStepCount + tools.indexOfFirst { it.streaming }.coerceAtLeast(0)
-    } else {
-        null
+    LaunchedEffect(active, config.autoCloseThinking) {
+        chainExpanded = if (active) true else !config.autoCloseThinking
     }
+    val steps = block.steps
+    // 对齐 rikkahub：等待审批的步骤不能被折叠隐藏，从本块第一条 pending 工具起全部露出。
+    val firstPendingStep = steps
+        .indexOfFirst { it is AiThinkingStep.Tool && it.message.streaming }
+        .takeIf { it >= 0 }
     val collapse = aiChainCollapseState(
-        totalSteps = totalSteps,
+        totalSteps = steps.size,
         firstPendingStep = firstPendingStep,
         expanded = chainExpanded,
     )
     val canCollapse = collapse.canCollapse
     val visibleStart = collapse.visibleStart
-    val visibleTools = tools.filterIndexed { index, _ -> thinkingStepCount + index >= visibleStart }
-    val showThinkingStep = hasReasoning && visibleStart == 0
+    val visibleSteps = steps.drop(visibleStart)
     val hiddenCount = collapse.hiddenCount
-    // 整轮共用一个 100ms 心跳：以前思考步骤和每条工具各起一个 while(true)，
-    // 一次生成能叠出十几个定时器，每个都改自己的 state 触发所在行重组。
-    val clock = rememberAiElapsedClock(turn.streaming && !paused)
-    val reasoningDuration = rememberReasoningDurationMiuix(turn, paused, clock)
-    val lastAssistant = remember(turn.messages) {
-        turn.messages.lastOrNull { it.role == AiMessageRole.ASSISTANT }
-    }
-    // 等用户审批工具时模型并没有在思考，标题不该继续流光；正文一吐字也算思考结束。
-    val reasoningLive = lastAssistant?.let {
-        it.streaming && it.startedAt > 0L && it.content.isBlank() && !turn.pendingApproval
-    } == true
-    val thinkingTitle = remember(turn.reasoningText, reasoningLive) {
-        if (reasoningLive) extractAiThinkingTitle(turn.reasoningText) else null
-    }
-    var reasoningExpanded by remember(turn.turnId) {
-        mutableStateOf(config.showThinkingContent && (reasoningLive || !config.autoCloseThinking))
-    }
-    LaunchedEffect(reasoningLive, config.showThinkingContent, config.autoCloseThinking) {
-        // 对齐 rikkahub 的思考内容开关：思考生成中按 showThinkingContent 决定是否自动展开预览，
-        // 思考结束/正文开始后按 autoCloseThinking 收起；关闭预览时用户仍可点思考行手动展开。
-        when {
-            reasoningLive -> if (config.showThinkingContent) reasoningExpanded = true
-            config.autoCloseThinking -> reasoningExpanded = false
-        }
-    }
 
     Column(
         modifier = Modifier
@@ -420,7 +414,7 @@ private fun AiThinkingChainMiuix(
             .animateContentSize(animationSpec = tween(220)),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        // 只有步骤超过两步时才显示折叠控制；单个思考步骤不再额外加一行摘要。
+        // 只有步骤超过两步时才显示折叠控制；单个思考/工具步骤不再额外加一行摘要。
         if (canCollapse) {
             Row(
                 modifier = Modifier
@@ -461,32 +455,31 @@ private fun AiThinkingChainMiuix(
             }
         }
 
-        if (totalSteps > 0) {
+        if (visibleSteps.isNotEmpty()) {
             Column {
-                if (showThinkingStep && hasReasoning) {
-                    AiThinkingStepMiuix(
-                        turn = turn,
-                        reasoningExpanded = reasoningExpanded,
-                        reasoningLive = reasoningLive,
-                        thinkingTitle = thinkingTitle,
-                        first = true,
-                        last = visibleTools.isEmpty(),
-                        reasoningDuration = reasoningDuration,
-                        onToggle = {
-                            haptics.tap()
-                            reasoningExpanded = !reasoningExpanded
-                        },
-                    )
-                }
-                visibleTools.forEachIndexed { index, tool ->
-                    AiToolStepMiuix(
-                        tool = tool,
-                        paused = paused,
-                        clock = clock,
-                        first = !(showThinkingStep && hasReasoning) && index == 0,
-                        last = index == visibleTools.lastIndex,
-                        onClick = { onOpenTool(tool) },
-                    )
+                visibleSteps.forEachIndexed { index, step ->
+                    key(step.key) {
+                        val first = index == 0
+                        val last = index == visibleSteps.lastIndex
+                        when (step) {
+                            is AiThinkingStep.Reasoning -> AiThinkingStepMiuix(
+                                step = step,
+                                config = config,
+                                paused = paused,
+                                clock = clock,
+                                first = first,
+                                last = last,
+                            )
+                            is AiThinkingStep.Tool -> AiToolStepMiuix(
+                                tool = step.message,
+                                paused = paused,
+                                clock = clock,
+                                first = first,
+                                last = last,
+                                onClick = { onOpenTool(step.message) },
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -495,16 +488,30 @@ private fun AiThinkingChainMiuix(
 
 @Composable
 private fun AiThinkingStepMiuix(
-    turn: AiTurnView,
-    reasoningExpanded: Boolean,
-    reasoningLive: Boolean,
-    thinkingTitle: String?,
+    step: AiThinkingStep.Reasoning,
+    config: AiConfig,
+    paused: Boolean,
+    clock: State<Long>,
     first: Boolean,
     last: Boolean,
-    reasoningDuration: State<Long>,
-    onToggle: () -> Unit,
 ) {
+    val haptics = rememberAiHaptics()
     val reasoningScroll = rememberScrollState()
+    // 每个思考分段分别管理正文展开状态：默认值/自动收起与 rikkahub 的思考内容开关一致。
+    var reasoningExpanded by remember(step.key) {
+        mutableStateOf(config.showThinkingContent && (step.live || !config.autoCloseThinking))
+    }
+    LaunchedEffect(step.live, config.showThinkingContent, config.autoCloseThinking) {
+        when {
+            step.live -> if (config.showThinkingContent) reasoningExpanded = true
+            config.autoCloseThinking -> reasoningExpanded = false
+        }
+    }
+    val reasoningDuration = rememberReasoningDurationMiuix(step, paused, clock)
+    val thinkingTitle = remember(step.text, step.live) {
+        if (step.live) extractAiThinkingTitle(step.text) else null
+    }
+    val hasBody = step.text.isNotBlank()
     // 节点图标对齐标题文字第一行的中心，而不是固定在轨道顶部。
     val titleLineHeight = rememberChainFirstLineHeight(MiuixTheme.textStyles.body2)
     AiChainStepMiuix(
@@ -530,14 +537,17 @@ private fun AiThinkingStepMiuix(
                 modifier = Modifier
                     .fillMaxWidth()
                     .squircleClip(cornerRadius = 8.dp)
-                    .clickable(onClick = onToggle)
+                    .clickable {
+                        haptics.tap()
+                        reasoningExpanded = !reasoningExpanded
+                    }
                     .padding(vertical = AiThinkingTitleVerticalPadding),
                 verticalAlignment = Alignment.Top,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 AiReasoningTitleMiuix(
                     duration = reasoningDuration,
-                    live = reasoningLive,
+                    live = step.live,
                     title = thinkingTitle,
                     modifier = Modifier.weight(1f),
                 )
@@ -547,7 +557,7 @@ private fun AiThinkingStepMiuix(
                         .align(Alignment.CenterVertically),
                     contentAlignment = Alignment.CenterEnd,
                 ) {
-                    if (turn.reasoningText.isNotBlank()) {
+                    if (hasBody) {
                         Icon(
                             painter = rememberSymbolPainter(
                                 if (reasoningExpanded) MiuixIcons.Symbol.CollapseList else MiuixIcons.Symbol.ExpandList,
@@ -561,35 +571,35 @@ private fun AiThinkingStepMiuix(
                     }
                 }
             }
-            if (reasoningExpanded && turn.reasoningText.isNotBlank()) {
+            if (reasoningExpanded && hasBody) {
                 // 思考区文本直接铺在聊天列表里，每来一段都可能把下面的图片顶下去；
                 // 只在这里（真正展开且可见时）补贴底，折叠时完全不触发。
                 // 贴底放在组合期 SideEffect，与正文 Markdown 文档换新同口径：文本长度变化、
                 // 或折叠→展开重新进入分支时补贴一次；用户不在底部时 pinTailNow 内部守卫空操作。
                 val pinTailState = rememberUpdatedState(LocalAiChatTailPinner.current)
-                val lastThinkingPinKey = remember(turn.turnId) { arrayOfNulls<Pair<Int, Boolean>>(1) }
+                val lastThinkingPinKey = remember(step.key) { arrayOfNulls<Pair<Int, Boolean>>(1) }
                 SideEffect {
-                    val pinKey = turn.reasoningText.length to reasoningExpanded
+                    val pinKey = step.text.length to reasoningExpanded
                     if (lastThinkingPinKey[0] != pinKey) {
                         lastThinkingPinKey[0] = pinKey
                         pinTailState.value?.invoke()
                     }
                 }
-                // 思考框内部自动滚动仍挂在文本长度变化上；reasoningLive 只控制动画是否播放。
+                // 思考框内部自动滚动仍挂在文本长度变化上；step.live 只控制动画是否播放。
                 // 重新展开时也补滚到底部，避免 live 期间收起再打开后停在旧的顶部。
-                LaunchedEffect(turn.reasoningText.length, reasoningExpanded) {
-                    if (reasoningLive && reasoningExpanded) {
+                LaunchedEffect(step.text.length, reasoningExpanded, step.live) {
+                    if (step.live && reasoningExpanded) {
                         reasoningScroll.animateScrollTo(reasoningScroll.maxValue)
                     }
                 }
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 100.dp),
+                        .heightIn(max = 200.dp),
                 ) {
                     SelectionContainer {
                         Text(
-                            text = turn.reasoningText,
+                            text = step.text,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 // 思考区滚到边缘后吃掉拖拽与惯性滚动，避免外层聊天列表跟着滑动。
@@ -613,23 +623,20 @@ private fun AiThinkingStepMiuix(
  */
 @Composable
 private fun rememberReasoningDurationMiuix(
-    turn: AiTurnView,
+    step: AiThinkingStep.Reasoning,
     paused: Boolean,
     clock: State<Long>,
 ): State<Long> {
-    val timer = remember(turn.turnId) { AiElapsedTimer() }
+    val timer = remember(step.key) { AiElapsedTimer() }
     LaunchedEffect(paused) { timer.onPauseChanged(paused) }
-    // 结算过的轮次直接累加 reasoningMs；只有正在推理的最后一条才叠加实时时长，
-    // 工具执行与等待授权期间不会再把思考时间往上拉。
-    val lastAssistant = remember(turn.messages) {
-        turn.messages.lastOrNull { it.role == AiMessageRole.ASSISTANT }
-    }
-    val liveStart = lastAssistant?.startedAt ?: 0L
-    val liveActive = turn.streaming && liveStart > 0L && (lastAssistant?.finishedAt ?: 0L) <= liveStart
-    val settled = turn.reasoningMs
-    return remember(timer, liveActive, liveStart, settled) {
+    // 已结算的思考分段直接用 reasoningMs；只有仍在 live 的当前分段叠加实时时长，
+    // 工具执行与等待授权期间不会再往上拉。
+    val live = step.live
+    val startedAt = step.startedAt
+    val settled = step.reasoningMs
+    return remember(timer, live, startedAt, settled) {
         derivedStateOf {
-            if (!liveActive) settled else settled + timer.elapsedMs(clock.value, liveStart)
+            if (!live) settled else settled + timer.elapsedMs(clock.value, startedAt)
         }
     }
 }
