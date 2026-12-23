@@ -1308,7 +1308,7 @@ class AiChatViewModel : ViewModel() {
             value.length > state.input.length + 2000 &&
             state.input.isBlank()
         ) {
-            applyPastedText(value, replaceInput = true)
+            handlePastedText(value)
             return
         }
         _uiState.update { it.copy(input = value) }
@@ -1416,6 +1416,7 @@ class AiChatViewModel : ViewModel() {
                     base64 = decision.base64,
                     sizeBytes = decision.sizeBytes,
                 )
+                val added = _uiState.value.pendingFiles.size < MAX_PENDING_FILES
                 _uiState.update { current ->
                     if (current.pendingFiles.size >= MAX_PENDING_FILES) {
                         current.copy(error = aiContext.getString(R.string.ai_file_limit, MAX_PENDING_FILES))
@@ -1423,7 +1424,7 @@ class AiChatViewModel : ViewModel() {
                         current.copy(pendingFiles = current.pendingFiles + attachment, error = null)
                     }
                 }
-                showToast(aiContext.getString(R.string.ai_pasted_text_attached))
+                if (added) showToast(aiContext.getString(R.string.ai_pasted_text_attached))
                 scheduleDraftPersist()
             }
             is PasteTextDecision.Truncated -> {
@@ -1444,12 +1445,6 @@ class AiChatViewModel : ViewModel() {
             state.copy(input = merged, error = null)
         }
         scheduleDraftPersist()
-    }
-
-    /** 从剪贴板 URI 附件：图片走图片管线，其余文件走普通附件管线。 */
-    fun attachClipboardUri(uri: Uri) {
-        val mime = runCatching { aiContext.contentResolver.getType(uri) }.getOrNull().orEmpty()
-        if (mime.startsWith("image/")) attachImage(uri) else attachFile(uri)
     }
 
     fun clearError() {

@@ -178,12 +178,6 @@ fun AiChatScreen(
     val attachFileLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri -> uri?.let { model.attachFile(it) } }
-    val attachMediaLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument()
-    ) { uri -> uri?.let { model.attachFile(it) } }
-    val attachDocumentLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument()
-    ) { uri -> uri?.let { model.attachFile(it) } }
     val openImageLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri -> model.onFilePicked(uri) }
@@ -365,42 +359,11 @@ fun AiChatScreen(
         onAttachImage = tapped {
             attachScreenshotLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
         },
-        onPasteClipboard = tapped {
-            val clipboard = context.getSystemService(android.content.ClipboardManager::class.java)
-            val clip = clipboard?.primaryClip
-            val item = if (clip != null && clip.itemCount > 0) clip.getItemAt(0) else null
-            val uri = item?.uri
-            val text = item?.let { runCatching { it.coerceToText(context)?.toString() }.getOrNull() }
-            when {
-                uri != null -> model.attachClipboardUri(uri)
-                !text.isNullOrBlank() -> model.handlePastedText(text)
-                else -> android.widget.Toast.makeText(
-                    context,
-                    context.getString(R.string.ai_clipboard_empty),
-                    android.widget.Toast.LENGTH_SHORT,
-                ).show()
-            }
-        },
         onRemoveImage = tapped(model::removePendingImage),
         onPickImage = tapped {
             attachScreenshotLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
         },
         onPickFile = tapped { attachFileLauncher.launch(arrayOf("*/*")) },
-        onPickMedia = tapped { attachMediaLauncher.launch(arrayOf("audio/*", "video/*")) },
-        onPickDocument = tapped {
-            attachDocumentLauncher.launch(
-                arrayOf(
-                    "application/pdf",
-                    "text/*",
-                    "application/msword",
-                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                    "application/vnd.ms-excel",
-                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                    "application/vnd.ms-powerpoint",
-                    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-                )
-            )
-        },
         onRemoveFile = tapped(model::removePendingFile),
         onToggleSessionMcp = { id, enabled ->
             haptics.tap()
@@ -679,17 +642,12 @@ data class AiChatActions(
     val onSetCapability: (AiCapability, Boolean) -> Unit,
     /** Opens the system picker so the user can attach a screenshot. */
     val onAttachImage: () -> Unit,
-    val onPasteClipboard: () -> Unit = {},
     /** Removes one attached screenshot by index. */
     val onRemoveImage: (Int) -> Unit,
     /** 加号弹层里的图片入口：打开系统选图并作为图片附件。 */
     val onPickImage: () -> Unit = {},
-    /** 加号弹层里的文件入口：打开系统文件选择器并作为文件附件。 */
+    /** 加号弹层里的文件入口：系统文件选择器，支持文档、音频、视频等任意文件。 */
     val onPickFile: () -> Unit = {},
-    /** 加号弹层里的媒体入口：音频 / 视频文件。 */
-    val onPickMedia: () -> Unit = {},
-    /** 加号弹层里的文档入口：PDF / 文本 / Office 文档。 */
-    val onPickDocument: () -> Unit = {},
     /** 移除一个待发送文件附件。 */
     val onRemoveFile: (Int) -> Unit = {},
     /** 切换当前会话是否启用某个 MCP 服务。 */

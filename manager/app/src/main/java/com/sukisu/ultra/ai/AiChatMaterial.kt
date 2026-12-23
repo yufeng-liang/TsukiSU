@@ -69,6 +69,7 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Tune
@@ -587,7 +588,6 @@ fun AiChatMaterial(
                             queuedMessages = state.queuedMessages,
                             queuePaused = state.queuePaused,
                             onAttachImage = actions.onAttachImage,
-                            onPasteClipboard = actions.onPasteClipboard,
                             onRemoveImage = actions.onRemoveImage,
                             pendingFiles = state.pendingFiles,
                             onRemoveFile = actions.onRemoveFile,
@@ -674,7 +674,7 @@ fun AiChatMaterial(
                         }
                         IconButton(onClick = { actions.onOpenBackgroundTasks() }) {
                             Icon(
-                                imageVector = Icons.Rounded.Refresh,
+                                imageVector = Icons.Rounded.CheckCircle,
                                 contentDescription = stringResource(R.string.ai_background_tasks),
                             )
                         }
@@ -820,16 +820,6 @@ fun AiChatMaterial(
                 },
                 onPickFile = {
                     actions.onPickFile()
-                    showPlusSheet = false
-                    plusPage = AiPlusSheetPage.MAIN
-                },
-                onPickMedia = {
-                    actions.onPickMedia()
-                    showPlusSheet = false
-                    plusPage = AiPlusSheetPage.MAIN
-                },
-                onPickDocument = {
-                    actions.onPickDocument()
                     showPlusSheet = false
                     plusPage = AiPlusSheetPage.MAIN
                 },
@@ -1897,7 +1887,6 @@ private fun AiComposerMaterial(
     queuedMessages: List<AiQueuedMessage>,
     queuePaused: Boolean,
     onAttachImage: () -> Unit,
-    onPasteClipboard: () -> Unit = {},
     onRemoveImage: (Int) -> Unit,
     onRemoveFile: (Int) -> Unit,
     onPlusClick: () -> Unit,
@@ -2025,17 +2014,6 @@ private fun AiComposerMaterial(
                             modifier = Modifier.semantics {
                                 contentDescription = addAttachmentDescription
                             },
-                        )
-                    }
-                    IconButton(
-                        onClick = onPasteClipboard,
-                        modifier = Modifier.size(40.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.ContentCopy,
-                            contentDescription = stringResource(R.string.ai_paste_clipboard),
-                            modifier = Modifier.size(20.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                     Box(

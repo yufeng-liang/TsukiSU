@@ -115,8 +115,6 @@ fun AiPlusSheetMaterialContent(
     onPageChange: (AiPlusSheetPage) -> Unit,
     onPickImage: () -> Unit,
     onPickFile: () -> Unit,
-    onPickMedia: () -> Unit = {},
-    onPickDocument: () -> Unit = {},
     onToggleMcp: (String, Boolean) -> Unit,
     onOpenSettings: () -> Unit,
     onAddMcp: (AiMcpServer) -> Unit,
@@ -178,20 +176,12 @@ fun AiPlusSheetMaterialContent(
                             onClick = onPickFile,
                         )
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        AiPlusMaterialTile(
-                            label = stringResource(R.string.ai_plus_pick_media),
-                            icon = R.drawable.ai_ic_plus_file,
-                            modifier = Modifier.weight(1f),
-                            onClick = onPickMedia,
-                        )
-                        AiPlusMaterialTile(
-                            label = stringResource(R.string.ai_plus_pick_document),
-                            icon = R.drawable.ai_ic_plus_file,
-                            modifier = Modifier.weight(1f),
-                            onClick = onPickDocument,
-                        )
-                    }
+                    MaterialText(
+                        text = stringResource(R.string.ai_plus_file_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 4.dp),
+                    )
                     if (imageStatusText != null) {
                         MaterialText(
                             text = imageStatusText,
@@ -354,8 +344,6 @@ fun AiPlusSheetMiuixContent(
     onPageChange: (AiPlusSheetPage) -> Unit,
     onPickImage: () -> Unit,
     onPickFile: () -> Unit,
-    onPickMedia: () -> Unit = {},
-    onPickDocument: () -> Unit = {},
     onToggleMcp: (String, Boolean) -> Unit,
     onOpenSettings: () -> Unit,
     onAddMcp: (AiMcpServer) -> Unit,
@@ -368,7 +356,6 @@ fun AiPlusSheetMiuixContent(
     // 用 overlay 优先级压过 GlassBottomSheet 自己的返回处理器。
     OverlayNavigationBackHandler(
         onBack = {
-            android.util.Log.d("AiNavBack", "miuix overlay back page=$page")
             val previous = page.previousPage()
             if (previous != null) onPageChange(previous) else onDismiss()
         },
@@ -417,20 +404,12 @@ fun AiPlusSheetMiuixContent(
                             onClick = onPickFile,
                         )
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        AiPlusMiuixTile(
-                            label = stringResource(R.string.ai_plus_pick_media),
-                            icon = R.drawable.ai_ic_plus_file,
-                            modifier = Modifier.weight(1f),
-                            onClick = onPickMedia,
-                        )
-                        AiPlusMiuixTile(
-                            label = stringResource(R.string.ai_plus_pick_document),
-                            icon = R.drawable.ai_ic_plus_file,
-                            modifier = Modifier.weight(1f),
-                            onClick = onPickDocument,
-                        )
-                    }
+                    MiuixText(
+                        text = stringResource(R.string.ai_plus_file_hint),
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        modifier = Modifier.padding(horizontal = 4.dp),
+                    )
                     if (imageStatusText != null) {
                         MiuixText(
                             text = imageStatusText,
