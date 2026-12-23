@@ -120,6 +120,51 @@ internal val AiBulbIcon: ImageVector by lazy {
     }.build()
 }
 
+/** 折叠时默认保留的尾部步骤数，对齐 rikkahub 的 `COLLAPSED_VISIBLE_STEPS`。 */
+internal const val AiChainCollapsedVisibleSteps = 2
+
+/**
+ * 思考链折叠后的可见窗口。
+ *
+ * 与 rikkahub `ChainOfThought` 一致：普通情况只保留最后 [AiChainCollapsedVisibleSteps] 步；
+ * 从第一个等待审批的步骤开始必须全部露出（否则批准按钮会被折起来，整轮一直卡住）。
+ */
+internal data class AiChainCollapseState(
+    val canCollapse: Boolean,
+    val visibleStart: Int,
+    val hiddenCount: Int,
+)
+
+internal fun aiChainCollapseState(
+    totalSteps: Int,
+    firstPendingStep: Int?,
+    expanded: Boolean,
+): AiChainCollapseState {
+    if (totalSteps <= 0) return AiChainCollapseState(canCollapse = false, visibleStart = 0, hiddenCount = 0)
+    val pendingStepCount = firstPendingStep
+        ?.takeIf { it in 0 until totalSteps }
+        ?.let { totalSteps - it } ?: 0
+    val collapsedVisibleCount = maxOf(AiChainCollapsedVisibleSteps, pendingStepCount)
+        .coerceAtMost(totalSteps)
+    val canCollapse = totalSteps > collapsedVisibleCount
+    if (expanded || !canCollapse) {
+        return AiChainCollapseState(canCollapse = canCollapse, visibleStart = 0, hiddenCount = 0)
+    }
+    val hiddenCount = totalSteps - collapsedVisibleCount
+    return AiChainCollapseState(canCollapse = true, visibleStart = hiddenCount, hiddenCount = hiddenCount)
+}
+
+/** 与 rikkahub `extractThinkingTitle` 一致：最后一条独占一行的加粗文本视为思考标题。 */
+private val AiThinkingTitlePattern = Regex("^\\*\\*(.+?)\\*\\*$")
+
+internal fun extractAiThinkingTitle(text: String): String? {
+    if (text.isBlank()) return null
+    return text.lines().asReversed().firstNotNullOfOrNull { rawLine ->
+        val match = AiThinkingTitlePattern.matchEntire(rawLine.trim()) ?: return@firstNotNullOfOrNull null
+        match.groupValues[1].trim().takeIf(String::isNotEmpty)
+    }
+}
+
 /**
  * 量出某个文字样式排一行时的实际行高，供时间线节点对齐标题第一行的视觉中心。
  *

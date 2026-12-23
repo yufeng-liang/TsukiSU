@@ -11,13 +11,14 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -38,6 +39,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -93,48 +95,80 @@ private object AiLoadedThumbnailCache {
     fun get(path: String): AiPreviewPlaceholder? = entries[path]
 }
 
+/** 工具图片的展示样式，调用方按所在位置区分，避免把详情大图塞进同一种网格。 */
+internal enum class AiImageStripStyle {
+    /** 工具步骤里的紧凑横向缩略图条：64dp 高、4dp 间距、可横向滑动。 */
+    Compact,
+
+    /** 工具详情弹层里的大图区：每张图占满可用宽度，纵向铺开，适合全宽查看。 */
+    FullWidth,
+}
+
+private val CompactThumbHeight = 64.dp
+// rikkahub 用 `height(64.dp).wrapContentWidth()` 让宽图自然变宽；这里保留自适应宽度，
+// 但给竖图/加载占位兜底 64dp 最小宽度，否则竖屏截图缩略图会窄到看不清失败提示。
+private val CompactThumbMinWidth = 64.dp
+private val CompactThumbMaxWidth = 160.dp
+private val CompactThumbSpacing = 4.dp
+private val FullWidthThumbFallbackHeight = 180.dp
+private val FullWidthThumbSpacing = 8.dp
+
 /**
  * 聊天里的图片（AI 生图、MCP 工具图）共用这一层缩略图：加载中流光占位、加载失败明确提示、点一下进全屏看图。
- * 单图按整个宽度以 Fit 比例完整显示（最多 240dp 高，不裁切竖屏截图）；多图用两列网格节省纵向空间。
+ *
+ * - [AiImageStripStyle.Compact] 对齐 rikkahub `ChatMessageTools` 的工具输出图片：
+ *   64dp 高、4dp 间距、横向可滑的 `LazyRow`，宽图按原始比例变宽；
+ * - [AiImageStripStyle.FullWidth] 对齐 rikkahub `DefaultToolPreview` 的详情图片：
+ *   每张图 `fillMaxWidth()` 纵向排列，适合在弹层里查看整张大图。
+ *
  * 全屏看图复用 [AiImagePagerDialog]（底层是 rikkahub 同款 image-viewer 库），同一条消息里的多张图可左右滑动。
  */
 @Composable
-internal fun AiImageStrip(paths: List<String>, onPreview: (Int) -> Unit) {
+internal fun AiImageStrip(
+    paths: List<String>,
+    style: AiImageStripStyle,
+    onPreview: (Int) -> Unit,
+) {
     if (paths.isEmpty()) return
     val haptics = rememberAiHaptics()
-    if (paths.size == 1) {
-        AiImageThumb(
-            path = paths[0],
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 120.dp, max = 240.dp),
-            onLoaded = { placeholder -> AiLoadedThumbnailCache.put(paths[0], placeholder) },
-            onClick = {
-                haptics.tap()
-                onPreview(0)
-            },
-        )
-        return
-    }
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val gap = 6.dp
-        val tileWidth = ((maxWidth - gap) / 2).coerceAtLeast(96.dp)
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(gap),
-            verticalArrangement = Arrangement.spacedBy(gap),
-        ) {
-            paths.forEachIndexed { index, path ->
-                AiImageThumb(
-                    path = path,
-                    modifier = Modifier
-                        .width(tileWidth)
-                        .height(140.dp),
-                    onLoaded = { placeholder -> AiLoadedThumbnailCache.put(path, placeholder) },
-                    onClick = {
-                        haptics.tap()
-                        onPreview(index)
-                    },
-                )
+    when (style) {
+        AiImageStripStyle.Compact -> {
+            LazyRow(
+                modifier = Modifier.wrapContentWidth(),
+                horizontalArrangement = Arrangement.spacedBy(CompactThumbSpacing),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                items(paths.size, key = { it }) { index ->
+                    val path = paths[index]
+                    AiImageThumb(
+                        path = path,
+                        compactHeight = CompactThumbHeight,
+                        onLoaded = { placeholder -> AiLoadedThumbnailCache.put(path, placeholder) },
+                        onClick = {
+                            haptics.tap()
+                            onPreview(index)
+                        },
+                    )
+                }
+            }
+        }
+
+        AiImageStripStyle.FullWidth -> {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(FullWidthThumbSpacing),
+            ) {
+                paths.forEachIndexed { index, path ->
+                    AiImageThumb(
+                        path = path,
+                        fullWidth = true,
+                        onLoaded = { placeholder -> AiLoadedThumbnailCache.put(path, placeholder) },
+                        onClick = {
+                            haptics.tap()
+                            onPreview(index)
+                        },
+                    )
+                }
             }
         }
     }
@@ -145,12 +179,15 @@ private enum class AiImageThumbState { Loading, Loaded, Failed }
 @Composable
 private fun AiImageThumb(
     path: String,
-    modifier: Modifier,
     onLoaded: (AiPreviewPlaceholder) -> Unit,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    compactHeight: Dp? = null,
+    fullWidth: Boolean = false,
 ) {
     val context = LocalContext.current
     var state by remember(path) { mutableStateOf(AiImageThumbState.Loading) }
+    var aspectRatio by remember(path) { mutableStateOf<Float?>(null) }
     // 流式期间父级每几十毫秒就重组一次：请求必须随路径缓存，否则每帧都要重新构建请求，
     // Coil 反复比较/切换请求会让底部静止图片出现闪烁。
     val request = remember(context, path) {
@@ -160,64 +197,88 @@ private fun AiImageThumb(
             .build()
     }
     val clickModifier = if (state == AiImageThumbState.Failed) Modifier else Modifier.clickable(onClick = onClick)
-    Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(ImagePlaceholderBackground)
-            .then(clickModifier),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (state == AiImageThumbState.Failed) {
-            // 失败态也撑满容器，避免单图从加载中的 240dp 骤然缩到 120dp 导致下方内容跳动。
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center,
-            ) {
-                BasicText(
-                    text = stringResource(R.string.ai_image_load_failed),
-                    style = TextStyle(
-                        color = ImagePlaceholderText,
-                        fontSize = 13.sp,
-                        textAlign = TextAlign.Center,
-                    ),
-                    maxLines = 2,
-                    modifier = Modifier.padding(horizontal = 12.dp),
-                )
-            }
-        } else {
-            AsyncImage(
-                model = request,
-                contentDescription = stringResource(R.string.ai_image_preview),
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxSize(),
-                onState = { imageState ->
-                    when (imageState) {
-                        is AsyncImagePainter.State.Success -> {
-                            state = AiImageThumbState.Loaded
-                            val painter = imageState.painter
-                            val size = painter.intrinsicSize
-                            if (size.isSpecified && size.width > 0f && size.height > 0f) {
-                                onLoaded(AiPreviewPlaceholder(painter, size))
-                            }
-                        }
-
-                        is AsyncImagePainter.State.Error -> state = AiImageThumbState.Failed
-                        else -> Unit
-                    }
-                },
-            )
-            if (state == AiImageThumbState.Loading) {
+    val frame: @Composable (Modifier) -> Unit = { containerModifier ->
+        Box(
+            modifier = containerModifier
+                .clip(RoundedCornerShape(12.dp))
+                .background(ImagePlaceholderBackground)
+                .then(clickModifier),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (state == AiImageThumbState.Failed) {
+                // 失败态也撑满容器，避免图片从加载占位骤然缩成提示文字导致下方内容跳动。
                 Box(
-                    modifier = Modifier
-                        .matchParentSize()
-                        .aiShimmer(
-                            isLoading = true,
-                            baseColor = ImageShimmerBase,
-                            shimmerColor = ImageShimmerHighlight,
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    BasicText(
+                        text = stringResource(R.string.ai_image_load_failed),
+                        style = TextStyle(
+                            color = ImagePlaceholderText,
+                            fontSize = if (compactHeight != null) 10.sp else 13.sp,
+                            textAlign = TextAlign.Center,
                         ),
+                        maxLines = if (compactHeight != null) 3 else 2,
+                        modifier = Modifier.padding(horizontal = if (compactHeight != null) 4.dp else 12.dp),
+                    )
+                }
+            } else {
+                AsyncImage(
+                    model = request,
+                    contentDescription = stringResource(R.string.ai_image_preview),
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize(),
+                    onState = { imageState ->
+                        when (imageState) {
+                            is AsyncImagePainter.State.Success -> {
+                                state = AiImageThumbState.Loaded
+                                val painter = imageState.painter
+                                val size = painter.intrinsicSize
+                                if (size.isSpecified && size.width > 0f && size.height > 0f) {
+                                    aspectRatio = size.width / size.height
+                                    onLoaded(AiPreviewPlaceholder(painter, size))
+                                }
+                            }
+
+                            is AsyncImagePainter.State.Error -> state = AiImageThumbState.Failed
+                            else -> Unit
+                        }
+                    },
                 )
+                if (state == AiImageThumbState.Loading) {
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .aiShimmer(
+                                isLoading = true,
+                                baseColor = ImageShimmerBase,
+                                shimmerColor = ImageShimmerHighlight,
+                            ),
+                    )
+                }
             }
         }
+    }
+    when {
+        compactHeight != null -> {
+            val width = aspectRatio
+                ?.takeIf { it > 0f }
+                ?.let { (compactHeight * it).coerceIn(CompactThumbMinWidth, CompactThumbMaxWidth) }
+                ?: CompactThumbMinWidth
+            frame(Modifier.height(compactHeight).width(width))
+        }
+
+        fullWidth -> {
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val height = aspectRatio
+                    ?.takeIf { it > 0f }
+                    ?.let { (maxWidth / it).coerceAtLeast(1.dp) }
+                    ?: FullWidthThumbFallbackHeight
+                frame(Modifier.fillMaxWidth().height(height))
+            }
+        }
+
+        else -> frame(modifier)
     }
 }
 

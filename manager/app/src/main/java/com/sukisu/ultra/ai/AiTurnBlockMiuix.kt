@@ -117,9 +117,7 @@ internal fun AiTurnBlockMiuix(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        if ((turn.reasoningText.isNotBlank() || turn.reasoningMs > 0L || turn.toolMessages.isNotEmpty()) &&
-            (config.showThinkingContent || turn.toolMessages.isNotEmpty())
-        ) {
+        if (turn.reasoningText.isNotBlank() || turn.reasoningMs > 0L || turn.toolMessages.isNotEmpty()) {
             AiThinkingChainMiuix(
                 turn = turn,
                 config = config,
@@ -362,25 +360,59 @@ private fun AiThinkingChainMiuix(
     onOpenTool: (AiChatMessage) -> Unit,
 ) {
     val haptics = rememberAiHaptics()
-    var expanded by remember(turn.turnId) { mutableStateOf(turn.streaming || !config.autoCloseThinking) }
+    // 整条思考链的展开状态与单个思考步骤正文的展开状态分开：
+    // rikkahub 里顶部的步骤折叠控制与点击思考步骤是两套交互，点思考行只折叠思考正文。
+    var chainExpanded by remember(turn.turnId) { mutableStateOf(turn.streaming || !config.autoCloseThinking) }
     LaunchedEffect(turn.streaming, config.autoCloseThinking) {
-        // 流式生成时保持展开，结束后再按 autoCloseThinking 决定默认折叠状态。
-        expanded = if (turn.streaming) true else !config.autoCloseThinking
+        // 流式生成时保持整条链展开，避免多轮工具调用后新一段思考被折叠隐藏；
+        // 结束后再按 autoCloseThinking 决定整条链的默认折叠状态。
+        chainExpanded = if (turn.streaming) true else !config.autoCloseThinking
     }
     val tools = turn.toolMessages
     val hasReasoning = turn.reasoningText.isNotBlank() || turn.reasoningMs > 0L
     val thinkingStepCount = if (hasReasoning) 1 else 0
     val totalSteps = thinkingStepCount + tools.size
-    // 与 rikkahub 一致：包含思考步骤在内超过两步才折叠，折叠时只保留最后两步。
-    val canCollapse = totalSteps > 2
-    val visibleStart = if (expanded || !canCollapse) 0 else totalSteps - 2
+    // 对齐 rikkahub：等待审批的步骤不能被折叠隐藏，从第一条 pending 工具起全部露出。
+    val firstPendingStep = if (turn.pendingApproval) {
+        thinkingStepCount + tools.indexOfFirst { it.streaming }.coerceAtLeast(0)
+    } else {
+        null
+    }
+    val collapse = aiChainCollapseState(
+        totalSteps = totalSteps,
+        firstPendingStep = firstPendingStep,
+        expanded = chainExpanded,
+    )
+    val canCollapse = collapse.canCollapse
+    val visibleStart = collapse.visibleStart
     val visibleTools = tools.filterIndexed { index, _ -> thinkingStepCount + index >= visibleStart }
     val showThinkingStep = hasReasoning && visibleStart == 0
-    val hiddenCount = if (expanded || !canCollapse) 0 else totalSteps - 2
+    val hiddenCount = collapse.hiddenCount
     // 整轮共用一个 100ms 心跳：以前思考步骤和每条工具各起一个 while(true)，
     // 一次生成能叠出十几个定时器，每个都改自己的 state 触发所在行重组。
     val clock = rememberAiElapsedClock(turn.streaming && !paused)
     val reasoningDuration = rememberReasoningDurationMiuix(turn, paused, clock)
+    val lastAssistant = remember(turn.messages) {
+        turn.messages.lastOrNull { it.role == AiMessageRole.ASSISTANT }
+    }
+    // 等用户审批工具时模型并没有在思考，标题不该继续流光；正文一吐字也算思考结束。
+    val reasoningLive = lastAssistant?.let {
+        it.streaming && it.startedAt > 0L && it.content.isBlank() && !turn.pendingApproval
+    } == true
+    val thinkingTitle = remember(turn.reasoningText, reasoningLive) {
+        if (reasoningLive) extractAiThinkingTitle(turn.reasoningText) else null
+    }
+    var reasoningExpanded by remember(turn.turnId) {
+        mutableStateOf(config.showThinkingContent && (reasoningLive || !config.autoCloseThinking))
+    }
+    LaunchedEffect(reasoningLive, config.showThinkingContent, config.autoCloseThinking) {
+        // 对齐 rikkahub 的思考内容开关：思考生成中按 showThinkingContent 决定是否自动展开预览，
+        // 思考结束/正文开始后按 autoCloseThinking 收起；关闭预览时用户仍可点思考行手动展开。
+        when {
+            reasoningLive -> if (config.showThinkingContent) reasoningExpanded = true
+            config.autoCloseThinking -> reasoningExpanded = false
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -396,7 +428,7 @@ private fun AiThinkingChainMiuix(
                     .squircleClip(cornerRadius = 10.dp)
                     .clickable {
                         haptics.select()
-                        expanded = !expanded
+                        chainExpanded = !chainExpanded
                     }
                     .padding(vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -408,7 +440,7 @@ private fun AiThinkingChainMiuix(
                 ) {
                     Icon(
                         painter = rememberSymbolPainter(
-                            if (expanded) MiuixIcons.Symbol.CollapseList else MiuixIcons.Symbol.ExpandList,
+                            if (chainExpanded) MiuixIcons.Symbol.CollapseList else MiuixIcons.Symbol.ExpandList,
                         ),
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
@@ -416,7 +448,7 @@ private fun AiThinkingChainMiuix(
                     )
                 }
                 Text(
-                    text = if (expanded) {
+                    text = if (chainExpanded) {
                         stringResource(R.string.ai_chain_collapse)
                     } else {
                         stringResource(R.string.ai_chain_expand_remaining, hiddenCount)
@@ -434,14 +466,15 @@ private fun AiThinkingChainMiuix(
                 if (showThinkingStep && hasReasoning) {
                     AiThinkingStepMiuix(
                         turn = turn,
-                        config = config,
-                        expanded = expanded,
+                        reasoningExpanded = reasoningExpanded,
+                        reasoningLive = reasoningLive,
+                        thinkingTitle = thinkingTitle,
                         first = true,
                         last = visibleTools.isEmpty(),
                         reasoningDuration = reasoningDuration,
                         onToggle = {
                             haptics.tap()
-                            expanded = !expanded
+                            reasoningExpanded = !reasoningExpanded
                         },
                     )
                 }
@@ -463,23 +496,15 @@ private fun AiThinkingChainMiuix(
 @Composable
 private fun AiThinkingStepMiuix(
     turn: AiTurnView,
-    config: AiConfig,
-    expanded: Boolean,
+    reasoningExpanded: Boolean,
+    reasoningLive: Boolean,
+    thinkingTitle: String?,
     first: Boolean,
     last: Boolean,
     reasoningDuration: State<Long>,
     onToggle: () -> Unit,
 ) {
     val reasoningScroll = rememberScrollState()
-    // 流光只在「这段思考自身还在生成」时出现：turn.streaming 表示整轮回复还在流式输出，
-    // 正文一开始吐字思考就已经结束，标题必须立刻静止，否则会一直闪到整轮结束。
-    val lastAssistant = remember(turn.messages) {
-        turn.messages.lastOrNull { it.role == AiMessageRole.ASSISTANT }
-    }
-    // 等用户审批工具时模型并没有在思考，标题不该继续流光；正文一吐字也算思考结束。
-    val reasoningLive = lastAssistant?.let {
-        it.streaming && it.startedAt > 0L && it.content.isBlank() && !turn.pendingApproval
-    } == true
     // 节点图标对齐标题文字第一行的中心，而不是固定在轨道顶部。
     val titleLineHeight = rememberChainFirstLineHeight(MiuixTheme.textStyles.body2)
     AiChainStepMiuix(
@@ -513,6 +538,7 @@ private fun AiThinkingStepMiuix(
                 AiReasoningTitleMiuix(
                     duration = reasoningDuration,
                     live = reasoningLive,
+                    title = thinkingTitle,
                     modifier = Modifier.weight(1f),
                 )
                 Box(
@@ -524,16 +550,18 @@ private fun AiThinkingStepMiuix(
                     if (turn.reasoningText.isNotBlank()) {
                         Icon(
                             painter = rememberSymbolPainter(
-                                if (expanded) MiuixIcons.Symbol.CollapseList else MiuixIcons.Symbol.ExpandList,
+                                if (reasoningExpanded) MiuixIcons.Symbol.CollapseList else MiuixIcons.Symbol.ExpandList,
                             ),
-                            contentDescription = stringResource(if (expanded) R.string.ai_chain_collapse else R.string.ai_tool_expand),
+                            contentDescription = stringResource(
+                                if (reasoningExpanded) R.string.ai_chain_collapse else R.string.ai_tool_expand,
+                            ),
                             modifier = Modifier.size(16.dp),
                             tint = colorScheme.onSurfaceVariantSummary,
                         )
                     }
                 }
             }
-            if (expanded && config.showThinkingContent && turn.reasoningText.isNotBlank()) {
+            if (reasoningExpanded && turn.reasoningText.isNotBlank()) {
                 // 思考区文本直接铺在聊天列表里，每来一段都可能把下面的图片顶下去；
                 // 只在这里（真正展开且可见时）补贴底，折叠时完全不触发。
                 // 贴底放在组合期 SideEffect，与正文 Markdown 文档换新同口径：文本长度变化、
@@ -541,15 +569,18 @@ private fun AiThinkingStepMiuix(
                 val pinTailState = rememberUpdatedState(LocalAiChatTailPinner.current)
                 val lastThinkingPinKey = remember(turn.turnId) { arrayOfNulls<Pair<Int, Boolean>>(1) }
                 SideEffect {
-                    val pinKey = turn.reasoningText.length to expanded
+                    val pinKey = turn.reasoningText.length to reasoningExpanded
                     if (lastThinkingPinKey[0] != pinKey) {
                         lastThinkingPinKey[0] = pinKey
                         pinTailState.value?.invoke()
                     }
                 }
                 // 思考框内部自动滚动仍挂在文本长度变化上；reasoningLive 只控制动画是否播放。
-                LaunchedEffect(turn.reasoningText.length) {
-                    if (reasoningLive) reasoningScroll.animateScrollTo(reasoningScroll.maxValue)
+                // 重新展开时也补滚到底部，避免 live 期间收起再打开后停在旧的顶部。
+                LaunchedEffect(turn.reasoningText.length, reasoningExpanded) {
+                    if (reasoningLive && reasoningExpanded) {
+                        reasoningScroll.animateScrollTo(reasoningScroll.maxValue)
+                    }
                 }
                 Box(
                     modifier = Modifier
@@ -635,16 +666,45 @@ private fun rememberToolDurationMiuix(
 private fun AiReasoningTitleMiuix(
     duration: State<Long>,
     live: Boolean,
+    title: String?,
     modifier: Modifier = Modifier,
 ) {
-    Text(
-        text = stringResource(R.string.ai_chain_thinking_done, formatDurationShort(duration.value)),
-        style = MiuixTheme.textStyles.body2,
-        color = colorScheme.onSurface,
-        modifier = modifier.aiShimmer(live, colorScheme.onSurface),
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-    )
+    if (live && title != null) {
+        // 对齐 rikkahub：思考进行中如果最后一条独占一行的加粗文本是标题，
+        // 标题本身做流光，右边的实时计时单独成一个 Text，长标题省略时不会把时间截掉。
+        Row(
+            modifier = modifier,
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                text = title,
+                style = MiuixTheme.textStyles.body2,
+                color = colorScheme.onSurface,
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .aiShimmer(live, colorScheme.onSurface),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = formatDurationShort(duration.value),
+                style = MiuixTheme.textStyles.footnote1,
+                color = colorScheme.onSurfaceVariantSummary,
+                modifier = Modifier.aiShimmer(live, colorScheme.onSurfaceVariantSummary),
+                maxLines = 1,
+            )
+        }
+    } else {
+        Text(
+            text = stringResource(R.string.ai_chain_thinking_done, formatDurationShort(duration.value)),
+            style = MiuixTheme.textStyles.body2,
+            color = colorScheme.onSurface,
+            modifier = modifier.aiShimmer(live, colorScheme.onSurface),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
 }
 
 /** 工具行尾的「· 8.2s」同样下沉，心跳不带动状态文字与图标。 */
@@ -827,7 +887,9 @@ private fun AiToolExtrasMiuix(
         }
     }
     if (shotPaths.isNotEmpty()) {
-        AiImageStrip(paths = shotPaths, onPreview = { previewIndex = it })
+        // 对齐 rikkahub：工具输出有图时，即使思考链折叠也保持可见；这里固定挂在工具步骤下方，
+        // 用紧凑横向缩略图条展示（详情弹层里再切换成全宽大图）。
+        AiImageStrip(paths = shotPaths, style = AiImageStripStyle.Compact, onPreview = { previewIndex = it })
         AiImagePreviewHost(
             paths = shotPaths,
             initialIndex = previewIndex,
@@ -943,7 +1005,7 @@ private fun AiToolDetailDialogMiuix(
                 }
                 if (shotPaths.isNotEmpty()) {
                     var previewIndex by remember { mutableStateOf<Int?>(null) }
-                    AiImageStrip(paths = shotPaths, onPreview = { previewIndex = it })
+                    AiImageStrip(paths = shotPaths, style = AiImageStripStyle.FullWidth, onPreview = { previewIndex = it })
                     AiImagePreviewHost(
                         paths = shotPaths,
                         initialIndex = previewIndex,
