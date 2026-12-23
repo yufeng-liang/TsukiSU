@@ -1,4 +1,7 @@
 package com.sukisu.ultra.ai
+
+import android.content.Intent
+import android.net.Uri
 import com.sukisu.ultra.R
 
 import com.sukisu.ultra.ai.api.AiNavigationTarget
@@ -18,6 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
@@ -31,6 +35,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sukisu.ultra.ai.local.ui.CoolapkCaptchaGate
+import kotlinx.coroutines.launch
 
 /**
  * One conversation shared by the chat screen and the home-card status, so the
@@ -173,6 +178,12 @@ fun AiChatScreen(
     val attachFileLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri -> uri?.let { model.attachFile(it) } }
+    val attachMediaLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri -> uri?.let { model.attachFile(it) } }
+    val attachDocumentLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri -> uri?.let { model.attachFile(it) } }
     val openImageLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri -> model.onFilePicked(uri) }
@@ -224,6 +235,34 @@ fun AiChatScreen(
     var pendingRunCommand by remember { mutableStateOf<String?>(null) }
     // 分享图：只记录消息 id，渲染内容从当前消息表实时取，避免复制正文。
     var shareMessageId by remember { mutableStateOf<String?>(null) }
+    // 多张助手图片多选分享、Markdown 导出确认、后台任务面板的状态都放在页面层，
+    // 弹窗盖住整页且不随会话列表滚动重建。
+    var shareImagePaths by remember { mutableStateOf<List<String>?>(null) }
+    var showExportDialog by remember { mutableStateOf(false) }
+    var exportIncludeThinking by remember { mutableStateOf(AiExportPrefs.includeThinking(context)) }
+    var pendingExportMarkdown by remember { mutableStateOf<String?>(null) }
+    var showBackgroundTasks by remember { mutableStateOf(false) }
+    var backgroundTasks by remember { mutableStateOf(listOf<AiBackgroundTask>()) }
+    val uiScope = rememberCoroutineScope()
+    LaunchedEffect(state.flashState) {
+        backgroundTasks = mergeBackgroundTasks(backgroundTasks, state.flashState)
+    }
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/markdown")
+    ) { uri ->
+        val markdown = pendingExportMarkdown
+        pendingExportMarkdown = null
+        if (uri != null && markdown != null) {
+            uiScope.launch {
+                val ok = writeExportToUri(context, uri, markdown)
+                android.widget.Toast.makeText(
+                    context,
+                    context.getString(if (ok) R.string.ai_export_saved else R.string.ai_export_failed),
+                    android.widget.Toast.LENGTH_SHORT,
+                ).show()
+            }
+        }
+    }
     val runDialog = rememberAiConfirmDialog(
         if (miuix) AiUiMode.Miuix else AiUiMode.Material,
         onConfirm = {
@@ -289,7 +328,30 @@ fun AiChatScreen(
         onRenameSession = { id, title -> model.renameSession(id, title) },
         onRegenerate = tapped(model::regenerate),
         onShareMessage = { id -> shareMessageId = id },
+        onShareImages = { paths -> shareImagePaths = paths },
+        onExportConversation = tapped { showExportDialog = true },
+        onOpenBackgroundTasks = tapped { showBackgroundTasks = true },
         onDismissError = tapped(model::clearError),
+        onRetryError = tapped(model::retryLastError),
+        onDismissErrorMessage = model::dismissErrorMessage,
+        onClearAllErrors = tapped(model::clearAllErrors),
+        onErrorAction = { action ->
+            when (action.target) {
+                AiErrorRecoveryTarget.OPEN_AI_SETTINGS -> openSettings(AiSettingsTarget.Model)
+                AiErrorRecoveryTarget.OPEN_WRITE_PERMISSIONS -> openSettings(AiSettingsTarget.WriteScope)
+                AiErrorRecoveryTarget.OPEN_SEARCH_SETTINGS -> openSettings(AiSettingsTarget.Search)
+                AiErrorRecoveryTarget.RETRY -> model.retryLastError()
+                AiErrorRecoveryTarget.OPEN_NETWORK_SETTINGS -> openSettings(AiSettingsTarget.Model)
+                AiErrorRecoveryTarget.NONE -> {
+                    val url = action.url
+                    if (url != null && isHttpUrl(url)) {
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                        }
+                    }
+                }
+            }
+        },
         onRefreshSuggestions = tapped {
             if (latestDisclaimerAccepted.value) {
                 runWithLocalNetwork { model.refreshSuggestions() }
@@ -303,11 +365,42 @@ fun AiChatScreen(
         onAttachImage = tapped {
             attachScreenshotLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
         },
+        onPasteClipboard = tapped {
+            val clipboard = context.getSystemService(android.content.ClipboardManager::class.java)
+            val clip = clipboard?.primaryClip
+            val item = if (clip != null && clip.itemCount > 0) clip.getItemAt(0) else null
+            val uri = item?.uri
+            val text = item?.let { runCatching { it.coerceToText(context)?.toString() }.getOrNull() }
+            when {
+                uri != null -> model.attachClipboardUri(uri)
+                !text.isNullOrBlank() -> model.handlePastedText(text)
+                else -> android.widget.Toast.makeText(
+                    context,
+                    context.getString(R.string.ai_clipboard_empty),
+                    android.widget.Toast.LENGTH_SHORT,
+                ).show()
+            }
+        },
         onRemoveImage = tapped(model::removePendingImage),
         onPickImage = tapped {
             attachScreenshotLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
         },
         onPickFile = tapped { attachFileLauncher.launch(arrayOf("*/*")) },
+        onPickMedia = tapped { attachMediaLauncher.launch(arrayOf("audio/*", "video/*")) },
+        onPickDocument = tapped {
+            attachDocumentLauncher.launch(
+                arrayOf(
+                    "application/pdf",
+                    "text/*",
+                    "application/msword",
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                    "application/vnd.ms-excel",
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    "application/vnd.ms-powerpoint",
+                    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+                )
+            )
+        },
         onRemoveFile = tapped(model::removePendingFile),
         onToggleSessionMcp = { id, enabled ->
             haptics.tap()
@@ -319,6 +412,9 @@ fun AiChatScreen(
         onEditQueued = model::editQueued,
         onDeleteQueued = tapped(model::removeQueued),
         onEditResend = model::editAndResend,
+        onStartEditMessage = model::startEditMessage,
+        onUpdateEditingText = model::updateEditingText,
+        onCancelEditMessage = model::cancelEditMessage,
         onSetCapability = model::setCapability,
         onSelectModel = model::selectModel,
         onSetThinkingMode = model::setThinkingMode,
@@ -422,6 +518,113 @@ fun AiChatScreen(
         )
     }
 
+    if (showExportDialog) {
+        if (miuix) {
+            AiExportDialogMiuix(
+                includeThinking = exportIncludeThinking,
+                onToggleThinking = { value ->
+                    exportIncludeThinking = value
+                    AiExportPrefs.setIncludeThinking(context, value)
+                },
+                onConfirm = {
+                    val now = System.currentTimeMillis()
+                    pendingExportMarkdown = buildConversationMarkdown(
+                        title = state.sessionTitle,
+                        exportedAtMillis = now,
+                        messages = state.messages,
+                        options = AiExportOptions(includeThinking = exportIncludeThinking),
+                    )
+                    showExportDialog = false
+                    exportLauncher.launch(
+                        safeExportFileName(state.sessionTitle, now) + ".md"
+                    )
+                },
+                onDismiss = { showExportDialog = false },
+            )
+        } else {
+            AiExportDialogMaterial(
+                includeThinking = exportIncludeThinking,
+                onToggleThinking = { value ->
+                    exportIncludeThinking = value
+                    AiExportPrefs.setIncludeThinking(context, value)
+                },
+                onConfirm = {
+                    val now = System.currentTimeMillis()
+                    pendingExportMarkdown = buildConversationMarkdown(
+                        title = state.sessionTitle,
+                        exportedAtMillis = now,
+                        messages = state.messages,
+                        options = AiExportOptions(includeThinking = exportIncludeThinking),
+                    )
+                    showExportDialog = false
+                    exportLauncher.launch(
+                        safeExportFileName(state.sessionTitle, now) + ".md"
+                    )
+                },
+                onDismiss = { showExportDialog = false },
+            )
+        }
+    }
+
+    if (showBackgroundTasks) {
+        val onCancelTask: (String) -> Unit = { id ->
+            if (state.flashState?.id == id) model.cancelFlash()
+        }
+        if (miuix) {
+            AiBackgroundTaskPanelMiuix(
+                tasks = backgroundTasks,
+                onCancel = onCancelTask,
+                onDismiss = { showBackgroundTasks = false },
+            )
+        } else {
+            AiBackgroundTaskPanelMaterial(
+                tasks = backgroundTasks,
+                onCancel = onCancelTask,
+                onDismiss = { showBackgroundTasks = false },
+            )
+        }
+    }
+
+    shareImagePaths?.let { paths ->
+        var selected by remember(paths) { mutableStateOf(selectAll(paths)) }
+        val onToggle: (String) -> Unit = { path -> selected = toggleSelection(selected, path) }
+        val onShare: () -> Unit = {
+            val chosen = selectedPathsInOrder(paths, selected)
+            shareImagePaths = null
+            if (chosen.isNotEmpty()) {
+                uiScope.launch {
+                    val ok = shareAiImageFiles(context, chosen, state.sessionTitle)
+                    if (!ok) {
+                        android.widget.Toast.makeText(
+                            context,
+                            context.getString(R.string.ai_share_images_failed),
+                            android.widget.Toast.LENGTH_SHORT,
+                        ).show()
+                    }
+                }
+            }
+        }
+        if (miuix) {
+            AiMultiImageShareDialogMiuix(
+                paths = paths,
+                selected = selected,
+                onToggle = onToggle,
+                onSelectAll = { selected = selectAll(paths) },
+                onShare = onShare,
+                onDismiss = { shareImagePaths = null },
+            )
+        } else {
+            AiMultiImageShareDialogMaterial(
+                paths = paths,
+                selected = selected,
+                onToggle = onToggle,
+                onSelectAll = { selected = selectAll(paths) },
+                onShare = onShare,
+                onDismiss = { shareImagePaths = null },
+            )
+        }
+    }
+
     if (!disclaimerAccepted) {
         val onAccept = {
             AiDisclaimer.accept(context)
@@ -449,7 +652,7 @@ data class AiChatActions(
     /** 打开助手设置；带上目标分组时，设置页会滚到那一组并高亮。 */
     val onOpenSettings: (AiSettingsTarget?) -> Unit,
     val onGrantRoot: () -> Unit,
-    val onAnswerQuestion: (String?) -> Unit,
+    val onAnswerQuestion: (AiQuestionAnswer?) -> Unit,
     val onRunCode: (String) -> Unit,
     val onDeleteMessage: (String) -> Unit,
     val onNewSession: () -> Unit = {},
@@ -461,7 +664,14 @@ data class AiChatActions(
     /** 打开分享图预览；参数是助手消息 id。 */
     val onShareMessage: (String) -> Unit = {},
     val onEditResend: (String, String) -> Unit = { _, _ -> },
+    val onStartEditMessage: (String, String) -> Unit = { _, _ -> },
+    val onUpdateEditingText: (String, String) -> Unit = { _, _ -> },
+    val onCancelEditMessage: () -> Unit = {},
     val onDismissError: () -> Unit,
+    val onRetryError: () -> Unit = {},
+    val onDismissErrorMessage: (String) -> Unit = {},
+    val onClearAllErrors: () -> Unit = {},
+    val onErrorAction: (AiErrorAction) -> Unit = {},
     val onRefreshSuggestions: () -> Unit,
     /** 欢迎页提问卡「换一批」：有模型时由模型生成新卡片，否则轮换本地内置卡片。 */
     val onRefreshStarters: () -> Unit = onRefreshSuggestions,
@@ -469,12 +679,17 @@ data class AiChatActions(
     val onSetCapability: (AiCapability, Boolean) -> Unit,
     /** Opens the system picker so the user can attach a screenshot. */
     val onAttachImage: () -> Unit,
+    val onPasteClipboard: () -> Unit = {},
     /** Removes one attached screenshot by index. */
     val onRemoveImage: (Int) -> Unit,
     /** 加号弹层里的图片入口：打开系统选图并作为图片附件。 */
     val onPickImage: () -> Unit = {},
     /** 加号弹层里的文件入口：打开系统文件选择器并作为文件附件。 */
     val onPickFile: () -> Unit = {},
+    /** 加号弹层里的媒体入口：音频 / 视频文件。 */
+    val onPickMedia: () -> Unit = {},
+    /** 加号弹层里的文档入口：PDF / 文本 / Office 文档。 */
+    val onPickDocument: () -> Unit = {},
     /** 移除一个待发送文件附件。 */
     val onRemoveFile: (Int) -> Unit = {},
     /** 切换当前会话是否启用某个 MCP 服务。 */
@@ -509,4 +724,10 @@ data class AiChatActions(
     val onFlashCancel: () -> Unit = {},
     /** 把刷入结果带回对话，让助手解读。 */
     val onFlashAsk: () -> Unit = {},
+    /** 打开会话导出 Markdown 确认弹窗。 */
+    val onExportConversation: () -> Unit = {},
+    /** 打开后台任务面板。 */
+    val onOpenBackgroundTasks: () -> Unit = {},
+    /** 助手轮次含多张图片时打开多选分享弹窗。 */
+    val onShareImages: (List<String>) -> Unit = {},
 )

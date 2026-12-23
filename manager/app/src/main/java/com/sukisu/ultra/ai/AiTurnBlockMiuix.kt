@@ -30,6 +30,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.runtime.Composable
@@ -41,10 +42,13 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.launch
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
@@ -83,6 +87,8 @@ internal fun AiTurnBlockMiuix(
     contextWindow: Int,
     onRegenerate: () -> Unit,
     onShareMessage: (String) -> Unit,
+    /** 多张助手/工具图片时打开多选分享弹窗。 */
+    onShareImages: (List<String>) -> Unit = {},
     onNavigate: (AiNavigationTarget) -> Unit,
     onCapabilityChange: (AiCapability, Boolean) -> Unit,
     onGrantRoot: () -> Unit,
@@ -104,12 +110,18 @@ internal fun AiTurnBlockMiuix(
 ) {
     val copy = rememberAiCopyText()
     val haptics = rememberAiHaptics()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val exportArtifact = rememberAiArtifactExporter(context)
     var detailMessage by remember(turn.turnId) { mutableStateOf<AiChatMessage?>(null) }
     // 风险/根授权弹窗状态同样按轮次 key：续发/重生成换轮次后不带上一轮的弹窗残留。
     var pendingRiskCapability by remember(turn.turnId) { mutableStateOf<AiCapability?>(null) }
     var pendingRootGrant by remember(turn.turnId) { mutableStateOf(false) }
     val finalAssistant = turn.finalAssistant
     val actionMessage = turn.contentMessages.lastOrNull { it.content.isNotBlank() }
+    val assistantShareImages = remember(turn.messages) {
+        collectShareableImages(turn.messages.filter { it.role != AiMessageRole.USER })
+    }
     // 数据层 streaming 转 false 后，正文逐字动画还要跑几百毫秒；操作行必须等显示层追平再出现，
     // 否则「复制/分享」会比最后几个字先冒出来。初始为 true，历史消息不挂回调，视为已追平。
     var contentSettled by remember(turn.turnId) { mutableStateOf(true) }
@@ -175,7 +187,9 @@ internal fun AiTurnBlockMiuix(
                     }
                     is AiTurnBlock.Content -> {
                         AiMarkdownMiuix(
-                            content = block.text,
+                            content = remember(block.text, turn.sources) {
+                                linkAiCitations(block.text, turn.sources)
+                            },
                             allowCodeExecution = config.allowCodeExecution,
                             onRunCode = onRunCode,
                             streaming = block.streaming,
@@ -202,6 +216,23 @@ internal fun AiTurnBlockMiuix(
                 text = stringResource(R.string.ai_generation_stopped),
                 style = MiuixTheme.textStyles.footnote1,
                 color = colorScheme.onSurfaceVariantSummary,
+            )
+        }
+
+        if (turn.sources.isNotEmpty()) {
+            AiCitationSourcesCardMiuix(
+                sources = turn.sources,
+                onOpenUrl = { url ->
+                    haptics.tap()
+                    if (!openAiExternalUrl(context, url)) {
+                        android.widget.Toast.makeText(
+                            context,
+                            context.getString(R.string.ai_citation_open_failed),
+                            android.widget.Toast.LENGTH_SHORT,
+                        ).show()
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
             )
         }
 
@@ -256,6 +287,22 @@ internal fun AiTurnBlockMiuix(
                         tint = colorScheme.onSurfaceVariantSummary,
                     )
                 }
+                if (assistantShareImages.size > 1) {
+                    IconButton(
+                        onClick = {
+                            haptics.tap()
+                            onShareImages(assistantShareImages)
+                        },
+                        modifier = Modifier.size(34.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.PhotoLibrary,
+                            contentDescription = stringResource(R.string.ai_share_images_multi),
+                            modifier = Modifier.size(18.dp),
+                            tint = colorScheme.onSurfaceVariantSummary,
+                        )
+                    }
+                }
                 Spacer(Modifier.weight(1f))
                 if (config.showTokenUsage && turn.showUsage && finalAssistant.usage != null) {
                     AiUsageLineMiuix(
@@ -271,7 +318,33 @@ internal fun AiTurnBlockMiuix(
     }
 
     detailMessage?.let { message ->
-        AiToolDetailDialogMiuix(message = message, onDismiss = { detailMessage = null })
+        AiToolDetailDialogMiuix(
+            message = message,
+            onDismiss = { detailMessage = null },
+            onOpenArtifact = { artifact ->
+                scope.launch {
+                    if (!openAiArtifact(context, artifact)) {
+                        android.widget.Toast.makeText(
+                            context,
+                            context.getString(R.string.ai_artifact_unavailable),
+                            android.widget.Toast.LENGTH_SHORT,
+                        ).show()
+                    }
+                }
+            },
+            onShareArtifact = { artifact ->
+                scope.launch {
+                    if (!shareAiArtifact(context, artifact)) {
+                        android.widget.Toast.makeText(
+                            context,
+                            context.getString(R.string.ai_artifact_unavailable),
+                            android.widget.Toast.LENGTH_SHORT,
+                        ).show()
+                    }
+                }
+            },
+            onExportArtifact = exportArtifact,
+        )
     }
 
     pendingRiskCapability?.let { capability ->
@@ -980,6 +1053,9 @@ private fun AiToolExtrasMiuix(
 private fun AiToolDetailDialogMiuix(
     message: AiChatMessage,
     onDismiss: () -> Unit,
+    onOpenArtifact: (AiEditedFileArtifact) -> Unit,
+    onShareArtifact: (AiEditedFileArtifact) -> Unit,
+    onExportArtifact: (AiEditedFileArtifact) -> Unit,
 ) {
     val duration = rememberToolDurationMiuix(message, paused = false, clock = rememberAiElapsedClock(message.streaming))
     OverlayDialog(surface = aiGlassDialogSurface(), 
@@ -1019,39 +1095,56 @@ private fun AiToolDetailDialogMiuix(
                         onDismiss = { previewIndex = null },
                     )
                 }
+                val artifacts = remember(message.id, message.toolName, message.toolArguments, message.content) {
+                    extractEditedFileArtifacts(
+                        message.toolName.orEmpty(),
+                        message.toolArguments,
+                        message.content,
+                    )
+                }
+                if (artifacts.isNotEmpty()) {
+                    HorizontalDivider()
+                    Text(
+                        text = stringResource(R.string.ai_tool_artifacts),
+                        style = MiuixTheme.textStyles.body2,
+                    )
+                    AiToolArtifactsRowMiuix(
+                        artifacts = artifacts,
+                        onOpen = onOpenArtifact,
+                        onShare = onShareArtifact,
+                        onExport = onExportArtifact,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
                 if (message.toolArguments.isNotBlank()) {
                     HorizontalDivider()
                     Text(
                         text = stringResource(R.string.ai_tool_arguments),
                         style = MiuixTheme.textStyles.body2,
                     )
-                    SelectionContainer {
-                        Text(
-                            text = message.toolArguments,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(max = 160.dp)
-                                .verticalScroll(rememberScrollState()),
-                            style = MiuixTheme.textStyles.body2,
-                            fontFamily = FontFamily.Monospace,
-                            color = colorScheme.onSurfaceVariantSummary,
-                        )
-                    }
+                    AiJsonHighlightedTextMiuix(
+                        raw = message.toolArguments,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 160.dp),
+                    )
                 }
                 HorizontalDivider()
                 Text(
                     text = stringResource(R.string.ai_tool_output),
                     style = MiuixTheme.textStyles.body2,
                 )
-                SelectionContainer {
-                    Text(
-                        text = message.content.ifBlank { stringResource(R.string.ai_tool_no_output) },
+                if (message.content.isNotBlank()) {
+                    AiJsonHighlightedTextMiuix(
+                        raw = message.content,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(max = 320.dp)
-                            .verticalScroll(rememberScrollState()),
+                            .heightIn(max = 320.dp),
+                    )
+                } else {
+                    Text(
+                        text = stringResource(R.string.ai_tool_no_output),
                         style = MiuixTheme.textStyles.body2,
-                        fontFamily = FontFamily.Monospace,
                         color = colorScheme.onSurfaceVariantSummary,
                     )
                 }

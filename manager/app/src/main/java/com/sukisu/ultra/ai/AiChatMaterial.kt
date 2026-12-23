@@ -66,6 +66,7 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
@@ -441,7 +442,15 @@ fun AiChatMaterial(
                                             AiMessageBubbleMaterial(
                                                 message = entry.message,
                                                 onEditResend = actions.onEditResend,
+                                                editingMessageId = state.editingMessageId,
+                                                editingText = state.editingText,
+                                                onStartEditMessage = actions.onStartEditMessage,
+                                                onUpdateEditingText = actions.onUpdateEditingText,
+                                                onCancelEditMessage = actions.onCancelEditMessage,
                                                 onDeleteMessage = actions.onDeleteMessage,
+                                                onRetryError = actions.onRetryError,
+                                                onDismissErrorMessage = actions.onDismissErrorMessage,
+                                                onErrorAction = actions.onErrorAction,
                                             )
                                         }
                                     }
@@ -457,6 +466,7 @@ fun AiChatMaterial(
                                             paused = state.pendingApproval != null || state.pendingQuestion != null,
                                             onRegenerate = actions.onRegenerate,
                                             onShareMessage = actions.onShareMessage,
+                                            onShareImages = actions.onShareImages,
                                             onNavigate = actions.onNavigate,
                                             onCapabilityChange = actions.onSetCapability,
                                             onGrantRoot = actions.onGrantRoot,
@@ -577,6 +587,7 @@ fun AiChatMaterial(
                             queuedMessages = state.queuedMessages,
                             queuePaused = state.queuePaused,
                             onAttachImage = actions.onAttachImage,
+                            onPasteClipboard = actions.onPasteClipboard,
                             onRemoveImage = actions.onRemoveImage,
                             pendingFiles = state.pendingFiles,
                             onRemoveFile = actions.onRemoveFile,
@@ -585,6 +596,11 @@ fun AiChatMaterial(
                                 showPlusSheet = true
                             },
                             onDismissError = actions.onDismissError,
+                            onRetryError = actions.onRetryError,
+                            onDismissErrorMessage = actions.onDismissErrorMessage,
+                            onClearAllErrors = actions.onClearAllErrors,
+                            onErrorAction = actions.onErrorAction,
+                            errorMessageCount = state.messages.count { it.role == AiMessageRole.ERROR },
                             onResumeQueue = actions.onResumeQueue,
                             onEditQueued = actions.onEditQueued,
                             onDeleteQueued = actions.onDeleteQueued,
@@ -595,6 +611,7 @@ fun AiChatMaterial(
                             onSetSearchEnabled = actions.onSetSearchEnabled,
                             onOpenSettings = actions.onOpenSettings,
                             question = state.pendingQuestion,
+                            questionSubmitting = state.questionSubmitting,
                             onAnswerQuestion = actions.onAnswerQuestion,
                         )
                     }
@@ -647,6 +664,18 @@ fun AiChatMaterial(
                             Icon(
                                 imageVector = Icons.Rounded.History,
                                 contentDescription = stringResource(R.string.ai_sessions),
+                            )
+                        }
+                        IconButton(onClick = { actions.onExportConversation() }) {
+                            Icon(
+                                imageVector = Icons.Rounded.FileDownload,
+                                contentDescription = stringResource(R.string.ai_export_markdown),
+                            )
+                        }
+                        IconButton(onClick = { actions.onOpenBackgroundTasks() }) {
+                            Icon(
+                                imageVector = Icons.Rounded.Refresh,
+                                contentDescription = stringResource(R.string.ai_background_tasks),
                             )
                         }
                         IconButton(onClick = { actions.onOpenSettings(null) }) {
@@ -791,6 +820,16 @@ fun AiChatMaterial(
                 },
                 onPickFile = {
                     actions.onPickFile()
+                    showPlusSheet = false
+                    plusPage = AiPlusSheetPage.MAIN
+                },
+                onPickMedia = {
+                    actions.onPickMedia()
+                    showPlusSheet = false
+                    plusPage = AiPlusSheetPage.MAIN
+                },
+                onPickDocument = {
+                    actions.onPickDocument()
                     showPlusSheet = false
                     plusPage = AiPlusSheetPage.MAIN
                 },
@@ -1200,7 +1239,15 @@ private fun AiSetupCardMaterial(
 private fun AiMessageBubbleMaterial(
     message: AiChatMessage,
     onEditResend: (String, String) -> Unit = { _, _ -> },
+    editingMessageId: String? = null,
+    editingText: String = "",
+    onStartEditMessage: (String, String) -> Unit = { _, _ -> },
+    onUpdateEditingText: (String, String) -> Unit = { _, _ -> },
+    onCancelEditMessage: () -> Unit = {},
     onDeleteMessage: (String) -> Unit = {},
+    onRetryError: () -> Unit = {},
+    onDismissErrorMessage: (String) -> Unit = {},
+    onErrorAction: (AiErrorAction) -> Unit = {},
 ) {
     val copy = rememberAiCopyText()
     val haptics = rememberAiHaptics()
@@ -1210,7 +1257,7 @@ private fun AiMessageBubbleMaterial(
     )
     when (message.role) {
         AiMessageRole.USER -> {
-            var editing by remember(message.id) { mutableStateOf(false) }
+            val editing = editingMessageId == message.id
             // 气泡靠右，编辑/复制改成气泡下面一行的纯图标
             Column(
                 modifier = Modifier.fillMaxWidth(),
@@ -1244,7 +1291,7 @@ private fun AiMessageBubbleMaterial(
                     IconButton(
                         onClick = {
                             haptics.tap()
-                            editing = true
+                            onStartEditMessage(message.id, message.content)
                         },
                         modifier = Modifier.size(34.dp),
                     ) {
@@ -1293,30 +1340,28 @@ private fun AiMessageBubbleMaterial(
                 }
             }
             if (editing) {
-                var draft by remember(message.id, editing) { mutableStateOf(message.content) }
                 AlertDialog(
-                    onDismissRequest = { editing = false },
+                    onDismissRequest = { onCancelEditMessage() },
                     title = { Text(stringResource(R.string.ai_edit_message)) },
                     text = {
                         OutlinedTextField(
-                            value = draft,
-                            onValueChange = { draft = it },
+                            value = editingText,
+                            onValueChange = { onUpdateEditingText(message.id, it) },
                             modifier = Modifier.fillMaxWidth(),
                         )
                     },
                     confirmButton = {
                         TextButton(onClick = {
                             haptics.tap()
-                            if (draft.isNotBlank()) {
-                                editing = false
-                                onEditResend(message.id, draft)
+                            if (editingText.isNotBlank()) {
+                                onEditResend(message.id, editingText)
                             }
                         }) { Text(stringResource(R.string.ai_edit_send)) }
                     },
                     dismissButton = {
                         TextButton(onClick = {
                             haptics.tap()
-                            editing = false
+                            onCancelEditMessage()
                         }) { Text(stringResource(R.string.ai_edit_cancel)) }
                     },
                 )
@@ -1324,18 +1369,18 @@ private fun AiMessageBubbleMaterial(
         }
 
         AiMessageRole.ERROR -> {
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = MaterialTheme.colorScheme.errorContainer,
+            AiInlineErrorCardMaterial(
+                message = message.content,
+                onCopy = { copy(message.content) },
+                onRetry = if (message.retryable) {
+                    { haptics.tap(); onRetryError() }
+                } else {
+                    null
+                },
+                onAction = { action -> haptics.tap(); onErrorAction(action) },
+                onDismiss = { haptics.tap(); onDismissErrorMessage(message.id) },
                 modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(
-                    text = message.content,
-                    modifier = Modifier.padding(14.dp),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.error,
-                )
-            }
+            )
         }
 
         // ASSISTANT / TOOL 走轮次块（AiTurnBlockMaterial），不会进这个气泡；
@@ -1852,6 +1897,7 @@ private fun AiComposerMaterial(
     queuedMessages: List<AiQueuedMessage>,
     queuePaused: Boolean,
     onAttachImage: () -> Unit,
+    onPasteClipboard: () -> Unit = {},
     onRemoveImage: (Int) -> Unit,
     onRemoveFile: (Int) -> Unit,
     onPlusClick: () -> Unit,
@@ -1862,9 +1908,16 @@ private fun AiComposerMaterial(
     onEditQueued: (String, String) -> Unit,
     onDeleteQueued: (String) -> Unit,
     onDismissError: () -> Unit,
+    onRetryError: () -> Unit = {},
+    onDismissErrorMessage: (String) -> Unit = {},
+    onClearAllErrors: () -> Unit = {},
+    onErrorAction: (AiErrorAction) -> Unit = {},
+    errorMessageCount: Int = 0,
     question: AiUserQuestion?,
-    onAnswerQuestion: (String?) -> Unit,
+    questionSubmitting: Boolean = false,
+    onAnswerQuestion: (AiQuestionAnswer?) -> Unit,
 ) {
+    val copy = rememberAiCopyText()
     var showFullScreen by remember { mutableStateOf(false) }
     var inputFocused by remember { mutableStateOf(false) }
     // 记录正文实际行数：只有超过一行时才把全屏图标放右下角，单行仍在本行右对齐。
@@ -1885,33 +1938,23 @@ private fun AiComposerMaterial(
         // 提问卡属于输入区的一部分：放在输入框正上方，由这一列排版撑开高度，
         // 既不会浮在列表顶部遮住正文，也不会和列表的滚动手势抢事件。
         question?.let {
-            AiQuestionPanelMaterial(question = it, onAnswer = onAnswerQuestion)
+            AiQuestionPanelMaterial(
+                question = it,
+                submitting = questionSubmitting,
+                onSubmit = onAnswerQuestion,
+            )
         }
         RevealAnimatedVisibility(visible = error != null) {
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.errorContainer,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Row(
-                    modifier = Modifier.padding(start = 14.dp, top = 6.dp, bottom = 6.dp, end = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = error.orEmpty(),
-                        modifier = Modifier.weight(1f),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                    IconButton(onClick = onDismissError) {
-                        Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = stringResource(R.string.ai_close),
-                            modifier = Modifier.size(18.dp),
-                            tint = MaterialTheme.colorScheme.error,
-                        )
-                    }
-                }
+            error?.let { message ->
+                AiErrorBannerMaterial(
+                    message = message,
+                    onCopy = { copy(message) },
+                    onAction = { action ->
+                        if (action.target == AiErrorRecoveryTarget.RETRY) onRetryError() else onErrorAction(action)
+                    },
+                    onDismiss = onDismissError,
+                    onClearAll = if (errorMessageCount > 0) onClearAllErrors else null,
+                )
             }
         }
         if (queuedMessages.isNotEmpty()) {
@@ -1982,6 +2025,17 @@ private fun AiComposerMaterial(
                             modifier = Modifier.semantics {
                                 contentDescription = addAttachmentDescription
                             },
+                        )
+                    }
+                    IconButton(
+                        onClick = onPasteClipboard,
+                        modifier = Modifier.size(40.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.ContentCopy,
+                            contentDescription = stringResource(R.string.ai_paste_clipboard),
+                            modifier = Modifier.size(20.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                     Box(

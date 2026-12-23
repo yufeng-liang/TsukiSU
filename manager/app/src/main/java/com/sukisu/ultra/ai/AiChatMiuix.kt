@@ -77,11 +77,13 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Stop
@@ -522,7 +524,15 @@ fun AiChatMiuix(
                                 AiMessageBubbleMiuix(
                                     message = entry.message,
                                     onEditResend = actions.onEditResend,
+                                    editingMessageId = state.editingMessageId,
+                                    editingText = state.editingText,
+                                    onStartEditMessage = actions.onStartEditMessage,
+                                    onUpdateEditingText = actions.onUpdateEditingText,
+                                    onCancelEditMessage = actions.onCancelEditMessage,
                                     onDeleteMessage = actions.onDeleteMessage,
+                                    onRetryError = actions.onRetryError,
+                                    onDismissErrorMessage = actions.onDismissErrorMessage,
+                                    onErrorAction = actions.onErrorAction,
                                 )
                             }
                         }
@@ -538,6 +548,7 @@ fun AiChatMiuix(
                                 paused = state.pendingApproval != null || state.pendingQuestion != null,
                                 onRegenerate = actions.onRegenerate,
                                 onShareMessage = actions.onShareMessage,
+                                onShareImages = actions.onShareImages,
                                 onNavigate = actions.onNavigate,
                                 onCapabilityChange = actions.onSetCapability,
                                 onGrantRoot = actions.onGrantRoot,
@@ -654,6 +665,7 @@ fun AiChatMiuix(
                         queuedMessages = state.queuedMessages,
                         queuePaused = state.queuePaused,
                         onAttachImage = actions.onAttachImage,
+                        onPasteClipboard = actions.onPasteClipboard,
                         onRemoveImage = actions.onRemoveImage,
                         pendingFiles = state.pendingFiles,
                         onRemoveFile = actions.onRemoveFile,
@@ -668,6 +680,11 @@ fun AiChatMiuix(
                         onEditQueued = actions.onEditQueued,
                         onDeleteQueued = actions.onDeleteQueued,
                         onDismissError = actions.onDismissError,
+                        onRetryError = actions.onRetryError,
+                        onDismissErrorMessage = actions.onDismissErrorMessage,
+                        onClearAllErrors = actions.onClearAllErrors,
+                        onErrorAction = actions.onErrorAction,
+                        errorMessageCount = state.messages.count { it.role == AiMessageRole.ERROR },
                         config = state.config,
                         searchConfig = state.searchConfig,
                         onSelectModel = actions.onSelectModel,
@@ -675,6 +692,7 @@ fun AiChatMiuix(
                         onSetSearchEnabled = actions.onSetSearchEnabled,
                         onOpenSettings = actions.onOpenSettings,
                         question = state.pendingQuestion,
+                        questionSubmitting = state.questionSubmitting,
                         onAnswerQuestion = actions.onAnswerQuestion,
                         backdrop = if (blurEnabled) blurBackdrop else null,
                     )
@@ -712,6 +730,20 @@ fun AiChatMiuix(
                 Icon(
                     imageVector = Icons.Rounded.History,
                     contentDescription = stringResource(R.string.ai_sessions),
+                    tint = colorScheme.onBackground,
+                )
+            }
+            IconButton(onClick = { actions.onExportConversation() }) {
+                Icon(
+                    imageVector = Icons.Rounded.FileDownload,
+                    contentDescription = stringResource(R.string.ai_export_markdown),
+                    tint = colorScheme.onBackground,
+                )
+            }
+            IconButton(onClick = { actions.onOpenBackgroundTasks() }) {
+                Icon(
+                    imageVector = Icons.Rounded.Refresh,
+                    contentDescription = stringResource(R.string.ai_background_tasks),
                     tint = colorScheme.onBackground,
                 )
             }
@@ -767,6 +799,28 @@ fun AiChatMiuix(
                         Icon(
                             imageVector = Icons.Rounded.History,
                             contentDescription = stringResource(R.string.ai_sessions),
+                            tint = colorScheme.onBackground,
+                        )
+                    }
+                    IconButton(
+                        onClick = { actions.onExportConversation() },
+                        minWidth = GlassTopAppBarDefaults.ButtonSize,
+                        minHeight = GlassTopAppBarDefaults.ButtonSize,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.FileDownload,
+                            contentDescription = stringResource(R.string.ai_export_markdown),
+                            tint = colorScheme.onBackground,
+                        )
+                    }
+                    IconButton(
+                        onClick = { actions.onOpenBackgroundTasks() },
+                        minWidth = GlassTopAppBarDefaults.ButtonSize,
+                        minHeight = GlassTopAppBarDefaults.ButtonSize,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Refresh,
+                            contentDescription = stringResource(R.string.ai_background_tasks),
                             tint = colorScheme.onBackground,
                         )
                     }
@@ -989,6 +1043,16 @@ fun AiChatMiuix(
                 },
                 onPickFile = {
                     actions.onPickFile()
+                    showPlusSheet = false
+                    plusPage = AiPlusSheetPage.MAIN
+                },
+                onPickMedia = {
+                    actions.onPickMedia()
+                    showPlusSheet = false
+                    plusPage = AiPlusSheetPage.MAIN
+                },
+                onPickDocument = {
+                    actions.onPickDocument()
                     showPlusSheet = false
                     plusPage = AiPlusSheetPage.MAIN
                 },
@@ -1517,7 +1581,15 @@ private fun AiSetupCardMiuix(
 private fun AiMessageBubbleMiuix(
     message: AiChatMessage,
     onEditResend: (String, String) -> Unit = { _, _ -> },
+    editingMessageId: String? = null,
+    editingText: String = "",
+    onStartEditMessage: (String, String) -> Unit = { _, _ -> },
+    onUpdateEditingText: (String, String) -> Unit = { _, _ -> },
+    onCancelEditMessage: () -> Unit = {},
     onDeleteMessage: (String) -> Unit = {},
+    onRetryError: () -> Unit = {},
+    onDismissErrorMessage: (String) -> Unit = {},
+    onErrorAction: (AiErrorAction) -> Unit = {},
 
 ) {
     val copy = rememberAiCopyText()
@@ -1528,7 +1600,7 @@ private fun AiMessageBubbleMiuix(
     )
     when (message.role) {
         AiMessageRole.USER -> {
-            var editing by remember(message.id) { mutableStateOf(false) }
+            val editing = editingMessageId == message.id
             // 用户气泡：气泡在上，编辑/复制图标放在气泡下面一行（纯图标，无文字按钮）
             Column(
                 modifier = Modifier.fillMaxWidth(),
@@ -1567,7 +1639,7 @@ private fun AiMessageBubbleMiuix(
                     IconButton(
                         onClick = {
                             haptics.tap()
-                            editing = true
+                            onStartEditMessage(message.id, message.content)
                         },
                         modifier = Modifier.size(34.dp),
                     ) {
@@ -1616,12 +1688,16 @@ private fun AiMessageBubbleMiuix(
                 }
             }
             if (editing) {
-                val draftState = key(message.id) { rememberTextFieldState(message.content) }
+                val draftState = key(message.id) { rememberTextFieldState(editingText) }
+                LaunchedEffect(draftState.text) {
+                    val current = draftState.text.toString()
+                    if (current != editingText) onUpdateEditingText(message.id, current)
+                }
                 OverlayDialog(surface = aiGlassDialogSurface(), 
                 motion = aiGlassDialogMotion(),
                     show = true,
                     title = stringResource(R.string.ai_edit_message),
-                    onDismissRequest = { editing = false },
+                    onDismissRequest = { onCancelEditMessage() },
                     content = {
                         AiGlassTextFieldOrFallback(
                             glass = true,
@@ -1637,7 +1713,7 @@ private fun AiMessageBubbleMiuix(
                                 text = stringResource(R.string.ai_edit_cancel),
                                 onClick = {
                                     haptics.tap()
-                                    editing = false
+                                    onCancelEditMessage()
                                 },
                                 modifier = Modifier.weight(1f),
                             )
@@ -1646,7 +1722,6 @@ private fun AiMessageBubbleMiuix(
                                 onClick = {
                                     haptics.tap()
                                     if (draftState.text.isNotBlank()) {
-                                        editing = false
                                         onEditResend(message.id, draftState.text.toString())
                                     }
                                 },
@@ -1661,17 +1736,18 @@ private fun AiMessageBubbleMiuix(
         }
 
         AiMessageRole.ERROR -> {
-            AiAppCard(
+            AiInlineErrorCardMiuix(
+                message = message.content,
+                onCopy = { copy(message.content) },
+                onRetry = if (message.retryable) {
+                    { haptics.tap(); onRetryError() }
+                } else {
+                    null
+                },
+                onAction = { action -> haptics.tap(); onErrorAction(action) },
+                onDismiss = { haptics.tap(); onDismissErrorMessage(message.id) },
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.defaultColors(color = colorScheme.errorContainer),
-            ) {
-                Text(
-                    text = message.content,
-                    modifier = Modifier.fillMaxWidth().padding(12.dp),
-                    style = MiuixTheme.textStyles.body2,
-                    color = colorScheme.error,
-                )
-            }
+            )
         }
 
         // ASSISTANT / TOOL 走轮次块（AiTurnBlockMiuix），不会进这个气泡；
@@ -2161,6 +2237,7 @@ private fun AiComposerMiuix(
     queuedMessages: List<AiQueuedMessage>,
     queuePaused: Boolean,
     onAttachImage: () -> Unit,
+    onPasteClipboard: () -> Unit = {},
     onRemoveImage: (Int) -> Unit,
     onRemoveFile: (Int) -> Unit,
     onPlusClick: () -> Unit,
@@ -2171,10 +2248,17 @@ private fun AiComposerMiuix(
     onEditQueued: (String, String) -> Unit,
     onDeleteQueued: (String) -> Unit,
     onDismissError: () -> Unit,
+    onRetryError: () -> Unit = {},
+    onDismissErrorMessage: (String) -> Unit = {},
+    onClearAllErrors: () -> Unit = {},
+    onErrorAction: (AiErrorAction) -> Unit = {},
+    errorMessageCount: Int = 0,
     question: AiUserQuestion?,
-    onAnswerQuestion: (String?) -> Unit,
+    questionSubmitting: Boolean = false,
+    onAnswerQuestion: (AiQuestionAnswer?) -> Unit,
     backdrop: Backdrop? = null,
 ) {
+    val copy = rememberAiCopyText()
     var showFullScreen by remember { mutableStateOf(false) }
     var inputFocused by remember { mutableStateOf(false) }
     // 记录正文实际行数：只有超过一行时才把全屏图标放右下角，单行仍在本行右对齐。
@@ -2195,32 +2279,23 @@ private fun AiComposerMiuix(
     ) {
         // 提问卡并入输入区排版：紧贴输入框上方，列表高度随之收缩。
         question?.let {
-            AiQuestionPanelMiuix(question = it, onAnswer = onAnswerQuestion)
+            AiQuestionPanelMiuix(
+                question = it,
+                submitting = questionSubmitting,
+                onSubmit = onAnswerQuestion,
+            )
         }
         RevealAnimatedVisibility(visible = error != null) {
-            AiAppCard(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.defaultColors(color = colorScheme.errorContainer),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(start = 12.dp, top = 4.dp, bottom = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = error.orEmpty(),
-                        modifier = Modifier.weight(1f),
-                        style = MiuixTheme.textStyles.body2,
-                        color = colorScheme.error,
-                    )
-                    IconButton(onClick = onDismissError) {
-                        Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = stringResource(R.string.ai_close),
-                            modifier = Modifier.size(18.dp),
-                            tint = colorScheme.error,
-                        )
-                    }
-                }
+            error?.let { message ->
+                AiErrorBannerMiuix(
+                    message = message,
+                    onCopy = { copy(message) },
+                    onAction = { action ->
+                        if (action.target == AiErrorRecoveryTarget.RETRY) onRetryError() else onErrorAction(action)
+                    },
+                    onDismiss = onDismissError,
+                    onClearAll = if (errorMessageCount > 0) onClearAllErrors else null,
+                )
             }
         }
         if (queuedMessages.isNotEmpty()) {
@@ -2295,6 +2370,14 @@ private fun AiComposerMiuix(
                         modifier = Modifier.semantics {
                             contentDescription = addAttachmentDescription
                         },
+                    )
+                }
+                IconButton(onClick = onPasteClipboard) {
+                    Icon(
+                        imageVector = Icons.Rounded.ContentCopy,
+                        contentDescription = stringResource(R.string.ai_paste_clipboard),
+                        modifier = Modifier.size(20.dp),
+                        tint = colorScheme.onSurfaceVariantSummary,
                     )
                 }
                 Box(

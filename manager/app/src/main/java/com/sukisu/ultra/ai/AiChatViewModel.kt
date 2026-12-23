@@ -20,6 +20,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import android.os.SystemClock
 import androidx.compose.runtime.Immutable
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -172,6 +173,10 @@ data class AiChatMessage(
      * [effectiveParts] 按旧字段兜底推导。
      */
     val parts: List<AiMessagePart> = emptyList(),
+    /** 搜索工具产出的结构化来源；旧会话为空时由工具正文回退解析。 */
+    val sources: List<AiCitationSource> = emptyList(),
+    /** ERROR 消息是否可安全重试（仅瞬态网络/超时/限流/5xx）；旧消息默认 false。 */
+    val retryable: Boolean = false,
 )
 
 /**
@@ -224,6 +229,7 @@ internal fun buildPersistedHistory(
                 // 界面走加载失败占位，不崩。
                 imagePath = message.imagePath,
                 imagePaths = message.imagePaths,
+                sources = message.sources,
                 flashId = message.flashId,
                 flash = message.flashSnapshot,
                 turnId = message.turnId,
@@ -260,6 +266,14 @@ data class AiQueuedMessage(
 internal fun effectiveSessionMcpIds(sessionIds: Set<String>?, enabledIds: Set<String>): Set<String> =
     (sessionIds ?: enabledIds) intersect enabledIds
 
+/** 失败请求快照：仅当错误被判定为可重试时保留，供 ERROR 卡片就地重试。 */
+@Immutable
+data class AiFailedRequest(
+    val text: String,
+    val images: List<AiImage> = emptyList(),
+    val files: List<AiFileAttachment> = emptyList(),
+)
+
 @Immutable
 data class AiChatUiState(
     val config: AiConfig = AiConfig(),
@@ -280,7 +294,14 @@ data class AiChatUiState(
     val pendingApproval: AiPendingApproval? = null,
     /** A multiple-choice question waiting at the bottom of the chat. */
     val pendingQuestion: AiUserQuestion? = null,
+    /** ask_user 面板提交后、协程收尾前为 true；用于禁用提交按钮并显示「提交中」。 */
+    val questionSubmitting: Boolean = false,
     val error: String? = null,
+    /** 最近一次可重试失败请求；成功/session 切换/用户停止后清空。 */
+    val lastFailedRequest: AiFailedRequest? = null,
+    /** 正在编辑的历史用户消息 id 与其草稿文本；按会话持久化，切会话/重启后仍保留。 */
+    val editingMessageId: String? = null,
+    val editingText: String = "",
     val suggestions: List<String> = emptyList(),
     val suggestionsLoading: Boolean = false,
     /** 欢迎页当前一批模型生成的提问卡；空 = 使用本地内置卡片，按 [starterPage] 轮换。 */
@@ -521,6 +542,8 @@ class AiChatViewModel : ViewModel() {
     }
 
     private var chatJob: Job? = null
+    private val draftStore by lazy { AiDraftStoreHolder.get(aiContext.filesDir) }
+    private var draftPersistJob: Job? = null
     /** 每次启动/停止生成递增；旧协程的 finally 不得覆盖新任务的状态。 */
     private var sendToken = 0
     /** 用户每主动停止一次生成就加一；job 的 finally 用它区分正常结束与用户停止。 */
@@ -630,6 +653,7 @@ class AiChatViewModel : ViewModel() {
             val session = AiSessionStore.ensureActive()
             val restored = restoredMessages(session.turns, AiSessionStore.loadAttachmentGroups(session.id))
             val sessions = AiSessionStore.visible(session.id)
+            val draft = draftStore.load(session.id)
             _uiState.update { state ->
                 // 载入期间已经切会话 / 恢复过：旧结果不要覆盖新状态。
                 if (generation != historyGeneration || epoch != AiSessionStore.restoreEpoch()) {
@@ -649,6 +673,7 @@ class AiChatViewModel : ViewModel() {
                             isRestoring = false,
                         )
                     } else {
+                        val fields = draftFields(draft)
                         state.copy(
                             messages = restored,
                             sessions = sessions,
@@ -656,6 +681,11 @@ class AiChatViewModel : ViewModel() {
                             sessionTitle = session.title,
                             sessionMcpServerIds = session.mcpServerIds,
                             flashCleanedIds = cleanedIdsOf(session.turns),
+                            input = fields.text,
+                            pendingImages = fields.images,
+                            pendingFiles = fields.files,
+                            editingMessageId = fields.editingMessageId,
+                            editingText = fields.editingText,
                             isRestoring = false,
                         )
                     }
@@ -730,6 +760,7 @@ class AiChatViewModel : ViewModel() {
             toolArguments = turn.toolArguments,
             imagePath = trustedImagePath,
             imagePaths = trustedImagePaths,
+            sources = turn.sources,
             flashId = turn.flashId,
             flashSnapshot = turn.flash,
             images = group?.images.orEmpty(),
@@ -751,6 +782,8 @@ class AiChatViewModel : ViewModel() {
 
     /** 真正创建一个新会话（删除当前会话时也要强制创建）。 */
     private fun createNewSession(persistCurrent: Boolean = true) {
+        val previousState = _uiState.value
+        persistDraftSnapshot(previousState.activeSessionId, previousState)
         endActiveRunForSessionChange()
         if (persistCurrent) persistHistory()
         val created = AiSessionStore.create(numberedSessionTitle())
@@ -769,6 +802,10 @@ class AiChatViewModel : ViewModel() {
                 input = "",
                 pendingImages = emptyList(),
                 pendingFiles = emptyList(),
+                editingMessageId = null,
+                editingText = "",
+                error = null,
+                lastFailedRequest = null,
                 // 刷入浮层属于上一个会话：不关掉就会在新会话里凭空弹出来。
                 flashDialogVisible = false,
                 flashCleanedIds = emptySet(),
@@ -818,6 +855,8 @@ class AiChatViewModel : ViewModel() {
     /** 切换会话：先落盘当前，再载入目标会话的轮次。 */
     fun switchSession(id: String) {
         if (id == _uiState.value.activeSessionId) return
+        val previousState = _uiState.value
+        persistDraftSnapshot(previousState.activeSessionId, previousState)
         endActiveRunForSessionChange()
         persistHistory()
         val generation = historyGeneration
@@ -827,6 +866,8 @@ class AiChatViewModel : ViewModel() {
             if (generation != historyGeneration) return@launch
             AiSessionStore.setActiveId(id)
             val groups = AiSessionStore.loadAttachmentGroups(id)
+            val draft = draftStore.load(id)
+            val fields = draftFields(draft)
             _uiState.update {
                 it.copy(
                     messages = restoredMessages(target.turns, groups),
@@ -836,9 +877,13 @@ class AiChatViewModel : ViewModel() {
                     queuedMessages = emptyList(),
                     queuePaused = false,
                     sessionMcpServerIds = target.mcpServerIds,
-                    input = "",
-                    pendingImages = emptyList(),
-                    pendingFiles = emptyList(),
+                    input = fields.text,
+                    pendingImages = fields.images,
+                    pendingFiles = fields.files,
+                    editingMessageId = fields.editingMessageId,
+                    editingText = fields.editingText,
+                    error = null,
+                    lastFailedRequest = null,
                     flashDialogVisible = false,
                     flashCleanedIds = cleanedIdsOf(target.turns),
                     flashOwnerSessionId = null,
@@ -858,7 +903,10 @@ class AiChatViewModel : ViewModel() {
         // 活跃会话删除前先收集内存消息里的生成图 / 工具图路径回收（imagePath/imagePaths 已随轮次
         // 落盘，但删会话时不回头从历史读取回收）；非活跃会话拿不到内存消息，缓存图由容量上限淘汰兜底。
         val activeImagePaths = if (wasActive) collectMessageImagePaths(_uiState.value.messages) else emptyList()
-        if (wasActive) endActiveRunForSessionChange()
+        if (wasActive) {
+            endActiveRunForSessionChange()
+            clearPersistedDraft(id)
+        }
         AiSessionStore.delete(id)
         if (activeImagePaths.isNotEmpty()) {
             viewModelScope.launch(Dispatchers.IO) {
@@ -878,11 +926,16 @@ class AiChatViewModel : ViewModel() {
             // 载盘期间又切了会话：旧回退结果不能覆盖新会话。
             if (generation != historyGeneration) return@launch
             if (fallback == null) {
+                _uiState.update {
+                    it.copy(activeSessionId = "", input = "", pendingImages = emptyList(), pendingFiles = emptyList())
+                }
                 createNewSession(persistCurrent = false)
                 return@launch
             }
             AiSessionStore.setActiveId(fallback.id)
             val groups = AiSessionStore.loadAttachmentGroups(fallback.id)
+            val draft = draftStore.load(fallback.id)
+            val fields = draftFields(draft)
             _uiState.update {
                 it.copy(
                     messages = restoredMessages(fallback.turns, groups),
@@ -892,6 +945,13 @@ class AiChatViewModel : ViewModel() {
                     queuedMessages = emptyList(),
                     queuePaused = false,
                     sessionMcpServerIds = fallback.mcpServerIds,
+                    input = fields.text,
+                    pendingImages = fields.images,
+                    pendingFiles = fields.files,
+                    editingMessageId = fields.editingMessageId,
+                    editingText = fields.editingText,
+                    error = null,
+                    lastFailedRequest = null,
                     flashDialogVisible = false,
                     flashCleanedIds = cleanedIdsOf(fallback.turns),
                     flashOwnerSessionId = null,
@@ -1014,6 +1074,8 @@ class AiChatViewModel : ViewModel() {
      * 旧的排队消息、建议任务、输入框与待发附件都基于恢复前的会话，一并作废。
      */
     private fun reloadAfterRestore(config: AiConfig, search: AiSearchConfig) {
+        val oldState = _uiState.value
+        persistDraftSnapshot(oldState.activeSessionId, oldState)
         historyGeneration++
         suggestionGeneration++
         suggestionRequestedGeneration = -1
@@ -1044,11 +1106,19 @@ class AiChatViewModel : ViewModel() {
                     emptyList()
                 }
                 val sessions = if (config.keepHistory) AiSessionStore.visible(session.id) else emptyList()
-                Triple(session, restored, sessions)
+                val draft = if (config.keepHistory) draftStore.load(session.id) else null
+                Pair(Triple(session, restored, sessions), draft)
             }
             if (token != restoreLoadToken) return@launch
-            val (session, restored, sessions) = loaded
+            val (basic, draft) = loaded
+            val (session, restored, sessions) = basic
+            val fields = draftFields(draft)
             _uiState.update { state ->
+                // 重载期间用户已经敲字 / 加附件 / 打开编辑时保留现场，不让恢复出来的草稿覆盖。
+                val userInteracted = state.input.isNotBlank() ||
+                    state.pendingImages.isNotEmpty() ||
+                    state.pendingFiles.isNotEmpty() ||
+                    state.editingMessageId != null
                 state.copy(
                     messages = restored,
                     sessions = sessions,
@@ -1056,6 +1126,12 @@ class AiChatViewModel : ViewModel() {
                     sessionTitle = if (config.keepHistory) session.title else "",
                     sessionMcpServerIds = session.mcpServerIds,
                     flashCleanedIds = if (config.keepHistory) cleanedIdsOf(session.turns) else emptySet(),
+                    input = if (userInteracted) state.input else fields.text,
+                    pendingImages = if (userInteracted) state.pendingImages else fields.images,
+                    pendingFiles = if (userInteracted) state.pendingFiles else fields.files,
+                    editingMessageId = if (userInteracted) state.editingMessageId else fields.editingMessageId,
+                    editingText = if (userInteracted) state.editingText else fields.editingText,
+                    lastFailedRequest = null,
                     isRestoring = false,
                 )
             }
@@ -1226,11 +1302,208 @@ class AiChatViewModel : ViewModel() {
     }
 
     fun onInputChange(value: String) {
+        val state = _uiState.value
+        // 粘贴超大文本（而不是键盘输入/恢复草稿）：交给附件策略，避免把几万字塞进输入框。
+        if (value.length > AiAttachmentPolicy.MAX_PASTE_TEXT_CHARS &&
+            value.length > state.input.length + 2000 &&
+            state.input.isBlank()
+        ) {
+            applyPastedText(value, replaceInput = true)
+            return
+        }
         _uiState.update { it.copy(input = value) }
+        scheduleDraftPersist()
+    }
+
+    private fun draftSnapshot(state: AiChatUiState): AiStoredDraft = AiStoredDraft(
+        text = state.input,
+        images = state.pendingImages,
+        files = state.pendingFiles,
+        editingMessageId = state.editingMessageId,
+        editingText = state.editingText,
+        updatedAt = System.currentTimeMillis(),
+    )
+
+    /** 输入变化后 300ms 防抖写盘；每份快照在捕获时绑定会话与内容，切会话不会串写。 */
+    private fun scheduleDraftPersist() {
+        val state = _uiState.value
+        val sessionId = state.activeSessionId
+        if (sessionId.isBlank()) return
+        val draft = draftSnapshot(state)
+        draftPersistJob?.cancel()
+        draftPersistJob = viewModelScope.launch {
+            delay(300)
+            withContext(Dispatchers.IO) { draftStore.save(sessionId, draft) }
+        }
+    }
+
+    /** 离开当前会话前捕获快照并落盘；先取消未触发的防抖任务，避免旧内容覆盖新内容。 */
+    private fun persistDraftSnapshot(sessionId: String, state: AiChatUiState) {
+        if (sessionId.isBlank()) return
+        val draft = draftSnapshot(state)
+        draftPersistJob?.cancel()
+        draftPersistJob = null
+        viewModelScope.launch(Dispatchers.IO) { draftStore.save(sessionId, draft) }
+    }
+
+    private fun clearPersistedDraft(sessionId: String) {
+        if (sessionId.isBlank()) return
+        draftPersistJob?.cancel()
+        draftPersistJob = null
+        viewModelScope.launch(Dispatchers.IO) { draftStore.clear(sessionId) }
+    }
+
+    private data class DraftFields(
+        val text: String,
+        val images: List<AiImage>,
+        val files: List<AiFileAttachment>,
+        val editingMessageId: String?,
+        val editingText: String,
+    )
+
+    private fun draftFields(draft: AiStoredDraft?): DraftFields =
+        if (draft == null) {
+            DraftFields("", emptyList(), emptyList(), null, "")
+        } else {
+            DraftFields(
+                text = draft.text,
+                images = draft.images,
+                files = draft.files,
+                editingMessageId = draft.editingMessageId,
+                editingText = draft.editingText,
+            )
+        }
+
+    /** 打开历史用户消息编辑弹窗；草稿文本进入状态，随会话防抖落盘。 */
+    fun startEditMessage(messageId: String, initialText: String) {
+        _uiState.update {
+            it.copy(editingMessageId = messageId, editingText = initialText)
+        }
+        scheduleDraftPersist()
+    }
+
+    fun updateEditingText(messageId: String, value: String) {
+        _uiState.update { state ->
+            if (state.editingMessageId == messageId) state.copy(editingText = value) else state
+        }
+        scheduleDraftPersist()
+    }
+
+    fun cancelEditMessage() {
+        _uiState.update { it.copy(editingMessageId = null, editingText = "") }
+        scheduleDraftPersist()
+    }
+
+    /**
+     * 处理剪贴板/粘贴文本：短文本留在输入框；超长转 .txt 附件；附件名额满则安全截断并提示。
+     */
+    fun handlePastedText(raw: String) {
+        val state = _uiState.value
+        val decision = AiAttachmentPolicy.preparePastedText(
+            raw = raw,
+            existingFileCount = state.pendingFiles.size,
+            maxFiles = MAX_PENDING_FILES,
+        )
+        when (decision) {
+            is PasteTextDecision.PlainText -> {
+                if (decision.text.isEmpty()) return
+                applyPastedText(decision.text, replaceInput = state.input.isBlank())
+            }
+            is PasteTextDecision.AsAttachment -> {
+                val attachment = AiFileAttachment(
+                    name = decision.name,
+                    mimeType = decision.mimeType,
+                    base64 = decision.base64,
+                    sizeBytes = decision.sizeBytes,
+                )
+                _uiState.update { current ->
+                    if (current.pendingFiles.size >= MAX_PENDING_FILES) {
+                        current.copy(error = aiContext.getString(R.string.ai_file_limit, MAX_PENDING_FILES))
+                    } else {
+                        current.copy(pendingFiles = current.pendingFiles + attachment, error = null)
+                    }
+                }
+                showToast(aiContext.getString(R.string.ai_pasted_text_attached))
+                scheduleDraftPersist()
+            }
+            is PasteTextDecision.Truncated -> {
+                applyPastedText(decision.text, replaceInput = state.input.isBlank())
+                _uiState.update {
+                    it.copy(error = aiContext.getString(R.string.ai_pasted_text_truncated, decision.originalChars))
+                }
+            }
+        }
+    }
+
+    private fun applyPastedText(text: String, replaceInput: Boolean) {
+        _uiState.update { state ->
+            val merged = when {
+                replaceInput || state.input.isBlank() -> text
+                else -> state.input + text
+            }
+            state.copy(input = merged, error = null)
+        }
+        scheduleDraftPersist()
+    }
+
+    /** 从剪贴板 URI 附件：图片走图片管线，其余文件走普通附件管线。 */
+    fun attachClipboardUri(uri: Uri) {
+        val mime = runCatching { aiContext.contentResolver.getType(uri) }.getOrNull().orEmpty()
+        if (mime.startsWith("image/")) attachImage(uri) else attachFile(uri)
     }
 
     fun clearError() {
         _uiState.update { it.copy(error = null) }
+    }
+
+    /** 关闭一条时间线 ERROR 消息；不影响其他错误或普通消息。 */
+    fun dismissErrorMessage(id: String) {
+        _uiState.update { state ->
+            state.copy(messages = dismissErrorMessage(state.messages, id))
+        }
+    }
+
+    /** 清理当前错误横幅与时间线里全部 ERROR 消息，并废弃失败请求快照。 */
+    fun clearAllErrors() {
+        _uiState.update { state ->
+            state.copy(
+                error = null,
+                lastFailedRequest = null,
+                messages = clearAllErrorMessages(state.messages),
+            )
+        }
+    }
+
+    /**
+     * 对可重试的失败请求就地重发。
+     *
+     * 只对瞬态错误开放（UI 侧按 retryable 显示按钮）：截掉最后一条用户消息及其后的
+     * 失败占位/ERROR，再重新 startSend，避免重复气泡；非可重试错误不会走到这里。
+     */
+    fun retryLastError() {
+        val state = _uiState.value
+        if (state.isSending || state.isRestoring) return
+        val payload = state.lastFailedRequest ?: return
+        val lastUserIndex = state.messages.indexOfLast { it.role == AiMessageRole.USER }
+        val kept = if (lastUserIndex >= 0) state.messages.take(lastUserIndex) else
+            clearAllErrorMessages(state.messages)
+        val droppedPaths = collectMessageImagePaths(state.messages.drop(kept.size))
+        _uiState.update {
+            it.copy(
+                messages = kept,
+                error = null,
+                lastFailedRequest = null,
+            )
+        }
+        if (droppedPaths.isNotEmpty()) {
+            viewModelScope.launch(Dispatchers.IO) {
+                deleteMessageImageCache(aiContext.cacheDir, droppedPaths)
+            }
+        }
+        if (!startSend(payload.text, payload.images, payload.files, appendUserMessage = true)) {
+            // 配置/权限类阻断仍会通过 state.error 展示，不恢复旧快照，避免留下不可用的重试入口。
+            _uiState.update { it.copy(lastFailedRequest = null) }
+        }
     }
 
     fun reportError(message: String) {
@@ -1611,10 +1884,14 @@ class AiChatViewModel : ViewModel() {
             AiSettings.clearHistory()
             AiSessionStore.deleteAll()
         }
+        draftPersistJob?.cancel()
+        draftPersistJob = null
+        viewModelScope.launch(Dispatchers.IO) { draftStore.clearAll() }
         resetStarterCards()
         _uiState.update {
             it.copy(
                 error = null,
+                lastFailedRequest = null,
                 suggestions = defaultSuggestions(),
                 suggestionsLoading = false,
             )
@@ -1635,6 +1912,7 @@ class AiChatViewModel : ViewModel() {
         stop()
         synchronized(historyWriteLock) { AiSettings.clearHistory() }
         val activeId = _uiState.value.activeSessionId
+        clearPersistedDraft(activeId)
         val activeImagePaths = collectMessageImagePaths(_uiState.value.messages)
         // 复用 resetStarterCards：它会取消在途请求并递增代数闸门，防止清空后旧响应回填旧卡片。
         resetStarterCards()
@@ -1643,7 +1921,12 @@ class AiChatViewModel : ViewModel() {
                 messages = emptyList(),
                 sessionTitle = "",
                 input = "",
+                pendingImages = emptyList(),
+                pendingFiles = emptyList(),
+                editingMessageId = null,
+                editingText = "",
                 error = null,
+                lastFailedRequest = null,
                 queuedMessages = emptyList(),
                 queuePaused = false,
                 suggestions = defaultSuggestions(),
@@ -1761,6 +2044,8 @@ class AiChatViewModel : ViewModel() {
                 suggestionsLoading = false,
                 pendingApproval = null,
                 pendingQuestion = null,
+                questionSubmitting = false,
+                lastFailedRequest = null,
                 // 用户停止生成时队列还有内容：保留队列并暂停，等用户手动继续。
                 queuePaused = when {
                     wasSending && state.queuedMessages.isNotEmpty() -> true
@@ -1849,6 +2134,7 @@ class AiChatViewModel : ViewModel() {
                     state.copy(pendingImages = state.pendingImages + image, error = null)
                 }
             }
+            scheduleDraftPersist()
         }
     }
 
@@ -1856,6 +2142,7 @@ class AiChatViewModel : ViewModel() {
         _uiState.update { state ->
             state.copy(pendingImages = state.pendingImages.filterIndexed { i, _ -> i != index })
         }
+        scheduleDraftPersist()
     }
 
     /** Attach an arbitrary local file (≤10 MB) as base64 for the next message. */
@@ -1911,6 +2198,7 @@ class AiChatViewModel : ViewModel() {
                     state.copy(pendingFiles = state.pendingFiles + attachment, error = null)
                 }
             }
+            scheduleDraftPersist()
         }
     }
 
@@ -1918,6 +2206,7 @@ class AiChatViewModel : ViewModel() {
         _uiState.update { state ->
             state.copy(pendingFiles = state.pendingFiles.filterIndexed { i, _ -> i != index })
         }
+        scheduleDraftPersist()
     }
 
     /** 当前会话真正可用的 MCP：null=全局启用全集，否则与全局启用集合取交集。 */
@@ -1988,6 +2277,7 @@ class AiChatViewModel : ViewModel() {
             return
         }
         val queued = AiQueuedMessage(id = newId(), text = text, images = images, files = files)
+        val sessionId = state.activeSessionId
         _uiState.update {
             it.copy(
                 queuedMessages = it.queuedMessages + queued,
@@ -1997,6 +2287,7 @@ class AiChatViewModel : ViewModel() {
                 error = null,
             )
         }
+        clearPersistedDraft(sessionId)
     }
 
     fun removeQueued(id: String) {
@@ -2067,7 +2358,7 @@ class AiChatViewModel : ViewModel() {
         }
         val kept = messages.subList(0, lastUserIndex + 1).toList()
         val droppedImagePaths = collectMessageImagePaths(messages.subList(lastUserIndex + 1, messages.size))
-        _uiState.update { it.copy(messages = kept, error = null) }
+        _uiState.update { it.copy(messages = kept, error = null, lastFailedRequest = null) }
         if (droppedImagePaths.isNotEmpty()) {
             viewModelScope.launch(Dispatchers.IO) {
                 deleteMessageImageCache(aiContext.cacheDir, droppedImagePaths)
@@ -2129,7 +2420,15 @@ class AiChatViewModel : ViewModel() {
         val edited = original.copy(content = trimmed, streaming = false, images = images, files = files)
         val kept = messages.subList(0, index).toList() + edited
         val droppedImagePaths = collectMessageImagePaths(messages.subList(index + 1, messages.size))
-        _uiState.update { it.copy(messages = kept, error = null) }
+        _uiState.update {
+            it.copy(
+                messages = kept,
+                error = null,
+                lastFailedRequest = null,
+                editingMessageId = null,
+                editingText = "",
+            )
+        }
         if (droppedImagePaths.isNotEmpty()) {
             viewModelScope.launch(Dispatchers.IO) {
                 deleteMessageImageCache(aiContext.cacheDir, droppedImagePaths)
@@ -2193,17 +2492,22 @@ class AiChatViewModel : ViewModel() {
         } else {
             null
         }
+        val sessionId = _uiState.value.activeSessionId
         _uiState.update {
             it.copy(
                 input = if (clearComposer) "" else it.input,
                 pendingImages = if (clearComposer) emptyList() else it.pendingImages,
                 pendingFiles = if (clearComposer) emptyList() else it.pendingFiles,
+                editingMessageId = if (clearComposer) null else it.editingMessageId,
+                editingText = if (clearComposer) "" else it.editingText,
                 messages = if (userMessage != null) it.messages + userMessage else it.messages,
                 isSending = true,
                 error = null,
+                lastFailedRequest = null,
                 suggestionsLoading = false,
             )
         }
+        if (clearComposer) clearPersistedDraft(sessionId)
         val generation = historyGeneration
         val stopEpochAtLaunch = stopEpoch
         val sendTokenAtLaunch = ++sendToken
@@ -2219,7 +2523,16 @@ class AiChatViewModel : ViewModel() {
                 if (generation == historyGeneration) {
                     // 原始异常只进日志，气泡上只展示按类别翻译后的可读文案。
                     Log.w("AiChat", "send failed: ${error.javaClass.simpleName}: ${error.message}")
-                    appendErrorMessage(mapAiErrorMessage(error))
+                    val message = mapAiErrorMessage(error)
+                    val retryable = isRetryableSendFailure(error, message)
+                    appendErrorMessage(message, retryable = retryable)
+                    if (retryable) {
+                        _uiState.update {
+                            it.copy(
+                                lastFailedRequest = AiFailedRequest(text, images, files),
+                            )
+                        }
+                    }
                 }
             } finally {
                 AiChatActivity.end()
@@ -2235,6 +2548,7 @@ class AiChatViewModel : ViewModel() {
                                 isSending = false,
                                 pendingApproval = null,
                                 pendingQuestion = null,
+                                questionSubmitting = false,
                                 messages = state.messages.map { it.copy(streaming = false) },
                                 queuePaused = when {
                                     stoppedByUser && state.queuedMessages.isNotEmpty() -> true
@@ -2617,6 +2931,12 @@ class AiChatViewModel : ViewModel() {
                                         navigationTitle = navTitle,
                                         capability = capability,
                                         imagePath = imagePath,
+                                        imagePaths = emptyList(),
+                                        sources = if (call.name.contains("search", ignoreCase = true) || result.contains("http")) {
+                                            parseSearchSources(call.name, result)
+                                        } else {
+                                            emptyList()
+                                        },
                                         flashId = flashId,
                                         flashSnapshot = flashSnapshotOf(flashId),
                                         startedAt = toolStartedAt,
@@ -2702,18 +3022,23 @@ class AiChatViewModel : ViewModel() {
      * Complete the currently pending ask_user call. A non-null answer is also
      * appended as a user bubble so the conversation shows what was chosen.
      */
-    fun answerQuestion(answer: String?) {
+    fun answerQuestion(answer: AiQuestionAnswer?) {
         val deferred = questionDeferred ?: return
         if (deferred.isCompleted) return
-        val normalized = answer?.trim()?.takeIf { it.isNotEmpty() }
+        val valid = answer?.takeIf { it.valid }
+        val normalized = valid?.let { AiQuestionAnswering.formatForModel(it) }?.trim()
+            ?.takeIf { it.isNotEmpty() }
+        val bubble = valid?.let { AiQuestionAnswering.formatForUserBubble(it) }?.trim()
+            ?.takeIf { it.isNotEmpty() }
         if (normalized != null) {
             _uiState.update { state ->
                 state.copy(
+                    questionSubmitting = true,
                     messages = state.messages + AiChatMessage(
                         id = newId(),
                         role = AiMessageRole.USER,
-                        content = normalized,
-                    )
+                        content = bubble ?: normalized,
+                    ),
                 )
             }
         }
@@ -2735,10 +3060,13 @@ class AiChatViewModel : ViewModel() {
                         id = newId(),
                         role = AiMessageRole.ASSISTANT,
                         content = buildString {
-                            append(question.question)
-                            if (question.options.isNotEmpty()) {
-                                append("\n\n")
-                                question.options.forEach { append("- ").append(it).append('\n') }
+                            question.prompts.forEachIndexed { index, prompt ->
+                                if (index > 0) append("\n\n")
+                                append(prompt.question)
+                                if (prompt.options.isNotEmpty()) {
+                                    append("\n\n")
+                                    prompt.options.forEach { append("- ").append(it).append('\n') }
+                                }
                             }
                         }.trimEnd(),
                     )
@@ -2746,6 +3074,7 @@ class AiChatViewModel : ViewModel() {
             }
             state.copy(
                 pendingQuestion = question,
+                questionSubmitting = false,
                 messages = state.messages + questionMessage,
             )
         }
@@ -2760,8 +3089,8 @@ class AiChatViewModel : ViewModel() {
             }
             answer
         } finally {
-            questionDeferred = null
-            _uiState.update { it.copy(pendingQuestion = null) }
+            if (questionDeferred === deferred) questionDeferred = null
+            _uiState.update { it.copy(pendingQuestion = null, questionSubmitting = false) }
         }
     }
 
@@ -3119,7 +3448,20 @@ class AiChatViewModel : ViewModel() {
         }
     }
 
-    private fun appendErrorMessage(message: String) {
+    /** 判断一次发送失败能否安全重试：分类文案、异常类型与 HTTP 状态三者取保守并集（仅瞬态）。 */
+    private fun isRetryableSendFailure(error: Exception, message: String): Boolean {
+        if (isRetryableAiError(message)) return true
+        if (error is IOException || error is SocketTimeoutException ||
+            error is ConnectException || error is UnknownHostException ||
+            error is SSLException
+        ) {
+            return true
+        }
+        val code = (error as? AiApiException)?.statusCode
+        return code == 429 || code in 500..599
+    }
+
+    private fun appendErrorMessage(message: String, retryable: Boolean = false) {
         _uiState.update { state ->
             state.copy(
                 messages = state.messages.filterNot {
@@ -3129,6 +3471,7 @@ class AiChatViewModel : ViewModel() {
                     id = newId(),
                     role = AiMessageRole.ERROR,
                     content = message,
+                    retryable = retryable,
                 )
             )
         }
@@ -3279,6 +3622,13 @@ class AiChatViewModel : ViewModel() {
      * 聊天页退出后整个 ViewModel 连带消息历史都留在内存里，直到进程结束。
      */
     override fun onCleared() {
+        // 进程销毁/页面重建前补写最后一次草稿；先于 super 取消 viewModelScope。
+        val state = _uiState.value
+        if (state.activeSessionId.isNotBlank()) {
+            runCatching { draftStore.save(state.activeSessionId, draftSnapshot(state)) }
+        }
+        draftPersistJob?.cancel()
+        draftPersistJob = null
         flashSubscription?.let { runCatching { it.close() } }
         flashSubscription = null
         super.onCleared()

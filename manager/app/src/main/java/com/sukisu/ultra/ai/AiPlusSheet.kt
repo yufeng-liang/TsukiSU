@@ -115,6 +115,8 @@ fun AiPlusSheetMaterialContent(
     onPageChange: (AiPlusSheetPage) -> Unit,
     onPickImage: () -> Unit,
     onPickFile: () -> Unit,
+    onPickMedia: () -> Unit = {},
+    onPickDocument: () -> Unit = {},
     onToggleMcp: (String, Boolean) -> Unit,
     onOpenSettings: () -> Unit,
     onAddMcp: (AiMcpServer) -> Unit,
@@ -174,6 +176,20 @@ fun AiPlusSheetMaterialContent(
                             icon = R.drawable.ai_ic_plus_file,
                             modifier = Modifier.weight(1f),
                             onClick = onPickFile,
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AiPlusMaterialTile(
+                            label = stringResource(R.string.ai_plus_pick_media),
+                            icon = R.drawable.ai_ic_plus_file,
+                            modifier = Modifier.weight(1f),
+                            onClick = onPickMedia,
+                        )
+                        AiPlusMaterialTile(
+                            label = stringResource(R.string.ai_plus_pick_document),
+                            icon = R.drawable.ai_ic_plus_file,
+                            modifier = Modifier.weight(1f),
+                            onClick = onPickDocument,
                         )
                     }
                     if (imageStatusText != null) {
@@ -338,6 +354,8 @@ fun AiPlusSheetMiuixContent(
     onPageChange: (AiPlusSheetPage) -> Unit,
     onPickImage: () -> Unit,
     onPickFile: () -> Unit,
+    onPickMedia: () -> Unit = {},
+    onPickDocument: () -> Unit = {},
     onToggleMcp: (String, Boolean) -> Unit,
     onOpenSettings: () -> Unit,
     onAddMcp: (AiMcpServer) -> Unit,
@@ -397,6 +415,20 @@ fun AiPlusSheetMiuixContent(
                             icon = R.drawable.ai_ic_plus_file,
                             modifier = Modifier.weight(1f),
                             onClick = onPickFile,
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AiPlusMiuixTile(
+                            label = stringResource(R.string.ai_plus_pick_media),
+                            icon = R.drawable.ai_ic_plus_file,
+                            modifier = Modifier.weight(1f),
+                            onClick = onPickMedia,
+                        )
+                        AiPlusMiuixTile(
+                            label = stringResource(R.string.ai_plus_pick_document),
+                            icon = R.drawable.ai_ic_plus_file,
+                            modifier = Modifier.weight(1f),
+                            onClick = onPickDocument,
                         )
                     }
                     if (imageStatusText != null) {

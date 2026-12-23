@@ -426,6 +426,8 @@ data class AiTurn(
     val imagePath: String? = null,
     /** 工具返回的图片落盘路径（MCP 工具可返回多张）；重启后据此恢复图片展示。 */
     val imagePaths: List<String> = emptyList(),
+    /** 搜索工具的结构化来源；旧会话缺省空列表，恢复时可按工具正文回退解析。 */
+    val sources: List<AiCitationSource> = emptyList(),
     /** 模块刷入任务 id；只有刷入类工具消息会带。 */
     val flashId: String? = null,
     /**

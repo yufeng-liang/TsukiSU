@@ -129,6 +129,8 @@ internal data class AiTurnView(
     val reasoningFinishedAt: Long,
     val toolMessages: List<AiChatMessage>,
     val contentMessages: List<AiChatMessage>,
+    /** 本轮工具消息汇总的搜索来源（含旧会话正文回退），供正文角标与来源卡使用。 */
+    val sources: List<AiCitationSource> = emptyList(),
     /** 按原始 part/事件顺序切出的渲染块（思考块与正文块交错）。 */
     val blocks: List<AiTurnBlock>,
     val finalAssistant: AiChatMessage?,
@@ -164,6 +166,7 @@ internal fun buildAiTurnView(messages: List<AiChatMessage>): AiTurnView {
         reasoningFinishedAt = finished,
         toolMessages = toolMessages,
         contentMessages = assistants.filter { it.content.isNotBlank() },
+        sources = mergeTurnSources(messages) { it.sources },
         blocks = buildAiTurnBlocks(messages, pendingApproval),
         finalAssistant = assistants.lastOrNull(),
         streaming = messages.any { it.streaming },
