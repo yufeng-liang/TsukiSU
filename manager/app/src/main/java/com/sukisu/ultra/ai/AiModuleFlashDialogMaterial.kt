@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -60,13 +59,14 @@ import com.sukisu.ultra.ui.util.DisableDialogDimBehind
 import com.sukisu.ultra.ui.util.OneShotCardDialogFrame
 import com.sukisu.ultra.ui.util.rememberOneShotCardDialogController
 import kotlinx.coroutines.launch
+import com.sukisu.ultra.ui.util.stableSafeDrawing
 
 /**
  * Material 3 版「模块刷入全屏浮层」。
  *
  * 从卡片点进来（[AiModuleFlashCardMaterial] 的 onOpen）：阶段英雄区 + 完整可滚动安装日志 + 底部操作区。
  * Dialog 写法与 AiFullscreenPagerDialog 一致：usePlatformDefaultWidth = false + decorFitsSystemWindows = false，
- * 自己用 WindowInsets.safeDrawing 让开状态栏与手势区。
+ * 自己用 WindowInsets.stableSafeDrawing 让开状态栏与手势区。
  * 关闭只走右上角 X（刷入成功后底部不再放「关闭」，避免和「重启」并列时误触）。
  * [state] 为 null 表示当前没有刷入任务，浮层只显示「无任务」占位。
  */
@@ -101,13 +101,14 @@ internal fun AiModuleFlashDialogMaterial(
         ),
     ) {
         DialogSystemBarAppearance(darkTheme = isInDarkTheme())
-        DisableDialogDimBehind()
+DisableDialogDimBehind()
         OneShotCardDialogFrame(
             controller = oneShot,
             targetCornerRadius = 28.dp,
             targetColor = surfaceColor,
+            // 继承 main 的稳定系统栏 insets 方案：外层先让开系统栏、再留呼吸位，不随状态栏显隐抖动。
             containerModifier = Modifier
-                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .windowInsetsPadding(WindowInsets.stableSafeDrawing)
                 .padding(horizontal = 16.dp, vertical = 20.dp),
         ) {
             Surface(

@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -72,6 +71,7 @@ import com.sukisu.ultra.ui.util.AppIconEntry
 import com.sukisu.ultra.ui.util.AppIconPack
 import com.sukisu.ultra.ui.util.BuiltinAppIcon
 import com.sukisu.ultra.ui.util.BuiltinAppIcons
+import com.sukisu.ultra.ui.util.stableSafeDrawing
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -86,13 +86,13 @@ fun AppIconScreenMaterial(
                 title = { Text(customText(CustomTextKey.PAGE_APP_ICON)) },
                 navigationIcon = { TopBarBackButton(onClick = actions.onBack) },
                 colors = expressiveTopAppBarColors(),
-                windowInsets = WindowInsets.safeDrawing.only(
+                windowInsets = WindowInsets.stableSafeDrawing.only(
                     WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
                 ),
                 scrollBehavior = scrollBehavior,
             )
         },
-        contentWindowInsets = WindowInsets.safeDrawing,
+        contentWindowInsets = WindowInsets.stableSafeDrawing,
     ) { paddingValues ->
         LazyColumn(
             modifier = Modifier

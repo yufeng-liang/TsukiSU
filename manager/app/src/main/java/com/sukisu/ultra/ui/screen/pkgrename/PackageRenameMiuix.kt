@@ -21,16 +21,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.add
-import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -95,6 +91,8 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
+import com.sukisu.ultra.ui.util.stableSystemBarsForVisualComponents
+import com.sukisu.ultra.ui.util.stableNavigationBarsPadding
 
 /**
  * miuix 分支：结构按 manager/AGENTS.md 第 2 节（Scaffold + TopAppBar + LazyColumn，卡片间距靠行内 padding）。
@@ -135,8 +133,7 @@ internal fun PackageRenameMiuix(
             // 动作吸底：换名过程中的「重试登记 / 撤销 / 重新开始」不需要滚回页面中间找。
             PackageActionBar(state, actions, backdrop)
         },
-        contentWindowInsets = WindowInsets.systemBars
-            .add(WindowInsets.displayCutout)
+        contentWindowInsets = WindowInsets.stableSystemBarsForVisualComponents
             .only(WindowInsetsSides.Horizontal),
     ) { innerPadding ->
         Box(modifier = if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier) {
@@ -341,7 +338,7 @@ private fun PackageActionBar(
         // 堆叠按钮之间留 12 dp：与 miuix 卡片间距同一节奏，6 dp 会挤成一坨
         Column(
             modifier = Modifier
-                .navigationBarsPadding()
+                .stableNavigationBarsPadding()
                 .padding(horizontal = 12.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {

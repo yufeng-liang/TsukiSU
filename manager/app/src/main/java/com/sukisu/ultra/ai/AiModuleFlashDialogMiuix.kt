@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -55,6 +54,7 @@ import top.yukonga.miuix.kmp.squircle.squircleBackground
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
+import com.sukisu.ultra.ui.util.stableSafeDrawing
 
 /**
  * Miuix 版「模块刷入全屏浮层」。
@@ -94,15 +94,16 @@ internal fun AiModuleFlashDialogMiuix(
         ),
     ) {
         DialogSystemBarAppearance(darkTheme = isInDarkTheme())
-        DisableDialogDimBehind()
+DisableDialogDimBehind()
         OneShotCardDialogFrame(
             controller = oneShot,
             targetCornerRadius = 24.dp,
             // 插值底板只负责动画中的底色连续性；稳态由内容自己画 squircle 表面，
             // 这样 miuix 页面里的轮廓与普通 Miuix 弹窗保持一致（不是普通 RRect）。
             targetColor = androidx.compose.ui.graphics.Color.Transparent,
+            // 继承 main 的稳定系统栏 insets 方案：外层先让开系统栏、再留呼吸位，不随状态栏显隐抖动。
             containerModifier = Modifier
-                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .windowInsetsPadding(WindowInsets.stableSafeDrawing)
                 // miuix 页面水平边距 12.dp（AGENTS.md 第 2 节）。
                 .padding(horizontal = 12.dp, vertical = 16.dp),
         ) {

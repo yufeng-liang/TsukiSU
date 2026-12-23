@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -80,6 +79,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
+import com.sukisu.ultra.ui.util.stableNavigationBarsPadding
 
 @Composable
 internal fun DonateMiuix(onBack: () -> Unit) {
@@ -118,7 +118,7 @@ internal fun DonateMiuix(onBack: () -> Unit) {
                     .nestedScroll(scrollBehavior.nestedScrollConnection)
                     .overScrollVertical()
                     .scrollEndHaptic()
-                    .navigationBarsPadding(),
+                    .stableNavigationBarsPadding(),
                 // 顶栏高度交给 contentPadding 而不是 padding：列表要能从半透明顶栏底下穿过去，
                 // 模糊才有内容可采；用 padding 的话内容在顶栏下缘就被截断了。
                 contentPadding = PaddingValues(

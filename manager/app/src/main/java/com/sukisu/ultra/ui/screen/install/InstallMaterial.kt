@@ -8,11 +8,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -86,6 +83,9 @@ import com.sukisu.ultra.ui.component.material.TopBarBackButton
 import com.sukisu.ultra.ui.component.material.expressiveTopAppBarColors
 import com.sukisu.ultra.ui.util.LkmSelection
 import com.sukisu.ultra.ui.util.isAbDevice
+import com.sukisu.ultra.ui.util.stableNavigationBars
+import com.sukisu.ultra.ui.util.stableSafeDrawing
+import com.sukisu.ultra.ui.util.stableSafeDrawingPadding
 
 /**
  * @author weishu
@@ -118,8 +118,8 @@ internal fun InstallScreenMaterial(
                 scrollBehavior = scrollBehavior,
             )
         },
-        snackbarHost = { SnackBarHost(hostState = snackBarHost, modifier = Modifier.safeDrawingPadding()) },
-        contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+        snackbarHost = { SnackBarHost(hostState = snackBarHost, modifier = Modifier.stableSafeDrawingPadding()) },
+        contentWindowInsets = WindowInsets.stableSafeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
     ) { innerPadding ->
         Column(
             modifier = Modifier
@@ -436,7 +436,7 @@ internal fun InstallScreenMaterial(
             // 底部留出视觉边距 + 系统导航栏高度，避免按钮紧贴屏幕底边
             Spacer(
                 Modifier.height(
-                    16.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+                    16.dp + WindowInsets.stableNavigationBars.asPaddingValues().calculateBottomPadding()
                 )
             )
         }
@@ -613,7 +613,7 @@ private fun TopBar(
             TopBarBackButton(onClick = onBack)
         },
         colors = expressiveTopAppBarColors(),
-        windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
+        windowInsets = WindowInsets.stableSafeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
         scrollBehavior = scrollBehavior
     )
 }

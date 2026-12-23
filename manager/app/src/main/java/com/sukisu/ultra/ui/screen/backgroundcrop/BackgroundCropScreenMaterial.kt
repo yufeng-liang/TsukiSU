@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
@@ -48,6 +47,7 @@ import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.component.material.ExpressiveScaffold
 import com.sukisu.ultra.ui.component.material.TonalCard
 import com.sukisu.ultra.ui.component.material.expressiveTopAppBarColors
+import com.sukisu.ultra.ui.util.stableSafeDrawing
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -88,12 +88,12 @@ fun BackgroundCropScreenMaterial(
                 colors = expressiveTopAppBarColors(
                     containerColor = MaterialTheme.colorScheme.surface,
                 ),
-                windowInsets = WindowInsets.safeDrawing.only(
+                windowInsets = WindowInsets.stableSafeDrawing.only(
                     WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
                 ),
             )
         },
-        contentWindowInsets = WindowInsets.safeDrawing,
+        contentWindowInsets = WindowInsets.stableSafeDrawing,
     ) { paddingValues ->
         Column(
             modifier = Modifier

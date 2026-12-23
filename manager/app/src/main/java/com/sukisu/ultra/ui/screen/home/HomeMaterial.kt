@@ -31,10 +31,8 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.lazy.LazyColumn
@@ -129,6 +127,8 @@ import androidx.compose.ui.draw.alpha
 import com.sukisu.ultra.ui.util.module.LatestVersionInfo
 import com.sukisu.ultra.ui.theme.LocalDynamicWallpaperActive
 import java.io.File
+import com.sukisu.ultra.ui.util.stableNavigationBars
+import com.sukisu.ultra.ui.util.stableSafeDrawing
 
 private val HeroShape = RoundedCornerShape(28.dp)
 private val TileCornerRadius = 22.dp
@@ -146,7 +146,7 @@ fun HomePagerMaterial(
     ExpressiveScaffold(
         containerColor = if (hasCustomBackground) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer,
         topBar = { TopBar(scrollBehavior = scrollBehavior, onOpenModuleStore = actions.onOpenModuleStore) },
-        contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+        contentWindowInsets = WindowInsets.stableSafeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
     ) { innerPadding ->
         LazyColumn(
             modifier = Modifier
@@ -266,7 +266,7 @@ fun HomePagerMaterial(
                 Spacer(
                     Modifier.height(
                         bottomInnerPadding + if (!Natives.isFullFeatured())
-                            WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() else 0.dp
+                            WindowInsets.stableNavigationBars.asPaddingValues().calculateBottomPadding() else 0.dp
                     )
                 )
             }
@@ -426,7 +426,7 @@ private fun TopBar(
             containerColor = if (hasCustomBackground) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer,
             scrolledContainerColor = if (hasCustomBackground) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer,
         ),
-        windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
+        windowInsets = WindowInsets.stableSafeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
         scrollBehavior = scrollBehavior
     )
 }
@@ -474,12 +474,16 @@ private fun ActiveStatusCard(
         heroConfiguration.screenHeightDp.dp.roundToPx().coerceAtLeast(1)
     }
     val cardImagePainter = state.homeCardImagePath.takeIf { it.isNotEmpty() }?.let { path ->
-        rememberAsyncImagePainter(
-            model = ImageRequest.Builder(LocalContext.current)
+        val context = LocalContext.current
+        val request = remember(context, path, heroMaxWidthPx, heroMaxHeightPx) {
+            ImageRequest.Builder(context)
                 .data(File(path))
                 .crossfade(true)
                 .size(heroMaxWidthPx, heroMaxHeightPx)
-                .build(),
+                .build()
+        }
+        rememberAsyncImagePainter(
+            model = request,
             contentScale = ContentScale.Crop,
         )
     }

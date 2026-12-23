@@ -40,10 +40,8 @@ import androidx.compose.foundation.layout.captionBar
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import coil.compose.AsyncImage
 import com.sukisu.ultra.ui.component.bottombar.BottomBarDestination
@@ -193,6 +191,8 @@ import com.sukisu.ultra.ui.util.listItemOneShotSource
 import com.sukisu.ultra.ui.util.oneShotDialogSource
 import com.sukisu.ultra.ui.util.ThemePackageStorage
 import com.sukisu.ultra.ui.viewmodel.SettingsViewModel
+import com.sukisu.ultra.ui.util.stableNavigationBars
+import com.sukisu.ultra.ui.util.stableSafeDrawing
 
 @SuppressLint("AutoboxingStateCreation", "ConfigurationScreenWidthHeight")
 @Composable
@@ -371,13 +371,13 @@ fun ColorPaletteScreenMaterial(
                 },
                 title = { Text(customText(CustomTextKey.PAGE_APPEARANCE)) },
                 colors = expressiveTopAppBarColors(),
-                windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
+                windowInsets = WindowInsets.stableSafeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
                 scrollBehavior = scrollBehavior
             )
         },
-        contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+        contentWindowInsets = WindowInsets.stableSafeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
     ) { paddingValues ->
-        val navBars = WindowInsets.navigationBars.asPaddingValues()
+        val navBars = WindowInsets.stableNavigationBars.asPaddingValues()
         val captionBar = WindowInsets.captionBar.asPaddingValues()
         val isDark = currentColorMode.isDark || currentColorMode.isSystem && isSystemInDarkTheme()
         val isAmoled = currentColorMode.isAmoled

@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -82,6 +81,7 @@ import com.sukisu.ultra.ui.component.material.expressiveTopAppBarColors
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.sukisu.ultra.ui.util.stableSafeDrawing
 
 @Composable
 internal fun ThemeStoreHistoryScreen(
@@ -166,13 +166,13 @@ internal fun ThemeStoreHistoryScreen(
                     }
                 },
                 colors = expressiveTopAppBarColors(),
-                windowInsets = WindowInsets.safeDrawing.only(
+                windowInsets = WindowInsets.stableSafeDrawing.only(
                     WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
                 ),
                 scrollBehavior = scrollBehavior,
             )
         },
-        contentWindowInsets = WindowInsets.safeDrawing.only(
+        contentWindowInsets = WindowInsets.stableSafeDrawing.only(
             WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
         ),
     ) { paddingValues ->
@@ -386,7 +386,7 @@ private fun HistoryCard(
         ?.let { ThemeStoreRepository.assetUrl(it.baseUrl, entry.previewPath) }
     val painter = if (imageUrl != null) {
         rememberAsyncImagePainter(
-            themeImageRequest(context, imageUrl, source.token, thumbPx, thumbPx),
+            rememberThemeImageRequest(context, imageUrl, source.token, thumbPx, thumbPx),
         )
     } else {
         null

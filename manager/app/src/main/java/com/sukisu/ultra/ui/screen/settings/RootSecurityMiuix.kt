@@ -10,13 +10,9 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.add
-import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
@@ -67,6 +63,8 @@ import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
+import com.sukisu.ultra.ui.util.stableNavigationBarsPadding
+import com.sukisu.ultra.ui.util.stableSystemBarsForVisualComponents
 
 /**
  * 功能开关的说明文案。
@@ -404,7 +402,7 @@ internal fun RootSecurityMiuix(
             }
         },
         popupHost = { },
-        contentWindowInsets = WindowInsets.systemBars.add(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal),
+        contentWindowInsets = WindowInsets.stableSystemBarsForVisualComponents.only(WindowInsetsSides.Horizontal),
     ) { innerPadding ->
         // 顶栏高度 + 列表顶部 12dp：scrollToItem 用负偏移让出这块，否则目标行正好藏在顶栏下面
         val topOffsetPx = with(LocalDensity.current) {
@@ -435,7 +433,7 @@ internal fun RootSecurityMiuix(
             ) {
                 miuixSettingsSlots(slots, highlightAnchor, onHighlightConsumed)
                 item(key = "bottom-spacer") {
-                    Spacer(modifier = Modifier.height(24.dp).navigationBarsPadding())
+                    Spacer(modifier = Modifier.height(24.dp).stableNavigationBarsPadding())
                 }
             }
         }

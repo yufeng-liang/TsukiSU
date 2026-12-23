@@ -9,10 +9,8 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -49,6 +47,8 @@ import com.sukisu.ultra.ui.navigation3.Route
 import com.sukisu.ultra.ui.util.listItemOneShotSource
 import com.sukisu.ultra.ui.viewmodel.ExtensionItem
 import com.sukisu.ultra.ui.viewmodel.ExtensionsUiState
+import com.sukisu.ultra.ui.util.stableNavigationBars
+import com.sukisu.ultra.ui.util.stableSafeDrawing
 
 @Composable
 fun ExtensionsScreenMaterial(
@@ -71,7 +71,7 @@ fun ExtensionsScreenMaterial(
         // Match HomePagerMaterial: keep the system bottom inset out of the
         // scroll viewport and add a trailing spacer instead, so the last card
         // can scroll clear of the navigation bar.
-        contentWindowInsets = WindowInsets.safeDrawing.only(
+        contentWindowInsets = WindowInsets.stableSafeDrawing.only(
             WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
         ),
     ) { padding ->
@@ -119,7 +119,7 @@ fun ExtensionsScreenMaterial(
             )
             Spacer(
                 Modifier.height(
-                    WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
+                    WindowInsets.stableNavigationBars.asPaddingValues().calculateBottomPadding(),
                 ),
             )
         }
@@ -146,7 +146,7 @@ private fun TopBar(
             }
         },
         colors = expressiveTopAppBarColors(),
-        windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
+        windowInsets = WindowInsets.stableSafeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
         scrollBehavior = scrollBehavior,
     )
 }

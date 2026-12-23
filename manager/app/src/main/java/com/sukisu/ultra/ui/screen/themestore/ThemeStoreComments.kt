@@ -777,7 +777,7 @@ internal fun ThemeStoreCommentRow(
                     )
                     if (avatarUrl != null) {
                         AsyncImage(
-                            model = themeImageRequest(context, avatarUrl, token),
+                            model = rememberThemeImageRequest(context, avatarUrl, token),
                             contentDescription = name,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize(),

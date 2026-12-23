@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
@@ -79,6 +78,7 @@ import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import com.sukisu.ultra.ui.util.stableNavigationBars
 
 /**
  * One destination of a [GlassDockMiuix].
@@ -218,7 +218,7 @@ fun GlassDockMiuix(
         animationSpec = if (pressedIndicator) GlassMotion.pressDown() else GlassMotion.pressUp(),
         label = "dockIndicatorPress",
     )
-    val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val bottomInset = WindowInsets.stableNavigationBars.asPaddingValues().calculateBottomPadding()
     val bottomPadding = if (bottomInset != 0.dp) 8.dp + bottomInset else 28.dp
 
     Box(

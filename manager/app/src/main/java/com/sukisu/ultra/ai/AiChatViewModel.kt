@@ -141,9 +141,9 @@ data class AiChatMessage(
     val navigationTitle: String? = null,
     /** Set when a write tool was blocked by a disabled capability. */
     val capability: AiCapability? = null,
-    /** 用户消息随文发送的图片；只存在当前会话内存，不写入历史。 */
+    /** 用户消息随文发送的图片；随会话附件旁路快照持久化，重启后仍可显示/点开大图。 */
     val images: List<AiImage> = emptyList(),
-    /** 用户消息随文发送的文件；重发时带上，仍不写入历史。 */
+    /** 用户消息随文发送的文件；随会话附件旁路快照持久化，重启后仍可点开系统「打开方式」。 */
     val files: List<AiFileAttachment> = emptyList(),
     /** Local image produced or selected by an image tool. */
     val imagePath: String? = null,
@@ -165,6 +165,62 @@ data class AiChatMessage(
      */
     val flashSnapshot: AiFlashSnapshot? = null,
 )
+
+/**
+ * 是否作为轮次落盘（同时决定附件快照里的序号）。
+ *
+ * 除了有正文/思考的消息，只发了图片或文件、正文为空的用户消息也必须保留，
+ * 否则重启后这条消息连同附件会一起从历史里消失。正文空白但带工具生成图路径
+ * （imagePath/imagePaths）的工具消息同样保留，否则重启后对应的图片条会消失。
+ */
+internal fun AiChatMessage.isPersistedTurn(): Boolean {
+    if (role != AiMessageRole.USER && role != AiMessageRole.ASSISTANT && role != AiMessageRole.TOOL) return false
+    val hasToolImage = role == AiMessageRole.TOOL && (!imagePath.isNullOrBlank() || imagePaths.isNotEmpty())
+    return content.isNotBlank() || reasoning.isNotBlank() || images.isNotEmpty() || files.isNotEmpty() || hasToolImage
+}
+
+/**
+ * 落盘历史的纯变换：过滤可持久化轮次 → 取最近 [AiSessionStore.MAX_TURNS_PER_SESSION] 条 →
+ * 映射成 [AiTurn] + 附件组（与 persistHistory 落盘口径一致）。抽成纯函数便于
+ * 单测直接验证保存-重载闭环；消息顺序、条数上限与附件快照按序号对齐的规则保持不变。
+ */
+internal fun buildPersistedHistory(
+    messages: List<AiChatMessage>,
+): List<Pair<AiTurn, AiAttachmentGroup>> =
+    messages
+        .filter { it.isPersistedTurn() }
+        .takeLast(AiSessionStore.MAX_TURNS_PER_SESSION)
+        .map { message ->
+            AiTurn(
+                role = when (message.role) {
+                    AiMessageRole.ASSISTANT -> "assistant"
+                    AiMessageRole.TOOL -> "tool"
+                    else -> "user"
+                },
+                content = message.content,
+                reasoning = message.reasoning,
+                reasoningMs = message.reasoningMs,
+                generationMs = message.generationMs,
+                firstTokenMs = message.firstTokenMs,
+                toolName = message.toolName,
+                startedAt = message.startedAt,
+                finishedAt = message.finishedAt,
+                toolArguments = message.toolArguments,
+                // 图片路径必须跟着消息落盘：只写 content 的话重启后只剩「返回 N 张图片」的文字，
+                // 聊天里对应的图片条会消失。注意：落盘的是 cacheDir 下的绝对路径，图片本体在易失
+                // 缓存里（见 saveToolImages 的 KDoc），缓存被清理 / 数据目录迁移 / 重装后路径失效，
+                // 界面走加载失败占位，不崩。
+                imagePath = message.imagePath,
+                imagePaths = message.imagePaths,
+                flashId = message.flashId,
+                flash = message.flashSnapshot,
+                turnId = message.turnId,
+                stopped = message.stopped,
+                usage = message.usage,
+                roundUsage = message.roundUsage,
+                turnStreamMs = message.turnStreamMs,
+            ) to AiAttachmentGroup(message.images, message.files)
+        }
 
 enum class AiFilePickerMode { OPEN_IMAGE, CREATE_IMAGE, OPEN_FILE, CREATE_FILE }
 
@@ -630,6 +686,14 @@ class AiChatViewModel : ViewModel() {
     ): List<AiChatMessage> = turns.mapIndexed { index, turn ->
         // 附件旁路快照与轮次按序号对齐；取不到就按纯文本还原，不崩。
         val group = groups.getOrNull(index)
+        // 图片路径做白名单校验：归档/历史若被篡改，把路径指向 cacheDir 之外的文件，
+        // 这里一律丢弃（imagePath 置空、imagePaths 过滤为合法列表），避免回填后界面去读其他文件。
+        val trustedImagePath = turn.imagePath?.takeIf {
+            isAllowedMessageImageCachePath(aiContext.cacheDir, it)
+        }
+        val trustedImagePaths = turn.imagePaths.filter {
+            isAllowedMessageImageCachePath(aiContext.cacheDir, it)
+        }
         AiChatMessage(
             id = newId(),
             role = when (turn.role) {
@@ -651,6 +715,8 @@ class AiChatViewModel : ViewModel() {
             startedAt = turn.startedAt,
             finishedAt = turn.finishedAt,
             toolArguments = turn.toolArguments,
+            imagePath = trustedImagePath,
+            imagePaths = trustedImagePaths,
             flashId = turn.flashId,
             flashSnapshot = turn.flash,
             images = group?.images.orEmpty(),
@@ -776,8 +842,8 @@ class AiChatViewModel : ViewModel() {
      */
     fun deleteSession(id: String) {
         val wasActive = id == _uiState.value.activeSessionId
-        // 当前会话的生成图 / 工具图路径只存在内存消息里（persistHistory 不落 imagePath），
-        // 所以删活跃会话要在清空状态前先收集；非活跃会话拿不到路径，由容量上限淘汰兜底。
+        // 活跃会话删除前先收集内存消息里的生成图 / 工具图路径回收（imagePath/imagePaths 已随轮次
+        // 落盘，但删会话时不回头从历史读取回收）；非活跃会话拿不到内存消息，缓存图由容量上限淘汰兜底。
         val activeImagePaths = if (wasActive) collectMessageImagePaths(_uiState.value.messages) else emptyList()
         if (wasActive) endActiveRunForSessionChange()
         AiSessionStore.delete(id)
@@ -2012,10 +2078,7 @@ class AiChatViewModel : ViewModel() {
     ): AiAttachmentGroup? {
         var index = -1
         for (message in messages) {
-            val persisted = message.role == AiMessageRole.USER ||
-                message.role == AiMessageRole.ASSISTANT ||
-                message.role == AiMessageRole.TOOL
-            if (persisted && (message.content.isNotBlank() || message.reasoning.isNotBlank())) {
+            if (message.isPersistedTurn()) {
                 index++
                 if (message.id == messageId) return snapshot.getOrNull(index)
             }
@@ -3042,43 +3105,10 @@ class AiChatViewModel : ViewModel() {
         val sessionTitle = _uiState.value.sessionTitle
         val storeGeneration = AiSessionStore.writeGeneration()
         viewModelScope.launch(Dispatchers.IO) {
-            val persisted = snapshot
-                .filter {
-                    it.role == AiMessageRole.USER ||
-                        it.role == AiMessageRole.ASSISTANT ||
-                        it.role == AiMessageRole.TOOL
-                }
-                .filter { it.content.isNotBlank() || it.reasoning.isNotBlank() }
-                // 落盘保留完整会话（最多 500 条，见 AiSessionStore.MAX_TURNS_PER_SESSION）：
-                // 以前这里按 maxHistoryTurns（默认 40）裁，模型上下文窗口把用户看得见的
-                // 历史也一起裁没了，重进会话/恢复备份后翻不到更早的对话。
-                // 发给模型时的轮数/字符预算由 AiHistoryWindow 单独负责。
-                .takeLast(AiSessionStore.MAX_TURNS_PER_SESSION)
-                .map { message ->
-                    AiTurn(
-                        role = when (message.role) {
-                            AiMessageRole.ASSISTANT -> "assistant"
-                            AiMessageRole.TOOL -> "tool"
-                            else -> "user"
-                        },
-                        content = message.content,
-                        reasoning = message.reasoning,
-                        reasoningMs = message.reasoningMs,
-                        generationMs = message.generationMs,
-                        firstTokenMs = message.firstTokenMs,
-                        toolName = message.toolName,
-                        startedAt = message.startedAt,
-                        finishedAt = message.finishedAt,
-                        toolArguments = message.toolArguments,
-                        flashId = message.flashId,
-                        flash = message.flashSnapshot,
-                        turnId = message.turnId,
-                        stopped = message.stopped,
-                        usage = message.usage,
-                        roundUsage = message.roundUsage,
-                        turnStreamMs = message.turnStreamMs,
-                    ) to AiAttachmentGroup(message.images, message.files)
-                }
+            // 落盘保留完整会话（最多 500 条，见 AiSessionStore.MAX_TURNS_PER_SESSION）：
+            // 以前这里按 maxHistoryTurns（默认 40）裁，模型上下文窗口把用户看得见的历史也一起裁没了，
+            // 重进会话/恢复备份后翻不到更早的对话。发给模型时的轮数/字符预算由 AiHistoryWindow 单独负责。
+            val persisted = buildPersistedHistory(snapshot)
             val turns = persisted.map { it.first }
             // 清空 / 恢复可能发生在上面过滤和映射期间：写盘前在锁内复核代数，
             // 否则清空后旧协程仍会把旧历史写回 SharedPreferences 与会话文件。
@@ -3091,7 +3121,7 @@ class AiChatViewModel : ViewModel() {
                 // API 历史只喂 user/assistant；工具卡内容留在会话 JSON 里供界面还原。
                 // 旧版全量历史只留最近一部分，避免每轮都把几百轮写进 SharedPreferences。
                 AiSettings.saveHistory(
-                    turns.filter { it.role != "tool" }.takeLast(LEGACY_HISTORY_MAX_TURNS)
+                    turns.filter { it.role != "tool" && it.content.isNotBlank() }.takeLast(LEGACY_HISTORY_MAX_TURNS)
                 )
                 if (activeId.isNotEmpty()) {
                     // 原子更新：从最新快照出发合并本轮轮次；customTitle 时保留手动标题，
@@ -3174,6 +3204,10 @@ class AiChatViewModel : ViewModel() {
      * 把工具返回的图片落盘一份，聊天里直接显示缩略图：模型看到的是 base64，
      * 用户看到的是同一张图，不必再让模型把内容复述一遍。
      * 落盘失败的单张直接跳过，不影响其余图片与工具结果文本。
+     *
+     * 注意：图片写在 cacheDir（易失缓存）下，返回的是其绝对路径。系统清理缓存、数据目录迁移
+     * 或重装后路径会失效，历史消息回填时界面走加载失败占位（不崩）；若未来需要长期留存，
+     * 应改存 filesDir 并随会话数据一起清理。
      */
     private fun saveToolImages(images: List<AiImage>): List<String> {
         val dir = File(aiContext.cacheDir, MCP_IMAGE_DIR).apply { mkdirs() }

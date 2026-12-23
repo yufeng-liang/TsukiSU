@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -95,6 +94,8 @@ import com.sukisu.ultra.ui.util.DisableDialogDimBehind
 import com.sukisu.ultra.ui.util.OneShotCardDialogFrame
 import com.sukisu.ultra.ui.util.oneShotDialogSource
 import com.sukisu.ultra.ui.util.rememberOneShotCardDialogController
+import com.sukisu.ultra.ui.util.stableNavigationBars
+import com.sukisu.ultra.ui.util.stableSafeDrawing
 
 @Composable
 fun SulogScreenMaterial(
@@ -209,7 +210,7 @@ fun SulogScreenMaterial(
                 },
             )
         },
-        contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
+        contentWindowInsets = WindowInsets.stableSafeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
     ) { innerPadding ->
         PullToRefreshBox(
             modifier = Modifier
@@ -275,7 +276,7 @@ fun SulogScreenMaterial(
                 item {
                     Spacer(
                         Modifier.height(
-                            WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() +
+                            WindowInsets.stableNavigationBars.asPaddingValues().calculateBottomPadding() +
                                     WindowInsets.captionBar.asPaddingValues().calculateBottomPadding() +
                                     16.dp
                         )

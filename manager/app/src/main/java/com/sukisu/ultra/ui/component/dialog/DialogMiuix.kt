@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
@@ -39,6 +38,7 @@ import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogMotion
 import com.sukisu.ultra.ui.component.miuix.GlassDialogButtonOrFallback
+import com.sukisu.ultra.ui.util.stableSystemBars
 
 /**
  * Miuix 弹窗的水平留白约定（改弹窗时先看这里，别再多加一层）：
@@ -102,7 +102,7 @@ fun ConfirmDialogMiuix(
     OverlayDialog(
         show = showDialog.value,
         modifier = Modifier
-            .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top))
+            .windowInsetsPadding(WindowInsets.stableSystemBars.only(WindowInsetsSides.Top))
             .heightIn(max = maxDialogHeight),
         title = visuals.title,
         surface = miuixGlassDialogSurface(),

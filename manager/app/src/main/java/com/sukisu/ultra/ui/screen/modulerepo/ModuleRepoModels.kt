@@ -221,20 +221,66 @@ internal enum class RepoInstallState {
 /**
  * 判断版本条目是否对应本机已装版本。
  *
- * 优先用 versionCode 精确匹配；GitHub Releases 补出来的额外版本通常没有 versionCode，
- * 退回用标签/版本名与 module.prop 的 version 比较（去掉前导 v，并忽略 `(7982)` 这类括号后缀）。
+ * 构建号（`versionCode`，以及 `v2.2.3 (7982)` 括号里的构建号）只要两边都拿得到，就只认构建号：
+ * 同为 `v2.2.3` 的滚动构建 7984 和 7982 是两版，不能因为基础版本名相同就算同一版。
+ * 只有一方拿不到构建号时，才退回用标签/版本名与 module.prop 的 version 比较（去掉前导 v）。
  */
 internal fun ReleaseArg.matchesInstalledVersion(
     installedVersionCode: Long,
     installedVersion: String,
 ): Boolean {
-    if (versionCode > 0L && installedVersionCode > 0L && versionCode == installedVersionCode) return true
+    val installedBuilds = buildSet {
+        if (installedVersionCode > 0L) add(installedVersionCode)
+        addAll(installedVersion.parenthesizedBuildNumbers())
+    }
+    val releaseBuilds = buildSet {
+        if (versionCode > 0L) add(versionCode)
+        addAll(tagName.parenthesizedBuildNumbers())
+        addAll(name.parenthesizedBuildNumbers())
+    }
+    if (installedBuilds.isNotEmpty() && releaseBuilds.isNotEmpty()) {
+        return installedBuilds.any { it in releaseBuilds }
+    }
+    // 版本名里没有构建号时，再用 tag / 资产名里的弱信号正向确认一次；
+    // 对不上不直接否定，交回下面的基础版本名比较——资产名里的 `(1)` 可能是重名序号，
+    // `-1.2.3-20241216.zip` 里的数字可能是日期，都不能当成板的构建号一票否决。
+    if (installedBuilds.isNotEmpty()) {
+        val hintBuilds = buildSet {
+            CI_RELEASE_TAG.matchEntire(tagName.trim())?.groupValues?.getOrNull(1)?.toLongOrNull()?.let(::add)
+            assets.forEach { asset ->
+                addAll(asset.name.parenthesizedBuildNumbers())
+                addAll(asset.name.releaseAssetBuildHints())
+            }
+        }
+        if (installedBuilds.any { it in hintBuilds }) return true
+    }
     if (installedVersion.isBlank()) return false
     val installedKeys = versionKeys(installedVersion)
     if (installedKeys.isEmpty()) return false
     val releaseKeys = (versionKeys(tagName) + versionKeys(name)).toSet()
     return installedKeys.any { it in releaseKeys }
 }
+
+/**
+ * 版本号后面括号标注的构建号，如 `v2.2.3 (7984)` → `7984`。
+ *
+ * 前面必须紧跟版本号样式（数字加点）：模块名里孤立的 `Foo (2)`（第 2 版、序号）不算构建号，
+ * 否则会被误当成 `versionCode = 2` 把真正装着的版本判成未安装。
+ */
+private val PARENTHESIZED_BUILD = Regex("""(?i)v?\d+(?:\.\d+)*[\s_-]*\((\d+)\)""")
+
+/** LSPosed 滚动构建的 tag，如 `ci-7984`。 */
+private val CI_RELEASE_TAG = Regex("""(?i)^ci-(\d+)$""")
+
+/** 资产名里 `-v1.2.3-7984-` 这种「版本号-构建号」片段里的构建号。 */
+private val RELEASE_ASSET_BUILD =
+    Regex("""(?i)(?:^|[-_])v?\d+(?:\.\d+)+[-_](\d+)(?=[-_.]|$)""")
+
+private fun String.parenthesizedBuildNumbers(): List<Long> =
+    PARENTHESIZED_BUILD.findAll(this).mapNotNull { it.groupValues[1].toLongOrNull() }.toList()
+
+private fun String.releaseAssetBuildHints(): List<Long> =
+    RELEASE_ASSET_BUILD.findAll(this).mapNotNull { it.groupValues[1].toLongOrNull() }.toList()
 
 private fun versionKeys(raw: String): List<String> =
     listOf(raw, raw.substringBefore('('))

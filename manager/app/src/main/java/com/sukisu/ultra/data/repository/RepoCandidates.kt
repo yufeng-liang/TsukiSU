@@ -5,8 +5,9 @@ package com.sukisu.ultra.data.repository
  * hunting for the address.
  *
  * [moduleCount] is how many modules the manager can actually install from that index — entries
- * whose format the parser cannot read are not counted — as reviewed on 2026-10-12. It is a
- * snapshot, not a live figure, and it is what the list is ordered by.
+ * whose format the parser cannot read are not counted — as reviewed on 2026-10-12 (KernelSU
+ * Modules updated to 86 on 2026-12-22). It is a fallback snapshot shown until the live count is
+ * fetched when the manage-sources dialog opens; it is also what the static list is ordered by.
  */
 data class RepoCandidate(
     val name: String,
@@ -68,6 +69,11 @@ val defaultRepoCandidates: List<RepoCandidate> = listOf(
         moduleCount = 105,
     ),
     RepoCandidate(
+        name = "KernelSU Modules",
+        url = KERNELSU_REGISTRY_INDEX_URL,
+        moduleCount = 86,
+    ),
+    RepoCandidate(
         name = "uonou/mmrl-repo",
         url = "https://uonou.github.io/mmrl-repo/json/modules.json",
         moduleCount = 44,
@@ -105,11 +111,6 @@ val defaultRepoCandidates: List<RepoCandidate> = listOf(
     RepoCandidate(
         name = "Yukari0201/mmrl-repo",
         url = "https://yukari0201.github.io/mmrl-repo/json/modules.json",
-        moduleCount = 18,
-    ),
-    RepoCandidate(
-        name = "KernelSU Modules",
-        url = KERNELSU_REGISTRY_INDEX_URL,
         moduleCount = 18,
     ),
     RepoCandidate(

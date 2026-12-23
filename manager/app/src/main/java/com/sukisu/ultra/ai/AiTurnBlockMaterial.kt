@@ -46,11 +46,13 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,6 +64,7 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.sukisu.ultra.ai.api.AiNavigationTarget
 import com.sukisu.ultra.ai.api.AiModuleFlashState
@@ -281,16 +284,26 @@ internal fun AiTurnBlockMaterial(
 
 private val AiChainRailWidth = 22.dp
 private val AiChainTrailingWidth = 16.dp
+private val AiChainNodeSize = 16.dp
+// 标题行本身的上下内边距，节点中心要加上它才能和标题第一行对齐。
+private val AiThinkingTitleVerticalPadding = 2.dp
+private val AiToolTitleVerticalPadding = 4.dp
 
 // 左侧纵向时间线轨道：竖线穿过每个步骤，首尾节点不画多余线段。
 //
 // 这里用两子 Layout 自己摆位：节点和正文各测一次，正文高度就是整行高度。
 // 旧写法让轨道 fillMaxHeight() 撑满，外层 Row 就必须挂 height(IntrinsicSize.Min)，
 // 等于每帧多一次内在测量（正文是多行文本，代价不低）；改成 Layout 后这次测量彻底消失。
+//
+// nodeCenterY 由调用方按「标题第一行行高 / 2 + 标题行顶部内边距」算好传进来：
+// 以前写死 9dp，只能保证节点在轨道里居中，和标题文字（尤其是两行工具卡）对不齐。
+// 标题行顶对齐（Row = Top）：标题/工具名第一行始终从 Row 顶部开始，
+// nodeCenterY = 顶部内边距 + 首行行高/2 在任何字号、换行情况下都精确；右侧箭头单独垂直居中。
 @Composable
 private fun AiChainStepMaterial(
     first: Boolean,
     last: Boolean,
+    nodeCenterY: Dp,
     node: @Composable () -> Unit,
     content: @Composable () -> Unit,
 ) {
@@ -300,8 +313,8 @@ private fun AiChainStepMaterial(
             .fillMaxWidth()
             .drawBehind {
                 val centerX = AiChainRailWidth.toPx() / 2f
-                val centerY = 9.dp.toPx()
-                val nodeHalf = 8.dp.toPx()
+                val centerY = nodeCenterY.toPx()
+                val nodeHalf = AiChainNodeSize.toPx() / 2f
                 val stroke = 1.dp.toPx()
                 if (!first) {
                     drawLine(lineColor, Offset(centerX, 0f), Offset(centerX, centerY - nodeHalf), stroke)
@@ -311,12 +324,13 @@ private fun AiChainStepMaterial(
                 }
             },
         content = {
+            // 轨道槽高度取节点中心的两倍，节点在其中垂直居中，中心正好落在 nodeCenterY。
             Box(
-                modifier = Modifier.width(AiChainRailWidth),
-                contentAlignment = Alignment.TopCenter,
+                modifier = Modifier.width(AiChainRailWidth).height(nodeCenterY * 2),
+                contentAlignment = Alignment.Center,
             ) {
                 Box(
-                    modifier = Modifier.padding(top = 1.dp).size(16.dp),
+                    modifier = Modifier.size(AiChainNodeSize),
                     contentAlignment = Alignment.Center,
                 ) {
                     node()
@@ -469,9 +483,12 @@ private fun AiThinkingStepMaterial(
     val reasoningLive = lastAssistant?.let {
         it.streaming && it.startedAt > 0L && it.content.isBlank() && !turn.pendingApproval
     } == true
+    // 节点图标对齐标题文字第一行的中心，而不是固定在轨道顶部。
+    val titleLineHeight = rememberChainFirstLineHeight(MaterialTheme.typography.bodySmall)
     AiChainStepMaterial(
         first = first,
         last = last,
+        nodeCenterY = AiThinkingTitleVerticalPadding + titleLineHeight / 2,
         node = {
             Icon(
                 imageVector = AiBulbIcon,
@@ -491,8 +508,8 @@ private fun AiThinkingStepMaterial(
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(8.dp))
                     .clickable(onClick = onToggle)
-                    .padding(vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                    .padding(vertical = AiThinkingTitleVerticalPadding),
+                verticalAlignment = Alignment.Top,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 AiReasoningTitleMaterial(
@@ -501,7 +518,9 @@ private fun AiThinkingStepMaterial(
                     modifier = Modifier.weight(1f),
                 )
                 Box(
-                    modifier = Modifier.width(AiChainTrailingWidth),
+                    modifier = Modifier
+                        .width(AiChainTrailingWidth)
+                        .align(Alignment.CenterVertically),
                     contentAlignment = Alignment.CenterEnd,
                 ) {
                     if (turn.reasoningText.isNotBlank()) {
@@ -515,6 +534,20 @@ private fun AiThinkingStepMaterial(
                 }
             }
             if (expanded && config.showThinkingContent && turn.reasoningText.isNotBlank()) {
+                // 思考区文本直接铺在聊天列表里，每来一段都可能把下面的图片顶下去；
+                // 只在这里（真正展开且可见时）补贴底，折叠时完全不触发。
+                // 贴底放在组合期 SideEffect，与正文 Markdown 文档换新同口径：文本长度变化、
+                // 或折叠→展开重新进入分支时补贴一次；用户不在底部时 pinTailNow 内部守卫空操作。
+                val pinTailState = rememberUpdatedState(LocalAiChatTailPinner.current)
+                val lastThinkingPinKey = remember(turn.turnId) { arrayOfNulls<Pair<Int, Boolean>>(1) }
+                SideEffect {
+                    val pinKey = turn.reasoningText.length to expanded
+                    if (lastThinkingPinKey[0] != pinKey) {
+                        lastThinkingPinKey[0] = pinKey
+                        pinTailState.value?.invoke()
+                    }
+                }
+                // 思考框内部自动滚动仍挂在文本长度变化上；reasoningLive 只控制动画是否播放。
                 LaunchedEffect(turn.reasoningText.length) {
                     if (reasoningLive) reasoningScroll.animateScrollTo(reasoningScroll.maxValue)
                 }
@@ -528,7 +561,7 @@ private fun AiThinkingStepMaterial(
                             text = turn.reasoningText,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                // 思考区滚到边缘后吃掉手势，避免外层聊天列表跟着滑动。
+                                // 思考区滚到边缘后吃掉拖拽与惯性滚动，避免外层聊天列表跟着滑动。
                                 .consumeScrollAtEdge(reasoningScroll)
                                 .verticalScroll(reasoningScroll)
                                 .padding(vertical = 2.dp),
@@ -656,21 +689,27 @@ private fun AiToolStepMaterial(
         tool.streaming -> scheme.secondary
         else -> scheme.onSurfaceVariant
     }
+    // 节点颜色与本侧思考区灯泡一致：Material 侧灯泡与静态工具图标都用本主题 secondary；
+    // 与 Miuix 侧各自对齐本侧灯泡色（Miuix 侧用本主题 onSurfaceSecondary），不是跨主题要求同色。
+    // denied 保持 error；运行中圆点仍走 secondary。
+    val nodeTint = if (denied) scheme.error else scheme.secondary
+    val titleLineHeight = rememberChainFirstLineHeight(MaterialTheme.typography.bodySmall)
     AiChainStepMaterial(
         first = first,
         last = last,
+        nodeCenterY = AiToolTitleVerticalPadding + titleLineHeight / 2,
         node = {
             if (tool.streaming) {
                 AiDotLoading(
                     modifier = Modifier.size(width = 14.dp, height = 14.dp),
-                    color = scheme.secondary,
+                    color = nodeTint,
                 )
             } else {
                 Icon(
                     imageVector = Icons.Rounded.Terminal,
                     contentDescription = null,
                     modifier = Modifier.size(15.dp),
-                    tint = if (denied) scheme.error else scheme.secondary,
+                    tint = nodeTint,
                 )
             }
         },
@@ -681,8 +720,8 @@ private fun AiToolStepMaterial(
                 .padding(start = 7.dp)
                 .clip(RoundedCornerShape(8.dp))
                 .clickable(onClick = onClick)
-                .padding(vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .padding(vertical = AiToolTitleVerticalPadding),
+            verticalAlignment = Alignment.Top,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Column(modifier = Modifier.weight(1f)) {
@@ -705,7 +744,9 @@ private fun AiToolStepMaterial(
                 }
             }
             Box(
-                modifier = Modifier.width(AiChainTrailingWidth),
+                modifier = Modifier
+                    .width(AiChainTrailingWidth)
+                    .align(Alignment.CenterVertically),
                 contentAlignment = Alignment.CenterEnd,
             ) {
                 Icon(
@@ -748,7 +789,9 @@ private fun AiToolExtrasMaterial(
     onFlashAsk: () -> Unit = {},
     onFlashCancel: () -> Unit = {},
 ) {
-    val shotPaths = listOfNotNull(message.imagePath) + message.imagePaths
+val shotPaths = remember(message.id, message.imagePath, message.imagePaths) {
+        listOfNotNull(message.imagePath) + message.imagePaths
+    }
     val shotOriginKeys = remember(shotPaths) { shotPaths.map { Any() } }
     var previewIndex by remember(message.id) { mutableStateOf<Int?>(null) }
     // 刷入卡片：宿主状态里的任务 id 与这条工具消息记下的 flashId 相同才画，
@@ -908,7 +951,9 @@ private fun AiToolDetailSheetMaterial(
                 )
             }
             AiDetailDurationMaterial(duration)
-            val shotPaths = listOfNotNull(message.imagePath) + message.imagePaths
+            val shotPaths = remember(message.id, message.imagePath, message.imagePaths) {
+                listOfNotNull(message.imagePath) + message.imagePaths
+            }
             if (shotPaths.isNotEmpty()) {
                 var previewIndex by remember { mutableStateOf<Int?>(null) }
                 val shotOriginKeys = remember(shotPaths) { shotPaths.map { Any() } }

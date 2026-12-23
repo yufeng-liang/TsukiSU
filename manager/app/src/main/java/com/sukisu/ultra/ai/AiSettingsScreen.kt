@@ -20,10 +20,8 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.relocation.BringIntoViewRequester
@@ -72,6 +70,8 @@ import kotlinx.coroutines.flow.map
 
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
+import com.sukisu.ultra.ui.util.stableSafeDrawing
+import com.sukisu.ultra.ui.util.stableNavigationBarsPadding
 
 /** 模型目录缓存有效期：10 分钟内重复打开下拉不再请求接口。 */
 private const val MODEL_CACHE_TTL_MS = 10 * 60 * 1000L
@@ -385,12 +385,12 @@ private fun AiSettingsMaterial(
                     containerColor = MaterialTheme.colorScheme.surfaceContainer,
                     scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
                 ),
-                windowInsets = WindowInsets.safeDrawing.only(
+                windowInsets = WindowInsets.stableSafeDrawing.only(
                     WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
                 ),
             )
         },
-        contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
+        contentWindowInsets = WindowInsets.stableSafeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
     ) { padding ->
         Column(
             modifier = Modifier
@@ -399,7 +399,7 @@ private fun AiSettingsMaterial(
                 .verticalScroll(rememberScrollState())
                 .imePadding()
                 .padding(horizontal = 16.dp, vertical = 12.dp)
-                .navigationBarsPadding(),
+                .stableNavigationBarsPadding(),
         ) {
             if (AiLocalNetwork.isSupported() && AiLocalNetwork.isLanEndpoint(draft)) {
                 Text(
@@ -574,7 +574,7 @@ private fun AiSettingsMiuix(
                     .imePadding()
                     // 对齐应用设置页：页面左右留 12dp，卡片自己再给 16dp 内边距。
                     .padding(horizontal = 12.dp, vertical = if (floatingPageTopBar) 0.dp else 8.dp)
-                    .navigationBarsPadding(),
+                    .stableNavigationBarsPadding(),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 // 玻璃档把顶栏高度做成滚动内容里的占位，内容才能滑到玻璃栏下面；其它档沿用 Scaffold 边距。

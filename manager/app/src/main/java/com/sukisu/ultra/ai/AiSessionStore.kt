@@ -25,8 +25,8 @@ internal const val AI_SESSION_TITLE_MAX_LENGTH = 40
 /**
  * 一个聊天会话：标题 + 轮次快照。
  *
- * 存 [AiTurn] 快照（role/content 以及 reasoning、usage、工具名、耗时等元数据），
- * 便于重进会话时恢复展示；图片路径等纯运行时字段不持久化。
+ * 存 [AiTurn] 快照（role/content 以及 reasoning、usage、工具名、耗时、工具图片路径等元数据），
+ * 便于重进会话时恢复展示；用户随文发送的图片/文件仍走附件旁路快照，不写进轮次 JSON。
  */
 @Serializable
 data class AiSession(

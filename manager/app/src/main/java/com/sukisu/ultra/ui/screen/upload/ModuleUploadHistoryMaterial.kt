@@ -20,8 +20,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -77,6 +75,8 @@ import com.sukisu.ultra.ui.util.formatEpochTime
 import com.sukisu.ultra.ui.util.labelRes
 import com.sukisu.ultra.ui.util.progressKey
 import com.sukisu.ultra.ui.util.progressVersions
+import com.sukisu.ultra.ui.util.stableNavigationBars
+import com.sukisu.ultra.ui.util.stableSafeDrawing
 
 /**
  * 上传记录（Material）：按模块汇总「我投过什么」。
@@ -175,12 +175,12 @@ fun ModuleUploadHistoryMaterial(
                 // 与列表页/模块页同一个手势（见下面 content 里的 PullToRefreshBox）。
                 colors = expressiveTopAppBarColors(),
                 // 大标题栏自己吃顶部安全区，所以 Scaffold 那边只留水平方向。
-                windowInsets = WindowInsets.safeDrawing
+                windowInsets = WindowInsets.stableSafeDrawing
                     .only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
                 scrollBehavior = scrollBehavior,
             )
         },
-        contentWindowInsets = WindowInsets.safeDrawing
+        contentWindowInsets = WindowInsets.stableSafeDrawing
             .only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
     ) { innerPadding ->
         // 下拉刷新：全页只有这一件可刷的事，手势比顶栏那颗键更短。
@@ -217,7 +217,7 @@ fun ModuleUploadHistoryMaterial(
                     start = 16.dp,
                     end = 16.dp,
                     // 同列表页：底边自己补导航栏高度。
-                    bottom = 24.dp + WindowInsets.navigationBars.asPaddingValues()
+                    bottom = 24.dp + WindowInsets.stableNavigationBars.asPaddingValues()
                         .calculateBottomPadding(),
                 ),
             ) {

@@ -159,6 +159,8 @@ data class ModuleRepoActions(
     val onToggleLike: (RepoModule) -> Unit,
     /** [name] is the display name to store, or null to derive one from the address. */
     val onAddSource: (url: String, name: String?) -> Unit,
+    /** 打开「管理商店源」弹窗时调用：刷新候选源的实时模块数（失败静默保留快照数）。 */
+    val onRefreshCandidateCounts: () -> Unit,
     val onRemoveSource: (String) -> Unit,
     val onSetSourceEnabled: (String, Boolean) -> Unit,
     /** 把用户删掉的「酷安社区模块」源放回列表（恢复后仍是关闭状态）。 */

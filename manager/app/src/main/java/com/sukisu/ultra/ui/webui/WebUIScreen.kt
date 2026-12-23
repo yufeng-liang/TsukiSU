@@ -28,12 +28,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.sukisu.ultra.ui.LocalUiMode
 import com.sukisu.ultra.ui.UiMode
+import com.sukisu.ultra.ui.util.isSystemBarInsetsPassthrough
+import com.sukisu.ultra.ui.util.setSystemBarInsetsPassthrough
 
 @Composable
 fun rememberFileLauncher(webUIState: WebUIState): ActivityResultLauncher<Intent> {
@@ -55,11 +60,29 @@ fun rememberFileLauncher(webUIState: WebUIState): ActivityResultLauncher<Intent>
 fun WebUIScreen(webUIState: WebUIState) {
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
+    // 模块 WebUI 配合 setSystemBarInsetsPassthrough 机制把 insets 实时透传给页面：
+    // JS 进入 fullScreen 后系统栏会被隐藏，这里必须取随窗口实时变化的 safeDrawing/systemBars，
+    // 后续不要改成 stable* 系列（stable 不随系统栏显隐更新，会残留旧间距导致布局跳变）。
     val drawingInsets = WindowInsets.safeDrawing
     val deviceInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
     val imeInsets = WindowInsets.ime
     val innerPadding = if (webUIState.isInsetsEnabled) imeInsets.asPaddingValues() else drawingInsets.asPaddingValues()
     val fileLauncher = rememberFileLauncher(webUIState)
+
+    // 离开模块 WebUI 时如果还停留在 JS fullScreen 状态，恢复系统栏显示并关掉「实时 insets 直通」，
+    // 否则后续页面 / 大图预览拿到的是状态栏被隐藏后的 insets，稳定布局会重新开始跳。
+    val composeView = LocalView.current
+    DisposableEffect(Unit) {
+        onDispose {
+            val decorView = composeView.rootView
+            if (isSystemBarInsetsPassthrough(decorView)) {
+                setSystemBarInsetsPassthrough(decorView, false)
+                ViewCompat.getWindowInsetsController(decorView)
+                    ?.show(WindowInsetsCompat.Type.systemBars())
+                ViewCompat.requestApplyInsets(decorView)
+            }
+        }
+    }
 
     LaunchedEffect(density, layoutDirection, deviceInsets, webUIState.isInsetsEnabled) {
         if (!webUIState.isInsetsEnabled) {

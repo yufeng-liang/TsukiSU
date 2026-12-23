@@ -81,6 +81,7 @@ fun ModuleRepoScreen(selectedSourceId: String? = null) {
         detailOneShotRoute = detailOneShotRoute,
         onToggleLike = viewModel::toggleLike,
         onAddSource = viewModel::addSource,
+        onRefreshCandidateCounts = viewModel::refreshCandidateCounts,
         onRemoveSource = viewModel::removeSource,
         onSetSourceEnabled = viewModel::setSourceEnabled,
         onRestoreCoolapkSource = viewModel::restoreCoolapkSource,

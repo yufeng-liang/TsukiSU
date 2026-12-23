@@ -11,9 +11,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -45,6 +46,7 @@ import kotlinx.coroutines.delay
 import com.sukisu.ultra.ui.util.DisableDialogDimBehind
 import com.sukisu.ultra.ui.util.OneShotCardDialogFrame
 import com.sukisu.ultra.ui.util.rememberOneShotCardDialogController
+import com.sukisu.ultra.ui.util.stableSafeDrawing
 
 /**
  * 全屏翻页看图浮层。左右滑动翻页、双击空白关闭、点遮罩关闭、右上角关闭按钮。
@@ -96,7 +98,9 @@ fun AiFullscreenPagerDialog(
             decorFitsSystemWindows = false,
         ),
     ) {
-        // 黑色半透明看图浮层：固定用浅色系统栏图标，并隐藏状态栏铺满全屏。
+        // 黑色半透明看图浮层：铺满整屏并隐藏状态栏（沉浸式看图），图标固定为浅色。
+        // 隐藏状态栏会让宿主页面拿到的实时 insets 归零，宿主页面与浮层控件都改用 stable* insets 留白，
+        // 布局不随状态栏显隐变化，所以不会出现页面高度跳变。
         DialogSystemBarAppearance(darkTheme = true, hideStatusBar = true)
         DisableDialogDimBehind()
         // 页码只在大图打开或左右切页后短暂显示 1.5 秒，之后自动隐藏，避免干扰看图。
@@ -115,86 +119,96 @@ fun AiFullscreenPagerDialog(
             }
         }
         val pagerContent: @Composable () -> Unit = {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.78f * transitionProgress()))
-                .onSizeChanged { containerSize = it }
-                .pointerInput(Unit) {
-                    detectTapGestures {
-                        // 单击空白处只关闭，不触感；只有点右上角叉号才给轻触反馈。
-                        closeViewer()
-                    }
-                },
-        ) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .windowInsetsPadding(WindowInsets.safeDrawing)
-                    .graphicsLayer { alpha = transitionProgress() },
+                    .background(Color.Black.copy(alpha = 0.78f * transitionProgress()))
+                    .onSizeChanged { containerSize = it }
+                    .pointerInput(Unit) {
+                        detectTapGestures {
+                            // 单击空白处只关闭，不触感；只有点右上角叉号才给轻触反馈。
+                            closeViewer()
+                        }
+                    },
             ) {
-                HorizontalPager(
-                    state = pagerState,
+                Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .pointerInput(Unit) {
-                            detectTapGestures(onDoubleTap = {
-                                closeViewer()
-                            })
-                        },
-                ) { page ->
-                    content(Modifier.fillMaxSize(), page)
-                }
-                AnimatedVisibility(
-                    visible = pageCount > 1 && pageIndicatorVisible,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = 20.dp),
-                    enter = fadeIn(animationSpec = tween(durationMillis = 180)) +
-                        scaleIn(initialScale = 0.92f, animationSpec = tween(durationMillis = 180)),
-                    exit = fadeOut(animationSpec = tween(durationMillis = 280)) +
-                        scaleOut(targetScale = 0.96f, animationSpec = tween(durationMillis = 280)),
+                        .graphicsLayer { alpha = transitionProgress() },
                 ) {
+                    // 翻页容器铺满整屏（延伸到状态栏 / 导航栏后面），只有关闭按钮、页码这些控件按安全区避让。
+                    HorizontalPager(
+                        state = pagerState,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .pointerInput(Unit) {
+                                detectTapGestures(onDoubleTap = {
+                                    closeViewer()
+                                })
+                            },
+                    ) { page ->
+                        content(Modifier.fillMaxSize(), page)
+                    }
+                    AnimatedVisibility(
+                        visible = pageCount > 1 && pageIndicatorVisible,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .windowInsetsPadding(
+                                WindowInsets.stableSafeDrawing.only(
+                                    WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal,
+                                ),
+                            )
+                            .padding(bottom = 20.dp),
+                        enter = fadeIn(animationSpec = tween(durationMillis = 180)) +
+                            scaleIn(initialScale = 0.92f, animationSpec = tween(durationMillis = 180)),
+                        exit = fadeOut(animationSpec = tween(durationMillis = 280)) +
+                            scaleOut(targetScale = 0.96f, animationSpec = tween(durationMillis = 280)),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.45f))
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                        ) {
+                            Text(
+                                text = "${pagerState.currentPage + 1} / $pageCount",
+                                color = Color.White,
+                                style = MaterialTheme.typography.labelMedium,
+                            )
+                        }
+                    }
                     Box(
                         modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .windowInsetsPadding(
+                                WindowInsets.stableSafeDrawing.only(
+                                    WindowInsetsSides.Top + WindowInsetsSides.End,
+                                ),
+                            )
+                            .padding(16.dp)
                             .clip(CircleShape)
                             .background(Color.Black.copy(alpha = 0.45f))
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                            .clickable {
+                                haptics.tap()
+                                closeViewer()
+                            }
+                            .padding(10.dp),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Text(
-                            text = "${pagerState.currentPage + 1} / $pageCount",
-                            color = Color.White,
-                            style = MaterialTheme.typography.labelMedium,
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = closeLabel,
+                            tint = Color.White,
                         )
                     }
                 }
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(16.dp)
-                        .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.45f))
-                        .clickable {
-                            haptics.tap()
-                            closeViewer()
-                        }
-                        .padding(10.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Close,
-                        contentDescription = closeLabel,
-                        tint = Color.White,
+                if (oneShot.overlayVisible) {
+                    AiImageOneShotOverlay(
+                        controller = oneShot,
+                        modifier = Modifier.fillMaxSize(),
                     )
                 }
             }
-            if (oneShot.overlayVisible) {
-                AiImageOneShotOverlay(
-                    controller = oneShot,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
-        }
         }
         if (useCardOneShot) {
             OneShotCardDialogFrame(

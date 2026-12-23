@@ -11,18 +11,14 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.add
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -91,6 +87,8 @@ import com.sukisu.ultra.ui.component.material.TopBarBackButton
 import com.sukisu.ultra.ui.component.statustag.StatusTag
 import com.sukisu.ultra.ui.util.CheckStatus
 import com.sukisu.ultra.ui.util.UpdateEligibility
+import com.sukisu.ultra.ui.util.stableNavigationBars
+import com.sukisu.ultra.ui.util.stableSystemBarsForVisualComponents
 
 /**
  * Material 风格的上传列表，与 [ModuleUploadListMiuix] 同一份状态、同一组规则。
@@ -355,7 +353,7 @@ fun ModuleUploadListMaterial(
                 },
             )
         },
-        contentWindowInsets = WindowInsets.systemBars.add(WindowInsets.displayCutout)
+        contentWindowInsets = WindowInsets.stableSystemBarsForVisualComponents
             .only(WindowInsetsSides.Horizontal),
     ) { innerPadding ->
         // 下拉刷新：与模块页/仓库页同一枚指示器、同一个手势。
@@ -401,7 +399,7 @@ fun ModuleUploadListMaterial(
                     end = 16.dp,
                     // 底边补上系统导航栏：contentWindowInsets 只留了水平方向，
                     // 不补的话最后一张卡会被三键导航/手势条压住，且已经滚到底。
-                    bottom = 24.dp + WindowInsets.navigationBars.asPaddingValues()
+                    bottom = 24.dp + WindowInsets.stableNavigationBars.asPaddingValues()
                         .calculateBottomPadding(),
                 ),
             ) {

@@ -47,7 +47,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -162,6 +161,7 @@ import com.sukisu.ultra.ui.util.reboot
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 import top.yukonga.miuix.kmp.nav.gesture.WindowNavigationEventBridge
+import com.sukisu.ultra.ui.util.stableSafeDrawing
 
 @SuppressLint("StringFormatInvalid")
 @Composable
@@ -565,7 +565,7 @@ fun ModulePagerMaterial(
             )
         },
         floatingActionButton = {},
-        contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
+        contentWindowInsets = WindowInsets.stableSafeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
         snackbarHost = {
             SnackBarHost(hostState = snackBarHost, modifier = Modifier.padding(
                 bottom = if (uiState.installButtonVisible && !uiState.searchStatus.shouldExpand()) {

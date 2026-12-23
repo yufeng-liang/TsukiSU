@@ -159,7 +159,7 @@ private fun AiImageThumb(
 ) {
     val context = LocalContext.current
     var state by remember(path) { mutableStateOf(AiImageThumbState.Loading) }
-    var bounds by remember(path) { mutableStateOf<Rect?>(null) }
+var bounds by remember(path) { mutableStateOf<Rect?>(null) }
     var loadedPlaceholder by remember(path) { mutableStateOf<AiPreviewPlaceholder?>(null) }
     RegisterAiImageOneShot(
         originKey = originKey,
@@ -167,11 +167,15 @@ private fun AiImageThumb(
         cornerRadiusDp = 12f,
         placeholder = loadedPlaceholder,
     )
-    val clickModifier = if (state == AiImageThumbState.Failed) {
-        Modifier
-    } else {
-        Modifier.clickable(onClick = onClick)
+    // 流式期间父级每几十毫秒就重组一次：请求必须随路径缓存，否则每帧都要重新构建请求，
+    // Coil 反复比较/切换请求会让底部静止图片出现闪烁。
+    val request = remember(context, path) {
+        ImageRequest.Builder(context)
+            .data(File(path))
+            .crossfade(false)
+            .build()
     }
+    val clickModifier = if (state == AiImageThumbState.Failed) Modifier else Modifier.clickable(onClick = onClick)
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(12.dp))
@@ -199,10 +203,7 @@ private fun AiImageThumb(
             }
         } else {
             AsyncImage(
-                model = ImageRequest.Builder(context)
-                    .data(File(path))
-                    .crossfade(false)
-                    .build(),
+                model = request,
                 contentDescription = stringResource(R.string.ai_image_preview),
                 contentScale = ContentScale.Fit,
                 modifier = Modifier.fillMaxSize(),

@@ -3,7 +3,6 @@ package com.sukisu.ultra.ui.util
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.captionBar
 import androidx.compose.foundation.layout.displayCutout
-import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -21,7 +20,7 @@ import androidx.compose.ui.unit.Density
 fun shouldShowSplitPane(): Boolean {
     val density = Density(LocalResources.current.displayMetrics.density)
     val direction = LocalLayoutDirection.current
-    val safeInsets = WindowInsets.systemBars
+    val safeInsets = WindowInsets.stableSystemBars
         .union(WindowInsets.captionBar)
         .union(WindowInsets.displayCutout)
     val availableWidth = LocalWindowInfo.current.containerSize.width -

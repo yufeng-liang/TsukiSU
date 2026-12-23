@@ -31,23 +31,16 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.add
-import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -59,7 +52,6 @@ import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.maxLengthTrim
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.union
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.ProgressiveBlur
 import top.yukonga.miuix.kmp.blur.blur
@@ -95,6 +87,7 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -141,7 +134,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.DpOffset
-import coil.compose.AsyncImage
 import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.component.miuix.destructiveTextButtonColorsMiuix
 import com.sukisu.ultra.ui.theme.isInDarkTheme
@@ -173,6 +165,11 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import java.io.File
+import com.sukisu.ultra.ui.util.stableStatusBars
+import com.sukisu.ultra.ui.util.stableNavigationBars
+import com.sukisu.ultra.ui.util.stableStatusBarsPadding
+import com.sukisu.ultra.ui.util.stableNavigationBarsPadding
+import com.sukisu.ultra.ui.util.stableSystemBarsForVisualComponents
 
 /** 风险确认短语的最大长度限制，与原 phraseInput.take(32) 行为一致。 */
 private val PhraseInputTransformation = InputTransformation.maxLengthTrim(32)
@@ -187,7 +184,7 @@ private fun AiChatFixedTitleRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .statusBarsPadding()
+            .stableStatusBarsPadding()
             .heightIn(min = 64.dp)
             .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -324,6 +321,16 @@ fun AiChatMiuix(
         lastUserKey = lastUserKey,
         isSending = state.isSending,
     )
+    val pinTailOnStreamTick = remember(listState, scrollAnchor) {
+        { scrollAnchor.pinTailNow(listState) }
+    }
+    // 只在消息结构变化（新增消息、工具出图/出卡等）时由页面层补贴一次贴底；
+    // 正文（含流式代码块、表格等 Markdown 块）由渲染文档换新时同帧贴底，展开的思考过程由思考区自己贴底，
+    // 不跟着 50ms 一次的消息内容刷新重复触发整表重测。
+    val streamingLayoutKey = remember(state.messages) { state.messages.aiStreamingLayoutKey() }
+    LaunchedEffect(streamingLayoutKey, state.isSending) {
+        if (state.isSending) scrollAnchor.pinTailNow(listState)
+    }
     // 刷入脚本卡在「等音量键」时是阻塞态：用户不按键就永远不往下走，所以要保证提示在眼前。
     // 但只在用户本来就在底部时跟过去：他正上滑读日志时把视图硬拽回末尾，比没提示更让人恼火。
     // 不在底部时靠卡片高亮、通知与「回到底部」按钮兜住。
@@ -336,7 +343,7 @@ fun AiChatMiuix(
     // 首次实测值直接替换估算值（估算偏大时不留多余空白），之后只增不减。
     // 估算值要算上导航栏 inset：输入区自己挂了 navigationBarsPadding，键盘没弹起时这段高度确实占位。
     val composerEstimate = AiComposerEstimatedHeight +
-        WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        WindowInsets.stableNavigationBars.asPaddingValues().calculateBottomPadding()
     var composerMeasuredPx by remember { mutableIntStateOf(0) }
     val composerHeightPx = composerMeasuredPx.takeIf { it > 0 }
         ?: with(LocalDensity.current) { composerEstimate.roundToPx() }
@@ -370,7 +377,7 @@ fun AiChatMiuix(
     val blurBackdrop = rememberLayerBackdrop(backgroundColor = topBarSurface)
     // 把聊天页自己的采样源登记给 ai 弹窗（会话历史、更多等），不然弹窗只能退回实底。
     AiPageBackdropRegistration(if (blurEnabled) blurBackdrop else null)
-    val topBarInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val topBarInset = WindowInsets.stableStatusBars.asPaddingValues().calculateTopPadding()
     // 顶栏不再显示模型名，标题最多两行，行高扩到 64dp。
     val topBarContentBottom = topBarInset + 64.dp
     // 渐隐尾巴再收 3dp，尽量不压到正文首行。
@@ -403,7 +410,7 @@ fun AiChatMiuix(
         containerColor = colorScheme.surface,
         topBar = {},
         popupHost = { },
-        contentWindowInsets = WindowInsets.systemBars.add(WindowInsets.displayCutout)
+        contentWindowInsets = WindowInsets.stableSystemBarsForVisualComponents
             .only(WindowInsetsSides.Horizontal),
     ) { padding ->
         Box(modifier = Modifier.fillMaxSize()) {
@@ -443,6 +450,7 @@ fun AiChatMiuix(
             // 发送后继续跟随到底：以前这里会把本轮提问强行顶到屏幕上方并关掉跟随，
             // 导致回复越长越看不见、右下角「回到底部」常驻。现在只在用户自己拖动时暂停跟随。
 
+            CompositionLocalProvider(LocalAiChatTailPinner provides pinTailOnStreamTick) {
             LazyColumn(
                 state = listState,
                 // 与 Material 侧对齐：欢迎空态禁止拖动，避免空列表被拉出回弹；有消息后才允许滚动。
@@ -570,6 +578,7 @@ fun AiChatMiuix(
                     }
                 }
                 item(key = "bottom") { Spacer(Modifier.height(4.dp)) }
+            }
             }
         }
         }
@@ -2189,7 +2198,7 @@ private fun AiComposerMiuix(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .navigationBarsPadding()
+            .stableNavigationBarsPadding()
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {

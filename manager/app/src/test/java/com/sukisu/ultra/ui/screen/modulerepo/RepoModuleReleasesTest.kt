@@ -127,6 +127,114 @@ class RepoModuleReleasesTest {
     }
 
     @Test
+    fun `same base version but different build number does not match installed`() {
+        val release7984 = ReleaseArg(
+            tagName = "v2.2.3 (7984)",
+            name = "v2.2.3 (7984)",
+            publishedAt = "2026-12-21T08:42:00Z",
+            assets = emptyList(),
+            versionCode = 0,
+        )
+        val release7982 = release7984.copy(tagName = "v2.2.3 (7982)", name = "v2.2.3 (7982)")
+
+        // 本机装的是 7982：只有 7982 那一条算已安装，7984 不能因为同是 v2.2.3 也标已安装。
+        assertTrue(release7982.matchesInstalledVersion(7982, "v2.2.3 (7982)"))
+        assertTrue(!release7984.matchesInstalledVersion(7982, "v2.2.3 (7982)"))
+        assertTrue(release7984.matchesInstalledVersion(7984, "v2.2.3 (7984)"))
+        assertTrue(!release7982.matchesInstalledVersion(7984, "v2.2.3 (7984)"))
+    }
+
+    @Test
+    fun `conflicting version code is not overridden by the shared base version name`() {
+        val release = ReleaseArg(
+            tagName = "v2.2.3",
+            name = "LSPosed 2.2.3",
+            publishedAt = "2026-12-21T08:42:00Z",
+            assets = emptyList(),
+            versionCode = 7984,
+        )
+
+        assertTrue(!release.matchesInstalledVersion(7982, "v2.2.3 (7982)"))
+        assertTrue(release.matchesInstalledVersion(7984, "v2.2.3 (7984)"))
+    }
+
+    @Test
+    fun `github ci prerelease matches only its own build number`() {
+        val release = ReleaseArg(
+            tagName = "ci-7984",
+            name = "CI Pre-Release — v2.2.3 (7984)",
+            publishedAt = "2026-12-21T08:42:00Z",
+            assets = emptyList(),
+            versionCode = 0,
+        )
+
+        assertTrue(release.matchesInstalledVersion(7984, "v2.2.3 (7984)"))
+        assertTrue(!release.matchesInstalledVersion(7982, "v2.2.3 (7982)"))
+    }
+
+    @Test
+    fun `build number in asset name is accepted as a positive hint only`() {
+        val release = ReleaseArg(
+            tagName = "ci-7984",
+            name = "CI Pre-Release",
+            publishedAt = "2026-12-21T08:42:00Z",
+            assets = listOf(
+                ReleaseAssetArg(
+                    name = "LSPosed-v2.2.3-7984-release.zip",
+                    downloadUrl = "https://example.com/LSPosed-v2.2.3-7984-release.zip",
+                    size = 0,
+                    downloadCount = 0,
+                ),
+            ),
+            versionCode = 0,
+        )
+
+        assertTrue(release.matchesInstalledVersion(7984, "v2.2.3 (7984)"))
+        assertTrue(!release.matchesInstalledVersion(7982, "v2.2.3 (7982)"))
+    }
+
+    @Test
+    fun `asset name duplicate suffix or date is not treated as a build number veto`() {
+        val release = ReleaseArg(
+            tagName = "v2.2.3",
+            name = "LSPosed 2.2.3",
+            publishedAt = "2026-12-21T08:42:00Z",
+            assets = listOf(
+                ReleaseAssetArg(
+                    name = "LSPosed-v2.2.3 (1).zip",
+                    downloadUrl = "https://example.com/a.zip",
+                    size = 0,
+                    downloadCount = 0,
+                ),
+                ReleaseAssetArg(
+                    name = "LSPosed-v2.2.3-20241216-release.zip",
+                    downloadUrl = "https://example.com/b.zip",
+                    size = 0,
+                    downloadCount = 0,
+                ),
+            ),
+            versionCode = 0,
+        )
+
+        // 资产名里的 (1) 和日期都不能否决“基础版本名相同”的判定。
+        assertTrue(release.matchesInstalledVersion(7982, "v2.2.3 (7982)"))
+    }
+
+    @Test
+    fun `a bare parenthesized number in the module name is not a build number`() {
+        val release = ReleaseArg(
+            tagName = "v1.2.3",
+            name = "Foo (2) v1.2.3",
+            publishedAt = "2026-12-21T08:42:00Z",
+            assets = emptyList(),
+            versionCode = 0,
+        )
+
+        // 名称里的 (2) 不是版本号后面的构建号，不能因此把已装的 v1.2.3 判成未安装。
+        assertTrue(release.matchesInstalledVersion(123, "v1.2.3 (123)"))
+    }
+
+    @Test
     fun `content addressed mmrl zip url falls back to readable asset name`() {
         val digest = "c7b99d668db58bb0acb51cbb01859b8c7736b978957d4dcad83bd177edb65e4d"
         val mmrl = MmrlModuleInfo(

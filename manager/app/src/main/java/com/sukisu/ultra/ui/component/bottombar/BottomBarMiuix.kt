@@ -4,7 +4,6 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
@@ -40,6 +39,7 @@ import top.yukonga.miuix.kmp.glass.GlassNavigationItem
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.theme.LocalContentColor as MiuixLocalContentColor
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.sukisu.ultra.ui.util.stableNavigationBars
 
 @Composable
 fun BottomBarMiuix(
@@ -123,7 +123,7 @@ fun BottomBarMiuix(
             selectedColor = MiuixTheme.colorScheme.primary,
         )
     } else {
-        val bottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        val bottomPadding = WindowInsets.stableNavigationBars.asPaddingValues().calculateBottomPadding()
             .let { inset -> if (inset != 0.dp) 8.dp + inset else 28.dp }
         FloatingBottomBar(
             modifier = modifier

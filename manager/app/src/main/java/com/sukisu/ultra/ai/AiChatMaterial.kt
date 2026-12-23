@@ -17,8 +17,6 @@ import com.sukisu.ultra.ui.component.RevealAnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.clickable
 import androidx.compose.animation.core.tween
 import androidx.compose.material3.CardDefaults
@@ -48,11 +46,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -98,6 +93,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -154,13 +150,17 @@ import androidx.compose.ui.unit.DpOffset
 // RenderEffect.createBlurEffect 做高斯模糊，叠加到前景下；同时自己维护渐变遮罩与背景采样失效
 // 时机，工作量与一套小型玻璃容器相当，当前没有必要为此拆两套。
 // 引擎入口已收敛到 AiBackdrop.kt，本文件不再直接 import miuix blur 包。
-import coil.compose.AsyncImage
 import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.component.material.destructiveTextButtonColors
 import com.sukisu.ultra.ui.theme.isInDarkTheme
 import com.sukisu.ultra.ui.navigation3.Route
 import com.sukisu.ultra.ui.util.oneShotSource
 import java.io.File
+import com.sukisu.ultra.ui.util.stableStatusBars
+import com.sukisu.ultra.ui.util.stableNavigationBars
+import com.sukisu.ultra.ui.util.stableSafeDrawing
+import com.sukisu.ultra.ui.util.stableNavigationBarsPadding
+import com.sukisu.ultra.ui.util.stableSystemBarsForVisualComponents
 
 @Composable
 fun AiChatMaterial(
@@ -273,6 +273,16 @@ fun AiChatMaterial(
         lastUserKey = lastUserKey,
         isSending = state.isSending,
     )
+    val pinTailOnStreamTick = remember(listState, scrollAnchor) {
+        { scrollAnchor.pinTailNow(listState) }
+    }
+    // 只在消息结构变化（新增消息、工具出图/出卡等）时由页面层补贴一次贴底；
+    // 正文（含流式代码块、表格等 Markdown 块）由渲染文档换新时同帧贴底，展开的思考过程由思考区自己贴底，
+    // 不跟着 50ms 一次的消息内容刷新重复触发整表重测。
+    val streamingLayoutKey = remember(state.messages) { state.messages.aiStreamingLayoutKey() }
+    LaunchedEffect(streamingLayoutKey, state.isSending) {
+        if (state.isSending) scrollAnchor.pinTailNow(listState)
+    }
     // 刷入脚本卡在「等音量键」时是阻塞态：用户不按键就永远不往下走，所以要保证提示在眼前。
     // 但只在用户本来就在底部时跟过去：他正上滑读日志时把视图硬拽回末尾，比没提示更让人恼火。
     // 不在底部时靠卡片高亮、通知与「回到底部」按钮兜住。
@@ -303,7 +313,7 @@ fun AiChatMaterial(
     val blurEnabled = blurSupported && LocalAiEnableBlur.current
     val topBarSurface = MaterialTheme.colorScheme.surface
     val blurBackdrop = aiRememberLayerBackdrop(backgroundColor = topBarSurface)
-    val topBarInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val topBarInset = WindowInsets.stableStatusBars.asPaddingValues().calculateTopPadding()
     // 顶栏不再显示模型名，标题最多两行，行高扩到 64dp。
     val topBarContentBottom = topBarInset + 64.dp
     // Material 档是固定不透明顶栏，不需要 Miuix 玻璃档的 12dp 渐隐尾巴；
@@ -315,7 +325,7 @@ fun AiChatMaterial(
     // 首次实测值直接替换估算值（估算偏大时不留多余空白），之后只增不减。
     // 估算值要算上导航栏 inset：输入区自己挂了 navigationBarsPadding，键盘没弹起时这段高度确实占位。
     val composerEstimate = AiComposerEstimatedHeight +
-        WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        WindowInsets.stableNavigationBars.asPaddingValues().calculateBottomPadding()
     var composerMeasuredPx by remember { mutableIntStateOf(0) }
     val composerHeightPx = composerMeasuredPx.takeIf { it > 0 }
         ?: with(LocalDensity.current) { composerEstimate.roundToPx() }
@@ -326,7 +336,8 @@ fun AiChatMaterial(
     AiExpressiveScaffold(
         containerColor = topBarSurface,
         topBar = {},
-        contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal),
+        contentWindowInsets = WindowInsets.stableSystemBarsForVisualComponents
+            .only(WindowInsetsSides.Horizontal),
     ) { _ ->
         Box(modifier = Modifier.fillMaxSize()) {
             Box(
@@ -362,6 +373,7 @@ fun AiChatMaterial(
                                     .firstOrNull()?.contextWindow ?: 0
                             }
                         }
+                        CompositionLocalProvider(LocalAiChatTailPinner provides pinTailOnStreamTick) {
                         LazyColumn(
                             state = listState,
                             // 固定顶栏不透明，列表视口整体下移，避免消息顶部被顶栏硬切。
@@ -487,6 +499,7 @@ fun AiChatMaterial(
                             item(key = "bottom") {
                                 Spacer(Modifier.height(4.dp))
                             }
+                        }
                         }
                     }
                 }
@@ -649,7 +662,7 @@ fun AiChatMaterial(
                         containerColor = topBarSurface,
                         scrolledContainerColor = topBarSurface,
                     ),
-                    windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
+                    windowInsets = WindowInsets.stableSafeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
                 )
             }
 
@@ -815,7 +828,7 @@ fun AiChatMaterial(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = minSheetHeight)
-                    .navigationBarsPadding()
+                    .stableNavigationBarsPadding()
                     .padding(start = 16.dp, end = 16.dp, bottom = 20.dp),
             ) {
                 // 搜索默认收起：标题行左上角一枚图标按钮，点开才展开成输入框，
@@ -1873,7 +1886,7 @@ private fun AiComposerMaterial(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .navigationBarsPadding()
+            .stableNavigationBarsPadding()
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {

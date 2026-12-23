@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
@@ -74,6 +73,7 @@ import com.sukisu.ultra.ui.util.effectiveColorToken
 import com.sukisu.ultra.ui.util.withColorToken
 import com.sukisu.ultra.ui.util.withImageEffect
 import kotlin.math.roundToInt
+import com.sukisu.ultra.ui.util.stableSafeDrawing
 
 @Composable
 fun AppearanceOverlayScreenMaterial(
@@ -132,7 +132,7 @@ fun AppearanceOverlayScreenMaterial(
                 navigationIcon = { TopBarBackButton(onClick = actions.onBack) },
                 title = { Text(stringResource(R.string.appearance_page_title)) },
                 colors = expressiveTopAppBarColors(),
-                windowInsets = WindowInsets.safeDrawing
+                windowInsets = WindowInsets.stableSafeDrawing
                     .only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
                 actions = {
                     IconButton(onClick = actions.onResetAll) {

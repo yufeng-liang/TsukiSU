@@ -25,10 +25,8 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -104,6 +102,8 @@ import com.sukisu.ultra.ui.component.material.ExpressiveScaffold
 import com.sukisu.ultra.ui.component.material.TopBarBackButton
 import com.sukisu.ultra.ui.util.ThemePackageStorage
 import kotlin.math.roundToInt
+import com.sukisu.ultra.ui.util.stableNavigationBars
+import com.sukisu.ultra.ui.util.stableSafeDrawing
 
 @Composable
 internal fun ThemeStoreDetailScreen(
@@ -248,12 +248,12 @@ internal fun ThemeStoreDetailScreen(
                     containerColor = pageContainer,
                     scrolledContainerColor = pageContainer,
                 ),
-                windowInsets = WindowInsets.safeDrawing.only(
+                windowInsets = WindowInsets.stableSafeDrawing.only(
                     WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
                 ),
             )
         },
-        contentWindowInsets = WindowInsets.safeDrawing.only(
+        contentWindowInsets = WindowInsets.stableSafeDrawing.only(
             WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
         ),
     ) { paddingValues ->
@@ -263,7 +263,7 @@ internal fun ThemeStoreDetailScreen(
                 .padding(paddingValues),
             contentPadding = PaddingValues(
                 top = 8.dp,
-                bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 32.dp,
+                bottom = WindowInsets.stableNavigationBars.asPaddingValues().calculateBottomPadding() + 32.dp,
             ),
         ) {
             item(key = "gallery") {
@@ -509,7 +509,7 @@ internal fun ThemeStoreDetailScreen(
                                     )
                                     if (avatarUrl != null) {
                                         AsyncImage(
-                                            model = themeImageRequest(
+                                            model = rememberThemeImageRequest(
                                                 context = LocalContext.current,
                                                 url = avatarUrl,
                                                 token = item.source.token,
@@ -593,7 +593,7 @@ internal fun ThemeStoreDetailScreen(
             onDismiss = { galleryViewerIndex = -1 },
         ) { modifier, page ->
             AsyncImage(
-                model = themeImageRequest(
+                model = rememberThemeImageRequest(
                     context = LocalContext.current,
                     url = galleryImages[page],
                     token = item.source.token,
@@ -729,7 +729,7 @@ private fun ThemeGalleryImage(
     val boundWidthPx = with(density) { landscapeWidth.roundToPx() }.coerceAtLeast(1)
     val boundHeightPx = with(density) { (portraitWidth * 2.2f).roundToPx() }.coerceAtLeast(1)
     val painter = rememberAsyncImagePainter(
-        themeImageRequest(context, url, token, boundWidthPx, boundHeightPx)
+        rememberThemeImageRequest(context, url, token, boundWidthPx, boundHeightPx)
     )
     val intrinsic = painter.intrinsicSize
     val rawAspectRatio = if (intrinsic.width > 0f && intrinsic.height > 0f) {
@@ -873,7 +873,7 @@ internal fun ThemeBannerImage(
     val context = LocalContext.current
     val previewImageLoader = remember(context) { ThemeStorePreviewLoader.get(context) }
     AsyncImage(
-        model = themeImageRequest(context, url, token),
+        model = rememberThemeImageRequest(context, url, token),
         imageLoader = previewImageLoader,
         placeholder = null,
         contentDescription = entry.name,
@@ -906,3 +906,18 @@ internal fun themeImageRequest(
             addHeader(ThemeStoreRepository.MEDIA_DIRECT_HEADER, ThemeStoreRepository.MEDIA_DIRECT_VALUE)
         }
         .build()
+
+@Composable
+internal fun rememberThemeImageRequest(
+    context: android.content.Context,
+    url: String,
+    token: String,
+    widthPx: Int? = null,
+    heightPx: Int? = null,
+): ImageRequest {
+    // 访问凭证可能随会话刷新，把解析后的当前凭证也纳入 remember 键，避免缓存住过期的 header。
+    val resolvedToken = com.sukisu.ultra.data.repository.ThemeStoreAccessRepository.currentForUrl(url, token)
+    return remember(context, url, token, resolvedToken, widthPx, heightPx) {
+        themeImageRequest(context, url, token, widthPx, heightPx)
+    }
+}

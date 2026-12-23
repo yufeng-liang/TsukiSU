@@ -5,9 +5,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.displayCutout
-import androidx.compose.foundation.layout.systemBars
-import androidx.compose.foundation.layout.union
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
@@ -24,6 +21,7 @@ import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.ToolbarPosition
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.MiuixPopupUtils.Companion.MiuixPopupHost
+import com.sukisu.ultra.ui.util.stableSystemBarsForVisualComponents
 
 /**
  * A wrapper around miuix [Scaffold] that follows the custom background image.
@@ -47,7 +45,7 @@ fun AppScaffold(
     snackbarHost: @Composable () -> Unit = {},
     popupHost: @Composable () -> Unit = { MiuixPopupHost() },
     containerColor: Color = Color.Unspecified,
-    contentWindowInsets: WindowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout),
+    contentWindowInsets: WindowInsets = WindowInsets.stableSystemBarsForVisualComponents,
     content: @Composable (PaddingValues) -> Unit,
 ) {
     val resolvedContainerColor = when {

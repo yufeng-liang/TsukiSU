@@ -8,7 +8,6 @@ import androidx.compose.material3.FabPosition
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.TopAppBarColors
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.contentColorFor
@@ -21,6 +20,7 @@ import com.sukisu.ultra.ui.component.TopBarVeil
 import com.sukisu.ultra.ui.theme.LocalBackgroundImagePath
 import com.sukisu.ultra.ui.theme.LocalTopBarBandProgress
 import com.sukisu.ultra.ui.theme.TopBarBandProgressState
+import com.sukisu.ultra.ui.util.stableSystemBarsForVisualComponents
 
 @Composable
 fun ExpressiveScaffold(
@@ -32,7 +32,7 @@ fun ExpressiveScaffold(
     floatingActionButtonPosition: FabPosition = FabPosition.End,
     containerColor: Color = Color.Unspecified,
     contentColor: Color = Color.Unspecified,
-    contentWindowInsets: WindowInsets = ScaffoldDefaults.contentWindowInsets,
+    contentWindowInsets: WindowInsets = WindowInsets.stableSystemBarsForVisualComponents,
     content: @Composable (PaddingValues) -> Unit,
 ) {
     val resolvedContainerColor = when {

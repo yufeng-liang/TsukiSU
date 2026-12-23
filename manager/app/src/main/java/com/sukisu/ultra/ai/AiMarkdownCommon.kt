@@ -7,6 +7,9 @@ import android.os.Environment
 import android.provider.MediaStore
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
@@ -19,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import me.rerere.bettertext.markdown.MarkdownDocument
 
 /** 代码块折叠时默认显示的行数。 */
 internal const val AI_CODE_COLLAPSED_LINES = 10
@@ -87,6 +91,26 @@ internal fun FilteredMarkdownUriHandler(content: @Composable () -> Unit) {
         }
     }
     CompositionLocalProvider(LocalUriHandler provides safeHandler, content)
+}
+
+/**
+ * 流式 Markdown 的真正贴底时机。
+ *
+ * `rememberMarkdownDocument` 会在后台解析，`display.text` 变化后渲染用的 [MarkdownDocument]
+ * 往往晚一帧甚至几帧才换新；只按可见文本长度补贴底，代码块、表格等解析后才长高的内容仍会
+ * 先被顶下去一帧。这里在文档真正换新、子块重排的同一帧、测量前调用 `pinTailNow`，
+ * Material / Miuix 以及后续新增的 Markdown 块都自动覆盖。
+ */
+@Composable
+internal fun AiMarkdownDocumentTailPin(document: MarkdownDocument) {
+    val pinTailState = rememberUpdatedState(LocalAiChatTailPinner.current)
+    val lastDocument = remember { arrayOfNulls<MarkdownDocument>(1) }
+    SideEffect {
+        if (lastDocument[0] !== document) {
+            lastDocument[0] = document
+            pinTailState.value?.invoke()
+        }
+    }
 }
 
 /**

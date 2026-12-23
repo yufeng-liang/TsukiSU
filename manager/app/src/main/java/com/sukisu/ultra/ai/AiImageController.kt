@@ -353,6 +353,24 @@ internal fun collectMessageImagePaths(messages: List<AiChatMessage>): List<Strin
 }
 
 /**
+ * 判断消息引用的图片缓存路径是否落在允许删除的白名单内（与 [deleteMessageImageCache] 同一套规则）。
+ *
+ * 合法路径：cacheDir 根目录下 `ai-generated-*` / `ai-edit-source-*`，或 `mcp_images/` 子目录内的文件；
+ * 非法/异常路径、`..` 穿越、外部目录文件，以及 cacheDir canonical 失败时一律返回 false。纯函数，
+ * 可在临时目录上单测。
+ */
+internal fun isAllowedMessageImageCachePath(cacheDir: File, path: String): Boolean {
+    val root = runCatching { cacheDir.canonicalFile }.getOrNull() ?: return false
+    val mcpDir = File(root, MCP_IMAGE_DIR).canonicalFile
+    val file = runCatching { File(path).canonicalFile }.getOrNull() ?: return false
+    val name = file.name
+    val generatedInRoot = file.parentFile == root &&
+        (name.startsWith("ai-generated-") || name.startsWith("ai-edit-source-"))
+    val toolImage = file.parentFile == mcpDir && name.isNotEmpty()
+    return generatedInRoot || toolImage
+}
+
+/**
  * 删除消息引用的缓存图片（纯文件操作，可在临时目录上单测）。
  *
  * 只允许删 [cacheDir] 下的白名单文件：根目录里 `ai-generated-*` / `ai-edit-source-*`
@@ -360,16 +378,10 @@ internal fun collectMessageImagePaths(messages: List<AiChatMessage>): List<Strin
  * 一律忽略，避免消息里的路径异常时误删用户文件。返回实际删掉的文件数。
  */
 internal fun deleteMessageImageCache(cacheDir: File, paths: Collection<String>): Int {
-    val root = runCatching { cacheDir.canonicalFile }.getOrNull() ?: return 0
-    val mcpDir = File(root, MCP_IMAGE_DIR).canonicalFile
     var deleted = 0
     for (path in paths) {
+        if (!isAllowedMessageImageCachePath(cacheDir, path)) continue
         val file = runCatching { File(path).canonicalFile }.getOrNull() ?: continue
-        val name = file.name
-        val generatedInRoot = file.parentFile == root &&
-            (name.startsWith("ai-generated-") || name.startsWith("ai-edit-source-"))
-        val toolImage = file.parentFile == mcpDir && name.isNotEmpty()
-        if (!generatedInRoot && !toolImage) continue
         if (runCatching { file.delete() }.getOrDefault(false)) deleted++
     }
     return deleted

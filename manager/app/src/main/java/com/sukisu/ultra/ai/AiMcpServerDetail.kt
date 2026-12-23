@@ -31,13 +31,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -110,6 +107,9 @@ import top.yukonga.miuix.kmp.basic.Switch as MiuixSwitch
 
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
+import com.sukisu.ultra.ui.util.stableSystemBars
+import com.sukisu.ultra.ui.util.stableSafeDrawing
+import com.sukisu.ultra.ui.util.stableNavigationBarsPadding
 
 /**
  * 拉取某个服务器的工具列表并写回配置缓存。
@@ -406,7 +406,7 @@ private fun McpBuiltinTitleBadgeMiuix(title: String, scrollBehavior: ScrollBehav
     }
     val badgeOffsetY = with(density) {
         // TopAppBar 自己吃掉了 systemBars 顶部 inset，大标题顶 = 状态栏高 + CollapsedHeight
-        WindowInsets.systemBars.asPaddingValues().calculateTopPadding() +
+        WindowInsets.stableSystemBars.asPaddingValues().calculateTopPadding() +
             MiuixTopAppBarDefaults.CollapsedHeight +
             ((titleLayout.size.height.toDp() - badgeHeight).coerceAtLeast(0.dp) / 2)
     }
@@ -988,7 +988,7 @@ private fun McpServerDetailPageMaterial(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 12.dp)
-                        .navigationBarsPadding(),
+                        .stableNavigationBarsPadding(),
                 ) {
                     Text(stringResource(if (builtin) R.string.ai_done else R.string.ai_mcp_save))
                 }
@@ -1030,12 +1030,12 @@ private fun McpServerDetailPageMaterial(
                     containerColor = MaterialTheme.colorScheme.surfaceContainer,
                     scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
                 ),
-                windowInsets = WindowInsets.safeDrawing.only(
+                windowInsets = WindowInsets.stableSafeDrawing.only(
                     WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
                 ),
             )
         },
-        contentWindowInsets = WindowInsets.safeDrawing.only(
+        contentWindowInsets = WindowInsets.stableSafeDrawing.only(
             WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
         ),
     ) { padding ->
@@ -1046,7 +1046,7 @@ private fun McpServerDetailPageMaterial(
                 .verticalScroll(rememberScrollState())
                 .imePadding()
                 .padding(horizontal = 16.dp, vertical = 12.dp)
-                .navigationBarsPadding(),
+                .stableNavigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             // 内置条目标题栏的「内置 · 本机运行」徽章已并入顶栏标题行，这里不再单独占一行。
@@ -1402,7 +1402,7 @@ private fun McpServerDetailPageMiuix(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(colorScheme.surface)
-                    .navigationBarsPadding()
+                    .stableNavigationBarsPadding()
                     .padding(horizontal = 12.dp, vertical = 8.dp),
             ) {
                 MiuixTextButton(
@@ -1459,7 +1459,7 @@ private fun McpServerDetailPageMiuix(
                 .verticalScroll(rememberScrollState())
                 .imePadding()
                 .padding(horizontal = 12.dp, vertical = 8.dp)
-                .navigationBarsPadding(),
+                .stableNavigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             // 内置条目标题栏的「内置 · 本机运行」徽章已并入顶栏大标题右侧，这里不再单独占一行。

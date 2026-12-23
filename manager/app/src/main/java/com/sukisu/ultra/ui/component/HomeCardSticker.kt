@@ -27,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -123,14 +124,16 @@ private fun HomeCardStickerOverlay(
         (cardWidth - size) / 2 + cardWidth * transform.offsetY
     }
     val stickerSizePx = with(LocalDensity.current) { size.roundToPx().coerceAtLeast(1) }
+    val context = LocalContext.current
+    val request = remember(context, path, stickerSizePx) {
+        ImageRequest.Builder(context)
+            .data(File(path))
+            .crossfade(true)
+            .size(stickerSizePx, stickerSizePx)
+            .build()
+    }
     Image(
-        painter = rememberAsyncImagePainter(
-            model = ImageRequest.Builder(LocalContext.current)
-                .data(File(path))
-                .crossfade(true)
-                .size(stickerSizePx, stickerSizePx)
-                .build()
-        ),
+        painter = rememberAsyncImagePainter(model = request),
         contentDescription = null,
         contentScale = ContentScale.Crop,
         modifier = modifier
@@ -152,14 +155,16 @@ fun HomeCardStickerThumbnail(
 ) {
     val shape = RoundedCornerShape(12.dp)
     val thumbnailPx = with(LocalDensity.current) { 44.dp.roundToPx().coerceAtLeast(1) }
+    val context = LocalContext.current
+    val request = remember(context, path, thumbnailPx) {
+        ImageRequest.Builder(context)
+            .data(File(path))
+            .crossfade(true)
+            .size(thumbnailPx, thumbnailPx)
+            .build()
+    }
     Image(
-        painter = rememberAsyncImagePainter(
-            model = ImageRequest.Builder(LocalContext.current)
-                .data(File(path))
-                .crossfade(true)
-                .size(thumbnailPx, thumbnailPx)
-                .build()
-        ),
+        painter = rememberAsyncImagePainter(model = request),
         contentDescription = stringResource(R.string.settings_home_card_sticker),
         contentScale = ContentScale.Crop,
         modifier = modifier
@@ -204,13 +209,15 @@ fun HomeCardStickerStage(
         editorConfiguration.screenHeightDp.dp.roundToPx().coerceAtLeast(1)
     }
     val backgroundPainter = backgroundImagePath.takeIf { it.isNotBlank() && File(it).isFile }?.let { path ->
-        rememberAsyncImagePainter(
-            model = ImageRequest.Builder(LocalContext.current)
+        val context = LocalContext.current
+        val request = remember(context, path, editorMaxWidthPx, editorMaxHeightPx) {
+            ImageRequest.Builder(context)
                 .data(File(path))
                 .crossfade(true)
                 .size(editorMaxWidthPx, editorMaxHeightPx)
                 .build()
-        )
+        }
+        rememberAsyncImagePainter(model = request)
     }
     // The gesture detectors keep running across recompositions; read the latest state and
     // callbacks so a recreated draft list (after a slider commit) does not leave them stale.
@@ -350,14 +357,16 @@ fun HomeCardStickerStage(
                             .size(size)
                             .then(gestureModifier),
                     ) {
+                        val context = LocalContext.current
+                        val request = remember(context, sticker.path, stickerSizePx) {
+                            ImageRequest.Builder(context)
+                                .data(File(sticker.path))
+                                .crossfade(true)
+                                .size(stickerSizePx, stickerSizePx)
+                                .build()
+                        }
                         Image(
-                            painter = rememberAsyncImagePainter(
-                                model = ImageRequest.Builder(LocalContext.current)
-                                    .data(File(sticker.path))
-                                    .crossfade(true)
-                                    .size(stickerSizePx, stickerSizePx)
-                                    .build()
-                            ),
+                            painter = rememberAsyncImagePainter(model = request),
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
@@ -453,12 +462,16 @@ private fun ImmersiveBannerStickerStage(
                 .background(containerColor)
         ) {
             if (backgroundImagePath.isNotBlank() && File(backgroundImagePath).isFile) {
-                AsyncImage(
-                    model = ImageRequest.Builder(LocalContext.current)
+                val context = LocalContext.current
+                val request = remember(context, backgroundImagePath) {
+                    ImageRequest.Builder(context)
                         .data(File(backgroundImagePath))
                         .crossfade(true)
                         .precision(Precision.EXACT)
-                        .build(),
+                        .build()
+                }
+                AsyncImage(
+                    model = request,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     filterQuality = FilterQuality.High,
@@ -546,14 +559,16 @@ private fun ImmersiveBannerStickerStage(
                                 .size(size)
                                 .then(gestureModifier),
                         ) {
+                            val context = LocalContext.current
+                            val request = remember(context, sticker.path, stickerSizePx) {
+                                ImageRequest.Builder(context)
+                                    .data(File(sticker.path))
+                                    .crossfade(true)
+                                    .size(stickerSizePx, stickerSizePx)
+                                    .build()
+                            }
                             Image(
-                                painter = rememberAsyncImagePainter(
-                                    model = ImageRequest.Builder(LocalContext.current)
-                                        .data(File(sticker.path))
-                                        .crossfade(true)
-                                        .size(stickerSizePx, stickerSizePx)
-                                        .build()
-                                ),
+                                painter = rememberAsyncImagePainter(model = request),
                                 contentDescription = null,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier

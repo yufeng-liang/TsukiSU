@@ -7,21 +7,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.add
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.captionBar
-import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -55,6 +50,9 @@ import com.sukisu.ultra.ui.component.material.ExpressiveScaffold
 import com.sukisu.ultra.ui.component.material.SnackBarHost
 import com.sukisu.ultra.ui.component.material.TopBarBackButton
 import com.sukisu.ultra.ui.component.material.expressiveTopAppBarColors
+import com.sukisu.ultra.ui.util.stableNavigationBars
+import com.sukisu.ultra.ui.util.stableSafeDrawingPadding
+import com.sukisu.ultra.ui.util.stableSystemBarsForVisualComponents
 
 @SuppressLint("LocalContextGetResourceValueCall")
 @Composable
@@ -94,7 +92,7 @@ fun ExecuteModuleActionScreenMaterial(
         snackbarHost = {
             SnackBarHost(
                 hostState = snackBarHost,
-                modifier = Modifier.let { if (state.isComplete) it else it.safeDrawingPadding() })
+                modifier = Modifier.let { if (state.isComplete) it else it.stableSafeDrawingPadding() })
         },
         topBar = {
             TopAppBar(
@@ -121,17 +119,17 @@ fun ExecuteModuleActionScreenMaterial(
                     icon = { Icon(Icons.Filled.Close, null) },
                     text = { Text(stringResource(R.string.close)) },
                     modifier = Modifier.padding(
-                        bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() +
+                        bottom = WindowInsets.stableNavigationBars.asPaddingValues().calculateBottomPadding() +
                                 WindowInsets.captionBar.asPaddingValues().calculateBottomPadding(),
                     ),
                 )
             }
         },
-        contentWindowInsets = WindowInsets.systemBars.add(WindowInsets.displayCutout)
+        contentWindowInsets = WindowInsets.stableSystemBarsForVisualComponents
             .only(WindowInsetsSides.Horizontal)
     ) { innerPadding ->
         val layoutDirection = LocalLayoutDirection.current
-        val navBars = WindowInsets.navigationBars.asPaddingValues()
+        val navBars = WindowInsets.stableNavigationBars.asPaddingValues()
         val captionBar = WindowInsets.captionBar.asPaddingValues()
         KeyEventBlocker {
             it.key == Key.VolumeDown || it.key == Key.VolumeUp

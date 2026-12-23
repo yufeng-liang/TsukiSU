@@ -37,8 +37,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBars
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -100,6 +98,8 @@ import top.yukonga.miuix.kmp.icon.symbol.SearchBoxClear
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
+import com.sukisu.ultra.ui.util.stableSystemBars
+import com.sukisu.ultra.ui.util.stableStatusBars
 
 
 internal fun Modifier.deferredTopPadding(top: () -> Dp): Modifier = layout { measurable, constraints ->
@@ -156,7 +156,7 @@ fun SearchStatus.SearchPager(
         )
         return
     }
-    val systemBarsPadding = WindowInsets.systemBars.asPaddingValues().calculateTopPadding()
+    val systemBarsPadding = WindowInsets.stableSystemBars.asPaddingValues().calculateTopPadding()
     val topPadding by animateDpAsState(
         targetValue = if (searchStatus.shouldExpand()) {
             systemBarsPadding + 5.dp
@@ -325,7 +325,7 @@ private fun GlassSearchPager(
         }
         // 官方 GlassSearchOverlay 的搜索胶囊悬浮在内容上方；结果区必须自己让出顶部高度，
         // 否则第一条结果会钻到状态栏/搜索框底下。这里把状态栏、搜索胶囊和留白一起算进去。
-        val contentTopPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() +
+        val contentTopPadding = WindowInsets.stableStatusBars.asPaddingValues().calculateTopPadding() +
             searchBarTopPadding + 52.dp
         Box(modifier = Modifier.fillMaxSize().padding(top = contentTopPadding)) {
             when (searchStatus.resultStatus) {

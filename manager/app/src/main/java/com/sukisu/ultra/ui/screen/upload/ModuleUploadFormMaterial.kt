@@ -7,14 +7,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.add
-import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,7 +20,6 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -92,8 +88,9 @@ import com.sukisu.ultra.ui.component.material.TopBarBackButton
 import com.sukisu.ultra.ui.component.material.expressiveTopAppBarColors
 import com.sukisu.ultra.ui.util.BatchItemResult
 import com.sukisu.ultra.ui.util.BatchLimits
-import com.sukisu.ultra.ui.util.ProgressItem
 import kotlinx.coroutines.launch
+import com.sukisu.ultra.ui.util.stableNavigationBars
+import com.sukisu.ultra.ui.util.stableSystemBarsForVisualComponents
 
 /**
  * Material 风格的上传表单。与 [ModuleUploadFormMiuix] 同一份状态、同一套判据，
@@ -175,7 +172,7 @@ fun ModuleUploadFormMaterial(
                 onOpenOutcome = onOpenOutcome,
             )
         },
-        contentWindowInsets = WindowInsets.systemBars.add(WindowInsets.displayCutout)
+        contentWindowInsets = WindowInsets.stableSystemBarsForVisualComponents
             .only(WindowInsetsSides.Horizontal),
     ) { innerPadding ->
         LazyColumn(
@@ -393,7 +390,7 @@ private fun SubmitBarMaterial(
                     start = 16.dp,
                     end = 16.dp,
                     top = 10.dp,
-                    bottom = 10.dp + WindowInsets.navigationBars.union(WindowInsets.ime)
+                    bottom = 10.dp + WindowInsets.stableNavigationBars.union(WindowInsets.ime)
                         .asPaddingValues().calculateBottomPadding(),
                 ),
             verticalAlignment = Alignment.CenterVertically,

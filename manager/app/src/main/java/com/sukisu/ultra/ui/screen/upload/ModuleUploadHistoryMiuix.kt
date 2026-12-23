@@ -19,17 +19,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.add
-import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -92,6 +88,8 @@ import com.sukisu.ultra.ui.component.miuix.TopAppBar
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
+import com.sukisu.ultra.ui.util.stableNavigationBars
+import com.sukisu.ultra.ui.util.stableSystemBarsForVisualComponents
 
 /**
  * 上传记录（Miuix）：与 [ModuleUploadHistoryMaterial] 同一份状态、同一组规则。
@@ -206,7 +204,7 @@ fun ModuleUploadHistoryMiuix(
                 }
             }
         },
-        contentWindowInsets = WindowInsets.systemBars.add(WindowInsets.displayCutout)
+        contentWindowInsets = WindowInsets.stableSystemBarsForVisualComponents
             .only(WindowInsetsSides.Horizontal),
     ) { innerPadding ->
         // 下拉刷新：全页只有这一件可刷的事，手势比顶栏那颗键更短。
@@ -240,7 +238,7 @@ fun ModuleUploadHistoryMiuix(
                         top = innerPadding.calculateTopPadding(),
                         // 底边自己补导航栏：Scaffold 的 insets 只留了水平方向。
                         bottom = innerPadding.calculateBottomPadding() +
-                            WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
+                            WindowInsets.stableNavigationBars.asPaddingValues().calculateBottomPadding(),
                     ),
                     // 卡片间的纵向间距统一由列表负责：卡片自己再带 padding，两种间距会叠起来。
                     verticalArrangement = Arrangement.spacedBy(12.dp),

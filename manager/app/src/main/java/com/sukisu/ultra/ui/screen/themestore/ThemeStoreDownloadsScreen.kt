@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -84,6 +83,7 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.sukisu.ultra.ui.util.stableSafeDrawing
 
 /**
  * "My downloads": packages the store already fetched and kept on this device.
@@ -173,13 +173,13 @@ internal fun ThemeStoreDownloadsScreen(
                     }
                 },
                 colors = expressiveTopAppBarColors(),
-                windowInsets = WindowInsets.safeDrawing.only(
+                windowInsets = WindowInsets.stableSafeDrawing.only(
                     WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
                 ),
                 scrollBehavior = scrollBehavior,
             )
         },
-        contentWindowInsets = WindowInsets.safeDrawing.only(
+        contentWindowInsets = WindowInsets.stableSafeDrawing.only(
             WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
         ),
     ) { paddingValues ->
@@ -454,14 +454,15 @@ private fun DownloadCard(
                 contentAlignment = Alignment.Center,
             ) {
                 if (preview != null) {
+                    val request = remember(context, preview, thumbPx) {
+                        ImageRequest.Builder(context)
+                            .data(preview)
+                            .crossfade(true)
+                            .size(thumbPx, thumbPx)
+                            .build()
+                    }
                     Image(
-                        painter = rememberAsyncImagePainter(
-                            model = ImageRequest.Builder(context)
-                                .data(preview)
-                                .crossfade(true)
-                                .size(thumbPx, thumbPx)
-                                .build()
-                        ),
+                        painter = rememberAsyncImagePainter(model = request),
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),
