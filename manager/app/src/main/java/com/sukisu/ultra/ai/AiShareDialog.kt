@@ -102,7 +102,7 @@ private const val SHARE_IMAGE_MIME = "image/webp"
 private const val SHARE_MARKDOWN_MIME = "text/markdown"
 
 /** 导出按钮状态：图片保存到相册或 Markdown 写入 SAF 后复用同一套按钮文案。 */
-private enum class AiShareSaveButtonState {
+private enum class AiShareExportButtonState {
     Idle,
     Saving,
     Saved,
@@ -129,7 +129,7 @@ internal fun AiShareDialog(
     var result by remember { mutableStateOf<AiShareResult?>(null) }
     var generating by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
-    var saveState by remember { mutableStateOf(AiShareSaveButtonState.Idle) }
+    var exportState by remember { mutableStateOf(AiShareExportButtonState.Idle) }
     var attempt by remember { mutableIntStateOf(0) }
     var renderGeneration by remember { mutableIntStateOf(0) }
     var pendingExportMarkdown by remember { mutableStateOf<String?>(null) }
@@ -162,7 +162,7 @@ internal fun AiShareDialog(
     LaunchedEffect(settings, attempt) {
         cleanupAiShareOutputDir(latestOutputDir.value)
         latestOutputDir.value = null
-        saveState = AiShareSaveButtonState.Idle
+        exportState = AiShareExportButtonState.Idle
         result = null
         error = null
         if (settings.format != AiShareFormat.IMAGE) {
@@ -207,19 +207,19 @@ internal fun AiShareDialog(
         }
     }
 
-    fun saveNow() {
+    fun exportImagesNow() {
         val files = result?.files ?: return
-        if (saveState == AiShareSaveButtonState.Saving) return
-        saveState = AiShareSaveButtonState.Saving
+        if (exportState == AiShareExportButtonState.Saving) return
+        exportState = AiShareExportButtonState.Saving
         scope.launch {
-            val outcome = withContext(Dispatchers.IO) { saveAiShareImages(context, files) }
-            saveState = when (outcome) {
-                AiShareSaveOutcome.Saved -> AiShareSaveButtonState.Saved
-                AiShareSaveOutcome.PermissionDenied,
-                AiShareSaveOutcome.Failed,
-                -> AiShareSaveButtonState.Failed
+            val outcome = withContext(Dispatchers.IO) { exportAiShareImages(context, files) }
+            exportState = when (outcome) {
+                AiShareExportOutcome.Saved -> AiShareExportButtonState.Saved
+                AiShareExportOutcome.PermissionDenied,
+                AiShareExportOutcome.Failed,
+                -> AiShareExportButtonState.Failed
             }
-            if (outcome == AiShareSaveOutcome.PermissionDenied) {
+            if (outcome == AiShareExportOutcome.PermissionDenied) {
                 Toast.makeText(
                     context,
                     context.getString(R.string.ai_share_permission_denied),
@@ -233,9 +233,9 @@ internal fun AiShareDialog(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
         if (granted) {
-            saveNow()
+            exportImagesNow()
         } else {
-            saveState = AiShareSaveButtonState.Failed
+            exportState = AiShareExportButtonState.Failed
             Toast.makeText(
                 context,
                 context.getString(R.string.ai_share_permission_denied),
@@ -244,7 +244,7 @@ internal fun AiShareDialog(
         }
     }
 
-    fun requestImageSave() {
+    fun requestImageExport() {
         if (Build.VERSION.SDK_INT <= 28 &&
             ContextCompat.checkSelfPermission(
                 context,
@@ -253,7 +253,7 @@ internal fun AiShareDialog(
         ) {
             permissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
         } else {
-            saveNow()
+            exportImagesNow()
         }
     }
 
@@ -263,10 +263,10 @@ internal fun AiShareDialog(
         val markdown = pendingExportMarkdown
         pendingExportMarkdown = null
         if (uri != null && markdown != null) {
-            saveState = AiShareSaveButtonState.Saving
+            exportState = AiShareExportButtonState.Saving
             scope.launch {
                 val ok = writeExportToUri(context, uri, markdown)
-                saveState = if (ok) AiShareSaveButtonState.Saved else AiShareSaveButtonState.Failed
+                exportState = if (ok) AiShareExportButtonState.Saved else AiShareExportButtonState.Failed
                 Toast.makeText(
                     context,
                     context.getString(if (ok) R.string.ai_share_exported else R.string.ai_share_export_failed),
@@ -277,9 +277,9 @@ internal fun AiShareDialog(
     }
 
     fun exportNow() {
-        if (saveState == AiShareSaveButtonState.Saving) return
+        if (exportState == AiShareExportButtonState.Saving) return
         if (settings.format == AiShareFormat.IMAGE) {
-            requestImageSave()
+            requestImageExport()
             return
         }
         val now = System.currentTimeMillis()
@@ -381,15 +381,15 @@ internal fun AiShareDialog(
         }
     }
 
-    val exportLabel = when (saveState) {
-        AiShareSaveButtonState.Idle -> stringResource(R.string.ai_share_export)
-        AiShareSaveButtonState.Saving -> stringResource(R.string.ai_share_exporting)
-        AiShareSaveButtonState.Saved -> stringResource(R.string.ai_share_exported)
-        AiShareSaveButtonState.Failed -> stringResource(R.string.ai_share_export_failed)
+    val exportLabel = when (exportState) {
+        AiShareExportButtonState.Idle -> stringResource(R.string.ai_share_export)
+        AiShareExportButtonState.Saving -> stringResource(R.string.ai_share_exporting)
+        AiShareExportButtonState.Saved -> stringResource(R.string.ai_share_exported)
+        AiShareExportButtonState.Failed -> stringResource(R.string.ai_share_export_failed)
     }
     val exportEnabled = when (settings.format) {
-        AiShareFormat.IMAGE -> result != null && !generating && saveState != AiShareSaveButtonState.Saving
-        AiShareFormat.MARKDOWN -> saveState != AiShareSaveButtonState.Saving
+        AiShareFormat.IMAGE -> result != null && !generating && exportState != AiShareExportButtonState.Saving
+        AiShareFormat.MARKDOWN -> exportState != AiShareExportButtonState.Saving
     }
     val shareEnabled = when (settings.format) {
         AiShareFormat.IMAGE -> result != null && !generating
@@ -1146,20 +1146,20 @@ private fun decodeShareBitmap(file: File): Bitmap? {
     return runCatching { BitmapFactory.decodeFile(file.absolutePath, options) }.getOrNull()
 }
 
-/** 保存分享图的入口与结果枚举；与原有“存入相册”能力保持一致。 */
-private enum class AiShareSaveOutcome {
+/** 导出分享图到相册的实现与结果枚举；仅由“导出”按钮触发，不再有独立的保存入口。 */
+private enum class AiShareExportOutcome {
     Saved,
     PermissionDenied,
     Failed,
 }
 
-private suspend fun saveAiShareImages(context: Context, files: List<File>): AiShareSaveOutcome =
+private suspend fun exportAiShareImages(context: Context, files: List<File>): AiShareExportOutcome =
     withContext(Dispatchers.IO) {
-        if (files.isEmpty()) return@withContext AiShareSaveOutcome.Failed
+        if (files.isEmpty()) return@withContext AiShareExportOutcome.Failed
         runCatching {
             if (Build.VERSION.SDK_INT >= 29) {
-                if (!saveViaMediaStore(context, files)) {
-                    return@withContext AiShareSaveOutcome.Failed
+                if (!exportViaMediaStore(context, files)) {
+                    return@withContext AiShareExportOutcome.Failed
                 }
             } else {
                 if (ContextCompat.checkSelfPermission(
@@ -1167,17 +1167,17 @@ private suspend fun saveAiShareImages(context: Context, files: List<File>): AiSh
                         Manifest.permission.WRITE_EXTERNAL_STORAGE,
                     ) != PackageManager.PERMISSION_GRANTED
                 ) {
-                    return@withContext AiShareSaveOutcome.PermissionDenied
+                    return@withContext AiShareExportOutcome.PermissionDenied
                 }
-                if (!saveViaPicturesDir(context, files)) {
-                    return@withContext AiShareSaveOutcome.Failed
+                if (!exportViaPicturesDir(context, files)) {
+                    return@withContext AiShareExportOutcome.Failed
                 }
             }
-            AiShareSaveOutcome.Saved
-        }.getOrElse { AiShareSaveOutcome.Failed }
+            AiShareExportOutcome.Saved
+        }.getOrElse { AiShareExportOutcome.Failed }
     }
 
-private fun saveViaMediaStore(context: Context, files: List<File>): Boolean {
+private fun exportViaMediaStore(context: Context, files: List<File>): Boolean {
     val resolver = context.contentResolver
     files.forEach { file ->
         val values = ContentValues().apply {
@@ -1211,7 +1211,7 @@ private fun saveViaMediaStore(context: Context, files: List<File>): Boolean {
     return true
 }
 
-private fun saveViaPicturesDir(context: Context, files: List<File>): Boolean {
+private fun exportViaPicturesDir(context: Context, files: List<File>): Boolean {
     @Suppress("DEPRECATION")
     val target = File(
         Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES),
