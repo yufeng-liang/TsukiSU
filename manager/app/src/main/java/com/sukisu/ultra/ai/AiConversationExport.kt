@@ -117,9 +117,16 @@ fun buildShareMarkdown(
     return buildConversationMarkdown(title, exportedAtMillis, scoped, options)
 }
 
-/** 正文摘要截断长度；工具参数 / 结果摘要另用更短的上限，避免单条工具记录把文档撑爆。 */
-private const val BODY_TRUNCATE_LIMIT = 1500
-private const val DETAIL_TRUNCATE_LIMIT = 600
+/** 正文摘要截断长度；工具参数 / 结果摘要用另一档上限，整体另有硬上限兜底。 */
+internal const val BODY_TRUNCATE_LIMIT = 20_000
+internal const val DETAIL_TRUNCATE_LIMIT = 4_000
+
+/** 单份导出文档的硬上限（字符数），避免极端长会话在预览 / 保存 / 分享时占满内存。 */
+internal const val MAX_EXPORT_TOTAL_CHARS = 200_000
+
+private const val EXPORT_TOTAL_FOOTER = "\n---\n\n由 TsukiSU AI 助手导出。\n"
+private const val EXPORT_TOTAL_TRUNCATED_NOTICE = "\n\n…（导出内容过长，后续已截断）\n"
+private val EXPORT_BODY_BUDGET = MAX_EXPORT_TOTAL_CHARS - EXPORT_TOTAL_FOOTER.length
 
 /**
  * 把整轮会话拼成一份 Markdown 文档。
@@ -144,10 +151,20 @@ fun buildConversationMarkdown(
     out.append("# ").append(displayTitle.replace(Regex("[\\r\\n]"), " ")).append("\n\n")
     out.append("导出于 ").append(formatExportTime(exportedAtMillis)).append("\n\n")
 
-    messages.forEach { message -> appendMessage(out, message, options) }
-
-    out.append("\n---\n\n")
-    out.append("由 TsukiSU AI 助手导出。\n")
+    var truncatedByTotalLimit = false
+    for (message in messages) {
+        if (out.length >= EXPORT_BODY_BUDGET) {
+            truncatedByTotalLimit = true
+            break
+        }
+        appendMessage(out, message, options)
+    }
+    if (truncatedByTotalLimit || out.length > EXPORT_BODY_BUDGET) {
+        val cutLimit = (EXPORT_BODY_BUDGET - EXPORT_TOTAL_TRUNCATED_NOTICE.length).coerceAtLeast(0)
+        out.setLength(safeCharPrefixLength(out, cutLimit))
+        out.append(EXPORT_TOTAL_TRUNCATED_NOTICE)
+    }
+    out.append(EXPORT_TOTAL_FOOTER)
     return out.toString()
 }
 
@@ -156,6 +173,7 @@ private fun appendMessage(
     message: AiChatMessage,
     options: AiExportOptions,
 ) {
+    if (out.length >= EXPORT_BODY_BUDGET) return
     when (message.role) {
         AiMessageRole.USER -> if (options.includeUser) appendUserMessage(out, message)
         AiMessageRole.ASSISTANT -> appendAssistantMessage(out, message, options)
@@ -191,6 +209,7 @@ private fun appendAssistantMessage(
     // reasoning + content，不会把同一段正文重复写两遍。
     val parts = message.effectiveParts()
     parts.forEach { part ->
+        if (out.length >= EXPORT_BODY_BUDGET) return@forEach
         when (part) {
             is AiMessagePart.Reasoning -> {
                 if (!options.includeThinking) return@forEach
@@ -282,7 +301,19 @@ suspend fun writeExportToUri(
 
 private fun truncate(text: String, limit: Int): String {
     if (text.length <= limit) return text
-    return text.take(limit) + "\n…（内容过长已截断）"
+    return text.substring(0, safeCharPrefixLength(text, limit)) + "\n…（内容过长已截断）"
+}
+
+/** 截断位置避开代理对中间，避免把 emoji 等补充平面字符从中间切开。 */
+private fun safeCharPrefixLength(text: CharSequence, limit: Int): Int {
+    var end = limit.coerceIn(0, text.length)
+    if (end in 1 until text.length &&
+        Character.isHighSurrogate(text[end - 1]) &&
+        Character.isLowSurrogate(text[end])
+    ) {
+        end -= 1
+    }
+    return end
 }
 
 private const val DEFAULT_TITLE = "AI 对话"

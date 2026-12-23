@@ -128,8 +128,8 @@ class AiConversationExportTest {
 
     @Test
     fun `tool arguments and result are truncated summaries`() {
-        val longArgs = "{\"cmd\":\"" + "x".repeat(2000) + "\"}"
-        val longResult = "y".repeat(2000)
+        val longArgs = "{\"cmd\":\"" + "x".repeat(DETAIL_TRUNCATE_LIMIT + 1000) + "\"}"
+        val longResult = "y".repeat(DETAIL_TRUNCATE_LIMIT + 1000)
         val message = AiChatMessage(
             id = "t1",
             role = AiMessageRole.TOOL,
@@ -145,6 +145,64 @@ class AiConversationExportTest {
         assertTrue(md.contains("结果："))
         assertTrue(md.contains("已截断"))
         assertFalse(md.contains(longResult))
+        assertFalse(md.contains(longArgs))
+    }
+
+    @Test
+    fun `body and tool detail limits are relaxed and only cut past the new caps`() {
+        val bodyWithin = "正".repeat(BODY_TRUNCATE_LIMIT - 100)
+        val detailWithin = "工".repeat(DETAIL_TRUNCATE_LIMIT - 100)
+        val under = AiChatMessage(
+            id = "a0",
+            role = AiMessageRole.ASSISTANT,
+            content = bodyWithin,
+        )
+        val underTool = AiChatMessage(
+            id = "t0",
+            role = AiMessageRole.TOOL,
+            content = detailWithin,
+            toolName = "run_shell",
+            toolArguments = detailWithin,
+        )
+
+        val underMd = buildConversationMarkdown("会话", FIXED_MILLIS, listOf(under, underTool))
+        assertTrue(underMd.contains(bodyWithin))
+        assertTrue(underMd.contains(detailWithin))
+        assertFalse(underMd.contains("内容过长已截断"))
+
+        val overBody = "超".repeat(BODY_TRUNCATE_LIMIT + 500)
+        val overDetail = "详".repeat(DETAIL_TRUNCATE_LIMIT + 500)
+        val over = AiChatMessage(id = "a1", role = AiMessageRole.ASSISTANT, content = overBody)
+        val overTool = AiChatMessage(
+            id = "t1",
+            role = AiMessageRole.TOOL,
+            content = overDetail,
+            toolName = "run_shell",
+            toolArguments = overDetail,
+        )
+
+        val overMd = buildConversationMarkdown("会话", FIXED_MILLIS, listOf(over, overTool))
+        assertFalse(overMd.contains(overBody))
+        assertFalse(overMd.contains(overDetail))
+        assertTrue(overMd.contains("超".repeat(BODY_TRUNCATE_LIMIT) + "\n…（内容过长已截断）"))
+        assertTrue(overMd.contains("详".repeat(DETAIL_TRUNCATE_LIMIT) + "\n…（内容过长已截断）"))
+    }
+
+    @Test
+    fun `markdown export is hard capped with notice and footer kept`() {
+        val messages = (1..12).map { index ->
+            AiChatMessage(
+                id = "a$index",
+                role = AiMessageRole.ASSISTANT,
+                content = "长".repeat(BODY_TRUNCATE_LIMIT),
+            )
+        }
+
+        val md = buildConversationMarkdown("超长会话", FIXED_MILLIS, messages)
+
+        assertTrue("total chars=${md.length}", md.length <= MAX_EXPORT_TOTAL_CHARS)
+        assertTrue(md.contains("导出内容过长，后续已截断"))
+        assertTrue(md.endsWith("由 TsukiSU AI 助手导出。\n"))
     }
 
     @Test

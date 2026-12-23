@@ -45,9 +45,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 
 private const val SHARE_BRAND = "TsukiSU"
-private const val SHARE_PAGE_WIDTH = 1080
 private const val SHARE_PAGE_MIN_HEIGHT = 900
-private const val SHARE_PAGE_MAX_HEIGHT = 6000
 private const val SHARE_OUTER = 48
 private const val SHARE_CARD_RADIUS = 36f
 private const val SHARE_CONTENT_LEFT = 104
@@ -57,13 +55,7 @@ private const val SHARE_BODY_TOP = 198
 private const val SHARE_FOOTER_HEIGHT = 140
 private const val SHARE_BOTTOM_MARGIN = 36
 private const val SHARE_BODY_MAX = SHARE_PAGE_MAX_HEIGHT - SHARE_BODY_TOP - SHARE_FOOTER_HEIGHT - SHARE_BOTTOM_MARGIN
-private const val SHARE_IMAGE_MAX_HEIGHT = 1200
-private const val SHARE_IMAGE_MAX_DECODE_SIDE = 1600
-private const val SHARE_IMAGE_MAX_BYTES = 12L * 1024 * 1024
-private const val SHARE_IMAGE_MAX_URL = 4096
 private const val SHARE_WEBP_QUALITY = 92
-private const val SHARE_PROCESS_TEXT_LIMIT = 4000
-private const val SHARE_TOOL_TEXT_LIMIT = 1500
 private const val SHARE_MESSAGE_GAP = 18
 
 // 用户气泡内的附件缩略图 / 文件卡片尺寸（像素，按 1080 宽分享图的坐标体系）。
@@ -300,6 +292,18 @@ private class ShareContentBuilder(
     private val breaks = sortedSetOf<Int>()
     private val imageCache = HashMap<String, Bitmap?>()
     private val images = mutableListOf<Bitmap>()
+    private var decodedImagePixels = 0L
+
+    /** 位图进入缓存 / 绘制列表前统一走像素预算；超预算立即回收并回退成占位块，避免多图累计 OOM。 */
+    private fun claimImageBudget(bitmap: Bitmap?): Bitmap? {
+        bitmap ?: return null
+        if (!shareDecodeWithinBudget(decodedImagePixels, bitmap.width, bitmap.height)) {
+            if (!bitmap.isRecycled) bitmap.recycle()
+            return null
+        }
+        decodedImagePixels += bitmap.width.toLong() * bitmap.height.toLong()
+        return bitmap
+    }
 
     fun build(): ShareContent {
         try {
@@ -331,7 +335,11 @@ private class ShareContentBuilder(
                     if (includeThinkingAndTools && part.text.isNotBlank()) {
                         cursor = addSubheading(context.getString(R.string.ai_share_thinking_label), cursor)
                         cursor = addBlocks(
-                            parseAiMarkdown(part.text.take(SHARE_PROCESS_TEXT_LIMIT), Color(palette.accent), Color(palette.codeBg)),
+                            parseAiMarkdown(
+                                truncateShareText(part.text, SHARE_PROCESS_TEXT_LIMIT),
+                                Color(palette.accent),
+                                Color(palette.codeBg),
+                            ),
                             0,
                             cursor,
                             SHARE_CONTENT_WIDTH,
@@ -341,7 +349,11 @@ private class ShareContentBuilder(
                 is AiMessagePart.Text -> {
                     if (part.text.isNotBlank()) {
                         cursor = addBlocks(
-                            parseAiMarkdown(part.text, Color(palette.accent), Color(palette.codeBg)),
+                            parseAiMarkdown(
+                                truncateShareText(part.text, SHARE_BODY_TEXT_LIMIT),
+                                Color(palette.accent),
+                                Color(palette.codeBg),
+                            ),
                             0,
                             cursor,
                             SHARE_CONTENT_WIDTH,
@@ -364,7 +376,7 @@ private class ShareContentBuilder(
             if (args.isNotEmpty()) {
                 cursor = addProcessText(
                     context.getString(R.string.ai_share_tool_args_label),
-                    args.take(SHARE_TOOL_TEXT_LIMIT),
+                    truncateShareText(args, SHARE_TOOL_TEXT_LIMIT),
                     cursor,
                 )
             }
@@ -372,7 +384,7 @@ private class ShareContentBuilder(
             if (result.isNotEmpty()) {
                 cursor = addProcessText(
                     context.getString(R.string.ai_share_tool_result_label),
-                    result.take(SHARE_TOOL_TEXT_LIMIT),
+                    truncateShareText(result, SHARE_TOOL_TEXT_LIMIT),
                     cursor,
                 )
             }
@@ -386,7 +398,15 @@ private class ShareContentBuilder(
         if (text.isEmpty()) return y
         var cursor = addSubheading(context.getString(R.string.ai_share_error_label), y, muted = true)
         val paint = textPaint(28f, palette.muted)
-        cursor = addText(SpannableString(text.take(SHARE_PROCESS_TEXT_LIMIT)), paint, 0, cursor, SHARE_CONTENT_WIDTH, 1.45f, 18)
+        cursor = addText(
+            SpannableString(truncateShareText(text, SHARE_PROCESS_TEXT_LIMIT)),
+            paint,
+            0,
+            cursor,
+            SHARE_CONTENT_WIDTH,
+            1.45f,
+            18,
+        )
         return cursor + SHARE_MESSAGE_GAP
     }
 
@@ -432,7 +452,11 @@ private class ShareContentBuilder(
             it.isEmpty() || (fileOnlyPlaceholder != null && it == fileOnlyPlaceholder)
         }.orEmpty()
         val body = if (shownText.isNotEmpty()) {
-            val wrapped = wrapLongLines(shownText, bodyPaint, innerMax)
+            val wrapped = wrapLongLines(
+                truncateShareText(shownText, SHARE_BODY_TEXT_LIMIT),
+                bodyPaint,
+                innerMax,
+            )
             layoutOf(SpannableString(wrapped), bodyPaint, innerMax, 1.45f)
         } else {
             null
@@ -538,7 +562,9 @@ private class ShareContentBuilder(
     }
 
     private fun layoutUserThumbs(userImages: List<AiImage>, maxWidth: Int): UserThumbGrid {
-        val placed = userImages.map { image -> decodeShareUserImage(image) }
+        val placed = userImages.map { image -> claimImageBudget(decodeShareUserImage(image)) }
+        // 提前登记到统一回收列表，避免构建中途异常时缩略图位图漏回收。
+        placed.forEach { bitmap -> if (bitmap != null && images.none { it === bitmap }) images += bitmap }
         val items = mutableListOf<UserThumbItem>()
         var rowLeft = 0
         var rowTop = 0
@@ -595,7 +621,7 @@ private class ShareContentBuilder(
             val path = raw.trim()
             if (path.isEmpty()) continue
             val bitmap = imageCache.getOrPut("local:$path") {
-                runCatching { loadShareLocalImage(context, path) }.getOrNull()
+                claimImageBudget(runCatching { loadShareLocalImage(context, path) }.getOrNull())
             }
             if (bitmap == null) {
                 val label = "🖼 " + (File(path).name.ifBlank { path }).take(160)
@@ -686,7 +712,7 @@ private class ShareContentBuilder(
 
     private fun addImage(block: AiMarkdownBlock.Image, x: Int, y: Int, width: Int): Int {
         val bitmap = imageCache.getOrPut(block.url) {
-            runCatching { loadShareImage(block.url) }.getOrNull()
+            claimImageBudget(runCatching { loadShareImage(block.url) }.getOrNull())
         }
         if (bitmap == null) return addImagePlaceholder(block, x, y, width)
         if (images.none { it === bitmap }) images += bitmap
@@ -1113,6 +1139,7 @@ private fun decodeShareBitmap(bytes: ByteArray): Bitmap? {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
     if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+    if (bounds.outWidth.toLong() * bounds.outHeight > 100_000_000L) return null
     var sample = 1
     while (maxOf(bounds.outWidth, bounds.outHeight) / sample > SHARE_IMAGE_MAX_DECODE_SIDE) sample *= 2
     return BitmapFactory.decodeByteArray(
