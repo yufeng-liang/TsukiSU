@@ -39,6 +39,16 @@ class AiBackgroundTaskTest {
     )
 
     @Test
+    fun `topbar entry shows only while a background task is running`() {
+        assertFalse(hasRunningBackgroundTask(null))
+        assertTrue(hasRunningBackgroundTask(state("d", AiModuleFlashPhase.DOWNLOADING)))
+        assertTrue(hasRunningBackgroundTask(state("f", AiModuleFlashPhase.FLASHING)))
+        assertFalse(hasRunningBackgroundTask(state("s", AiModuleFlashPhase.SUCCESS, finishedAt = 2_000L)))
+        assertFalse(hasRunningBackgroundTask(state("x", AiModuleFlashPhase.FAILED, error = "boom")))
+        assertFalse(hasRunningBackgroundTask(state("c", AiModuleFlashPhase.CANCELLED)))
+    }
+
+    @Test
     fun `running phases map to RUNNING and terminals map to their status`() {
         assertEquals(
             AiBackgroundTaskStatus.RUNNING,

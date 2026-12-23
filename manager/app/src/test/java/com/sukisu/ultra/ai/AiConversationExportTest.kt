@@ -206,6 +206,111 @@ class AiConversationExportTest {
     }
 
     @Test
+    fun `share settings defaults match fixed product defaults`() {
+        val defaults = AiShareSettings()
+        assertEquals(AiShareScope.CURRENT_MESSAGE, defaults.scope)
+        assertEquals(AiShareFormat.IMAGE, defaults.format)
+        assertFalse(defaults.darkTheme)
+        assertTrue(defaults.includeUser)
+        assertFalse(defaults.includeThinkingTools)
+    }
+
+    @Test
+    fun `share messages current scope carries previous user and turn tools only`() {
+        val messages = listOf(
+            AiChatMessage(id = "u1", role = AiMessageRole.USER, content = "旧提问"),
+            AiChatMessage(id = "a1", role = AiMessageRole.ASSISTANT, content = "旧回答"),
+            AiChatMessage(id = "u2", role = AiMessageRole.USER, content = "当前提问"),
+            AiChatMessage(id = "t1", role = AiMessageRole.TOOL, content = "工具结果", toolName = "search"),
+            AiChatMessage(id = "a2", role = AiMessageRole.ASSISTANT, content = "当前回答"),
+            AiChatMessage(id = "u3", role = AiMessageRole.USER, content = "后续提问"),
+        )
+
+        val withUser = collectAiShareMessages(messages, "a2", AiShareScope.CURRENT_MESSAGE, includeUser = true)
+        assertEquals(listOf("u2", "a2", "t1"), withUser.map { it.id })
+
+        val withoutUser = collectAiShareMessages(messages, "a2", AiShareScope.CURRENT_MESSAGE, includeUser = false)
+        assertEquals(listOf("a2", "t1"), withoutUser.map { it.id })
+        assertTrue(hasUserQuestionForShare(messages, "a2", AiShareScope.CURRENT_MESSAGE))
+    }
+
+    @Test
+    fun `share markdown honors scope format toggles and whole conversation order`() {
+        val messages = listOf(
+            AiChatMessage(id = "u1", role = AiMessageRole.USER, content = "第一问"),
+            AiChatMessage(
+                id = "a1",
+                role = AiMessageRole.ASSISTANT,
+                content = "",
+                parts = listOf(
+                    AiMessagePart.Reasoning(text = "第一段思考"),
+                    AiMessagePart.Text(text = "第一答"),
+                ),
+            ),
+            AiChatMessage(
+                id = "t1",
+                role = AiMessageRole.TOOL,
+                content = "第一工具结果",
+                toolName = "run_shell",
+                toolArguments = "{\"cmd\":\"ls\"}",
+            ),
+            AiChatMessage(id = "u2", role = AiMessageRole.USER, content = "第二问"),
+            AiChatMessage(id = "a2", role = AiMessageRole.ASSISTANT, content = "第二答"),
+        )
+
+        val defaults = buildShareMarkdown(
+            title = "会话",
+            exportedAtMillis = FIXED_MILLIS,
+            messages = messages,
+            targetMessageId = "a2",
+            settings = AiShareSettings(),
+        )
+        assertTrue(defaults.contains("第二问"))
+        assertTrue(defaults.contains("第二答"))
+        assertFalse(defaults.contains("第一问"))
+        assertFalse(defaults.contains("第一答"))
+        assertFalse(defaults.contains("第一工具结果"))
+        assertFalse(defaults.contains("第一段思考"))
+
+        val wholeWithTools = buildShareMarkdown(
+            title = "会话",
+            exportedAtMillis = FIXED_MILLIS,
+            messages = messages,
+            targetMessageId = "a2",
+            settings = AiShareSettings(
+                scope = AiShareScope.WHOLE_CONVERSATION,
+                format = AiShareFormat.MARKDOWN,
+                includeUser = true,
+                includeThinkingTools = true,
+            ),
+        )
+        assertTrue(wholeWithTools.indexOf("第一问") < wholeWithTools.indexOf("第一答"))
+        assertTrue(wholeWithTools.indexOf("第一答") < wholeWithTools.indexOf("第一工具结果"))
+        assertTrue(wholeWithTools.indexOf("第一工具结果") < wholeWithTools.indexOf("第二问"))
+        assertTrue(wholeWithTools.contains("第一段思考"))
+        assertTrue(wholeWithTools.contains("第一工具结果"))
+        assertTrue(wholeWithTools.contains("第二答"))
+
+        val wholeNoUserNoProcess = buildShareMarkdown(
+            title = "会话",
+            exportedAtMillis = FIXED_MILLIS,
+            messages = messages,
+            targetMessageId = "a2",
+            settings = AiShareSettings(
+                scope = AiShareScope.WHOLE_CONVERSATION,
+                includeUser = false,
+                includeThinkingTools = false,
+            ),
+        )
+        assertFalse(wholeNoUserNoProcess.contains("第一问"))
+        assertFalse(wholeNoUserNoProcess.contains("第二问"))
+        assertFalse(wholeNoUserNoProcess.contains("第一工具结果"))
+        assertFalse(wholeNoUserNoProcess.contains("第一段思考"))
+        assertTrue(wholeNoUserNoProcess.contains("第一答"))
+        assertTrue(wholeNoUserNoProcess.contains("第二答"))
+    }
+
+    @Test
     fun `title newlines are collapsed to spaces`() {
         val md = buildConversationMarkdown("第一行\n第二行\r第三行", FIXED_MILLIS, emptyList())
         assertTrue(md.startsWith("# 第一行 第二行 第三行"))

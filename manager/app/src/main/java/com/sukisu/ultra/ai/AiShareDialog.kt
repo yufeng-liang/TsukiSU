@@ -18,6 +18,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,17 +28,20 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -57,7 +61,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,18 +71,23 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
-import androidx.core.content.edit
 import com.sukisu.ultra.ui.theme.isInDarkTheme
+import com.sukisu.ultra.ui.util.stableNavigationBarsPadding
+import com.sukisu.ultra.ui.util.stableStatusBarsPadding
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileOutputStream
 import java.util.concurrent.atomic.AtomicBoolean
 import top.yukonga.miuix.kmp.basic.Button as MiuixButton
 import top.yukonga.miuix.kmp.basic.ButtonDefaults as MiuixButtonDefaults
@@ -87,49 +95,13 @@ import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
 import top.yukonga.miuix.kmp.basic.IconButton as MiuixIconButton
 import top.yukonga.miuix.kmp.basic.Switch as MiuixSwitch
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
-
-
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import java.io.File
-import java.io.FileOutputStream
-import com.sukisu.ultra.ui.util.stableStatusBarsPadding
-import com.sukisu.ultra.ui.util.stableNavigationBarsPadding
-
-/** 分享图片弹窗上次使用的设置（是否包含提问、渲染主题），下次打开直接沿用。 */
-internal object AiSharePrefs {
-    private const val PREFS = "ai_assistant"
-    private const val KEY_INCLUDE_USER = "share_include_user"
-    private const val KEY_DARK_THEME = "share_dark_theme"
-
-    fun includeUser(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_INCLUDE_USER, false)
-
-    fun setIncludeUser(context: Context, value: Boolean) {
-        prefs(context).edit { putBoolean(KEY_INCLUDE_USER, value) }
-    }
-
-    fun darkTheme(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_DARK_THEME, false)
-
-    fun setDarkTheme(context: Context, value: Boolean) {
-        prefs(context).edit { putBoolean(KEY_DARK_THEME, value) }
-    }
-
-    private fun prefs(context: Context) =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-}
 
 /** 分享图导出的 MIME：与 AiShareImage 里的 .webp 产物保持一致。 */
 private const val SHARE_IMAGE_MIME = "image/webp"
+private const val SHARE_MARKDOWN_MIME = "text/markdown"
 
-/** 分享图的保存结果，用来决定提示文案。 */
-private enum class AiShareSaveOutcome {
-    Saved,
-    PermissionDenied,
-    Failed,
-}
-
-/** 「存入相册」按钮内的状态：结果直接替换按钮文字，不再在下方追加一行导致底部高度跳动。 */
+/** 导出按钮状态：图片保存到相册或 Markdown 写入 SAF 后复用同一套按钮文案。 */
 private enum class AiShareSaveButtonState {
     Idle,
     Saving,
@@ -138,53 +110,67 @@ private enum class AiShareSaveButtonState {
 }
 
 /**
- * 消息分享图：全屏预览 + 包含提问开关 + 浅/深样式 + 保存/分享。
- *
- * 图片由 [renderAiShareImages] 在后台线程渲染；切换开关或样式时自动重绘。
+ * 助手消息分享 / 导出预览：上方是实时预览（图片分页或 Markdown 文本），下方是可折叠设置区
+ * （范围 / 格式 / 图片深浅 / 是否包含提问 / 是否包含思考与工具过程）以及「导出」「分享」按钮。
+ * 默认值固定为：当前消息、图片、浅色、包含提问、不包含思考 / 工具。
  */
 @Composable
 internal fun AiShareDialog(
-    assistant: String,
-    title: String,
-    userPrompt: String?,
+    sessionTitle: String,
+    targetMessageId: String,
+    messages: List<AiChatMessage>,
     miuix: Boolean,
     onDismiss: () -> Unit,
-    userImages: List<AiImage> = emptyList(),
-    userFiles: List<AiFileAttachment> = emptyList(),
-    assistantImages: List<String> = emptyList(),
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val canIncludeQuestion = !userPrompt.isNullOrBlank() || userImages.isNotEmpty() || userFiles.isNotEmpty()
-    // 上次用过的分享图设置会记住，下次打开直接沿用，不用再切一遍。
-    var includeUser by rememberSaveable { mutableStateOf(AiSharePrefs.includeUser(context)) }
-    var dark by rememberSaveable { mutableStateOf(AiSharePrefs.darkTheme(context)) }
+    var settings by remember { mutableStateOf(AiShareSettings()) }
+    var settingsExpanded by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<AiShareResult?>(null) }
     var generating by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var saveState by remember { mutableStateOf(AiShareSaveButtonState.Idle) }
     var attempt by remember { mutableIntStateOf(0) }
     var renderGeneration by remember { mutableIntStateOf(0) }
-    // 本次渲染产物目录：重绘 / 关闭弹窗时删除，避免旧目录残留到 24h TTL。
+    var pendingExportMarkdown by remember { mutableStateOf<String?>(null) }
     val latestOutputDir = remember { mutableStateOf<File?>(null) }
-    // 24h 过期缓存目录只需在弹窗打开时扫一次，切深浅色/开关不必每次重扫。
     val cacheCleaned = remember { AtomicBoolean(false) }
+
+    val canIncludeUser = hasUserQuestionForShare(messages, targetMessageId, settings.scope)
+    val scopedMessages = collectAiShareMessages(
+        messages = messages,
+        targetMessageId = targetMessageId,
+        scope = settings.scope,
+        includeUser = settings.includeUser,
+    )
+    val markdownPreview = if (settings.format == AiShareFormat.MARKDOWN) {
+        buildShareMarkdown(
+            title = sessionTitle,
+            exportedAtMillis = System.currentTimeMillis(),
+            messages = messages,
+            targetMessageId = targetMessageId,
+            settings = settings,
+        )
+    } else {
+        null
+    }
 
     DisposableEffect(Unit) {
         onDispose { cleanupAiShareOutputDir(latestOutputDir.value) }
     }
 
-    LaunchedEffect(includeUser, dark, attempt) {
-        val generation = ++renderGeneration
-        generating = true
-        error = null
-        saveState = AiShareSaveButtonState.Idle
-        result = null
-        // 切换提问开关 / 深浅色 / 重试前，先清掉上一次渲染产物：
-        // 只有本次渲染成功才保留目录，取消/失败都在 finally 里自我清理，
-        // 避免快速切换时旧任务写出的目录被新任务覆盖丢失引用。
+    LaunchedEffect(settings, attempt) {
         cleanupAiShareOutputDir(latestOutputDir.value)
         latestOutputDir.value = null
+        saveState = AiShareSaveButtonState.Idle
+        result = null
+        error = null
+        if (settings.format != AiShareFormat.IMAGE) {
+            generating = false
+            return@LaunchedEffect
+        }
+        val generation = ++renderGeneration
+        generating = true
         val output = newAiShareOutputDir(context)
         latestOutputDir.value = output
         var keepOutput = false
@@ -194,15 +180,11 @@ internal fun AiShareDialog(
                 val job = coroutineContext[Job]
                 renderAiShareImages(
                     context = context,
-                    assistant = assistant,
-                    title = title,
-                    user = userPrompt,
-                    includeUser = includeUser && canIncludeQuestion,
-                    dark = dark,
+                    title = sessionTitle,
+                    messages = scopedMessages,
+                    includeThinkingAndTools = settings.includeThinkingTools,
+                    dark = settings.darkTheme,
                     outputRoot = output,
-                    userImages = userImages,
-                    userFiles = userFiles,
-                    assistantImages = assistantImages,
                     isCancelled = { job?.isActive == false },
                 )
             }
@@ -262,7 +244,7 @@ internal fun AiShareDialog(
         }
     }
 
-    fun requestSave() {
+    fun requestImageSave() {
         if (Build.VERSION.SDK_INT <= 28 &&
             ContextCompat.checkSelfPermission(
                 context,
@@ -275,7 +257,96 @@ internal fun AiShareDialog(
         }
     }
 
+    val exportMarkdownLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument(SHARE_MARKDOWN_MIME),
+    ) { uri ->
+        val markdown = pendingExportMarkdown
+        pendingExportMarkdown = null
+        if (uri != null && markdown != null) {
+            saveState = AiShareSaveButtonState.Saving
+            scope.launch {
+                val ok = writeExportToUri(context, uri, markdown)
+                saveState = if (ok) AiShareSaveButtonState.Saved else AiShareSaveButtonState.Failed
+                Toast.makeText(
+                    context,
+                    context.getString(if (ok) R.string.ai_share_exported else R.string.ai_share_export_failed),
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+        }
+    }
+
+    fun exportNow() {
+        if (saveState == AiShareSaveButtonState.Saving) return
+        if (settings.format == AiShareFormat.IMAGE) {
+            requestImageSave()
+            return
+        }
+        val now = System.currentTimeMillis()
+        pendingExportMarkdown = buildShareMarkdown(
+            title = sessionTitle,
+            exportedAtMillis = now,
+            messages = messages,
+            targetMessageId = targetMessageId,
+            settings = settings,
+        )
+        exportMarkdownLauncher.launch(safeExportFileName(sessionTitle, now) + ".md")
+    }
+
     fun shareNow() {
+        if (settings.format == AiShareFormat.MARKDOWN) {
+            val now = System.currentTimeMillis()
+            val markdown = buildShareMarkdown(
+                title = sessionTitle,
+                exportedAtMillis = now,
+                messages = messages,
+                targetMessageId = targetMessageId,
+                settings = settings,
+            )
+            scope.launch {
+                val dir = latestOutputDir.value ?: newAiShareOutputDir(context).also {
+                    latestOutputDir.value = it
+                }
+                val uri = withContext(Dispatchers.IO) {
+                    runCatching {
+                        dir.mkdirs()
+                        val file = File(dir, safeExportFileName(sessionTitle, now) + ".md")
+                        file.writeBytes(markdown.toByteArray(Charsets.UTF_8))
+                        FileProvider.getUriForFile(
+                            context,
+                            context.packageName + ".fileprovider",
+                            file,
+                        )
+                    }.getOrNull()
+                }
+                if (uri == null) {
+                    Toast.makeText(
+                        context,
+                        context.getString(R.string.ai_share_failed),
+                        Toast.LENGTH_LONG,
+                    ).show()
+                } else {
+                    runCatching {
+                        val intent = Intent(Intent.ACTION_SEND).apply {
+                            type = SHARE_MARKDOWN_MIME
+                            putExtra(Intent.EXTRA_STREAM, uri)
+                            putExtra(Intent.EXTRA_SUBJECT, sessionTitle)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        context.startActivity(
+                            Intent.createChooser(intent, context.getString(R.string.ai_share_share)),
+                        )
+                    }.onFailure {
+                        Toast.makeText(
+                            context,
+                            context.getString(R.string.ai_share_failed),
+                            Toast.LENGTH_LONG,
+                        ).show()
+                    }
+                }
+            }
+            return
+        }
         val files = result?.files ?: return
         runCatching {
             val uris = ArrayList<Uri>(files.size)
@@ -310,6 +381,21 @@ internal fun AiShareDialog(
         }
     }
 
+    val exportLabel = when (saveState) {
+        AiShareSaveButtonState.Idle -> stringResource(R.string.ai_share_export)
+        AiShareSaveButtonState.Saving -> stringResource(R.string.ai_share_exporting)
+        AiShareSaveButtonState.Saved -> stringResource(R.string.ai_share_exported)
+        AiShareSaveButtonState.Failed -> stringResource(R.string.ai_share_export_failed)
+    }
+    val exportEnabled = when (settings.format) {
+        AiShareFormat.IMAGE -> result != null && !generating && saveState != AiShareSaveButtonState.Saving
+        AiShareFormat.MARKDOWN -> saveState != AiShareSaveButtonState.Saving
+    }
+    val shareEnabled = when (settings.format) {
+        AiShareFormat.IMAGE -> result != null && !generating
+        AiShareFormat.MARKDOWN -> true
+    }
+
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(
@@ -324,21 +410,18 @@ internal fun AiShareDialog(
                 result = result,
                 generating = generating,
                 error = error,
-                includeUser = includeUser,
-                canIncludeQuestion = canIncludeQuestion,
-                onIncludeUserChange = {
-                    includeUser = it
-                    AiSharePrefs.setIncludeUser(context, it)
-                },
-                dark = dark,
-                onDarkChange = {
-                    dark = it
-                    AiSharePrefs.setDarkTheme(context, it)
-                },
-                saveState = saveState,
+                markdownPreview = markdownPreview,
+                settings = settings,
+                onSettingsChange = { settings = it },
+                settingsExpanded = settingsExpanded,
+                onSettingsExpandedChange = { settingsExpanded = it },
+                canIncludeUser = canIncludeUser,
+                exportLabel = exportLabel,
+                exportEnabled = exportEnabled,
+                shareEnabled = shareEnabled,
                 onDismiss = onDismiss,
                 onRetry = { attempt++ },
-                onSave = ::requestSave,
+                onExport = ::exportNow,
                 onShare = ::shareNow,
             )
         } else {
@@ -346,24 +429,41 @@ internal fun AiShareDialog(
                 result = result,
                 generating = generating,
                 error = error,
-                includeUser = includeUser,
-                canIncludeQuestion = canIncludeQuestion,
-                onIncludeUserChange = {
-                    includeUser = it
-                    AiSharePrefs.setIncludeUser(context, it)
-                },
-                dark = dark,
-                onDarkChange = {
-                    dark = it
-                    AiSharePrefs.setDarkTheme(context, it)
-                },
-                saveState = saveState,
+                markdownPreview = markdownPreview,
+                settings = settings,
+                onSettingsChange = { settings = it },
+                settingsExpanded = settingsExpanded,
+                onSettingsExpandedChange = { settingsExpanded = it },
+                canIncludeUser = canIncludeUser,
+                exportLabel = exportLabel,
+                exportEnabled = exportEnabled,
+                shareEnabled = shareEnabled,
                 onDismiss = onDismiss,
                 onRetry = { attempt++ },
-                onSave = ::requestSave,
+                onExport = ::exportNow,
                 onShare = ::shareNow,
             )
         }
+    }
+}
+
+@Composable
+private fun AiShareSettingsSummary(settings: AiShareSettings): String {
+    val scope = stringResource(
+        if (settings.scope == AiShareScope.CURRENT_MESSAGE) R.string.ai_share_scope_current
+        else R.string.ai_share_scope_whole,
+    )
+    val format = stringResource(
+        if (settings.format == AiShareFormat.IMAGE) R.string.ai_share_format_image
+        else R.string.ai_share_format_markdown,
+    )
+    return if (settings.format == AiShareFormat.IMAGE) {
+        val theme = stringResource(
+            if (settings.darkTheme) R.string.ai_share_style_dark else R.string.ai_share_style_light,
+        )
+        "$scope · $format · $theme"
+    } else {
+        "$scope · $format"
     }
 }
 
@@ -372,15 +472,18 @@ private fun AiShareDialogContentMaterial(
     result: AiShareResult?,
     generating: Boolean,
     error: String?,
-    includeUser: Boolean,
-    canIncludeQuestion: Boolean,
-    onIncludeUserChange: (Boolean) -> Unit,
-    dark: Boolean,
-    onDarkChange: (Boolean) -> Unit,
-    saveState: AiShareSaveButtonState,
+    markdownPreview: String?,
+    settings: AiShareSettings,
+    onSettingsChange: (AiShareSettings) -> Unit,
+    settingsExpanded: Boolean,
+    onSettingsExpandedChange: (Boolean) -> Unit,
+    canIncludeUser: Boolean,
+    exportLabel: String,
+    exportEnabled: Boolean,
+    shareEnabled: Boolean,
     onDismiss: () -> Unit,
     onRetry: () -> Unit,
-    onSave: () -> Unit,
+    onExport: () -> Unit,
     onShare: () -> Unit,
 ) {
     Column(
@@ -416,6 +519,7 @@ private fun AiShareDialogContentMaterial(
                 result = result,
                 generating = generating,
                 error = error,
+                markdown = markdownPreview,
                 onRetry = onRetry,
                 background = MaterialTheme.colorScheme.surfaceBright,
                 contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -427,64 +531,107 @@ private fun AiShareDialogContentMaterial(
             color = MaterialTheme.colorScheme.surfaceContainer,
         ) {
             Column(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (canIncludeQuestion) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = stringResource(R.string.ai_share_include_question),
-                                style = MaterialTheme.typography.titleSmall,
-                            )
-                            Text(
-                                text = stringResource(R.string.ai_share_include_question_summary),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { onSettingsExpandedChange(!settingsExpanded) }
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.ai_share_settings),
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                        Text(
+                            text = AiShareSettingsSummary(settings),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Icon(
+                        imageVector = if (settingsExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                        contentDescription = stringResource(
+                            if (settingsExpanded) R.string.ai_question_collapse else R.string.ai_question_expand,
+                        ),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (settingsExpanded) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 220.dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        AiShareSettingGroupMaterial(stringResource(R.string.ai_share_settings_scope)) {
+                            AiShareCapsuleMaterial(
+                                options = listOf(
+                                    AiShareScope.CURRENT_MESSAGE to R.string.ai_share_scope_current,
+                                    AiShareScope.WHOLE_CONVERSATION to R.string.ai_share_scope_whole,
+                                ),
+                                selected = settings.scope,
+                                onSelect = { onSettingsChange(settings.copy(scope = it)) },
                             )
                         }
-                        Switch(
-                            checked = includeUser,
-                            onCheckedChange = onIncludeUserChange,
-                            enabled = !generating,
+                        AiShareSettingGroupMaterial(stringResource(R.string.ai_share_settings_format)) {
+                            AiShareCapsuleMaterial(
+                                options = listOf(
+                                    AiShareFormat.IMAGE to R.string.ai_share_format_image,
+                                    AiShareFormat.MARKDOWN to R.string.ai_share_format_markdown,
+                                ),
+                                selected = settings.format,
+                                onSelect = { onSettingsChange(settings.copy(format = it)) },
+                            )
+                        }
+                        if (settings.format == AiShareFormat.IMAGE) {
+                            AiShareSettingGroupMaterial(stringResource(R.string.ai_share_settings_theme)) {
+                                AiShareCapsuleMaterial(
+                                    options = listOf(
+                                        false to R.string.ai_share_style_light,
+                                        true to R.string.ai_share_style_dark,
+                                    ),
+                                    selected = settings.darkTheme,
+                                    onSelect = { onSettingsChange(settings.copy(darkTheme = it)) },
+                                )
+                            }
+                        }
+                        AiShareSwitchRowMaterial(
+                            label = stringResource(R.string.ai_share_include_question),
+                            checked = settings.includeUser && canIncludeUser,
+                            enabled = canIncludeUser,
+                            onCheckedChange = { onSettingsChange(settings.copy(includeUser = it)) },
+                        )
+                        AiShareSwitchRowMaterial(
+                            label = stringResource(R.string.ai_share_include_thinking_tools),
+                            checked = settings.includeThinkingTools,
+                            enabled = true,
+                            onCheckedChange = { onSettingsChange(settings.copy(includeThinkingTools = it)) },
                         )
                     }
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Text(
-                        text = stringResource(R.string.ai_share_render_theme),
-                        style = MaterialTheme.typography.titleSmall,
-                        modifier = Modifier.weight(1f),
-                    )
-                    AiShareThemeCapsuleMaterial(
-                        dark = dark,
-                        enabled = !generating,
-                        onDarkChange = onDarkChange,
-                    )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    val saveEnabled = result != null && !generating && saveState != AiShareSaveButtonState.Saving
                     OutlinedButton(
-                        onClick = onSave,
+                        onClick = onExport,
                         modifier = Modifier.weight(1f),
-                        enabled = saveEnabled,
+                        enabled = exportEnabled,
                     ) {
-                        Text(
-                            when (saveState) {
-                                AiShareSaveButtonState.Idle -> stringResource(R.string.ai_share_save)
-                                AiShareSaveButtonState.Saving -> stringResource(R.string.ai_share_saving)
-                                AiShareSaveButtonState.Saved -> stringResource(R.string.ai_share_saved)
-                                AiShareSaveButtonState.Failed -> stringResource(R.string.ai_share_save_failed)
-                            },
-                        )
+                        Text(exportLabel)
                     }
                     Button(
                         onClick = onShare,
                         modifier = Modifier.weight(1f),
-                        enabled = result != null && !generating,
+                        enabled = shareEnabled,
                     ) {
                         Text(stringResource(R.string.ai_share_share))
                     }
@@ -495,47 +642,92 @@ private fun AiShareDialogContentMaterial(
 }
 
 @Composable
-private fun AiShareThemeCapsuleMaterial(
-    dark: Boolean,
+private fun AiShareSettingGroupMaterial(label: String, content: @Composable () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        content()
+    }
+}
+
+@Composable
+private fun AiShareSwitchRowMaterial(
+    label: String,
+    checked: Boolean,
     enabled: Boolean,
-    onDarkChange: (Boolean) -> Unit,
+    onCheckedChange: (Boolean) -> Unit,
 ) {
     Row(
         modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = enabled) { onCheckedChange(!checked) },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.weight(1f),
+            color = if (enabled) {
+                MaterialTheme.colorScheme.onSurface
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+            },
+        )
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            enabled = enabled,
+        )
+    }
+}
+
+@Composable
+private fun <T> AiShareCapsuleMaterial(
+    options: List<Pair<T, Int>>,
+    selected: T,
+    onSelect: (T) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
             .clip(RoundedCornerShape(50))
             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
             .padding(3.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        listOf(false to R.string.ai_share_style_light, true to R.string.ai_share_style_dark)
-            .forEach { (optionDark, labelRes) ->
-                val selected = dark == optionDark
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(
-                            if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
-                        )
-                        .selectable(
-                            selected = selected,
-                            enabled = enabled,
-                            role = Role.RadioButton,
-                            onClick = { onDarkChange(optionDark) },
-                        )
-                        .padding(horizontal = 16.dp, vertical = 6.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = stringResource(labelRes),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (selected) {
-                            MaterialTheme.colorScheme.onPrimary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
+        options.forEach { (value, labelRes) ->
+            val isSelected = selected == value
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(50))
+                    .background(
+                        if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent,
                     )
-                }
+                    .selectable(
+                        selected = isSelected,
+                        role = Role.RadioButton,
+                        onClick = { onSelect(value) },
+                    )
+                    .padding(horizontal = 8.dp, vertical = 7.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = stringResource(labelRes),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (isSelected) {
+                        MaterialTheme.colorScheme.onPrimary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
+        }
     }
 }
 
@@ -544,15 +736,18 @@ private fun AiShareDialogContentMiuix(
     result: AiShareResult?,
     generating: Boolean,
     error: String?,
-    includeUser: Boolean,
-    canIncludeQuestion: Boolean,
-    onIncludeUserChange: (Boolean) -> Unit,
-    dark: Boolean,
-    onDarkChange: (Boolean) -> Unit,
-    saveState: AiShareSaveButtonState,
+    markdownPreview: String?,
+    settings: AiShareSettings,
+    onSettingsChange: (AiShareSettings) -> Unit,
+    settingsExpanded: Boolean,
+    onSettingsExpandedChange: (Boolean) -> Unit,
+    canIncludeUser: Boolean,
+    exportLabel: String,
+    exportEnabled: Boolean,
+    shareEnabled: Boolean,
     onDismiss: () -> Unit,
     onRetry: () -> Unit,
-    onSave: () -> Unit,
+    onExport: () -> Unit,
     onShare: () -> Unit,
 ) {
     Column(
@@ -590,6 +785,7 @@ private fun AiShareDialogContentMiuix(
                 result = result,
                 generating = generating,
                 error = error,
+                markdown = markdownPreview,
                 onRetry = onRetry,
                 background = MiuixTheme.colorScheme.surfaceContainerHigh,
                 contentColor = MiuixTheme.colorScheme.onSurfaceVariantSummary,
@@ -602,67 +798,109 @@ private fun AiShareDialogContentMiuix(
                     MiuixTheme.colorScheme.surface,
                     RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
                 )
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (canIncludeQuestion) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        MiuixText(
-                            text = stringResource(R.string.ai_share_include_question),
-                            style = MiuixTheme.textStyles.body1,
-                            color = MiuixTheme.colorScheme.onSurface,
-                        )
-                        MiuixText(
-                            text = stringResource(R.string.ai_share_include_question_summary),
-                            style = MiuixTheme.textStyles.footnote1,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable { onSettingsExpandedChange(!settingsExpanded) }
+                    .padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    MiuixText(
+                        text = stringResource(R.string.ai_share_settings),
+                        style = MiuixTheme.textStyles.title4,
+                        color = MiuixTheme.colorScheme.onSurface,
+                    )
+                    MiuixText(
+                        text = AiShareSettingsSummary(settings),
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                MiuixIcon(
+                    imageVector = if (settingsExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                    contentDescription = stringResource(
+                        if (settingsExpanded) R.string.ai_question_collapse else R.string.ai_question_expand,
+                    ),
+                    tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                )
+            }
+            if (settingsExpanded) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 220.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    AiShareSettingGroupMiuix(stringResource(R.string.ai_share_settings_scope)) {
+                        AiShareCapsuleMiuix(
+                            options = listOf(
+                                AiShareScope.CURRENT_MESSAGE to R.string.ai_share_scope_current,
+                                AiShareScope.WHOLE_CONVERSATION to R.string.ai_share_scope_whole,
+                            ),
+                            selected = settings.scope,
+                            onSelect = { onSettingsChange(settings.copy(scope = it)) },
                         )
                     }
-                    MiuixSwitch(
-                        checked = includeUser,
-                        onCheckedChange = onIncludeUserChange,
-                        enabled = !generating,
+                    AiShareSettingGroupMiuix(stringResource(R.string.ai_share_settings_format)) {
+                        AiShareCapsuleMiuix(
+                            options = listOf(
+                                AiShareFormat.IMAGE to R.string.ai_share_format_image,
+                                AiShareFormat.MARKDOWN to R.string.ai_share_format_markdown,
+                            ),
+                            selected = settings.format,
+                            onSelect = { onSettingsChange(settings.copy(format = it)) },
+                        )
+                    }
+                    if (settings.format == AiShareFormat.IMAGE) {
+                        AiShareSettingGroupMiuix(stringResource(R.string.ai_share_settings_theme)) {
+                            AiShareCapsuleMiuix(
+                                options = listOf(
+                                    false to R.string.ai_share_style_light,
+                                    true to R.string.ai_share_style_dark,
+                                ),
+                                selected = settings.darkTheme,
+                                onSelect = { onSettingsChange(settings.copy(darkTheme = it)) },
+                            )
+                        }
+                    }
+                    AiShareSwitchRowMiuix(
+                        label = stringResource(R.string.ai_share_include_question),
+                        checked = settings.includeUser && canIncludeUser,
+                        enabled = canIncludeUser,
+                        onCheckedChange = { onSettingsChange(settings.copy(includeUser = it)) },
+                    )
+                    AiShareSwitchRowMiuix(
+                        label = stringResource(R.string.ai_share_include_thinking_tools),
+                        checked = settings.includeThinkingTools,
+                        enabled = true,
+                        onCheckedChange = { onSettingsChange(settings.copy(includeThinkingTools = it)) },
                     )
                 }
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                MiuixText(
-                    text = stringResource(R.string.ai_share_render_theme),
-                    style = MiuixTheme.textStyles.body1,
-                    color = MiuixTheme.colorScheme.onSurface,
-                    modifier = Modifier.weight(1f),
-                )
-                AiShareThemeCapsuleMiuix(
-                    dark = dark,
-                    enabled = !generating,
-                    onDarkChange = onDarkChange,
-                )
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                val saveEnabled = result != null && !generating && saveState != AiShareSaveButtonState.Saving
                 MiuixButton(
-                    onClick = onSave,
+                    onClick = onExport,
                     modifier = Modifier.weight(1f),
-                    enabled = saveEnabled,
-                    colors = MiuixButtonDefaults.buttonColorsPrimary(),
+                    enabled = exportEnabled,
+                    colors = MiuixButtonDefaults.buttonColors(),
                 ) {
-                    MiuixText(
-                        when (saveState) {
-                            AiShareSaveButtonState.Idle -> stringResource(R.string.ai_share_save)
-                            AiShareSaveButtonState.Saving -> stringResource(R.string.ai_share_saving)
-                            AiShareSaveButtonState.Saved -> stringResource(R.string.ai_share_saved)
-                            AiShareSaveButtonState.Failed -> stringResource(R.string.ai_share_save_failed)
-                        },
-                    )
+                    MiuixText(exportLabel)
                 }
                 MiuixButton(
                     onClick = onShare,
                     modifier = Modifier.weight(1f),
-                    enabled = result != null && !generating,
+                    enabled = shareEnabled,
                     colors = MiuixButtonDefaults.buttonColorsPrimary(),
                 ) {
                     MiuixText(stringResource(R.string.ai_share_share))
@@ -673,47 +911,92 @@ private fun AiShareDialogContentMiuix(
 }
 
 @Composable
-private fun AiShareThemeCapsuleMiuix(
-    dark: Boolean,
+private fun AiShareSettingGroupMiuix(label: String, content: @Composable () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        MiuixText(
+            text = label,
+            style = MiuixTheme.textStyles.footnote1,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+        )
+        content()
+    }
+}
+
+@Composable
+private fun AiShareSwitchRowMiuix(
+    label: String,
+    checked: Boolean,
     enabled: Boolean,
-    onDarkChange: (Boolean) -> Unit,
+    onCheckedChange: (Boolean) -> Unit,
 ) {
     Row(
         modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = enabled) { onCheckedChange(!checked) },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        MiuixText(
+            text = label,
+            style = MiuixTheme.textStyles.body1,
+            color = if (enabled) {
+                MiuixTheme.colorScheme.onSurface
+            } else {
+                MiuixTheme.colorScheme.onSurfaceVariantSummary
+            },
+            modifier = Modifier.weight(1f),
+        )
+        MiuixSwitch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            enabled = enabled,
+        )
+    }
+}
+
+@Composable
+private fun <T> AiShareCapsuleMiuix(
+    options: List<Pair<T, Int>>,
+    selected: T,
+    onSelect: (T) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
             .clip(RoundedCornerShape(50))
             .background(MiuixTheme.colorScheme.surfaceContainerHigh)
             .padding(3.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        listOf(false to R.string.ai_share_style_light, true to R.string.ai_share_style_dark)
-            .forEach { (optionDark, labelRes) ->
-                val selected = dark == optionDark
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(
-                            if (selected) MiuixTheme.colorScheme.primary else Color.Transparent,
-                        )
-                        .selectable(
-                            selected = selected,
-                            enabled = enabled,
-                            role = Role.RadioButton,
-                            onClick = { onDarkChange(optionDark) },
-                        )
-                        .padding(horizontal = 16.dp, vertical = 6.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    MiuixText(
-                        text = stringResource(labelRes),
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = if (selected) {
-                            MiuixTheme.colorScheme.onPrimary
-                        } else {
-                            MiuixTheme.colorScheme.onSurfaceVariantSummary
-                        },
+        options.forEach { (value, labelRes) ->
+            val isSelected = selected == value
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(50))
+                    .background(
+                        if (isSelected) MiuixTheme.colorScheme.primary else Color.Transparent,
                     )
-                }
+                    .selectable(
+                        selected = isSelected,
+                        role = Role.RadioButton,
+                        onClick = { onSelect(value) },
+                    )
+                    .padding(horizontal = 8.dp, vertical = 7.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                MiuixText(
+                    text = stringResource(labelRes),
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = if (isSelected) {
+                        MiuixTheme.colorScheme.onPrimary
+                    } else {
+                        MiuixTheme.colorScheme.onSurfaceVariantSummary
+                    },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
+        }
     }
 }
 
@@ -722,6 +1005,7 @@ private fun AiSharePreview(
     result: AiShareResult?,
     generating: Boolean,
     error: String?,
+    markdown: String?,
     onRetry: () -> Unit,
     background: Color,
     contentColor: Color,
@@ -733,6 +1017,23 @@ private fun AiSharePreview(
         contentAlignment = Alignment.Center,
     ) {
         when {
+            markdown != null -> Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(14.dp),
+            ) {
+                SelectionContainer {
+                    Text(
+                        text = markdown,
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontFamily = FontFamily.Monospace,
+                        ),
+                        color = contentColor,
+                    )
+                }
+            }
+
             generating -> Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -845,6 +1146,13 @@ private fun decodeShareBitmap(file: File): Bitmap? {
     return runCatching { BitmapFactory.decodeFile(file.absolutePath, options) }.getOrNull()
 }
 
+/** 保存分享图的入口与结果枚举；与原有“存入相册”能力保持一致。 */
+private enum class AiShareSaveOutcome {
+    Saved,
+    PermissionDenied,
+    Failed,
+}
+
 private suspend fun saveAiShareImages(context: Context, files: List<File>): AiShareSaveOutcome =
     withContext(Dispatchers.IO) {
         if (files.isEmpty()) return@withContext AiShareSaveOutcome.Failed
@@ -884,11 +1192,11 @@ private fun saveViaMediaStore(context: Context, files: List<File>): Boolean {
         val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
             ?: return false
         try {
-        val opened = resolver.openOutputStream(uri)
-        if (opened == null) {
-            runCatching { resolver.delete(uri, null, null) }
-            return false
-        }
+            val opened = resolver.openOutputStream(uri)
+            if (opened == null) {
+                runCatching { resolver.delete(uri, null, null) }
+                return false
+            }
             opened.use { out ->
                 file.inputStream().use { input -> input.copyTo(out) }
             }

@@ -62,6 +62,9 @@ private const val SHARE_IMAGE_MAX_DECODE_SIDE = 1600
 private const val SHARE_IMAGE_MAX_BYTES = 12L * 1024 * 1024
 private const val SHARE_IMAGE_MAX_URL = 4096
 private const val SHARE_WEBP_QUALITY = 92
+private const val SHARE_PROCESS_TEXT_LIMIT = 4000
+private const val SHARE_TOOL_TEXT_LIMIT = 1500
+private const val SHARE_MESSAGE_GAP = 18
 
 // 用户气泡内的附件缩略图 / 文件卡片尺寸（像素，按 1080 宽分享图的坐标体系）。
 private const val USER_THUMB_BOX_W = 360
@@ -289,12 +292,8 @@ private data class ShareContent(
 private class ShareContentBuilder(
     private val context: Context,
     private val palette: SharePalette,
-    private val assistant: String,
-    private val user: String?,
-    private val userImages: List<AiImage>,
-    private val userFiles: List<AiFileAttachment>,
-    private val assistantImages: List<String>,
-    private val includeUser: Boolean,
+    private val messages: List<AiChatMessage>,
+    private val includeThinkingAndTools: Boolean,
     private val isCancelled: () -> Boolean = { false },
 ) {
     private val ops = mutableListOf<ShareOp>()
@@ -305,13 +304,15 @@ private class ShareContentBuilder(
     fun build(): ShareContent {
         try {
             var cursor = 0
-            val hasUserContent = !user.isNullOrBlank() || userImages.isNotEmpty() || userFiles.isNotEmpty()
-            if (includeUser && hasUserContent) cursor = addUserQuestion(user.orEmpty(), cursor)
-            val blocks = parseAiMarkdown(assistant, Color(palette.accent), Color(palette.codeBg))
-            cursor = addBlocks(blocks, 0, cursor, SHARE_CONTENT_WIDTH)
-            // 同轮工具生成的图片（MCP 抓图 / generate_image / 主题图）挂在工具消息上，不在正文里，
-            // 统一补在正文后面；正文里本来就有 Markdown 图片时依旧保持原位置不动。
-            cursor = addAssistantImages(assistantImages, 0, cursor, SHARE_CONTENT_WIDTH)
+            messages.forEach { message ->
+                if (isCancelled()) throw InterruptedException("Share image cancelled")
+                cursor = when (message.role) {
+                    AiMessageRole.USER -> addUserQuestion(message.content, message.images, message.files, cursor)
+                    AiMessageRole.ASSISTANT -> addAssistantMessage(message, cursor)
+                    AiMessageRole.TOOL -> addToolMessage(message, cursor)
+                    AiMessageRole.ERROR -> addErrorMessage(message, cursor)
+                }
+            }
             if (cursor <= 0) cursor = 1
             breaks += cursor
             return ShareContent(ops, breaks.toList(), cursor, images.toList())
@@ -321,7 +322,95 @@ private class ShareContentBuilder(
         }
     }
 
-    private fun addUserQuestion(text: String, y: Int): Int {
+    private fun addAssistantMessage(message: AiChatMessage, y: Int): Int {
+        var cursor = y
+        val before = cursor
+        message.effectiveParts().forEach { part ->
+            when (part) {
+                is AiMessagePart.Reasoning -> {
+                    if (includeThinkingAndTools && part.text.isNotBlank()) {
+                        cursor = addSubheading(context.getString(R.string.ai_share_thinking_label), cursor)
+                        cursor = addBlocks(
+                            parseAiMarkdown(part.text.take(SHARE_PROCESS_TEXT_LIMIT), Color(palette.accent), Color(palette.codeBg)),
+                            0,
+                            cursor,
+                            SHARE_CONTENT_WIDTH,
+                        )
+                    }
+                }
+                is AiMessagePart.Text -> {
+                    if (part.text.isNotBlank()) {
+                        cursor = addBlocks(
+                            parseAiMarkdown(part.text, Color(palette.accent), Color(palette.codeBg)),
+                            0,
+                            cursor,
+                            SHARE_CONTENT_WIDTH,
+                        )
+                    }
+                }
+            }
+        }
+        cursor = addAssistantImages(collectMessageImagePaths(listOf(message)), 0, cursor, SHARE_CONTENT_WIDTH)
+        return if (cursor > before) cursor + SHARE_MESSAGE_GAP else cursor
+    }
+
+    private fun addToolMessage(message: AiChatMessage, y: Int): Int {
+        var cursor = y
+        val before = cursor
+        if (includeThinkingAndTools) {
+            val name = message.toolName?.takeIf { it.isNotBlank() } ?: "tool"
+            cursor = addSubheading(context.getString(R.string.ai_share_tool_label, name), cursor)
+            val args = message.toolArguments.trim()
+            if (args.isNotEmpty()) {
+                cursor = addProcessText(
+                    context.getString(R.string.ai_share_tool_args_label),
+                    args.take(SHARE_TOOL_TEXT_LIMIT),
+                    cursor,
+                )
+            }
+            val result = message.content.trim()
+            if (result.isNotEmpty()) {
+                cursor = addProcessText(
+                    context.getString(R.string.ai_share_tool_result_label),
+                    result.take(SHARE_TOOL_TEXT_LIMIT),
+                    cursor,
+                )
+            }
+        }
+        cursor = addAssistantImages(collectMessageImagePaths(listOf(message)), 0, cursor, SHARE_CONTENT_WIDTH)
+        return if (cursor > before) cursor + SHARE_MESSAGE_GAP else cursor
+    }
+
+    private fun addErrorMessage(message: AiChatMessage, y: Int): Int {
+        val text = message.content.trim()
+        if (text.isEmpty()) return y
+        var cursor = addSubheading(context.getString(R.string.ai_share_error_label), y, muted = true)
+        val paint = textPaint(28f, palette.muted)
+        cursor = addText(SpannableString(text.take(SHARE_PROCESS_TEXT_LIMIT)), paint, 0, cursor, SHARE_CONTENT_WIDTH, 1.45f, 18)
+        return cursor + SHARE_MESSAGE_GAP
+    }
+
+    private fun addProcessText(label: String, text: String, y: Int): Int {
+        val labelPaint = textPaint(22f, palette.muted, bold = true)
+        val labelLayout = layoutOf(label, labelPaint, SHARE_CONTENT_WIDTH, 1f)
+        ops += ShareTextOp(labelLayout, 0, y)
+        breaks += y
+        breaks += y + labelLayout.height
+        val bodyPaint = textPaint(26f, palette.text)
+        val wrapped = wrapLongLines(text, bodyPaint, SHARE_CONTENT_WIDTH)
+        return addText(SpannableString(wrapped), bodyPaint, 0, y + labelLayout.height + 6, SHARE_CONTENT_WIDTH, 1.45f, 16)
+    }
+
+    private fun addSubheading(label: String, y: Int, muted: Boolean = false): Int {
+        val paint = textPaint(24f, if (muted) palette.muted else palette.accent, bold = true)
+        val layout = layoutOf(label, paint, SHARE_CONTENT_WIDTH, 1f)
+        ops += ShareTextOp(layout, 0, y)
+        breaks += y
+        breaks += y + layout.height
+        return y + layout.height + 14
+    }
+
+    private fun addUserQuestion(text: String, questionImages: List<AiImage>, questionFiles: List<AiFileAttachment>, y: Int): Int {
         val labelPaint = textPaint(24f, palette.accent, bold = true)
         val labelText = context.getString(R.string.ai_share_user_label)
         val labelWidth = labelPaint.measureText(labelText).toInt()
@@ -334,8 +423,8 @@ private class ShareContentBuilder(
         val innerMax = maxBubbleWidth - bubblePadding * 2
         val bodyPaint = textPaint(34f, palette.userText)
         // 只发文件时消息正文是「已发送 N 个文件」占位文案，下面已经画了真实文件卡片，不再重复显示这行字。
-        val fileOnlyPlaceholder = if (userFiles.isNotEmpty()) {
-            context.getString(R.string.ai_file_only_message, userFiles.size)
+        val fileOnlyPlaceholder = if (questionFiles.isNotEmpty()) {
+            context.getString(R.string.ai_file_only_message, questionFiles.size)
         } else {
             null
         }
@@ -348,8 +437,8 @@ private class ShareContentBuilder(
         } else {
             null
         }
-        val grid = if (userImages.isNotEmpty()) layoutUserThumbs(userImages, innerMax) else null
-        val chips = if (userFiles.isNotEmpty()) layoutUserFiles(userFiles, innerMax) else emptyList()
+        val grid = if (questionImages.isNotEmpty()) layoutUserThumbs(questionImages, innerMax) else null
+        val chips = if (questionFiles.isNotEmpty()) layoutUserFiles(questionFiles, innerMax) else emptyList()
         val textWidth = body?.let { layout ->
             (0 until layout.lineCount).maxOfOrNull { layout.getLineWidth(it) }?.toInt() ?: 0
         } ?: 0
@@ -919,27 +1008,19 @@ private fun drawFooter(
 
 internal fun renderAiShareImages(
     context: Context,
-    assistant: String,
     title: String,
-    user: String?,
-    includeUser: Boolean,
+    messages: List<AiChatMessage>,
+    includeThinkingAndTools: Boolean,
     dark: Boolean,
     outputRoot: File,
-    userImages: List<AiImage> = emptyList(),
-    userFiles: List<AiFileAttachment> = emptyList(),
-    assistantImages: List<String> = emptyList(),
     isCancelled: () -> Boolean = { false },
 ): AiShareResult {
     val palette = if (dark) ShareDarkPalette else ShareLightPalette
     val content = ShareContentBuilder(
         context,
         palette,
-        assistant,
-        user,
-        userImages,
-        userFiles,
-        assistantImages,
-        includeUser,
+        messages,
+        includeThinkingAndTools,
         isCancelled,
     ).build()
     val slices = pageSlices(content)

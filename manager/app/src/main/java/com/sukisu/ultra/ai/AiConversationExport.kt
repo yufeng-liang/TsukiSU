@@ -2,7 +2,6 @@ package com.sukisu.ultra.ai
 
 import android.content.Context
 import android.net.Uri
-import androidx.core.content.edit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.time.Instant
@@ -10,35 +9,112 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
+/** 分享 / 导出的内容范围。 */
+enum class AiShareScope {
+    /** 仅当前点击分享的这条助手消息（连同对应提问上下文）。 */
+    CURRENT_MESSAGE,
+
+    /** 整个会话，按消息时间顺序输出。 */
+    WHOLE_CONVERSATION,
+}
+
+/** 分享 / 导出的格式。 */
+enum class AiShareFormat { IMAGE, MARKDOWN }
+
+/**
+ * 分享预览里的设置，默认值固定且不跨会话记忆：
+ * 当前这条消息、图片格式、浅色、包含我的提问、不包含思考 / 工具过程。
+ */
+data class AiShareSettings(
+    val scope: AiShareScope = AiShareScope.CURRENT_MESSAGE,
+    val format: AiShareFormat = AiShareFormat.IMAGE,
+    val darkTheme: Boolean = false,
+    val includeUser: Boolean = true,
+    val includeThinkingTools: Boolean = false,
+)
+
 /**
  * 会话导出选项。
  *
  * @param includeThinking 是否把助手思考过程（reasoning / thinking）写进导出文档。
  * @param includeToolDetails 是否在工具调用段附带参数与结果摘要；关闭后只保留工具名。
+ * @param includeUser 是否包含用户的提问消息。
+ * @param includeTools 是否输出工具调用消息；关闭后整段工具记录都不写。
  */
 data class AiExportOptions(
     val includeThinking: Boolean = true,
     val includeToolDetails: Boolean = true,
+    val includeUser: Boolean = true,
+    val includeTools: Boolean = true,
 )
 
 /**
- * 导出偏好（复用与分享图相同的 `ai_assistant` SharedPreferences）。
+ * 按分享范围挑出实际参与渲染 / 导出的消息，保持原始时间顺序。
  *
- * 纯读写键值，不做任何 UI 组装；是否包含思考由用户在导出入口选择，这里只负责记忆上次选择。
+ * 当前消息：找到它之前最近的一条用户消息作为提问上下文（[includeUser] 为 true 才纳入），
+ * 并把它所在回合里位于提问之后、目标助手消息之前的工具消息一并带上，便于“包含思考 / 工具过程”
+ * 开关与工具生成图片继续生效。整个会话：全部消息按时间顺序返回，[includeUser] 为 false 时滤掉用户消息。
+ * 工具消息始终保留在列表里，是否显示过程由渲染器 / [AiExportOptions] 决定（工具图片不因关闭过程而丢失）。
  */
-object AiExportPrefs {
-    private const val PREFS = "ai_assistant"
-    private const val KEY_INCLUDE_THINKING = "export_include_thinking"
-
-    fun includeThinking(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_INCLUDE_THINKING, true)
-
-    fun setIncludeThinking(context: Context, value: Boolean) {
-        prefs(context).edit { putBoolean(KEY_INCLUDE_THINKING, value) }
+fun collectAiShareMessages(
+    messages: List<AiChatMessage>,
+    targetMessageId: String,
+    scope: AiShareScope,
+    includeUser: Boolean,
+): List<AiChatMessage> {
+    if (scope == AiShareScope.WHOLE_CONVERSATION) {
+        return messages.filter { includeUser || it.role != AiMessageRole.USER }
     }
+    val targetIndex = messages.indexOfLast { it.id == targetMessageId }
+    if (targetIndex < 0) return emptyList()
+    val userIndex = messages.subList(0, targetIndex)
+        .indexOfLast { it.role == AiMessageRole.USER }
+    val result = ArrayList<AiChatMessage>()
+    if (includeUser && userIndex >= 0) result += messages[userIndex]
+    result += messages[targetIndex]
+    // 当前消息视图把本轮工具记录排在回复之后：这样关闭“思考/工具过程”时工具生成图片
+    // 仍然跟在正文后面（与旧版分享图一致），打开后过程文本排在正文后逐段展开。
+    val toolStart = if (userIndex >= 0) userIndex + 1 else 0
+    for (i in toolStart until targetIndex) {
+        if (messages[i].role == AiMessageRole.TOOL) result += messages[i]
+    }
+    return result
+}
 
-    private fun prefs(context: Context) =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+/** 当前范围下是否存在可包含的提问（用于禁用“包含我的提问”开关）。 */
+fun hasUserQuestionForShare(
+    messages: List<AiChatMessage>,
+    targetMessageId: String,
+    scope: AiShareScope,
+): Boolean = when (scope) {
+    AiShareScope.WHOLE_CONVERSATION -> messages.any { it.role == AiMessageRole.USER }
+    AiShareScope.CURRENT_MESSAGE -> {
+        val targetIndex = messages.indexOfLast { it.id == targetMessageId }
+        targetIndex > 0 && messages.subList(0, targetIndex).any { it.role == AiMessageRole.USER }
+    }
+}
+
+/** 根据分享设置把对应范围的消息拼成 Markdown 文档；纯函数便于单测。 */
+fun buildShareMarkdown(
+    title: String,
+    exportedAtMillis: Long,
+    messages: List<AiChatMessage>,
+    targetMessageId: String,
+    settings: AiShareSettings,
+): String {
+    val scoped = collectAiShareMessages(
+        messages = messages,
+        targetMessageId = targetMessageId,
+        scope = settings.scope,
+        includeUser = settings.includeUser,
+    )
+    val options = AiExportOptions(
+        includeThinking = settings.includeThinkingTools,
+        includeToolDetails = settings.includeThinkingTools,
+        includeUser = settings.includeUser,
+        includeTools = settings.includeThinkingTools,
+    )
+    return buildConversationMarkdown(title, exportedAtMillis, scoped, options)
 }
 
 /** 正文摘要截断长度；工具参数 / 结果摘要另用更短的上限，避免单条工具记录把文档撑爆。 */
@@ -81,9 +157,9 @@ private fun appendMessage(
     options: AiExportOptions,
 ) {
     when (message.role) {
-        AiMessageRole.USER -> appendUserMessage(out, message)
+        AiMessageRole.USER -> if (options.includeUser) appendUserMessage(out, message)
         AiMessageRole.ASSISTANT -> appendAssistantMessage(out, message, options)
-        AiMessageRole.TOOL -> appendToolMessage(out, message, options)
+        AiMessageRole.TOOL -> if (options.includeTools) appendToolMessage(out, message, options)
         AiMessageRole.ERROR -> {
             out.append("## 错误\n\n")
             out.append(truncate(message.content, BODY_TRUNCATE_LIMIT)).append("\n\n")

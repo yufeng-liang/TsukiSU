@@ -102,6 +102,10 @@ fun AiModuleFlashState?.toBackgroundTask(): AiBackgroundTask? {
     )
 }
 
+/** 顶栏后台任务入口是否显示：只在存在进行中的任务时显示，没有任务或全部结束后隐藏。 */
+fun hasRunningBackgroundTask(state: AiModuleFlashState?): Boolean =
+    state?.toBackgroundTask()?.status == AiBackgroundTaskStatus.RUNNING
+
 /**
  * 历史聚合：把上一版任务列表与当前宿主状态合并。
  *

@@ -1,23 +1,19 @@
 package com.sukisu.ultra.ai
 
-import android.content.Context
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -36,108 +32,10 @@ import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Checkbox as MiuixCheckbox
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import top.yukonga.miuix.kmp.basic.TextButton as MiuixTextButton
-import top.yukonga.miuix.kmp.basic.Switch as MiuixSwitch
 import top.yukonga.miuix.kmp.squircle.squircleBackground
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 
-/** 会话导出 Markdown 前确认“是否包含思考过程”；Material 版。 */
-@Composable
-internal fun AiExportDialogMaterial(
-    includeThinking: Boolean,
-    onToggleThinking: (Boolean) -> Unit,
-    onConfirm: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.ai_export_markdown)) },
-        text = {
-            Row(
-                modifier = Modifier.fillMaxWidth().clickable { onToggleThinking(!includeThinking) },
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = stringResource(R.string.ai_export_include_thinking),
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                Spacer(Modifier.width(8.dp))
-                Switch(checked = includeThinking, onCheckedChange = onToggleThinking)
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onConfirm) {
-                Text(stringResource(R.string.ai_export_confirm))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.ai_cancel))
-            }
-        },
-    )
-}
-
-/** 会话导出确认弹窗；Miuix 版。 */
-@Composable
-internal fun AiExportDialogMiuix(
-    includeThinking: Boolean,
-    onToggleThinking: (Boolean) -> Unit,
-    onConfirm: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false,
-        ),
-    ) {
-        DialogSystemBarAppearance(darkTheme = isInDarkTheme())
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.stableSafeDrawing)
-                .padding(horizontal = 24.dp, vertical = 16.dp)
-                .squircleBackground(color = colorScheme.surface, cornerRadius = 24.dp)
-                .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            MiuixText(
-                text = stringResource(R.string.ai_export_markdown),
-                style = MiuixTheme.textStyles.title3,
-                color = colorScheme.onBackground,
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth().clickable { onToggleThinking(!includeThinking) },
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                MiuixText(
-                    text = stringResource(R.string.ai_export_include_thinking),
-                    style = MiuixTheme.textStyles.body2,
-                    color = colorScheme.onSurface,
-                    modifier = Modifier.weight(1f),
-                )
-                MiuixSwitch(checked = includeThinking, onCheckedChange = onToggleThinking)
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-            ) {
-                MiuixTextButton(
-                    text = stringResource(R.string.ai_cancel),
-                    onClick = onDismiss,
-                )
-                MiuixTextButton(
-                    text = stringResource(R.string.ai_export_confirm),
-                    onClick = onConfirm,
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
-                )
-            }
-        }
-    }
-}
 
 
 /** 多选助手图片后一次性分享；Material 版。 */

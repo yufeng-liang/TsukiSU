@@ -64,12 +64,6 @@ private fun rememberShowAiHomeCard(): Boolean {
     return show
 }
 
-private data class AiShareMessage(
-    val target: AiChatMessage,
-    val user: AiChatMessage?,
-    val assistantImages: List<String>,
-)
-
 /**
  * The assistant chat. Navigation is delegated to the host: [onClose] pops the
  * chat, [onOpenSettings] pushes the settings page, and [onNavigate] handles a
@@ -229,33 +223,14 @@ fun AiChatScreen(
     var pendingRunCommand by remember { mutableStateOf<String?>(null) }
     // 分享图：只记录消息 id，渲染内容从当前消息表实时取，避免复制正文。
     var shareMessageId by remember { mutableStateOf<String?>(null) }
-    // 多张助手图片多选分享、Markdown 导出确认、后台任务面板的状态都放在页面层，
+    // 多张助手图片多选分享、后台任务面板的状态放在页面层，
     // 弹窗盖住整页且不随会话列表滚动重建。
     var shareImagePaths by remember { mutableStateOf<List<String>?>(null) }
-    var showExportDialog by remember { mutableStateOf(false) }
-    var exportIncludeThinking by remember { mutableStateOf(AiExportPrefs.includeThinking(context)) }
-    var pendingExportMarkdown by remember { mutableStateOf<String?>(null) }
     var showBackgroundTasks by remember { mutableStateOf(false) }
     var backgroundTasks by remember { mutableStateOf(listOf<AiBackgroundTask>()) }
     val uiScope = rememberCoroutineScope()
     LaunchedEffect(state.flashState) {
         backgroundTasks = mergeBackgroundTasks(backgroundTasks, state.flashState)
-    }
-    val exportLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("text/markdown")
-    ) { uri ->
-        val markdown = pendingExportMarkdown
-        pendingExportMarkdown = null
-        if (uri != null && markdown != null) {
-            uiScope.launch {
-                val ok = writeExportToUri(context, uri, markdown)
-                android.widget.Toast.makeText(
-                    context,
-                    context.getString(if (ok) R.string.ai_export_saved else R.string.ai_export_failed),
-                    android.widget.Toast.LENGTH_SHORT,
-                ).show()
-            }
-        }
     }
     val runDialog = rememberAiConfirmDialog(
         if (miuix) AiUiMode.Miuix else AiUiMode.Material,
@@ -323,7 +298,6 @@ fun AiChatScreen(
         onRegenerate = tapped(model::regenerate),
         onShareMessage = { id -> shareMessageId = id },
         onShareImages = { paths -> shareImagePaths = paths },
-        onExportConversation = tapped { showExportDialog = true },
         onOpenBackgroundTasks = tapped { showBackgroundTasks = true },
         onDismissError = tapped(model::clearError),
         onRetryError = tapped(model::retryLastError),
@@ -453,78 +427,14 @@ fun AiChatScreen(
     // 挂在聊天页外层而不是某张卡片上：验证窗要盖住整页，也不该随消息滚出视口就消失。
     CoolapkCaptchaGate(miuix = miuix)
 
-    val shareMessage = shareMessageId?.let { id ->
-        val index = state.messages.indexOfLast { it.id == id }
-        if (index < 0) {
-            null
-        } else {
-            val target = state.messages[index]
-            val user = state.messages.take(index)
-                .lastOrNull { it.role == AiMessageRole.USER }
-            // 工具生成的图片挂在同轮 TOOL 消息的 imagePath / imagePaths 上，按时间线反查所属 Turn 一并带进分享图。
-            val turn = buildAiTimeline(state.messages)
-                .filterIsInstance<AiTimelineEntry.Turn>()
-                .firstOrNull { entry -> entry.messages.any { it.id == id } }
-            AiShareMessage(target, user, collectMessageImagePaths(turn?.messages.orEmpty()))
-        }
-    }
-    if (shareMessage != null) {
-        AiShareDialog(
-            assistant = shareMessage.target.content,
-            title = state.sessionTitle,
-            userPrompt = shareMessage.user?.content,
-            miuix = miuix,
-            onDismiss = { shareMessageId = null },
-            userImages = shareMessage.user?.images.orEmpty(),
-            userFiles = shareMessage.user?.files.orEmpty(),
-            assistantImages = shareMessage.assistantImages,
-        )
-    }
-
-    if (showExportDialog) {
-        if (miuix) {
-            AiExportDialogMiuix(
-                includeThinking = exportIncludeThinking,
-                onToggleThinking = { value ->
-                    exportIncludeThinking = value
-                    AiExportPrefs.setIncludeThinking(context, value)
-                },
-                onConfirm = {
-                    val now = System.currentTimeMillis()
-                    pendingExportMarkdown = buildConversationMarkdown(
-                        title = state.sessionTitle,
-                        exportedAtMillis = now,
-                        messages = state.messages,
-                        options = AiExportOptions(includeThinking = exportIncludeThinking),
-                    )
-                    showExportDialog = false
-                    exportLauncher.launch(
-                        safeExportFileName(state.sessionTitle, now) + ".md"
-                    )
-                },
-                onDismiss = { showExportDialog = false },
-            )
-        } else {
-            AiExportDialogMaterial(
-                includeThinking = exportIncludeThinking,
-                onToggleThinking = { value ->
-                    exportIncludeThinking = value
-                    AiExportPrefs.setIncludeThinking(context, value)
-                },
-                onConfirm = {
-                    val now = System.currentTimeMillis()
-                    pendingExportMarkdown = buildConversationMarkdown(
-                        title = state.sessionTitle,
-                        exportedAtMillis = now,
-                        messages = state.messages,
-                        options = AiExportOptions(includeThinking = exportIncludeThinking),
-                    )
-                    showExportDialog = false
-                    exportLauncher.launch(
-                        safeExportFileName(state.sessionTitle, now) + ".md"
-                    )
-                },
-                onDismiss = { showExportDialog = false },
+    shareMessageId?.let { id ->
+        if (state.messages.any { it.id == id }) {
+            AiShareDialog(
+                sessionTitle = state.sessionTitle,
+                targetMessageId = id,
+                messages = state.messages,
+                miuix = miuix,
+                onDismiss = { shareMessageId = null },
             )
         }
     }
@@ -682,8 +592,6 @@ data class AiChatActions(
     val onFlashCancel: () -> Unit = {},
     /** 把刷入结果带回对话，让助手解读。 */
     val onFlashAsk: () -> Unit = {},
-    /** 打开会话导出 Markdown 确认弹窗。 */
-    val onExportConversation: () -> Unit = {},
     /** 打开后台任务面板。 */
     val onOpenBackgroundTasks: () -> Unit = {},
     /** 助手轮次含多张图片时打开多选分享弹窗。 */

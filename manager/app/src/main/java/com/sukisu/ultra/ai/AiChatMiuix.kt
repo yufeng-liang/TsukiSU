@@ -82,7 +82,6 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -732,19 +731,14 @@ fun AiChatMiuix(
                     tint = colorScheme.onBackground,
                 )
             }
-            IconButton(onClick = { actions.onExportConversation() }) {
-                Icon(
-                    imageVector = Icons.Rounded.FileDownload,
-                    contentDescription = stringResource(R.string.ai_export_markdown),
-                    tint = colorScheme.onBackground,
-                )
-            }
-            IconButton(onClick = { actions.onOpenBackgroundTasks() }) {
-                Icon(
-                    imageVector = Icons.Rounded.CheckCircle,
-                    contentDescription = stringResource(R.string.ai_background_tasks),
-                    tint = colorScheme.onBackground,
-                )
+            if (hasRunningBackgroundTask(state.flashState)) {
+                IconButton(onClick = { actions.onOpenBackgroundTasks() }) {
+                    Icon(
+                        imageVector = Icons.Rounded.CheckCircle,
+                        contentDescription = stringResource(R.string.ai_background_tasks),
+                        tint = colorScheme.onBackground,
+                    )
+                }
             }
             IconButton(onClick = { actions.onOpenSettings(null) }) {
                 Icon(
@@ -801,27 +795,18 @@ fun AiChatMiuix(
                             tint = colorScheme.onBackground,
                         )
                     }
-                    IconButton(
-                        onClick = { actions.onExportConversation() },
-                        minWidth = GlassTopAppBarDefaults.ButtonSize,
-                        minHeight = GlassTopAppBarDefaults.ButtonSize,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.FileDownload,
-                            contentDescription = stringResource(R.string.ai_export_markdown),
-                            tint = colorScheme.onBackground,
-                        )
-                    }
-                    IconButton(
-                        onClick = { actions.onOpenBackgroundTasks() },
-                        minWidth = GlassTopAppBarDefaults.ButtonSize,
-                        minHeight = GlassTopAppBarDefaults.ButtonSize,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.CheckCircle,
-                            contentDescription = stringResource(R.string.ai_background_tasks),
-                            tint = colorScheme.onBackground,
-                        )
+                    if (hasRunningBackgroundTask(state.flashState)) {
+                        IconButton(
+                            onClick = { actions.onOpenBackgroundTasks() },
+                            minWidth = GlassTopAppBarDefaults.ButtonSize,
+                            minHeight = GlassTopAppBarDefaults.ButtonSize,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.CheckCircle,
+                                contentDescription = stringResource(R.string.ai_background_tasks),
+                                tint = colorScheme.onBackground,
+                            )
+                        }
                     }
                     IconButton(
                         onClick = { actions.onOpenSettings(null) },
