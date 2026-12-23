@@ -741,7 +741,7 @@
   <string name="ai_session_untitled">New chat</string>
   <!-- 思考链、工具详情与显示开关 -->
   <string name="ai_show_thinking_content">Show thinking</string>
-  <string name="ai_show_thinking_content_summary">Display the model’s reasoning while it works. Turn off to keep only the summary line.</string>
+  <string name="ai_show_thinking_content_summary">Expand reasoning in each thinking card by default. Turn off to collapse it; the summary line stays and you can tap to expand anytime.</string>
   <string name="ai_auto_close_thinking">Auto-collapse thinking</string>
   <string name="ai_auto_close_thinking_summary">Fold the thinking card when the answer starts, so long reasoning does not push the reply away.</string>
   <string name="ai_show_token_usage">Show token usage</string>
@@ -856,4 +856,34 @@
   <string name="ai_settings_undecryptable_search">Saved web search API keys could not be decrypted. Enter them again under Web search to overwrite the old ciphertext.</string>
   <string name="ai_settings_undecryptable_mcp">Saved MCP server headers could not be decrypted. Re-enter them in the MCP server details to overwrite the old ciphertext.</string>
   <string name="ai_image_too_large">Each image must be 20 MB or smaller.</string>
+  <!-- RikkaHub 对齐项：引用来源、工具产物、粘贴、导出、图片多选分享、后台任务 -->
+  <string name="ai_artifact_unavailable">This file is no longer available.</string>
+  <string name="ai_citation_open_failed">No app can open this link.</string>
+  <string name="ai_tool_artifacts">Generated files</string>
+  <string name="ai_clipboard_empty">Clipboard has no text or image to paste.</string>
+  <string name="ai_paste_clipboard">Paste from clipboard</string>
+  <string name="ai_pasted_text_attached">Long text was attached as a file.</string>
+  <string name="ai_pasted_text_truncated">Text was truncated to fit the input limit.</string>
+  <string name="ai_export_markdown">Export as Markdown</string>
+  <string name="ai_export_include_thinking">Include thinking</string>
+  <string name="ai_export_confirm">Choose save location</string>
+  <string name="ai_export_saved">Conversation exported.</string>
+  <string name="ai_export_failed">Could not export the conversation.</string>
+  <string name="ai_share_images_title">Share assistant images</string>
+  <string name="ai_share_selected">Share (%1$d)</string>
+  <string name="ai_select_all">Select all</string>
+  <string name="ai_share_images_failed">Could not share the images.</string>
+  <string name="ai_background_tasks">Background tasks</string>
+  <string name="ai_background_tasks_note">Only module flashing runs in the background. It can be cancelled while downloading, but not once flashing starts.</string>
+  <string name="ai_share_images_multi">Select images to share</string>
+  <string name="ai_plus_pick_media">Audio / video</string>
+  <string name="ai_plus_pick_document">Document</string>
+  <string name="ai_background_task_empty">No background tasks</string>
+  <string name="ai_background_task_cancel">Cancel task</string>
+  <string name="ai_error_clear_all">Clear all</string>
+  <string name="ai_error_retry">Retry</string>
+  <string name="ai_question_submitting">Submitting…</string>
+  <string name="ai_file_open">Open file</string>
+  <string name="ai_file_share">Share file</string>
+  <string name="ai_file_export">Export file</string>
 </resources>

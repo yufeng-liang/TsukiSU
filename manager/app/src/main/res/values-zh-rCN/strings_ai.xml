@@ -740,7 +740,7 @@
   <string name="ai_session_untitled">新会话</string>
   <!-- 思考链、工具详情与显示开关 -->
   <string name="ai_show_thinking_content">显示思考内容</string>
-  <string name="ai_show_thinking_content_summary">显示模型的工作过程；关闭后只保留一行思考摘要。</string>
+  <string name="ai_show_thinking_content_summary">默认展开每个思考卡片里的推理过程；关闭后默认收起，仍保留摘要行，随时可以点开查看。</string>
   <string name="ai_auto_close_thinking">自动折叠思考</string>
   <string name="ai_auto_close_thinking_summary">正文开始时收起思考卡片，避免过长的推理把回答顶出屏幕。</string>
   <string name="ai_show_token_usage">显示 Token 用量</string>
@@ -855,4 +855,34 @@
   <string name="ai_settings_undecryptable_search">已保存的联网搜索 API 密钥无法解密，请在「联网搜索」里重新填写，保存后会覆盖旧密文。</string>
   <string name="ai_settings_undecryptable_mcp">已保存的 MCP 服务器请求头无法解密，请在 MCP 服务器详情里重新填写，保存后会覆盖旧密文。</string>
   <string name="ai_image_too_large">每张图片不能超过 20 MB。</string>
+  <!-- RikkaHub 对齐项：引用来源、工具产物、粘贴、导出、图片多选分享、后台任务 -->
+  <string name="ai_artifact_unavailable">文件已不可用。</string>
+  <string name="ai_citation_open_failed">没有可以打开此链接的应用。</string>
+  <string name="ai_tool_artifacts">生成的文件</string>
+  <string name="ai_clipboard_empty">剪贴板里没有可粘贴的文字或图片。</string>
+  <string name="ai_paste_clipboard">从剪贴板粘贴</string>
+  <string name="ai_pasted_text_attached">长文本已作为附件添加。</string>
+  <string name="ai_pasted_text_truncated">文本过长，已截断到输入上限。</string>
+  <string name="ai_export_markdown">导出为 Markdown</string>
+  <string name="ai_export_include_thinking">包含思考过程</string>
+  <string name="ai_export_confirm">选择保存位置</string>
+  <string name="ai_export_saved">会话已导出。</string>
+  <string name="ai_export_failed">会话导出失败。</string>
+  <string name="ai_share_images_title">分享助手图片</string>
+  <string name="ai_share_selected">分享（%1$d）</string>
+  <string name="ai_select_all">全选</string>
+  <string name="ai_share_images_failed">图片分享失败。</string>
+  <string name="ai_background_tasks">后台任务</string>
+  <string name="ai_background_tasks_note">目前仅模块刷入支持后台任务：下载阶段可取消，开始刷入后不可中断。</string>
+  <string name="ai_share_images_multi">选择要分享的图片</string>
+  <string name="ai_plus_pick_media">音频 / 视频</string>
+  <string name="ai_plus_pick_document">文档</string>
+  <string name="ai_background_task_empty">暂无后台任务</string>
+  <string name="ai_background_task_cancel">取消任务</string>
+  <string name="ai_error_clear_all">全部清除</string>
+  <string name="ai_error_retry">重试</string>
+  <string name="ai_question_submitting">提交中…</string>
+  <string name="ai_file_open">打开文件</string>
+  <string name="ai_file_share">分享文件</string>
+  <string name="ai_file_export">导出文件</string>
 </resources>
