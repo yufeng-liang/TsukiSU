@@ -107,7 +107,31 @@ object AiQuestionAnswering {
         draft.copy(custom = draft.custom + (promptId to value))
 
     /**
-     * 所有题都答完返回完整 [AiQuestionAnswer]；任一题为空返回 null。
+     * 选项是否按「长选项」排版：独占一行、默认单行省略，并带展开/收起图标。
+     * 用显示宽度估算（中日韩字符按 2，其余按 1），含换行一律算长；纯函数方便单测。
+     */
+    fun isLongOption(option: String): Boolean {
+        if ('\n' in option || option.length >= 24) return true
+        var width = 0
+        for (ch in option) {
+            width += if (ch.code > 0x2E80) 2 else 1
+            if (width >= 24) return true
+        }
+        return false
+    }
+
+    /**
+     * 右上角打勾按钮是否可提交：所有题目答案完整、当前不在提交中、本面板也尚未提交过。
+     * 单选 / 多选 / 多题 / 自定义输入统一走这个判断，点击选项本身不触发提交。
+     */
+    fun isSubmitEnabled(
+        draft: Draft,
+        question: AiUserQuestion,
+        submitting: Boolean,
+        submitted: Boolean,
+    ): Boolean = !submitting && !submitted && toAnswerIfComplete(draft, question) != null
+
+    /** 全部题都答完返回完整 [AiQuestionAnswer]；任一题为空返回 null。
      * 判定口径与 [AiQuestionAnswer.valid] 一致。
      */
     fun toAnswerIfComplete(draft: Draft, question: AiUserQuestion): AiQuestionAnswer? {

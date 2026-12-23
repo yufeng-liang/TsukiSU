@@ -16,10 +16,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -29,16 +34,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sukisu.ultra.R
-import top.yukonga.miuix.kmp.basic.Button
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Text
@@ -49,9 +55,10 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 
 /**
- * ask_user 问答面板（MIUIX 主题）。规则与 Material 版一致：
- * 多道题纵向滚动，单选 / 多选 chip + 可选自定义输入，全部答完才可提交；
- * [submitting] 时禁用并显示提交中状态；allowDismiss 为 true 时点关闭通过 onSubmit(null) 回传。
+ * ask_user 问答面板（MIUIX 主题）。交互与 Material 版一致：
+ * 左上角关闭（允许关闭时），右上角打勾提交（答案完整且未锁定时可点）；
+ * 点选项不会自动提交或关闭面板，单选 / 多选 / 多题 / 自定义输入都统一由打勾按钮提交。
+ * 短选项多列排布；长选项独占一行带展开 / 收起；自定义输入独占一行并支持展开多行。
  */
 @Composable
 fun AiQuestionPanelMiuix(
@@ -60,10 +67,21 @@ fun AiQuestionPanelMiuix(
     onSubmit: (AiQuestionAnswer?) -> Unit,
 ) {
     val haptics = rememberAiHaptics()
-    // 草稿按问题实例隔离：question 数据类相等才保留，新一轮弹出的新实例不残留旧草稿。
     var draft by remember(question) { mutableStateOf(AiQuestionAnswering.Draft()) }
+    var expandedOptions by remember(question) { mutableStateOf(emptySet<String>()) }
+    var expandedCustom by remember(question) { mutableStateOf(emptySet<String>()) }
+    var submitted by remember(question) { mutableStateOf(false) }
 
-    val complete = AiQuestionAnswering.toAnswerIfComplete(draft, question) != null
+    val canSubmit = AiQuestionAnswering.isSubmitEnabled(draft, question, submitting, submitted)
+    val locked = submitting || submitted
+
+    fun submitIfComplete() {
+        if (!canSubmit) return
+        val answer = AiQuestionAnswering.toAnswerIfComplete(draft, question) ?: return
+        submitted = true
+        onSubmit(answer)
+    }
+
     val shadowShape = RoundedCornerShape(20.dp)
 
     Column(
@@ -82,25 +100,20 @@ fun AiQuestionPanelMiuix(
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Rounded.HelpOutline,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
-                tint = colorScheme.primary,
-            )
-            Text(
-                text = stringResource(R.string.ai_question_title),
-                modifier = Modifier.padding(start = 8.dp).weight(1f),
-                style = MiuixTheme.textStyles.title4,
-                color = colorScheme.primary,
-            )
             if (question.allowDismiss) {
                 IconButton(
                     onClick = {
+                        if (locked) return@IconButton
                         haptics.tap()
                         onSubmit(null)
                     },
-                    modifier = Modifier.size(36.dp),
+                    enabled = !locked,
+                    modifier = Modifier
+                        .size(36.dp)
+                        .semantics {
+                            role = Role.Button
+                            if (locked) disabled()
+                        },
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
@@ -109,6 +122,55 @@ fun AiQuestionPanelMiuix(
                         tint = colorScheme.onSurfaceVariantSummary,
                     )
                 }
+            }
+            Row(
+                modifier = Modifier.weight(1f).padding(start = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.HelpOutline,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                    tint = colorScheme.primary,
+                )
+                Text(
+                    text = stringResource(R.string.ai_question_title),
+                    modifier = Modifier.padding(start = 8.dp),
+                    style = MiuixTheme.textStyles.title4,
+                    color = colorScheme.primary,
+                )
+                if (submitting) {
+                    Text(
+                        text = stringResource(R.string.ai_question_submitting),
+                        modifier = Modifier.padding(start = 8.dp),
+                        style = MiuixTheme.textStyles.footnote2,
+                        color = colorScheme.onSurfaceVariantSummary,
+                    )
+                }
+            }
+            IconButton(
+                onClick = {
+                    haptics.tap()
+                    submitIfComplete()
+                },
+                enabled = canSubmit,
+                modifier = Modifier
+                    .size(36.dp)
+                    .semantics {
+                        role = Role.Button
+                        if (!canSubmit) disabled()
+                    },
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Check,
+                    contentDescription = stringResource(R.string.ai_question_submit),
+                    modifier = Modifier.size(20.dp),
+                    tint = if (canSubmit) {
+                        colorScheme.primary
+                    } else {
+                        colorScheme.onSurfaceVariantSummary.copy(alpha = 0.38f)
+                    },
+                )
             }
         }
 
@@ -124,114 +186,214 @@ fun AiQuestionPanelMiuix(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 prompt.options.forEach { option ->
-                    val selected = option in draft.selected[prompt.id].orEmpty()
-                    val interaction = remember(option) { MutableInteractionSource() }
-                    val pressed by interaction.collectIsPressedAsState()
-                    Box(
-                        modifier = Modifier
-                            .squircleBackground(
-                                color = if (selected || pressed) {
-                                    colorScheme.primaryContainer
-                                } else {
-                                    colorScheme.surfaceContainerHighest
-                                },
-                                cornerRadius = 10.dp,
-                            )
-                            .squircleBorder(
-                                width = 1.dp,
-                                color = if (selected || pressed) {
-                                    colorScheme.primary
-                                } else {
-                                    colorScheme.outline.copy(alpha = 0.45f)
-                                },
-                                cornerRadius = 10.dp,
-                            )
-                            .clickable(
-                                interactionSource = interaction,
-                                // 涟漪是方角、会被 squircle 边缘切出来，按下 / 选中态配色即反馈。
-                                indication = null,
-                            ) {
-                                haptics.tap()
-                                draft = AiQuestionAnswering.toggleOption(draft, prompt, option)
-                            }
-                            .semantics {
-                                role = Role.Checkbox
-                                this.selected = selected
-                            }
-                            .padding(horizontal = 14.dp, vertical = 6.dp),
-                    ) {
-                        Text(
-                            text = option,
-                            style = MiuixTheme.textStyles.body2,
-                            color = if (selected || pressed) {
-                                colorScheme.onPrimaryContainer
+                    val key = prompt.id + "\u0000" + option
+                    AiQuestionOptionChipMiuix(
+                        option = option,
+                        selected = option in draft.selected[prompt.id].orEmpty(),
+                        long = AiQuestionAnswering.isLongOption(option),
+                        expanded = key in expandedOptions,
+                        enabled = !locked,
+                        onToggle = {
+                            haptics.tap()
+                            draft = AiQuestionAnswering.toggleOption(draft, prompt, option)
+                        },
+                        onExpandToggle = {
+                            haptics.tap()
+                            expandedOptions = if (key in expandedOptions) {
+                                expandedOptions - key
                             } else {
-                                colorScheme.onSurface
-                            },
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+                                expandedOptions + key
+                            }
+                        },
+                    )
                 }
             }
 
             if (prompt.allowCustom) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(44.dp)
-                            .squircleSurface(color = colorScheme.surfaceContainerHighest, cornerRadius = 16.dp)
-                            .squircleBorder(
-                                width = 1.dp,
-                                color = colorScheme.outline.copy(alpha = 0.35f),
-                                cornerRadius = 16.dp,
-                            )
-                            .padding(horizontal = 12.dp),
-                        contentAlignment = Alignment.CenterStart,
-                    ) {
-                        BasicTextField(
-                            value = draft.custom[prompt.id].orEmpty(),
-                            onValueChange = { value ->
-                                draft = AiQuestionAnswering.setCustom(draft, prompt.id, value)
-                            },
-                            singleLine = true,
-                            textStyle = MiuixTheme.textStyles.body1.copy(color = colorScheme.onSurface),
-                            cursorBrush = SolidColor(colorScheme.primary),
-                            modifier = Modifier.fillMaxWidth(),
-                            decorationBox = { innerTextField ->
-                                if (draft.custom[prompt.id].isNullOrBlank()) {
-                                    Text(
-                                        text = stringResource(R.string.ai_question_custom_hint),
-                                        style = MiuixTheme.textStyles.body1,
-                                        color = colorScheme.onSurfaceVariantSummary,
-                                    )
-                                }
-                                innerTextField()
-                            },
-                        )
-                    }
-                }
+                val customExpanded = prompt.id in expandedCustom
+                AiQuestionCustomInputMiuix(
+                    value = draft.custom[prompt.id].orEmpty(),
+                    expanded = customExpanded,
+                    enabled = !locked,
+                    onValueChange = { value ->
+                        draft = AiQuestionAnswering.setCustom(draft, prompt.id, value)
+                    },
+                    onExpandToggle = {
+                        haptics.tap()
+                        expandedCustom = if (customExpanded) {
+                            expandedCustom - prompt.id
+                        } else {
+                            expandedCustom + prompt.id
+                        }
+                    },
+                    )
             }
         }
+    }
+}
 
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.End,
-            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+@Composable
+private fun AiQuestionOptionChipMiuix(
+    option: String,
+    selected: Boolean,
+    long: Boolean,
+    expanded: Boolean,
+    enabled: Boolean,
+    onToggle: () -> Unit,
+    onExpandToggle: () -> Unit,
+) {
+    val textColor = if (selected) colorScheme.onPrimaryContainer else colorScheme.onSurface
+    val background = if (selected) colorScheme.primaryContainer else colorScheme.surfaceContainerHighest
+    val borderColor = if (selected) colorScheme.primary else colorScheme.outline.copy(alpha = 0.45f)
+
+    if (!long) {
+        val interaction = remember(option) { MutableInteractionSource() }
+        val pressed by interaction.collectIsPressedAsState()
+        Box(
+            modifier = Modifier
+                .squircleBackground(
+                    color = if (selected || pressed) colorScheme.primaryContainer else background,
+                    cornerRadius = 10.dp,
+                )
+                .squircleBorder(
+                    width = 1.dp,
+                    color = if (selected || pressed) colorScheme.primary else borderColor,
+                    cornerRadius = 10.dp,
+                )
+                .clickable(
+                    enabled = enabled,
+                    interactionSource = interaction,
+                    // 涟漪是方角、会被 squircle 边缘切出来，按下 / 选中态配色即反馈。
+                    indication = null,
+                    onClick = onToggle,
+                )
+                .semantics {
+                    role = Role.Checkbox
+                    this.selected = selected
+                }
+                .padding(horizontal = 14.dp, vertical = 6.dp),
+            contentAlignment = Alignment.Center,
         ) {
-            Button(
-                onClick = {
-                    haptics.tap()
-                    onSubmit(AiQuestionAnswering.toAnswerIfComplete(draft, question))
-                },
-                enabled = complete && !submitting,
-                colors = ButtonDefaults.buttonColorsPrimary(),
+            Text(
+                text = option,
+                style = MiuixTheme.textStyles.body2,
+                color = textColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    } else {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .squircleBackground(color = background, cornerRadius = 10.dp)
+                .squircleBorder(width = 1.dp, color = borderColor, cornerRadius = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clickable(
+                        enabled = enabled,
+                        role = Role.Checkbox,
+                        onClick = onToggle,
+                    )
+                    .semantics {
+                        role = Role.Checkbox
+                        this.selected = selected
+                    }
+                    .padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
             ) {
                 Text(
-                    text = if (submitting) stringResource(R.string.ai_question_submitting) else stringResource(R.string.ai_question_send),
+                    text = option,
+                    style = MiuixTheme.textStyles.body2,
+                    color = textColor,
+                    maxLines = if (expanded) Int.MAX_VALUE else 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
+            IconButton(
+                onClick = onExpandToggle,
+                enabled = enabled,
+                modifier = Modifier
+                    .size(36.dp)
+                    .semantics {
+                        role = Role.Button
+                        if (!enabled) disabled()
+                    },
+            ) {
+                Icon(
+                    imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                    contentDescription = stringResource(
+                        if (expanded) R.string.ai_question_collapse else R.string.ai_question_expand,
+                    ),
+                    modifier = Modifier.size(18.dp),
+                    tint = colorScheme.onSurfaceVariantSummary,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AiQuestionCustomInputMiuix(
+    value: String,
+    expanded: Boolean,
+    enabled: Boolean,
+    onValueChange: (String) -> Unit,
+    onExpandToggle: () -> Unit,
+) {
+    val focusManager = LocalFocusManager.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (expanded) Modifier.heightIn(min = 96.dp, max = 152.dp) else Modifier.height(44.dp))
+            .squircleSurface(color = colorScheme.surfaceContainerHighest, cornerRadius = 16.dp)
+            .squircleBorder(
+                width = 1.dp,
+                color = colorScheme.outline.copy(alpha = 0.35f),
+                cornerRadius = 16.dp,
+            )
+            .padding(start = 12.dp, end = 4.dp),
+        verticalAlignment = if (expanded) Alignment.Top else Alignment.CenterVertically,
+    ) {
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            enabled = enabled,
+            singleLine = !expanded,
+            maxLines = if (expanded) 6 else 1,
+            textStyle = MiuixTheme.textStyles.body1.copy(color = colorScheme.onSurface),
+            cursorBrush = SolidColor(colorScheme.primary),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
+            modifier = Modifier.weight(1f).padding(vertical = if (expanded) 10.dp else 0.dp),
+            decorationBox = { innerTextField ->
+                if (value.isBlank()) {
+                    Text(
+                        text = stringResource(R.string.ai_question_custom_hint),
+                        style = MiuixTheme.textStyles.body1,
+                        color = colorScheme.onSurfaceVariantSummary,
+                        maxLines = if (expanded) 2 else 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                innerTextField()
+            },
+        )
+        IconButton(
+            onClick = onExpandToggle,
+            enabled = enabled,
+            modifier = Modifier.size(36.dp),
+        ) {
+            Icon(
+                imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                contentDescription = stringResource(
+                    if (expanded) R.string.ai_question_collapse else R.string.ai_question_expand,
+                ),
+                modifier = Modifier.size(18.dp),
+                tint = colorScheme.onSurfaceVariantSummary,
+            )
         }
     }
 }

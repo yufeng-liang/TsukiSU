@@ -216,6 +216,39 @@ class AiUserQuestionTest {
     }
 
     @Test
+    fun longOptionThresholdAndSubmitButtonRules() {
+        assertFalse(AiQuestionAnswering.isLongOption("米饭"))
+        assertFalse(AiQuestionAnswering.isLongOption("Medium option"))
+        assertTrue(AiQuestionAnswering.isLongOption("这是一个比较长的选项用来测试独占一行和展开图标"))
+        assertTrue(AiQuestionAnswering.isLongOption("第一行\n第二行"))
+
+        val single = AiQuestionPrompt(id = "p0", question = "方向?", options = listOf("A", "B"))
+        val multi = single.copy(id = "p1", question = "主食?", options = listOf("米饭", "面条", "汤"), multiple = true)
+        val singleQuestion = AiUserQuestion(listOf(single))
+        val multiQuestion = AiUserQuestion(listOf(multi))
+
+        val empty = AiQuestionAnswering.Draft()
+        // 未答完时打勾禁用。
+        assertFalse(AiQuestionAnswering.isSubmitEnabled(empty, singleQuestion, submitting = false, submitted = false))
+        assertFalse(AiQuestionAnswering.isSubmitEnabled(empty, multiQuestion, submitting = false, submitted = false))
+
+        // 单选：选中后只让打勾可用，不再由选项点击自动提交。
+        val singleDraft = AiQuestionAnswering.toggleOption(empty, single, "A")
+        assertTrue(AiQuestionAnswering.isSubmitEnabled(singleDraft, singleQuestion, submitting = false, submitted = false))
+        assertFalse(AiQuestionAnswering.isSubmitEnabled(singleDraft, singleQuestion, submitting = true, submitted = false))
+        assertFalse(AiQuestionAnswering.isSubmitEnabled(singleDraft, singleQuestion, submitting = false, submitted = true))
+
+        // 多选：选中第一项后打勾已可用，但仍可继续选第二项，答案里两项都保留。
+        var multiDraft = AiQuestionAnswering.toggleOption(empty, multi, "米饭")
+        assertTrue(AiQuestionAnswering.isSubmitEnabled(multiDraft, multiQuestion, submitting = false, submitted = false))
+        multiDraft = AiQuestionAnswering.toggleOption(multiDraft, multi, "汤")
+        assertEquals(listOf("米饭", "汤"), multiDraft.selected[multi.id])
+        val answer = AiQuestionAnswering.toAnswerIfComplete(multiDraft, multiQuestion)
+        assertNotNull(answer)
+        assertEquals(listOf("米饭", "汤"), answer!!.answers.first().mergedAnswers())
+    }
+
+    @Test
     fun multipleQuestionsEachMustBeAnswered() {
         val prompts = listOf(
             AiQuestionPrompt(id = "p0", question = "主食?", options = listOf("米饭", "面条")),
