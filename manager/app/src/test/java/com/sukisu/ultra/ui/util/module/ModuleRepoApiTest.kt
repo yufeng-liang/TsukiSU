@@ -27,6 +27,31 @@ class ModuleRepoApiTest {
     }
 
     @Test
+    fun repoReadmeUrlsPreferHeadDefaultBranch() {
+        assertEquals(
+            listOf(
+                "https://raw.githubusercontent.com/LSPosed/LSPosed/HEAD/README.md",
+                "https://raw.githubusercontent.com/LSPosed/LSPosed/main/README.md",
+                "https://raw.githubusercontent.com/LSPosed/LSPosed/master/README.md",
+            ),
+            repoReadmeRawUrls("LSPosed/LSPosed"),
+        )
+    }
+
+    @Test
+    fun readmeBaseUrlKeepsBranchDirectoryForRelativeImages() {
+        assertEquals(
+            "https://raw.githubusercontent.com/LSPosed/LSPosed/HEAD/",
+            readmeBaseUrlOf("https://raw.githubusercontent.com/LSPosed/LSPosed/HEAD/README.md"),
+        )
+        assertEquals(
+            "https://raw.githubusercontent.com/o/r/main/docs/",
+            readmeBaseUrlOf("https://raw.githubusercontent.com/o/r/main/docs/README.md"),
+        )
+        assertEquals(null, readmeBaseUrlOf("README.md"))
+    }
+
+    @Test
     fun parseGithubReleasesKeepsZipAssetsAndChangelogBody() {
         val json = """
             [

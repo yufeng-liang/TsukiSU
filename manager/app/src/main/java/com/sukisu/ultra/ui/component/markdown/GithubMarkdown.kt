@@ -25,11 +25,15 @@ fun GithubMarkdown(
     restrictedBaseUrl: String? = null,
 ) {
     LaunchedEffect(content) { onLoadingChange(false) }
+    // README/Release 这类 Markdown 会放 shields.io 徽章、图床等外部图片，允许跨域 HTTPS 图片；
+    // 注册表预渲染的 HTML（isMarkdown=false）继续只允许同源资源，保持原有安全边界。
+    val imageOrigin = if (isMarkdown) null else restrictedBaseUrl
     NativeDocumentContent(
         content = content,
         baseUrl = restrictedBaseUrl,
         modifier = modifier.fillMaxWidth(),
         isMarkdown = isMarkdown,
+        imageOrigin = imageOrigin,
     ) {
         Box(Modifier.fillMaxWidth())
     }

@@ -156,6 +156,7 @@ fun ModuleRepoDetailScreen(module: RepoModuleArg) {
     }
     var readmeHtml by remember(module.moduleId) { mutableStateOf<String?>(null) }
     var readmeLoaded by remember(module.moduleId) { mutableStateOf(false) }
+    var readmeBaseUrl by remember(module.moduleId) { mutableStateOf(module.readmeBaseUrl()) }
     var detailReleases by remember(module.moduleId) { mutableStateOf<List<ReleaseArg>>(emptyList()) }
     // 详情请求是否失败：失败与「内容为空」分开画（错误卡 + 重试 vs 空态提示）。
     var detailFailed by remember(module.moduleId) { mutableStateOf(false) }
@@ -179,6 +180,7 @@ fun ModuleRepoDetailScreen(module: RepoModuleArg) {
                     fetched = detail
                     if (detail != null) {
                         readmeHtml = detail.readmeHtml
+                        detail.readmeBaseUrl?.takeIf { it.isNotBlank() }?.let { readmeBaseUrl = it }
                         if (detail.url.isNotEmpty() && detail.url != "null") {
                             webUrl = detail.url
                         }
@@ -233,7 +235,7 @@ fun ModuleRepoDetailScreen(module: RepoModuleArg) {
         webUrl = webUrl,
         sourceUrl = sourceUrl,
         failed = detailFailed,
-        readmeBaseUrl = module.readmeBaseUrl(),
+        readmeBaseUrl = readmeBaseUrl,
     )
     val actions = ModuleRepoDetailActions(
         onBack = { navigator.pop() },

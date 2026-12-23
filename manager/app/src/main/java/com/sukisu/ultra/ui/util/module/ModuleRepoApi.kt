@@ -31,7 +31,14 @@ data class ModuleDetail(
     val releases: List<ReleaseInfo>,
     val homepageUrl: String,
     val sourceUrl: String,
-    val url: String
+    val url: String,
+    /**
+     * README 相对图片/链接的解析基地址。
+     *
+     * GitHub README 用实际命中的 raw 分支目录（`.../HEAD/`），相对路径图片才能指到原图；
+     * 注册表模块用站点根。null 表示没有可用的基地址。
+     */
+    val readmeBaseUrl: String? = null,
 )
 
 data class ReleaseInfo(
@@ -140,12 +147,7 @@ private suspend fun fetchMmrlModuleDetail(module: RepoModuleArg): ModuleDetail? 
     val (readme, releases) = coroutineScope {
         // 索引没给 readme 地址、或者那个地址抓不到时，再从公开仓库根目录兜底一次；
         // 两处都失败就留空，信息页会把索引里的简介摆出来。
-        val readmeDeferred = async {
-            module.readmeUrl
-                ?.let { fetchText(it) }
-                ?.takeIf { it.isNotBlank() }
-                ?: fetchRepoReadme(module)
-        }
+        val readmeDeferred = async { fetchModuleReadme(module) }
         val releasesDeferred = async {
             // 作者填了源码仓库且通过校验时，和索引 changelog 并发拉仓库的 GitHub Releases：
             // 既补上索引没收录的历史版本，也给每一版补上 Release 正文作为更新日志。
@@ -201,9 +203,10 @@ private suspend fun fetchMmrlModuleDetail(module: RepoModuleArg): ModuleDetail? 
         }
         readmeDeferred.await() to releasesDeferred.await()
     }
+    val readmeText = readme?.text.orEmpty()
     return ModuleDetail(
-        readme = readme,
-        readmeHtml = readme,
+        readme = readmeText,
+        readmeHtml = readmeText,
         latestTag = module.latestRelease,
         latestTime = module.latestReleaseTime,
         latestAssetName = null,
@@ -212,6 +215,7 @@ private suspend fun fetchMmrlModuleDetail(module: RepoModuleArg): ModuleDetail? 
         homepageUrl = "",
         sourceUrl = module.webUrl ?: "",
         url = module.webUrl ?: "",
+        readmeBaseUrl = readme?.baseUrl,
     )
 }
 
@@ -384,18 +388,41 @@ private fun restoreIndexedAssetNames(
 /**
  * 索引没给 README 地址时的兜底：公开仓库的 README 通常在默认分支根目录。
  *
- * 只试 main / master 两个最常见的分支，不调用 GitHub API；详情页打开时才走这里，
- * 能少一次请求就少一次。
+ * 与网页端保持一致，按 HEAD（仓库真正的默认分支）→ main → master 的顺序试。
+ * HEAD 能正确覆盖 LSPosed/LSPosed 这类默认分支不是 main/master 的仓库，避免读到旧分支的过期 README。
+ * 不调用 GitHub API；详情页打开时才走这里，能少一次请求就少一次。
  */
-private suspend fun fetchRepoReadme(module: RepoModuleArg): String {
+internal fun repoReadmeRawUrls(ownerRepo: String): List<String> =
+    listOf("HEAD", "main", "master").map { branch ->
+        "https://raw.githubusercontent.com/$ownerRepo/$branch/README.md"
+    }
+
+/** 把 README 文件地址还原成同目录基地址，并保留结尾 `/` 供相对图片/链接解析。 */
+internal fun readmeBaseUrlOf(url: String): String? =
+    url.trim().substringBeforeLast('/', missingDelimiterValue = "")
+        .takeIf { it.isNotEmpty() }
+        ?.let { "$it/" }
+
+private data class FetchedReadme(val text: String, val baseUrl: String?)
+
+private suspend fun fetchModuleReadme(module: RepoModuleArg): FetchedReadme? {
+    val explicit = module.readmeUrl?.trim()?.takeIf { it.isNotEmpty() }
+    if (explicit != null) {
+        val text = fetchText(explicit)
+        if (!text.isNullOrBlank()) return FetchedReadme(text, readmeBaseUrlOf(explicit))
+    }
+    return fetchRepoReadme(module)
+}
+
+private suspend fun fetchRepoReadme(module: RepoModuleArg): FetchedReadme? {
     val repoUrl = module.repoEvidence.repoUrl.takeIf { it.isNotBlank() }
         ?: module.webUrl.orEmpty()
-    val ownerRepo = GitHubRepoAddress.ownerRepo(repoUrl) ?: return ""
-    for (branch in listOf("main", "master")) {
-        val text = fetchText("https://raw.githubusercontent.com/$ownerRepo/$branch/README.md")
-        if (!text.isNullOrBlank()) return text
+    val ownerRepo = GitHubRepoAddress.ownerRepo(repoUrl) ?: return null
+    for (url in repoReadmeRawUrls(ownerRepo)) {
+        val text = fetchText(url)
+        if (!text.isNullOrBlank()) return FetchedReadme(text, readmeBaseUrlOf(url))
     }
-    return ""
+    return null
 }
 
 /**
@@ -538,6 +565,7 @@ internal fun parseRegistryDetail(
             homepageUrl = obj.optString("homepage", "").trim(),
             sourceUrl = source?.optString("url", "").orEmpty().trim(),
             url = registrySiteUrl(baseUrl, moduleId),
+            readmeBaseUrl = baseUrl,
         ),
     )
 }

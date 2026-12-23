@@ -142,6 +142,7 @@ internal class DocumentImage internal constructor(
 internal fun rememberDocumentImage(
     element: Element,
     baseUrl: String?,
+    imageOrigin: String? = baseUrl,
     selections: DocumentImageSelections,
     availableWidth: Dp,
     documentWidth: Dp = availableWidth,
@@ -173,10 +174,10 @@ internal fun rememberDocumentImage(
         label.replace(htmlWhitespace, " ").trim()
     }
     val svgColor = if (svg == null) 0 else currentColor.toArgb() and 0xffffff
-    val candidates = remember(element, img, baseUrl, viewport, maxWidth, svgColor) {
+    val candidates = remember(element, img, baseUrl, imageOrigin, viewport, maxWidth, svgColor) {
         if (svg != null) {
             listOf(ImageCandidate(ImageReference.InlineSvg(svg, svgColor), 1f, imageDimensions(svg, null, maxWidth, viewport.height)))
-        } else findImageCandidates(element, img, baseUrl, viewport, maxWidth)
+        } else findImageCandidates(element, img, baseUrl, imageOrigin, viewport, maxWidth)
     }
     val preferredIndex = remember(candidates, selections, element) {
         val preferred = candidates.firstOrNull()?.reference?.let { selections.get(element, it) }
@@ -282,6 +283,7 @@ private fun findImageCandidates(
     element: Element,
     img: Element?,
     baseUrl: String?,
+    imageOrigin: String?,
     viewport: ImageViewport,
     slotWidth: Float,
 ): List<ImageCandidate> {
@@ -293,7 +295,9 @@ private fun findImageCandidates(
         val displayWidth = dimensions.width?.coerceAtMost(slotWidth) ?: slotWidth
         val autoWidth = displayWidth.takeIf { img?.attr("loading").equals("lazy", ignoreCase = true) }
         val sourceSize = resolveImageSourceSize(source.attr("sizes"), viewport, autoWidth) ?: displayWidth
-        val srcset = parseSrcset(source.attr("srcset"), sourceSize) { resolveImageReference(it, base, baseUrl) }
+        val srcset = parseSrcset(source.attr("srcset"), sourceSize) {
+            resolveImageReference(it, base, imageOrigin)
+        }
         // The img src is the implicit 1x candidate for an x-descriptor set.
         val options = if (defaultSrc != null && srcset.none { it.widthBased || it.scale == 1f }) {
             srcset + ResponsiveImage(defaultSrc, 1f, widthBased = false)
@@ -318,7 +322,7 @@ private fun findImageCandidates(
             if (result.size > before && ++sourceGroups == 8) break
         }
     }
-    if (img != null) addCandidates(img, resolveImageReference(img.attr("src"), base, baseUrl))
+    if (img != null) addCandidates(img, resolveImageReference(img.attr("src"), base, imageOrigin))
     return result
 }
 
@@ -523,7 +527,7 @@ private fun supportedSourceType(raw: String): Boolean {
     return type.isEmpty() || type == SVG_MIME || (type in rasterMimeTypes && ImageDecoder.isMimeTypeSupported(type))
 }
 
-private fun resolveImageReference(raw: String, base: HttpUrl?, registryOrigin: String?): ImageReference? {
+internal fun resolveImageReference(raw: String, base: HttpUrl?, imageOrigin: String?): ImageReference? {
     if (raw.length > MAX_DATA_URL) return null
     val normalized = raw.trim { it <= ' ' }.replace(urlWhitespace, "")
     if (normalized.startsWith("data:", ignoreCase = true)) {
@@ -536,11 +540,11 @@ private fun resolveImageReference(raw: String, base: HttpUrl?, registryOrigin: S
         val data = normalized.substring(comma + 1)
         return if (dataCharacters.matches(data)) ImageReference.Inline(data, type) else null
     }
-    val url = resolveHttpImage(normalized, base, registryOrigin) ?: return null
-    return ImageReference.Network(url, registryOrigin)
+    val url = resolveHttpImage(normalized, base, imageOrigin) ?: return null
+    return ImageReference.Network(url, imageOrigin)
 }
 
-private fun resolveHttpImage(normalized: String, base: HttpUrl?, registryOrigin: String?): HttpUrl? {
+private fun resolveHttpImage(normalized: String, base: HttpUrl?, imageOrigin: String?): HttpUrl? {
     if (normalized.isEmpty() || normalized.startsWith('#') || normalized.length > MAX_URL ||
         normalized.any { it < ' ' || it == '\u007f' || it == '\\' }
     ) return null
@@ -551,13 +555,13 @@ private fun resolveHttpImage(normalized: String, base: HttpUrl?, registryOrigin:
     }
     if (uri.isOpaque || uri.rawUserInfo != null || ((uri.isAbsolute || uri.rawAuthority != null) && uri.host == null)) return null
     val resolved = (base?.resolve(normalized) ?: normalized.toHttpUrlOrNull()) ?: return null
-    if (!allowedImageUrl(resolved, registryOrigin)) return null
+    if (!allowedImageUrl(resolved, imageOrigin)) return null
     return if (resolved.fragment == null) resolved else resolved.newBuilder().fragment(null).build()
 }
 
-private fun allowedImageUrl(url: HttpUrl, registryOrigin: String?): Boolean =
+private fun allowedImageUrl(url: HttpUrl, imageOrigin: String?): Boolean =
     url.encodedUsername.isEmpty() && url.encodedPassword.isEmpty() &&
-        (registryOrigin == null || RegistryUrls.isAllowedRestrictedResource(url.toString(), registryOrigin))
+        (imageOrigin == null || RegistryUrls.isAllowedRestrictedResource(url.toString(), imageOrigin))
 
 private val documentImageClient by lazy {
     ksuApp.okhttpClient.newBuilder()
