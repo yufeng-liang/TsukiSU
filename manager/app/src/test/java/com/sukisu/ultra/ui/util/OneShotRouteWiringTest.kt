@@ -179,6 +179,43 @@ class OneShotRouteWiringTest {
         assertEquals("动态路由白名单缺少原因：" + reasonless.sorted(), emptySet<String>(), reasonless)
     }
 
+    /**
+     * `oneShotDialogSource` 的锚点必须显式写出 key、形状与底色，稳态展开轮廓/底色才和卡片一致。
+     * 调用要求使用命名参数（originKey / containerColor / shape 或 cornerRadius），
+     * 这样纯文本扫描就能可靠校验每个锚点；位置参数调用会被本护栏判为缺参。
+     */
+    @Test
+    fun everyOneShotDialogSourceCallProvidesKeyShapeAndColor() {
+        val root = sourceRoot()
+        val callRegex = Regex("""\boneShotDialogSource\s*\(""")
+        val keyRegex = Regex("""\boriginKey\s*=\s*\S""")
+        val colorRegex = Regex("""\bcontainerColor\s*=\s*\S""")
+        val shapeRegex = Regex("""\b(?:shape|cornerRadius)\s*=\s*\S""")
+        val problems = mutableListOf<String>()
+        var count = 0
+        root.walkTopDown()
+            .filter { it.isFile && it.extension == "kt" && it.name != "OneShotCardDialog.kt" }
+            .forEach { file ->
+                val text = file.readText()
+                callRegex.findAll(text).forEach { match ->
+                    count++
+                    val args = balancedArgs(text, match.range.last)
+                    val line = text.substring(0, match.range.first).count { it == '\n' } + 1
+                    val where = "${file.relativeTo(root).path}:$line"
+                    if (!keyRegex.containsMatchIn(args)) problems += "$where 缺少 originKey"
+                    if (!colorRegex.containsMatchIn(args)) problems += "$where 缺少 containerColor"
+                    if (!shapeRegex.containsMatchIn(args)) problems += "$where 缺少 shape/cornerRadius"
+                }
+            }
+        assertTrue("expected at least 4 oneShotDialogSource calls, got $count", count >= 4)
+        assertEquals(
+            "oneShotDialogSource 调用参数不完整（key、形状或底色缺失会让锚点与稳态不一致）：" +
+                problems.sorted(),
+            emptyList<String>(),
+            problems.sorted(),
+        )
+    }
+
     @Test
     fun everyEntryTransitionIsEitherOneShotOrExplicitBase() {
         val root = sourceRoot()

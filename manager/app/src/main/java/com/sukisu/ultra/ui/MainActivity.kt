@@ -845,7 +845,7 @@ class MainActivity : ComponentActivity() {
                                 entry<Route.CpuSpoof>(swipeDismiss = swipeDismiss, transition = oneShotTransition) { CpuSpoofScreen() }
                                 entry<Route.VersionSpoof>(swipeDismiss = swipeDismiss, transition = oneShotTransition) { VersionSpoofScreen() }
                                 entry<Route.AiAssistant>(
-                                    // 助手页和别的页面一样吃全局转场风格，不再单独挂容器变换。
+                                    // 助手页接入共享 oneShotTransition；一镜到底开关关闭时自动回落全局转场风格。
                                     swipeDismiss = swipeDismiss,
                                     transition = oneShotTransition,
                                 ) {

@@ -1,5 +1,4 @@
 package com.sukisu.ultra.ai
-import com.sukisu.ultra.R
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
@@ -36,6 +35,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.sukisu.ultra.R
 import com.sukisu.ultra.ai.api.AiModuleFlashPhase
 import com.sukisu.ultra.ai.api.AiModuleFlashState
 import com.sukisu.ultra.ui.theme.isInDarkTheme
@@ -94,7 +94,7 @@ internal fun AiModuleFlashDialogMiuix(
         ),
     ) {
         DialogSystemBarAppearance(darkTheme = isInDarkTheme())
-DisableDialogDimBehind()
+        DisableDialogDimBehind()
         OneShotCardDialogFrame(
             controller = oneShot,
             targetCornerRadius = 24.dp,

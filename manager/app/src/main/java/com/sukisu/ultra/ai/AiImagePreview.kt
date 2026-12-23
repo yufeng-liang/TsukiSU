@@ -159,7 +159,7 @@ private fun AiImageThumb(
 ) {
     val context = LocalContext.current
     var state by remember(path) { mutableStateOf(AiImageThumbState.Loading) }
-var bounds by remember(path) { mutableStateOf<Rect?>(null) }
+    var bounds by remember(path) { mutableStateOf<Rect?>(null) }
     var loadedPlaceholder by remember(path) { mutableStateOf<AiPreviewPlaceholder?>(null) }
     RegisterAiImageOneShot(
         originKey = originKey,

@@ -789,7 +789,7 @@ private fun AiToolExtrasMaterial(
     onFlashAsk: () -> Unit = {},
     onFlashCancel: () -> Unit = {},
 ) {
-val shotPaths = remember(message.id, message.imagePath, message.imagePaths) {
+    val shotPaths = remember(message.id, message.imagePath, message.imagePaths) {
         listOfNotNull(message.imagePath) + message.imagePaths
     }
     val shotOriginKeys = remember(shotPaths) { shotPaths.map { Any() } }
@@ -857,7 +857,7 @@ val shotPaths = remember(message.id, message.imagePath, message.imagePaths) {
     }
     message.capability?.let { capability ->
         Surface(
-            shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(12.dp),
             color = MaterialTheme.colorScheme.tertiaryContainer,
             contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
         ) {

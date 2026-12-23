@@ -789,7 +789,7 @@ private fun AiToolExtrasMiuix(
     onFlashAsk: () -> Unit = {},
     onFlashCancel: () -> Unit = {},
 ) {
-val shotPaths = remember(message.id, message.imagePath, message.imagePaths) {
+    val shotPaths = remember(message.id, message.imagePath, message.imagePaths) {
         listOfNotNull(message.imagePath) + message.imagePaths
     }
     val shotOriginKeys = remember(shotPaths) { shotPaths.map { Any() } }

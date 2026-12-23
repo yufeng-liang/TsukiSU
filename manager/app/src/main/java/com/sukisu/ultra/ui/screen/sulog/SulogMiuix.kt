@@ -16,8 +16,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.calculateEndPadding
-import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.captionBar
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,7 +25,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.safeDrawing
 import com.sukisu.ultra.ui.util.customText
 import com.sukisu.ultra.ui.util.CustomTextKey
 import androidx.compose.foundation.layout.only
@@ -70,7 +67,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.activity.compose.BackHandler
 import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.component.ScrollToTopOnChange
@@ -114,11 +110,8 @@ import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
-import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
-
-
-
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import com.sukisu.ultra.ui.component.miuix.GlassScrimBackdrop
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogMotion
 import com.sukisu.ultra.ui.component.miuix.isAppGlassDialogActive
@@ -134,6 +127,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import com.sukisu.ultra.ui.util.stableNavigationBars
+import com.sukisu.ultra.ui.util.stableSafeDrawing
 import com.sukisu.ultra.ui.util.stableSystemBarsForVisualComponents
 
 @Composable
@@ -714,12 +708,24 @@ private fun SulogOneShotGlassDialog(
     ) {
         val pageBackdrop = rememberPageGlassBackdrop()
         val glassShape = remember { GlassShape(DialogDefaults.CornerRadius) }
+        // 与 Frame 的全屏遮罩共用同一份官方弹窗遮罩色（0x33000000 * 当前进度），采样前先压暗，
+        // 避免玻璃面板采到未压暗的页面而比周围背景更亮。
+        val scrimAlpha = GlassDialogDefaults.ScrimColor.alpha
+        val scrimBackdrop = remember(pageBackdrop, oneShot) {
+            pageBackdrop?.let { backdrop ->
+                GlassScrimBackdrop(backdrop) {
+                    GlassDialogDefaults.ScrimColor.copy(
+                        alpha = scrimAlpha * oneShot.progress.value.coerceIn(0f, 1f),
+                    )
+                }
+            }
+        }
         val glassFallback = Modifier
             .clip(glassShape)
             .background(GlassDialogDefaults.containerColor())
-        val panelModifier = if (isAppGlassDialogActive() && pageBackdrop != null) {
+        val panelModifier = if (isAppGlassDialogActive() && scrimBackdrop != null) {
             Modifier.glassPanel(
-                backdrop = pageBackdrop,
+                backdrop = scrimBackdrop,
                 shape = glassShape,
                 material = GlassDialogDefaults.material(),
                 stroke = GlassDialogDefaults.stroke(),
@@ -740,8 +746,9 @@ private fun SulogOneShotGlassDialog(
                 targetCornerRadius = DialogDefaults.CornerRadius,
                 // 稳态由 glassPanel 画玻璃/实色兜底，插值底板只负责动画过程中的底色衔接。
                 targetColor = Color.Transparent,
+                scrimAlpha = GlassDialogDefaults.ScrimColor.alpha,
                 containerModifier = Modifier
-                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .windowInsetsPadding(WindowInsets.stableSafeDrawing)
                     .padding(horizontal = 24.dp, vertical = 24.dp),
             ) {
                 Column(
