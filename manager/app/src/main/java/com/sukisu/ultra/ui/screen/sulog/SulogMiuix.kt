@@ -713,11 +713,14 @@ private fun SulogOneShotGlassDialog(
         val scrimAlpha = GlassDialogDefaults.ScrimColor.alpha
         val scrimBackdrop = remember(pageBackdrop, oneShot) {
             pageBackdrop?.let { backdrop ->
-                GlassScrimBackdrop(backdrop) {
-                    GlassDialogDefaults.ScrimColor.copy(
-                        alpha = scrimAlpha * oneShot.progress.value.coerceIn(0f, 1f),
-                    )
-                }
+                GlassScrimBackdrop(
+                    backdrop = backdrop,
+                    scrimColor = {
+                        GlassDialogDefaults.ScrimColor.copy(
+                            alpha = scrimAlpha * oneShot.progress.value.coerceIn(0f, 1f),
+                        )
+                    },
+                )
             }
         }
         val glassFallback = Modifier
