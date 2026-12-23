@@ -37,6 +37,21 @@ import com.sukisu.ultra.ui.component.material.destructiveTextButtonColors
  * 这里只替换上屏形态，不改数据流。
  */
 
+/** 恢复动作的本地化按钮文案；模型层保留稳定的默认 label 供纯逻辑测试与无上下文调用。 */
+@Composable
+internal fun aiErrorActionLabel(action: AiErrorAction): String = if (action.url.isNullOrBlank()) {
+    when (action.target) {
+        AiErrorRecoveryTarget.RETRY -> stringResource(R.string.ai_error_action_retry)
+        AiErrorRecoveryTarget.OPEN_AI_SETTINGS -> stringResource(R.string.ai_error_action_open_ai_settings)
+        AiErrorRecoveryTarget.OPEN_WRITE_PERMISSIONS -> stringResource(R.string.ai_error_action_open_write_permissions)
+        AiErrorRecoveryTarget.OPEN_SEARCH_SETTINGS -> stringResource(R.string.ai_error_action_open_search_settings)
+        AiErrorRecoveryTarget.OPEN_NETWORK_SETTINGS -> stringResource(R.string.ai_error_action_open_network_settings)
+        AiErrorRecoveryTarget.NONE -> action.label
+    }
+} else {
+    action.label
+}
+
 /**
  * 输入区错误横幅：分类标题 + 原始消息 + 复制 + 可行恢复动作 + 关闭；
  * 当存在多条错误时通过 [onClearAll] 暴露「全部清除」入口。
@@ -80,7 +95,7 @@ internal fun AiErrorBannerMaterial(
                     IconButton(onClick = { haptics.tap(); onCopy() }) {
                         Icon(
                             imageVector = Icons.Rounded.ContentCopy,
-                            contentDescription = null,
+                            contentDescription = stringResource(R.string.ai_error_copy),
                             modifier = Modifier.size(18.dp),
                             tint = MaterialTheme.colorScheme.error,
                         )
@@ -89,7 +104,7 @@ internal fun AiErrorBannerMaterial(
                 IconButton(onClick = { haptics.tap(); onDismiss() }) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
-                        contentDescription = null,
+                        contentDescription = stringResource(R.string.ai_error_dismiss),
                         modifier = Modifier.size(18.dp),
                         tint = MaterialTheme.colorScheme.error,
                     )
@@ -99,7 +114,7 @@ internal fun AiErrorBannerMaterial(
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     presentation.actions.forEach { action ->
                         TextButton(onClick = { haptics.tap(); onAction(action) }) {
-                            Text(action.label)
+                            Text(aiErrorActionLabel(action))
                         }
                     }
                     if (onClearAll != null) {
@@ -167,7 +182,7 @@ internal fun AiInlineErrorCardMaterial(
                     IconButton(onClick = { haptics.tap(); onCopy() }) {
                         Icon(
                             imageVector = Icons.Rounded.ContentCopy,
-                            contentDescription = null,
+                            contentDescription = stringResource(R.string.ai_error_copy),
                             modifier = Modifier.size(18.dp),
                             tint = MaterialTheme.colorScheme.error,
                         )
@@ -176,7 +191,7 @@ internal fun AiInlineErrorCardMaterial(
                 IconButton(onClick = { haptics.tap(); onDismiss() }) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
-                        contentDescription = null,
+                        contentDescription = stringResource(R.string.ai_error_dismiss),
                         modifier = Modifier.size(18.dp),
                         tint = MaterialTheme.colorScheme.error,
                     )
@@ -200,7 +215,7 @@ internal fun AiInlineErrorCardMaterial(
                         .filterNot { it.target == AiErrorRecoveryTarget.RETRY }
                         .forEach { action ->
                             TextButton(onClick = { haptics.tap(); onAction(action) }) {
-                                Text(action.label)
+                                Text(aiErrorActionLabel(action))
                             }
                         }
                 }

@@ -5,12 +5,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -65,20 +67,20 @@ internal fun AiBackgroundTaskPanelMiuix(
             modifier = modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.stableSafeDrawing)
-                .padding(horizontal = 12.dp, vertical = 16.dp),
+                .padding(horizontal = 16.dp, vertical = 20.dp),
             contentAlignment = Alignment.Center,
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .squircleBackground(color = colorScheme.surface, cornerRadius = 24.dp)
+                    .squircleBackground(color = colorScheme.surface, cornerRadius = 28.dp)
                     .padding(horizontal = 12.dp, vertical = 12.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = stringResource(R.string.ai_background_tasks),
                         style = MiuixTheme.textStyles.title3,
-                        color = colorScheme.onBackground,
+                        color = colorScheme.onSurface,
                         modifier = Modifier.weight(1f),
                     )
                     IconButton(onClick = onDismiss) {
@@ -136,21 +138,21 @@ private fun AiBackgroundTaskStatusIconMiuix(status: AiBackgroundTaskStatus) {
 
         AiBackgroundTaskStatus.SUCCEEDED -> Icon(
             imageVector = Icons.Rounded.CheckCircle,
-            contentDescription = null,
+            contentDescription = stringResource(R.string.ai_background_task_status_succeeded),
             tint = colorScheme.primary,
             modifier = Modifier.size(22.dp),
         )
 
         AiBackgroundTaskStatus.FAILED -> Icon(
             imageVector = Icons.Rounded.ErrorOutline,
-            contentDescription = null,
+            contentDescription = stringResource(R.string.ai_background_task_status_failed),
             tint = colorScheme.error,
             modifier = Modifier.size(22.dp),
         )
 
         AiBackgroundTaskStatus.CANCELLED -> Icon(
             imageVector = Icons.Rounded.Close,
-            contentDescription = null,
+            contentDescription = stringResource(R.string.ai_background_task_status_cancelled),
             tint = colorScheme.onSurfaceVariantSummary,
             modifier = Modifier.size(22.dp),
         )
@@ -179,7 +181,7 @@ private fun AiBackgroundTaskCardMiuix(
                 Text(
                     text = task.title,
                     style = MiuixTheme.textStyles.body1,
-                    color = colorScheme.onBackground,
+                    color = colorScheme.onSurface,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -223,6 +225,12 @@ private fun AiBackgroundTaskCardMiuix(
                     colors = ButtonDefaults.buttonColors(),
                     insideMargin = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                 ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
                     Text(
                         text = stringResource(R.string.ai_background_task_cancel),
                         style = MiuixTheme.textStyles.button,

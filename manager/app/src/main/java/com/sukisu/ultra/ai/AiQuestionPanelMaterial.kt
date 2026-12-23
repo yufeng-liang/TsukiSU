@@ -35,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sukisu.ultra.R
 
@@ -91,12 +92,12 @@ fun AiQuestionPanelMaterial(
                             haptics.tap()
                             onSubmit(null)
                         },
-                        modifier = Modifier.size(28.dp),
+                        modifier = Modifier.size(36.dp),
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Close,
                             contentDescription = stringResource(R.string.ai_question_dismiss),
-                            modifier = Modifier.size(16.dp),
+                            modifier = Modifier.size(18.dp),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -122,7 +123,13 @@ fun AiQuestionPanelMaterial(
                                 haptics.tap()
                                 draft = AiQuestionAnswering.toggleOption(draft, prompt, option)
                             },
-                            label = { Text(option) },
+                            label = {
+                                Text(
+                                    text = option,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
                         )
                     }
                 }

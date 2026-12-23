@@ -14,6 +14,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -133,10 +134,10 @@ internal fun AiToolArtifactsRowMaterial(
                     )
                     IconButton(
                         onClick = { onOpen(artifact) },
-                        modifier = Modifier.size(28.dp),
+                        modifier = Modifier.size(36.dp),
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Description,
+                            imageVector = Icons.Rounded.OpenInNew,
                             contentDescription = stringResource(R.string.ai_file_open),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(16.dp),
@@ -144,7 +145,7 @@ internal fun AiToolArtifactsRowMaterial(
                     }
                     IconButton(
                         onClick = { onShare(artifact) },
-                        modifier = Modifier.size(28.dp),
+                        modifier = Modifier.size(36.dp),
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Share,
@@ -155,7 +156,7 @@ internal fun AiToolArtifactsRowMaterial(
                     }
                     IconButton(
                         onClick = { onExport(artifact) },
-                        modifier = Modifier.size(28.dp),
+                        modifier = Modifier.size(36.dp),
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Download,

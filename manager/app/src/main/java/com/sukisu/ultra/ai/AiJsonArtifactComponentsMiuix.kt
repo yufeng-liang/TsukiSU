@@ -122,7 +122,7 @@ internal fun AiToolArtifactsRowMiuix(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
-                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Download),
+                    painter = rememberSymbolPainter(MiuixIcons.Symbol.File),
                     contentDescription = null,
                     tint = colorScheme.onSurfaceVariantSummary,
                     modifier = Modifier.size(16.dp),
@@ -138,7 +138,7 @@ internal fun AiToolArtifactsRowMiuix(
                 )
                 IconButton(
                     onClick = { onOpen(artifact) },
-                    modifier = Modifier.size(28.dp),
+                    modifier = Modifier.size(36.dp),
                 ) {
                     Icon(
                         painter = rememberSymbolPainter(MiuixIcons.Symbol.ChevronForward),
@@ -149,7 +149,7 @@ internal fun AiToolArtifactsRowMiuix(
                 }
                 IconButton(
                     onClick = { onShare(artifact) },
-                    modifier = Modifier.size(28.dp),
+                    modifier = Modifier.size(36.dp),
                 ) {
                     Icon(
                         painter = rememberSymbolPainter(MiuixIcons.Symbol.Share),
@@ -160,7 +160,7 @@ internal fun AiToolArtifactsRowMiuix(
                 }
                 IconButton(
                     onClick = { onExport(artifact) },
-                    modifier = Modifier.size(28.dp),
+                    modifier = Modifier.size(36.dp),
                 ) {
                     Icon(
                         painter = rememberSymbolPainter(MiuixIcons.Symbol.Download),

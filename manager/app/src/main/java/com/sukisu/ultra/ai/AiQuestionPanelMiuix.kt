@@ -30,6 +30,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sukisu.ultra.R
 import top.yukonga.miuix.kmp.basic.Button
@@ -95,12 +100,12 @@ fun AiQuestionPanelMiuix(
                         haptics.tap()
                         onSubmit(null)
                     },
-                    modifier = Modifier.size(28.dp),
+                    modifier = Modifier.size(36.dp),
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
                         contentDescription = stringResource(R.string.ai_question_dismiss),
-                        modifier = Modifier.size(16.dp),
+                        modifier = Modifier.size(18.dp),
                         tint = colorScheme.onSurfaceVariantSummary,
                     )
                 }
@@ -149,6 +154,10 @@ fun AiQuestionPanelMiuix(
                                 haptics.tap()
                                 draft = AiQuestionAnswering.toggleOption(draft, prompt, option)
                             }
+                            .semantics {
+                                role = Role.Checkbox
+                                this.selected = selected
+                            }
                             .padding(horizontal = 14.dp, vertical = 6.dp),
                     ) {
                         Text(
@@ -159,6 +168,8 @@ fun AiQuestionPanelMiuix(
                             } else {
                                 colorScheme.onSurface
                             },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }

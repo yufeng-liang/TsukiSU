@@ -6,10 +6,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -22,13 +24,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.theme.isInDarkTheme
+import com.sukisu.ultra.ui.util.stableSafeDrawing
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.Checkbox as MiuixCheckbox
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import top.yukonga.miuix.kmp.basic.TextButton as MiuixTextButton
 import top.yukonga.miuix.kmp.basic.Switch as MiuixSwitch
@@ -84,13 +89,17 @@ internal fun AiExportDialogMiuix(
 ) {
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+        ),
     ) {
         DialogSystemBarAppearance(darkTheme = isInDarkTheme())
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp)
+                .windowInsetsPadding(WindowInsets.stableSafeDrawing)
+                .padding(horizontal = 24.dp, vertical = 16.dp)
                 .squircleBackground(color = colorScheme.surface, cornerRadius = 24.dp)
                 .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -114,7 +123,7 @@ internal fun AiExportDialogMiuix(
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
             ) {
                 MiuixTextButton(
                     text = stringResource(R.string.ai_cancel),
@@ -159,7 +168,7 @@ internal fun AiMultiImageShareDialogMaterial(
                     ) {
                         Checkbox(checked = checked, onCheckedChange = { onToggle(path) })
                         Text(
-                            text = path.substringAfterLast('/').ifBlank { "image-${index + 1}" },
+                            text = path.substringAfterLast('/').ifBlank { stringResource(R.string.ai_share_image_name, index + 1) },
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             style = MaterialTheme.typography.bodyMedium,
@@ -199,13 +208,17 @@ internal fun AiMultiImageShareDialogMiuix(
 ) {
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+        ),
     ) {
         DialogSystemBarAppearance(darkTheme = isInDarkTheme())
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp)
+                .windowInsetsPadding(WindowInsets.stableSafeDrawing)
+                .padding(horizontal = 24.dp, vertical = 16.dp)
                 .squircleBackground(color = colorScheme.surface, cornerRadius = 24.dp)
                 .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -228,13 +241,12 @@ internal fun AiMultiImageShareDialogMiuix(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        MiuixText(
-                            text = if (checked) "✓" else "○",
-                            style = MiuixTheme.textStyles.body1,
-                            color = colorScheme.primary,
+                        MiuixCheckbox(
+                            state = ToggleableState(checked),
+                            onClick = { onToggle(path) },
                         )
                         MiuixText(
-                            text = path.substringAfterLast('/').ifBlank { "image-${index + 1}" },
+                            text = path.substringAfterLast('/').ifBlank { stringResource(R.string.ai_share_image_name, index + 1) },
                             style = MiuixTheme.textStyles.body2,
                             color = colorScheme.onSurface,
                             maxLines = 1,
@@ -246,7 +258,7 @@ internal fun AiMultiImageShareDialogMiuix(
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
             ) {
                 MiuixTextButton(
                     text = stringResource(R.string.ai_select_all),

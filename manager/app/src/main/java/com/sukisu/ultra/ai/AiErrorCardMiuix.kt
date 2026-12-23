@@ -76,7 +76,7 @@ internal fun AiErrorBannerMiuix(
                     IconButton(onClick = { haptics.tap(); onCopy() }) {
                         Icon(
                             imageVector = Icons.Rounded.ContentCopy,
-                            contentDescription = null,
+                            contentDescription = stringResource(R.string.ai_error_copy),
                             modifier = Modifier.size(18.dp),
                             tint = colorScheme.error,
                         )
@@ -85,7 +85,7 @@ internal fun AiErrorBannerMiuix(
                 IconButton(onClick = { haptics.tap(); onDismiss() }) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
-                        contentDescription = null,
+                        contentDescription = stringResource(R.string.ai_error_dismiss),
                         modifier = Modifier.size(18.dp),
                         tint = colorScheme.error,
                     )
@@ -95,7 +95,7 @@ internal fun AiErrorBannerMiuix(
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     presentation.actions.forEach { action ->
                         TextButton(
-                            text = action.label,
+                            text = aiErrorActionLabel(action),
                             onClick = { haptics.tap(); onAction(action) },
                         )
                     }
@@ -154,7 +154,7 @@ internal fun AiInlineErrorCardMiuix(
                         Text(
                             text = timestamp,
                             style = MiuixTheme.textStyles.body2,
-                            color = colorScheme.onSurfaceVariantSummary,
+                            color = colorScheme.onErrorContainer,
                         )
                     }
                 }
@@ -162,7 +162,7 @@ internal fun AiInlineErrorCardMiuix(
                     IconButton(onClick = { haptics.tap(); onCopy() }) {
                         Icon(
                             imageVector = Icons.Rounded.ContentCopy,
-                            contentDescription = null,
+                            contentDescription = stringResource(R.string.ai_error_copy),
                             modifier = Modifier.size(18.dp),
                             tint = colorScheme.error,
                         )
@@ -171,7 +171,7 @@ internal fun AiInlineErrorCardMiuix(
                 IconButton(onClick = { haptics.tap(); onDismiss() }) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
-                        contentDescription = null,
+                        contentDescription = stringResource(R.string.ai_error_dismiss),
                         modifier = Modifier.size(18.dp),
                         tint = colorScheme.error,
                     )
@@ -191,7 +191,7 @@ internal fun AiInlineErrorCardMiuix(
                         .filterNot { it.target == AiErrorRecoveryTarget.RETRY }
                         .forEach { action ->
                             TextButton(
-                                text = action.label,
+                                text = aiErrorActionLabel(action),
                                 onClick = { haptics.tap(); onAction(action) },
                             )
                         }
