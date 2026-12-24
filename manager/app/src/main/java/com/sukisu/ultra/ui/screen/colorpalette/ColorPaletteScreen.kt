@@ -75,7 +75,6 @@ fun ColorPaletteScreen(section: String? = null, importUri: String? = null) {
         },
         onSetEnableSwipeDismiss = viewModel::setEnableSwipeDismiss,
         onSetNavTransitionStyle = viewModel::setNavTransitionStyle,
-        onSetOneShotTransition = viewModel::setEnableOneShotTransition,
         onSetPagerInterceptionMode = viewModel::setPagerInterceptionMode,
         onSetPageScale = viewModel::setPageScale,
         onSetModuleDescriptionMaxLines = viewModel::setModuleDescriptionMaxLines,

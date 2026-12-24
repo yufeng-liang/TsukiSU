@@ -1,6 +1,7 @@
 package com.sukisu.ultra.data.repository
 
 import com.sukisu.ultra.ai.FakeSharedPreferences
+import com.sukisu.ultra.ui.util.NavTransitionStyle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -77,5 +78,77 @@ class SettingsRepositoryImplTest {
         assertEquals("legacy-token", repo.themeStoreToken)
         assertTrue("Keystore 不可用时保留旧明文，等下次恢复再迁", prefs.rawContains("theme_store_token"))
         assertFalse(themePrefs.rawContains("theme_store_token"))
+    }
+
+    // ---- 转场风格：旧「一镜到底」独立开关并入 ONE_SHOT 枚举 ----
+
+    @Test
+    fun navTransitionStyleDefaultsToOneShotAndRemovesLegacySwitchKey() {
+        val repo = repository()
+
+        assertEquals(NavTransitionStyle.ONE_SHOT.value, repo.navTransitionStyle)
+        assertEquals(
+            "迁移后应把新值写回 nav_transition_style",
+            NavTransitionStyle.ONE_SHOT.value,
+            prefs.rawValue(NavTransitionPrefs.KEY_STYLE),
+        )
+        assertTrue("迁移标记必须落盘，避免每次读取都覆盖用户后选的新风格", prefs.rawContains(NavTransitionPrefs.KEY_MIGRATED))
+        assertFalse("旧独立开关 key 应被删除", prefs.rawContains(NavTransitionPrefs.KEY_LEGACY_ONE_SHOT))
+    }
+
+    @Test
+    fun legacyMiuiXWithOneShotOffMigratesToMiuiXWithoutOverwritingLaterChoices() {
+        prefs.edit().putInt(NavTransitionPrefs.KEY_STYLE, NavTransitionStyle.MIUIX.value).apply()
+        prefs.edit().putBoolean(NavTransitionPrefs.KEY_LEGACY_ONE_SHOT, false).apply()
+        val repo = repository()
+
+        assertEquals(NavTransitionStyle.MIUIX.value, repo.navTransitionStyle)
+        assertFalse(prefs.rawContains(NavTransitionPrefs.KEY_LEGACY_ONE_SHOT))
+
+        repo.navTransitionStyle = NavTransitionStyle.AOSP.value
+        assertEquals("迁移只做一次，后续显式选择不得被旧开关覆盖", NavTransitionStyle.AOSP.value, repo.navTransitionStyle)
+        assertEquals(NavTransitionStyle.AOSP.value, prefs.rawValue(NavTransitionPrefs.KEY_STYLE))
+    }
+
+    @Test
+    fun legacyAospWithOneShotOffMigratesToAosp() {
+        prefs.edit().putInt(NavTransitionPrefs.KEY_STYLE, NavTransitionStyle.AOSP.value).apply()
+        prefs.edit().putBoolean(NavTransitionPrefs.KEY_LEGACY_ONE_SHOT, false).apply()
+        val repo = repository()
+
+        assertEquals(NavTransitionStyle.AOSP.value, repo.navTransitionStyle)
+        assertFalse(prefs.rawContains(NavTransitionPrefs.KEY_LEGACY_ONE_SHOT))
+    }
+
+    @Test
+    fun legacyMiuiXWithOneShotOnMigratesToOneShot() {
+        prefs.edit().putInt(NavTransitionPrefs.KEY_STYLE, NavTransitionStyle.MIUIX.value).apply()
+        prefs.edit().putBoolean(NavTransitionPrefs.KEY_LEGACY_ONE_SHOT, true).apply()
+        val repo = repository()
+
+        assertEquals(NavTransitionStyle.ONE_SHOT.value, repo.navTransitionStyle)
+        assertFalse(prefs.rawContains(NavTransitionPrefs.KEY_LEGACY_ONE_SHOT))
+
+        // 旧 AOSP + 一镜到底开同样折成 ONE_SHOT；单独验证一次，避免只覆盖 MIUIX 组合。
+        val aospPrefs = FakeSharedPreferences()
+        aospPrefs.edit().putInt(NavTransitionPrefs.KEY_STYLE, NavTransitionStyle.AOSP.value).apply()
+        aospPrefs.edit().putBoolean(NavTransitionPrefs.KEY_LEGACY_ONE_SHOT, true).apply()
+        val aospRepo = SettingsRepositoryImpl(
+            prefsProvider = { aospPrefs },
+            themeAccessPrefsProvider = { FakeSharedPreferences() },
+            themeTokenEncryptor = encryptor,
+            themeTokenDecryptor = decryptor,
+        )
+        assertEquals(NavTransitionStyle.ONE_SHOT.value, aospRepo.navTransitionStyle)
+        assertFalse(aospPrefs.rawContains(NavTransitionPrefs.KEY_LEGACY_ONE_SHOT))
+    }
+
+    @Test
+    fun invalidStoredNavTransitionStyleFallsBackToMiuiX() {
+        prefs.edit().putBoolean(NavTransitionPrefs.KEY_MIGRATED, true).apply()
+        prefs.edit().putInt(NavTransitionPrefs.KEY_STYLE, 99).apply()
+        val repo = repository()
+
+        assertEquals(NavTransitionStyle.MIUIX.value, repo.navTransitionStyle)
     }
 }

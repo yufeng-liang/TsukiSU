@@ -166,7 +166,6 @@ class MainActivityViewModel(
             enableNavigationBadge = settingRepo.enableNavigationBadge,
             enableSwipeDismiss = settingRepo.enableSwipeDismiss,
             navTransitionStyle = settingRepo.navTransitionStyle,
-            enableOneShotTransition = settingRepo.enableOneShotTransition,
             pagerInterceptionMode = settingRepo.pagerInterceptionMode,
             moduleDescriptionMaxLines = settingRepo.moduleDescriptionMaxLines,
             // The rest of the app only needs the effective background source.
@@ -224,7 +223,6 @@ class MainActivityViewModel(
             "enable_navigation_badge",
             "enable_swipe_dismiss",
             "nav_transition_style",
-            "enable_one_shot_transition",
             "pager_interception_mode",
             "custom_bg_uri",
             "custom_bg_updated_at",

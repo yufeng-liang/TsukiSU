@@ -14,7 +14,8 @@ import java.io.File
  *    `transition = oneShotTransition`，否则点击后仍走普通转场；
  * 3. 反过来，凡是挂了 oneShotTransition 的 entry，要么能从字面量源绑定找到，
  *    要么在下面的动态路由白名单里写明原因，避免留下没有入口的死转场；
- * 4. oneShotSource / oneShotDialogSource 都必须受 LocalOneShotTransitionEnabled 短路。
+ * 4. oneShotSource / oneShotDialogSource 都必须受 LocalOneShotTransitionEnabled 短路；
+ * 5. 一镜到底只能是转场风格下拉的第三项（ONE_SHOT），不能回退成独立开关或与 MIUIX/AOSP 叠加。
  */
 class OneShotRouteWiringTest {
 
@@ -228,7 +229,89 @@ class OneShotRouteWiringTest {
     }
 
     @Test
-    fun oneShotModifiersShortCircuitWhenSwitchIsDisabled() {
+    fun oneShotIsSelectedOnlyByTheThirdTransitionStyle() {
+        val root = sourceRoot()
+        val styleSource = File(root, "ui/util/NavTransitionStyle.kt").readText()
+        assertTrue("MIUIX 的值必须保持为稳定的 0", styleSource.contains("MIUIX(0)"))
+        assertTrue("AOSP 的值必须保持为稳定的 1", styleSource.contains("AOSP(1)"))
+        assertTrue("一镜到底必须是第三项 ONE_SHOT(2)", styleSource.contains("ONE_SHOT(2)"))
+        assertTrue(
+            "NavTransitionStyle 必须提供三项合法值",
+            Regex("""entries\.firstOrNull \{ it\.value == value \} \?: MIUIX""")
+                .containsMatchIn(styleSource),
+        )
+
+        val main = File(root, "ui/MainActivity.kt").readText()
+        assertTrue(
+            "一镜到底必须由转场风格 ONE_SHOT 单独决定",
+            Regex("""val isOneShot = transitionStyle == NavTransitionStyle\.ONE_SHOT""").containsMatchIn(main),
+        )
+        assertTrue(
+            "一镜到底只在不透明页面上启用，自定义背景退回 MIUIX",
+            Regex("""val oneShotActive = isOneShot && !backgroundActive""").containsMatchIn(main),
+        )
+        assertTrue(
+            "NavDisplay 全局转场必须覆盖 ONE_SHOT 分支",
+            Regex("""NavTransitionStyle\.ONE_SHOT ->[\s\S]*?oneShotTransition \?: MiuixDefaultKeepCovered""")
+                .containsMatchIn(main),
+        )
+        assertTrue(
+            "LocalOneShotTransitionEnabled 必须由 oneShotActive 注入",
+            Regex("""CompositionLocalProvider\(LocalOneShotTransitionEnabled provides oneShotActive\)""")
+                .containsMatchIn(main),
+        )
+
+        val staleSwitchReferences = root.walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .filter { file ->
+                val text = file.readText()
+                text.contains("enableOneShotTransition") ||
+                    text.contains("settings_one_shot_transition") ||
+                    text.contains("onSetOneShotTransition")
+            }
+            .map { it.relativeTo(root).path }
+            .sorted()
+            .toList()
+        assertEquals(
+            "旧独立开关的代码引用必须清干净（只保留迁移用的旧 prefs key 字符串）：" + staleSwitchReferences,
+            emptyList<String>(),
+            staleSwitchReferences,
+        )
+
+        val miuixUi = File(root, "ui/screen/colorpalette/ColorPaletteScreenMiuix.kt").readText()
+        val materialUi = File(root, "ui/screen/colorpalette/ColorPaletteScreenMaterial.kt").readText()
+        assertTrue(
+            "MIUIX 设置页转场风格下拉必须包含第三项一镜到底",
+            miuixUi.contains("settings_transition_style_one_shot"),
+        )
+        assertTrue(
+            "Material 设置页转场风格下拉必须包含第三项一镜到底",
+            materialUi.contains("settings_transition_style_one_shot"),
+        )
+        assertFalse("MIUIX 设置页不应再保留独立一镜到底开关", miuixUi.contains("settings_one_shot_transition"))
+        assertFalse("Material 设置页不应再保留独立一镜到底开关", materialUi.contains("settings_one_shot_transition"))
+        assertFalse("Material 设置页不应再保留 onSetOneShotTransition", materialUi.contains("onSetOneShotTransition"))
+
+        val valuesStrings = File(root, "../../../../res/values/strings.xml").canonicalFile
+        assertTrue("英文资源缺少第三项文案", valuesStrings.readText().contains("settings_transition_style_one_shot"))
+        val zhStrings = File(root, "../../../../res/values-zh-rCN/strings.xml").canonicalFile
+        assertTrue("中文资源缺少一镜到底选项文案", zhStrings.readText().contains("name=\"settings_transition_style_one_shot\">一镜到底<"))
+        val staleStringResources = File(root, "../../../../res").canonicalFile
+            .walkTopDown()
+            .filter { it.isFile && it.extension == "xml" }
+            .filter { it.readText().contains("settings_one_shot_transition") }
+            .map { it.relativeTo(File(root, "../../../../res").canonicalFile).path }
+            .sorted()
+            .toList()
+        assertEquals(
+            "旧独立开关文案（含 _summary 变体）应从所有语言资源中移除：" + staleStringResources,
+            emptyList<String>(),
+            staleStringResources,
+        )
+    }
+
+    @Test
+    fun oneShotModifiersShortCircuitWhenStyleIsNotOneShot() {
         val root = sourceRoot()
         val transitionSource = File(root, "ui/util/OneShotTransition.kt").readText()
         assertTrue(

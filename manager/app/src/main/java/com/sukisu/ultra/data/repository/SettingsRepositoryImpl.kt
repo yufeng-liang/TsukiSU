@@ -30,7 +30,6 @@ import com.sukisu.ultra.ui.util.getFeaturePersistValue
 import com.sukisu.ultra.ui.util.getFeatureValue
 import com.sukisu.ultra.ui.util.getFeatureStatus
 import com.sukisu.ultra.ui.util.LocaleHelper
-import com.sukisu.ultra.ui.util.NavTransitionStyle
 import java.security.SecureRandom
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.encodeToString
@@ -632,19 +631,52 @@ class SettingsRepositoryImpl internal constructor(
         get() = prefs.getBoolean("enable_swipe_dismiss", false)
         set(value) = prefs.edit { putBoolean("enable_swipe_dismiss", value) }
 
-    // 默认 AOSP：和系统跨 Activity 的观感一致，预测性返回的卡片缩放也走这条。
+    // 一镜到底已并入转场风格（ONE_SHOT），首次读取时执行一次性迁移；
+    // 旧 key/旧默认值见 NavTransitionPrefs。默认一镜到底，与旧版「AOSP + 一镜到底默认开」一致。
     override var navTransitionStyle: Int
-        get() = prefs.getInt(
-            "nav_transition_style",
-            NavTransitionStyle.AOSP.value,
-        )
-        set(value) = prefs.edit { putInt("nav_transition_style", NavTransitionStyle.fromValue(value).value) }
+        get() {
+            ensureNavTransitionStyleMigrated()
+            return NavTransitionPrefs.normalize(
+                prefs.getInt(NavTransitionPrefs.KEY_STYLE, NavTransitionPrefs.DEFAULT_STYLE),
+            )
+        }
+        set(value) {
+            prefs.edit {
+                putInt(NavTransitionPrefs.KEY_STYLE, NavTransitionPrefs.normalize(value))
+                putBoolean(NavTransitionPrefs.KEY_MIGRATED, true)
+                remove(NavTransitionPrefs.KEY_LEGACY_ONE_SHOT)
+            }
+        }
 
-    // 默认开启：实验分支的主效果，装上即可在模块卡片/应用卡片等位置体验一镜到底；
-    // 自定义背景（页面透明）时 UI 层会自动退回基础转场，不需要用户手动关。
-    override var enableOneShotTransition: Boolean
-        get() = prefs.getBoolean("enable_one_shot_transition", true)
-        set(value) = prefs.edit { putBoolean("enable_one_shot_transition", value) }
+    private fun ensureNavTransitionStyleMigrated() {
+        if (prefs.getBoolean(NavTransitionPrefs.KEY_MIGRATED, false)) return
+        synchronized(this) {
+            if (prefs.getBoolean(NavTransitionPrefs.KEY_MIGRATED, false)) return
+            val storedStyle = if (prefs.contains(NavTransitionPrefs.KEY_STYLE)) {
+                prefs.getInt(NavTransitionPrefs.KEY_STYLE, NavTransitionPrefs.LEGACY_DEFAULT_STYLE)
+            } else {
+                null
+            }
+            val legacyOneShot = if (prefs.contains(NavTransitionPrefs.KEY_LEGACY_ONE_SHOT)) {
+                prefs.getBoolean(
+                    NavTransitionPrefs.KEY_LEGACY_ONE_SHOT,
+                    NavTransitionPrefs.LEGACY_DEFAULT_ONE_SHOT,
+                )
+            } else {
+                null
+            }
+            val migratedStyle = NavTransitionPrefs.resolve(
+                storedStyle = storedStyle,
+                legacyOneShot = legacyOneShot,
+                alreadyMigrated = false,
+            )
+            prefs.edit {
+                putInt(NavTransitionPrefs.KEY_STYLE, migratedStyle)
+                putBoolean(NavTransitionPrefs.KEY_MIGRATED, true)
+                remove(NavTransitionPrefs.KEY_LEGACY_ONE_SHOT)
+            }
+        }
+    }
 
     override var pagerInterceptionMode: Int
         get() = prefs.getInt("pager_interception_mode", 1)

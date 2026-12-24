@@ -21,16 +21,20 @@ import top.yukonga.miuix.kmp.nav.transition.navTransitionSource
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
- * 一镜到底（共享元素展开转场）开关。
+ * 一镜到底（共享元素展开转场）启用标记。
+ *
+ * 只在「转场风格」选到 [NavTransitionStyle.ONE_SHOT] 且当前页面不透明（没有自定义背景）时为 true；
+ * [NavTransitionStyle.MIUIX] / [NavTransitionStyle.AOSP] 下为 false，卡片/弹窗/玻璃等全部走原样式，
+ * 不会把一镜到底叠加到另外两种风格上。
  *
  * 与 SharedViewDemo/SharedViewKit 的「源组件 → 目标页整页展开、返回时缩回源组件」同一套语义：
  * - 源卡片用 [oneShotSource] 绑定目标路由，记录它在窗口里的实时位置 / 颜色 / 圆角；
  * - 目标页在 `entry(transition = ...)` 上挂 [rememberOneShotNavTransition]，从源矩形展开到全屏；
- * - 返回（含预测性返回）时按源组件当前实时位置收回，源已滚出/不可见时由库回落为居中淡出；
+ * - 返回（含系统预测性返回手势）时按源组件当前实时位置收回，松手取消回弹、提交后完成 pop；
+ *   源已滚出/不可见时由库回落为居中缩放淡出；
  * - 目标页背景必须是不透明且与 `containerColor` 一致的页面底色，否则库会退回到默认 MIUIX 转场。
  *
- * 默认值由 MainActivity 按用户设置 + 是否自定义背景注入；关闭时 [oneShotSource]
- * 直接返回原 Modifier，不产生任何节点开销。
+ * 关闭时 [oneShotSource] 直接返回原 Modifier，不产生任何节点开销。
  */
 val LocalOneShotTransitionEnabled = compositionLocalOf { false }
 
@@ -42,9 +46,9 @@ fun oneShotPageContainerColor(): Color = when (LocalUiMode.current) {
 }
 
 /**
- * 每个页面级 entry 单独拿一个 Expansion 转场实例：只有挂了 [oneShotSource] 的路由用它，
- * 其余路由继续继承 NavDisplay 的全局基础转场（AOSP / MIUIX 或自定义背景转场）。
- * 关闭时返回 null，entry 自动继承基础转场。
+ * 每个页面级 entry（以及风格为一镜到底时的全局 NavDisplay）拿一个 Expansion 转场实例：
+ * 挂了 [oneShotSource] 的路由从源矩形展开，其余路由回落到全局基础转场 / MiuixDefault。
+ * 未启用（MIUIX / AOSP 或自定义背景）时返回 null，entry 自动继承基础转场。
  */
 @Composable
 fun rememberOneShotNavTransition(enabled: Boolean): NavTransition? {

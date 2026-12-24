@@ -284,7 +284,7 @@
     <string name="settings_check_update">Check for updates</string>
     <string name="settings_check_update_summary">Automatically check for updates when opening the app.</string>
     <string name="settings_enable_predictive_back">Predictive back gesture</string>
-    <string name="settings_enable_predictive_back_summary">Enable predictive back gesture support.</string>
+    <string name="settings_enable_predictive_back_summary">Enable predictive back gesture support (Android 14+). When disabled, back uses the regular pop animation.</string>
     <string name="settings_enable_swipe_dismiss">Swipe back gesture</string>
     <string name="settings_enable_swipe_dismiss_summary">Swipe from the edge to return to the previous page.</string>
     <string name="settings_pager_gesture_mode">Pager gesture mode</string>
@@ -292,11 +292,10 @@
     <string name="settings_pager_gesture_cross_axis">Cross-axis</string>
     <string name="settings_pager_gesture_ios_like">iOS-like</string>
     <string name="settings_transition_style">Transition style</string>
-    <string name="settings_transition_style_summary">Animation played when switching between pages.</string>
+    <string name="settings_transition_style_summary">Animation played when switching pages. One-shot expands cards and list items into detail pages and follows the predictive back gesture when available; custom backgrounds fall back to MIUIX.</string>
     <string name="settings_transition_style_miuix">MIUIX</string>
     <string name="settings_transition_style_aosp">AOSP</string>
-    <string name="settings_one_shot_transition">One-shot transition</string>
-    <string name="settings_one_shot_transition_summary">Expand suitable cards and list items into their detail pages as a continuous shared-element transition. Other pages keep the transition style above. Unavailable with a custom background.</string>
+    <string name="settings_transition_style_one_shot">One-shot</string>
     <string name="settings_module_check_update">Check for module updates</string>
     <string name="settings_auto_delete_module_zip">Delete module zip after install</string>
     <string name="settings_auto_delete_module_zip_summary">Automatically delete module zips after a successful installation, including updates, store installs and files you picked manually.</string>

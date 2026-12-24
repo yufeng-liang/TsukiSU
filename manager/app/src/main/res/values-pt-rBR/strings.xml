@@ -226,7 +226,7 @@
     <string name="settings_check_update">Verificar por atualizações</string>
     <string name="settings_check_update_summary">Verifique automaticamente se há atualizações ao abrir o app</string>
     <string name="settings_enable_predictive_back">Gesto de voltar preditivo</string>
-    <string name="settings_enable_predictive_back_summary">Ativar o suporte ao gesto de voltar preditivo.</string>
+    <string name="settings_enable_predictive_back_summary">Ativar o suporte ao gesto de voltar preditivo (Android 14+). Quando desativado, voltar usa a animação comum.</string>
     <string name="settings_enable_swipe_dismiss">Gesto de voltar deslizando</string>
     <string name="settings_enable_swipe_dismiss_summary">Deslize a partir da borda para voltar à página anterior.</string>
     <string name="settings_pager_gesture_mode">Modo de gesto do paginador</string>

@@ -114,10 +114,8 @@ data class ColorPaletteScreenActions(
     val onSetEnableNavigationBadge: (Boolean) -> Unit,
     val onSetEnablePredictiveBack: (Boolean) -> Unit,
     val onSetEnableSwipeDismiss: (Boolean) -> Unit,
-    /** 0 = MIUIX，1 = AOSP；见 [com.sukisu.ultra.ui.util.NavTransitionStyle]。 */
+    /** 0 = MIUIX，1 = AOSP，2 = 一镜到底；见 [com.sukisu.ultra.ui.util.NavTransitionStyle]。 */
     val onSetNavTransitionStyle: (Int) -> Unit = {},
-    /** 一镜到底开关：与上方基础转场叠加生效。 */
-    val onSetOneShotTransition: (Boolean) -> Unit = {},
     val onSetPagerInterceptionMode: (Int) -> Unit,
     val onSetPageScale: (Float) -> Unit,
     val onSetModuleDescriptionMaxLines: (Int) -> Unit,

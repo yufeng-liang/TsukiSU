@@ -560,17 +560,11 @@ object AiSettingsController : AiSettingsService {
         ),
         integerSetting(
             key = "nav_transition_style",
-            description = "page transition style: 0 MIUIX, 1 AOSP (clamped to 0-1)",
+            description = "page transition style: 0 MIUIX, 1 AOSP, 2 one-shot (clamped to 0-2)",
             getter = { repo -> repo.navTransitionStyle },
             setter = { repo, value -> repo.navTransitionStyle = value },
             min = 0,
-            max = 1,
-        ),
-        booleanSetting(
-            key = "enable_one_shot_transition",
-            description = "expand suitable cards and rows into pages with a one-shot shared-element transition on top of the selected transition style",
-            getter = { repo -> repo.enableOneShotTransition },
-            setter = { repo, value -> repo.enableOneShotTransition = value },
+            max = 2,
         ),
     ).associateBy { it.key }
 

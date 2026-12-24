@@ -34,10 +34,8 @@ data class SettingsUiState(
     // 初始值与仓库默认值（enable_swipe_dismiss=false）保持一致：sync 读仓库前的那一帧
     // 不能先闪成反向状态；仓库读回后若有已存偏好再覆盖，不在这里猜一个开关方向。
     val enableSwipeDismiss: Boolean = false,
-    /** 页面转场风格，存 [com.sukisu.ultra.ui.util.NavTransitionStyle] 的 value。 */
-    val navTransitionStyle: Int = 1,
-    /** 一镜到底：在基础转场之上为适合的卡片→页面切换叠加共享元素展开转场。默认与仓库一致为开启。 */
-    val enableOneShotTransition: Boolean = true,
+    /** 页面转场风格，存 [com.sukisu.ultra.ui.util.NavTransitionStyle] 的 value（0 MIUIX / 1 AOSP / 2 一镜到底）。 */
+    val navTransitionStyle: Int = 2,
     val pagerInterceptionMode: Int = 1,
     val enableBlur: Boolean = true,
     val enableProgressiveBlur: Boolean = true,

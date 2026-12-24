@@ -1927,6 +1927,7 @@ fun ColorPaletteScreenMiuix(
                             items = listOf(
                                 stringResource(id = R.string.settings_transition_style_miuix),
                                 stringResource(id = R.string.settings_transition_style_aosp),
+                                stringResource(id = R.string.settings_transition_style_one_shot),
                             ),
                             startAction = {
                                 // MIUIX 主题下这一行用 HyperOS 符号图标（两窗互换：页面切换），
@@ -1938,25 +1939,9 @@ fun ColorPaletteScreenMiuix(
                                     tint = colorScheme.onBackground,
                                 )
                             },
-                            selectedIndex = uiState.navTransitionStyle.coerceIn(0, 1),
+                            selectedIndex = uiState.navTransitionStyle.coerceIn(0, 2),
                             onSelectedIndexChange = actions.onSetNavTransitionStyle,
                             backdropOverride = backdrop,
-                        )
-                        // 一镜到底紧跟在转场风格下面：它是叠加在 AOSP / MIUIX 之上的增强，不是第三种基础风格。
-                        HorizontalDivider()
-                        SwitchPreference(
-                            title = stringResource(id = R.string.settings_one_shot_transition),
-                            summary = stringResource(id = R.string.settings_one_shot_transition_summary),
-                            startAction = {
-                                Icon(
-                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.FullScreen),
-                                    modifier = Modifier.padding(end = 6.dp),
-                                    contentDescription = stringResource(id = R.string.settings_one_shot_transition),
-                                    tint = colorScheme.onBackground,
-                                )
-                            },
-                            checked = uiState.enableOneShotTransition,
-                            onCheckedChange = actions.onSetOneShotTransition,
                         )
                             }
                         }

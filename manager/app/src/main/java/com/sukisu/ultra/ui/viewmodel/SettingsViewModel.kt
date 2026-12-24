@@ -184,7 +184,6 @@ private fun syncSettingsState(repo: SettingsRepository, base: SettingsUiState): 
         enablePredictiveBack = repo.enablePredictiveBack,
         enableSwipeDismiss = repo.enableSwipeDismiss,
         navTransitionStyle = repo.navTransitionStyle,
-        enableOneShotTransition = repo.enableOneShotTransition,
         pagerInterceptionMode = repo.pagerInterceptionMode,
         enableBlur = repo.enableBlur,
         enableProgressiveBlur = repo.enableProgressiveBlur,
@@ -3226,11 +3225,6 @@ homePillScale = repo.homePillScale,
         val coerced = NavTransitionStyle.fromValue(style).value
         repo.navTransitionStyle = coerced
         _uiState.update { it.copy(navTransitionStyle = coerced) }
-    }
-
-    fun setEnableOneShotTransition(enabled: Boolean) {
-        repo.enableOneShotTransition = enabled
-        _uiState.update { it.copy(enableOneShotTransition = enabled) }
     }
 
     fun setPagerInterceptionMode(mode: Int) {

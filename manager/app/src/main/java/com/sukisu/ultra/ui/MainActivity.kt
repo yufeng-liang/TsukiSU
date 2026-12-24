@@ -210,6 +210,7 @@ import com.sukisu.ultra.ui.util.BackgroundNavTransition
 import com.sukisu.ultra.ui.util.BlurredBar
 import com.sukisu.ultra.ui.util.ImageStorage
 import com.sukisu.ultra.ui.util.LocalOneShotTransitionEnabled
+import com.sukisu.ultra.ui.util.oneShotPageContainerColor
 import com.sukisu.ultra.ui.util.rememberOneShotNavTransition
 import com.sukisu.ultra.ui.util.KsuCli
 import com.sukisu.ultra.ui.util.LocaleHelper
@@ -587,11 +588,17 @@ class MainActivity : ComponentActivity() {
                         val sharedUploadViewModel: ModuleUploadViewModel? = uploadActivityOwner?.let { owner ->
                             viewModel<ModuleUploadViewModel>(viewModelStoreOwner = owner)
                         }
-                        // 「转场风格」只有两档，默认 MIUIX；AOSP 是平台跨 Activity 的那套动效。
+                        // 转场风格三种互斥：MIUIX / AOSP 只播各自的基础转场；一镜到底接管全局 NavDisplay
+                        // 与各来源 entry 的 Expansion，不叠加在 MIUIX / AOSP 之上。
                         val transitionStyle = NavTransitionStyle.fromValue(uiState.navTransitionStyle)
                         val isAosp = transitionStyle == NavTransitionStyle.AOSP
+                        val isOneShot = transitionStyle == NavTransitionStyle.ONE_SHOT
+                        // 一镜到底只在页面不透明时可用：自定义背景（静态图/动态壁纸）下页面透明，
+                        // 没有可展开的不透明容器，此时整体退回 MIUIX 滑动 + 被盖层淡出。
+                        val oneShotActive = isOneShot && !backgroundActive
+                        val oneShotTransition = rememberOneShotNavTransition(oneShotActive)
                         // 自定义背景（静态图/动态壁纸）下页面本身透明，被盖住的那页必须随进度淡掉，
-                        // 否则旧页会从新页下面透出来；两种风格各有一档这样的背景变体。
+                        // 否则旧页会从新页下面透出来；各风格各有一档这样的背景变体。
                         val navTransition = when (transitionStyle) {
                             // 非自定义背景时用 MiuixDefault 的等价实现，只把 opaqueDepth 抬到 1.02：
                             // 视觉逐像素相同，但被盖住的那页不会被 cull，pop 回来不用整页重组。
@@ -600,21 +607,30 @@ class MainActivity : ComponentActivity() {
 
                             NavTransitionStyle.AOSP ->
                                 if (backgroundActive) AospBackgroundTransition else AospTransition
+
+                            // 一镜到底：全局默认也挂 Expansion，未单独写 transition 的 entry 同样接入；
+                            // 没有来源锚点的路由由库自动回落 MiuixDefault。
+                            NavTransitionStyle.ONE_SHOT ->
+                                if (backgroundActive) {
+                                    BackgroundNavTransition
+                                } else {
+                                    oneShotTransition ?: MiuixDefaultKeepCovered
+                                }
                         }
-                        // AOSP 的预测性返回会把页面缩成卡片，露出来的地方要铺页面底色；MIUIX 档不铺。
+                        // 预测性返回缩页/缩卡片时露出来的地方要铺页面底色：AOSP 用 surface，
+                        // 一镜到底用目标页容器色（Expansion 也从这里取兜底色）；MIUIX 两者都不铺。
                         // 开着自定义背景时不铺，否则卡片缩小时会把底图盖成一块纯色。
-                        val navBackdropColor = if (isAosp && !backgroundActive) {
-                            when (uiMode) {
+                        val navBackdropColor = when {
+                            backgroundActive -> Color.Unspecified
+                            isAosp -> when (uiMode) {
                                 UiMode.Miuix -> MiuixTheme.colorScheme.surface
                                 UiMode.Material -> MaterialTheme.colorScheme.surface
                             }
-                        } else {
-                            Color.Unspecified
+                            isOneShot -> oneShotPageContainerColor()
+                            else -> Color.Unspecified
                         }
-                        // 一镜到底只在页面不透明时可用：自定义背景（静态图/动态壁纸）下页面透明，
-                        // 没有可展开的不透明容器，此时整体退回上方选中的基础转场。
-                        val oneShotActive = uiState.enableOneShotTransition && !backgroundActive
-                        val oneShotTransition = rememberOneShotNavTransition(oneShotActive)
+                        // 一镜到底只在「转场风格 = 一镜到底」且页面不透明时启用；
+                        // MIUIX / AOSP 下 Local 为 false，所有卡片/弹窗锚点与玻璃共用对话框都不抢转场。
                         CompositionLocalProvider(LocalOneShotTransitionEnabled provides oneShotActive) {
                         NavDisplay(
                             backStack = navigator.backStack,
@@ -845,7 +861,7 @@ class MainActivity : ComponentActivity() {
                                 entry<Route.CpuSpoof>(swipeDismiss = swipeDismiss, transition = oneShotTransition) { CpuSpoofScreen() }
                                 entry<Route.VersionSpoof>(swipeDismiss = swipeDismiss, transition = oneShotTransition) { VersionSpoofScreen() }
                                 entry<Route.AiAssistant>(
-                                    // 助手页接入共享 oneShotTransition；一镜到底开关关闭时自动回落全局转场风格。
+                                    // 助手页接入共享 oneShotTransition；转场风格不是一镜到底时自动回落全局转场风格。
                                     swipeDismiss = swipeDismiss,
                                     transition = oneShotTransition,
                                 ) {
@@ -917,7 +933,7 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                                 // MCP 详情页已接入一镜到底：设置页的服务器行挂了 oneShotSource，entry 使用共享的
-                                // oneShotTransition；开关关闭时 oneShotTransition 为 null，自动回落全局转场。
+                                // oneShotTransition；转场风格不是一镜到底时 oneShotTransition 为 null，自动回落全局转场。
                                 entry<Route.McpServerDetail>(swipeDismiss = swipeDismiss, transition = oneShotTransition) { key ->
                                     if (!AiFeatureBridge.isAvailable) {
                                         LaunchedEffect(Unit) { navigator.pop() }

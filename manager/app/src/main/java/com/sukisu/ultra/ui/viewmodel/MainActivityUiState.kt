@@ -16,10 +16,8 @@ data class MainActivityUiState(
     val topBarPillFade: Boolean = true,
     val enableNavigationBadge: Boolean,
     val enableSwipeDismiss: Boolean,
-    /** 页面转场风格，见 [com.sukisu.ultra.ui.util.NavTransitionStyle]。 */
-    val navTransitionStyle: Int = 1,
-    /** 一镜到底：与基础转场叠加，给适合的卡片→页面切换使用共享元素展开转场。 */
-    val enableOneShotTransition: Boolean = true,
+    /** 页面转场风格，见 [com.sukisu.ultra.ui.util.NavTransitionStyle]（0 MIUIX / 1 AOSP / 2 一镜到底）。 */
+    val navTransitionStyle: Int = 2,
     val pagerInterceptionMode: Int,
     val moduleDescriptionMaxLines: Int = 4,
     

@@ -268,7 +268,7 @@
     <string name="settings_check_update">检查更新</string>
     <string name="settings_check_update_summary">在应用启动后自动检查是否有最新版</string>
     <string name="settings_enable_predictive_back">预测性返回手势</string>
-    <string name="settings_enable_predictive_back_summary">启用对预测性返回手势的支持</string>
+    <string name="settings_enable_predictive_back_summary">启用预测性返回手势支持（Android 14+）；关闭后返回改为普通动画</string>
     <string name="settings_enable_swipe_dismiss">横移返回手势</string>
     <string name="settings_enable_swipe_dismiss_summary">从屏幕边缘横移返回上一页</string>
     <string name="settings_pager_gesture_mode">页面切换手势</string>
@@ -276,11 +276,10 @@
     <string name="settings_pager_gesture_cross_axis">跨轴拦截</string>
     <string name="settings_pager_gesture_ios_like">iOS 风格</string>
     <string name="settings_transition_style">转场风格</string>
-    <string name="settings_transition_style_summary">页面切换时播放的过渡动画</string>
+    <string name="settings_transition_style_summary">页面切换时播放的过渡动画。一镜到底会把卡片、列表项连续展开为详情页，并在支持的设备上跟随预测性返回手势缩放；自定义背景时退回 MIUIX</string>
     <string name="settings_transition_style_miuix">MIUIX</string>
     <string name="settings_transition_style_aosp">AOSP</string>
-    <string name="settings_one_shot_transition">一镜到底</string>
-    <string name="settings_one_shot_transition_summary">适合的卡片与列表项展开为详情页时使用连续的共享元素过渡，其余页面沿用上方转场风格；自定义背景下不生效</string>
+    <string name="settings_transition_style_one_shot">一镜到底</string>
     <string name="settings_module_check_update">检查模块更新</string>
     <string name="settings_auto_delete_module_zip">安装后删除模块压缩包</string>
     <string name="settings_auto_delete_module_zip_summary">安装成功后自动删除模块压缩包，包括手动选择的、模块更新和从商店下载的</string>

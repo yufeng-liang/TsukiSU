@@ -1960,19 +1960,10 @@ fun ColorPaletteScreenMaterial(
                             items = listOf(
                                 stringResource(id = R.string.settings_transition_style_miuix),
                                 stringResource(id = R.string.settings_transition_style_aosp),
+                                stringResource(id = R.string.settings_transition_style_one_shot),
                             ),
-                            selectedIndex = uiState.navTransitionStyle.coerceIn(0, 1),
+                            selectedIndex = uiState.navTransitionStyle.coerceIn(0, 2),
                             onItemSelected = actions.onSetNavTransitionStyle,
-                        )
-                    }
-                    // 一镜到底紧跟在转场风格下面：它是叠加在 AOSP / MIUIX 之上的增强，不是第三种基础风格。
-                    item(visible = true) {
-                        SegmentedSwitchItem(
-                            icon = Icons.Rounded.Animation,
-                            title = stringResource(id = R.string.settings_one_shot_transition),
-                            summary = stringResource(id = R.string.settings_one_shot_transition_summary),
-                            checked = uiState.enableOneShotTransition,
-                            onCheckedChange = actions.onSetOneShotTransition,
                         )
                     }
                 }
