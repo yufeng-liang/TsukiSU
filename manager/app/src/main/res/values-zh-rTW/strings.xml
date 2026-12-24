@@ -959,6 +959,7 @@
     <string name="module_upload_repo_hint">填一個公開的 GitHub 倉庫（https://github.com/作者/倉庫），別人就能核對安裝的內容。和上面的「酷安帖子連結」填任意一欄就行，不必兩欄都填。</string>
     <string name="module_upload_repo_invalid">原始碼倉庫必須是 https://github.com/&lt;owner&gt;/&lt;repo&gt; 形式</string>
     <string name="module_upload_repo_inherit_hint">該模組已綁定原始碼倉庫，留空將沿用。</string>
+    <string name="module_repo_from_update_hint">已根據模組的更新位址自動填入原始碼倉庫，請核對；如不正確可直接修改。</string>
     <string name="module_upload_author_coolapk">作者酷安主頁（選填）</string>
     <string name="module_upload_author_coolapk_hint">例如 https://www.coolapk.com/u/123456；詳情頁會標註「由上傳者填寫，未驗證」。</string>
     <string name="module_upload_author_coolapk_invalid">作者酷安主頁必須是 https://www.coolapk.com/u/&lt;4-12 位數字&gt;</string>

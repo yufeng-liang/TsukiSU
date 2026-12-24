@@ -164,7 +164,10 @@ class ModuleContributionController internal constructor(
         if (!enabled) return
         scope.launch {
             val zip = ModuleContributionEntry.stageZip(module) ?: return@launch
-            val meta = ModuleContributionEntry.readProp(zip)
+            val prop = ModuleContributionEntry.readProp(zip)
+            // 包内 module.prop 没写 updateJson 时用管理器读到的模块信息兜底，尽量别漏掉更新地址。
+            val meta = prop?.takeIf { it.updateJson.isNotBlank() || module.updateJson.isBlank() }
+                ?: prop?.copy(updateJson = module.updateJson)
             dialog.open(zip, meta)
         }
     }

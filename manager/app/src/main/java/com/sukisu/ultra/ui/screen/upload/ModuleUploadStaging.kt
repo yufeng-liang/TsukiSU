@@ -6,6 +6,7 @@ import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
 import com.sukisu.ultra.data.backup.StagingArea
+import com.sukisu.ultra.data.model.GitHubRepoAddress
 import com.sukisu.ultra.ksuApp
 import com.sukisu.ultra.ui.util.ModuleProp
 import com.sukisu.ultra.ui.util.ModulePropInfo
@@ -174,6 +175,7 @@ object ModuleUploadStaging {
             staged.delete()
             return Result.Failed
         }
+        val inferredRepo = GitHubRepoAddress.fromUpdateJson(meta.updateJson).orEmpty()
         return Result.Ok(
             UploadZip(
                 path = staged.absolutePath,
@@ -186,6 +188,11 @@ object ModuleUploadStaging {
                 description = meta.description,
                 sha256 = sha,
                 sizeBytes = staged.length(),
+                // 模块的更新地址（module.prop 的 updateJson）能看出 GitHub 仓库时预填源码仓库，
+                // 并记下来源标记：索引里已登记仓库时能认出这是可被覆盖的自动值，界面据此显示核对提示。
+                repoUrl = inferredRepo,
+                updateJson = meta.updateJson,
+                repoFromUpdate = inferredRepo,
             )
         )
     }

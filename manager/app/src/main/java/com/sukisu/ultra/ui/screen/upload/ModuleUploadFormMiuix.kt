@@ -761,6 +761,8 @@ private fun UploadZipCardMiuix(
                     when {
                         repoProblem == ModuleUploadRules.RepoProblem.INVALID ->
                             R.string.module_upload_repo_invalid
+                        // 按模块更新地址自动填入的值：提示来源并提醒核对。
+                        item.repoAutoFilled -> R.string.module_repo_from_update_hint
                         item.indexRepoUrl.isNotBlank() && item.repoUrl.isBlank() ->
                             R.string.module_upload_repo_inherit_hint
                         else -> R.string.module_upload_repo_hint

@@ -1882,6 +1882,7 @@
     <string name="module_upload_repo_hint">A public GitHub repo (https://github.com/owner/repo) lets people check what they install. Fill in either this or the Coolapk post link above — one of the two is enough.</string>
     <string name="module_upload_repo_invalid">Must be https://github.com/&lt;owner&gt;/&lt;repo&gt;</string>
     <string name="module_upload_repo_inherit_hint">This module is already bound to a repo; leave it empty to keep that one.</string>
+    <string name="module_repo_from_update_hint">Auto-filled from the module\'s update address. Please verify; you can edit it if it is wrong.</string>
     <string name="module_upload_author_coolapk">Author\'s Coolapk profile (optional)</string>
     <string name="module_upload_author_coolapk_hint">For example https://www.coolapk.com/u/123456 — shown as filled in by the uploader, not verified.</string>
     <string name="module_upload_author_coolapk_invalid">Must be https://www.coolapk.com/u/&lt;4-12 digits&gt;</string>

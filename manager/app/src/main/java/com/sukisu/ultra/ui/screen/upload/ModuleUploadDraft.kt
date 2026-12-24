@@ -56,6 +56,8 @@ object ModuleUploadDraft {
                     put("indexRepoUrl", item.indexRepoUrl)
                     put("indexAuthorCoolapkUrl", item.indexAuthorCoolapkUrl)
                     put("indexAuthorGithubUrl", item.indexAuthorGithubUrl)
+                    put("updateJson", item.updateJson)
+                    put("repoFromUpdate", item.repoFromUpdate)
                 },
             )
         }
@@ -96,6 +98,8 @@ object ModuleUploadDraft {
                         indexRepoUrl = obj.string("indexRepoUrl"),
                         indexAuthorCoolapkUrl = obj.string("indexAuthorCoolapkUrl"),
                         indexAuthorGithubUrl = obj.string("indexAuthorGithubUrl"),
+                        updateJson = obj.string("updateJson"),
+                        repoFromUpdate = obj.string("repoFromUpdate"),
                         // 状态 / 归属 / 承诺 / 口令全部回到默认，不照搬旧结论。
                     ),
                 )

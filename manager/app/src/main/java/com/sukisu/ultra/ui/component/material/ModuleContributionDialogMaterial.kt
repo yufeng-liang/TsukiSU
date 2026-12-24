@@ -155,6 +155,11 @@ fun ModuleContributionDialogMaterial(
                         onValueChange = onRepoUrlChange,
                         enabled = !form.isSubmitting,
                         label = { Text(stringResource(R.string.module_contribution_repo_url)) },
+                        supportingText = if (form.repoAutoFilled) {
+                            { Text(stringResource(R.string.module_repo_from_update_hint)) }
+                        } else {
+                            null
+                        },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
                     )

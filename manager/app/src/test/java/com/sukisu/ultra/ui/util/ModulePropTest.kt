@@ -52,6 +52,19 @@ class ModulePropTest {
     }
 
     @Test
+    fun `reads update json for repo prefill`() {
+        val info = ModuleProp.parseModuleProp(
+            zip(
+                "module.prop" to
+                    "id=awesome_module\nname=Awesome Module\n" +
+                    "updateJson=https://raw.githubusercontent.com/o/r/main/update.json\n",
+            ),
+        )
+
+        assertEquals("https://raw.githubusercontent.com/o/r/main/update.json", info?.updateJson)
+    }
+
+    @Test
     fun `missing fields fall back to empty text`() {
         val info = ModuleProp.parseModuleProp(
             zip("module.prop" to "id=awesome_module\nname=Awesome Module\n")

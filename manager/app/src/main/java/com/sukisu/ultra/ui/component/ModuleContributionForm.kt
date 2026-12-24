@@ -1,6 +1,7 @@
 package com.sukisu.ultra.ui.component
 
 import com.sukisu.ultra.R
+import com.sukisu.ultra.data.model.GitHubRepoAddress
 import com.sukisu.ultra.ui.util.CheckStatus
 import com.sukisu.ultra.ui.util.ContributionText
 import com.sukisu.ultra.ui.util.CoolapkUidLookup
@@ -198,7 +199,16 @@ data class ContributionForm(
     val authorCoolapkUrl: String = "",
     /** 可选：作者 GitHub 主页；空串表示未提供。 */
     val authorGithubUrl: String = "",
+    /**
+     * 当前 [repoUrl] 如果是按模块更新地址自动推断出来的，记下那个推断值；否则为空串。
+     * 用户改过输入框后由对话框清掉，界面据此显示「已自动填入，请核对」。
+     */
+    val repoFromUpdate: String = "",
 ) {
+
+    /** 当前源码仓库是不是仍停在「按更新地址自动填入」的那个值上。 */
+    val repoAutoFilled: Boolean
+        get() = repoFromUpdate.isNotBlank() && repoUrl == repoFromUpdate
 
     /** 核实出来的昵称；没核实通过时为空串（此时也不允许提交）。 */
     val nickname: String
@@ -277,5 +287,14 @@ data class ContributionForm(
  * 因此只能在对话框打开（= 新的一次尝试）时用它；会话中途拿来做预填会悄悄旋转口令，
  * 而酷安签名里留下的还是旧的那串，服务端只会回「没在签名里找到口令」。
  */
-fun contributionFormOf(meta: ModulePropInfo?, zipSha256: String = ""): ContributionForm =
-    ContributionForm(meta = meta, zipSha256 = zipSha256)
+fun contributionFormOf(meta: ModulePropInfo?, zipSha256: String = ""): ContributionForm {
+    // 模块的更新地址常常就在源码仓库里（raw/Releases/jsDelivr/镜像等，解析规则见
+    // GitHubRepoAddress.fromUpdateJson）；能看出仓库就顺手填上，并记下来源标记，用户仍可改或清空。
+    val inferredRepo = meta?.updateJson?.let { GitHubRepoAddress.fromUpdateJson(it) }.orEmpty()
+    return ContributionForm(
+        meta = meta,
+        repoUrl = inferredRepo,
+        repoFromUpdate = inferredRepo,
+        zipSha256 = zipSha256,
+    )
+}

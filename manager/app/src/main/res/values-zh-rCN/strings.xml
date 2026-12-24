@@ -1866,6 +1866,7 @@
     <string name="module_upload_repo_hint">填一个公开的 GitHub 源码仓库（https://github.com/作者/仓库），别人就能核对安装的内容。和上面的「酷安帖子链接」填任意一栏就行。</string>
     <string name="module_upload_repo_invalid">源码仓库必须是 https://github.com/&lt;owner&gt;/&lt;repo&gt; 形式</string>
     <string name="module_upload_repo_inherit_hint">该模块已绑定源码仓库，留空将沿用。</string>
+    <string name="module_repo_from_update_hint">已根据模块的更新地址自动填入源码仓库，请核对；如不正确可直接修改。</string>
     <string name="module_upload_author_coolapk">作者酷安主页（选填）</string>
     <string name="module_upload_author_coolapk_hint">例如 https://www.coolapk.com/u/123456；详情页会标注「由上传者填写，未验证」。</string>
     <string name="module_upload_author_coolapk_invalid">作者酷安主页必须是 https://www.coolapk.com/u/&lt;4-12 位数字&gt;</string>

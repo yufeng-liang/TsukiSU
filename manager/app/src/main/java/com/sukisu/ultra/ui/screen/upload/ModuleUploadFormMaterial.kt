@@ -729,6 +729,8 @@ private fun UploadZipCardMaterial(
                             when {
                                 repoProblem == ModuleUploadRules.RepoProblem.INVALID ->
                                     R.string.module_upload_repo_invalid
+                                // 按模块更新地址自动填入的值：明确告诉用户来源，并提醒核对。
+                                item.repoAutoFilled -> R.string.module_repo_from_update_hint
                                 // 索引里已经绑了仓库：告诉用户留空会沿用，而不是
                                 // 让空框看起来像「没来源」。
                                 item.indexRepoUrl.isNotBlank() && item.repoUrl.isBlank() ->

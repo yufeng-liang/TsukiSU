@@ -1,6 +1,8 @@
 package com.sukisu.ultra.data.model
 
+import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import java.net.URLDecoder
 
 /**
  * 源码仓库地址的归一化：只认 GitHub 的 `<owner>/<repo>` 两段路径。
@@ -61,4 +63,147 @@ object GitHubRepoAddress {
 
     /** 归一化后的 `owner/repo`，用在「比较两次输入是不是同一个仓库」这种地方。 */
     fun ownerRepo(raw: String): String? = normalize(raw)?.removePrefix("https://$HOST/")
+
+    // ---- 从模块的「更新地址」（module.prop 的 updateJson）推断源码仓库 ----
+    //
+    // 与网页端 `public/scripts/api.js` 的 `repoUrlFromUpdateJson` 保持同一套规则：
+    // 纯字符串解析、不发请求，只认能明确看出 GitHub owner/repo 的地址（直链、仓库子路径、
+    // GitHub API、jsDelivr/statically/githack 等镜像，以及把原地址整段嵌进路径/参数的加速站）。
+
+    private val RAW_UPDATE_HOSTS = setOf(
+        "raw.githubusercontent.com",
+        "raw.github.com",
+        "raw.gitmirror.com",
+        "raw.githack.com",
+        "rawcdn.githack.com",
+        "raw.kkgithub.com",
+    )
+
+    private val GITHUB_UPDATE_HOSTS = setOf("github.com", "www.github.com", "github.kkgithub.com")
+
+    /** `github.com/<owner>/<repo>/<sub>/...` 里能对应仓库文件的子路径。 */
+    private val GH_UPDATE_SUBPATHS = setOf(
+        "raw", "releases", "blob", "tree", "archive", "tags", "commits", "actions", "refs",
+    )
+
+    private val CDN_UPDATE_HOSTS = setOf(
+        "jsdelivr.net",
+        "jsd.onmicrosoft.cn",
+        "cdn.statically.io",
+        "statically.io",
+        "gitcdn.link",
+    )
+
+    /** GitHub 保留路径，不能当作 owner（沿用网页端同一份名单）。 */
+    private val RESERVED_OWNERS = setOf(
+        "settings", "notifications", "features", "marketplace", "sponsors", "explore", "topics",
+        "search", "apps", "collections", "events", "pricing", "enterprise", "security", "codespaces",
+        "organizations", "orgs", "users", "account", "login", "join", "signup", "new", "issues",
+        "pulls", "dashboard", "home", "about", "contact", "readme", "site", "mobile", "team",
+    )
+
+    private val EMBEDDED_URL_RE = Regex("https?://", RegexOption.IGNORE_CASE)
+
+    /**
+     * 从模块的更新地址推断源码仓库，返回归一化后的 `https://github.com/<owner>/<repo>`；
+     * 看不出来源仓库时返回 null（非 GitHub 域名、非 https、路径里没有仓库等，绝不猜）。
+     */
+    fun fromUpdateJson(raw: String): String? = repoFromUpdateUrl(raw, 0)
+
+    private fun isKnownUpdateHost(host: String): Boolean {
+        val h = host.lowercase()
+        return h in RAW_UPDATE_HOSTS ||
+            h in GITHUB_UPDATE_HOSTS ||
+            h in CDN_UPDATE_HOSTS ||
+            h == "api.github.com" ||
+            h.endsWith(".jsdelivr.net")
+    }
+
+    private fun repoFromUpdateUrl(raw: String, depth: Int): String? {
+        val text = raw.trim()
+        if (text.isEmpty()) return null
+        val url = text.toHttpUrlOrNull() ?: return null
+        if (url.scheme != "https") return null
+        val host = url.host.lowercase()
+        val segments = url.pathSegments.filter { it.isNotEmpty() }
+        val owner: String
+        val repo: String
+        when {
+            host in RAW_UPDATE_HOSTS -> {
+                // /<owner>/<repo>/<ref>/<file...>；至少要有 owner、repo、ref 三段
+                if (segments.size < 3) return null
+                owner = segments[0]
+                repo = segments[1]
+            }
+
+            host in GITHUB_UPDATE_HOSTS -> {
+                if (segments.size < 2) return null
+                if (segments[0].lowercase() in RESERVED_OWNERS) return null
+                val sub = if (segments.size == 2) "" else segments[2].lowercase()
+                if (sub.isNotEmpty() && sub !in GH_UPDATE_SUBPATHS) return null
+                owner = segments[0]
+                repo = segments[1]
+            }
+
+            host == "api.github.com" -> {
+                // /repos/<owner>/<repo>/...
+                if (segments.size < 3 || segments[0].lowercase() != "repos") return null
+                owner = segments[1]
+                repo = segments[2]
+            }
+
+            host == "jsdelivr.net" || host.endsWith(".jsdelivr.net") || host == "jsd.onmicrosoft.cn" -> {
+                // /gh/<owner>/<repo>@<ref>/...
+                if (segments.size < 3 || segments[0].lowercase() != "gh") return null
+                owner = segments[1]
+                repo = segments[2].substringBefore("@")
+            }
+
+            host == "cdn.statically.io" || host == "statically.io" -> {
+                // /gh/<owner>/<repo>/<ref>/...
+                if (segments.size < 3 || segments[0].lowercase() != "gh") return null
+                owner = segments[1]
+                repo = segments[2].substringBefore("@")
+            }
+
+            host == "gitcdn.link" -> {
+                // /repo/<owner>/<repo>/<branch>/...
+                if (segments.size < 3 || segments[0].lowercase() != "repo") return null
+                owner = segments[1]
+                repo = segments[2]
+            }
+
+            else -> {
+                if (depth < 2) {
+                    // ① 加速镜像把原地址整段塞进路径或查询参数
+                    //    （https://ghproxy.net/https://raw.githubusercontent.com/...）
+                    val embedded = embeddedUpdateUrl(url)
+                    if (embedded != null) {
+                        repoFromUpdateUrl(embedded, depth + 1)?.let { return it }
+                    }
+                    // ② 镜像省略协议，直接把 GitHub 主机名放在路径第一段
+                    //    （https://gh-proxy.com/raw.githubusercontent.com/...）
+                    val decodedPath = decodeUrlSafe(url.encodedPath).trimStart('/')
+                    val segs = decodedPath.split('/').filter { it.isNotEmpty() }
+                    if (segs.size >= 3 && isKnownUpdateHost(segs[0])) {
+                        repoFromUpdateUrl("https://${segs.joinToString("/")}", depth + 1)?.let { return it }
+                    }
+                }
+                return null
+            }
+        }
+        return normalize("https://github.com/$owner/$repo")
+    }
+
+    private fun decodeUrlSafe(s: String): String =
+        runCatching { URLDecoder.decode(s, "UTF-8") }.getOrDefault(s)
+
+    /** 取外层协议之后第一个 `http(s)://` 起头的内嵌地址。 */
+    private fun embeddedUpdateUrl(url: HttpUrl): String? {
+        val href = decodeUrlSafe(url.toString())
+        val start = href.indexOf("://") + 3
+        if (start < 3) return null
+        val match = EMBEDDED_URL_RE.find(href, start) ?: return null
+        return href.substring(match.range.first)
+    }
 }

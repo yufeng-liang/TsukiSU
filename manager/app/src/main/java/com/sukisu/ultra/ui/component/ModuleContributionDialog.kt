@@ -81,7 +81,7 @@ class ModuleContributionDialogState internal constructor(
         // 勾选更是必须重来——它是"这一次上传"的知情确认，不是一次性的永久授权。
         // UID 也一起清掉：那是上一个模块的投稿人身份，留着会让下一条投稿署上别人的名。
         lookupJob?.cancel()
-        form = ContributionForm(meta = meta)
+        form = contributionFormOf(meta)
         file = zip
         val openedZip = zip
         scope.launch {
@@ -104,7 +104,10 @@ class ModuleContributionDialogState internal constructor(
     }
 
     fun updateRepoUrl(value: String) {
-        form = form.copy(repoUrl = value)
+        // 用户一改输入框就不再算「按更新地址自动填入」，
+        // 之后即使又敲回同一个地址也不恢复自动提示。
+        val stillAuto = form.repoFromUpdate.takeIf { it == value }.orEmpty()
+        form = form.copy(repoUrl = value, repoFromUpdate = stillAuto)
     }
 
     fun updateAuthorCoolapkUrl(value: String) {

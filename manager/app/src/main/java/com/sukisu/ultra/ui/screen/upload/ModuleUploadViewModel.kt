@@ -7,6 +7,7 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.sukisu.ultra.R
+import com.sukisu.ultra.data.model.GitHubRepoAddress
 import com.sukisu.ultra.data.model.Module
 import com.sukisu.ultra.data.model.RepoModule
 import com.sukisu.ultra.data.modulezip.ModuleZipArchive
@@ -1319,7 +1320,16 @@ class ModuleUploadViewModel(
         val trimmed = value.take(REPO_MAX_CHARS)
         _formState.update { state ->
             state.copy(
-                items = state.items.map { if (it.path == path) it.copy(repoUrl = trimmed) else it },
+                items = state.items.map {
+                    if (it.path == path) {
+                        // 用户一改输入框就不再算「按更新地址自动填入」，
+                        // 即使之后又敲回同一个地址也不恢复提示与索引覆盖资格。
+                        val stillAuto = it.repoFromUpdate.takeIf { auto -> auto == trimmed }.orEmpty()
+                        it.copy(repoUrl = trimmed, repoFromUpdate = stillAuto)
+                    } else {
+                        it
+                    }
+                },
                 outcome = state.outcome.keepUnlessSuccess(),
             )
         }
@@ -1331,7 +1341,11 @@ class ModuleUploadViewModel(
         val trimmed = value.take(REPO_MAX_CHARS)
         _formState.update { state ->
             state.copy(
-                items = state.items.map { it.copy(repoUrl = trimmed) },
+                items = state.items.map {
+                    // 只有目标条目原本就是同一个自动推断值时保留来源标记；其余按手填处理。
+                    val stillAuto = it.repoFromUpdate.takeIf { auto -> auto == trimmed }.orEmpty()
+                    it.copy(repoUrl = trimmed, repoFromUpdate = stillAuto)
+                },
                 outcome = state.outcome.keepUnlessSuccess(),
             )
         }
@@ -1474,9 +1488,40 @@ class ModuleUploadViewModel(
             state.copy(
                 items = state.items.map { item ->
                     val hit = index[item.id] ?: return@map item
+                    // 从更新地址推断仓库：先看原包 module.prop，再看索引里记的 updateJson。
+                    // 只有当前输入是空值，或确实是「按更新地址自动填入且未改过」的自动值（repoFromUpdate
+                    // 标记）时才由索引接管；用户手改过的优先。
+                    val derivedRepo = GitHubRepoAddress.fromUpdateJson(
+                        item.updateJson.ifBlank { hit.updateJson },
+                    ).orEmpty()
+                    val nextRepo = when {
+                        item.repoUrl.isBlank() -> hit.repoUrl.ifBlank { derivedRepo }
+                        item.repoAutoFilled && hit.repoUrl.isNotBlank() -> hit.repoUrl
+                        // 仍是自动值且索引没绑仓库：跟着最新的更新地址推断值走（索引里的 updateJson 可能变了）。
+                        item.repoAutoFilled -> derivedRepo.ifBlank { item.repoUrl }
+                        else -> item.repoUrl
+                    }
+                    // 只有最终值确实来自「更新地址推断」时才保留自动标记；
+                    // 被索引登记的 repoUrl 接管、或用户手填的，都不算自动填充。
+                    val nextRepoFromUpdate = when {
+                        item.repoUrl.isBlank() ->
+                            if (hit.repoUrl.isBlank() && derivedRepo.isNotBlank()) derivedRepo else ""
+                        item.repoAutoFilled ->
+                            if (
+                                hit.repoUrl.isBlank() &&
+                                derivedRepo.isNotBlank() &&
+                                nextRepo == derivedRepo
+                            ) {
+                                derivedRepo
+                            } else {
+                                ""
+                            }
+                        else -> item.repoFromUpdate.takeIf { it == nextRepo }.orEmpty()
+                    }
                     item.copy(
                         source = if (item.source.isBlank()) hit.source else item.source,
-                        repoUrl = if (item.repoUrl.isBlank()) hit.repoUrl else item.repoUrl,
+                        repoUrl = nextRepo,
+                        repoFromUpdate = nextRepoFromUpdate,
                         // 作者主页同样只填空字段：用户自己填的优先，留空则沿用索引里的旧值。
                         authorCoolapkUrl = if (item.authorCoolapkUrl.isBlank()) {
                             hit.authorCoolapkUrl

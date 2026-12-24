@@ -87,7 +87,26 @@ data class UploadZip(
      * 时服务端不必解释），界面此时用本地兜底句，不替服务端编原因。
      */
     val eligibilityReason: String = "",
-)
+    /**
+     * 原包 `module.prop` 里的 `updateJson`（模块页的「更新地址」），没写就是空串。
+     *
+     * 用来在索引预填时重新推断源码仓库；用户改了仓库地址后这里保留原值，不参与提交。
+     */
+    val updateJson: String = "",
+    /**
+     * 当前 [repoUrl] 如果是按更新地址自动推断出来的，记下那个推断值；否则为空串。
+     *
+     * 与站点端 `card.repoFromUpdate` 同一用途：索引预填时据此判断这格是「自动占位值」
+     * 可以按索引更新，还是用户手填的不能动；界面也据此显示「已自动填入，请核对」提示。
+     * 用户一旦改动输入框，[com.sukisu.ultra.ui.screen.upload.ModuleUploadViewModel.updateRepoUrl]
+     * 会清掉它，之后即使又敲回同一个地址也不再算自动填充。
+     */
+    val repoFromUpdate: String = "",
+) {
+    /** 当前源码仓库是不是仍停在「按更新地址自动填入」的那个值上。 */
+    val repoAutoFilled: Boolean
+        get() = repoFromUpdate.isNotBlank() && repoUrl == repoFromUpdate
+}
 
 /** 列表里的一行。status 为 null 表示还没查（被上限截住或刚进页面）。 */
 @Immutable

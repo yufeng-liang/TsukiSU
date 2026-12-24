@@ -132,15 +132,28 @@ fun ModuleContributionDialogMiuix(
                     modifier = Modifier.fillMaxWidth(),
                 )
 
-                GlassTextFieldOrFallback(
-                    glass = true,
-                    value = form.repoUrl,
-                    onValueChange = onRepoUrlChange,
-                    enabled = !form.isSubmitting,
-                    label = stringResource(R.string.module_contribution_repo_url),
-                    singleLine = true,
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                )
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    GlassTextFieldOrFallback(
+                        glass = true,
+                        value = form.repoUrl,
+                        onValueChange = onRepoUrlChange,
+                        enabled = !form.isSubmitting,
+                        label = stringResource(R.string.module_contribution_repo_url),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    if (form.repoAutoFilled) {
+                        Text(
+                            text = stringResource(R.string.module_repo_from_update_hint),
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = colorScheme.onSurfaceVariantSummary,
+                            modifier = Modifier.padding(horizontal = 4.dp),
+                        )
+                    }
+                }
                 GlassTextFieldOrFallback(
                     glass = true,
                     value = form.authorCoolapkUrl,
