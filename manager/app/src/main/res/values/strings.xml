@@ -2371,12 +2371,12 @@
     <!-- GitHub 下载加速 -->
     <string name="settings_proxy_title">GitHub download acceleration</string>
     <string name="settings_proxy_summary">Auto mode speed-tests the direct connection and every proxy, then uses the fastest one. With a system proxy or VPN on, the direct connection is preferred. The test here is a reference only; auto mode re-tests at download time.</string>
-    <string name="settings_proxy_intro">This acceleration only affects module/update downloads from GitHub inside this app. It does not change the system proxy or affect other apps; module submissions and account sign-in talk to their own endpoints and are not accelerated here.</string>
+    <string name="settings_proxy_intro">This acceleration only affects module/update download requests from GitHub inside this app. It does not change the system proxy or affect other apps; module submissions and account sign-in talk to their own endpoints and are not accelerated here. Metadata requests such as README and release notes are not controlled by this switch and may still use mirrors when the direct connection fails.</string>
     <string name="settings_proxy_entry_summary">Speed-test the direct connection and every proxy, then use the fastest one for GitHub downloads.</string>
     <string name="settings_proxy_mode_official">Official direct</string>
     <string name="settings_proxy_mode_auto">Auto (fastest)</string>
     <string name="settings_proxy_mode_pinned">Pinned proxy</string>
-    <string name="settings_proxy_mode_footnote_official">Uses github.com only, with no third-party proxy. Best when a system proxy or VPN is already on.</string>
+    <string name="settings_proxy_mode_footnote_official">Module/update downloads use github.com only, with no third-party proxy. Metadata such as README and release notes is not covered by this switch and may still use mirrors. Best when a system proxy or VPN is already on.</string>
     <string name="settings_proxy_mode_footnote_auto">Speed-tests the direct connection and every proxy, then downloads through the fastest one and falls back to the next on failure.</string>
     <string name="settings_proxy_mode_footnote_pinned">Always uses the proxy you pick, with no automatic switching. If it fails, the official direct connection is used.</string>
     <string name="settings_proxy_direct_name">github.com (official direct)</string>

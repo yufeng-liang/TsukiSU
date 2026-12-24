@@ -7,8 +7,6 @@ import com.sukisu.ultra.data.model.GitHubRepoAddress
 import com.sukisu.ultra.data.model.isContentAddressedAssetName
 import com.sukisu.ultra.data.model.normalizeSha256Digest
 import com.sukisu.ultra.data.model.readableReleaseAssetName
-import com.sukisu.ultra.data.proxy.ProxyMode
-import com.sukisu.ultra.data.proxy.ProxyRuntime
 import com.sukisu.ultra.data.registry.RegistryUrls
 import com.sukisu.ultra.ksuApp
 import com.sukisu.ultra.ui.screen.modulerepo.RepoModuleArg
@@ -476,38 +474,43 @@ internal fun readmeBaseUrlOf(url: String): String? =
 
 private data class FetchedReadme(val text: String, val baseUrl: String?)
 
-/** 单次普通文本请求（README / changelog / 注册表明细）的超时，避免底层连接默认值把降级拖太久。 */
-private const val TEXT_FETCH_TIMEOUT_MS = 8_000L
-/** README 回退时单次请求的超时；整条回退链另受总预算约束，不会三支分支无限串行等待。 */
+/** README 回退时单次请求的超时；每个阶段另受总预算约束，避免多候选无限串行等待。 */
 private const val README_FETCH_TIMEOUT_MS = 4_000L
+/** 显式 readmeUrl 的独立预算；耗尽后仍会另起预算回退到仓库根目录 README。 */
+private const val README_EXPLICIT_BUDGET_MS = 8_000L
 private const val README_FALLBACK_BUDGET_MS = 12_000L
 private val README_MIRROR_PREFIXES = listOf("https://gh-proxy.org/", "https://gh-proxy.com/")
 
-private fun githubTextMirrorsAllowed(): Boolean =
-    runCatching { ProxyRuntime.prefs.mode() != ProxyMode.OFFICIAL }.getOrDefault(true)
-
-internal fun readmeRequestUrls(original: String, allowMirror: Boolean): List<String> = buildList {
+internal fun readmeRequestUrls(original: String, allowMirror: Boolean = true): List<String> = buildList {
     add(original)
     if (allowMirror && RegistryUrls.isAccelerableGithubUrl(original)) {
         README_MIRROR_PREFIXES.forEach { prefix -> add(prefix + original) }
     }
 }
 
+private data class TextFetchResult(
+    val text: String?,
+    /** 404/410 表示该地址确实不存在，再换镜像重试只会白耗预算。 */
+    val definitivelyMissing: Boolean = false,
+)
+
 /**
- * 在总预算内依次尝试候选 README 地址（直连 → 镜像）；命中非空文本就停。
- * 用单调时钟而不是墙上时钟计预算，用户手动改系统时间不会把等待时长放大。
+ * 尝试一个 README 地址：先直连，确认是网络/服务失败后再依次试镜像。
+ * 直连或镜像明确返回 404/410 时立即结束这一分支，不把预算浪费在注定不存在的地址上。
  */
-private suspend fun fetchReadmeFromUrls(
-    urls: List<String>,
+private suspend fun fetchReadmeFromUrl(
+    originalUrl: String,
     baseUrl: String?,
     deadlineNanos: Long,
+    allowMirror: Boolean = true,
 ): FetchedReadme? {
-    for (url in urls.distinct()) {
+    for (url in readmeRequestUrls(originalUrl, allowMirror)) {
         val remainingMs = (deadlineNanos - System.nanoTime()) / 1_000_000L
         if (remainingMs <= 0L) return null
-        val text = fetchText(url, minOf(README_FETCH_TIMEOUT_MS, remainingMs))
-            ?.takeIf { it.isNotBlank() }
+        val result = fetchTextResult(url, minOf(README_FETCH_TIMEOUT_MS, remainingMs))
+        val text = result.text?.takeIf { it.isNotBlank() }
         if (text != null) return FetchedReadme(text, baseUrl)
+        if (result.definitivelyMissing) return null
     }
     return null
 }
@@ -517,17 +520,13 @@ private suspend fun fetchModuleReadme(module: RepoModuleArg): FetchedReadme? {
     if (canUseCommunityStatic(module)) {
         fetchCommunityStaticReadme(module.moduleId)?.let { return it }
     }
-    val allowMirror = githubTextMirrorsAllowed()
-    val deadlineNanos = System.nanoTime() + README_FALLBACK_BUDGET_MS * 1_000_000L
     val explicit = module.readmeUrl?.trim()?.takeIf { it.isNotEmpty() }
     if (explicit != null) {
-        fetchReadmeFromUrls(
-            urls = readmeRequestUrls(explicit, allowMirror),
-            baseUrl = readmeBaseUrlOf(explicit),
-            deadlineNanos = deadlineNanos,
-        )?.let { return it }
+        val explicitDeadline = System.nanoTime() + README_EXPLICIT_BUDGET_MS * 1_000_000L
+        fetchReadmeFromUrl(explicit, readmeBaseUrlOf(explicit), explicitDeadline)?.let { return it }
     }
-    return fetchRepoReadme(module, allowMirror, deadlineNanos)
+    // 显式地址失败后重新计时，保证仓库根目录 README 一定有机会被尝试。
+    return fetchRepoReadme(module)
 }
 
 private suspend fun fetchCommunityStaticReadme(moduleId: String): FetchedReadme? {
@@ -616,21 +615,14 @@ private fun parseCommunityStaticReleases(obj: JSONObject): List<ReleaseInfo>? {
     return parseReleaseArray(array)
 }
 
-private suspend fun fetchRepoReadme(
-    module: RepoModuleArg,
-    allowMirror: Boolean = githubTextMirrorsAllowed(),
-    deadlineNanos: Long = System.nanoTime() + README_FALLBACK_BUDGET_MS * 1_000_000L,
-): FetchedReadme? {
+private suspend fun fetchRepoReadme(module: RepoModuleArg): FetchedReadme? {
     val repoUrl = module.repoEvidence.repoUrl.takeIf { it.isNotBlank() }
         ?: module.webUrl.orEmpty()
     val ownerRepo = GitHubRepoAddress.ownerRepo(repoUrl) ?: return null
+    val deadlineNanos = System.nanoTime() + README_FALLBACK_BUDGET_MS * 1_000_000L
     for (url in repoReadmeRawUrls(ownerRepo)) {
         val baseUrl = readmeBaseUrlOf(url) ?: continue
-        fetchReadmeFromUrls(
-            urls = readmeRequestUrls(url, allowMirror),
-            baseUrl = baseUrl,
-            deadlineNanos = deadlineNanos,
-        )?.let { return it }
+        fetchReadmeFromUrl(url, baseUrl, deadlineNanos)?.let { return it }
     }
     return null
 }
@@ -795,19 +787,37 @@ private fun registrySiteUrl(baseUrl: String, moduleId: String): String {
 
 private suspend fun fetchText(
     url: String,
-    timeoutMs: Long = TEXT_FETCH_TIMEOUT_MS,
-): String? = withContext(Dispatchers.IO) {
+    timeoutMs: Long? = null,
+): String? = fetchTextResult(url, timeoutMs).text
+
+/**
+ * 普通文本请求统一入口。只有调用方显式传 timeoutMs 时才设置整次调用上限，
+ * 不改注册表明细等原有链路的默认超时；404/410 单独标记给 README 回退做判断。
+ */
+private suspend fun fetchTextResult(
+    url: String,
+    timeoutMs: Long? = null,
+): TextFetchResult = withContext(Dispatchers.IO) {
     try {
         val request = Request.Builder().url(url).build()
-        ksuApp.okhttpClient.newCall(request).also { call ->
-            call.timeout().timeout(timeoutMs.coerceAtLeast(1_000L), TimeUnit.MILLISECONDS)
-        }.execute().use { resp ->
-            if (!resp.isSuccessful) null else readLimitedText(resp)
+        val call = ksuApp.okhttpClient.newCall(request)
+        if (timeoutMs != null) {
+            call.timeout().timeout(timeoutMs.coerceAtLeast(250L), TimeUnit.MILLISECONDS)
+        }
+        call.execute().use { resp ->
+            if (resp.isSuccessful) {
+                TextFetchResult(readLimitedText(resp))
+            } else {
+                TextFetchResult(
+                    text = null,
+                    definitivelyMissing = resp.code == 404 || resp.code == 410,
+                )
+            }
         }
     } catch (e: kotlin.coroutines.cancellation.CancellationException) {
         throw e
     } catch (e: Exception) {
-        null
+        TextFetchResult(null)
     }
 }
 

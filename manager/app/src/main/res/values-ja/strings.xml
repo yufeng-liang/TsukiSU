@@ -367,12 +367,12 @@
     <!-- GitHub ダウンロード高速化 -->
     <string name="settings_proxy_title">GitHub ダウンロード高速化</string>
     <string name="settings_proxy_summary">自動モードは直接接続と各プロキシをまとめて速度測定し、最速の経路を使います。システムプロキシや VPN が有効なときは直接接続を優先します。ここでの測定は参考値で、自動モードはダウンロード時に再測定します。</string>
-    <string name="settings_proxy_intro">この高速化は、このアプリ内で GitHub からモジュールや更新をダウンロードするときだけに影響します。システムプロキシは変更せず、他のアプリにも影響しません。</string>
+    <string name="settings_proxy_intro">この高速化は、このアプリ内で GitHub からモジュールや更新をダウンロードするときだけに影響します。システムプロキシは変更せず、他のアプリにも影響しません。README やリリースノートなどのメタデータ取得はこのスイッチの対象外で、直接接続に失敗するとミラーを使う場合があります。</string>
     <string name="settings_proxy_entry_summary">直接接続とすべてのプロキシを速度測定し、GitHub のダウンロードを最速の経路で行います。</string>
     <string name="settings_proxy_mode_official">公式直接接続</string>
     <string name="settings_proxy_mode_auto">自動（最速）</string>
     <string name="settings_proxy_mode_pinned">プロキシを指定</string>
-    <string name="settings_proxy_mode_footnote_official">github.com だけを使い、サードパーティのプロキシを経由しません。システムプロキシや VPN が有効なネットワークに適しています。</string>
+    <string name="settings_proxy_mode_footnote_official">モジュール/更新のダウンロードは github.com だけを使い、サードパーティのプロキシを経由しません。README やリリースノートなどのメタデータはこのスイッチの対象外で、ミラーを使う場合があります。システムプロキシや VPN が有効なネットワークに適しています。</string>
     <string name="settings_proxy_mode_footnote_auto">直接接続とすべてのプロキシを測定し、ダウンロードは最速の経路を使います。失敗すると次の経路へ自動で切り替えます。</string>
     <string name="settings_proxy_mode_footnote_pinned">選んだプロキシを固定で使います。自動では切り替わらず、利用できない場合は公式直接接続に戻ります。</string>
     <string name="settings_proxy_direct_name">github.com（公式直接接続）</string>
