@@ -21,6 +21,8 @@ import com.sukisu.ultra.ui.util.CheckStatus
 import com.sukisu.ultra.ui.util.ContributionText
 import com.sukisu.ultra.ui.util.SubmitResult
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -45,6 +47,14 @@ class ModuleContributionController internal constructor(
 
     private val statuses = mutableStateOf<Map<String, CheckStatus>>(emptyMap())
     private val inFlight = mutableSetOf<String>()
+
+    /**
+     * 待批量查询的模块：同一帧里列表可见行会连续调用 [ensureChecked]，
+     * 先在 [CHECK_BATCH_WINDOW_MS] 窗口内攒起来，再合并成 `POST /check` 批量请求
+     * （每批最多 8 枚），避免一行一个 `GET /check` 把 Worker 额度打爆。
+     */
+    private val pendingChecks = LinkedHashMap<String, Module>()
+    private var checkFlushJob: Job? = null
 
     /** 开关状态。为 false 时所有入口一起消失。 */
     var enabled by mutableStateOf(readEnabled(settings))
@@ -103,12 +113,30 @@ class ModuleContributionController internal constructor(
         if (!gateOpen) return
         val key = statusKey(module)
         if (statuses.value.containsKey(key) || !inFlight.add(key)) return
-        scope.launch {
-            val status = ModuleContributionEntry.check(module)
-            if (status != null) {
-                statuses.value = statuses.value + (key to status)
+        pendingChecks[key] = module
+        if (checkFlushJob?.isActive == true) return
+        checkFlushJob = scope.launch {
+            // 稍等一个很短的窗口，让同一屏的其余模块也排进来。
+            delay(CHECK_BATCH_WINDOW_MS)
+            while (pendingChecks.isNotEmpty()) {
+                val batch = pendingChecks.values.toList()
+                pendingChecks.clear()
+                try {
+                    val results = ModuleContributionEntry.checkBatch(batch)
+                    if (results.isNotEmpty()) {
+                        val next = statuses.value.toMutableMap()
+                        for ((k, status) in results) {
+                            if (status != null) next[k] = status
+                        }
+                        statuses.value = next
+                    }
+                } finally {
+                    // 没问出来的（null/失败）也从 inFlight 放行，下次重组还能重试。
+                    for (m in batch) inFlight.remove(statusKey(m))
+                }
+                // 请求期间新入队的模块继续在同一个任务里处理；空队列直接结束。
+                if (pendingChecks.isNotEmpty()) delay(CHECK_BATCH_WINDOW_MS)
             }
-            inFlight.remove(key)
         }
     }
 
@@ -146,6 +174,9 @@ class ModuleContributionController internal constructor(
     private fun statusKey(module: Module): String = "${module.id}:${module.versionCode}"
 
     private companion object {
+        /** 合并收录查询的攒批窗口：同一屏的 `LaunchedEffect` 几乎同时触发，120ms 足够收齐。 */
+        const val CHECK_BATCH_WINDOW_MS = 120L
+
         /** 读开关本身也可能炸（SharedPreferences 拿不到时）；炸了按"关"处理，宁可不打扰。
          *  投稿功能风险未解决全量下线期间（[ModuleContributionPrefs.SUSPENDED]），无论开关存什么一律按关。 */
         fun readEnabled(settings: SettingsRepository): Boolean =

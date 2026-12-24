@@ -80,6 +80,8 @@ object ModuleContributionEntry {
         runCatching { ModuleProp.parseModuleProp(zip) }.getOrNull()
     }
 
+    private fun statusKey(module: Module): String = "${module.id}:${module.versionCode}"
+
     /**
      * 查这一版有没有被索引收录。
      *
@@ -91,44 +93,88 @@ object ModuleContributionEntry {
      * `update_eligible: null`（不知道），拿它去决定「能不能提交」只会得到一个恒为 UNKNOWN
      * 的假闸门。真正的归属判定在上传页（那里才有 UID），见 [ModuleUploadViewModel]。
      */
-    suspend fun check(module: Module): CheckStatus? = withContext(Dispatchers.IO) {
-        val versionCode = checkableVersionCode(module.versionCode) ?: return@withContext null
+    suspend fun check(module: Module): CheckStatus? = checkBatch(listOf(module))[statusKey(module)]
+
+    /**
+     * 批量查多个已安装模块的收录状态（`POST /check`，每批最多 8 枚，Worker 一个请求答整批）。
+     *
+     * 为什么不再逐枚问 `GET /check`：模块页每渲染一行就查一次，装了二三十个模块的用户
+     * 一进页面就是二三十个请求（每个还要经过 Pages 网关 + Worker），既耗 Worker 额度又慢。
+     * 改用现有的 `/check` 批量端点后，同样一批模块只需要 ⌈N/8⌉ 个请求。
+     *
+     * 缓存仍复用 `ModuleUploadCheckCache` 的 `installed:` 前缀（只存收录状态、不存归属），
+     * 30 分钟内同一模块同一版本直接命中；版本号超出契约范围、网络失败或 UNKNOWN 都不落缓存。
+     *
+     * 返回值 key 与 [statusKey] 同形（`id:versionCode`）；值是 null 表示「没问出来/不合法」。
+     */
+    suspend fun checkBatch(modules: List<Module>): Map<String, CheckStatus?> = withContext(Dispatchers.IO) {
+        if (modules.isEmpty()) return@withContext emptyMap()
         val now = System.currentTimeMillis()
-        // 复用同一份 30 分钟磁盘缓存文件，但用独立前缀 `installed:` 存：
-        // 上传页按模块 id 原样查缓存并靠 uid 算归属；这里没有 UID，若直接写进模块 id 那格，
-        // 上传页会把 status 当成「已有结论」而不再发带 UID 的 /check，归属就永远停在 UNKNOWN。
-        // 加前缀互不干扰：安装列表查过的结论，进上传页时最多再多问一次带归属的版本（可接受），
-        // 但同一个列表下次冷启动不会重复问。
-        val cacheKey = "installed:${module.id}"
-        val cached = try {
-            ModuleUploadCheckCache.read(now)[cacheKey]
+        val cachedAll = try {
+            ModuleUploadCheckCache.read(now)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            null
+            emptyMap()
         }
-        if (cached != null && cached.versionCode == versionCode && cached.status != CheckStatus.UNKNOWN) {
-            return@withContext cached.status
+        val out = LinkedHashMap<String, CheckStatus?>()
+        val missing = ArrayList<Pair<Module, Long>>()
+        for (module in modules) {
+            val key = statusKey(module)
+            val versionCode = checkableVersionCode(module.versionCode)
+            // 与旧的单枚 checkRecorded 同一条闸：id 形状不合法（含拼接注入字符）不发请求、
+            // 直接按「没问出来」处理，避免一个坏 id 让整批 /check 被服务端 400 拒掉。
+            if (versionCode == null || !ModuleContribution.isValidId(module.id)) {
+                out[key] = null
+                continue
+            }
+            // 复用同一份 30 分钟磁盘缓存文件，但用独立前缀 `installed:` 存：
+            // 上传页按模块 id 原样查缓存并靠 uid 算归属；这里没有 UID，若直接写进模块 id 那格，
+            // 上传页会把 status 当成「已有结论」而不再发带 UID 的 /check，归属就永远停在 UNKNOWN。
+            // 加前缀互不干扰：安装列表查过的结论，进上传页时最多再多问一次带归属的版本（可接受），
+            // 但同一个列表下次冷启动不会重复问。
+            val cached = cachedAll["installed:${module.id}"]
+            if (cached != null && cached.versionCode == versionCode && cached.status != CheckStatus.UNKNOWN) {
+                out[key] = cached.status
+            } else {
+                missing.add(module to versionCode)
+            }
         }
-        try {
-            val answer = ModuleContribution.checkRecorded(module.id, versionCode)
-            if (answer.status != CheckStatus.UNKNOWN) {
-                val entry = ModuleUploadCheckCache.Entry(
+        if (missing.isEmpty()) return@withContext out
+
+        val answers = try {
+            ModuleContribution.checkBatch(missing.map { (module, versionCode) -> module.id to versionCode })
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            emptyMap()
+        }
+        val writes = LinkedHashMap<String, ModuleUploadCheckCache.Entry>()
+        for ((module, versionCode) in missing) {
+            val answer = answers[module.id]
+            val status = answer?.status ?: CheckStatus.UNKNOWN
+            out[statusKey(module)] = if (status == CheckStatus.UNKNOWN) null else status
+            if (status != CheckStatus.UNKNOWN) {
+                writes["installed:${module.id}"] = ModuleUploadCheckCache.Entry(
                     versionCode = versionCode,
-                    status = answer.status,
+                    status = status,
                     uid = "",
                     eligibility = UpdateEligibility.UNKNOWN,
-                    reason = answer.reason,
+                    reason = answer?.reason.orEmpty(),
                     at = now,
                 )
-                ModuleUploadCheckCache.write(mapOf(cacheKey to entry), now)
             }
-            answer.status
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            null
         }
+        if (writes.isNotEmpty()) {
+            try {
+                ModuleUploadCheckCache.write(writes, now)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // 缓存写失败只影响下次多问一次，不影响本次结果。
+            }
+        }
+        out
     }
 
     /**
