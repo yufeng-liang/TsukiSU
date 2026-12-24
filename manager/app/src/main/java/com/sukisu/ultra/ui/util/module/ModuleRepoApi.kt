@@ -480,7 +480,7 @@ private data class FetchedReadme(val text: String, val baseUrl: String?)
 private const val TEXT_FETCH_TIMEOUT_MS = 8_000L
 /** README 回退时单次请求的超时；整条回退链另受总预算约束，不会三支分支无限串行等待。 */
 private const val README_FETCH_TIMEOUT_MS = 4_000L
-private const val README_FALLBACK_BUDGET_MS = 8_000L
+private const val README_FALLBACK_BUDGET_MS = 12_000L
 private val README_MIRROR_PREFIXES = listOf("https://gh-proxy.org/", "https://gh-proxy.com/")
 
 private fun githubTextMirrorsAllowed(): Boolean =
