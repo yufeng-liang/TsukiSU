@@ -128,6 +128,47 @@ object ModuleComments {
     }
 
     /**
+     * 首屏评论的进程内短缓存：key = moduleId，value = 最近一次拉到的第一页（或翻过几页的合并结果）。
+     *
+     * 为什么只缓存 2 分钟：评论比模块索引变得勤，但「看完自述切到评论再切回来」「退出详情页马上
+     * 再进」这种往返都发生在几十秒内，每次都打 `/comments` 纯属重复。过期的、手动下拉刷新、
+     * 换会话、发/删评论后的刷新都会绕过或作废它，不会拿旧数据糊弄人。
+     */
+    const val COMMENT_PAGE_CACHE_TTL_MS = 2 * 60 * 1000L
+
+    private data class CachedCommentPage(val page: CommentPage, val at: Long)
+    private val commentPageCache = ConcurrentHashMap<String, CachedCommentPage>()
+
+    /** 读某模块还没过期的首屏评论缓存；没有或已过期返回 null（过期项顺手清掉）。 */
+    fun cachedCommentPage(moduleId: String, now: Long = System.currentTimeMillis()): CommentPage? {
+        val id = moduleId.trim()
+        if (id.isEmpty()) return null
+        val hit = commentPageCache[id] ?: return null
+        if (hit.at <= 0L || now - hit.at >= COMMENT_PAGE_CACHE_TTL_MS) {
+            commentPageCache.remove(id, hit)
+            return null
+        }
+        return hit.page
+    }
+
+    /** 把刚拉到的评论页（或已合并的翻页结果）放进进程内缓存。 */
+    fun cacheCommentPage(moduleId: String, page: CommentPage, now: Long = System.currentTimeMillis()) {
+        val id = moduleId.trim()
+        if (id.isEmpty()) return
+        commentPageCache[id] = CachedCommentPage(page, now)
+    }
+
+    /** 作废某模块的首屏评论缓存（发/删评论后调用，下次打开必须重新拉）。 */
+    fun invalidateCommentPage(moduleId: String) {
+        commentPageCache.remove(moduleId.trim())
+    }
+
+    /** 清空全部评论首屏缓存。 */
+    fun clearCommentPageCache() {
+        commentPageCache.clear()
+    }
+
+    /**
      * 评论请求的统一出口。
      *
      * [ok] 携带解析好的载荷；[NeedVerify] 表示服务端回了 401 或本地令牌形状不合格——
@@ -238,7 +279,9 @@ object ModuleComments {
             .post(body.toString().toRequestBody(JSON_MEDIA_TYPE))
             .header("Authorization", "Bearer " + session.token)
             .build()
-        executeRequest(request, WRITE_TIMEOUT_MS)
+        val result = executeRequest(request, WRITE_TIMEOUT_MS)
+        if (result is CommentsResult.Ok) invalidateCommentPage(moduleId)
+        result
     }
 
     /** 删除自己的评论（Worker 侧按令牌 UID 归属校验）。 */

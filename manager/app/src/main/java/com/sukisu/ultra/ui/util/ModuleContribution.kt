@@ -7,6 +7,7 @@ import com.sukisu.ultra.data.backup.sha256Hex
 import com.sukisu.ultra.data.model.AuthorLinks
 import com.sukisu.ultra.data.model.GitHubRepoAddress
 import com.sukisu.ultra.ksuApp
+import com.sukisu.ultra.ui.screen.upload.ModuleUploadPrefs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
@@ -949,10 +950,20 @@ object ModuleContribution {
         if (!isValidUid(safeUid)) return CoolapkUidLookup.Unavailable
         val url = userUrl(safeUid)
         return withContext(Dispatchers.IO) {
+            // 昵称/头像 24 小时内没变过：核实成功后落盘，之后同一 UID 直接复用，
+            // 不再为了「确认还是同一个人」每次都打一次 /user。只缓存 Verified：
+            // NotFound / Unavailable / SelfReported 都不落盘，避免把一次风控或查无此人固化一天。
+            ModuleUploadPrefs.readUidLookup(safeUid)?.let { (nickname, avatar) ->
+                return@withContext CoolapkUidLookup.Verified(nickname, avatar)
+            }
             val call = runCatching { client().newCall(Request.Builder().url(url).get().build()) }
                 .getOrNull() ?: return@withContext CoolapkUidLookup.Unavailable
             try {
-                withTimeout(QUERY_TIMEOUT_MS) { execute(call, QUERY_TIMEOUT_MS) }.use { response -> readUidLookup(response) }
+                val lookup = withTimeout(QUERY_TIMEOUT_MS) { execute(call, QUERY_TIMEOUT_MS) }.use { response -> readUidLookup(response) }
+                if (lookup is CoolapkUidLookup.Verified) {
+                    ModuleUploadPrefs.writeUidLookup(safeUid, lookup.nickname, lookup.avatar)
+                }
+                lookup
             } catch (e: CancellationException) {
                 if (e is TimeoutCancellationException) CoolapkUidLookup.Unavailable else throw e
             } catch (e: Throwable) {

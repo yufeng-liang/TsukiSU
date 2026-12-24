@@ -102,7 +102,23 @@ class ModuleCommentsViewModel(
                 _uiState.update { it.copy(draft = saved) }
             }
         }
-        refresh()
+        // 评论首屏有 2 分钟进程内短缓存：命中就直接铺上，不再打 /comments；
+        // 没命中（或已过期）才发请求。手动下拉刷新走 refresh()，会绕过缓存。
+        val cachedPage = ModuleComments.cachedCommentPage(moduleId)
+        if (cachedPage != null) {
+            _uiState.update {
+                it.copy(
+                    comments = cachedPage.comments,
+                    nextCursor = cachedPage.nextCursor,
+                    totalComments = cachedPage.total,
+                    loading = false,
+                    loadFailed = false,
+                    error = "",
+                )
+            }
+        } else {
+            refresh()
+        }
         // 先把本地记忆里的权威态铺上：缓存命中时红心与计数立刻对，省一帧闪烁，且不发请求。
         applyCachedLikeState()
         // 读完会话再查点赞状态：带不带令牌决定服务端回 liked 还是 liked=false，
@@ -163,6 +179,7 @@ class ModuleCommentsViewModel(
             when (result) {
                 is ModuleComments.CommentsResult.Ok -> {
                     val page = ModuleComments.parseCommentPage(result.value)
+                    ModuleComments.cacheCommentPage(moduleId, page)
                     _uiState.update {
                         it.copy(
                             loading = false,
@@ -215,10 +232,19 @@ class ModuleCommentsViewModel(
             when (result) {
                 is ModuleComments.CommentsResult.Ok -> {
                     val page = ModuleComments.parseCommentPage(result.value)
+                    val current = _uiState.value
+                    val mergedComments = current.comments + page.comments
+                    val mergedPage = ModuleComments.CommentPage(
+                        comments = mergedComments,
+                        nextCursor = page.nextCursor,
+                        total = maxOf(current.totalComments, page.total),
+                    )
+                    // 翻过页的结果也写回缓存：退出再进能直接看到已经翻出来的那几页。
+                    ModuleComments.cacheCommentPage(moduleId, mergedPage)
                     _uiState.update {
                         it.copy(
                             paging = false,
-                            comments = it.comments + page.comments,
+                            comments = mergedComments,
                             nextCursor = page.nextCursor,
                             pagingError = "",
                         )
@@ -327,17 +353,21 @@ class ModuleCommentsViewModel(
         viewModelScope.launch {
             val result = ModuleComments.deleteComment(sessionToken, commentId)
             when (result) {
-                is ModuleComments.CommentsResult.Ok -> _uiState.update { state ->
-                    // 顶级：按服务端行为置成「已删除」占位（保留楼中楼）；楼中楼：整条摘掉。
-                    val newComments = state.comments.map { top ->
-                        when {
-                            // 标 deleted=true：服务端回的是 {deleted:true,content:""}，界面据此渲染
-                            // 「该评论已删除」占位，而不是靠 content 空串猜（A6）。
-                            top.id == commentId -> top.copy(content = "", uid = "", deleted = true)
-                            else -> top.copy(replies = top.replies.filterNot { it.id == commentId })
+                is ModuleComments.CommentsResult.Ok -> {
+                    // 删掉的评论不能留在 2 分钟首屏缓存里；下次再进详情页要重新拉。
+                    ModuleComments.invalidateCommentPage(moduleId)
+                    _uiState.update { state ->
+                        // 顶级：按服务端行为置成「已删除」占位（保留楼中楼）；楼中楼：整条摘掉。
+                        val newComments = state.comments.map { top ->
+                            when {
+                                // 标 deleted=true：服务端回的是 {deleted:true,content:""}，界面据此渲染
+                                // 「该评论已删除」占位，而不是靠 content 空串猜（A6）。
+                                top.id == commentId -> top.copy(content = "", uid = "", deleted = true)
+                                else -> top.copy(replies = top.replies.filterNot { it.id == commentId })
+                            }
                         }
+                        state.copy(submitting = false, comments = newComments)
                     }
-                    state.copy(submitting = false, comments = newComments)
                 }
                 ModuleComments.CommentsResult.NeedVerify -> _uiState.update {
                     it.copy(submitting = false, needVerify = true)

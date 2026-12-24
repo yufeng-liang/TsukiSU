@@ -61,7 +61,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -137,6 +139,8 @@ class ModuleUploadViewModel(
     val notice: StateFlow<UploadNotice?> = _notice.asStateFlow()
 
     private var checkJob: Job? = null
+    /** 串行化批量上限的读取：同时有待恢复草稿与挑包时，只让一个协程真正去打 `GET /`。 */
+    private val limitsLock = Mutex()
     private var loadJob: Job? = null
     private var lookupJob: Job? = null
     private var mineJob: Job? = null
@@ -208,9 +212,22 @@ class ModuleUploadViewModel(
         // 验证串先备好：没有就现生成一串。它是这台设备的身份凭据，与令牌一起活——
         // 退出验证（[signOut]）**不**换它，否则用户每次都要回去改一遍酷安签名。
         _formState.update { it.copy(identitySecret = ModuleUploadPrefs.ensureIdentitySecret()) }
+        // 批量上限先读盘（24 小时内有效）：表单预检与分批大小都靠它，命中时连进页面
+        // 第一趟 `/check` 都不必为了拿上限额外发一次 `GET /`。读盘失败再按需现取。
+        ModuleUploadPrefs.readLimits()?.let { cached ->
+            limitsMemo = cached.limits
+            limitsMemoAt = cached.at
+            _listState.update { state ->
+                if (state.limits == null) state.copy(limits = cached.limits) else state
+            }
+        }
         // 进程重建后先把草稿里还在的包与填好的出处链接接回来（凭据 / 承诺不进草稿，
         // 见 ModuleUploadDraft 的边界说明）；接不回来的文件已被丢弃，再同步一次草稿。
         restoreDraft()
+        // 草稿里已经有待投稿的包、但盘上也没有上限缓存：按需补取一次（不阻塞首帧）。
+        if (_formState.value.items.isNotEmpty() && _listState.value.limits?.usable != true) {
+            viewModelScope.launch { ensureLimits() }
+        }
         // 进程级上传任务：在飞就把进度接回表单，并订阅后续落定结果。
         attachUploadTask()
         // 令牌先读出来：用户一进表单就该看到「已验证」，不该等网络。
@@ -402,11 +419,11 @@ class ModuleUploadViewModel(
                 // 缓存先垫：标签在这一刻就定下来，用户不必盯着空标签等网络。
                 // 全中的话下面直接跳出，`checking` 连亮都不亮——那才是「没在查」。
                 val filled = if (force) 0 else applyCached(uid, System.currentTimeMillis())
-                // 上限即使这一趟一条都不查也得取：表单要靠它做提交前的本地预检，
-                // 也决定每块问几行。取不到时 [ModuleUploadRules.limitProblem] 返回 NONE
-                // （不做大小预判，交给服务端），所以这里 null 不算错误态。
-                val limits = _listState.value.limits ?: fetchLimits()
-                val chunkSize = ModuleUploadRules.checkChunkSize(limits)
+                // 上限改到「真有一次 /check 要发」时才取：全部命中缓存时这一趟一条网络
+                // 请求都不该发。null 时 [ModuleUploadRules.checkChunkSize] 退到默认 4，
+                // 不影响这一趟的查询；表单那边的预检由 [ensureLimits] 在挑包/提交前补上。
+                var limits = _listState.value.limits?.takeIf { it.usable }
+                var limitsResolved = limits != null
                 val gate = Semaphore(ModuleUploadRules.CHECK_CONCURRENCY)
                 while (true) {
                     // 手动刷新是「全部重问」，判据不能还是「没有结论的那些」：那时候每一行
@@ -421,6 +438,13 @@ class ModuleUploadViewModel(
                         force = force,
                     )
                     if (pending.isEmpty()) break
+                    if (!limitsResolved) {
+                        // 只尝试一次：网络失败也不在每一轮重试，整趟退回默认分批 4，
+                        // 否则网络断时会在循环里反复打 `GET /`。
+                        limits = fetchLimits()?.takeIf { it.usable }
+                        limitsResolved = true
+                    }
+                    val chunkSize = ModuleUploadRules.checkChunkSize(limits)
                     // 真要发请求了：这批读数不再「全部来自缓存」，而且「已经问过」要当场记下来
                     // —— 记晚了的话下面撤 checkedIds 的那一步会让它退回候选。
                     sentAny = true
@@ -510,12 +534,21 @@ class ModuleUploadViewModel(
         return filled
     }
 
-    private suspend fun fetchLimits(): BatchLimits? {
+    private suspend fun fetchLimits(): BatchLimits? = limitsLock.withLock { fetchLimitsLocked() }
+
+    private suspend fun fetchLimitsLocked(): BatchLimits? {
         val now = System.currentTimeMillis()
         val memo = limitsMemo
         if (memo != null && memo.usable && now - limitsMemoAt < LIMITS_TTL_MS) {
             _listState.update { it.copy(limits = memo) }
             return memo
+        }
+        // 内存没有（进程刚起来）再读盘：与内存同一份 24 小时缓存，命中就不打 `GET /`。
+        ModuleUploadPrefs.readLimits(now)?.let { cached ->
+            limitsMemo = cached.limits
+            limitsMemoAt = cached.at
+            _listState.update { it.copy(limits = cached.limits) }
+            return cached.limits
         }
         val limits = try {
             ModuleContribution.fetchLimits()
@@ -524,14 +557,26 @@ class ModuleUploadViewModel(
         } catch (e: Throwable) {
             null
         }
-        // 只记取到的那一份：把 null 也缓存下来的话，一次网络抖动会让接下来十分钟里
+        // 只记取到的那一份：把 null 也缓存下来的话，一次网络抖动会让接下来一天里
         // 所有人都卡在「拿不到上限」而不能提交。
-        if (limits != null) {
+        if (limits != null && limits.usable) {
             limitsMemo = limits
             limitsMemoAt = now
+            ModuleUploadPrefs.writeLimits(limits, now)
+            _listState.update { it.copy(limits = limits) }
+            return limits
         }
-        _listState.update { it.copy(limits = limits) }
-        return limits
+        _listState.update { it.copy(limits = null) }
+        return null
+    }
+
+    /**
+     * 拿批量上限（内存 → 磁盘 → 网络）。挑包、草稿恢复这类「用之前必须知道大小上限」
+     * 的入口先 `await` 它，避免懒加载后把没取到上限误报成限制未知。
+     */
+    private suspend fun ensureLimits(): BatchLimits? {
+        _listState.value.limits?.takeIf { it.usable }?.let { return it }
+        return fetchLimits()?.takeIf { it.usable }
     }
 
     private suspend fun queryChunk(chunk: List<UploadRow>, uid: String): Boolean {
@@ -688,15 +733,16 @@ class ModuleUploadViewModel(
         if (_formState.value.submitting) return
         val current = _listState.value
         if (current.pickingFor != null) return
-        val maxBytes = current.limits?.takeIf { it.usable }?.maxBytes
-        if (maxBytes == null) {
-            // 拿不到上限就不往 cache 里搬：既没法提前判大小，提交时也一定会被拦。
-            postMessage(res.getString(R.string.module_upload_limit_unknown))
-            return
-        }
         _listState.update { it.copy(pickingFor = expectedId) }
         viewModelScope.launch {
             try {
+                // 上限是懒加载的（可能还在网络路上）：用之前先等它，拿不到就不往 cache 里搬——
+                // 既没法提前判大小，提交时也一定会被拦。
+                val maxBytes = ensureLimits()?.maxBytes
+                if (maxBytes == null) {
+                    postMessage(res.getString(R.string.module_upload_limit_unknown))
+                    return@launch
+                }
                 when (val result = ModuleUploadStaging.stage(context, uri, maxBytes)) {
                     is ModuleUploadStaging.Result.Ok -> {
                         if (expectedId != null && result.zip.id != expectedId) {
@@ -743,14 +789,14 @@ class ModuleUploadViewModel(
         if (_formState.value.submitting) return
         val current = _listState.value
         if (current.pickingFor != null) return
-        val maxBytes = current.limits?.takeIf { it.usable }?.maxBytes
-        if (maxBytes == null) {
-            postMessage(res.getString(R.string.module_upload_limit_unknown))
-            return
-        }
         _listState.update { it.copy(pickingFor = row.id) }
         viewModelScope.launch {
             try {
+                val maxBytes = ensureLimits()?.maxBytes
+                if (maxBytes == null) {
+                    postMessage(res.getString(R.string.module_upload_limit_unknown))
+                    return@launch
+                }
                 val entry = withContext(Dispatchers.IO) { archive.entry(row.id) }
                 if (entry == null) {
                     // 索引说在、实际读不出来：把这一行的 archived 翻成 false，别再骗人。
@@ -984,14 +1030,14 @@ class ModuleUploadViewModel(
     fun stageMany(context: Context, uris: List<Uri>) {
         if (uris.isEmpty()) return
         if (_formState.value.submitting) return
-        val maxBytes = _listState.value.limits?.takeIf { it.usable }?.maxBytes
-        if (maxBytes == null) {
-            postMessage(res.getString(R.string.module_upload_limit_unknown))
-            return
-        }
         // SAF 多选偶尔会回同一个 uri 两次；按 uri 去重，别把同一个包复制两遍。
         val uniqueUris = uris.distinctBy { it.toString() }
         viewModelScope.launch {
+            val maxBytes = ensureLimits()?.maxBytes
+            if (maxBytes == null) {
+                postMessage(res.getString(R.string.module_upload_limit_unknown))
+                return@launch
+            }
             var unreadable = 0
             var failed = 0
             var noInstaller = 0
@@ -1583,7 +1629,8 @@ class ModuleUploadViewModel(
     // ── 长期令牌（九十天免改签名）────────────────────────────────────────────
 
     /**
-     * 进页面时读本地那一张令牌，并顺手问一次服务端它还在不在。
+     * 进页面时读本地那一张令牌，并顺手问一次服务端它还在不在（[SESSION_CHECK_TTL_MS]
+     * 内刚验过则跳过这次网络请求，直接按本地这份恢复已验证态）。
      *
      * 两步都是「只升不降」：
      * - 本地读到就直接放进状态（`validAt` 已经滤掉到期/坏掉的），界面立刻是「已验证」；
@@ -1621,8 +1668,26 @@ class ModuleUploadViewModel(
         // 提交必被 403 拒的列表里说得清楚。
         if (_step.value == UploadStep.IDENTITY && stored.level !in 0..1) _step.value = UploadStep.LIST
         sessionJob?.cancel()
+        sessionJob = null
         // 这一趟的身份：退出/重开之后回来的旧结果一律不许落地（见 [signOut]）。
         val epoch = ++sessionEpoch
+        // 十分钟内刚向服务端核验过同一张令牌：直接按本地这份恢复「已验证」，
+        // 不再每次进上传链路都打 `/session/check`（它只回答「令牌还活着吗」，
+        // 短时间内重复问答案不会变）。失效/退出会清掉 checkedAt，手动换令牌也会刷新它。
+        val checkedAt = ModuleUploadPrefs.sessionCheckedAt(stored.token)
+        val now = System.currentTimeMillis()
+        if (checkedAt > 0L && now - checkedAt < SESSION_CHECK_TTL_MS) {
+            _formState.update {
+                it.copy(
+                    session = stored,
+                    sessionChecking = false,
+                    consent = it.consent || uploadLevel,
+                    uid = stored.uid,
+                    uidState = CoolapkUidState.Verified(stored.nickname, stored.avatar),
+                )
+            }
+            return
+        }
         sessionJob = viewModelScope.launch {
             val result = try {
                 ModuleContribution.checkSession(stored.token)
@@ -2921,13 +2986,23 @@ class ModuleUploadViewModel(
         const val PROOF_USED_CODE = "proof_used"
 
         /**
-         * 服务端限制（单批条数、单包与整批字节上限）的进程内缓存寿命。
+         * 服务端限制（单批条数、单包与整批字节上限）的缓存寿命：24 小时。
          *
-         * 它是**配置**，不是状态：一次会话问一次就够。以前每建一个 ViewModel 都问一次，
-         * 而进这一页的次数远多于这份配置变化的次数。留十分钟是因为服务端要是调小了上限，
-         * 本地预检不能永远比它宽松——十分钟后自然会重新取一份。
+         * 它是**配置**，不是状态：上限由服务端部署决定，一天问一次足够（与网页端对齐）。
+         * 以前每建一个 ViewModel 都问一次，甚至 `/check` 全部命中磁盘缓存时还要为它
+         * 单独打一次 `GET /`。现在内存 + [ModuleUploadPrefs.readLimits] 磁盘双缓存，
+         * 只有真正需要上限且缓存过期时才发请求。
          */
-        const val LIMITS_TTL_MS = 10 * 60 * 1000L
+        const val LIMITS_TTL_MS = 24 * 60 * 60 * 1000L
+
+        /**
+         * 同一张令牌最近一次向服务端 `/session/check` 通过核验后的免重验窗口：10 分钟。
+         *
+         * 进上传链路（列表、评论验证）都会走 [refreshSession]，以前每进一次都打一次
+         * `/session/check`；十分钟内令牌状态不会变，直接复用本地已核验的会话即可。
+         * 客户端被服务端吊销的最坏感知延迟就是这十分钟；换令牌/退出/失效会立刻清掉标记。
+         */
+        const val SESSION_CHECK_TTL_MS = 10 * 60_000L
 
         /**
          * 上一次取到的限制。放在 companion 里是为了跨 ViewModel 复用：这一页的

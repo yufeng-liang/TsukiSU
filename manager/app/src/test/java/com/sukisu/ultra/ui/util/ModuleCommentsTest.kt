@@ -140,4 +140,39 @@ class ModuleCommentsTest {
         assertEquals("first!", posted.content)
         assertEquals(0, posted.replies.size)
     }
+
+    @Test
+    fun `comment page cache hits inside ttl and expires after it`() {
+        ModuleComments.clearCommentPageCache()
+        val page = ModuleComments.CommentPage(
+            comments = listOf(
+                ModuleComments.CommentItem(
+                    id = "c1",
+                    uid = "10001",
+                    nickname = "xiaomo",
+                    avatar = "",
+                    content = "hello",
+                    createdAt = "2026-11-15T00:00:00Z",
+                )
+            ),
+            nextCursor = "CUR-2",
+            total = 7,
+        )
+        val at = 10_000L
+        ModuleComments.cacheCommentPage("mod_a", page, at)
+
+        assertEquals(page, ModuleComments.cachedCommentPage("mod_a", at + 1L))
+        // 过期后不再命中，且读取时顺手清掉（之后再从同一时刻前查也查不到）
+        assertNull(
+            ModuleComments.cachedCommentPage(
+                "mod_a",
+                at + ModuleComments.COMMENT_PAGE_CACHE_TTL_MS,
+            )
+        )
+        assertNull(ModuleComments.cachedCommentPage("mod_a", at + 1L))
+
+        ModuleComments.cacheCommentPage("mod_a", page, at)
+        ModuleComments.invalidateCommentPage("mod_a")
+        assertNull(ModuleComments.cachedCommentPage("mod_a", at + 1L))
+    }
 }

@@ -3,10 +3,12 @@ package com.sukisu.ultra.ui.screen.module
 import com.sukisu.ultra.data.backup.StagingArea
 import com.sukisu.ultra.data.model.Module
 import com.sukisu.ultra.ksuApp
+import com.sukisu.ultra.ui.screen.upload.ModuleUploadCheckCache
 import com.sukisu.ultra.ui.screen.upload.ModuleUploadPrefs
 import com.sukisu.ultra.ui.util.CheckStatus
 import com.sukisu.ultra.ui.util.CoolapkUidLookup
 import com.sukisu.ultra.ui.util.ModuleContribution
+import com.sukisu.ultra.ui.util.UpdateEligibility
 import com.sukisu.ultra.ui.util.ModuleProp
 import com.sukisu.ultra.ui.util.ModulePropInfo
 import com.sukisu.ultra.ui.util.SessionGrant
@@ -91,8 +93,37 @@ object ModuleContributionEntry {
      */
     suspend fun check(module: Module): CheckStatus? = withContext(Dispatchers.IO) {
         val versionCode = checkableVersionCode(module.versionCode) ?: return@withContext null
+        val now = System.currentTimeMillis()
+        // 复用同一份 30 分钟磁盘缓存文件，但用独立前缀 `installed:` 存：
+        // 上传页按模块 id 原样查缓存并靠 uid 算归属；这里没有 UID，若直接写进模块 id 那格，
+        // 上传页会把 status 当成「已有结论」而不再发带 UID 的 /check，归属就永远停在 UNKNOWN。
+        // 加前缀互不干扰：安装列表查过的结论，进上传页时最多再多问一次带归属的版本（可接受），
+        // 但同一个列表下次冷启动不会重复问。
+        val cacheKey = "installed:${module.id}"
+        val cached = try {
+            ModuleUploadCheckCache.read(now)[cacheKey]
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
+        if (cached != null && cached.versionCode == versionCode && cached.status != CheckStatus.UNKNOWN) {
+            return@withContext cached.status
+        }
         try {
-            ModuleContribution.checkRecorded(module.id, versionCode).status
+            val answer = ModuleContribution.checkRecorded(module.id, versionCode)
+            if (answer.status != CheckStatus.UNKNOWN) {
+                val entry = ModuleUploadCheckCache.Entry(
+                    versionCode = versionCode,
+                    status = answer.status,
+                    uid = "",
+                    eligibility = UpdateEligibility.UNKNOWN,
+                    reason = answer.reason,
+                    at = now,
+                )
+                ModuleUploadCheckCache.write(mapOf(cacheKey to entry), now)
+            }
+            answer.status
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

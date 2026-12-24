@@ -96,8 +96,8 @@ class ModuleContributionController internal constructor(
      * 也不受 composition 生命周期约束。
      *
      * 只在 [enabled] 为真时发起；结果只落在内存里，状态刷新就重来——
-     * 缓存持久化会让"这个模块已经被收录了"这件事在用户重启 App 之前一直生效，
-     * 而索引是随时在变的。
+     * 底层网络查询本身走 [com.sukisu.ultra.ui.screen.upload.ModuleUploadCheckCache] 的 30 分钟
+     * 磁盘缓存，所以进程重启或从上传页回来时同一模块+版本不会重复再问一次。
      */
     internal fun ensureChecked(module: Module) {
         if (!gateOpen) return
