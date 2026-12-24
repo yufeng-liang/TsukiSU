@@ -39,6 +39,23 @@ class ModuleRepoApiTest {
     }
 
     @Test
+    fun readmeRequestUrlsOnlyAddMirrorsWhenAllowedAndGithubHosted() {
+        val raw = "https://raw.githubusercontent.com/LSPosed/LSPosed/HEAD/README.md"
+        assertEquals(
+            listOf(
+                raw,
+                "https://gh-proxy.org/$raw",
+                "https://gh-proxy.com/$raw",
+            ),
+            readmeRequestUrls(raw, allowMirror = true),
+        )
+        assertEquals(listOf(raw), readmeRequestUrls(raw, allowMirror = false))
+
+        val thirdParty = "https://example.com/README.md"
+        assertEquals(listOf(thirdParty), readmeRequestUrls(thirdParty, allowMirror = true))
+    }
+
+    @Test
     fun readmeBaseUrlKeepsBranchDirectoryForRelativeImages() {
         assertEquals(
             "https://raw.githubusercontent.com/LSPosed/LSPosed/HEAD/",

@@ -7,6 +7,9 @@ import com.sukisu.ultra.data.model.GitHubRepoAddress
 import com.sukisu.ultra.data.model.isContentAddressedAssetName
 import com.sukisu.ultra.data.model.normalizeSha256Digest
 import com.sukisu.ultra.data.model.readableReleaseAssetName
+import com.sukisu.ultra.data.proxy.ProxyMode
+import com.sukisu.ultra.data.proxy.ProxyRuntime
+import com.sukisu.ultra.data.registry.RegistryUrls
 import com.sukisu.ultra.ksuApp
 import com.sukisu.ultra.ui.screen.modulerepo.RepoModuleArg
 import com.sukisu.ultra.ui.util.isNetworkAvailable
@@ -473,17 +476,58 @@ internal fun readmeBaseUrlOf(url: String): String? =
 
 private data class FetchedReadme(val text: String, val baseUrl: String?)
 
+/** 单次普通文本请求（README / changelog / 注册表明细）的超时，避免底层连接默认值把降级拖太久。 */
+private const val TEXT_FETCH_TIMEOUT_MS = 8_000L
+/** README 回退时单次请求的超时；整条回退链另受总预算约束，不会三支分支无限串行等待。 */
+private const val README_FETCH_TIMEOUT_MS = 4_000L
+private const val README_FALLBACK_BUDGET_MS = 8_000L
+private val README_MIRROR_PREFIXES = listOf("https://gh-proxy.org/", "https://gh-proxy.com/")
+
+private fun githubTextMirrorsAllowed(): Boolean =
+    runCatching { ProxyRuntime.prefs.mode() != ProxyMode.OFFICIAL }.getOrDefault(true)
+
+internal fun readmeRequestUrls(original: String, allowMirror: Boolean): List<String> = buildList {
+    add(original)
+    if (allowMirror && RegistryUrls.isAccelerableGithubUrl(original)) {
+        README_MIRROR_PREFIXES.forEach { prefix -> add(prefix + original) }
+    }
+}
+
+/**
+ * 在总预算内依次尝试候选 README 地址（直连 → 镜像）；命中非空文本就停。
+ * 用单调时钟而不是墙上时钟计预算，用户手动改系统时间不会把等待时长放大。
+ */
+private suspend fun fetchReadmeFromUrls(
+    urls: List<String>,
+    baseUrl: String?,
+    deadlineNanos: Long,
+): FetchedReadme? {
+    for (url in urls.distinct()) {
+        val remainingMs = (deadlineNanos - System.nanoTime()) / 1_000_000L
+        if (remainingMs <= 0L) return null
+        val text = fetchText(url, minOf(README_FETCH_TIMEOUT_MS, remainingMs))
+            ?.takeIf { it.isNotBlank() }
+        if (text != null) return FetchedReadme(text, baseUrl)
+    }
+    return null
+}
+
 private suspend fun fetchModuleReadme(module: RepoModuleArg): FetchedReadme? {
     // 酷安社区源：优先读网页端同一份静态 README 快照（国内更稳、不碰 GitHub raw）。
     if (canUseCommunityStatic(module)) {
         fetchCommunityStaticReadme(module.moduleId)?.let { return it }
     }
+    val allowMirror = githubTextMirrorsAllowed()
+    val deadlineNanos = System.nanoTime() + README_FALLBACK_BUDGET_MS * 1_000_000L
     val explicit = module.readmeUrl?.trim()?.takeIf { it.isNotEmpty() }
     if (explicit != null) {
-        val text = fetchText(explicit)
-        if (!text.isNullOrBlank()) return FetchedReadme(text, readmeBaseUrlOf(explicit))
+        fetchReadmeFromUrls(
+            urls = readmeRequestUrls(explicit, allowMirror),
+            baseUrl = readmeBaseUrlOf(explicit),
+            deadlineNanos = deadlineNanos,
+        )?.let { return it }
     }
-    return fetchRepoReadme(module)
+    return fetchRepoReadme(module, allowMirror, deadlineNanos)
 }
 
 private suspend fun fetchCommunityStaticReadme(moduleId: String): FetchedReadme? {
@@ -572,13 +616,21 @@ private fun parseCommunityStaticReleases(obj: JSONObject): List<ReleaseInfo>? {
     return parseReleaseArray(array)
 }
 
-private suspend fun fetchRepoReadme(module: RepoModuleArg): FetchedReadme? {
+private suspend fun fetchRepoReadme(
+    module: RepoModuleArg,
+    allowMirror: Boolean = githubTextMirrorsAllowed(),
+    deadlineNanos: Long = System.nanoTime() + README_FALLBACK_BUDGET_MS * 1_000_000L,
+): FetchedReadme? {
     val repoUrl = module.repoEvidence.repoUrl.takeIf { it.isNotBlank() }
         ?: module.webUrl.orEmpty()
     val ownerRepo = GitHubRepoAddress.ownerRepo(repoUrl) ?: return null
     for (url in repoReadmeRawUrls(ownerRepo)) {
-        val text = fetchText(url)
-        if (!text.isNullOrBlank()) return FetchedReadme(text, readmeBaseUrlOf(url))
+        val baseUrl = readmeBaseUrlOf(url) ?: continue
+        fetchReadmeFromUrls(
+            urls = readmeRequestUrls(url, allowMirror),
+            baseUrl = baseUrl,
+            deadlineNanos = deadlineNanos,
+        )?.let { return it }
     }
     return null
 }
@@ -741,9 +793,15 @@ private fun registrySiteUrl(baseUrl: String, moduleId: String): String {
     return "${baseUrl}$siteLocale/modules/$moduleId/"
 }
 
-private suspend fun fetchText(url: String): String? = withContext(Dispatchers.IO) {
+private suspend fun fetchText(
+    url: String,
+    timeoutMs: Long = TEXT_FETCH_TIMEOUT_MS,
+): String? = withContext(Dispatchers.IO) {
     try {
-        ksuApp.okhttpClient.newCall(Request.Builder().url(url).build()).execute().use { resp ->
+        val request = Request.Builder().url(url).build()
+        ksuApp.okhttpClient.newCall(request).also { call ->
+            call.timeout().timeout(timeoutMs.coerceAtLeast(1_000L), TimeUnit.MILLISECONDS)
+        }.execute().use { resp ->
             if (!resp.isSuccessful) null else readLimitedText(resp)
         }
     } catch (e: kotlin.coroutines.cancellation.CancellationException) {
