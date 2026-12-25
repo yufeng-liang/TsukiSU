@@ -36,13 +36,14 @@ class AiFeatureCatalogSettingsAnchorCoverageTest {
         // —— 入口行本身只是跳转，行级项各有条目 ——
         "root_security_entry" to "一级页的入口行，指向的 root 安全项由 settings_security 及其行级条目覆盖",
         // —— 由独立路由条目覆盖，不需要分节锚点 ——
+        "help" to "由 app_help 条目 Push(AppHelp) 覆盖",
         "profile_templates" to "由 settings_profile_templates 条目 Push(AppProfileTemplate) 覆盖",
         "extensions" to "由 settings_extensions 条目 Push(Extensions) 覆盖",
         "tools" to "由 settings_tools 条目 Push(Tool) 覆盖",
         "backup" to "由 backup 条目 Push(Backup) 覆盖",
         "about" to "由 about 条目 Push(About) 覆盖",
-        // —— 子页面归在上一级条目里说明 ——
-        "builtin_zygisk_dashboard" to "内置 Zygisk 仪表盘是 BuiltinZygisk 路由，由 settings_builtin_zygisk 条目一并说明",
+        "check_update" to "关于页里的检查更新开关，由 about 条目 Push(About) 覆盖",
+        "module_check_update" to "关于页里的检查模块更新开关，由 about 条目 Push(About) 覆盖",
     )
 
     /** 全部开关打开的配置：按登记表的写入函数逐项打开，避免手写字段清单。 */

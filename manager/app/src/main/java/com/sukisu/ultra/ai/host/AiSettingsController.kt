@@ -10,7 +10,6 @@ import com.sukisu.ultra.ui.screen.module.ModuleNameSort
 import com.sukisu.ultra.ui.screen.modulerepo.RepoSort
 import com.sukisu.ultra.ui.util.ImageStorage
 import com.sukisu.ultra.ui.util.LocaleHelper
-import com.sukisu.ultra.ui.util.setBuiltinZygiskEnabled
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -369,27 +368,6 @@ object AiSettingsController : AiSettingsService {
             setter = { repo, value -> repo.topBarStyle = value },
             min = 0,
             max = 2,
-        ),
-        // builtin_zygisk 不落 SharedPreferences，直接走 ksud；写失败要如实报出来，不能装作成功。
-        SettingEntry(
-            key = "builtin_zygisk",
-            description = "built-in Zygisk switch; applied through ksud and needs root",
-            // 读的是 ksud 的运行态，拿不到状态时不能默认成 false：那会把「读不到」报成「已关闭」。
-            read = { repo ->
-                when (runCatching { repo.builtinZygisk }.getOrNull()) {
-                    true -> "true"
-                    false -> "false"
-                    null -> "unknown (ksud did not report the state; root may be missing)"
-                }
-            },
-            write = { _, raw ->
-                val enabled = parseBoolean("builtin_zygisk", raw)
-                if (!setBuiltinZygiskEnabled(enabled)) {
-                    throw IllegalStateException(
-                        "ksud refused to set builtin_zygisk=" + enabled + "; check root access and try again"
-                    )
-                }
-            },
         ),
         integerSetting(
             key = "backup_retention",

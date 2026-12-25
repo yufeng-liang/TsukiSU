@@ -52,7 +52,6 @@ class AiFeatureCatalogRoutingCompletenessTest {
         "ThemeAccount" to "主题商店账号登录，会跳出本 App 到外部登录",
         "CommentVerify" to "评论验证流程，需要待验证评论上下文",
         "MyComments" to "我的评论列表，需要账号上下文",
-        "BuiltinZygisk" to "内置 Zygisk 列表，入口由 modules 条目说明",
         "McpServerDetail" to "MCP 服务器详情，需要 serverId，且由 ai_settings 覆盖",
     )
 

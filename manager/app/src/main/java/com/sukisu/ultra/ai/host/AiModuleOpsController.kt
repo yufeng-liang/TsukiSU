@@ -67,7 +67,8 @@ object AiModuleOpsController : AiModuleOpsService {
                 appendLine("action_script: " + module.hasActionScript)
                 appendLine("webui: " + module.hasWebUi)
                 appendLine("preinit: " + module.preinit.ifBlank { "none" })
-                appendLine("suppressed_by_builtin: " + module.suppressedByBuiltin)
+                appendLine("zygisk_provider: " + module.zygiskProvider)
+                appendLine("zygisk_running: " + module.zygiskRunning)
                 appendLine("update_json: " + if (module.updateJson.isBlank()) "none" else "present")
                 val description = module.description.trim()
                 if (description.isNotEmpty()) {

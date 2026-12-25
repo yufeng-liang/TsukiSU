@@ -707,7 +707,7 @@ object AiFeatureCatalog : AiFeatureService {
             entry(
                 id = "tools",
                 title = "Tools",
-                summary = "Root utilities: CPU information, CPU spoof presets, device and kernel diagnostics.",
+                summary = "Root utilities: switch SELinux between Enforcing and Permissive, and back up or restore the superuser allow-list.",
                 target = ManagerAiTarget.Push(Route.Tool),
                 supported = root,
                 reason = ROOT_REASON,
@@ -917,10 +917,12 @@ object AiFeatureCatalog : AiFeatureService {
                 target = ManagerAiTarget.Tab(BottomBarDestination.Setting, SettingsSection.MODULE_SHARE),
             ),
             entry(
-                id = "settings_builtin_zygisk",
-                title = "Settings · Built-in Zygisk",
-                summary = "Built-in Zygisk switch plus its dashboard: per-app hooks, denylist and process names.",
-                target = ManagerAiTarget.Tab(BottomBarDestination.Setting, SettingsSection.BUILTIN_ZYGISK),
+                id = "settings_zygisk_next",
+                title = "Settings · Zygisk Next",
+                summary = "Recommended Zygisk provider download bar: check the latest official release, download with " +
+                    "the GitHub acceleration setting, flash through the module installer, then show restart, active " +
+                    "or already-installed status. Built-in Zygisk has been removed from the manager.",
+                target = ManagerAiTarget.Tab(BottomBarDestination.Setting, SettingsSection.ZYGISK_NEXT),
                 supported = kernelReady,
                 reason = rootReason(a, manager),
                 solution = rootSolution(a, manager),
@@ -976,6 +978,12 @@ object AiFeatureCatalog : AiFeatureService {
                 title = "Settings · Diagnostics",
                 summary = "Send log and About entry.",
                 target = ManagerAiTarget.Tab(BottomBarDestination.Setting, SettingsSection.SEND_LOG),
+            ),
+            entry(
+                id = "app_help",
+                title = "App help",
+                summary = "Built-in usage guide: getting started, setting lookups, glossary and FAQ, with search and jump-to-setting actions.",
+                target = ManagerAiTarget.Push(Route.AppHelp()),
             ),
             entry(
                 id = "settings_profile_templates",
@@ -1035,8 +1043,8 @@ object AiFeatureCatalog : AiFeatureService {
             entry(
                 id = "appearance_behavior",
                 capability = AiCapability.THEME_READ,
-                title = "Appearance · Behavior",
-                summary = "Swipe dismiss, pager gesture mode, page scale and module description lines.",
+                title = "Appearance · Interaction",
+                summary = "Swipe dismiss, pager gesture mode, page scale and other interaction gestures.",
                 target = ManagerAiTarget.Push(Route.ColorPalette("behavior")),
             ),
             entry(
@@ -1070,7 +1078,7 @@ object AiFeatureCatalog : AiFeatureService {
             entry(
                 id = "theme_store",
                 title = "Theme store",
-                summary = "Browse the theme store: featured themes, categories, search, theme details and source list.",
+                summary = "Browse the theme store: search, sort, tag filters, theme details, comments and mirror sources.",
                 target = ManagerAiTarget.Push(Route.ThemeStore()),
                 capability = AiCapability.THEME_STORE_READ,
             ),
@@ -1140,7 +1148,7 @@ object AiFeatureCatalog : AiFeatureService {
             entry(
                 id = "ai_settings",
                 title = "Assistant settings",
-                summary = "Connection, web search, MCP servers, read/write scopes, superuser control and behaviour.",
+                summary = "Assistant switch, providers, web search, MCP servers, custom instructions, behaviour preferences and the merged Permission controls card (access scopes, superuser controls, write permissions).",
                 target = ManagerAiTarget.Push(Route.AiSettings),
             ),
             entry(
@@ -1209,6 +1217,9 @@ object AiFeatureCatalog : AiFeatureService {
         "search" -> AiSettingsTarget.Search
         "mcp" -> AiSettingsTarget.Mcp
         "read_scope", "read" -> AiSettingsTarget.ReadScope
+        // 访问范围、超级用户控制、写入权限现合并为「权限控制」一张卡，
+        // permissions 类别名落到卡片顶部（访问范围）并高亮整张权限卡。
+        "permissions", "permission", "permission_controls" -> AiSettingsTarget.ReadScope
         "write_scope", "write" -> AiSettingsTarget.WriteScope
         "behavior", "behaviour" -> AiSettingsTarget.Behavior
         else -> null
@@ -1375,6 +1386,7 @@ object AiFeatureCatalog : AiFeatureService {
     /** AiSettings 页可用的分节名（open_page 的 section 参数），别名与规范名都列在这里。 */
     internal val AI_SETTINGS_ANCHORS = listOf(
         "model", "search", "mcp", "read_scope", "read", "write_scope", "write",
+        "permissions", "permission", "permission_controls",
         "behavior", "behaviour",
     )
 
