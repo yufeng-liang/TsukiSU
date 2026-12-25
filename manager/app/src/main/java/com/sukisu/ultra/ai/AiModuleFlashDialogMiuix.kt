@@ -49,6 +49,7 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.*
 import top.yukonga.miuix.kmp.squircle.squircleBackground
+import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
@@ -366,7 +367,8 @@ internal fun AiModuleFlashDialogMiuix(
                         Box(
                             modifier = Modifier
                                 .size(56.dp)
-                                .squircleBackground(color = colorScheme.primary, cornerRadius = 28.dp)
+                                // squircleSurface = 填充 + 裁剪，水波纹贴合圆形按钮而不是铺成方块。
+                                .squircleSurface(color = colorScheme.primary, cornerRadius = 28.dp)
                                 .clickable(onClick = onReboot),
                             contentAlignment = Alignment.Center,
                         ) {

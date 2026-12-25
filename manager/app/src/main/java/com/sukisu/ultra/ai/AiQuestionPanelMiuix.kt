@@ -286,7 +286,9 @@ private fun AiQuestionOptionChipMiuix(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .squircleBackground(color = background, cornerRadius = 10.dp)
+                // 用 squircleSurface（填充 + 裁剪）而不是纯 squircleBackground：
+                // 选项区和右侧展开按钮的水波纹都要被裁进圆角矩形里。
+                .squircleSurface(color = background, cornerRadius = 10.dp)
                 .squircleBorder(width = 1.dp, color = borderColor, cornerRadius = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

@@ -6,6 +6,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -69,6 +70,8 @@ fun KpmPatchSelectionDialogMaterial(
                             Surface(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    // Surface 的圆角裁剪在 selectable 内层，先裁一次让水波纹贴合圆角卡片。
+                                    .clip(MaterialTheme.shapes.medium)
                                     .selectable(
                                         selected = selected,
                                         onClick = { selectedOption = option },

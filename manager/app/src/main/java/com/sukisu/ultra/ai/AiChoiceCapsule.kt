@@ -107,6 +107,8 @@ internal fun <T> AiChoiceCapsule(
                     modifier = Modifier
                         .weight(option.weight)
                         .fillMaxHeight()
+                        // 先裁成胶囊再挂点击：否则水波纹按选项矩形铺开，四个角会冒出轨道。
+                        .clip(CircleShape)
                         .selectable(
                             selected = isSelected,
                             enabled = option.enabled,
