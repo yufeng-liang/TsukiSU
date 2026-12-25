@@ -140,6 +140,13 @@ data class AiChatMessage(
     /** Set by open_app_page for a clickable tool-card button. */
     val navigation: AiNavigationTarget? = null,
     val navigationTitle: String? = null,
+    /**
+     * 工具卡片（导航按钮 / 刷入卡 / 图片条 / 能力面板）相对回复正文的位置。
+     * 模型通过工具参数 `placement` 指定，默认 [AiCardPlacement.AFTER_TEXT] 排在正文下方的底部。
+     */
+    val cardPlacement: AiCardPlacement = AiCardPlacement.DEFAULT,
+    /** 工具卡片的稳定 id；正文中的 `[[ui_card:<cardId>]]` 标记据此把卡片插到任意段落位置。 */
+    val cardId: String? = null,
     /** Set when a write tool was blocked by a disabled capability. */
     val capability: AiCapability? = null,
     /** 用户消息随文发送的图片；随会话附件旁路快照持久化，重启后仍可显示/点开大图。 */
@@ -223,6 +230,14 @@ internal fun buildPersistedHistory(
                 startedAt = message.startedAt,
                 finishedAt = message.finishedAt,
                 toolArguments = message.toolArguments,
+                // 卡片相对正文的位置随消息落盘，历史恢复后 before_text/after_text 仍保持一致。
+                cardPlacement = message.cardPlacement.wireValue,
+                cardId = message.cardId,
+                // 导航目标/标题与能力卡状态也必须落盘：只存工具名和正文的话，
+                // 重启会话后 search_app_help 的「前往」导航卡会整张消失。
+                navigation = snapshotAiNavigation(message.navigation),
+                navigationTitle = message.navigationTitle,
+                capability = message.capability?.name,
                 // 图片路径必须跟着消息落盘：只写 content 的话重启后只剩「返回 N 张图片」的文字，
                 // 聊天里对应的图片条会消失。注意：落盘的是 cacheDir 下的绝对路径，图片本体在易失
                 // 缓存里（见 saveToolImages 的 KDoc），缓存被清理 / 数据目录迁移 / 重装后路径失效，
@@ -736,6 +751,15 @@ class AiChatViewModel : ViewModel() {
         val trustedImagePaths = turn.imagePaths.filter {
             isAllowedMessageImageCachePath(aiContext.cacheDir, it)
         }
+        // 旧会话没落盘 navigation 字段：对 search_app_help 从结果正文里的
+        // `工具卡已挂载可点击按钮「前往 ...」→ page:module` 兜底重建，修复历史卡消失。
+        val legacyHelpNav = if (turn.navigation == null) {
+            recoverLegacyHelpNavigation(turn.toolName, turn.content, turn.navigationTitle)
+        } else {
+            null
+        }
+        val restoredNavigation = restoreAiNavigation(turn.navigation) ?: legacyHelpNav?.first
+        val restoredNavigationTitle = turn.navigationTitle?.takeIf { it.isNotBlank() } ?: legacyHelpNav?.second
         AiChatMessage(
             id = newId(),
             role = when (turn.role) {
@@ -755,9 +779,14 @@ class AiChatViewModel : ViewModel() {
             stopped = turn.stopped,
             turnId = turn.turnId,
             toolName = turn.toolName,
+            navigation = restoredNavigation,
+            navigationTitle = restoredNavigationTitle,
+            cardId = turn.cardId?.takeIf { it.isNotBlank() },
+            capability = turn.capability?.let { name -> AiCapability.entries.firstOrNull { it.name == name } },
             startedAt = turn.startedAt,
             finishedAt = turn.finishedAt,
             toolArguments = turn.toolArguments,
+            cardPlacement = AiCardPlacement.parse(turn.cardPlacement),
             imagePath = trustedImagePath,
             imagePaths = trustedImagePaths,
             sources = turn.sources,
@@ -772,6 +801,24 @@ class AiChatViewModel : ViewModel() {
     fun newSession() {
         if (_uiState.value.messages.isEmpty()) return
         createNewSession()
+    }
+
+    /**
+     * 从帮助页「问 AI」进入聊天页：不能沿用上一段对话。
+     *
+     * 只要有历史消息、排队内容、待发附件/文件、草稿或正在生成的回合，就新建会话；
+     * 当前已经是完全空白的新会话时直接复用它，避免只问一次也堆出一串空会话。
+     */
+    fun startFreshSession() {
+        val state = _uiState.value
+        val hasPreviousContent = state.messages.isNotEmpty() ||
+            state.queuedMessages.isNotEmpty() ||
+            state.pendingImages.isNotEmpty() ||
+            state.pendingFiles.isNotEmpty() ||
+            state.input.isNotBlank() ||
+            state.editingMessageId != null ||
+            state.isSending
+        if (hasPreviousContent) createNewSession()
     }
 
     /** 新会话默认名带序号（会话 1、会话 2……），与提供商新增共用一套编号规则。 */
@@ -2787,6 +2834,12 @@ class AiChatViewModel : ViewModel() {
                 // The ask_user tool renders its own question panel and message;
                 // a "Running ask_user(...)" tool card would only add noise.
                 val toolMessageId = if (call.name == AiTools.ASK_USER_TOOL) null else newId()
+                // 工具卡片的稳定 id：优先用 tool_call_id（模型能看到同一 id 写在结果提示里），
+                // 缺失/含非法字符时清洗或用消息 id 兜底；正文 `[[ui_card:<cardId>]]` 据此定位卡片。
+                val cardId = toolMessageId?.let { sanitizeUiCardId(call.id, it) }
+                // 卡片展示位置从工具参数读取：默认 after_text（正文底部），只有模型显式传
+                // before_text 才留在思维块/正文之前。独立于具体工具，所有内置卡片统一生效。
+                val cardPlacement = parseAiCardPlacement(call.arguments)
                 if (toolMessageId != null) {
                     val label = "${call.name}(${call.arguments.take(160)})"
                     _uiState.update { state ->
@@ -2799,6 +2852,8 @@ class AiChatViewModel : ViewModel() {
                                 toolName = call.name,
                                 turnId = turnId,
                                 toolArguments = call.arguments,
+                                cardPlacement = cardPlacement,
+                                cardId = cardId,
                             )
                         )
                     }
@@ -2924,6 +2979,8 @@ class AiChatViewModel : ViewModel() {
                                         streaming = false,
                                         navigation = navTarget,
                                         navigationTitle = navTitle,
+                                        cardPlacement = cardPlacement,
+                                        cardId = cardId,
                                         capability = capability,
                                         imagePath = imagePath,
                                         imagePaths = emptyList(),
@@ -2944,9 +3001,17 @@ class AiChatViewModel : ViewModel() {
                         )
                     }
                 }
+                val hasUiCard = toolMessageId != null && cardId != null && (
+                    navTarget != null ||
+                        capability != null ||
+                        imagePath != null ||
+                        toolImages.isNotEmpty() ||
+                        flashId != null
+                    )
                 apiMessages += AiApiMessage(
                     role = "tool",
-                    content = result,
+                    // cardId 与标记用法只追加给模型看，UI 展示的原始工具结果不带这段提示。
+                    content = if (hasUiCard) appendUiCardMarkerHint(result, cardId!!) else result,
                     toolCallId = callId,
                     toolName = call.name,
                 )
@@ -2975,6 +3040,9 @@ class AiChatViewModel : ViewModel() {
                                     ),
                                     toolName = call.name,
                                     imagePaths = shotPaths,
+                                    cardPlacement = cardPlacement,
+                                    cardId = cardId,
+                                    turnId = turnId,
                                 )
                             )
                         }

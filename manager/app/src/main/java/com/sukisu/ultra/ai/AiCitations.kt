@@ -24,6 +24,76 @@ data class AiCitationSource(
     val toolName: String = "",
 )
 
+/**
+ * 助手回复正文里的帮助引用解析结果。
+ *
+ * 模型按提示词在正文中写 `[help:<id>]`，并在结尾另起一行写「参考：应用使用帮助 · 标题」
+ * （英文 `Source: App help · title`，多个标题用顿号 / 分号分隔）。[ids] 来自行内标记，
+ * [titles] 来自结尾参考行；两者按出现顺序去重，供 UI 解析成可点击的帮助来源条目。
+ */
+internal data class AiHelpCitationRef(
+    val ids: List<String> = emptyList(),
+    val titles: List<String> = emptyList(),
+) {
+    val isEmpty: Boolean get() = ids.isEmpty() && titles.isEmpty()
+}
+
+private val helpTokenRegex = Regex("""\[help:([A-Za-z0-9._-]+)]""")
+private val helpRefLineRegex = Regex(
+    """(?im)^\s*(?:[-*]\s*)?(?:\*\*)?(?:参考\s*[：:]\s*应用使用帮助|Source\s*:\s*App help)(?:\*\*)?\s*(?:[·:：\-]\s*)?(.*)$""",
+)
+
+/** 从回复正文提取 `[help:<id>]` 与「参考：应用使用帮助 · 标题」两处帮助引用信息。 */
+internal fun parseHelpCitationRefs(markdown: String): AiHelpCitationRef {
+    if (markdown.isBlank()) return AiHelpCitationRef()
+    val ids = helpTokenRegex.findAll(markdown)
+        .map { it.groupValues[1].trim() }
+        .filter { it.isNotEmpty() }
+        .distinct()
+        .toList()
+    val titles = mutableListOf<String>()
+    helpRefLineRegex.findAll(markdown).forEach { match ->
+        val rest = match.groupValues[1].trim().trim('*').trim()
+        if (rest.isNotEmpty()) {
+            rest.split('、', '；', ';', '｜', '|').forEach { raw ->
+                val title = raw.trim().trim('。', '.').trim()
+                if (title.isNotEmpty() && title !in titles) titles += title
+            }
+        }
+    }
+    return AiHelpCitationRef(ids = ids, titles = titles)
+}
+
+/**
+ * 去掉给模型看的帮助引用语法（`[help:<id>]` 行内标记与结尾参考行），
+ * 让聊天正文只保留自然语言；帮助来源由底部引用区域统一展示。
+ */
+internal fun stripHelpCitationMarkup(markdown: String): String {
+    if (markdown.isBlank()) return markdown
+    val hasToken = markdown.contains("[help:")
+    val hasRefLine = helpRefLineRegex.containsMatchIn(markdown)
+    if (!hasToken && !hasRefLine) return markdown
+    var cleaned = if (hasRefLine) helpRefLineRegex.replace(markdown, "") else markdown
+    if (hasToken) cleaned = helpTokenRegex.replace(cleaned, "")
+    val lines = cleaned.lines().map { line ->
+        line.replace(Regex("[ \\t]{2,}"), " ")
+            .replace(Regex("\\s+([，。；：！？,.;:!?])"), "$1")
+            .trimEnd()
+    }.toMutableList()
+    while (lines.isNotEmpty() && lines.last().isBlank()) lines.removeAt(lines.lastIndex)
+    return lines.joinToString("\n").trim()
+}
+
+/** 复制给用户的纯文本：正文不带 `[help:<id>]` 标记，保留一行可读的帮助参考出处。 */
+internal fun readableAssistantCopyText(markdown: String): String {
+    val ref = parseHelpCitationRefs(markdown)
+    val body = stripHelpCitationMarkup(markdown)
+    val labels = ref.titles.ifEmpty { ref.ids }.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+    if (labels.isEmpty()) return body
+    val refLine = "参考：应用使用帮助 · ${labels.joinToString("、")}"
+    return if (body.isBlank()) refLine else "$body\n\n$refLine"
+}
+
 /** 一次合并最多保留的来源条数。 */
 internal const val MAX_CITATION_SOURCES = 10
 

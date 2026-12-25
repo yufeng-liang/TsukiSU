@@ -129,8 +129,26 @@ internal data class AiTurnView(
     val reasoningFinishedAt: Long,
     val toolMessages: List<AiChatMessage>,
     val contentMessages: List<AiChatMessage>,
-    /** 本轮工具消息汇总的搜索来源（含旧会话正文回退），供正文角标与来源卡使用。 */
+    /**
+     * 放在整轮回复正文之后的工具卡片消息（`placement = after_text`，默认）。
+     *
+     * 思维链里的工具步骤仍按原始顺序展示；只有导航按钮、刷入卡、图片条、能力面板这些
+     * 「卡片」被抽到正文底部统一渲染，所以模型先调用工具、后输出长回答时，卡片不会
+     * 被后续正文顶到上面。`before_text` 的工具卡片不在这里，仍在所属思维块内渲染。
+     */
+    val trailingCards: List<AiChatMessage> = emptyList(),
+    /** 底部兜底卡片按 cardId 合并后的分组（同一工具调用的主消息 + 图片补消息只画一组）。 */
+    val trailingCardGroups: List<AiCardGroup> = emptyList(),
+    /** 所有可渲染卡片（按 cardId 分组）。 */
+    val cardGroups: List<AiCardGroup> = emptyList(),
+    /** 已被正文中 `[[ui_card:<id>]]` 标记放到指定位置的卡片 id（不再进底部兜底）。 */
+    val placedCardIds: Set<String> = emptySet(),
+    /** 每个正文块按卡片标记切好的「文本 / 卡片」片段。 */
+    val contentSegments: Map<String, List<AiContentSegment>> = emptyMap(),
+    /** 本轮工具消息汇总的搜索来源（含旧会话正文回退），供正文角标与底部引用卡使用。 */
     val sources: List<AiCitationSource> = emptyList(),
+    /** 本轮助手正文里出现的帮助引用（`[help:<id>]` 与「参考：应用使用帮助 · 标题」）。 */
+    val helpCitations: AiHelpCitationRef = AiHelpCitationRef(),
     /** 按原始 part/事件顺序切出的渲染块（思考块与正文块交错）。 */
     val blocks: List<AiTurnBlock>,
     val finalAssistant: AiChatMessage?,
@@ -157,22 +175,44 @@ internal fun buildAiTurnView(messages: List<AiChatMessage>): AiTurnView {
     val finished = assistants.map { it.finishedAt }.filter { it > 0L }.maxOrNull() ?: 0L
     val toolMessages = messages.filter { it.role == AiMessageRole.TOOL }
     val pendingApproval = toolMessages.any { it.streaming }
+    val blocks = buildAiTurnBlocks(messages, pendingApproval)
+    val placementPlan = buildAiCardPlacementPlan(blocks, toolMessages)
+    val trailingCards = toolMessages.filter {
+        it.cardPlacement == AiCardPlacement.AFTER_TEXT &&
+            it.hasRenderableToolExtras() &&
+            it.effectiveCardId() !in placementPlan.placedCardIds
+    }
     return AiTurnView(
         turnId = messages.firstOrNull()?.turnId.orEmpty(),
         messages = messages,
-        reasoningText = reasoning.joinToString("\n\n"),
+        reasoningText = reasoning.joinToString("\n\n").let(::stripAiCardMarkers),
         reasoningMs = assistants.sumOf { it.reasoningMs },
         reasoningStartedAt = started,
         reasoningFinishedAt = finished,
         toolMessages = toolMessages,
         contentMessages = assistants.filter { it.content.isNotBlank() },
+        trailingCards = trailingCards,
+        trailingCardGroups = groupAiCardMessages(trailingCards),
+        cardGroups = placementPlan.cardGroups,
+        placedCardIds = placementPlan.placedCardIds,
+        contentSegments = placementPlan.segmentsByBlockKey,
         sources = mergeTurnSources(messages) { it.sources },
-        blocks = buildAiTurnBlocks(messages, pendingApproval),
+        helpCitations = parseHelpCitationRefs(assistants.joinToString("\n") { it.content }),
+        blocks = blocks,
         finalAssistant = assistants.lastOrNull(),
         streaming = messages.any { it.streaming },
         stopped = assistants.any { it.stopped },
     )
 }
+
+/** 工具消息是否携带需要渲染的卡片/附加区内容；空附加区不占底部间距也不生成空 key。 */
+internal fun AiChatMessage.hasRenderableToolExtras(): Boolean =
+    navigation != null ||
+        capability != null ||
+        !imagePath.isNullOrBlank() ||
+        imagePaths.isNotEmpty() ||
+        flashId != null ||
+        flashSnapshot != null
 
 /**
  * 按原始消息与消息内部 part 顺序切分思维块 / 正文块。
@@ -230,7 +270,7 @@ internal fun buildAiTurnBlocks(
                                 currentSteps += AiThinkingStep.Reasoning(
                                     key = "${message.id}:reasoning:$index",
                                     messageId = message.id,
-                                    text = part.text,
+                                    text = stripAiCardMarkers(part.text),
                                     reasoningMs = ms,
                                     startedAt = startedAt,
                                     finishedAt = finishedAt,

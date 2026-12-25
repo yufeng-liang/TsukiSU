@@ -81,6 +81,14 @@ fun AiChatScreen(
     // 备份恢复会整体换掉会话表，但 ViewModel 挂在 Activity 上还在：重新进入聊天页时
     // 查一次恢复版本号，变了就按新会话重建消息列表（没恢复过时是空操作）。
     LaunchedEffect(model) { model.syncAfterRestore() }
+    val pendingPrefill = AiChatPrefill.current
+    LaunchedEffect(model, pendingPrefill) {
+        val prefill = AiChatPrefill.consume() ?: return@LaunchedEffect
+        // Start the clean session first: createNewSession() clears input, so the prefilled
+        // question has to be written afterwards or it would be wiped.
+        if (prefill.freshSession) model.startFreshSession()
+        model.onInputChange(prefill.prompt)
+    }
     // 用与实际发送相同的解析路径，避免 currentProviderId 无 key 时检测到别的供应商。
     val activeResolved = AiSettings.resolveActiveProvider(state.config)
     val activeProvider = activeResolved.provider

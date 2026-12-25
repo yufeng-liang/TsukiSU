@@ -1214,7 +1214,9 @@ fun AiChatMiuix(
                                         actions.onSwitchSession(session.id)
                                         closeSessions()
                                     }
-                                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                                    // 右侧不留行内边距：让编辑 / 删除图标与弹窗顶部右侧的
+                                    // 「删除全部」图标共享同一条右对齐基线。
+                                    .padding(start = 12.dp, top = 12.dp, end = 0.dp, bottom = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
@@ -1804,13 +1806,15 @@ private fun AiWelcomeMiuix(
     onSuggestion: (String) -> Unit,
     onRefresh: () -> Unit,
 ) {
+    // 欢迎页头像与首页一致：动态背景 + Logo Blend 星星，进入页面播 5 秒；切后台或离开页面即复位。
+    val ambientActive = rememberAmbientResumedActive()
     Column(
         // 欢迎页要在一屏内放下（含未配置横幅），因此纵向留白与间距都收紧。
         modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        AiAvatarImage(size = 48.dp)
+        AiAvatarImage(size = 48.dp, ambient = true, ambientActive = ambientActive)
         Text(
             text = stringResource(R.string.ai_welcome_title),
             style = MiuixTheme.textStyles.title2,

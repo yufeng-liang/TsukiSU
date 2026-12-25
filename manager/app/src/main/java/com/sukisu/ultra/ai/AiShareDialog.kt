@@ -2,6 +2,7 @@ package com.sukisu.ultra.ai
 import com.sukisu.ultra.R
 
 import android.Manifest
+import android.content.ContentResolver
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
@@ -16,6 +17,12 @@ import android.provider.MediaStore
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -57,6 +64,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -84,6 +92,7 @@ import com.sukisu.ultra.ui.util.stableStatusBarsPadding
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -129,11 +138,19 @@ internal fun AiShareDialog(
     var result by remember { mutableStateOf<AiShareResult?>(null) }
     var generating by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
-    var exportState by remember { mutableStateOf(AiShareExportButtonState.Idle) }
     var attempt by remember { mutableIntStateOf(0) }
     var renderGeneration by remember { mutableIntStateOf(0) }
     var pendingExportMarkdown by remember { mutableStateOf<String?>(null) }
-    val latestOutputDir = remember { mutableStateOf<File?>(null) }
+    var pendingExportKey by remember { mutableStateOf<String?>(null) }
+    var shareBusy by remember { mutableStateOf(false) }
+    var markdownShareDir by remember { mutableStateOf<File?>(null) }
+    // 预览与导出共享同一个导出时间，避免每次重组/点击时时间戳变化导致 Markdown 预览闪烁或与导出不一致。
+    val shareTimestamp = remember { System.currentTimeMillis() }
+    // 按内容指纹缓存图片渲染结果：单轮会话在「当前这条消息 / 整个会话」间切换时内容相同，直接复用，
+    // 不重新渲染、不闪烁、也不清掉旧目录。
+    val renderCache = remember { LinkedHashMap<String, Pair<File, AiShareResult>>() }
+    val trackedOutputDirs = remember { ArrayList<File>() }
+    val exportStates = remember { mutableStateMapOf<String, AiShareExportButtonState>() }
     val cacheCleaned = remember { AtomicBoolean(false) }
 
     val canIncludeUser = hasUserQuestionForShare(messages, targetMessageId, settings.scope)
@@ -143,36 +160,58 @@ internal fun AiShareDialog(
         scope = settings.scope,
         includeUser = settings.includeUser,
     )
-    val markdownPreview = if (settings.format == AiShareFormat.MARKDOWN) {
-        buildShareMarkdown(
-            title = sessionTitle,
-            exportedAtMillis = System.currentTimeMillis(),
-            messages = messages,
-            targetMessageId = targetMessageId,
-            settings = settings,
-        )
-    } else {
-        null
+    // 指纹只看真正影响渲染结果的内容/开关（不含 scope 本身），所以内容相同的范围切换自动命中缓存。
+    val renderKey = buildString {
+        append(settings.format.name).append('|')
+        append(sessionTitle).append('|')
+        append(scopedMessages.hashCode()).append('|')
+        append(settings.includeThinkingTools).append('|')
+        if (settings.format == AiShareFormat.IMAGE) append(settings.darkTheme)
+    }
+    val exportKey = renderKey
+    val exportState = exportStates[exportKey] ?: AiShareExportButtonState.Idle
+    val markdownPreview = remember(renderKey) {
+        if (settings.format == AiShareFormat.MARKDOWN) {
+            buildShareMarkdown(
+                title = sessionTitle,
+                exportedAtMillis = shareTimestamp,
+                messages = messages,
+                targetMessageId = targetMessageId,
+                settings = settings,
+            )
+        } else {
+            null
+        }
     }
 
     DisposableEffect(Unit) {
-        onDispose { cleanupAiShareOutputDir(latestOutputDir.value) }
+        onDispose {
+            trackedOutputDirs.forEach { cleanupAiShareOutputDir(it) }
+            trackedOutputDirs.clear()
+            renderCache.clear()
+        }
     }
 
-    LaunchedEffect(settings, attempt) {
-        cleanupAiShareOutputDir(latestOutputDir.value)
-        latestOutputDir.value = null
-        exportState = AiShareExportButtonState.Idle
-        result = null
+    LaunchedEffect(renderKey, attempt) {
+        val generation = ++renderGeneration
         error = null
         if (settings.format != AiShareFormat.IMAGE) {
+            result = null
             generating = false
             return@LaunchedEffect
         }
-        val generation = ++renderGeneration
+        val cached = renderCache[renderKey]
+        if (cached != null) {
+            result = cached.second
+            generating = false
+            return@LaunchedEffect
+        }
+        result = null
         generating = true
+        // 快速连续切换设置时短暂防抖，旧请求会被 LaunchedEffect 取消；缓存命中在上面已立即返回。
+        delay(120)
         val output = newAiShareOutputDir(context)
-        latestOutputDir.value = output
+        trackedOutputDirs += output
         var keepOutput = false
         try {
             val rendered = withContext(Dispatchers.Default) {
@@ -189,8 +228,21 @@ internal fun AiShareDialog(
                 )
             }
             if (generation == renderGeneration) {
-                result = rendered
+                renderCache[renderKey] = output to rendered
                 keepOutput = true
+                // 只保留最近 3 份预览，淘汰旧目录，避免反复切设置堆积缓存文件。
+                if (renderCache.size > 3) {
+                    val evictKey = renderCache.keys.firstOrNull { it != renderKey }
+                    if (evictKey != null) {
+                        val evicted = renderCache.remove(evictKey)
+                        if (evicted != null) {
+                            cleanupAiShareOutputDir(evicted.first)
+                            trackedOutputDirs.remove(evicted.first)
+                        }
+                    }
+                }
+                result = rendered
+                error = null
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -201,30 +253,42 @@ internal fun AiShareDialog(
         } finally {
             if (!keepOutput) {
                 cleanupAiShareOutputDir(output)
-                if (latestOutputDir.value == output) latestOutputDir.value = null
+                trackedOutputDirs.remove(output)
             }
             if (generation == renderGeneration) generating = false
         }
     }
 
+    fun toast(textRes: Int, long: Boolean = false) {
+        Toast.makeText(context, context.getString(textRes), if (long) Toast.LENGTH_LONG else Toast.LENGTH_SHORT).show()
+    }
+
     fun exportImagesNow() {
+        val key = exportKey
+        when (exportStates[key]) {
+            AiShareExportButtonState.Saved -> {
+                toast(R.string.ai_share_already_exported)
+                return
+            }
+            AiShareExportButtonState.Saving -> return
+            else -> Unit
+        }
         val files = result?.files ?: return
-        if (exportState == AiShareExportButtonState.Saving) return
-        exportState = AiShareExportButtonState.Saving
+        exportStates[key] = AiShareExportButtonState.Saving
         scope.launch {
             val outcome = withContext(Dispatchers.IO) { exportAiShareImages(context, files) }
-            exportState = when (outcome) {
+            val newState = when (outcome) {
                 AiShareExportOutcome.Saved -> AiShareExportButtonState.Saved
                 AiShareExportOutcome.PermissionDenied,
                 AiShareExportOutcome.Failed,
                 -> AiShareExportButtonState.Failed
             }
-            if (outcome == AiShareExportOutcome.PermissionDenied) {
-                Toast.makeText(
-                    context,
-                    context.getString(R.string.ai_share_permission_denied),
-                    Toast.LENGTH_LONG,
-                ).show()
+            // 只有仍在等待这次保存时才写回状态，避免切到别的设置后污染新页面状态。
+            if (exportStates[key] == AiShareExportButtonState.Saving) exportStates[key] = newState
+            when (outcome) {
+                AiShareExportOutcome.Saved -> toast(R.string.ai_share_exported)
+                AiShareExportOutcome.PermissionDenied -> toast(R.string.ai_share_permission_denied, long = true)
+                AiShareExportOutcome.Failed -> toast(R.string.ai_share_export_failed)
             }
         }
     }
@@ -235,12 +299,8 @@ internal fun AiShareDialog(
         if (granted) {
             exportImagesNow()
         } else {
-            exportState = AiShareExportButtonState.Failed
-            Toast.makeText(
-                context,
-                context.getString(R.string.ai_share_permission_denied),
-                Toast.LENGTH_LONG,
-            ).show()
+            exportStates[exportKey] = AiShareExportButtonState.Failed
+            toast(R.string.ai_share_permission_denied, long = true)
         }
     }
 
@@ -261,123 +321,136 @@ internal fun AiShareDialog(
         ActivityResultContracts.CreateDocument(SHARE_MARKDOWN_MIME),
     ) { uri ->
         val markdown = pendingExportMarkdown
+        val key = pendingExportKey
         pendingExportMarkdown = null
-        if (uri != null && markdown != null) {
-            exportState = AiShareExportButtonState.Saving
+        pendingExportKey = null
+        if (uri != null && markdown != null && key != null) {
+            exportStates[key] = AiShareExportButtonState.Saving
             scope.launch {
                 val ok = writeExportToUri(context, uri, markdown)
-                exportState = if (ok) AiShareExportButtonState.Saved else AiShareExportButtonState.Failed
-                Toast.makeText(
-                    context,
-                    context.getString(if (ok) R.string.ai_share_exported else R.string.ai_share_export_failed),
-                    Toast.LENGTH_SHORT,
-                ).show()
+                exportStates[key] = if (ok) AiShareExportButtonState.Saved else AiShareExportButtonState.Failed
+                toast(if (ok) R.string.ai_share_exported else R.string.ai_share_export_failed)
             }
+        } else if (key != null && exportStates[key] == AiShareExportButtonState.Saving) {
+            // 用户取消文件选择：恢复可点击，不把它当成失败。
+            exportStates[key] = AiShareExportButtonState.Idle
         }
     }
 
     fun exportNow() {
-        if (exportState == AiShareExportButtonState.Saving) return
+        val key = exportKey
+        when (exportStates[key]) {
+            AiShareExportButtonState.Saved -> {
+                toast(R.string.ai_share_already_exported)
+                return
+            }
+            AiShareExportButtonState.Saving -> return
+            else -> Unit
+        }
         if (settings.format == AiShareFormat.IMAGE) {
+            if (result == null || generating) return
             requestImageExport()
             return
         }
-        val now = System.currentTimeMillis()
-        pendingExportMarkdown = buildShareMarkdown(
-            title = sessionTitle,
-            exportedAtMillis = now,
-            messages = messages,
-            targetMessageId = targetMessageId,
-            settings = settings,
-        )
-        exportMarkdownLauncher.launch(safeExportFileName(sessionTitle, now) + ".md")
+        val markdown = markdownPreview ?: return
+        if (markdown.isEmpty()) return
+        pendingExportMarkdown = markdown
+        pendingExportKey = key
+        exportStates[key] = AiShareExportButtonState.Saving
+        runCatching {
+            exportMarkdownLauncher.launch(safeExportFileName(sessionTitle, shareTimestamp) + ".md")
+        }.onFailure {
+            pendingExportMarkdown = null
+            pendingExportKey = null
+            exportStates[key] = AiShareExportButtonState.Failed
+            toast(R.string.ai_share_export_failed)
+        }
     }
 
     fun shareNow() {
+        if (shareBusy) return
+        if (exportState == AiShareExportButtonState.Saving) return
         if (settings.format == AiShareFormat.MARKDOWN) {
-            val now = System.currentTimeMillis()
-            val markdown = buildShareMarkdown(
-                title = sessionTitle,
-                exportedAtMillis = now,
-                messages = messages,
-                targetMessageId = targetMessageId,
-                settings = settings,
-            )
+            val markdown = markdownPreview ?: return
+            val now = shareTimestamp
+            shareBusy = true
             scope.launch {
-                val dir = latestOutputDir.value ?: newAiShareOutputDir(context).also {
-                    latestOutputDir.value = it
-                }
-                val uri = withContext(Dispatchers.IO) {
-                    runCatching {
-                        dir.mkdirs()
-                        val file = File(dir, safeExportFileName(sessionTitle, now) + ".md")
-                        file.writeBytes(markdown.toByteArray(Charsets.UTF_8))
-                        FileProvider.getUriForFile(
-                            context,
-                            context.packageName + ".fileprovider",
-                            file,
-                        )
-                    }.getOrNull()
-                }
-                if (uri == null) {
-                    Toast.makeText(
-                        context,
-                        context.getString(R.string.ai_share_failed),
-                        Toast.LENGTH_LONG,
-                    ).show()
-                } else {
-                    runCatching {
-                        val intent = Intent(Intent.ACTION_SEND).apply {
-                            type = SHARE_MARKDOWN_MIME
-                            putExtra(Intent.EXTRA_STREAM, uri)
-                            putExtra(Intent.EXTRA_SUBJECT, sessionTitle)
-                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                        }
-                        context.startActivity(
-                            Intent.createChooser(intent, context.getString(R.string.ai_share_share)),
-                        )
-                    }.onFailure {
-                        Toast.makeText(
-                            context,
-                            context.getString(R.string.ai_share_failed),
-                            Toast.LENGTH_LONG,
-                        ).show()
+                try {
+                    val dir = markdownShareDir?.takeIf { it.isDirectory } ?: newAiShareOutputDir(context).also {
+                        markdownShareDir = it
+                        trackedOutputDirs += it
                     }
+                    val uri = withContext(Dispatchers.IO) {
+                        runCatching {
+                            dir.mkdirs()
+                            val file = File(dir, safeExportFileName(sessionTitle, now) + ".md")
+                            file.writeBytes(markdown.toByteArray(Charsets.UTF_8))
+                            FileProvider.getUriForFile(
+                                context,
+                                context.packageName + ".fileprovider",
+                                file,
+                            )
+                        }.getOrNull()
+                    }
+                    if (uri == null) {
+                        toast(R.string.ai_share_failed, long = true)
+                    } else {
+                        runCatching {
+                            val intent = Intent(Intent.ACTION_SEND).apply {
+                                type = SHARE_MARKDOWN_MIME
+                                putExtra(Intent.EXTRA_STREAM, uri)
+                                putExtra(Intent.EXTRA_SUBJECT, sessionTitle)
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            }
+                            context.startActivity(
+                                Intent.createChooser(intent, context.getString(R.string.ai_share_share)),
+                            )
+                        }.onFailure {
+                            toast(R.string.ai_share_failed, long = true)
+                        }
+                    }
+                } finally {
+                    shareBusy = false
                 }
             }
             return
         }
+        if (generating) return
         val files = result?.files ?: return
-        runCatching {
-            val uris = ArrayList<Uri>(files.size)
-            files.forEach { file ->
-                uris += FileProvider.getUriForFile(
-                    context,
-                    context.packageName + ".fileprovider",
-                    file,
+        shareBusy = true
+        try {
+            runCatching {
+                val uris = ArrayList<Uri>(files.size)
+                files.forEach { file ->
+                    uris += FileProvider.getUriForFile(
+                        context,
+                        context.packageName + ".fileprovider",
+                        file,
+                    )
+                }
+                val intent = if (uris.size == 1) {
+                    Intent(Intent.ACTION_SEND).apply {
+                        type = SHARE_IMAGE_MIME
+                        putExtra(Intent.EXTRA_STREAM, uris.first())
+                        // 与 Markdown 分享路径对齐：补会话标题，供邮件等读取 Subject 的接收方使用。
+                        putExtra(Intent.EXTRA_SUBJECT, sessionTitle)
+                    }
+                } else {
+                    Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+                        type = SHARE_IMAGE_MIME
+                        putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+                        putExtra(Intent.EXTRA_SUBJECT, sessionTitle)
+                    }
+                }
+                intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                context.startActivity(
+                    Intent.createChooser(intent, context.getString(R.string.ai_share_share)),
                 )
+            }.onFailure {
+                toast(R.string.ai_share_failed, long = true)
             }
-            val intent = if (uris.size == 1) {
-                Intent(Intent.ACTION_SEND).apply {
-                    type = SHARE_IMAGE_MIME
-                    putExtra(Intent.EXTRA_STREAM, uris.first())
-                }
-            } else {
-                Intent(Intent.ACTION_SEND_MULTIPLE).apply {
-                    type = SHARE_IMAGE_MIME
-                    putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
-                }
-            }
-            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            context.startActivity(
-                Intent.createChooser(intent, context.getString(R.string.ai_share_share)),
-            )
-        }.onFailure {
-            Toast.makeText(
-                context,
-                context.getString(R.string.ai_share_failed),
-                Toast.LENGTH_LONG,
-            ).show()
+        } finally {
+            shareBusy = false
         }
     }
 
@@ -389,11 +462,11 @@ internal fun AiShareDialog(
     }
     val exportEnabled = when (settings.format) {
         AiShareFormat.IMAGE -> result != null && !generating && exportState != AiShareExportButtonState.Saving
-        AiShareFormat.MARKDOWN -> exportState != AiShareExportButtonState.Saving
+        AiShareFormat.MARKDOWN -> !markdownPreview.isNullOrEmpty() && exportState != AiShareExportButtonState.Saving
     }
     val shareEnabled = when (settings.format) {
-        AiShareFormat.IMAGE -> result != null && !generating
-        AiShareFormat.MARKDOWN -> true
+        AiShareFormat.IMAGE -> result != null && !generating && !shareBusy && exportState != AiShareExportButtonState.Saving
+        AiShareFormat.MARKDOWN -> !markdownPreview.isNullOrEmpty() && !shareBusy && exportState != AiShareExportButtonState.Saving
     }
 
     Dialog(
@@ -534,6 +607,26 @@ private fun AiShareDialogContentMaterial(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                // 按钮区在上、导出设置区在下；底部安全区由外层 stableNavigationBarsPadding 保证，按钮不会被遮挡。
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    OutlinedButton(
+                        onClick = onExport,
+                        modifier = Modifier.weight(1f),
+                        enabled = exportEnabled,
+                    ) {
+                        Text(exportLabel)
+                    }
+                    Button(
+                        onClick = onShare,
+                        modifier = Modifier.weight(1f),
+                        enabled = shareEnabled,
+                    ) {
+                        Text(stringResource(R.string.ai_share_share))
+                    }
+                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -563,7 +656,11 @@ private fun AiShareDialogContentMaterial(
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                if (settingsExpanded) {
+                AnimatedVisibility(
+                    visible = settingsExpanded,
+                    enter = expandVertically(animationSpec = tween(220)) + fadeIn(animationSpec = tween(160)),
+                    exit = shrinkVertically(animationSpec = tween(180)) + fadeOut(animationSpec = tween(120)),
+                ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -615,25 +712,6 @@ private fun AiShareDialogContentMaterial(
                             enabled = true,
                             onCheckedChange = { onSettingsChange(settings.copy(includeThinkingTools = it)) },
                         )
-                    }
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    OutlinedButton(
-                        onClick = onExport,
-                        modifier = Modifier.weight(1f),
-                        enabled = exportEnabled,
-                    ) {
-                        Text(exportLabel)
-                    }
-                    Button(
-                        onClick = onShare,
-                        modifier = Modifier.weight(1f),
-                        enabled = shareEnabled,
-                    ) {
-                        Text(stringResource(R.string.ai_share_share))
                     }
                 }
             }
@@ -801,6 +879,28 @@ private fun AiShareDialogContentMiuix(
                 .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            // 按钮区在上、导出设置区在下；底部安全区由外层 stableNavigationBarsPadding 保证，按钮不会被遮挡。
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                MiuixButton(
+                    onClick = onExport,
+                    modifier = Modifier.weight(1f),
+                    enabled = exportEnabled,
+                    colors = MiuixButtonDefaults.buttonColors(),
+                ) {
+                    MiuixText(exportLabel)
+                }
+                MiuixButton(
+                    onClick = onShare,
+                    modifier = Modifier.weight(1f),
+                    enabled = shareEnabled,
+                    colors = MiuixButtonDefaults.buttonColorsPrimary(),
+                ) {
+                    MiuixText(stringResource(R.string.ai_share_share))
+                }
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -831,7 +931,11 @@ private fun AiShareDialogContentMiuix(
                     tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
             }
-            if (settingsExpanded) {
+            AnimatedVisibility(
+                visible = settingsExpanded,
+                enter = expandVertically(animationSpec = tween(220)) + fadeIn(animationSpec = tween(160)),
+                exit = shrinkVertically(animationSpec = tween(180)) + fadeOut(animationSpec = tween(120)),
+            ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -883,27 +987,6 @@ private fun AiShareDialogContentMiuix(
                         enabled = true,
                         onCheckedChange = { onSettingsChange(settings.copy(includeThinkingTools = it)) },
                     )
-                }
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                MiuixButton(
-                    onClick = onExport,
-                    modifier = Modifier.weight(1f),
-                    enabled = exportEnabled,
-                    colors = MiuixButtonDefaults.buttonColors(),
-                ) {
-                    MiuixText(exportLabel)
-                }
-                MiuixButton(
-                    onClick = onShare,
-                    modifier = Modifier.weight(1f),
-                    enabled = shareEnabled,
-                    colors = MiuixButtonDefaults.buttonColorsPrimary(),
-                ) {
-                    MiuixText(stringResource(R.string.ai_share_share))
                 }
             }
         }
@@ -1133,6 +1216,8 @@ private fun AiSharePreviewPage(file: File) {
     }
 }
 
+// 预览解码保留现有宽度侧 2× 采样，不降低预览清晰度；单页成品高度上限 7200px、Pager 默认不预保留
+// 离屏页，超长会话多页预览的峰值内存偏高属已知取舍。此处未再加高度侧像素预算约束，避免把长图压糊。
 private fun decodeShareBitmap(file: File): Bitmap? {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeFile(file.absolutePath, bounds)
@@ -1179,36 +1264,44 @@ private suspend fun exportAiShareImages(context: Context, files: List<File>): Ai
 
 private fun exportViaMediaStore(context: Context, files: List<File>): Boolean {
     val resolver = context.contentResolver
-    files.forEach { file ->
-        val values = ContentValues().apply {
-            put(MediaStore.Images.Media.DISPLAY_NAME, file.name)
-            put(MediaStore.Images.Media.MIME_TYPE, SHARE_IMAGE_MIME)
-            put(
-                MediaStore.Images.Media.RELATIVE_PATH,
-                Environment.DIRECTORY_PICTURES + "/TsukiSU",
-            )
-            put(MediaStore.Images.Media.IS_PENDING, 1)
-        }
-        val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-            ?: return false
-        try {
-            val opened = resolver.openOutputStream(uri)
-            if (opened == null) {
-                runCatching { resolver.delete(uri, null, null) }
-                return false
+    // 本轮本次已插入的 uri（含已 finalize 的）：中途任一环节失败时逐条回滚，避免相册残留前序半成品。
+    val insertedUris = mutableListOf<Uri>()
+    return try {
+        files.forEach { file ->
+            val values = ContentValues().apply {
+                put(MediaStore.Images.Media.DISPLAY_NAME, file.name)
+                put(MediaStore.Images.Media.MIME_TYPE, SHARE_IMAGE_MIME)
+                put(
+                    MediaStore.Images.Media.RELATIVE_PATH,
+                    Environment.DIRECTORY_PICTURES + "/TsukiSU",
+                )
+                put(MediaStore.Images.Media.IS_PENDING, 1)
             }
+            val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                ?: run {
+                    rollbackMediaStoreUris(resolver, insertedUris)
+                    return false
+                }
+            insertedUris += uri
+            val opened = resolver.openOutputStream(uri)
+                ?: throw IllegalStateException("Cannot open output stream for $uri")
             opened.use { out ->
                 file.inputStream().use { input -> input.copyTo(out) }
             }
             values.clear()
             values.put(MediaStore.Images.Media.IS_PENDING, 0)
             resolver.update(uri, values, null, null)
-        } catch (t: Throwable) {
-            runCatching { resolver.delete(uri, null, null) }
-            return false
         }
+        true
+    } catch (t: Throwable) {
+        rollbackMediaStoreUris(resolver, insertedUris)
+        false
     }
-    return true
+}
+
+/** 回滚本轮已插入 MediaStore 的条目；单条删除失败不阻断其余条目清理。 */
+private fun rollbackMediaStoreUris(resolver: ContentResolver, uris: List<Uri>) {
+    uris.forEach { uri -> runCatching { resolver.delete(uri, null, null) } }
 }
 
 private fun exportViaPicturesDir(context: Context, files: List<File>): Boolean {

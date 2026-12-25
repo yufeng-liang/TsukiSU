@@ -285,11 +285,22 @@ class AiConversationExportTest {
         )
 
         val withUser = collectAiShareMessages(messages, "a2", AiShareScope.CURRENT_MESSAGE, includeUser = true)
-        assertEquals(listOf("u2", "a2", "t1"), withUser.map { it.id })
+        // 当前消息保留本轮原始时间顺序（提问 → 工具 → 回答），与单轮「整个会话」保持一致并复用预览缓存。
+        assertEquals(listOf("u2", "t1", "a2"), withUser.map { it.id })
 
         val withoutUser = collectAiShareMessages(messages, "a2", AiShareScope.CURRENT_MESSAGE, includeUser = false)
-        assertEquals(listOf("a2", "t1"), withoutUser.map { it.id })
+        assertEquals(listOf("t1", "a2"), withoutUser.map { it.id })
         assertTrue(hasUserQuestionForShare(messages, "a2", AiShareScope.CURRENT_MESSAGE))
+
+        // 单轮会话：当前消息与整个会话拿到的消息完全相同，切换范围不需要重绘预览。
+        val singleRound = listOf(
+            AiChatMessage(id = "u1", role = AiMessageRole.USER, content = "问题"),
+            AiChatMessage(id = "a1", role = AiMessageRole.ASSISTANT, content = "回答"),
+        )
+        assertEquals(
+            collectAiShareMessages(singleRound, "a1", AiShareScope.WHOLE_CONVERSATION, true),
+            collectAiShareMessages(singleRound, "a1", AiShareScope.CURRENT_MESSAGE, true),
+        )
     }
 
     @Test

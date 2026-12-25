@@ -34,6 +34,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextDecoration
 import android.util.Base64
+import com.sukisu.ultra.ai.api.AiNavigationTarget
 import com.sukisu.ultra.ksuApp
 import java.io.File
 import java.io.FileOutputStream
@@ -293,6 +294,8 @@ private class ShareContentBuilder(
     private val imageCache = HashMap<String, Bitmap?>()
     private val images = mutableListOf<Bitmap>()
     private var decodedImagePixels = 0L
+    // 一次会话里同一张图片可能同时出现在工具消息/UI 卡片/轮次末尾，记录已绘制的路径避免重复占位。
+    private val renderedImagePaths = HashSet<String>()
 
     /** 位图进入缓存 / 绘制列表前统一走像素预算；超预算立即回收并回退成占位块，避免多图累计 OOM。 */
     private fun claimImageBudget(bitmap: Bitmap?): Bitmap? {
@@ -308,13 +311,22 @@ private class ShareContentBuilder(
     fun build(): ShareContent {
         try {
             var cursor = 0
-            messages.forEach { message ->
+            // 与聊天页共用同一套轮次分组：同一轮的助手/工具/卡片放在一起渲染，
+            // 才能按正文中的 `[[ui_card:<id>]]` 标记把 UI 卡片插到对应段落位置。
+            buildAiTimeline(messages).forEach { entry ->
                 if (isCancelled()) throw InterruptedException("Share image cancelled")
-                cursor = when (message.role) {
-                    AiMessageRole.USER -> addUserQuestion(message.content, message.images, message.files, cursor)
-                    AiMessageRole.ASSISTANT -> addAssistantMessage(message, cursor)
-                    AiMessageRole.TOOL -> addToolMessage(message, cursor)
-                    AiMessageRole.ERROR -> addErrorMessage(message, cursor)
+                cursor = when (entry) {
+                    is AiTimelineEntry.Single -> when (entry.message.role) {
+                        AiMessageRole.USER -> addUserQuestion(
+                            entry.message.content,
+                            entry.message.images,
+                            entry.message.files,
+                            cursor,
+                        )
+                        AiMessageRole.ERROR -> addErrorMessage(entry.message, cursor)
+                        else -> addTurn(listOf(entry.message), cursor)
+                    }
+                    is AiTimelineEntry.Turn -> addTurn(entry.messages, cursor)
                 }
             }
             if (cursor <= 0) cursor = 1
@@ -326,71 +338,374 @@ private class ShareContentBuilder(
         }
     }
 
-    private fun addAssistantMessage(message: AiChatMessage, y: Int): Int {
+    /**
+     * 渲染一整轮对话：正文按卡片标记切段，在标记位置绘制导航/能力/刷入/图片等 UI 卡片；
+     * 没有写标记的卡片与旧逻辑一致放到回复底部；同一张卡片/同一张图片只绘制一次。
+     */
+    private fun addTurn(turnMessages: List<AiChatMessage>, y: Int): Int {
         var cursor = y
         val before = cursor
-        message.effectiveParts().forEach { part ->
-            when (part) {
-                is AiMessagePart.Reasoning -> {
-                    if (includeThinkingAndTools && part.text.isNotBlank()) {
-                        cursor = addSubheading(context.getString(R.string.ai_share_thinking_label), cursor)
-                        cursor = addBlocks(
-                            parseAiMarkdown(
-                                truncateShareText(part.text, SHARE_PROCESS_TEXT_LIMIT),
-                                Color(palette.accent),
-                                Color(palette.codeBg),
-                            ),
-                            0,
-                            cursor,
-                            SHARE_CONTENT_WIDTH,
-                        )
+        val view = buildAiTurnView(turnMessages)
+        // 未被正文 `[[ui_card:<id>]]` 标记定位的卡片，按 placement 与聊天页时间线对齐分组：
+        // - after_text：兜底到整轮回复底部（与 turn.trailingCards 口径一致）；
+        // - before_text：保留在正文之前。分享图不按思维块逐步渲染卡片附加区，因此 before_text
+        //   卡片统一排在本轮正文块之前、保持原顺序，既不与聊天页「正文前」语义冲突，也不会丢卡。
+        val unplacedGroups = view.cardGroups.filter { it.cardId !in view.placedCardIds }
+        val beforeTextGroups = unplacedGroups.filter { group ->
+            group.messages.any { it.cardPlacement == AiCardPlacement.BEFORE_TEXT }
+        }
+        val afterTextGroups = unplacedGroups.filter { group ->
+            group.messages.none { it.cardPlacement == AiCardPlacement.BEFORE_TEXT }
+        }
+        beforeTextGroups.forEach { group ->
+            cursor = addCardGroup(group, cursor)
+        }
+        view.blocks.forEach { block ->
+            if (isCancelled()) throw InterruptedException("Share image cancelled")
+            when (block) {
+                is AiTurnBlock.Thinking -> {
+                    if (!includeThinkingAndTools) return@forEach
+                    var thinkingLabelAdded = false
+                    block.steps.forEach { step ->
+                        when (step) {
+                            is AiThinkingStep.Reasoning -> {
+                                val text = stripAiCardMarkers(step.text).trim()
+                                if (text.isNotEmpty()) {
+                                    if (!thinkingLabelAdded) {
+                                        cursor = addSubheading(
+                                            context.getString(R.string.ai_share_thinking_label),
+                                            cursor,
+                                        )
+                                        thinkingLabelAdded = true
+                                    }
+                                    cursor = addBlocks(
+                                        parseAiMarkdown(
+                                            truncateShareText(text, SHARE_PROCESS_TEXT_LIMIT),
+                                            Color(palette.accent),
+                                            Color(palette.codeBg),
+                                        ),
+                                        0,
+                                        cursor,
+                                        SHARE_CONTENT_WIDTH,
+                                    )
+                                }
+                            }
+                            is AiThinkingStep.Tool -> {
+                                cursor = addToolProcess(step.message, cursor)
+                            }
+                        }
                     }
                 }
-                is AiMessagePart.Text -> {
-                    if (part.text.isNotBlank()) {
-                        cursor = addBlocks(
-                            parseAiMarkdown(
-                                truncateShareText(part.text, SHARE_BODY_TEXT_LIMIT),
-                                Color(palette.accent),
-                                Color(palette.codeBg),
-                            ),
-                            0,
-                            cursor,
-                            SHARE_CONTENT_WIDTH,
-                        )
+
+                is AiTurnBlock.Content -> {
+                    val segments = view.contentSegments[block.key]
+                        ?: listOf(AiContentSegment.Markdown(block.text, 0))
+                    segments.forEach { segment ->
+                        if (isCancelled()) throw InterruptedException("Share image cancelled")
+                        when (segment) {
+                            is AiContentSegment.Markdown -> {
+                                // 与聊天页一致：帮助引用语法收敛到底部参考引用卡，正文不显示原始标记。
+                                val text = stripHelpCitationMarkup(segment.text).trim()
+                                if (text.isNotEmpty()) {
+                                    cursor = addBlocks(
+                                        parseAiMarkdown(
+                                            truncateShareText(text, SHARE_BODY_TEXT_LIMIT),
+                                            Color(palette.accent),
+                                            Color(palette.codeBg),
+                                        ),
+                                        0,
+                                        cursor,
+                                        SHARE_CONTENT_WIDTH,
+                                    )
+                                }
+                            }
+                            is AiContentSegment.Cards -> {
+                                cursor = addCardGroup(segment.group, cursor)
+                            }
+                        }
                     }
                 }
             }
         }
-        cursor = addAssistantImages(collectMessageImagePaths(listOf(message)), 0, cursor, SHARE_CONTENT_WIDTH)
+
+        // 未定位的 after_text 卡片兜底到回复底部；before_text 已排在正文之前，不在此重复绘制。
+        afterTextGroups.forEach { group ->
+            cursor = addCardGroup(group, cursor)
+        }
+
+        // 助手/工具产生的图片统一兜底：已随卡片画过的路径会被 renderedImagePaths 去重。
+        val remaining = collectMessageImagePaths(turnMessages.filter { it.role != AiMessageRole.USER })
+        cursor = addImagesOnce(remaining, cursor)
+
+        // 底部参考引用：与聊天页共用同一份来源合并逻辑（网页来源 + 内置帮助引用）。
+        val citationItems = buildAiCitationItems(context, view.sources, view.helpCitations)
+        if (citationItems.isNotEmpty()) {
+            cursor = addCitationsCard(citationItems, cursor)
+        }
         return if (cursor > before) cursor + SHARE_MESSAGE_GAP else cursor
     }
 
-    private fun addToolMessage(message: AiChatMessage, y: Int): Int {
-        var cursor = y
-        val before = cursor
-        if (includeThinkingAndTools) {
-            val name = message.toolName?.takeIf { it.isNotBlank() } ?: "tool"
-            cursor = addSubheading(context.getString(R.string.ai_share_tool_label, name), cursor)
-            val args = message.toolArguments.trim()
-            if (args.isNotEmpty()) {
-                cursor = addProcessText(
-                    context.getString(R.string.ai_share_tool_args_label),
-                    truncateShareText(args, SHARE_TOOL_TEXT_LIMIT),
-                    cursor,
-                )
+    /** 分享图片底部「参考引用」卡：标题 + 编号列表，与聊天页的展开态列表信息一致。 */
+    private fun addCitationsCard(items: List<AiCitationItem>, y: Int): Int {
+        val pad = 24
+        val gap = 10
+        val innerWidth = SHARE_CONTENT_WIDTH - pad * 2
+        val titlePaint = textPaint(28f, palette.text, bold = true)
+        val bodyPaint = textPaint(24f, palette.text)
+        val titleLayout = layoutOf(
+            SpannableString(context.getString(R.string.ai_share_citations_title)),
+            titlePaint,
+            innerWidth,
+            1.25f,
+        )
+        val bodyLayouts = items.mapIndexed { index, item ->
+            val label = buildString {
+                append(index + 1).append(". ").append(item.title)
+                if (!item.isHelp && item.subtitle.isNotBlank() && item.subtitle != item.title) {
+                    append("\n").append(item.subtitle)
+                }
             }
-            val result = message.content.trim()
-            if (result.isNotEmpty()) {
-                cursor = addProcessText(
-                    context.getString(R.string.ai_share_tool_result_label),
-                    truncateShareText(result, SHARE_TOOL_TEXT_LIMIT),
-                    cursor,
-                )
+            layoutOf(
+                SpannableString(wrapLongLines(label, bodyPaint, innerWidth)),
+                bodyPaint,
+                innerWidth,
+                1.35f,
+            )
+        }
+        val bodyHeight = bodyLayouts.sumOf { it.height } + gap * (bodyLayouts.size - 1).coerceAtLeast(0)
+        val height = pad * 2 + titleLayout.height + gap + bodyHeight
+        val top = y
+        val bottom = y + height
+        ops += ShareRectOp(0, top, SHARE_CONTENT_WIDTH, bottom, palette.codeBg, 24f, palette.border, 2f)
+        var cursor = top + pad
+        ops += ShareTextOp(titleLayout, pad, cursor)
+        cursor += titleLayout.height + gap
+        bodyLayouts.forEach { layout ->
+            ops += ShareTextOp(layout, pad, cursor)
+            cursor += layout.height + gap
+        }
+        breaks += top
+        breaks += bottom
+        return bottom + 18
+    }
+
+    private fun addToolProcess(message: AiChatMessage, y: Int): Int {
+        var cursor = y
+        val name = message.toolName?.takeIf { it.isNotBlank() } ?: "tool"
+        cursor = addSubheading(context.getString(R.string.ai_share_tool_label, name), cursor)
+        val args = message.toolArguments.trim()
+        if (args.isNotEmpty()) {
+            cursor = addProcessText(
+                context.getString(R.string.ai_share_tool_args_label),
+                truncateShareText(args, SHARE_TOOL_TEXT_LIMIT),
+                cursor,
+            )
+        }
+        val result = stripAiCardMarkers(message.content).trim()
+        if (result.isNotEmpty()) {
+            cursor = addProcessText(
+                context.getString(R.string.ai_share_tool_result_label),
+                truncateShareText(result, SHARE_TOOL_TEXT_LIMIT),
+                cursor,
+            )
+        }
+        return cursor
+    }
+
+    private fun addImagesOnce(paths: List<String>, y: Int): Int {
+        val fresh = paths.filter { raw ->
+            val trimmed = raw.trim()
+            trimmed.isNotEmpty() && renderedImagePaths.add(trimmed)
+        }
+        return addAssistantImages(fresh, 0, y, SHARE_CONTENT_WIDTH)
+    }
+
+    /** 按 cardId 分组绘制卡片：导航卡 / 能力权限卡 / 刷入卡 / 图片条。 */
+    private fun addCardGroup(group: AiCardGroup, y: Int): Int {
+        var cursor = y
+        group.messages.forEach { message ->
+            if (isCancelled()) throw InterruptedException("Share image cancelled")
+            message.navigation?.let { navigation ->
+                cursor = addNavigationCard(navigation, message.navigationTitle, cursor)
+            }
+            message.capability?.let { capability ->
+                cursor = addCapabilityCard(capability, cursor)
+            }
+            if (message.flashId != null || message.flashSnapshot != null) {
+                cursor = addFlashCard(message, cursor)
+            }
+            val paths = collectMessageImagePaths(listOf(message))
+            if (paths.isNotEmpty()) {
+                // 图片条/工具图片本身就是聊天里的图片卡片；按标记位置绘制，后续不再重复。
+                cursor = addImagesOnce(paths, cursor)
             }
         }
-        cursor = addAssistantImages(collectMessageImagePaths(listOf(message)), 0, cursor, SHARE_CONTENT_WIDTH)
-        return if (cursor > before) cursor + SHARE_MESSAGE_GAP else cursor
+        return cursor
+    }
+
+    private fun addNavigationCard(
+        navigation: AiNavigationTarget,
+        navigationTitle: String?,
+        y: Int,
+    ): Int {
+        val title = navigationTitle.orEmpty().trim()
+        val compactLabel = context.getString(R.string.ai_go_to_page, title).trim()
+        val pad = 22
+        val iconSize = 64
+        val gap = 20
+        val arrowSpace = 34
+        val innerWidth = SHARE_CONTENT_WIDTH - pad * 2
+        val compactTextWidth = max(80, innerWidth - iconSize - gap - arrowSpace)
+        val textPaint = textPaint(30f, palette.text, bold = true)
+        val stacked = aiNavigationTitleMode(
+            targetLabel = title,
+            compactLabelWidthPx = textPaint.measureText(compactLabel),
+            availableCompactWidthPx = compactTextWidth.toFloat(),
+        ) == AiNavigationTitleMode.Stacked
+        val top = y
+        if (stacked) {
+            val action = context.getString(
+                if (isSettingsNavigationTarget(navigation)) {
+                    R.string.ai_go_to_settings_action
+                } else {
+                    R.string.ai_go_to_page_action
+                }
+            )
+            val actionPaint = textPaint(26f, withAlpha(palette.text, 0.72f), bold = true)
+            // 页面名独占下一行并占满整行宽度（只给右箭头留位置），不限行数、不省略。
+            val targetWidth = max(120, innerWidth - gap - arrowSpace)
+            val targetLayout = layoutOf(
+                SpannableString(wrapLongLines(title, textPaint, targetWidth)),
+                textPaint,
+                targetWidth,
+                1.25f,
+            )
+            val actionLayout = layoutOf(
+                SpannableString(action),
+                actionPaint,
+                max(80, innerWidth - iconSize - gap),
+                1.1f,
+            )
+            val headerHeight = max(iconSize, actionLayout.height)
+            val rowGap = 14
+            val height = pad * 2 + headerHeight + rowGap + targetLayout.height
+            val bottom = top + height
+            ops += ShareRectOp(0, top, SHARE_CONTENT_WIDTH, bottom, palette.accentSoft, 28f)
+            val iconTop = top + pad + (headerHeight - iconSize) / 2
+            drawNavigationBadge(pad, iconTop)
+            val actionTop = top + pad + (headerHeight - actionLayout.height) / 2
+            ops += ShareTextOp(actionLayout, pad + iconSize + gap, actionTop)
+            ops += ShareTextOp(targetLayout, pad, top + pad + headerHeight + rowGap)
+            drawNavigationChevron(top, height)
+            breaks += top
+            breaks += bottom
+            return bottom + 18
+        }
+        val textLayout = layoutOf(
+            SpannableString(wrapLongLines(compactLabel, textPaint, compactTextWidth)),
+            textPaint,
+            compactTextWidth,
+            1.25f,
+        )
+        val height = max(iconSize, textLayout.height) + pad * 2
+        val bottom = top + height
+        ops += ShareRectOp(0, top, SHARE_CONTENT_WIDTH, bottom, palette.accentSoft, 28f)
+        val iconTop = top + (height - iconSize) / 2
+        drawNavigationBadge(pad, iconTop)
+        val textTop = top + (height - textLayout.height) / 2
+        ops += ShareTextOp(textLayout, pad + iconSize + gap, textTop)
+        drawNavigationChevron(top, height)
+        breaks += top
+        breaks += bottom
+        return bottom + 18
+    }
+
+    private fun drawNavigationBadge(pad: Int, iconTop: Int) {
+        val iconSize = 64
+        ops += ShareRectOp(pad, iconTop, pad + iconSize, iconTop + iconSize, palette.cardBg, 18f)
+        // 图标徽标：右上箭头（避免依赖 emoji 字体）。
+        val arrowColor = palette.accent
+        val ax = pad + 22f
+        val ay = iconTop + 42f
+        ops += ShareLineOp(ax, ay, ax + 20f, ay - 20f, arrowColor, 4.5f)
+        ops += ShareLineOp(ax + 8f, ay - 20f, ax + 20f, ay - 20f, arrowColor, 4.5f)
+        ops += ShareLineOp(ax + 20f, ay - 8f, ax + 20f, ay - 20f, arrowColor, 4.5f)
+    }
+
+    /** 右侧 chevron：始终贴右并相对整张卡片垂直居中。 */
+    private fun drawNavigationChevron(top: Int, height: Int) {
+        val pad = 22
+        val cx = SHARE_CONTENT_WIDTH - pad - 16f
+        val cy = top + height / 2f
+        val chevronColor = withAlpha(palette.accent, 0.78f)
+        ops += ShareLineOp(cx - 8f, cy - 12f, cx + 4f, cy, chevronColor, 4f)
+        ops += ShareLineOp(cx + 4f, cy, cx - 8f, cy + 12f, chevronColor, 4f)
+    }
+
+    private fun addCapabilityCard(capability: AiCapability, y: Int): Int {
+        val title = context.getString(R.string.ai_capability_needed)
+        val hint = context.getString(R.string.ai_capability_hint)
+        val label = runCatching { context.getString(capability.labelRes()) }.getOrDefault(capability.name)
+        val pad = 24
+        val titlePaint = textPaint(30f, palette.text, bold = true)
+        val bodyPaint = textPaint(26f, palette.text)
+        val labelPaint = textPaint(26f, palette.accent, bold = true)
+        val innerWidth = SHARE_CONTENT_WIDTH - pad * 2
+        val titleLayout = layoutOf(SpannableString(wrapLongLines(title, titlePaint, innerWidth)), titlePaint, innerWidth, 1.25f)
+        val hintLayout = layoutOf(SpannableString(wrapLongLines(hint, bodyPaint, innerWidth)), bodyPaint, innerWidth, 1.35f)
+        val labelLayout = layoutOf(SpannableString(wrapLongLines(label, labelPaint, innerWidth)), labelPaint, innerWidth, 1.25f)
+        val height = pad * 2 + titleLayout.height + 10 + hintLayout.height + 16 + labelLayout.height
+        val top = y
+        val bottom = y + height
+        ops += ShareRectOp(0, top, SHARE_CONTENT_WIDTH, bottom, palette.codeBg, 24f, palette.border, 2f)
+        var cursor = top + pad
+        ops += ShareTextOp(titleLayout, pad, cursor)
+        cursor += titleLayout.height + 10
+        ops += ShareTextOp(hintLayout, pad, cursor)
+        cursor += hintLayout.height + 16
+        ops += ShareTextOp(labelLayout, pad, cursor)
+        breaks += top
+        breaks += bottom
+        return bottom + 18
+    }
+
+    private fun addFlashCard(message: AiChatMessage, y: Int): Int {
+        val snapshot = message.flashSnapshot
+        val title = snapshot?.displayName?.takeIf { it.isNotBlank() }
+            ?: message.toolName?.takeIf { it.isNotBlank() }?.let { context.getString(R.string.ai_share_tool_label, it) }
+            ?: context.getString(R.string.ai_share_tool_label, "flash")
+        val detail = buildString {
+            val text = snapshot?.text?.trim().orEmpty()
+            if (text.isNotEmpty()) append(text)
+            val error = snapshot?.error?.trim().orEmpty()
+            if (error.isNotEmpty()) {
+                if (isNotEmpty()) append('\n')
+                append(error)
+            }
+            if (isEmpty()) append(stripAiCardMarkers(message.content).trim())
+        }.trim()
+        val pad = 24
+        val titlePaint = textPaint(30f, palette.accent, bold = true)
+        val bodyPaint = textPaint(26f, palette.text)
+        val innerWidth = SHARE_CONTENT_WIDTH - pad * 2
+        val titleLayout = layoutOf(SpannableString(wrapLongLines(title, titlePaint, innerWidth)), titlePaint, innerWidth, 1.25f)
+        val bodyLayout = if (detail.isEmpty()) null else layoutOf(
+            SpannableString(wrapLongLines(truncateShareText(detail, SHARE_TOOL_TEXT_LIMIT), bodyPaint, innerWidth)),
+            bodyPaint,
+            innerWidth,
+            1.35f,
+        )
+        val height = pad * 2 + titleLayout.height + (bodyLayout?.let { 10 + it.height } ?: 0)
+        val top = y
+        val bottom = y + height
+        ops += ShareRectOp(0, top, SHARE_CONTENT_WIDTH, bottom, palette.accentSoft, 24f)
+        ops += ShareTextOp(titleLayout, pad, top + pad)
+        if (bodyLayout != null) {
+            ops += ShareTextOp(bodyLayout, pad, top + pad + titleLayout.height + 10)
+        }
+        breaks += top
+        breaks += bottom
+        return bottom + 18
     }
 
     private fun addErrorMessage(message: AiChatMessage, y: Int): Int {

@@ -422,6 +422,15 @@ data class AiTurn(
     val startedAt: Long = 0,
     val finishedAt: Long = 0,
     val toolArguments: String = "",
+    /** 工具卡片相对回复正文的位置（after_text / before_text）；旧数据缺省 after_text。 */
+    val cardPlacement: String = AiCardPlacement.AFTER_TEXT.wireValue,
+    /** 工具卡片的稳定 id；模型在回复中写 `[[ui_card:<id>]]` 即可把卡片插到任意段落位置。 */
+    val cardId: String? = null,
+    /** 导航卡恢复所需的快照；旧数据缺省 null（部分旧 search_app_help 可从正文兜底解析）。 */
+    val navigation: AiNavigationSnapshot? = null,
+    val navigationTitle: String? = null,
+    /** 能力卡（开关/权限申请）恢复所需的能力名。 */
+    val capability: String? = null,
     /** 工具生成/选中的单张图片路径；工具消息用，重启后据此恢复图片展示。 */
     val imagePath: String? = null,
     /** 工具返回的图片落盘路径（MCP 工具可返回多张）；重启后据此恢复图片展示。 */

@@ -11,6 +11,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -25,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
@@ -60,6 +62,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import kotlinx.coroutines.launch
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -68,12 +71,15 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.sukisu.ultra.ai.api.AiNavigationTarget
 import com.sukisu.ultra.ai.api.AiModuleFlashState
 import com.sukisu.ultra.ai.api.AiSettingsFocus
+import com.sukisu.ultra.ai.host.ManagerAiTarget
+import com.sukisu.ultra.ui.navigation3.Route
 
 /**
  * 一整轮助手回复：思考链 + 正文 + 工具能力卡 + 操作行。
@@ -113,6 +119,10 @@ internal fun AiTurnBlockMaterial(
     val copy = rememberAiCopyText()
     val haptics = rememberAiHaptics()
     val context = LocalContext.current
+    // 本轮网页来源 + 帮助引用合并成底部参考引用；条目按当前语言从内置帮助资产解析。
+    val citationItems = remember(context, turn.sources, turn.helpCitations) {
+        buildAiCitationItems(context, turn.sources, turn.helpCitations)
+    }
     val scope = rememberCoroutineScope()
     val exportArtifact = rememberAiArtifactExporter(context)
     var detailMessage by remember(turn.turnId) { mutableStateOf<AiChatMessage?>(null) }
@@ -132,6 +142,16 @@ internal fun AiTurnBlockMaterial(
     val lastContentKey = remember(turn.blocks) {
         turn.blocks.filterIsInstance<AiTurnBlock.Content>().lastOrNull()?.key
     }
+    val onCapabilityToggle: (AiCapability, Boolean) -> Unit = { capability, enabled ->
+        if (!enabled) {
+            onCapabilityChange(capability, false)
+        } else if (capability.riskKind() != null) {
+            pendingRiskCapability = capability
+        } else {
+            onCapabilityChange(capability, true)
+        }
+    }
+    val onRootGrantRequest: () -> Unit = { pendingRootGrant = true }
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -152,26 +172,22 @@ internal fun AiTurnBlockMaterial(
                                 clock = elapsedClock,
                                 onOpenTool = { detailMessage = it },
                             )
-                            // 能力开关与页面跳转必须保持可见：它们不是纯展示，藏在详情面板里用户找不到。
-                            // 工具附加区跟随所属思维块的位置，始终渲染在链外，链折叠时图片/卡片也不会消失。
+                            // 能力开关与页面跳转必须保持可见；工具附加区默认（after_text）抽到整轮
+                            // 正文之后统一渲染（turn.trailingCards），不会被后续长正文顶到上面；
+                            // 模型显式传 before_text 时才留在所属思维块内、正文之前。
                             block.steps.forEach { step ->
-                                if (step is AiThinkingStep.Tool) {
+                                if (step is AiThinkingStep.Tool &&
+                                    step.message.cardPlacement != AiCardPlacement.AFTER_TEXT &&
+                                    step.message.effectiveCardId() !in turn.placedCardIds
+                                ) {
                                     key(step.key) {
                                         AiToolExtrasMaterial(
                                             message = step.message,
                                             config = config,
                                             rootGrantedForRequest = rootGrantedForRequest,
                                             onNavigate = onNavigate,
-                                            onCapabilityChange = { capability, enabled ->
-                                                if (!enabled) {
-                                                    onCapabilityChange(capability, false)
-                                                } else if (capability.riskKind() != null) {
-                                                    pendingRiskCapability = capability
-                                                } else {
-                                                    onCapabilityChange(capability, true)
-                                                }
-                                            },
-                                            onGrantRoot = { pendingRootGrant = true },
+                                            onCapabilityChange = onCapabilityToggle,
+                                            onGrantRoot = onRootGrantRequest,
                                             flashState = flashState,
                                             flashSoftReboot = flashSoftReboot,
                                             flashCleanedIds = flashCleanedIds,
@@ -188,20 +204,99 @@ internal fun AiTurnBlockMaterial(
                         }
                     }
                     is AiTurnBlock.Content -> {
-                        AiMarkdownMaterial(
-                            content = remember(block.text, turn.sources) {
-                                linkAiCitations(block.text, turn.sources)
-                            },
-                            allowCodeExecution = config.allowCodeExecution,
-                            onRunCode = onRunCode,
-                            streaming = block.streaming,
-                            // 只让最后一个正文块上报：历史块若也上报，会把门控永久卡在未追平状态。
-                            onStreamingSettled = if (block.key == lastContentKey) {
-                                { settled -> contentSettled = settled }
-                            } else {
-                                null
-                            },
-                        )
+                        // 正文按 `[[ui_card:<id>]]` 切成「文本 / 卡片」片段：标记所在位置渲染对应工具卡，
+                        // 标记本身不显示；没写标记的卡片仍由下方 trailingCardGroups 默认放回复底部。
+                        val segments = turn.contentSegments[block.key]
+                            ?: listOf(AiContentSegment.Markdown(block.text, 0))
+                        val lastMarkdownIndex = segments.indexOfLast { it is AiContentSegment.Markdown }
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            segments.forEachIndexed { index, segment ->
+                                when (segment) {
+                                    is AiContentSegment.Markdown -> {
+                                        if (segment.text.isNotBlank()) {
+                                            val isLastMarkdown = index == lastMarkdownIndex
+                                            key(block.key + ":" + segment.key + ":md") {
+                                                AiMarkdownMaterial(
+                                                    content = remember(segment.text, turn.sources) {
+                                                        linkAiCitations(stripHelpCitationMarkup(segment.text), turn.sources)
+                                                    },
+                                                    allowCodeExecution = config.allowCodeExecution,
+                                                    onRunCode = onRunCode,
+                                                    // 只有最后一段正文还在流式；前面已经闭合的段落按历史渲染。
+                                                    streaming = block.streaming && isLastMarkdown,
+                                                    // 只让最后一个正文块的最后一段上报，避免门控永久卡在未追平状态。
+                                                    onStreamingSettled = if (
+                                                        block.key == lastContentKey && isLastMarkdown
+                                                    ) {
+                                                        { settled -> contentSettled = settled }
+                                                    } else {
+                                                        null
+                                                    },
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    is AiContentSegment.Cards -> {
+                                        key(block.key + ":" + segment.key) {
+                                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                segment.group.messages.forEach { message ->
+                                                    key("marker-card:${segment.group.cardId}:${message.id}") {
+                                                        AiToolExtrasMaterial(
+                                                            message = message,
+                                                            config = config,
+                                                            rootGrantedForRequest = rootGrantedForRequest,
+                                                            onNavigate = onNavigate,
+                                                            onCapabilityChange = onCapabilityToggle,
+                                                            onGrantRoot = onRootGrantRequest,
+                                                            flashState = flashState,
+                                                            flashSoftReboot = flashSoftReboot,
+                                                            flashCleanedIds = flashCleanedIds,
+                                                            onFlashAdopt = onFlashAdopt,
+                                                            onFlashOpen = onFlashOpen,
+                                                            onFlashReboot = onFlashReboot,
+                                                            onFlashUninstall = onFlashUninstall,
+                                                            onFlashAsk = onFlashAsk,
+                                                            onFlashCancel = onFlashCancel,
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 默认为底部兜底的工具卡片（after_text 且正文里没写定位标记）：排在整轮正文之后、
+        // 来源卡/操作行之前，按 cardId 合并分组，保证同一张卡只渲染一次。
+        turn.trailingCardGroups.forEach { group ->
+            key("card-group:" + group.cardId) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    group.messages.forEach { message ->
+                        key("card:${group.cardId}:${message.id}") {
+                            AiToolExtrasMaterial(
+                                message = message,
+                                config = config,
+                                rootGrantedForRequest = rootGrantedForRequest,
+                                onNavigate = onNavigate,
+                                onCapabilityChange = onCapabilityToggle,
+                                onGrantRoot = onRootGrantRequest,
+                                flashState = flashState,
+                                flashSoftReboot = flashSoftReboot,
+                                flashCleanedIds = flashCleanedIds,
+                                onFlashAdopt = onFlashAdopt,
+                                onFlashOpen = onFlashOpen,
+                                onFlashReboot = onFlashReboot,
+                                onFlashUninstall = onFlashUninstall,
+                                onFlashAsk = onFlashAsk,
+                                onFlashCancel = onFlashCancel,
+                            )
+                        }
                     }
                 }
             }
@@ -221,9 +316,9 @@ internal fun AiTurnBlockMaterial(
             )
         }
 
-        if (turn.sources.isNotEmpty()) {
+        if (citationItems.isNotEmpty()) {
             AiCitationSourcesCardMaterial(
-                sources = turn.sources,
+                items = citationItems,
                 onOpenUrl = { url ->
                     haptics.tap()
                     if (!openAiExternalUrl(context, url)) {
@@ -233,6 +328,13 @@ internal fun AiTurnBlockMaterial(
                             android.widget.Toast.LENGTH_SHORT,
                         ).show()
                     }
+                },
+                onOpenHelp = { item ->
+                    haptics.tap()
+                    // 帮助来源保留跳转能力：有对应页面/设置锚点就直接前往，否则打开应用使用帮助页。
+                    val target = item.helpEntry?.let { HelpToolGroup.targetFor(it.target) }
+                        ?: ManagerAiTarget.Push(Route.AppHelp())
+                    onNavigate(target)
                 },
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -264,7 +366,7 @@ internal fun AiTurnBlockMaterial(
                 IconButton(
                     onClick = {
                         haptics.tap()
-                        copy(actionMessage.content)
+                        copy(readableAssistantCopyText(stripAiCardMarkers(actionMessage.content)))
                     },
                     modifier = Modifier.size(34.dp),
                 ) {
@@ -976,21 +1078,25 @@ private fun AiToolExtrasMaterial(
         )
     }
     message.navigation?.let { navigation ->
-        Button(
-            onClick = {
-                navigation.settingsFocus?.let(AiSettingsFocus::request)
-                onNavigate(navigation)
-            },
-            modifier = Modifier.fillMaxWidth(),
+        // 统一的导航卡片：与 Miuix 版同结构（浅色圆角卡 + 图标徽标 + 右箭头），
+        // 使用 MaterialTheme 的 secondaryContainer/onSecondaryContainer 自动适配深浅色。
+        val open = {
+            navigation.settingsFocus?.let(AiSettingsFocus::request)
+            onNavigate(navigation)
+        }
+        val shape = RoundedCornerShape(16.dp)
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .clickable(onClick = open),
+            shape = shape,
+            color = MaterialTheme.colorScheme.secondaryContainer,
+            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
         ) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
-                contentDescription = null,
-                modifier = Modifier.size(16.dp),
-            )
-            Text(
-                text = stringResource(R.string.ai_go_to_page, message.navigationTitle.orEmpty()),
-                modifier = Modifier.padding(start = 6.dp),
+            AiNavigationCardContentMaterial(
+                navigation = navigation,
+                navigationTitle = message.navigationTitle,
             )
         }
     }
@@ -1162,4 +1268,132 @@ private fun AiToolDetailSheetMaterial(
             }
         }
     }
+}
+
+/**
+ * 导航卡片内容：短标题保持「图标 + 前往 页面名 + 右箭头」紧凑单行；
+ * 页面名过长、单行放不下时，动作短标签（前往 / 去设置）留在第一行，
+ * 页面名另起一行占满内容宽度完整换行，卡片高度随内容自适应。
+ */
+@Composable
+private fun AiNavigationCardContentMaterial(
+    navigation: AiNavigationTarget,
+    navigationTitle: String?,
+) {
+    val title = navigationTitle.orEmpty().trim()
+    val compactLabel = stringResource(R.string.ai_go_to_page, title).trim()
+    val actionLabel = stringResource(
+        if (isSettingsNavigationTarget(navigation)) {
+            R.string.ai_go_to_settings_action
+        } else {
+            R.string.ai_go_to_page_action
+        }
+    )
+    val textStyle = MaterialTheme.typography.bodyMedium
+    val textMeasurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        // 紧凑单行里文字可用宽度 = 卡片宽度 - 左右内边距 24dp - 左图标 36dp - 两处间距 20dp - 右箭头 18dp。
+        val availableCompactWidthPx = with(density) {
+            (maxWidth - 24.dp - 36.dp - 20.dp - 18.dp).toPx()
+        }.coerceAtLeast(1f)
+        val compactLabelWidthPx = remember(compactLabel, textStyle, density) {
+            textMeasurer.measure(
+                text = compactLabel,
+                style = textStyle,
+                maxLines = 1,
+                softWrap = false,
+            ).size.width.toFloat()
+        }
+        val stacked = aiNavigationTitleMode(
+            targetLabel = title,
+            compactLabelWidthPx = compactLabelWidthPx,
+            availableCompactWidthPx = availableCompactWidthPx,
+        ) == AiNavigationTitleMode.Stacked
+        if (stacked) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        AiNavigationBadgeMaterial()
+                        Text(
+                            text = actionLabel,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.78f),
+                            maxLines = 1,
+                        )
+                    }
+                    // 页面名独占一行，不限制行数也不省略，长标题完整换行展示。
+                    Text(
+                        text = title,
+                        modifier = Modifier.fillMaxWidth(),
+                        style = textStyle,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    )
+                }
+                // 右箭头保持右对齐并相对整张卡片垂直居中。
+                AiNavigationArrowMaterial()
+            }
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                AiNavigationBadgeMaterial()
+                Text(
+                    text = compactLabel,
+                    modifier = Modifier.weight(1f),
+                    style = textStyle,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                AiNavigationArrowMaterial()
+            }
+        }
+    }
+}
+
+@Composable
+private fun AiNavigationBadgeMaterial() {
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.surface,
+        contentColor = MaterialTheme.colorScheme.primary,
+    ) {
+        Box(
+            modifier = Modifier.size(36.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun AiNavigationArrowMaterial() {
+    Icon(
+        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+        contentDescription = null,
+        modifier = Modifier.size(18.dp),
+        tint = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.72f),
+    )
 }

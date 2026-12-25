@@ -286,6 +286,74 @@ class AiTimelineGroupingTest {
     }
 
     @Test
+    fun `card placement defaults to after_text and tolerates unknown values`() {
+        assertEquals(AiCardPlacement.AFTER_TEXT, parseAiCardPlacement("{}"))
+        assertEquals(AiCardPlacement.AFTER_TEXT, parseAiCardPlacement("not json"))
+        assertEquals(AiCardPlacement.AFTER_TEXT, parseAiCardPlacement("{\"placement\":\"bogus\"}"))
+        assertEquals(AiCardPlacement.AFTER_TEXT, parseAiCardPlacement("{\"placement\":\"after_text\"}"))
+        assertEquals(AiCardPlacement.BEFORE_TEXT, parseAiCardPlacement("{\"placement\":\"before_text\"}"))
+        // 宽容解析：大写/前后空格也识别；非字符串（数字/对象）回落默认。
+        assertEquals(AiCardPlacement.BEFORE_TEXT, parseAiCardPlacement("{\"placement\":\" Before_Text \"}"))
+        assertEquals(AiCardPlacement.AFTER_TEXT, parseAiCardPlacement("{\"placement\":123}"))
+        assertEquals(AiCardPlacement.AFTER_TEXT, AiCardPlacement.parse(null))
+    }
+
+    @Test
+    fun `buildAiTurnView collects only after_text tool cards for the reply bottom`() {
+        fun nav(id: String, placement: AiCardPlacement): AiChatMessage = AiChatMessage(
+            id = id,
+            role = AiMessageRole.TOOL,
+            content = "done",
+            toolName = "search_app_help",
+            turnId = "turn",
+            cardPlacement = placement,
+            navigation = object : com.sukisu.ultra.ai.api.AiNavigationTarget {},
+            navigationTitle = "App help · topic",
+        )
+        val after = nav("t-after", AiCardPlacement.AFTER_TEXT)
+        val before = nav("t-before", AiCardPlacement.BEFORE_TEXT)
+        // 没有卡片附加区的工具消息不进底部卡片列表，避免占位/生成空 key。
+        val plain = tool("t-plain").copy(turnId = "turn")
+        val answer = assistant("a1", listOf(textPart("最终回答")))
+        val turn = buildAiTurnView(listOf(after, before, plain, answer))
+
+        // 思维块仍按原始工具顺序保留所有步骤，卡片只是从渲染层抽到底部，不改变步骤记录。
+        val thinking = turn.blocks.first() as AiTurnBlock.Thinking
+        assertEquals(listOf("t-after", "t-before", "t-plain"), thinking.toolIds())
+        assertEquals("最终回答", (turn.blocks.last() as AiTurnBlock.Content).text)
+        assertEquals(listOf("t-after"), turn.trailingCards.map { it.id })
+        assertFalse(turn.trailingCards.any { it.id == "t-before" })
+        assertFalse(turn.trailingCards.any { it.id == "t-plain" })
+    }
+
+    @Test
+    fun `persisted history keeps tool card placement for restore`() {
+        val messages = listOf(
+            AiChatMessage(
+                id = "t1",
+                role = AiMessageRole.TOOL,
+                content = "done",
+                toolName = "search_app_help",
+                turnId = "turn",
+                cardPlacement = AiCardPlacement.BEFORE_TEXT,
+            ),
+            AiChatMessage(
+                id = "t2",
+                role = AiMessageRole.TOOL,
+                content = "done",
+                toolName = "search_app_help",
+                turnId = "turn",
+            ),
+        )
+        val turns = buildPersistedHistory(messages).map { it.first }
+        assertEquals("before_text", turns[0].cardPlacement)
+        assertEquals("after_text", turns[1].cardPlacement)
+        assertEquals(AiCardPlacement.BEFORE_TEXT, AiCardPlacement.parse(turns[0].cardPlacement))
+        // 旧会话没有 cardPlacement 字段时按默认 after_text 处理。
+        assertEquals(AiCardPlacement.AFTER_TEXT, AiCardPlacement.parse(null))
+    }
+
+    @Test
     fun `persisted history stores assistant order and synthesizes legacy parts`() {
         val orderedParts = listOf(
             textPart("先正文"),

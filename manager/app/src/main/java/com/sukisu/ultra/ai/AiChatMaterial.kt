@@ -1,6 +1,5 @@
 package com.sukisu.ultra.ai
 
-import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -107,13 +106,13 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.lerp
@@ -976,48 +975,68 @@ fun AiChatMaterial(
                 } else {
                     LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
                         items(filteredSessions, key = { it.id }) { session ->
-                            NavigationDrawerItem(
-                                label = {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(
-                                            text = session.title.ifBlank { stringResource(R.string.ai_new_chat) },
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                        // 重命名图标：点它只打开输入框，不会顺带切进这个会话。
-                                        IconButton(onClick = {
-                                            haptics.tap()
-                                            sessionToRename = session
-                                        }) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Edit,
-                                                contentDescription = stringResource(R.string.ai_session_rename_title),
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.size(20.dp),
-                                            )
-                                        }
-                                        // 删除图标单独占一块，点它不会顺带切进这个会话。
-                                        IconButton(onClick = {
-                                            haptics.tap()
-                                            sessionToDelete = session
-                                        }) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.DeleteOutline,
-                                                contentDescription = stringResource(R.string.ai_session_delete_title),
-                                                tint = MaterialTheme.colorScheme.error,
-                                                modifier = Modifier.size(20.dp),
-                                            )
-                                        }
-                                    }
-                                },
-                                selected = session.id == state.activeSessionId,
+                            val active = session.id == state.activeSessionId
+                            // 不用 NavigationDrawerItem：它的内容区自带 trailing 内边距，
+                            // 会让行尾图标比头部「删除全部」图标更靠左。这里自己排布并把
+                            // 行尾内边距设为 0，使编辑 / 删除图标与头部按钮右对齐。
+                            Surface(
                                 onClick = {
                                     haptics.select()
                                     actions.onSwitchSession(session.id)
                                     closeSessions()
                                 },
-                            )
+                                shape = RoundedCornerShape(28.dp),
+                                color = if (active) {
+                                    MaterialTheme.colorScheme.secondaryContainer
+                                } else {
+                                    Color.Transparent
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 56.dp)
+                                        .padding(start = 16.dp, end = 0.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = session.title.ifBlank { stringResource(R.string.ai_new_chat) },
+                                        color = if (active) {
+                                            MaterialTheme.colorScheme.onSecondaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    // 重命名图标：点它只打开输入框，不会顺带切进这个会话。
+                                    IconButton(onClick = {
+                                        haptics.tap()
+                                        sessionToRename = session
+                                    }) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Edit,
+                                            contentDescription = stringResource(R.string.ai_session_rename_title),
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
+                                    // 删除图标单独占一块，点它不会顺带切进这个会话。
+                                    IconButton(onClick = {
+                                        haptics.tap()
+                                        sessionToDelete = session
+                                    }) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.DeleteOutline,
+                                            contentDescription = stringResource(R.string.ai_session_delete_title),
+                                            tint = MaterialTheme.colorScheme.error,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -1803,6 +1822,8 @@ private fun AiWelcomeMaterial(
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // 欢迎页头像与首页一致：动态背景 + Logo Blend 星星，进入页面播 5 秒；切后台或离开页面即复位。
+    val ambientActive = rememberAmbientResumedActive()
     Column(
         modifier = modifier.fillMaxWidth().padding(vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1815,7 +1836,7 @@ private fun AiWelcomeMaterial(
             // 标题+小字整体上移一点，视觉重心更靠上。
             modifier = Modifier.offset(y = (-6).dp),
         ) {
-            AiAvatarImage(size = 40.dp)
+            AiAvatarImage(size = 40.dp, ambient = true, ambientActive = ambientActive)
             Text(
                 text = stringResource(R.string.ai_welcome_title),
                 style = MaterialTheme.typography.titleMedium,

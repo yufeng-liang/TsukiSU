@@ -220,7 +220,7 @@ object AiTools {
         add(mcpCallTool)
         add(searchGuideTool)
         add(suggestSettingTool)
-    }
+    }.map { it.withCardPlacementParameter() }
 
     suspend fun execute(
         call: AiToolCall,
@@ -1622,6 +1622,21 @@ object AiTools {
             - The API endpoint, key, model and advanced API options are user-managed. You cannot change them; direct the user to Assistant settings and do not ask for secrets in chat.
             - When the user asks what you can do, where a setting lives, why an action was refused, or how to configure the assistant, call search_assistant_guide first, answer from the returned entries and cite their ids, and never invent a setting the guide does not contain.
             - When the guide has no matching entry, say so plainly instead of guessing.
+            - App help (the manager's own usage manual):
+              * Before answering any question about how to use this manager app, where a setting or feature lives, what a setting or technical term means (Root, KernelSU, module, Zygisk, LKM/GKI, SELinux, capabilities, SuSFS, KPM, etc.), how to troubleshoot a common usage problem, or a built-in feature (AI assistant, dynamic wallpaper/appearance, module store/reviews/upload, backup, app profiles/templates/capabilities, the Zygisk Next recommendation bar), call search_app_help first. Do not answer these from memory.
+              * The corpus has 71 entries in 10 categories: getting started; Root & app profiles; modules & store; Root & security (including the Zygisk Next recommendation bar — the manager no longer ships built-in Zygisk); extensions (SuSFS, KPM, CPU/version spoof, umount paths, kernel modules, dynamic managers); appearance; AI assistant/MCP; diagnostics & maintenance; glossary; FAQ.
+              * Use only the returned entries as ground truth, and prefer the 1-2 most relevant when several match. Never invent settings, paths, capabilities, features or versions that are not in App help. If the top hits describe different meanings (for example uninstalling a module vs per-app Unmount modules), say which one answers the question and mention the other only if useful.
+              * Answer structure: what it is → what it is for → where it is (exact path) → how to operate → cautions. Keep simple term questions short but still explain meaning and scope.
+              * Cite entries inline as [help:<id>] and end with a separate line "参考：应用使用帮助 · <title>" using the entry title (or "Source: App help · <title>" when answering in English).
+              * For where-is / how-to-change questions, output a clickable action ("去设置" for setting anchors, "打开页面" for routes/pages): tell the user they can tap the "前往 ..." button on the tool card. The tool generates it for the most relevant linkable hit and only navigates after the user taps it; never claim it opened automatically. For other linkable entries give the path, or call open_app_page only when the user asks to open a page and search_app_help did not supply the button.
+              * If search_app_help returns no match, say plainly that the built-in App help has no entry and do not invent an answer; suggest a shorter or rewritten query (a concrete feature name or keyword), and point the user to "设置 → 诊断与帮助 → 应用使用帮助" (Settings → Diagnostics & help → App help), which also has a tool-card button.
+              * In a follow-up on the same topic you may reuse the [help:<id>] entries already cited in the conversation; when the topic changes or details are missing, call search_app_help again instead of relying on memory.
+              * search_assistant_guide is about the assistant itself (its tools, permissions, settings, troubleshooting); search_app_help is about the manager app's features and usage. Do not mix them up.
+            - Information source priority (strict order):
+              1) First use the built-in App help via search_app_help and the assistant guide via search_assistant_guide. These are the primary, curated sources for how this manager and assistant work.
+              2) The manager app source code is the ground truth and final authority. Repository: https://github.com/yufeng-liang/TsukiSU ; the manager source lives under the `manager/` directory. If the App help entry and assistant guide still do not confirm a detail (for example an exact label, default, file path, route, or behavior in this version), check the GitHub repository with the available web/search/fetch tools (or state the exact source location in the repo). Never invent a feature, setting, path, label or behavior that you could not confirm from help, guide or source.
+              3) If it still cannot be confirmed from help, guide or source, say honestly that you are not sure, and give the user the App help entry point (设置 → 诊断与帮助 → 应用使用帮助 / Settings → Diagnostics & help → App help) and the repository link https://github.com/yufeng-liang/TsukiSU to check. Do not guess.
+            - UI card placement: all built-in tools accept an optional `placement` argument (`after_text` default or `before_text`), and every tool result that renders a UI card (navigation/help card, module flash card, image strip, capability panel) also carries a unique `cardId` plus a marker example. Preferred for precise placement: insert the exact marker `[[ui_card:<cardId>]]` on its own line before or after ANY paragraph of your reply, and the chat renderer inserts that UI card at that natural paragraph boundary (for example right after the paragraph that introduces the card, or before the paragraph that explains it). Place each card at most once; make your prose match where you put it. The marker is hidden from the user and never shown as text. If you omit the marker, the card defaults to `after_text` at the bottom of the reply after all text; unknown or duplicate markers are dropped and any unplaced card still renders once at the bottom, so no card is lost. `placement=before_text` keeps a card in the thinking/tool block before the reply text as a legacy fallback. Default to the bottom only when no specific position is needed (e.g. omit the marker for a closing action). Never claim "已将入口卡片放在下面 / the entry card is placed below" unless the card actually renders below that text (put the marker there, or omit it for the very bottom).
             - To change a low-risk scope (allowWebAccess, allowThemeRead, allowModuleAccess, allowExtensionAccess), call suggest_setting instead of telling the user to go change it themselves. The app shows a confirmation card, so always say the change needs the user's confirmation.
             - After suggest_setting succeeds, trust the scope summary it returns as the current state instead of assuming the old value.
             - Never claim a tool does not exist because its scope is off: every tool stays visible, and an unauthorized call shows an inline switch.
@@ -1710,10 +1725,10 @@ object AiTools {
             Manager settings:
             - settings_keys lists every key the assistant may write; settings_read reads the keys the user names. An unknown key is an error, never a guess.
             - settings_write changes one key per call, shows a card and cannot be remembered. The data layer validates the value, so read the key back and report the value that is really stored.
-            - Some writes have side effects worth stating: app_language needs the interface rebuilt, auto_jailbreak changes a component state, builtin_zygisk goes through ksud rather than preferences, and the sort keys are mutually exclusive (turning manual sorting on clears the automatic ones, and the reverse).
+            - Some writes have side effects worth stating: app_language needs the interface rebuilt, auto_jailbreak changes a component state, and the sort keys are mutually exclusive (turning manual sorting on clears the automatic ones, and the reverse). The manager no longer has a built-in Zygisk switch; Zygisk Next is recommended from the Root & security page and is not a settings key.
             - settings_set_dynamic_wallpaper and settings_clear_dynamic_wallpaper manage the live wallpaper; fps accepts only 0, 24, 30 or 60 and speed is clamped to 0.25-2.0.
             - show_ai_home_card is read-only on purpose.
-            - All five need the settings scope (allowSettingsWrite); the three writes show a card that cannot be remembered. Only builtin_zygisk needs root, because it goes through ksud; every other key is a plain preference and works without root.
+            - All five need the settings scope (allowSettingsWrite); the three writes show a card that cannot be remembered. Settings keys are plain preferences and work without root; only settings_set_dynamic_wallpaper needs root.
 
             Maintenance:
             - The whole section needs the maintenance scope (allowMaintenanceWrite) plus root.
@@ -1741,8 +1756,8 @@ object AiTools {
             - Call app_features before detailed feature/page questions. Each page has id/title/summary/supported/openable/requires/reason/solution. Never invent ids or availability.
             - open_app_page only creates a clickable button; the user must tap it. Pass every required argument: package_name or uid for app_profile; module_id for module_repo_detail; section/tab where listed.
             - Prefer precise ids: settings_* and Settings section ids, appearance_* (background/colors/behavior/theme_package), susfs_* tabs, app_profile, module_repo_detail. Use a broad tab only when no precise page exists.
-            - Main tabs: Home, Superuser, Modules, Settings. Settings section ids are exactly these: general, ui_mode, language, theme, theme_store, appearance, module_settings_entry, root_security_entry, maintenance_entry, module_upload, module_share, profile_templates, extensions, tools, default_umount_modules, auto_delete_module_zip, auto_delete_update_apk, temporary_root, security, su_compat, kernel_umount, selinux_hide, avc_spoof, mount_hide, sulog, adb_root, shell_su_adb_only, soft_reboot, builtin_zygisk, builtin_zygisk_dashboard, package_rename, auto_jailbreak, github_proxy, backup, send_log, web_debugging, uninstall, about. Anything else is normalized away to general, so never invent a section id.
-            - Appearance: background, colors, behavior, theme package, app icon, custom texts. Extensions: KPM, CPU spoof, umount, dynamic manager, SuSFS tabs (basic/features/sus_paths/sus_loop_paths/sus_maps/kstat/priority_uid/enabled_features), version spoof. Modules: installed list, repository, repository detail, Install. Other: About, SU log, Kernel module blocklist, Tools, AI assistant settings.
+            - Main tabs: Home, Superuser, Modules, Settings. Settings section ids are exactly these: general, ui_mode, language, theme, theme_store, appearance, module_settings_entry, root_security_entry, maintenance_entry, module_upload, module_share, profile_templates, extensions, tools, default_umount_modules, auto_delete_module_zip, auto_delete_update_apk, check_update, module_check_update, temporary_root, security, su_compat, kernel_umount, selinux_hide, avc_spoof, mount_hide, sulog, adb_root, shell_su_adb_only, soft_reboot, zygisk_next, package_rename, auto_jailbreak, github_proxy, help, backup, send_log, web_debugging, uninstall, about. Anything else is normalized away to general, so never invent a section id.
+            - Appearance: background, colors, behavior (interaction gestures), theme package, app icon, custom texts. Extensions: KPM, CPU spoof, umount, dynamic manager, SuSFS tabs (basic/features/sus_paths/sus_loop_paths/sus_maps/kstat/priority_uid/enabled_features), version spoof. Modules: installed list, repository, repository detail, Install. Other: About, SU log, Kernel modules (installer), Tools, AI assistant settings.
             - Theme store, GitHub proxy, module settings, maintenance and package rename have their own settings sections: theme_store, github_proxy, module_settings_entry, maintenance_entry and package_rename. Diagnostics is section send_log, not diagnostics.
             - Manual-only: kernel image flash, script runner, template editor, background crop (they need a real file or run immediately). Explain which page/list/file to use; never offer a navigation button for them. Module flashing is not in this list: it runs in this chat through module_flash_*, and the ai_module_flash page id opens that chat.
 
@@ -2725,6 +2740,39 @@ object AiTools {
         append(", extensionWriteFeatures=")
         append(enabledExtensionFeatures(config))
         append(".")
+    }
+
+    /**
+     * 给内置工具 schema 统一补一个可选的 `placement` 参数。
+     *
+     * 所有内置工具都走同一个展示机制：模型不用逐个记住「哪些工具支持卡片位置」，
+     * 只要在会产生卡片/按钮/图片/权限面板的工具里传 `before_text` 或 `after_text` 即可；
+     * 不传时默认 `after_text`（卡片排在正文之后）。已有同名参数的 schema 原样保留，
+     * 第三方 MCP 动态工具也不经过这里，不会被注入外部 schema 不认识的字段。
+     */
+    internal fun AiToolSpec.withCardPlacementParameter(): AiToolSpec {
+        // 这两个工具不渲染普通工具卡片：mcp_servers 是只读文本清单（有严格参数面测试），
+        // ask_user 走独立提问面板；给它们塞无意义的 placement 只会污染参数面。
+        if (name == McpToolGroup.TOOL_NAME || name == ASK_USER_TOOL) return this
+        val properties = parameters["properties"] as? JsonObject ?: return this
+        if ("placement" in properties) return this
+        val placement = JsonObject(
+            enumSchema(
+                "Optional. Where this tool's UI card/button/image/capability panel appears relative to " +
+                    "the assistant reply text. 'after_text' (default) puts it at the bottom of the reply, " +
+                    "after all reply text; 'before_text' puts it before the reply text. Prefer placing the card " +
+                    "at an exact paragraph boundary by writing the exact marker from the tool result " +
+                    "[[ui_card:<cardId>]] on its own line before or after that paragraph; the marker is hidden " +
+                    "and overrides this default. Omit the marker and placement to keep the card at the bottom. " +
+                    "If you tell the user the card is placed below that text, actually put the marker there.",
+                AiCardPlacement.ALLOWED_VALUES,
+            ) + ("default" to JsonPrimitive(AiCardPlacement.DEFAULT.wireValue)),
+        )
+        return copy(
+            parameters = JsonObject(
+                parameters + ("properties" to JsonObject(properties + ("placement" to placement))),
+            ),
+        )
     }
 
     internal fun objectSchema(

@@ -51,10 +51,11 @@ data class AiExportOptions(
 /**
  * 按分享范围挑出实际参与渲染 / 导出的消息，保持原始时间顺序。
  *
- * 当前消息：找到它之前最近的一条用户消息作为提问上下文（[includeUser] 为 true 才纳入），
- * 并把它所在回合里位于提问之后、目标助手消息之前的工具消息一并带上，便于“包含思考 / 工具过程”
- * 开关与工具生成图片继续生效。整个会话：全部消息按时间顺序返回，[includeUser] 为 false 时滤掉用户消息。
- * 工具消息始终保留在列表里，是否显示过程由渲染器 / [AiExportOptions] 决定（工具图片不因关闭过程而丢失）。
+ * 当前消息：取它所在的那一整轮（最近一条用户提问到目标助手消息之间，保持原始消息顺序），
+ * 这样「当前这条消息」与单轮会话的「整个会话」内容完全一致，切换范围可复用同一份预览缓存；
+ * [includeUser] 为 false 时只滤掉用户消息。整个会话：全部消息按时间顺序返回，[includeUser] 为 false
+ * 时滤掉用户消息。工具消息始终保留在列表里，是否显示过程由渲染器 / [AiExportOptions] 决定
+ * （工具图片与 UI 卡片不因关闭过程而丢失）。
  */
 fun collectAiShareMessages(
     messages: List<AiChatMessage>,
@@ -69,16 +70,9 @@ fun collectAiShareMessages(
     if (targetIndex < 0) return emptyList()
     val userIndex = messages.subList(0, targetIndex)
         .indexOfLast { it.role == AiMessageRole.USER }
-    val result = ArrayList<AiChatMessage>()
-    if (includeUser && userIndex >= 0) result += messages[userIndex]
-    result += messages[targetIndex]
-    // 当前消息视图把本轮工具记录排在回复之后：这样关闭“思考/工具过程”时工具生成图片
-    // 仍然跟在正文后面（与旧版分享图一致），打开后过程文本排在正文后逐段展开。
-    val toolStart = if (userIndex >= 0) userIndex + 1 else 0
-    for (i in toolStart until targetIndex) {
-        if (messages[i].role == AiMessageRole.TOOL) result += messages[i]
-    }
-    return result
+    val turnStart = if (userIndex >= 0) userIndex else targetIndex
+    return messages.subList(turnStart, targetIndex + 1)
+        .filter { includeUser || it.role != AiMessageRole.USER }
 }
 
 /** 当前范围下是否存在可包含的提问（用于禁用“包含我的提问”开关）。 */
@@ -185,6 +179,11 @@ private fun appendMessage(
     }
 }
 
+/**
+ * 注意：用户 / 模型正文、思考与工具参数结果均按原文写入 Markdown，**刻意不做 Markdown 转义**
+ * （`#`、`|`、`[]`、`>`、反引号等控制字符原样保留）。模型回复本身常带标题、列表、代码块等排版，
+ * 这里优先保真展示排版；代价是正文里的 Markdown 控制字符可能影响导出文档的结构，属有意取舍，不要顺手「修」成转义。
+ */
 private fun appendUserMessage(out: StringBuilder, message: AiChatMessage) {
     out.append("## 用户\n\n")
     if (message.content.isNotBlank()) {
@@ -213,14 +212,32 @@ private fun appendAssistantMessage(
         when (part) {
             is AiMessagePart.Reasoning -> {
                 if (!options.includeThinking) return@forEach
-                if (part.text.isBlank()) return@forEach
+                val cleanReasoning = stripAiCardMarkers(part.text)
+                if (cleanReasoning.isBlank()) return@forEach
                 out.append("### 思考过程\n\n")
-                out.append(truncate(part.text, BODY_TRUNCATE_LIMIT)).append("\n\n")
+                out.append(truncate(cleanReasoning, BODY_TRUNCATE_LIMIT)).append("\n\n")
             }
             is AiMessagePart.Text -> {
-                if (part.text.isBlank()) return@forEach
-                out.append("### 回复\n\n")
-                out.append(truncate(part.text, BODY_TRUNCATE_LIMIT)).append("\n\n")
+                // 卡片定位标记只给渲染器用，绝不能出现在用户导出的 Markdown 正文里；
+                // 帮助引用语法也收敛为正文后的「参考引用」列表，与聊天页底部引用区一致。
+                val rawText = stripAiCardMarkers(part.text)
+                val helpRef = parseHelpCitationRefs(rawText)
+                val cleanText = stripHelpCitationMarkup(rawText)
+                if (cleanText.isBlank() && helpRef.isEmpty) return@forEach
+                if (cleanText.isNotBlank()) {
+                    out.append("### 回复\n\n")
+                    out.append(truncate(cleanText, BODY_TRUNCATE_LIMIT)).append("\n\n")
+                }
+                if (!helpRef.isEmpty) {
+                    val labels = helpRef.titles.ifEmpty { helpRef.ids }.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+                    if (labels.isNotEmpty()) {
+                        out.append("**参考引用：**\n\n")
+                        labels.forEachIndexed { index, label ->
+                            out.append("${index + 1}. 应用使用帮助 · $label\n")
+                        }
+                        out.append("\n")
+                    }
+                }
             }
         }
     }

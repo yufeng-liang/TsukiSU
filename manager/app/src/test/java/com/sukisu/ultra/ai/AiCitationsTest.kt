@@ -186,4 +186,61 @@ class AiCitationsTest {
         assertNull(citationFaviconUrl(""))
         assertEquals('E', citationFallbackLetter("https://example.com"))
     }
+
+
+    @Test
+    fun `parse help citations from inline tokens and reference line`() {
+        val text = "模块卡片右侧直接有卸载按钮 [help:modules]。\n\n参考：应用使用帮助 · 模块管理、模块仓库"
+        val ref = parseHelpCitationRefs(text)
+        assertEquals(listOf("modules"), ref.ids)
+        assertEquals(listOf("模块管理", "模块仓库"), ref.titles)
+    }
+
+    @Test
+    fun `parse English help citations from Source line`() {
+        val text = "Tap Uninstall on the card [help:modules].\n\nSource: App help · Modules; Module store"
+        val ref = parseHelpCitationRefs(text)
+        assertEquals(listOf("modules"), ref.ids)
+        assertEquals(listOf("Modules", "Module store"), ref.titles)
+    }
+
+    @Test
+    fun `strip help markup hides tokens and reference line but keeps body`() {
+        val text = "先看模块页 [help:modules] 。\n\n参考：应用使用帮助 · 模块管理"
+        assertEquals("先看模块页。", stripHelpCitationMarkup(text))
+    }
+
+    @Test
+    fun `copy text keeps readable help reference line`() {
+        val text = "先看模块页 [help:modules]。\n\n参考：应用使用帮助 · 模块管理"
+        assertEquals("先看模块页。\n\n参考：应用使用帮助 · 模块管理", readableAssistantCopyText(text))
+    }
+
+    @Test
+    fun `turn view collects help citations from assistant content`() {
+        val assistant = AiChatMessage(
+            id = "m1",
+            role = AiMessageRole.ASSISTANT,
+            content = "卸载按钮就在卡片上 [help:modules]。\n\n参考：应用使用帮助 · 模块管理",
+            turnId = "t1",
+        )
+        val view = buildAiTurnView(listOf(assistant))
+        assertEquals(listOf("modules"), view.helpCitations.ids)
+        assertEquals(listOf("模块管理"), view.helpCitations.titles)
+    }
+
+    @Test
+    fun `markdown export moves help reference into readable list`() {
+        val message = AiChatMessage(
+            id = "m1",
+            role = AiMessageRole.ASSISTANT,
+            content = "卸载按钮就在卡片上 [help:modules]。\n\n参考：应用使用帮助 · 模块管理",
+            turnId = "t1",
+        )
+        val md = buildConversationMarkdown("会话", 0L, listOf(message))
+        assertTrue(md.contains("卸载按钮就在卡片上。"))
+        assertTrue(md.contains("**参考引用：**"))
+        assertTrue(md.contains("1. 应用使用帮助 · 模块管理"))
+        assertTrue(!md.contains("[help:modules]"))
+    }
 }
