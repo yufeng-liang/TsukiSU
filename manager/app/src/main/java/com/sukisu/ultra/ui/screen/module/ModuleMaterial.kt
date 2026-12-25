@@ -155,6 +155,10 @@ import com.sukisu.ultra.ui.component.material.SearchAppBar
 import com.sukisu.ultra.ui.component.material.SnackBarHost
 import com.sukisu.ultra.ui.component.material.TonalCard
 import com.sukisu.ultra.ui.component.statustag.StatusTag
+import com.sukisu.ultra.ui.screen.settings.zygisknext.ZygiskNextCallbacks
+import com.sukisu.ultra.ui.screen.settings.zygisknext.ZygiskNextCardMaterial
+import com.sukisu.ultra.ui.screen.settings.zygisknext.shouldShowZygiskNextCard
+import com.sukisu.ultra.ui.viewmodel.ZygiskNextUiState
 import com.sukisu.ultra.ui.theme.LocalBackgroundImagePath
 import com.sukisu.ultra.ui.theme.LocalModuleDescriptionMaxLines
 import com.sukisu.ultra.ui.util.reboot
@@ -174,6 +178,8 @@ fun ModulePagerMaterial(
     bottomInnerPadding: Dp,
     updatingModuleId: String? = null,
     updateProgress: Int = 0,
+    zygiskNextState: ZygiskNextUiState,
+    zygiskNextCallbacks: ZygiskNextCallbacks,
 ) {
     val snackBarHost = remember { SnackbarHostState() }
     val haptic = LocalHapticFeedback.current
@@ -611,47 +617,69 @@ fun ModulePagerMaterial(
                 }
                 return@PullToRefreshBox
             }
-            val latestModuleList = rememberUpdatedState(uiState.moduleList)
-            val latestRefreshing = rememberUpdatedState(uiState.isRefreshing)
-            ScrollToTopOnChange(
-                listState,
-                uiState.sortEnabledFirst,
-                uiState.sortActionFirst,
-                uiState.sortWebUiFirst,
-                uiState.sortZygiskFirst,
-                uiState.sortMetamoduleFirst,
-                uiState.sortNameOrder,
-                uiState.sortManual,
-                refreshTick.intValue,
-                isBusy = { latestRefreshing.value },
-            ) { latestModuleList.value }
-            ModuleList(
-                bottomInnerPadding = bottomInnerPadding,
-                modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-                listState = listState,
-                displayModules = uiState.moduleList,
-                updateInfoMap = uiState.updateInfo,
-                actions = actions,
-                onModuleAddShortcut = { module, type -> onModuleAddShortcut(module, type) },
-                onShowInfo = { onShowInfo(it) },
-                reorderEnabled = uiState.sortManual,
-                updatingModuleId = updatingModuleId,
-                updateProgress = updateProgress,
-                header = if (uiState.moduleList.isEmpty()) null else {
-                    {
-                        Text(
-                            text = stringResource(
-                                R.string.module_summary,
-                                uiState.moduleList.count { it.enabled },
-                                uiState.updateInfo.count { it.value.downloadUrl.isNotBlank() },
-                            ),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 16.dp),
-                        )
-                    }
-                },
+            // 空态推荐卡：仅在列表加载完成后、且没有已生效/类似模块时出现；加载中保持空白，避免闪烁。
+            val showZygiskNextCard = shouldShowZygiskNextCard(
+                hasLoaded = uiState.hasLoaded,
+                moduleListEmpty = uiState.moduleList.isEmpty(),
+                stage = zygiskNextState.stage,
             )
+            if (showZygiskNextCard) {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    ZygiskNextCardMaterial(
+                        state = zygiskNextState,
+                        onDownload = zygiskNextCallbacks.onDownload,
+                        onRetryRelease = zygiskNextCallbacks.onRetryRelease,
+                        onInstall = zygiskNextCallbacks.onInstall,
+                        onReboot = zygiskNextCallbacks.onReboot,
+                        onCancelDownload = zygiskNextCallbacks.onCancelDownload,
+                    )
+                }
+            } else {
+                val latestModuleList = rememberUpdatedState(uiState.moduleList)
+                val latestRefreshing = rememberUpdatedState(uiState.isRefreshing)
+                ScrollToTopOnChange(
+                    listState,
+                    uiState.sortEnabledFirst,
+                    uiState.sortActionFirst,
+                    uiState.sortWebUiFirst,
+                    uiState.sortZygiskFirst,
+                    uiState.sortMetamoduleFirst,
+                    uiState.sortNameOrder,
+                    uiState.sortManual,
+                    refreshTick.intValue,
+                    isBusy = { latestRefreshing.value },
+                ) { latestModuleList.value }
+                ModuleList(
+                    bottomInnerPadding = bottomInnerPadding,
+                    modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+                    listState = listState,
+                    displayModules = uiState.moduleList,
+                    updateInfoMap = uiState.updateInfo,
+                    actions = actions,
+                    onModuleAddShortcut = { module, type -> onModuleAddShortcut(module, type) },
+                    onShowInfo = { onShowInfo(it) },
+                    reorderEnabled = uiState.sortManual,
+                    updatingModuleId = updatingModuleId,
+                    updateProgress = updateProgress,
+                    header = if (uiState.moduleList.isEmpty()) null else {
+                        {
+                            Text(
+                                text = stringResource(
+                                    R.string.module_summary,
+                                    uiState.moduleList.count { it.enabled },
+                                    uiState.updateInfo.count { it.value.downloadUrl.isNotBlank() },
+                                ),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                            )
+                        }
+                    },
+                )
+            }
         }
         }
     }

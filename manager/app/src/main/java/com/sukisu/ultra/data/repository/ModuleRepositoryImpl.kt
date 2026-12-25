@@ -57,7 +57,9 @@ class ModuleRepositoryImpl : ModuleRepository {
                         actionIconPath = obj.optString("actionIcon").takeIf { it.isNotBlank() },
                         webUiIconPath = obj.optString("webuiIcon").takeIf { it.isNotBlank() },
                         preinit = obj.optString("preinit"),
-                        bannerPath = obj.optString("banner").takeIf { it.isNotBlank() }
+                        bannerPath = obj.optString("banner").takeIf { it.isNotBlank() },
+                        zygiskProvider = (obj.optInt("zygisk_provider") != 0) || obj.optBoolean("zygisk_provider"),
+                        zygiskRunning = (obj.optInt("zygisk_running") != 0) || obj.optBoolean("zygisk_running"),
                     )
                 }.toList()
         }

@@ -216,7 +216,6 @@ private fun syncSettingsState(repo: SettingsRepository, base: SettingsUiState): 
         autoJailbreak = repo.autoJailbreak,
         moduleContributionEnabled = repo.isModuleContributionEnabled(),
         useSoftReboot = repo.useSoftReboot,
-        builtinZygisk = repo.builtinZygisk,
         isLateLoadMode = Natives.isLateLoadMode,
         customBackgroundUri = repo.customBackgroundUri,
         customBackgroundUpdatedAt = repo.customBackgroundUpdatedAt,
@@ -3462,29 +3461,6 @@ homePillScale = repo.homePillScale,
     fun setModuleContributionEnabled(enabled: Boolean) {
         repo.setModuleContributionEnabled(enabled)
         _uiState.update { it.copy(moduleContributionEnabled = enabled) }
-    }
-
-    fun setBuiltinZygisk(enabled: Boolean) {
-        // 先翻开关，让 ksud 在后台完成交接：在这里等 zygote 只会卡住设置页，
-        // 而且结果本来就要软重启才生效。
-        _uiState.update {
-            it.copy(builtinZygisk = enabled, builtinZygiskProblem = "pending")
-        }
-        viewModelScope.launch(Dispatchers.IO) {
-            val writeResult = runCatching { repo.builtinZygisk = enabled }
-            val applied = runCatching { repo.builtinZygisk }.getOrDefault(enabled)
-            if (writeResult.isSuccess && applied == enabled) {
-                _uiState.update { it.copy(builtinZygisk = applied) }
-            } else {
-                // 写入没被接受：UI 回滚到读回的实际值，结束 pending，并给出提示
-                _uiState.update { it.copy(builtinZygisk = applied, builtinZygiskProblem = null) }
-                reportSwitchWriteFailure(R.string.settings_builtin_zygisk, writeResult.exceptionOrNull(), null, null)
-            }
-        }
-    }
-
-    fun dismissBuiltinZygiskFailure() {
-        _uiState.update { it.copy(builtinZygiskProblem = null) }
     }
 
     fun setUseSoftReboot(enabled: Boolean) {

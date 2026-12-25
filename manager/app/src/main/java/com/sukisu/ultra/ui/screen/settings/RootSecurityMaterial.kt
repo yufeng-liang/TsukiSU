@@ -85,7 +85,7 @@ private val HighlightCornerRadius = RoundedCornerShape(24.dp)
  * 从设置一级页拆出来的 14 行，分两个小节：
  * - 常规：临时 Root 默认时长、传统 SU 命令支持、卸载模块(内核级)、隐藏 SELinux 修改、
  *   AVC 日志伪装、隐藏可疑挂载、SU 日志、ADB Root、限制 Shell 仅 ADB、软重启代替重启、
- *   内置 Zygisk、BuiltZygisk 面板（内置 Zygisk 打开时才出现）。
+ *   原内置 Zygisk 入口位置现在是 Zygisk Next 推荐下载栏。
  * - 「伪装 / 反检测」：更换包名、自动越狱。
  *
  * 行为与拆分前一致：整页依赖管理器身份（[KsuIsValid]），各行的 status 决定可编辑性。
@@ -95,14 +95,19 @@ private val HighlightCornerRadius = RoundedCornerShape(24.dp)
 internal fun RootSecurityMaterial(
     uiState: SettingsUiState,
     actions: SettingsScreenActions,
+    zygiskNextState: com.sukisu.ultra.ui.viewmodel.ZygiskNextUiState,
+    zygiskNextCallbacks: com.sukisu.ultra.ui.screen.settings.zygisknext.ZygiskNextCallbacks,
     onBack: () -> Unit,
     highlightAnchor: String?,
     onHighlightConsumed: () -> Unit,
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
+    val scrollState = rememberScrollState()
     // 锚点登记表 + 页面级兜底：锚点指向的行在当前状态下不存在时把高亮消费掉，别让它一直挂着
     val registeredAnchors = LocalSettingsAnchorRegistry.current
     SettingsAnchorFallback(registeredAnchors, highlightAnchor, onHighlightConsumed)
+    // bringIntoView 不经过嵌套滚动，顶栏不会自己收起/展开；跳完按真实偏移对齐一次
+    MaterialSettingsScrollSync(highlightAnchor, scrollBehavior, scrollState)
 
     ExpressiveScaffold(
         topBar = {
@@ -124,7 +129,7 @@ internal fun RootSecurityMaterial(
             modifier = Modifier
                 .padding(paddingValues)
                 .nestedScroll(scrollBehavior.nestedScrollConnection)
-                .verticalScroll(rememberScrollState()),
+                .verticalScroll(scrollState),
         ) {
             KsuIsValid {
                 // 临时 Root 默认时长：行体在 TemporaryRootPreferences 里，自己就是一整张卡片，
@@ -378,50 +383,26 @@ internal fun RootSecurityMaterial(
                                 )
                             }
                         }
-                        // 内置 Zygisk
-                        add {
-                            AnchorHighlight(
-                                anchor = SettingsSection.BUILTIN_ZYGISK,
-                                highlightAnchor = highlightAnchor,
-                                onHighlightConsumed = onHighlightConsumed,
-                            ) { highlighted ->
-                                SegmentedSwitchItem(
-                                    icon = Icons.Filled.Extension,
-                                    title = customText(CustomTextKey.ZYGISK_SETTINGS_TITLE),
-                                    summary = stringResource(R.string.settings_builtin_zygisk_summary),
-                                    colors = rowColors(highlighted),
-                                    checked = uiState.builtinZygisk,
-                                    onCheckedChange = { actions.onSetBuiltinZygisk(it) },
-                                )
-                            }
-                        }
-                        // BuiltZygisk 面板：只有内置 Zygisk 打开时才出现（与拆分前一致）。
-                        if (uiState.builtinZygisk) {
-                            add {
-                                AnchorHighlight(
-                                    anchor = SettingsSection.BUILTIN_ZYGISK_DASHBOARD,
-                                    highlightAnchor = highlightAnchor,
-                                    onHighlightConsumed = onHighlightConsumed,
-                                ) { highlighted ->
-                                    val dashboardTitle = customText(CustomTextKey.ZYGISK_DASHBOARD_TITLE)
-                                    SegmentedListItem(
-                                        onClick = actions.onOpenBuiltinZygisk,
-                                        colors = rowColors(highlighted),
-                                        headlineContent = { Text(dashboardTitle) },
-                                        supportingContent = {
-                                            Text(stringResource(R.string.settings_builtin_zygisk_dashboard_summary))
-                                        },
-                                        leadingContent = {
-                                            IconTile(Icons.Filled.Settings, dashboardTitle)
-                                        },
-                                    )
-                                }
-                            }
-                        }
-                    },
+                        },
                 )
 
-                // 第二小节：伪装 / 反检测。两个设置都是「让模块和 Root 痕迹不那么显眼」，
+                // 原「内置 Zygisk」入口位置：Zygisk Next 推荐下载栏（下载→安装→重启→已生效）。
+                AnchorHighlight(
+                    anchor = SettingsSection.ZYGISK_NEXT,
+                    highlightAnchor = highlightAnchor,
+                    onHighlightConsumed = onHighlightConsumed,
+                ) {
+                    com.sukisu.ultra.ui.screen.settings.zygisknext.ZygiskNextCardMaterial(
+                        state = zygiskNextState,
+                        onDownload = zygiskNextCallbacks.onDownload,
+                        onRetryRelease = zygiskNextCallbacks.onRetryRelease,
+                        onInstall = zygiskNextCallbacks.onInstall,
+                        onReboot = zygiskNextCallbacks.onReboot,
+                        onCancelDownload = zygiskNextCallbacks.onCancelDownload,
+                    )
+                }
+
+                // 第二小节：伪装 / 反检测。
                 // 和上面那批能力开关不是一类，所以单独分节。
                 SegmentedColumn(
                     modifier = TitledCardPadding,
@@ -471,6 +452,13 @@ internal fun RootSecurityMaterial(
 
             Spacer(Modifier.height(24.dp))
         }
+    }
+    if (zygiskNextState.showInstallPrompt) {
+        com.sukisu.ultra.ui.screen.settings.zygisknext.ZygiskNextInstallDialogMaterial(
+            state = zygiskNextState,
+            onConfirm = zygiskNextCallbacks.onInstall,
+            onDismiss = zygiskNextCallbacks.onDismissInstallPrompt,
+        )
     }
 }
 

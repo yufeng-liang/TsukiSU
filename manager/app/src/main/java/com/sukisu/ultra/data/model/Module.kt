@@ -23,5 +23,8 @@ data class Module(
     // preinit state for the next boot: "", "ok", "no_space", "error" or "bootloop"
     val preinit: String = "",
     val bannerPath: String? = null,
-    val suppressedByBuiltin: Boolean = false,
+    /** ksud `zygisk_provider`: this module itself provides a Zygisk runtime (not just uses Zygisk). */
+    val zygiskProvider: Boolean = false,
+    /** ksud `zygisk_running`: the provider is the currently active Zygisk implementation. */
+    val zygiskRunning: Boolean = false,
 )

@@ -88,13 +88,15 @@ private fun statusIconTint(enabled: Boolean): Color =
  * Root 与安全（Miuix 皮肤）。
  *
  * 行内容与 Material 版一一对应（14 行），分三块：
- * 临时 Root 自己是一张卡；SU 兼容 / 内核卸载 / 隐藏 / 网络 / 重启 / 内置 Zygisk 十行同卡；
+ * 临时 Root 自己是一张卡；SU 兼容 / 内核卸载 / 隐藏 / 网络 / 重启等同卡；
  * 改名与自动越狱两行在「隐藏」小节标题下同卡。
  */
 @Composable
 internal fun RootSecurityMiuix(
     uiState: SettingsUiState,
     actions: SettingsScreenActions,
+    zygiskNextState: com.sukisu.ultra.ui.viewmodel.ZygiskNextUiState,
+    zygiskNextCallbacks: com.sukisu.ultra.ui.screen.settings.zygisknext.ZygiskNextCallbacks,
     onBack: () -> Unit,
     highlightAnchor: String?,
     onHighlightConsumed: () -> Unit,
@@ -118,27 +120,6 @@ internal fun RootSecurityMiuix(
             miuixSettingsSelfCardGroup(SettingsSection.TEMPORARY_ROOT) {
                 TemporaryRootPreferences()
             }
-            // 内置 Zygisk 关掉时面板行不存在，锚点跳转会被直接消费掉；显式写类型，避免 if 表达式里推断 lambda
-            val builtinZygiskDashboardRow: Pair<String, @Composable () -> Unit>? =
-                if (uiState.builtinZygisk) {
-                    SettingsSection.BUILTIN_ZYGISK_DASHBOARD to {
-                        val title = customText(CustomTextKey.ZYGISK_DASHBOARD_TITLE)
-                        ArrowPreference(
-                            title = title,
-                            summary = stringResource(R.string.settings_builtin_zygisk_dashboard_summary),
-                            startAction = {
-                                MiuixSettingsRowIcon(
-                                    imageVector = Icons.Rounded.Settings,
-                                    contentDescription = stringResource(R.string.settings_builtin_zygisk_dashboard),
-                                    tint = colorScheme.onBackground,
-                                )
-                            },
-                            onClick = actions.onOpenBuiltinZygisk,
-                        )
-                    }
-                } else {
-                    null
-                }
             miuixSettingsGroup(
                 SettingsSection.SU_COMPAT to {
                     val title = customText(CustomTextKey.SETTING_SUCOMPAT)
@@ -311,24 +292,18 @@ internal fun RootSecurityMiuix(
                         onCheckedChange = actions.onSetUseSoftReboot,
                     )
                 },
-                SettingsSection.BUILTIN_ZYGISK to {
-                    val title = customText(CustomTextKey.ZYGISK_SETTINGS_TITLE)
-                    SwitchPreference(
-                        title = title,
-                        summary = stringResource(R.string.settings_builtin_zygisk_summary),
-                        startAction = {
-                            MiuixSettingsRowIcon(
-                                imageVector = Icons.Rounded.Extension,
-                                contentDescription = stringResource(R.string.settings_builtin_zygisk),
-                                tint = colorScheme.onBackground,
-                            )
-                        },
-                        checked = uiState.builtinZygisk,
-                        onCheckedChange = { actions.onSetBuiltinZygisk(it) },
-                    )
-                },
-                extra = builtinZygiskDashboardRow,
-            )
+                )
+            // 内置 Zygisk 已移除：原位置改为 Zygisk Next 推荐下载栏（下载→安装→重启→已生效）。
+            miuixSettingsSelfCardGroup(SettingsSection.ZYGISK_NEXT) {
+                com.sukisu.ultra.ui.screen.settings.zygisknext.ZygiskNextCardMiuix(
+                    state = zygiskNextState,
+                    onDownload = zygiskNextCallbacks.onDownload,
+                    onRetryRelease = zygiskNextCallbacks.onRetryRelease,
+                    onInstall = zygiskNextCallbacks.onInstall,
+                    onReboot = zygiskNextCallbacks.onReboot,
+                    onCancelDownload = zygiskNextCallbacks.onCancelDownload,
+                )
+            }
             // Material 版把这一小节标题画在卡内，miuix 用 SmallTitle 更合适：它自带上下留白
             miuixSettingsHeader(R.string.settings_section_spoof)
             miuixSettingsGroup(
@@ -432,5 +407,12 @@ internal fun RootSecurityMiuix(
                 }
             }
         }
+    }
+    if (zygiskNextState.showInstallPrompt) {
+        com.sukisu.ultra.ui.screen.settings.zygisknext.ZygiskNextInstallDialogMiuix(
+            state = zygiskNextState,
+            onConfirm = zygiskNextCallbacks.onInstall,
+            onDismiss = zygiskNextCallbacks.onDismissInstallPrompt,
+        )
     }
 }

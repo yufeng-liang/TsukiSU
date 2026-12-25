@@ -114,6 +114,10 @@ import com.sukisu.ultra.ui.component.ObserveAsEvents
 import com.sukisu.ultra.ui.component.ProgressFillCapsule
 import com.sukisu.ultra.ui.component.ScrollToTopOnChange
 import com.sukisu.ultra.ui.component.SearchStatus
+import com.sukisu.ultra.ui.screen.settings.zygisknext.ZygiskNextCallbacks
+import com.sukisu.ultra.ui.screen.settings.zygisknext.ZygiskNextCardMiuix
+import com.sukisu.ultra.ui.screen.settings.zygisknext.shouldShowZygiskNextCard
+import com.sukisu.ultra.ui.viewmodel.ZygiskNextUiState
 import com.sukisu.ultra.ui.component.dialog.rememberConfirmDialog
 import com.sukisu.ultra.ui.component.dialog.rememberLoadingDialog
 import com.sukisu.ultra.ui.component.miuix.AppCard
@@ -194,6 +198,8 @@ fun ModulePagerMiuix(
     updatingModuleId: String? = null,
     updateProgress: Int = 0,
     isCurrentPage: Boolean = true,
+    zygiskNextState: ZygiskNextUiState,
+    zygiskNextCallbacks: ZygiskNextCallbacks,
 ) {
     val modules = uiState.moduleList
     val searchStatus = uiState.searchStatus.copy(label = stringResource(R.string.module_upload_search_hint))
@@ -654,6 +660,12 @@ fun ModulePagerMiuix(
                 if (modules.isEmpty()) {
                     // 页面采样层由外层 PullToRefresh 外的 layerBackdrop 统一录制，空态
                     // 也在那棵子树里；这里不能再挂同一个 backdrop，嵌套录制会崩溃。
+                    // 空态推荐卡只在列表加载完成后才出现；已生效/已装类似模块时不再展示。
+                    val showZygiskNextCard = shouldShowZygiskNextCard(
+                        hasLoaded = uiState.hasLoaded,
+                        moduleListEmpty = modules.isEmpty(),
+                        stage = zygiskNextState.stage,
+                    )
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -663,9 +675,20 @@ fun ModulePagerMiuix(
                             ),
                         contentAlignment = Alignment.Center
                     ) {
-                        // The refresh indicator doubles as the first-load hint;
-                        // only announce emptiness once loading has finished.
-                        if (uiState.hasLoaded) {
+                        if (showZygiskNextCard) {
+                            Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+                                ZygiskNextCardMiuix(
+                                    state = zygiskNextState,
+                                    onDownload = zygiskNextCallbacks.onDownload,
+                                    onRetryRelease = zygiskNextCallbacks.onRetryRelease,
+                                    onInstall = zygiskNextCallbacks.onInstall,
+                                    onReboot = zygiskNextCallbacks.onReboot,
+                                    onCancelDownload = zygiskNextCallbacks.onCancelDownload,
+                                )
+                            }
+                        } else if (uiState.hasLoaded) {
+                            // The refresh indicator doubles as the first-load hint;
+                            // only announce emptiness once loading has finished.
                             Text(
                                 stringResource(R.string.module_empty),
                                 textAlign = TextAlign.Center,
