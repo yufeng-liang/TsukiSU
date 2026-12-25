@@ -130,6 +130,8 @@
   <string name="ai_thinking">思考中…</string>
   <string name="ai_approval_always">本次请求始终允许</string>
   <string name="ai_go_to_page">前往 %1$s</string>
+  <string name="ai_go_to_page_action">前往</string>
+  <string name="ai_go_to_settings_action">去设置</string>
   <string name="ai_suggestions_refresh">换一批</string>
   <string name="ai_suggestions_loading">正在让 AI 推荐…</string>
   <string name="ai_capability_needed">AI 需要权限</string>
@@ -177,7 +179,9 @@
   <string name="ai_allow_web">允许网页/GitHub 搜索</string>
   <string name="ai_allow_web_summary">联网搜索、抓取网页正文、查 GitHub 仓库与发行版，以及调用 MCP 工具。</string>
   <string name="ai_write_section">写入权限</string>
-  <string name="ai_behavior_section">行为</string>
+  <string name="ai_behavior_section">行为偏好</string>
+  <string name="ai_permissions_section">权限控制</string>
+  <string name="ai_permissions_section_summary">集中管理助手能读取的数据范围、超级用户控制与写入权限。未开启的权限助手无法使用；开启高风险权限或执行敏感操作前都会先请求确认。</string>
   <string name="ai_setup_required">AI 助手尚未配置。进入设置填写 API 地址和模型。</string>
   <string name="ai_setup_disabled">AI 助手已关闭。请在设置中启用。</string>
   <string name="ai_open_settings">打开设置</string>
@@ -728,6 +732,7 @@
   <string name="ai_share_export">导出</string>
   <string name="ai_share_exporting">导出中…</string>
   <string name="ai_share_exported">已导出</string>
+  <string name="ai_share_already_exported">已经导出过了</string>
   <string name="ai_share_export_failed">导出失败</string>
   <string name="ai_share_thinking_label">思考过程</string>
   <string name="ai_share_tool_label">工具调用：%1$s</string>
@@ -871,6 +876,8 @@
   <!-- RikkaHub 对齐项：引用来源、工具产物、粘贴、导出、图片多选分享、后台任务 -->
   <string name="ai_artifact_unavailable">文件已不可用。</string>
   <string name="ai_citation_open_failed">没有可以打开此链接的应用。</string>
+  <string name="ai_citations_count">%1$d 条引用</string>
+  <string name="ai_share_citations_title">参考引用</string>
   <string name="ai_tool_artifacts">生成的文件</string>
     <string name="ai_pasted_text_attached">长文本已作为附件添加。</string>
   <string name="ai_pasted_text_truncated">文本过长，已截断到输入上限。</string>

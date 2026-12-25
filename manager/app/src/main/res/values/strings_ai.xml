@@ -131,6 +131,8 @@
   <string name="ai_thinking">Thinking…</string>
   <string name="ai_approval_always">Always allow for this request</string>
   <string name="ai_go_to_page">Go to %1$s</string>
+  <string name="ai_go_to_page_action">Go to</string>
+  <string name="ai_go_to_settings_action">Go to settings</string>
   <string name="ai_suggestions_refresh">Shuffle suggestions</string>
   <string name="ai_suggestions_loading">Asking the assistant for ideas…</string>
   <string name="ai_capability_needed">AI needs permission</string>
@@ -178,7 +180,9 @@
   <string name="ai_allow_web">Allow web/GitHub search</string>
   <string name="ai_allow_web_summary">Search the web, fetch a page, look up GitHub repositories and releases, and call MCP tools.</string>
   <string name="ai_write_section">Write permissions</string>
-  <string name="ai_behavior_section">Behaviour</string>
+  <string name="ai_behavior_section">Behaviour preferences</string>
+  <string name="ai_permissions_section">Permission controls</string>
+  <string name="ai_permissions_section_summary">Manage the data the assistant can read, superuser control and write permissions. Disabled permissions block the assistant, and enabling high-risk permissions or running sensitive actions always asks for confirmation.</string>
   <string name="ai_setup_required">The assistant is not configured. Open settings to add an API address and model.</string>
   <string name="ai_setup_disabled">The assistant is disabled. Enable it in settings.</string>
   <string name="ai_open_settings">Open settings</string>
@@ -729,6 +733,7 @@
   <string name="ai_share_export">Export</string>
   <string name="ai_share_exporting">Exporting…</string>
   <string name="ai_share_exported">Exported</string>
+  <string name="ai_share_already_exported">Already exported</string>
   <string name="ai_share_export_failed">Export failed</string>
   <string name="ai_share_thinking_label">Thinking process</string>
   <string name="ai_share_tool_label">Tool call: %1$s</string>
@@ -872,6 +877,8 @@
   <!-- RikkaHub 对齐项：引用来源、工具产物、粘贴、导出、图片多选分享、后台任务 -->
   <string name="ai_artifact_unavailable">This file is no longer available.</string>
   <string name="ai_citation_open_failed">No app can open this link.</string>
+  <string name="ai_citations_count">%1$d Citations</string>
+  <string name="ai_share_citations_title">References</string>
   <string name="ai_tool_artifacts">Generated files</string>
     <string name="ai_pasted_text_attached">Long text was attached as a file.</string>
   <string name="ai_pasted_text_truncated">Text was truncated to fit the input limit.</string>
