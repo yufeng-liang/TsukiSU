@@ -195,7 +195,7 @@ private fun GroupsPanel(
                     items(groups) { group ->
                         CheckboxPreference(
                             title = group.display,
-                            summary = group.desc,
+                            summary = stringResource(group.descRes),
                             insideMargin = PaddingValues(horizontal = 30.dp, vertical = 16.dp),
                             checkboxLocation = CheckboxLocation.End,
                             checked = currentSelection.value.contains(group),
@@ -240,8 +240,9 @@ private fun GroupsPanel(
         }
     )
 
+    val noneText = stringResource(R.string.profile_none)
     val tag = if (selected.isEmpty()) {
-        "None"
+        noneText
     } else {
         selected.joinToString(separator = ",", transform = { it.display })
     }
@@ -347,8 +348,9 @@ private fun RootProfileFlagPanel(
         }
     )
 
+    val noneText = stringResource(R.string.profile_none)
     val tag = if (selected.isEmpty()) {
-        "None"
+        noneText
     } else {
         selected.joinToString(separator = ",", transform = { it.display })
     }
@@ -389,7 +391,7 @@ private fun CapsPanel(
                     items(caps) { cap ->
                         CheckboxPreference(
                             title = cap.display,
-                            summary = cap.desc,
+                            summary = stringResource(cap.descRes),
                             insideMargin = PaddingValues(horizontal = 30.dp, vertical = 16.dp),
                             checkboxLocation = CheckboxLocation.End,
                             checked = currentSelection.value.contains(cap),
@@ -434,8 +436,9 @@ private fun CapsPanel(
         }
     )
 
+    val noneText = stringResource(R.string.profile_none)
     val tag = if (selected.isEmpty()) {
-        "None"
+        noneText
     } else {
         selected.joinToString(separator = ",", transform = { it.display })
     }

@@ -469,24 +469,20 @@ private fun AppProfileInner(
             enter = fadeIn() + expandVertically(),
             exit = fadeOut() + shrinkVertically()
         ) {
+            // 与 Material / KernelSU 保持一致：非 root 应用的「卸载模块」入口常驻，
+            // 默认模式下禁用并展示全局默认值，选择「自定义」后可直接修改。
             AppCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp)
-                    .padding(bottom = if (nonRootMode != Mode.Default) 12.dp else 0.dp),
+                    .padding(bottom = 12.dp),
             ) {
-                RevealAnimatedVisibility(
-                    visible = nonRootMode == Mode.Custom,
-                    enter = fadeIn() + expandVertically(),
-                    exit = fadeOut() + shrinkVertically()
-                ) {
-                    AppProfileConfig(
-                        fixedName = true,
-                        profile = profile,
-                        enabled = true,
-                        onProfileChange = onProfileChange
-                    )
-                }
+                AppProfileConfig(
+                    fixedName = true,
+                    profile = profile,
+                    enabled = nonRootMode == Mode.Custom,
+                    onProfileChange = onProfileChange
+                )
             }
         }
 

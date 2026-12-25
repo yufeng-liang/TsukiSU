@@ -22,6 +22,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -193,6 +194,8 @@ private fun GroupsPanel(
 ) {
     val showDialog = remember { mutableStateOf(false) }
 
+    val context = LocalContext.current
+
     val groups = remember {
         Groups.entries.sortedWith(
             compareBy<Groups> {
@@ -209,12 +212,12 @@ private fun GroupsPanel(
 
     if (showDialog.value) {
         MultiSelectDialog(
-            title = "Groups",
+            title = stringResource(R.string.profile_groups),
             subtitle = "${selected.size} / 32",
             items = groups,
             selectedItems = selected.toSet(),
             itemTitle = { it.display },
-            itemSubtitle = { it.desc },
+            itemSubtitle = { context.resources.getString(it.descRes) },
             maxSelection = 32,
             onSelectionChange = {
                 onSelectionChange(it)
@@ -223,8 +226,9 @@ private fun GroupsPanel(
         )
     }
 
+    val noneText = stringResource(R.string.profile_none)
     val tag = if (selected.isEmpty()) {
-        "None"
+        noneText
     } else {
         selected.joinToString(", ") { it.display }
     }
@@ -312,6 +316,8 @@ private fun RootProfileFlagPanel(
         }
     }
 
+    val context = LocalContext.current
+
     val flags = remember {
         Natives.Profile.RootProfileFlag.entries.sortedBy { it.display }
     }
@@ -323,7 +329,7 @@ private fun RootProfileFlagPanel(
             items = flags,
             selectedItems = selectedFlags.toSet(),
             itemTitle = { it.display },
-            itemSubtitle = { null },
+            itemSubtitle = { context.resources.getString(it.desc) },
             maxSelection = Int.MAX_VALUE,
             onSelectionChange = {
                 onSelectionChange(it.toList())
@@ -332,8 +338,9 @@ private fun RootProfileFlagPanel(
         )
     }
 
+    val noneText = stringResource(R.string.profile_none)
     val tag = if (selectedFlags.isEmpty()) {
-        "None"
+        noneText
     } else {
         selectedFlags.joinToString(", ") { it.display }
     }
@@ -366,18 +373,20 @@ private fun CapsPanel(
         }
     }
 
+    val context = LocalContext.current
+
     val capabilities = remember {
         Capabilities.entries.sortedBy { it.display }
     }
 
     if (showDialog.value) {
         MultiSelectDialog(
-            title = "Capabilities",
+            title = stringResource(R.string.profile_capabilities),
             subtitle = "${selectedCaps.size} / ${Capabilities.entries.size}",
             items = capabilities,
             selectedItems = selectedCaps.toSet(),
             itemTitle = { it.display },
-            itemSubtitle = { null },
+            itemSubtitle = { context.resources.getString(it.descRes) },
             maxSelection = Int.MAX_VALUE,
             onSelectionChange = {
                 onSelectionChange(it)
@@ -386,8 +395,9 @@ private fun CapsPanel(
         )
     }
 
+    val noneText = stringResource(R.string.profile_none)
     val tag = if (selectedCaps.isEmpty()) {
-        "None"
+        noneText
     } else {
         selectedCaps.joinToString(", ") { it.display }
     }
