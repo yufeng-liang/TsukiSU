@@ -80,13 +80,12 @@ import com.sukisu.ultra.ui.component.material.SendLogBottomSheet
 import com.sukisu.ultra.ui.component.material.SnackBarHost
 import com.sukisu.ultra.ui.component.rebootlistpopup.rememberRebootAction
 import com.sukisu.ultra.ui.component.rebootlistpopup.rememberRebootChoices
-import com.sukisu.ultra.ui.screen.builtinzygisk.problemMessage
-import com.sukisu.ultra.ui.screen.builtinzygisk.problemTitle
 import android.content.Intent
 import androidx.compose.material.icons.filled.Settings
 import com.sukisu.ultra.ui.component.uninstalldialog.UninstallDialog
 import kotlinx.coroutines.delay
 import com.sukisu.ultra.ui.util.stableSafeDrawing
+import com.sukisu.ultra.ui.util.syncAfterListScroll
 
 /**
  * 设置一级页（Material 3）。
@@ -109,6 +108,8 @@ fun SettingPagerMaterial(
     val listState = rememberLazyListState()
     val anchorRequesters = remember { mutableMapOf<String, BringIntoViewRequester>() }
     var highlightedAnchor by remember { mutableStateOf<String?>(null) }
+    // 每次跳转递增：同一个锚点连续跳也要重新滚动/对齐顶栏
+    var highlightNonce by remember { mutableStateOf(0) }
 
     // 只有落在一级页的锚点会走到这里（二级页在 SettingPager 里就被导航掉了）。
     LaunchedEffect(sectionRequest?.token) {
@@ -129,16 +130,23 @@ fun SettingPagerMaterial(
             else -> 0
         }
         listState.scrollToItem(itemIndex)
+        // scrollToItem 不经过嵌套滚动，顶栏不会自己收/放；跳完先对齐一次，
+        // 否则从搜索跳到下面的卡片时大标题会压在卡片上。
+        scrollBehavior.syncAfterListScroll(listState)
         delay(80)
         anchorRequesters[requesterAnchor]?.bringIntoView()
         // 目标行已在屏幕内时也播放一次两秒高亮，避免“跳转后没有反馈”
         // 高亮用卡片级锚点：GENERAL/别名会先经 cardFor 归并到实际渲染的卡片或行
         highlightedAnchor = requesterAnchor
+        highlightNonce += 1
         onSectionConsumed(request.token)
     }
+    // bringIntoView 的滚动可能晚于请求消费落定：由独立 effect（不随 sectionRequest 清空被取消）
+    // 等它结束后再按真实位置对齐顶栏。
+    MaterialSettingsScrollSync(highlightNonce, highlightedAnchor, scrollBehavior, listState)
     // 高亮由独立 effect 负责清理：消费请求会让 sectionRequest 变为 null，
     // 若清理仍放在上面的 effect 里，页面切换会把协程取消，高亮状态可能残留。
-    LaunchedEffect(highlightedAnchor, sectionRequest?.token) {
+    LaunchedEffect(highlightNonce) {
         if (highlightedAnchor == null) return@LaunchedEffect
         delay(2_000)
         highlightedAnchor = null

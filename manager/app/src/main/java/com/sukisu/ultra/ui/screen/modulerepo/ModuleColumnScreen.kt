@@ -104,9 +104,11 @@ import com.sukisu.ultra.ui.theme.LocalBackgroundImagePath
 import com.sukisu.ultra.ui.theme.LocalEnableBlur
 import com.sukisu.ultra.ui.theme.isInDarkTheme
 import com.sukisu.ultra.ui.util.BlurredBar
+import com.sukisu.ultra.ui.util.isUsableTopBarLimit
 import com.sukisu.ultra.ui.util.rememberBlurBackdrop
 import com.sukisu.ultra.ui.viewmodel.ModuleRepoViewModel
 import java.time.LocalDate
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Button as MiuixButton
@@ -668,17 +670,21 @@ private fun ModuleColumnScreenMaterial(
     val progressByTopic = rememberTopicProgress(column)
     // 引导卡按档位跳到对应专题：映射到具体 topicId 后再滚动 + 短暂高亮，避免用户滚过去找不到刚点的是哪张卡。
     var highlightedTopicId by remember(column.id) { mutableStateOf("") }
+    // 引导卡连续点击时取消上一轮滚动/延时清理，避免旧协程把新点击的高亮提前清掉。
+    var guideJob by remember(column.id) { mutableStateOf<Job?>(null) }
     val onGuideSelect: (String) -> Unit = { tier ->
         // 引导档位一律按 tier 匹配专题：硬编码 topicId 在索引改 id 或同专栏多档位时会跳错卡。
         val topic = column.topics.firstOrNull { it.tier == tier && it.steps.isNotEmpty() }
         if (topic != null) {
             val topBarState = scrollBehavior.state
-            scope.launch {
+            guideJob?.cancel()
+            highlightedTopicId = ""
+            guideJob = scope.launch {
                 // 程序化滚动不会产生 nestedScroll 增量，顶栏需要同步收起到小标题位置，
                 // 否则跳转后只剩透明顶栏，没有滚动联动出来的模糊带。
                 launch {
                     val collapsedOffset = topBarState.heightOffsetLimit
-                    if (collapsedOffset != 0f) {
+                    if (collapsedOffset.isUsableTopBarLimit()) {
                         animate(
                             initialValue = topBarState.heightOffset,
                             targetValue = collapsedOffset,
@@ -690,12 +696,15 @@ private fun ModuleColumnScreenMaterial(
                 // 程序化滚动过程中 nestedScroll 可能把顶栏 heightOffset 重新写成展开态，
                 // 滚动结束后再对齐一次，确保跳转后仍是收起小标题 + 模糊带。
                 val settledLimit = topBarState.heightOffsetLimit
-                if (settledLimit != 0f && topBarState.heightOffset != settledLimit) {
-                    animate(
-                        initialValue = topBarState.heightOffset,
-                        targetValue = settledLimit,
-                        animationSpec = tween(durationMillis = 200),
-                    ) { value, _ -> topBarState.heightOffset = value }
+                if (settledLimit.isUsableTopBarLimit()) {
+                    topBarState.contentOffset = settledLimit
+                    if (topBarState.heightOffset != settledLimit) {
+                        animate(
+                            initialValue = topBarState.heightOffset,
+                            targetValue = settledLimit,
+                            animationSpec = tween(durationMillis = 200),
+                        ) { value, _ -> topBarState.heightOffset = value }
+                    }
                 }
                 highlightedTopicId = topic.id
                 delay(1500)
@@ -1330,17 +1339,21 @@ private fun ModuleColumnScreenMiuix(
     val progressByTopic = rememberTopicProgress(column)
     // 引导卡按档位跳到对应专题：映射到具体 topicId 后再滚动 + 短暂高亮，避免用户滚过去找不到刚点的是哪张卡。
     var highlightedTopicId by remember(column.id) { mutableStateOf("") }
+    // 引导卡连续点击时取消上一轮滚动/延时清理，避免旧协程把新点击的高亮提前清掉。
+    var guideJob by remember(column.id) { mutableStateOf<Job?>(null) }
     val onGuideSelect: (String) -> Unit = { tier ->
         // 引导档位一律按 tier 匹配专题：硬编码 topicId 在索引改 id 或同专栏多档位时会跳错卡。
         val topic = column.topics.firstOrNull { it.tier == tier && it.steps.isNotEmpty() }
         if (topic != null) {
             val topBarState = scrollBehavior.state
-            scope.launch {
+            guideJob?.cancel()
+            highlightedTopicId = ""
+            guideJob = scope.launch {
                 // 程序化滚动不会产生 nestedScroll 增量：主动把顶栏收到小标题位置，
                 // 否则跳转后顶栏仍是展开态，透明背景上只剩大标题叠在内容上。
                 launch {
                     val collapsedOffset = topBarState.heightOffsetLimit
-                    if (collapsedOffset != 0f) {
+                    if (collapsedOffset.isUsableTopBarLimit()) {
                         animate(
                             initialValue = topBarState.heightOffset,
                             targetValue = collapsedOffset,
@@ -1352,12 +1365,15 @@ private fun ModuleColumnScreenMiuix(
                 // 程序化滚动过程中 nestedScroll 可能把顶栏 heightOffset 重新写成展开态，
                 // 滚动结束后再对齐一次，确保跳转后仍是收起小标题 + 模糊带。
                 val settledLimit = topBarState.heightOffsetLimit
-                if (settledLimit != 0f && topBarState.heightOffset != settledLimit) {
-                    animate(
-                        initialValue = topBarState.heightOffset,
-                        targetValue = settledLimit,
-                        animationSpec = tween(durationMillis = 200),
-                    ) { value, _ -> topBarState.heightOffset = value }
+                if (settledLimit.isUsableTopBarLimit()) {
+                    topBarState.contentOffset = settledLimit
+                    if (topBarState.heightOffset != settledLimit) {
+                        animate(
+                            initialValue = topBarState.heightOffset,
+                            targetValue = settledLimit,
+                            animationSpec = tween(durationMillis = 200),
+                        ) { value, _ -> topBarState.heightOffset = value }
+                    }
                 }
                 highlightedTopicId = topic.id
                 delay(1500)

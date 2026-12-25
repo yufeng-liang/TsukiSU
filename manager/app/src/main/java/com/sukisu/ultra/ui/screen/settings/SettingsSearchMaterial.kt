@@ -65,7 +65,7 @@ import com.sukisu.ultra.ui.util.stableNavigationBarsPadding
  * 索引数据由 [SettingsSearchIndex] 提供，这里只做过滤和展示；关键字状态留在本页内部，
  * 免得每次输入都把整张设置页重组一遍。
  *
- * 结果排版按用户定的形态：同一个一级页分组的命中项合成一张卡片，组内行之间用 0.5dp
+ * 结果排版按用户定的形态：同一个二级设置页分组的命中项合成一张卡片，组内行之间用 0.5dp
  * 分隔线（模块页那条分隔线的同款厚度），组与组之间是不同卡片。
  */
 @Composable
@@ -81,7 +81,7 @@ internal fun SettingsSearchMaterial(
     val keyword = query.trim()
     // 每次重组重算过滤结果：索引只有几十项，比缓存一张会随语言变化失效的表更省心
     val matched = SettingsSearchIndex.match(entries, keyword)
-    // 命中项按一级页分组；组内保持索引里的原始顺序
+    // 命中项按所在二级页分组；组内保持索引里的原始顺序
     val groups = matched.groupBy { it.groupRes }
     // 分组名长短不一，直接排会让右侧设置项左起点参差；这里量出最长的那个，
     // 所有卡片共用同一列宽，标题就落在同一条竖线上。

@@ -2,6 +2,7 @@ package com.sukisu.ultra.ui.util
 
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.material3.TopAppBarScrollBehavior as MaterialTopAppBarScrollBehavior
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import kotlinx.coroutines.flow.first
@@ -20,6 +21,9 @@ import top.yukonga.miuix.kmp.basic.ScrollBehavior
  * 内容才会从栏下穿过）每做一次程序化滚动，都要手动把顶栏对齐一次。
  */
 
+internal fun Float.isUsableTopBarLimit(): Boolean =
+    isFinite() && this < 0f && this > -10_000f
+
 /**
  * 按 [listState] 当前的真实位置，把顶栏直接写成「该收起」或「该展开」。
  *
@@ -29,7 +33,7 @@ internal fun ScrollBehavior.syncAfterListScroll(listState: LazyListState) {
     val barState = state
     // 顶栏还没量过时 heightOffsetLimit 是 -Float.MAX_VALUE 之类的哨兵值，写进去会把整条栏顶飞。
     val limit = barState.heightOffsetLimit
-    if (!limit.isFinite() || limit >= 0f) return
+    if (!limit.isUsableTopBarLimit()) return
     val scrolled = listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0
     barState.contentOffset = if (scrolled) limit else 0f
     barState.heightOffset = if (scrolled) limit else 0f
@@ -41,7 +45,32 @@ internal fun ScrollBehavior.syncAfterListScroll(listState: LazyListState) {
 internal fun ScrollBehavior.syncAfterScrollOffset(scrollState: ScrollState) {
     val barState = state
     val limit = barState.heightOffsetLimit
-    if (!limit.isFinite() || limit >= 0f) return
+    if (!limit.isUsableTopBarLimit()) return
+    val scrolled = scrollState.value > 0
+    barState.contentOffset = if (scrolled) limit else 0f
+    barState.heightOffset = if (scrolled) limit else 0f
+}
+
+/**
+ * Material 3 版：按 [listState] 当前的真实位置，把大标题顶栏同步成「该收起」或「该展开」。
+ *
+ * `LargeFlexibleTopAppBar` + `exitUntilCollapsedScrollBehavior` 同样只接收嵌套滚动增量，
+ * `scrollToItem` / `bringIntoView` 这类程序化滚动不会上报，必须手动对齐。
+ */
+internal fun MaterialTopAppBarScrollBehavior.syncAfterListScroll(listState: LazyListState) {
+    val barState = state
+    val limit = barState.heightOffsetLimit
+    if (!limit.isUsableTopBarLimit()) return
+    val scrolled = listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0
+    barState.contentOffset = if (scrolled) limit else 0f
+    barState.heightOffset = if (scrolled) limit else 0f
+}
+
+/** Material 3 版：给 `Modifier.verticalScroll` 的页面按滚动偏移同步顶栏。 */
+internal fun MaterialTopAppBarScrollBehavior.syncAfterScrollOffset(scrollState: ScrollState) {
+    val barState = state
+    val limit = barState.heightOffsetLimit
+    if (!limit.isUsableTopBarLimit()) return
     val scrolled = scrollState.value > 0
     barState.contentOffset = if (scrolled) limit else 0f
     barState.heightOffset = if (scrolled) limit else 0f

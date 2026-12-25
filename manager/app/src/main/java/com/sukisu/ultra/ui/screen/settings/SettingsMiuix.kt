@@ -34,6 +34,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -72,8 +73,6 @@ import com.sukisu.ultra.ui.component.profile.TemporaryRootPreferences
 import com.sukisu.ultra.ui.component.rebootlistpopup.rememberRebootAction
 import com.sukisu.ultra.ui.component.rebootlistpopup.rememberRebootChoices
 import com.sukisu.ultra.ui.component.uninstalldialog.UninstallDialog
-import com.sukisu.ultra.ui.screen.builtinzygisk.problemMessage
-import com.sukisu.ultra.ui.screen.builtinzygisk.problemTitle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Icon
@@ -111,6 +110,8 @@ fun SettingPagerMiuix(
     val scrollBehavior = MiuixScrollBehavior()
     val listState = rememberLazyListState()
     var highlightedAnchor by remember { mutableStateOf<String?>(null) }
+    // 每次跳转递增：同一个锚点连续跳也要重新滚动/对齐顶栏
+    var highlightNonce by remember { mutableStateOf(0) }
     val anchorRequesters = remember { mutableMapOf<String, BringIntoViewRequester>() }
     fun requester(anchor: String): BringIntoViewRequester =
         anchorRequesters.getOrPut(anchor) { BringIntoViewRequester() }
@@ -138,20 +139,25 @@ fun SettingPagerMiuix(
         scrollBehavior.syncAfterListScroll(listState)
         delay(80)
         anchorRequesters[requesterAnchor]?.bringIntoView()
-        // bringIntoView 的滚动是异步的，还可能把列表再拉一段（甚至拉回顶部）：
-        // 等它落定后按最终位置再对齐一次，高亮不等这一步。
-        launch {
-            awaitProgrammaticScroll { listState.isScrollInProgress }
-            scrollBehavior.syncAfterListScroll(listState)
-        }
         // 目标行已可见时也播放一次两秒高亮，避免“跳转后没有反馈”
         // 高亮用卡片级锚点：GENERAL/别名会先经 cardFor 归并到实际渲染的卡片或行
         highlightedAnchor = requesterAnchor
+        highlightNonce += 1
         onSectionConsumed(request.token)
+    }
+    // bringIntoView 的滚动可能晚于请求消费落定：放在独立 effect 里（不随 sectionRequest 清空
+    // 被取消），先按当前位置同步一次，再等它真正启动并落定后按最终位置对齐，避免顶栏停在
+    // 展开/透明态。
+    LaunchedEffect(highlightNonce) {
+        if (highlightedAnchor == null) return@LaunchedEffect
+        withFrameNanos { }
+        scrollBehavior.syncAfterListScroll(listState)
+        awaitProgrammaticScroll { listState.isScrollInProgress }
+        scrollBehavior.syncAfterListScroll(listState)
     }
     // 高亮由独立 effect 负责清理：消费请求会让 sectionRequest 变为 null，
     // 若清理仍放在上面的 effect 里，页面切换会把协程取消，高亮状态可能残留。
-    LaunchedEffect(highlightedAnchor, sectionRequest?.token) {
+    LaunchedEffect(highlightNonce) {
         if (highlightedAnchor == null) return@LaunchedEffect
         delay(2_000)
         highlightedAnchor = null

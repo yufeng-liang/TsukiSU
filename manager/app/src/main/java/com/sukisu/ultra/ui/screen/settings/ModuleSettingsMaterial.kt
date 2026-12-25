@@ -82,9 +82,12 @@ internal fun ModuleSettingsMaterial(
     onHighlightConsumed: () -> Unit,
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
+    val scrollState = rememberScrollState()
     // 锚点登记表 + 页面级兜底：锚点指向的行在当前状态下不存在时把高亮消费掉，别让它一直挂着
     val registeredAnchors = LocalSettingsAnchorRegistry.current
     SettingsAnchorFallback(registeredAnchors, highlightAnchor, onHighlightConsumed)
+    // bringIntoView 不经过嵌套滚动，顶栏不会自己收起/展开；跳完按真实偏移对齐一次
+    MaterialSettingsScrollSync(highlightAnchor, scrollBehavior, scrollState)
 
     ExpressiveScaffold(
         topBar = {
@@ -106,7 +109,7 @@ internal fun ModuleSettingsMaterial(
             modifier = Modifier
                 .padding(paddingValues)
                 .nestedScroll(scrollBehavior.nestedScrollConnection)
-                .verticalScroll(rememberScrollState()),
+                .verticalScroll(scrollState),
         ) {
             // 投稿功能风险未解决暂时下线（ModuleContributionPrefs.SUSPENDED），整块一起隐藏。
             // 这两行不是内核能力，所以不挂在 KsuIsValid 里：没 root 也要能看到「安装后提示分享」。

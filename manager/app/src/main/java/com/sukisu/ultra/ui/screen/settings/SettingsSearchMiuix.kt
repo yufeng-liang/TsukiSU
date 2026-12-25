@@ -99,10 +99,10 @@ import com.sukisu.ultra.ui.util.stableSystemBarsForVisualComponents
  * 骨架与设置页其它兄弟页一致：AppScaffold + BlurredBar + TopAppBar，列表接
  * scrollBehavior 的 nestedScroll，自定义背景时整页透明并把背景铺在列表底下。
  *
- * 结果排版按用户定的形态：同一个一级页分组的命中项合成一张 AppCard，组内行之间用
+ * 结果排版按用户定的形态：同一个二级设置页分组的命中项合成一张 AppCard，组内行之间用
  * 0.5dp 分隔线（与模块页「模块信息 / 操作按钮」之间的分隔线同款），组与组之间是不同
  * 卡片。这里刻意在 item 里一次组合多行卡片 —— AGENTS 第 9 条针对的是长列表，而本页
- * 是静态索引（31 项、单卡最多 14 行），分组卡片才是要的视觉。
+ * 是静态索引（二十多项、单卡最多十几行），分组卡片才是要的视觉。
  */
 @Composable
 internal fun SettingsSearchMiuix(
@@ -122,7 +122,7 @@ internal fun SettingsSearchMiuix(
     val keyword = query.trim()
     // 每次重组重算过滤结果：索引只有几十项，比缓存一张会随语言变化失效的表更省心
     val matched = SettingsSearchIndex.match(entries, keyword)
-    // 命中项按一级页分组；组内保持索引里的原始顺序
+    // 命中项按所在二级页分组；组内保持索引里的原始顺序
     val groups = matched.groupBy { it.groupRes }
     // 分组名长短不一，直接排会让右侧设置项左起点参差；这里量出最长的那个，
     // 所有卡片共用同一列宽，标题就落在同一条竖线上。

@@ -189,6 +189,7 @@ import com.sukisu.ultra.ui.util.ImageStorage
 import com.sukisu.ultra.ui.util.ThemePackageStorage
 import com.sukisu.ultra.ui.viewmodel.SettingsViewModel
 import com.sukisu.ultra.ui.util.stableNavigationBars
+import com.sukisu.ultra.ui.util.syncAfterListScroll
 import com.sukisu.ultra.ui.util.stableSafeDrawing
 
 @SuppressLint("AutoboxingStateCreation", "ConfigurationScreenWidthHeight")
@@ -307,6 +308,9 @@ fun ColorPaletteScreenMaterial(
         if (categorySelectionSeen) {
             // Short screens keep the preview and the category box inside the list.
             listState.scrollToItem(if (pinnedHeader) 0 else 2)
+            // 切分类会程序化滚回列表顶部，顶栏不会收到嵌套滚动增量：手动对齐一次，
+            // 否则刚在下面调完色切分类，顶部还停着收起态的小标题。
+            scrollBehavior.syncAfterListScroll(listState)
         } else {
             categorySelectionSeen = true
         }

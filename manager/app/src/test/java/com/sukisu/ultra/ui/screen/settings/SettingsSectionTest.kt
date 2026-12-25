@@ -40,6 +40,9 @@ class SettingsSectionTest {
         assertEquals(SettingsPage.MAINTENANCE, SettingsSection.pageFor("uninstall"))
         // 「更新后不保留安装包」已搬进关于页，page 归属必须跟着走
         assertEquals(SettingsPage.ABOUT, SettingsSection.pageFor("auto_delete_update_apk"))
+        // 检查更新 / 检查模块更新都在关于页
+        assertEquals(SettingsPage.ABOUT, SettingsSection.pageFor("check_update"))
+        assertEquals(SettingsPage.ABOUT, SettingsSection.pageFor("module_check_update"))
         // 一级页上的入口行 / 关于行都必须落回一级页，否则深链会送人去一个没有这一行的页
         assertEquals(SettingsPage.APPEARANCE, SettingsSection.pageFor("module_settings_entry"))
         assertEquals(SettingsPage.APPEARANCE, SettingsSection.pageFor("root_security_entry"))
