@@ -820,19 +820,14 @@ internal fun AiConfigEditorMaterial(
             }
         }
 
-        // ⑥ 权限控制：把原来的访问范围、超级用户控制、写入权限合到一张卡里，
-        // 保留各自的小字说明，子分组之间用分隔线区分，不再各自占一张分组卡片。
+        // ⑥ 权限控制：访问范围的开关直接挂在卡片标题下，超级用户控制、写入权限各自成节，
+        // 子分组之间用分隔线区分，不再各自占一张分组卡片。
         SettingsSection(
             title = stringResource(R.string.ai_permissions_section),
-            subtitle = stringResource(R.string.ai_permissions_section_summary),
             modifier = focusReadScope,
             highlighted = highlight == AiSettingsTarget.ReadScope ||
                 highlight == AiSettingsTarget.WriteScope,
         ) {
-            PermissionSubsectionHeader(
-                title = stringResource(R.string.ai_scope_section),
-                subtitle = stringResource(R.string.ai_scope_summary),
-            )
             // 开关列表与顺序全部来自能力登记表，新增能力不用再改这里。
             AiCapabilityRegistry.section(AiCapabilitySection.SCOPE).forEach { spec ->
                 AiCapabilityToggleRow(
@@ -850,7 +845,6 @@ internal fun AiConfigEditorMaterial(
 
             PermissionSubsectionHeader(
                 title = stringResource(R.string.ai_superuser_section),
-                subtitle = stringResource(R.string.ai_superuser_section_summary),
             )
             AiCapabilityRegistry.section(AiCapabilitySection.SUPERUSER).forEach { spec ->
                 AiCapabilityToggleRow(
@@ -872,7 +866,6 @@ internal fun AiConfigEditorMaterial(
             ) {
                 PermissionSubsectionHeader(
                     title = stringResource(R.string.ai_write_section),
-                    subtitle = null,
                 )
                 AiCapabilityRegistry.section(AiCapabilitySection.WRITE).forEach { spec ->
                     AiCapabilityToggleRow(
@@ -996,27 +989,17 @@ internal fun AiConfigEditorMaterial(
     }
 }
 
-/** 权限控制大卡内部的小标题与说明，比分组标题低一级，避免看起来像又开了一张卡。 */
+/** 权限控制大卡内部的小标题，比分组标题低一级，避免看起来像又开了一张卡。 */
 @Composable
 private fun PermissionSubsectionHeader(
     title: String,
-    subtitle: String?,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        if (subtitle != null) {
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
+    Text(
+        text = title,
+        style = MaterialTheme.typography.titleSmall,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.onSurface,
+    )
 }
 
 /** 设置页分组卡片与组内子卡片统一使用的圆角。 */

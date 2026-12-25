@@ -2611,7 +2611,6 @@
     <string name="ai_page_kpm">KPM</string>
     <string name="ai_page_permissions">權限控制</string>
     <string name="ai_permissions_section">權限控制</string>
-    <string name="ai_permissions_section_summary">集中管理助手可讀取的資料範圍、超級使用者控制與寫入權限。未開啟的權限助手無法使用；開啟高風險權限或執行敏感操作前都會先請求確認。</string>
     <string name="ai_question_expand">展開</string>
     <string name="ai_question_collapse">收合</string>
     <string name="ai_go_to_page_action">前往</string>

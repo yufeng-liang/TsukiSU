@@ -843,28 +843,17 @@ internal fun AiConfigEditorMiuix(
         }
         }
 
-        // 权限控制：原来的访问范围、超级用户控制、写入权限合成一张卡，
-        // 保留各自的小字说明，子分组之间用分隔线区分。
+        // 权限控制：访问范围的开关直接挂在卡片标题下，超级用户控制、写入权限各自成节，
+        // 子分组之间用分隔线区分。
         AiSettingsCardMiuix(
             modifier = focusReadScope,
             highlighted = highlight == AiSettingsTarget.ReadScope ||
                 highlight == AiSettingsTarget.WriteScope,
         ) {
             // 卡片级标题：与 Material 主题及同页「行为偏好」卡片口径一致。
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = stringResource(R.string.ai_permissions_section),
-                    style = MiuixTheme.textStyles.title4,
-                )
-                Text(
-                    text = stringResource(R.string.ai_permissions_section_summary),
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = colorScheme.onSurfaceVariantSummary,
-                )
-            }
-            PermissionSubsectionHeaderMiuix(
-                title = stringResource(R.string.ai_scope_section),
-                subtitle = stringResource(R.string.ai_scope_summary),
+            Text(
+                text = stringResource(R.string.ai_permissions_section),
+                style = MiuixTheme.textStyles.title4,
             )
             // 开关列表与顺序全部来自能力登记表，新增能力不用再改这里。
             AiCapabilityRegistry.section(AiCapabilitySection.SCOPE).forEach { spec ->
@@ -884,7 +873,6 @@ internal fun AiConfigEditorMiuix(
 
             PermissionSubsectionHeaderMiuix(
                 title = stringResource(R.string.ai_superuser_section),
-                subtitle = stringResource(R.string.ai_superuser_section_summary),
             )
             AiCapabilityRegistry.section(AiCapabilitySection.SUPERUSER).forEach { spec ->
                 AiCapabilityToggleRowMiuix(
@@ -907,7 +895,6 @@ internal fun AiConfigEditorMiuix(
             ) {
                 PermissionSubsectionHeaderMiuix(
                     title = stringResource(R.string.ai_write_section),
-                    subtitle = null,
                 )
                 AiCapabilityRegistry.section(AiCapabilitySection.WRITE).forEach { spec ->
                     AiCapabilityToggleRowMiuix(
@@ -1086,27 +1073,17 @@ internal fun AiConfigEditorMiuix(
     // 联网搜索与 MCP 由设置页以独立分组卡片承载（见 AiSettingsScreen）。
 }
 
-/** 权限控制大卡内部的小标题与说明，比分组标题低一级，避免看起来像又开了一张卡。 */
+/** 权限控制大卡内部的小标题，比分组标题低一级，避免看起来像又开了一张卡。 */
 @Composable
 private fun PermissionSubsectionHeaderMiuix(
     title: String,
-    subtitle: String?,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(
-            text = title,
-            style = MiuixTheme.textStyles.body1,
-            fontWeight = FontWeight.SemiBold,
-            color = colorScheme.onBackground,
-        )
-        if (subtitle != null) {
-            Text(
-                text = subtitle,
-                style = MiuixTheme.textStyles.footnote1,
-                color = colorScheme.onSurfaceVariantSummary,
-            )
-        }
-    }
+    Text(
+        text = title,
+        style = MiuixTheme.textStyles.body1,
+        fontWeight = FontWeight.SemiBold,
+        color = colorScheme.onBackground,
+    )
 }
 
 @Composable

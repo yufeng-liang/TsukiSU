@@ -1706,7 +1706,6 @@
     <string name="ai_page_permissions">Controles de permissão</string>
     <string name="ai_page_read_scope">Escopos de acesso</string>
     <string name="ai_permissions_section">Controles de permissão</string>
-    <string name="ai_permissions_section_summary">Gerencie os dados que o assistente pode ler, o controle de superusuário e as permissões de escrita. Permissões desativadas bloqueiam o assistente; ativar permissões de risco ou executar ações sensíveis sempre pede confirmação.</string>
     <string name="ai_question_expand">Expandir</string>
     <string name="ai_question_collapse">Recolher</string>
     <string name="ai_share_already_exported">Exportado anteriormente</string>

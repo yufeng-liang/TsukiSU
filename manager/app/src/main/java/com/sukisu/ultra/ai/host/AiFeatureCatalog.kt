@@ -1217,8 +1217,8 @@ object AiFeatureCatalog : AiFeatureService {
         "search" -> AiSettingsTarget.Search
         "mcp" -> AiSettingsTarget.Mcp
         "read_scope", "read" -> AiSettingsTarget.ReadScope
-        // 访问范围、超级用户控制、写入权限现合并为「权限控制」一张卡，
-        // permissions 类别名落到卡片顶部（访问范围）并高亮整张权限卡。
+        // 访问范围开关、超级用户控制、写入权限现合并为「权限控制」一张卡，
+        // permissions 类别名落到卡片顶部（访问范围开关区）并高亮整张权限卡。
         "permissions", "permission", "permission_controls" -> AiSettingsTarget.ReadScope
         "write_scope", "write" -> AiSettingsTarget.WriteScope
         "behavior", "behaviour" -> AiSettingsTarget.Behavior

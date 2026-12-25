@@ -488,7 +488,6 @@
     <string name="ai_page_permissions">権限管理</string>
     <string name="ai_page_read_scope">アクセス範囲</string>
     <string name="ai_permissions_section">権限管理</string>
-    <string name="ai_permissions_section_summary">アシスタントが読み取れるデータ範囲、スーパーユーザー制御、書き込み権限をまとめて管理します。オフにした権限は使用できず、高リスクな権限の有効化や機密操作の実行前には確認を求めます。</string>
     <string name="ai_question_expand">展開</string>
     <string name="ai_question_collapse">折りたたむ</string>
     <string name="ai_share_already_exported">すでにエクスポート済み</string>

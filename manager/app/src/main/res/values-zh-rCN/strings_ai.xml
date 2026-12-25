@@ -166,8 +166,6 @@
   <string name="ai_thinking_low">低</string>
   <string name="ai_thinking_medium">中</string>
   <string name="ai_thinking_high">高</string>
-  <string name="ai_scope_section">访问范围</string>
-  <string name="ai_scope_summary">未开启的范围助手无法读取。root 还会限制所有依赖 root 的工具。</string>
   <string name="ai_allow_root">允许使用 root 权限</string>
   <string name="ai_allow_root_summary">允许助手使用依赖 root 的工具。默认关闭；每次请求也可以在对话权限卡片中临时允许。</string>
   <string name="ai_allow_superuser">允许访问超级用户数据</string>
@@ -181,7 +179,6 @@
   <string name="ai_write_section">写入权限</string>
   <string name="ai_behavior_section">行为偏好</string>
   <string name="ai_permissions_section">权限控制</string>
-  <string name="ai_permissions_section_summary">集中管理助手能读取的数据范围、超级用户控制与写入权限。未开启的权限助手无法使用；开启高风险权限或执行敏感操作前都会先请求确认。</string>
   <string name="ai_setup_required">AI 助手尚未配置。进入设置填写 API 地址和模型。</string>
   <string name="ai_setup_disabled">AI 助手已关闭。请在设置中启用。</string>
   <string name="ai_open_settings">打开设置</string>
@@ -246,7 +243,6 @@
   <string name="ai_allow_theme_read">允许读取主题数据</string>
   <string name="ai_allow_theme_read_summary">读取外观、颜色、布局和自定义文字设置。</string>
   <string name="ai_superuser_section">超级用户控制</string>
-  <string name="ai_superuser_section_summary">为指定应用授予或撤销 root，并切换全局 su 模式。临时 root 支持 1 秒到 7 天，0 表示重启前有效。这些操作都会强制确认。</string>
   <string name="ai_allow_superuser_root">允许控制应用永久 root</string>
   <string name="ai_allow_superuser_root_summary">允许助手为你指定的应用授予或撤销永久 root。</string>
   <string name="ai_allow_superuser_temp_root">允许控制应用临时 root</string>

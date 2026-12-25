@@ -167,8 +167,6 @@
   <string name="ai_thinking_low">Low</string>
   <string name="ai_thinking_medium">Medium</string>
   <string name="ai_thinking_high">High</string>
-  <string name="ai_scope_section">Access scopes</string>
-  <string name="ai_scope_summary">Disabled scopes cannot be read by the assistant. Root also gates every root-backed tool.</string>
   <string name="ai_allow_root">Allow root access</string>
   <string name="ai_allow_root_summary">Let the assistant use root-backed tools. Off by default; each request can also be granted from the chat card.</string>
   <string name="ai_allow_superuser">Allow superuser data</string>
@@ -182,7 +180,6 @@
   <string name="ai_write_section">Write permissions</string>
   <string name="ai_behavior_section">Behaviour preferences</string>
   <string name="ai_permissions_section">Permission controls</string>
-  <string name="ai_permissions_section_summary">Manage the data the assistant can read, superuser control and write permissions. Disabled permissions block the assistant, and enabling high-risk permissions or running sensitive actions always asks for confirmation.</string>
   <string name="ai_setup_required">The assistant is not configured. Open settings to add an API address and model.</string>
   <string name="ai_setup_disabled">The assistant is disabled. Enable it in settings.</string>
   <string name="ai_open_settings">Open settings</string>
@@ -247,7 +244,6 @@
   <string name="ai_allow_theme_read">Allow theme data</string>
   <string name="ai_allow_theme_read_summary">Read appearance, colors, layout and custom text settings.</string>
   <string name="ai_superuser_section">Superuser control</string>
-  <string name="ai_superuser_section_summary">Grant or revoke root for a specified app and switch the global su mode. Temporary root supports 1 second to 7 days; 0 means until reboot. These actions always ask for confirmation.</string>
   <string name="ai_allow_superuser_root">Allow permanent app root control</string>
   <string name="ai_allow_superuser_root_summary">Let the assistant grant or revoke permanent root for the app you specify.</string>
   <string name="ai_allow_superuser_temp_root">Allow temporary app root control</string>

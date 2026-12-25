@@ -1813,7 +1813,7 @@
     ]
    },
    "body": {
-    "zh": "首页 AI 助手卡片进入聊天页：可对话、解释名词、查设置入口、查看管理器环境，并按「权限控制」里开启的访问范围、超级用户控制与写入权限调用主题、拓展、模块、超级用户等本机工具。支持聊天内刷写模块：从本地文件、系统文件选择器、直链或模块源（模块商店）发起，解析或预检后弹确认卡；进度卡显示阶段/进度、日志尾部与音量键提示，点开日志浮层能看完整输出并重启、软重启或卸载残留。写入、刷写等会改动设备的操作默认要先确认（模块刷写强制确认，不能关闭），只读查询直接返回。回答底部显示可折叠的参考引用区域，帮助引用可点开对应条目或跳转页面；会话可新建、切换、删除，回答可分享导出为图片或 Markdown。",
+    "zh": "首页 AI 助手卡片进入聊天页：可对话、解释名词、查设置入口、查看管理器环境，并按「权限控制」里开启的访问范围开关、超级用户控制与写入权限调用主题、拓展、模块、超级用户等本机工具。支持聊天内刷写模块：从本地文件、系统文件选择器、直链或模块源（模块商店）发起，解析或预检后弹确认卡；进度卡显示阶段/进度、日志尾部与音量键提示，点开日志浮层能看完整输出并重启、软重启或卸载残留。写入、刷写等会改动设备的操作默认要先确认（模块刷写强制确认，不能关闭），只读查询直接返回。回答底部显示可折叠的参考引用区域，帮助引用可点开对应条目或跳转页面；会话可新建、切换、删除，回答可分享导出为图片或 Markdown。",
     "en": "The Home AI card opens chat: talk, explain terms, find settings, inspect the manager environment, and use local tools for theme, extensions, modules and superuser only within the access scopes, superuser controls and write permissions enabled under Permission controls. It can also flash a module in chat from a local file, system picker, direct link or module source (store); it resolves or pre-checks the package and shows a confirmation card, the progress card shows stage/progress, a log tail and volume-key prompts, and the log sheet shows full output with reboot, soft reboot or cleanup of leftovers. Writes/flashes and other device-changing actions ask for confirmation by default (module flashing always requires it and cannot be turned off); read-only queries return directly. Replies show a collapsible citations area at the bottom: help citations open the entry or jump to its page. Sessions can be created, switched and deleted, and answers can be shared/exported as images or Markdown."
    },
    "path": {
@@ -1863,8 +1863,8 @@
     ]
    },
    "body": {
-    "zh": "AI 设置页从上到下依次是：启用 AI 助手总开关；AI 提供商（切换/新增/编辑/删除提供商，主模型、测试连接、推理强度、快速模型、生图模型与高级选项）；联网搜索；MCP 服务器；自定义指令（可选，含预设）；行为偏好（包含上下文、流式输出、工具调用、代码执行、历史与思考、Token 用量、发送后滚动方式等）；权限控制（把访问范围、超级用户控制和写入权限合在一张卡里，用分隔线区分，写入权限含「每次修改前确认」）。不同会话可用不同模型；访问范围决定助手能读取哪些本机信息，超级用户控制与写入权限决定它能执行或修改什么。",
-    "en": "AI settings, top to bottom: the Enable AI assistant switch; AI providers (switch/add/edit/delete providers, main model, test connection, reasoning effort, fast model, image model and advanced options); Web search; MCP servers; Custom instructions (optional, with presets); Behaviour preferences (context, streaming, tool calling, code execution, history & thinking, token usage, scroll-after-send mode, etc.); and Permission controls, which merges access scopes, superuser controls and write permissions into one card separated by dividers, with “Confirm before each change” under writes. Sessions can use different models; access scopes decide what local info the assistant can read, while superuser controls and write permissions decide what it may run or change."
+    "zh": "AI 设置页从上到下依次是：启用 AI 助手总开关；AI 提供商（切换/新增/编辑/删除提供商，主模型、测试连接、推理强度、快速模型、生图模型与高级选项）；联网搜索；MCP 服务器；自定义指令（可选，含预设）；行为偏好（包含上下文、流式输出、工具调用、代码执行、历史与思考、Token 用量、发送后滚动方式等）；权限控制（把访问范围开关、超级用户控制和写入权限合在一张卡里，用分隔线区分，写入权限含「每次修改前确认」）。不同会话可用不同模型；访问范围决定助手能读取哪些本机信息，超级用户控制与写入权限决定它能执行或修改什么。",
+    "en": "AI settings, top to bottom: the Enable AI assistant switch; AI providers (switch/add/edit/delete providers, main model, test connection, reasoning effort, fast model, image model and advanced options); Web search; MCP servers; Custom instructions (optional, with presets); Behaviour preferences (context, streaming, tool calling, code execution, history & thinking, token usage, scroll-after-send mode, etc.); and Permission controls, which merges the access-scope switches, superuser controls and write permissions into one card separated by dividers, with “Confirm before each change” under writes. Sessions can use different models; access scopes decide what local info the assistant can read, while superuser controls and write permissions decide what it may run or change."
    },
    "path": {
     "zh": "AI 助手 → 聊天页设置图标",
