@@ -168,7 +168,7 @@
     <string name="settings_pager_gesture_cross_axis">跨軸攔截</string>
     <string name="settings_pager_gesture_ios_like">iOS 風格</string>
     <string name="settings_transition_style">轉場風格</string>
-    <string name="settings_transition_style_summary">頁面切換時播放的過渡動畫。一鏡到底會把卡片、清單項目連續展開為詳情頁，並在支援的裝置上跟隨預測性返回手勢縮放；自訂背景時退回 MIUIX</string>
+    <string name="settings_transition_style_summary">頁面切換時播放的過渡動畫。一鏡到底會把卡片、清單項目連續展開為詳情頁，並在支援的裝置上跟隨預測性返回手勢縮放；一鏡到底在自訂背景時退回 MIUIX</string>
     <string name="settings_transition_style_miuix">MIUIX</string>
     <string name="settings_transition_style_aosp">AOSP</string>
     <string name="settings_transition_style_one_shot">一鏡到底</string>

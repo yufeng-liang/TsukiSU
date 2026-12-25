@@ -77,6 +77,10 @@ internal fun AiModuleFlashDialogMiuix(
 ) {
     if (!show) return
     val oneShotKey = remember(state?.id) { moduleFlashOneShotKey(state?.id) }
+    // 本弹窗用 squircle 自绘表面，不像 SulogMiuix 使用官方玻璃 OverlayDialog，因此 Material /
+    // Miuix 都保留同一条 Frame 路径：禁用/无锚点时控制器退化为无动画，targetColor 透明所以
+    // 不画底板，只画 0.32 自绘遮罩（稳态表面由内容 squircle 自绘），不会出现平台遮罩和
+    // Frame 遮罩叠加，也不影响 Sulog 的玻璃回退。
     val oneShot = rememberOneShotCardDialogController(oneShotKey, onDismiss)
     val requestClose = { oneShot.requestClose() }
     val surfaceColor = colorScheme.surface

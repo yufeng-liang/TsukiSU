@@ -292,7 +292,7 @@
     <string name="settings_pager_gesture_cross_axis">Cross-axis</string>
     <string name="settings_pager_gesture_ios_like">iOS-like</string>
     <string name="settings_transition_style">Transition style</string>
-    <string name="settings_transition_style_summary">Animation played when switching pages. One-shot expands cards and list items into detail pages and follows the predictive back gesture when available; custom backgrounds fall back to MIUIX.</string>
+    <string name="settings_transition_style_summary">Animation played when switching pages. One-shot expands cards and list items into detail pages and follows the predictive back gesture when available; One-shot falls back to MIUIX when a custom background is set.</string>
     <string name="settings_transition_style_miuix">MIUIX</string>
     <string name="settings_transition_style_aosp">AOSP</string>
     <string name="settings_transition_style_one_shot">One-shot</string>

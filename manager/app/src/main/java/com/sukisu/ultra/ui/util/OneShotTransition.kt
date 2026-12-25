@@ -34,7 +34,8 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
  *   源已滚出/不可见时由库回落为居中缩放淡出；
  * - 目标页背景必须是不透明且与 `containerColor` 一致的页面底色，否则库会退回到默认 MIUIX 转场。
  *
- * 关闭时 [oneShotSource] 直接返回原 Modifier，不产生任何节点开销。
+ * 未启用一镜到底（MIUIX / AOSP 风格，或自定义背景导致的降级）时 [oneShotSource] 直接返回原
+ * Modifier，不产生任何节点开销。
  */
 val LocalOneShotTransitionEnabled = compositionLocalOf { false }
 

@@ -13,9 +13,26 @@ import com.sukisu.ultra.ui.util.NavTransitionStyle
  * 迁移后删掉旧 `enable_one_shot_transition`，后续读写只认 `nav_transition_style`。
  */
 internal object NavTransitionPrefs {
+    const val PREFS_NAME = "settings"
     const val KEY_STYLE = "nav_transition_style"
     const val KEY_LEGACY_ONE_SHOT = "enable_one_shot_transition"
     const val KEY_MIGRATED = "nav_transition_style_unified_v1"
+
+    /**
+     * 判断一份设置备份快照是否来自「统一转场风格之前」的旧版本。
+     *
+     * 新版本导出会带上 [KEY_MIGRATED]；旧版本没有这个标记，但可能带旧风格或旧开关。
+     * 恢复这种旧快照时，如果直接合并进已经迁移过的新版本 prefs，本机已有的
+     * `KEY_MIGRATED=true` 会让 [resolve] 的快路径跳过迁移，旧备份里的值就会被误读。
+     * 因此恢复侧需要先清掉本机标记（和可能残留的旧开关），让首次读取重新迁移。
+     */
+    fun isLegacyBackupSnapshot(files: Map<String, Map<String, Any>>): Boolean {
+        val settings = files[PREFS_NAME] ?: return false
+        // 只有真正完成过迁移（marker == true）的新快照才走新格式快路径；marker 缺失或为 false
+        // 都按旧快照处理，让恢复后的首次读取重新执行迁移。
+        if (settings[KEY_MIGRATED] == true) return false
+        return KEY_STYLE in settings || KEY_LEGACY_ONE_SHOT in settings
+    }
 
     /** 新安装默认：实验分支的主效果，一镜到底。 */
     val DEFAULT_STYLE: Int = NavTransitionStyle.ONE_SHOT.value

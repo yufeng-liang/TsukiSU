@@ -209,7 +209,7 @@ object AdaptiveThemeStore {
             data.topBarStyle?.let { repo.topBarStyle = it.coerceIn(0, 2) }
             data.topBarPillFade?.let { repo.topBarPillFade = it }
             data.enableNavigationBadge?.let { repo.enableNavigationBadge = it }
-            data.enablePredictiveBack?.let { repo.enablePredictiveBack = it }
+            data.enablePredictiveBack?.let { PredictiveBackSettings.apply(repo, it) }
             data.enableSwipeDismiss?.let { repo.enableSwipeDismiss = it }
             data.enableBlur?.let { repo.enableBlur = it }
             data.enableProgressiveBlur?.let { repo.enableProgressiveBlur = it }

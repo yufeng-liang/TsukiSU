@@ -84,6 +84,9 @@ internal fun AiModuleFlashDialogMaterial(
 ) {
     if (!show) return
     val oneShotKey = remember(state?.id) { moduleFlashOneShotKey(state?.id) }
+    // 与 Miuix 侧保持同一条 Frame 路径（内容自带圆角表面，不涉及 Sulog 的玻璃 Overlay 回退）：
+    // 非一镜到底或无锚点时控制器退化为 progress=1，Frame 只画目标底色 + 0.32 自绘遮罩，
+    // 不播放共享元素动画；见 Miuix 侧同名注释。
     val oneShot = rememberOneShotCardDialogController(oneShotKey, onDismiss)
     val requestClose = { oneShot.requestClose() }
     val surfaceColor = MaterialTheme.colorScheme.surfaceContainerLow

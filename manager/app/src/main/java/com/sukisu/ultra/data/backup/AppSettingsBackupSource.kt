@@ -2,6 +2,7 @@ package com.sukisu.ultra.data.backup
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.sukisu.ultra.data.repository.NavTransitionPrefs
 import com.sukisu.ultra.ksuApp
 import org.json.JSONArray
 import org.json.JSONObject
@@ -368,6 +369,7 @@ class AppSettingsBackupSource(
             private fun apply(snapshot: AppSettingsSnapshot, mode: RestoreMode): AppSettingsWriteResult {
                 var mismatchedTotal = 0
                 val staged = mutableListOf<StagedFile>()
+                val legacyNavTransition = NavTransitionPrefs.isLegacyBackupSnapshot(snapshot.files)
                 // 按 FILES 走而不是按 snapshot.files 走：归档里没提到的文件（备份时是空的），
                 // 覆盖模式下同样要清掉本机后来加进去的键，否则「覆盖」只覆盖了一半。
                 FILES.forEach { name ->
@@ -378,6 +380,18 @@ class AppSettingsBackupSource(
                     var pending = 0
                     var removed = 0
                     var mismatched = 0
+                    var internalCleanup = false
+                    // 旧版本的转场风格/旧开关没有迁移标记；若只做 MERGE，本机已存在的
+                    // KEY_MIGRATED=true 会把它们拦住，导致首次读取不再迁移。这里先把本机
+                    // 标记、旧开关和旧风格都清掉，让快照里的值（或旧默认）重新经过
+                    // NavTransitionPrefs.resolve。旧风格也要清：旧快照可能只存了旧开关
+                    // 没存过风格，不能让本机的新 ONE_SHOT 残留盖过旧默认 AOSP。
+                    if (name == NavTransitionPrefs.PREFS_NAME && legacyNavTransition) {
+                        editor.remove(NavTransitionPrefs.KEY_MIGRATED)
+                        editor.remove(NavTransitionPrefs.KEY_LEGACY_ONE_SHOT)
+                        editor.remove(NavTransitionPrefs.KEY_STYLE)
+                        internalCleanup = true
+                    }
                     if (mode == RestoreMode.OVERWRITE) {
                         all.forEach { (key, raw) ->
                             if (skipOnRestore(key) || key in values) return@forEach
@@ -406,7 +420,7 @@ class AppSettingsBackupSource(
                         pending++
                     }
                     mismatchedTotal += mismatched
-                    if (pending == 0 && removed == 0) return@forEach
+                    if (pending == 0 && removed == 0 && !internalCleanup) return@forEach
                     staged += StagedFile(editor, pending, removed)
                 }
                 var applied = 0

@@ -2,6 +2,7 @@
 
 package com.sukisu.ultra
 
+import android.app.Activity
 import android.app.Application
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -9,6 +10,9 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ApplicationInfo
 import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.UserManager
 import android.system.Os
 import android.util.Log
@@ -35,6 +39,7 @@ import com.sukisu.ultra.BuildConfig
 import okhttp3.Cache
 import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
+import java.lang.ref.WeakReference
 import java.util.concurrent.TimeUnit
 import org.lsposed.hiddenapibypass.HiddenApiBypass
 import java.io.File
@@ -61,6 +66,83 @@ class KernelSUApplication : Application(), ViewModelStoreOwner, coil.ImageLoader
                 method.invoke(appInfo, enable)
             }
         }
+
+        /**
+         * 把预测性返回开关同步到当前进程的 [ApplicationInfo]。
+         *
+         * Android 14+ 系统读取的是 ApplicationInfo 上的内存标记；已创建的 Activity 窗口不会
+         * 自动刷新 OnBackInvokedDispatcher，值真正变化时还需要 [recreateCurrentActivity]。
+         * 低于 Android 14 没有这个隐藏字段，统一按原行为忽略。
+         */
+        fun applyPredictiveBackFlag(enabled: Boolean) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return
+            HiddenApiBypass.addHiddenApiExemptions(
+                "Landroid/content/pm/ApplicationInfo;->setEnableOnBackInvokedCallback",
+            )
+            setEnableOnBackInvokedCallback(ksuApp.applicationInfo, enabled)
+        }
+
+        /** 在当前 Activity 上按需重建窗口，让新的预测性返回标记生效；可在任意线程调用。 */
+        fun recreateCurrentActivity(activity: Activity? = null) {
+            val target = activity?.takeUnless { it.isFinishing || it.isDestroyed }
+                ?: ksuApp.resumedActivity()
+            if (target == null) {
+                // App 在后台（没有 resumed Activity）时改了预测性返回开关：已创建的窗口不会
+                // 自动刷新 OnBackInvokedDispatcher，等下次回到前台再补一次重建。
+                ksuApp.pendingRecreateOnResume = true
+                return
+            }
+            ksuApp.pendingRecreateOnResume = false
+            val action = Runnable {
+                if (!target.isFinishing && !target.isDestroyed) target.recreate()
+            }
+            if (Looper.myLooper() == Looper.getMainLooper()) {
+                action.run()
+            } else {
+                Handler(Looper.getMainLooper()).post(action)
+            }
+        }
+    }
+
+    /** 记录当前前台（resumed）Activity，供没有 Context 的 AI/主题恢复路径按需 recreate。 */
+    @Volatile
+    private var resumedActivityRef: WeakReference<Activity>? = null
+
+    /** 后台期间改过预测性返回开关，等下一个 Activity resume 后补重建。 */
+    @Volatile
+    private var pendingRecreateOnResume = false
+
+    private fun installActivityTracker() {
+        registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
+            override fun onActivityResumed(activity: Activity) {
+                resumedActivityRef = WeakReference(activity)
+                if (pendingRecreateOnResume) {
+                    pendingRecreateOnResume = false
+                    // 等本次 resume 流程走完再重建，避免在生命周期分发中途重入。
+                    Handler(Looper.getMainLooper()).post {
+                        if (!activity.isFinishing && !activity.isDestroyed) activity.recreate()
+                    }
+                }
+            }
+
+            override fun onActivityPaused(activity: Activity) {
+                if (resumedActivityRef?.get() === activity) resumedActivityRef = null
+            }
+
+            override fun onActivityDestroyed(activity: Activity) {
+                if (resumedActivityRef?.get() === activity) resumedActivityRef = null
+            }
+
+            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
+            override fun onActivityStarted(activity: Activity) = Unit
+            override fun onActivityStopped(activity: Activity) = Unit
+            override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+        })
+    }
+
+    internal fun resumedActivity(): Activity? {
+        val activity = resumedActivityRef?.get() ?: return null
+        return activity.takeUnless { it.isFinishing || it.isDestroyed }
     }
 
     /**
@@ -196,6 +278,7 @@ class KernelSUApplication : Application(), ViewModelStoreOwner, coil.ImageLoader
     override fun onCreate() {
         super.onCreate()
         ksuApp = this
+        installActivityTracker()
         if (AiFeatureBridge.isAvailable) AiFeatureBridge.install(ManagerAiHost(this))
 
         if (isUserUnlocked()) {
@@ -252,9 +335,7 @@ class KernelSUApplication : Application(), ViewModelStoreOwner, coil.ImageLoader
             }
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                val enable = SettingsRepositoryImpl().enablePredictiveBack
-                HiddenApiBypass.addHiddenApiExemptions("Landroid/content/pm/ApplicationInfo;->setEnableOnBackInvokedCallback")
-                setEnableOnBackInvokedCallback(applicationInfo, enable)
+                applyPredictiveBackFlag(SettingsRepositoryImpl().enablePredictiveBack)
             }
 
             registerAppListReceiver()

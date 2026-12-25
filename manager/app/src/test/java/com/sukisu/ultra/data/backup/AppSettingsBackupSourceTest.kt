@@ -1,5 +1,9 @@
 package com.sukisu.ultra.data.backup
 
+import com.sukisu.ultra.ai.FakeContext
+import com.sukisu.ultra.data.repository.NavTransitionPrefs
+import com.sukisu.ultra.data.repository.SettingsRepositoryImpl
+import com.sukisu.ultra.ui.util.NavTransitionStyle
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -223,6 +227,263 @@ class AppSettingsBackupSourceTest {
         // 模式要原样传到写侧：覆盖要删归档里没有的键，兼容一个都不能删。
         assertEquals(RestoreMode.OVERWRITE, seenMode)
         assertEquals(4, outcome.removed)
+    }
+
+    @Test
+    fun `merge restore of legacy snapshot clears unified marker so migration reruns`() = runBlocking {
+        val context = FakeContext()
+        val prefs = context.prefs("settings")
+        // 模拟已升级并迁移过的新版本：本机 marker 为 true、当前是一镜到底。
+        prefs.edit()
+            .putInt(NavTransitionPrefs.KEY_STYLE, NavTransitionStyle.ONE_SHOT.value)
+            .putBoolean(NavTransitionPrefs.KEY_MIGRATED, true)
+            .apply()
+
+        // 旧备份：用户选过 MIUIX，旧一镜到底开关没有显式写过（旧默认 true）。
+        val legacy = AppSettingsSnapshot(
+            mapOf(
+                "settings" to mapOf(
+                    NavTransitionPrefs.KEY_STYLE to NavTransitionStyle.MIUIX.value,
+                ),
+            ),
+        )
+        val json = AppSettingsBackupSource.render(legacy).toByteArray(Charsets.UTF_8)
+        val src = AppSettingsBackupSource(
+            reader = { legacy },
+            writer = AppSettingsBackupSource.writer(context),
+        )
+
+        val outcome = src.restore(entry(), null, ByteArrayInputStream(json)).getOrThrow()
+
+        assertTrue(outcome.success)
+        assertFalse(
+            "恢复旧快照后应清掉本机的新迁移标记，让首次读取重新迁移",
+            prefs.rawContains(NavTransitionPrefs.KEY_MIGRATED),
+        )
+        assertFalse(prefs.rawContains(NavTransitionPrefs.KEY_LEGACY_ONE_SHOT))
+        val repo = SettingsRepositoryImpl(
+            prefsProvider = { prefs },
+            themeAccessPrefsProvider = { context.prefs("theme_device_access") },
+            themeTokenEncryptor = { "v1:" + it.reversed() },
+            themeTokenDecryptor = { raw ->
+                if (raw.startsWith("v1:")) raw.removePrefix("v1:").reversed() else null
+            },
+        )
+        assertEquals(
+            "旧 MIUIX + 旧开关默认开按旧版实际效果应迁到 ONE_SHOT，而不是停在 MIUIX",
+            NavTransitionStyle.ONE_SHOT.value,
+            repo.navTransitionStyle,
+        )
+        assertTrue("首次读取迁移后必须重新落盘迁移标记", prefs.rawContains(NavTransitionPrefs.KEY_MIGRATED))
+        assertEquals(
+            NavTransitionStyle.ONE_SHOT.value,
+            prefs.rawValue(NavTransitionPrefs.KEY_STYLE) as Int,
+        )
+    }
+
+    @Test
+    fun `merge restore of legacy snapshot keeps base style when old one-shot switch was off`() = runBlocking {
+        val context = FakeContext()
+        val prefs = context.prefs("settings")
+        prefs.edit()
+            .putInt(NavTransitionPrefs.KEY_STYLE, NavTransitionStyle.ONE_SHOT.value)
+            .putBoolean(NavTransitionPrefs.KEY_MIGRATED, true)
+            .apply()
+
+        val legacy = AppSettingsSnapshot(
+            mapOf(
+                "settings" to mapOf(
+                    NavTransitionPrefs.KEY_STYLE to NavTransitionStyle.MIUIX.value,
+                    NavTransitionPrefs.KEY_LEGACY_ONE_SHOT to false,
+                ),
+            ),
+        )
+        val json = AppSettingsBackupSource.render(legacy).toByteArray(Charsets.UTF_8)
+        val outcome = AppSettingsBackupSource(
+            reader = { legacy },
+            writer = AppSettingsBackupSource.writer(context),
+        ).restoreWithMode(entry(), null, ByteArrayInputStream(json), RestoreMode.MERGE).getOrThrow()
+
+        assertTrue(outcome.success)
+        val repo = SettingsRepositoryImpl(
+            prefsProvider = { prefs },
+            themeAccessPrefsProvider = { context.prefs("theme_device_access") },
+            themeTokenEncryptor = { "v1:" + it.reversed() },
+            themeTokenDecryptor = { raw ->
+                if (raw.startsWith("v1:")) raw.removePrefix("v1:").reversed() else null
+            },
+        )
+        assertEquals(NavTransitionStyle.MIUIX.value, repo.navTransitionStyle)
+        assertTrue("旧开关明确关闭时迁移后仍应留下标记", prefs.rawContains(NavTransitionPrefs.KEY_MIGRATED))
+        assertFalse(prefs.rawContains(NavTransitionPrefs.KEY_LEGACY_ONE_SHOT))
+    }
+
+    @Test
+    fun `merge restore of legacy snapshot without stored style uses old style default`() = runBlocking {
+        val context = FakeContext()
+        val prefs = context.prefs("settings")
+        prefs.edit()
+            .putInt(NavTransitionPrefs.KEY_STYLE, NavTransitionStyle.ONE_SHOT.value)
+            .putBoolean(NavTransitionPrefs.KEY_MIGRATED, true)
+            .apply()
+
+        // 旧版可能只写过一镜到底开关、没写过风格；旧开关关 + 旧默认风格应回到 AOSP。
+        val legacy = AppSettingsSnapshot(
+            mapOf(
+                "settings" to mapOf(
+                    NavTransitionPrefs.KEY_LEGACY_ONE_SHOT to false,
+                ),
+            ),
+        )
+        val json = AppSettingsBackupSource.render(legacy).toByteArray(Charsets.UTF_8)
+        val outcome = AppSettingsBackupSource(
+            reader = { legacy },
+            writer = AppSettingsBackupSource.writer(context),
+        ).restore(entry(), null, ByteArrayInputStream(json)).getOrThrow()
+
+        assertTrue(outcome.success)
+        val repo = SettingsRepositoryImpl(
+            prefsProvider = { prefs },
+            themeAccessPrefsProvider = { context.prefs("theme_device_access") },
+            themeTokenEncryptor = { "v1:" + it.reversed() },
+            themeTokenDecryptor = { raw ->
+                if (raw.startsWith("v1:")) raw.removePrefix("v1:").reversed() else null
+            },
+        )
+        assertEquals(
+            "旧快照没存风格时不能让本机残留的 ONE_SHOT 盖过旧默认 AOSP",
+            NavTransitionStyle.AOSP.value,
+            repo.navTransitionStyle,
+        )
+        assertTrue(prefs.rawContains(NavTransitionPrefs.KEY_MIGRATED))
+        assertFalse(prefs.rawContains(NavTransitionPrefs.KEY_LEGACY_ONE_SHOT))
+    }
+
+    @Test
+    fun `overwrite restore of legacy snapshot clears local marker and remigrates`() = runBlocking {
+        val context = FakeContext()
+        val prefs = context.prefs("settings")
+        prefs.edit()
+            .putInt(NavTransitionPrefs.KEY_STYLE, NavTransitionStyle.ONE_SHOT.value)
+            .putBoolean(NavTransitionPrefs.KEY_MIGRATED, true)
+            .apply()
+
+        val legacy = AppSettingsSnapshot(
+            mapOf(
+                "settings" to mapOf(
+                    NavTransitionPrefs.KEY_STYLE to NavTransitionStyle.MIUIX.value,
+                    NavTransitionPrefs.KEY_LEGACY_ONE_SHOT to false,
+                ),
+            ),
+        )
+        val json = AppSettingsBackupSource.render(legacy).toByteArray(Charsets.UTF_8)
+        val outcome = AppSettingsBackupSource(
+            reader = { legacy },
+            writer = AppSettingsBackupSource.writer(context),
+        ).restoreWithMode(entry(), null, ByteArrayInputStream(json), RestoreMode.OVERWRITE).getOrThrow()
+
+        assertTrue(outcome.success)
+        // 覆盖模式额外删掉归档里没有的本机 marker，计 1 个 removed；快照里的风格与旧开关写入结果见下。
+        assertEquals(1, outcome.removed)
+        assertEquals(0, outcome.typeMismatch)
+        assertFalse(prefs.rawContains(NavTransitionPrefs.KEY_MIGRATED))
+        assertEquals(
+            NavTransitionStyle.MIUIX.value,
+            prefs.rawValue(NavTransitionPrefs.KEY_STYLE),
+        )
+        assertEquals(false, prefs.rawValue(NavTransitionPrefs.KEY_LEGACY_ONE_SHOT))
+        val repo = SettingsRepositoryImpl(
+            prefsProvider = { prefs },
+            themeAccessPrefsProvider = { context.prefs("theme_device_access") },
+            themeTokenEncryptor = { "v1:" + it.reversed() },
+            themeTokenDecryptor = { raw ->
+                if (raw.startsWith("v1:")) raw.removePrefix("v1:").reversed() else null
+            },
+        )
+        assertEquals(NavTransitionStyle.MIUIX.value, repo.navTransitionStyle)
+        assertTrue(prefs.rawContains(NavTransitionPrefs.KEY_MIGRATED))
+        assertFalse(prefs.rawContains(NavTransitionPrefs.KEY_LEGACY_ONE_SHOT))
+    }
+
+    @Test
+    fun `merge restore of snapshot with marker false reruns migration`() = runBlocking {
+        val context = FakeContext()
+        val prefs = context.prefs("settings")
+        prefs.edit()
+            .putInt(NavTransitionPrefs.KEY_STYLE, NavTransitionStyle.ONE_SHOT.value)
+            .putBoolean(NavTransitionPrefs.KEY_MIGRATED, true)
+            .apply()
+
+        // 非规范快照：marker 明确为 false（不能算已迁移），旧开关明确关闭，应重新按旧口径迁移。
+        val legacy = AppSettingsSnapshot(
+            mapOf(
+                "settings" to mapOf(
+                    NavTransitionPrefs.KEY_STYLE to NavTransitionStyle.MIUIX.value,
+                    NavTransitionPrefs.KEY_LEGACY_ONE_SHOT to false,
+                    NavTransitionPrefs.KEY_MIGRATED to false,
+                ),
+            ),
+        )
+        val json = AppSettingsBackupSource.render(legacy).toByteArray(Charsets.UTF_8)
+        val outcome = AppSettingsBackupSource(
+            reader = { legacy },
+            writer = AppSettingsBackupSource.writer(context),
+        ).restore(entry(), null, ByteArrayInputStream(json)).getOrThrow()
+
+        assertTrue(outcome.success)
+        assertEquals(false, prefs.rawValue(NavTransitionPrefs.KEY_MIGRATED))
+        val repo = SettingsRepositoryImpl(
+            prefsProvider = { prefs },
+            themeAccessPrefsProvider = { context.prefs("theme_device_access") },
+            themeTokenEncryptor = { "v1:" + it.reversed() },
+            themeTokenDecryptor = { raw ->
+                if (raw.startsWith("v1:")) raw.removePrefix("v1:").reversed() else null
+            },
+        )
+        assertEquals(NavTransitionStyle.MIUIX.value, repo.navTransitionStyle)
+        assertEquals(true, prefs.rawValue(NavTransitionPrefs.KEY_MIGRATED))
+        assertFalse(prefs.rawContains(NavTransitionPrefs.KEY_LEGACY_ONE_SHOT))
+    }
+
+    @Test
+    fun `merge restore of current snapshot respects unified style without rerunning migration`() = runBlocking {
+        val context = FakeContext()
+        val prefs = context.prefs("settings")
+        prefs.edit()
+            .putInt(NavTransitionPrefs.KEY_STYLE, NavTransitionStyle.ONE_SHOT.value)
+            .putBoolean(NavTransitionPrefs.KEY_MIGRATED, true)
+            .apply()
+
+        val current = AppSettingsSnapshot(
+            mapOf(
+                "settings" to mapOf(
+                    NavTransitionPrefs.KEY_STYLE to NavTransitionStyle.MIUIX.value,
+                    NavTransitionPrefs.KEY_MIGRATED to true,
+                ),
+            ),
+        )
+        val json = AppSettingsBackupSource.render(current).toByteArray(Charsets.UTF_8)
+        val outcome = AppSettingsBackupSource(
+            reader = { current },
+            writer = AppSettingsBackupSource.writer(context),
+        ).restore(entry(), null, ByteArrayInputStream(json)).getOrThrow()
+
+        assertTrue(outcome.success)
+        val repo = SettingsRepositoryImpl(
+            prefsProvider = { prefs },
+            themeAccessPrefsProvider = { context.prefs("theme_device_access") },
+            themeTokenEncryptor = { "v1:" + it.reversed() },
+            themeTokenDecryptor = { raw ->
+                if (raw.startsWith("v1:")) raw.removePrefix("v1:").reversed() else null
+            },
+        )
+        assertEquals(
+            "带统一标记的新备份必须原样保留用户选定的 MIUIX，不能被旧迁移重折成 ONE_SHOT",
+            NavTransitionStyle.MIUIX.value,
+            repo.navTransitionStyle,
+        )
+        assertTrue(prefs.rawContains(NavTransitionPrefs.KEY_MIGRATED))
+        assertFalse(prefs.rawContains(NavTransitionPrefs.KEY_LEGACY_ONE_SHOT))
     }
 
     @Test

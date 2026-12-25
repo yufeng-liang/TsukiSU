@@ -640,7 +640,8 @@ class SettingsRepositoryImpl internal constructor(
                 prefs.getInt(NavTransitionPrefs.KEY_STYLE, NavTransitionPrefs.DEFAULT_STYLE),
             )
         }
-        set(value) {
+        set(value) = synchronized(prefs) {
+            // 与一次性迁移共用 prefs 监视器：避免迁移 commit 与用户刚改的选择交错时互相覆盖。
             prefs.edit {
                 putInt(NavTransitionPrefs.KEY_STYLE, NavTransitionPrefs.normalize(value))
                 putBoolean(NavTransitionPrefs.KEY_MIGRATED, true)
@@ -650,7 +651,9 @@ class SettingsRepositoryImpl internal constructor(
 
     private fun ensureNavTransitionStyleMigrated() {
         if (prefs.getBoolean(NavTransitionPrefs.KEY_MIGRATED, false)) return
-        synchronized(this) {
+        // 锁在 SharedPreferences 对象上而不是 this：SettingsRepositoryImpl 在项目里有多处实例，
+        // 锁 this 只能防同一实例重入；锁 prefs 才能让多实例共享同一份迁移临界区。
+        synchronized(prefs) {
             if (prefs.getBoolean(NavTransitionPrefs.KEY_MIGRATED, false)) return
             val storedStyle = if (prefs.contains(NavTransitionPrefs.KEY_STYLE)) {
                 prefs.getInt(NavTransitionPrefs.KEY_STYLE, NavTransitionPrefs.LEGACY_DEFAULT_STYLE)
@@ -670,10 +673,18 @@ class SettingsRepositoryImpl internal constructor(
                 legacyOneShot = legacyOneShot,
                 alreadyMigrated = false,
             )
-            prefs.edit {
+            // 迁移结果必须同步落盘：旧开关/旧风格只允许被改写一次；异步 apply 在进程被立刻
+            // 杀掉时可能重跑迁移，把用户在此期间刚选的新风格又折回旧默认。
+            // 注意：commit 失败时不要回滚内存里的 marker/旧 key——只回滚 marker 会让下一次
+            // 读取按“旧开关缺失=默认开”重新解析，可能把用户明确保留的 MIUIX 误折成 ONE_SHOT。
+            // 保持内存已迁移状态直到进程结束，冷启动再从磁盘旧值重跑一次迁移是安全的。
+            val committed = prefs.edit().apply {
                 putInt(NavTransitionPrefs.KEY_STYLE, migratedStyle)
                 putBoolean(NavTransitionPrefs.KEY_MIGRATED, true)
                 remove(NavTransitionPrefs.KEY_LEGACY_ONE_SHOT)
+            }.commit()
+            if (!committed) {
+                Log.w("Settings", "failed to persist nav transition migration; will retry on next cold start")
             }
         }
     }

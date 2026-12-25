@@ -1,7 +1,6 @@
 package com.sukisu.ultra.ui.screen.colorpalette
 
 import android.net.Uri
-import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -15,7 +14,6 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.dropUnlessResumed
 import com.sukisu.ultra.ui.viewmodel.sharedSettingsViewModel
-import com.sukisu.ultra.KernelSUApplication
 import com.sukisu.ultra.ui.LocalUiMode
 import com.sukisu.ultra.ui.UiMode
 import com.sukisu.ultra.ui.navigation3.LocalNavigator
@@ -28,7 +26,6 @@ import com.sukisu.ultra.ui.component.themeimport.ThemeImportDialog
 fun ColorPaletteScreen(section: String? = null, importUri: String? = null) {
     val navigator = LocalNavigator.current
     val context = LocalContext.current
-    val activity = LocalActivity.current
     val viewModel = sharedSettingsViewModel()
     // The page state is projected in the view model, so nothing is parsed while composing.
     val state by viewModel.colorPaletteState.collectAsStateWithLifecycle()
@@ -68,11 +65,7 @@ fun ColorPaletteScreen(section: String? = null, importUri: String? = null) {
         onSetTopBarStyle = viewModel::setTopBarStyle,
         onSetTopBarPillFade = viewModel::setTopBarPillFade,
         onSetEnableNavigationBadge = viewModel::setEnableNavigationBadge,
-        onSetEnablePredictiveBack = {
-            viewModel.setEnablePredictiveBack(it)
-            KernelSUApplication.setEnableOnBackInvokedCallback(context.applicationInfo, it)
-            activity?.recreate()
-        },
+        onSetEnablePredictiveBack = viewModel::setEnablePredictiveBack,
         onSetEnableSwipeDismiss = viewModel::setEnableSwipeDismiss,
         onSetNavTransitionStyle = viewModel::setNavTransitionStyle,
         onSetPagerInterceptionMode = viewModel::setPagerInterceptionMode,

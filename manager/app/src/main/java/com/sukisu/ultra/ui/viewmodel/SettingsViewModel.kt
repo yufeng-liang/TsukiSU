@@ -68,6 +68,7 @@ import com.sukisu.ultra.ui.util.HomeCardStickerTransform
 import com.sukisu.ultra.ui.util.HomeCardImageStyle
 import com.sukisu.ultra.ui.util.HomeLayout
 import com.sukisu.ultra.ui.util.NavTransitionStyle
+import com.sukisu.ultra.ui.util.PredictiveBackSettings
 import com.sukisu.ultra.ui.util.HomeStatusAlignment
 import com.sukisu.ultra.ui.util.HomeStatusStyle
 import com.sukisu.ultra.ui.util.ImportedTheme
@@ -1891,7 +1892,7 @@ homePillScale = if (options.homeCardDisplay) source.homePillScale else null,
         if (options.interactionBehavior) {
             predictiveBack = data.enablePredictiveBack ?: repo.enablePredictiveBack
             swipeDismiss = data.enableSwipeDismiss ?: repo.enableSwipeDismiss
-            repo.enablePredictiveBack = predictiveBack
+            PredictiveBackSettings.apply(repo, predictiveBack, context.findActivity())
             repo.enableSwipeDismiss = swipeDismiss
 
             data.pagerInterceptionMode?.let { mode ->
@@ -3212,7 +3213,7 @@ homePillScale = repo.homePillScale,
     }
 
     fun setEnablePredictiveBack(enabled: Boolean) {
-        repo.enablePredictiveBack = enabled
+        PredictiveBackSettings.apply(repo, enabled)
         _uiState.update { it.copy(enablePredictiveBack = enabled) }
     }
 

@@ -10,6 +10,7 @@ import com.sukisu.ultra.ui.screen.module.ModuleNameSort
 import com.sukisu.ultra.ui.screen.modulerepo.RepoSort
 import com.sukisu.ultra.ui.util.ImageStorage
 import com.sukisu.ultra.ui.util.LocaleHelper
+import com.sukisu.ultra.ui.util.PredictiveBackSettings
 import com.sukisu.ultra.ui.util.setBuiltinZygiskEnabled
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
@@ -550,7 +551,7 @@ object AiSettingsController : AiSettingsService {
             key = "enable_predictive_back",
             description = "use the predictive back gesture on Android 14 and newer",
             getter = { repo -> repo.enablePredictiveBack },
-            setter = { repo, value -> repo.enablePredictiveBack = value },
+            setter = { repo, value -> PredictiveBackSettings.apply(repo, value) },
         ),
         booleanSetting(
             key = "enable_swipe_dismiss",
@@ -560,7 +561,7 @@ object AiSettingsController : AiSettingsService {
         ),
         integerSetting(
             key = "nav_transition_style",
-            description = "page transition style: 0 MIUIX, 1 AOSP, 2 one-shot (clamped to 0-2)",
+            description = "page transition style: 0 MIUIX, 1 AOSP, 2 one-shot (must be 0-2)",
             getter = { repo -> repo.navTransitionStyle },
             setter = { repo, value -> repo.navTransitionStyle = value },
             min = 0,

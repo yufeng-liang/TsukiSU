@@ -11,10 +11,10 @@ import androidx.core.content.FileProvider
 import androidx.core.graphics.toColorInt
 import com.materialkolor.PaletteStyle
 import com.materialkolor.dynamiccolor.ColorSpec
-import com.sukisu.ultra.KernelSUApplication
 import com.sukisu.ultra.data.repository.SettingsRepository
 import com.sukisu.ultra.data.repository.SettingsRepositoryImpl
 import com.sukisu.ultra.ksuApp
+import com.sukisu.ultra.ui.util.PredictiveBackSettings
 import com.sukisu.ultra.ui.theme.ColorMode
 import com.sukisu.ultra.ui.util.AdaptiveThemeStore
 import com.sukisu.ultra.ui.util.AppearanceOverlayStore
@@ -243,8 +243,7 @@ object AiThemeController : AiThemeService {
                     "predictive_back requires Android 14 (API 34) or newer"
                 }
                 val enabled = text.toBooleanValue()
-                repo.enablePredictiveBack = enabled
-                KernelSUApplication.setEnableOnBackInvokedCallback(ksuApp.applicationInfo, enabled)
+                PredictiveBackSettings.apply(repo, enabled)
             }
 
             "swipe_dismiss" -> repo.enableSwipeDismiss = text.toBooleanValue()

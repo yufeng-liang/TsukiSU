@@ -123,7 +123,10 @@ internal object AiImageOneShotOriginStore {
 
 /**
  * 在缩略图可组合项里调用：缩略图的窗口位置 / 占位图 / 圆角变化时更新实时登记，
- * 离开组合时注销。看图浮层关闭时会按当前页对应的 key 查这张缩略图的最新位置。
+ * 离开组合或切到非一镜到底风格时注销。
+ *
+ * 关闭/非 ONE_SHOT 时与页面/弹窗锚点保持一致：立即清理同 key 的旧登记并短路，
+ * 不再挂 SideEffect 更新，也不再让 [onAiImageBoundsChanged] 挂位置监听。
  */
 @Composable
 internal fun RegisterAiImageOneShot(
@@ -135,14 +138,24 @@ internal fun RegisterAiImageOneShot(
     targetHorizontalPaddingDp: Float = 0f,
     targetVerticalPaddingDp: Float = 0f,
 ) {
-    if (originKey == null) return
+    val key = originKey ?: return
+    val enabled = LocalOneShotTransitionEnabled.current
     val ownerView = LocalView.current
-    DisposableEffect(originKey) {
-        onDispose { AiImageOneShotOriginStore.remove(originKey) }
+    DisposableEffect(key, enabled) {
+        if (!enabled) {
+            // 切到 MIUIX/AOSP 或自定义背景时清掉上一次启用时留下的锚点，避免全局表残留。
+            AiImageOneShotOriginStore.remove(key)
+        }
+        onDispose {
+            if (enabled) {
+                AiImageOneShotOriginStore.remove(key)
+            }
+        }
     }
+    if (!enabled) return
     SideEffect {
         AiImageOneShotOriginStore.update(
-            key = originKey,
+            key = key,
             bounds = bounds,
             cornerRadiusDp = cornerRadiusDp,
             placeholder = placeholder,
@@ -159,8 +172,11 @@ internal fun RegisterAiImageOneShot(
  * 依赖页面窗口与 Dialog 窗口都铺满全屏（`usePlatformDefaultWidth = false` 且
  * `decorFitsSystemWindows = false`）处于同一坐标系，调用方不要改成带默认边距的 Dialog。
  */
-internal fun Modifier.onAiImageBoundsChanged(onBounds: (Rect) -> Unit): Modifier =
-    onGloballyPositioned { onBounds(it.boundsInWindow()) }
+@Composable
+internal fun Modifier.onAiImageBoundsChanged(onBounds: (Rect) -> Unit): Modifier {
+    if (!LocalOneShotTransitionEnabled.current) return this
+    return onGloballyPositioned { onBounds(it.boundsInWindow()) }
+}
 
 internal class AiImageOneShotController(
     initialOrigin: AiImageOneShotOrigin?,

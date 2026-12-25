@@ -123,10 +123,18 @@ internal fun RegisterOneShotCardOrigin(
     containerColor: Color,
 ) {
     if (originKey == null) return
+    val enabled = LocalOneShotTransitionEnabled.current
     val ownerView = LocalView.current
-    DisposableEffect(originKey) {
-        onDispose { OneShotCardOriginStore.remove(originKey) }
+    DisposableEffect(originKey, enabled) {
+        if (!enabled) {
+            // 调用方通常已用 enabled 门控短路；这里再兜底一次，兼容任何直接调用者并清残留。
+            OneShotCardOriginStore.remove(originKey)
+        }
+        onDispose {
+            if (enabled) OneShotCardOriginStore.remove(originKey)
+        }
     }
+    if (!enabled) return
     SideEffect {
         OneShotCardOriginStore.update(
             key = originKey,
@@ -143,7 +151,7 @@ internal fun RegisterOneShotCardOrigin(
  *
  * 放在卡片外层 padding 之后、surface/clip 之前；[cornerRadius] 与 [containerColor]
  * 填卡片实际的圆角和底色，展开起点才能和静止态对齐。
- * 一镜到底开关关闭时直接短路，不挂布局监听也不登记源信息。
+ * 未启用一镜到底（转场风格非 ONE_SHOT，或自定义背景降级）时直接短路，不挂布局监听也不登记源信息。
  */
 @Composable
 fun Modifier.oneShotDialogSource(
@@ -250,7 +258,7 @@ internal class OneShotCardDialogController(
     }
 
     /**
-     * 关闭弹窗：优先缩回源卡片当前实时位置；源卡片滚出屏幕/已被回收、开关关闭、
+     * 关闭弹窗：优先缩回源卡片当前实时位置；源卡片滚出屏幕/已被回收、一镜到底未启用、
      * 或弹窗还没拿到可用锚点时直接关闭（不播半截动画）。
      */
     fun requestClose(animate: Boolean = true) {

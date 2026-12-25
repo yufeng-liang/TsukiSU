@@ -456,6 +456,11 @@ private fun SulogDetailDialog(
     onDismiss: () -> Unit,
 ) {
     val originKey = remember(entry.key) { sulogOneShotKey(entry.key) }
+    // Material 侧没有 Miuix 的玻璃 Overlay 变体，统一保留这一条 Frame 路径：一镜到底未启用
+    // 或找不到源卡片时，rememberOneShotCardDialogController 退化为无动画（progress=1），
+    // Frame 只画 targetColor 底板与 0.32 自绘遮罩、不再挂锚点监听；DisableDialogDimBehind
+    // 与这条路径配套关闭平台遮罩。Miuix 侧为了保留官方玻璃表面/动效，会在 SulogMiuix 里
+    // 回到 OverlayDialog（见 SulogDetailDialog），两边的差异是有意的。
     val oneShot = rememberOneShotCardDialogController(originKey, onDismiss)
     val requestClose = { oneShot.requestClose() }
     Dialog(

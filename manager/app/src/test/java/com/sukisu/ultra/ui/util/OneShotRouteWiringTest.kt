@@ -3,6 +3,7 @@ package com.sukisu.ultra.ui.util
 import com.sukisu.ultra.ui.navigation3.Route
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -56,6 +57,11 @@ class OneShotRouteWiringTest {
             .filter { Route::class.java.isAssignableFrom(it) }
             .mapNotNull { it.simpleName }
             .toSet()
+
+    /** `.../manager/app/src/main`：包含 java/ 与 res/，旧引用扫描覆盖这两棵树。 */
+    private fun appMainRoot(root: File): File = File(root, "../../../..").canonicalFile
+
+    private fun resRoot(root: File): File = File(appMainRoot(root), "res")
 
     /** 找到 openParenIndex 之后配对右括号，返回括号内的参数文本。 */
     private fun balancedArgs(text: String, openParenIndex: Int): String {
@@ -251,62 +257,186 @@ class OneShotRouteWiringTest {
             Regex("""val oneShotActive = isOneShot && !backgroundActive""").containsMatchIn(main),
         )
         assertTrue(
-            "NavDisplay 全局转场必须覆盖 ONE_SHOT 分支",
-            Regex("""NavTransitionStyle\.ONE_SHOT ->[\s\S]*?oneShotTransition \?: MiuixDefaultKeepCovered""")
-                .containsMatchIn(main),
-        )
-        assertTrue(
             "LocalOneShotTransitionEnabled 必须由 oneShotActive 注入",
             Regex("""CompositionLocalProvider\(LocalOneShotTransitionEnabled provides oneShotActive\)""")
                 .containsMatchIn(main),
         )
 
-        val staleSwitchReferences = root.walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
-            .filter { file ->
-                val text = file.readText()
-                text.contains("enableOneShotTransition") ||
-                    text.contains("settings_one_shot_transition") ||
-                    text.contains("onSetOneShotTransition")
-            }
-            .map { it.relativeTo(root).path }
-            .sorted()
-            .toList()
-        assertEquals(
-            "旧独立开关的代码引用必须清干净（只保留迁移用的旧 prefs key 字符串）：" + staleSwitchReferences,
-            emptyList<String>(),
-            staleSwitchReferences,
-        )
-
         val miuixUi = File(root, "ui/screen/colorpalette/ColorPaletteScreenMiuix.kt").readText()
         val materialUi = File(root, "ui/screen/colorpalette/ColorPaletteScreenMaterial.kt").readText()
-        assertTrue(
-            "MIUIX 设置页转场风格下拉必须包含第三项一镜到底",
-            miuixUi.contains("settings_transition_style_one_shot"),
-        )
-        assertTrue(
-            "Material 设置页转场风格下拉必须包含第三项一镜到底",
-            materialUi.contains("settings_transition_style_one_shot"),
-        )
-        assertFalse("MIUIX 设置页不应再保留独立一镜到底开关", miuixUi.contains("settings_one_shot_transition"))
-        assertFalse("Material 设置页不应再保留独立一镜到底开关", materialUi.contains("settings_one_shot_transition"))
-        assertFalse("Material 设置页不应再保留 onSetOneShotTransition", materialUi.contains("onSetOneShotTransition"))
+        for ((label, ui) in listOf("MIUIX 设置页" to miuixUi, "Material 设置页" to materialUi)) {
+            assertTrue(
+                "$label 转场风格下拉必须包含三项",
+                ui.contains("settings_transition_style_miuix") &&
+                    ui.contains("settings_transition_style_aosp") &&
+                    ui.contains("settings_transition_style_one_shot"),
+            )
+            val miuixIndex = ui.indexOf("settings_transition_style_miuix")
+            val aospIndex = ui.indexOf("settings_transition_style_aosp")
+            val oneShotIndex = ui.indexOf("settings_transition_style_one_shot")
+            assertTrue(
+                "$label 下拉顺序必须与枚举一致：MIUIX -> AOSP -> ONE_SHOT",
+                miuixIndex >= 0 && miuixIndex < aospIndex && aospIndex < oneShotIndex,
+            )
+            assertFalse("$label 不应再保留独立一镜到底开关", ui.contains("settings_one_shot_transition"))
+            assertFalse("$label 不应再保留 onSetOneShotTransition", ui.contains("onSetOneShotTransition"))
+        }
 
-        val valuesStrings = File(root, "../../../../res/values/strings.xml").canonicalFile
+        val valuesStrings = File(resRoot(root), "values/strings.xml").canonicalFile
         assertTrue("英文资源缺少第三项文案", valuesStrings.readText().contains("settings_transition_style_one_shot"))
-        val zhStrings = File(root, "../../../../res/values-zh-rCN/strings.xml").canonicalFile
+        val zhStrings = File(resRoot(root), "values-zh-rCN/strings.xml").canonicalFile
         assertTrue("中文资源缺少一镜到底选项文案", zhStrings.readText().contains("name=\"settings_transition_style_one_shot\">一镜到底<"))
-        val staleStringResources = File(root, "../../../../res").canonicalFile
-            .walkTopDown()
-            .filter { it.isFile && it.extension == "xml" }
-            .filter { it.readText().contains("settings_one_shot_transition") }
-            .map { it.relativeTo(File(root, "../../../../res").canonicalFile).path }
+    }
+
+    @Test
+    fun navTransitionStyleFromValueLocksRuntimeEnumMappingAndInvalidFallback() {
+        assertEquals(NavTransitionStyle.MIUIX, NavTransitionStyle.fromValue(0))
+        assertEquals(NavTransitionStyle.AOSP, NavTransitionStyle.fromValue(1))
+        assertEquals(NavTransitionStyle.ONE_SHOT, NavTransitionStyle.fromValue(2))
+        assertEquals(NavTransitionStyle.MIUIX, NavTransitionStyle.fromValue(99))
+        assertEquals(NavTransitionStyle.MIUIX, NavTransitionStyle.fromValue(-1))
+    }
+
+    @Test
+    fun transitionStyleBranchesAreMutuallyExclusiveAndBackgroundFallsBack() {
+        val main = File(sourceRoot(), "ui/MainActivity.kt").readText()
+        val miuixBranch = Regex("""NavTransitionStyle\.MIUIX\s*->([\s\S]*?)NavTransitionStyle\.AOSP\s*->""")
+            .find(main)?.groupValues?.get(1)
+        val aospBranch = Regex("""NavTransitionStyle\.AOSP\s*->([\s\S]*?)NavTransitionStyle\.ONE_SHOT\s*->""")
+            .find(main)?.groupValues?.get(1)
+        val oneShotBranch = Regex("""NavTransitionStyle\.ONE_SHOT\s*->([\s\S]*?)val navBackdropColor""")
+            .find(main)?.groupValues?.get(1)
+
+        assertNotNull("MainActivity 必须保留三个互斥的 NavTransitionStyle 分支", miuixBranch)
+        assertNotNull("MainActivity 必须保留三个互斥的 NavTransitionStyle 分支", aospBranch)
+        assertNotNull("MainActivity 必须保留三个互斥的 NavTransitionStyle 分支", oneShotBranch)
+        val miuix = miuixBranch ?: error("missing MIUIX branch")
+        val aosp = aospBranch ?: error("missing AOSP branch")
+        val oneShot = oneShotBranch ?: error("missing ONE_SHOT branch")
+
+        assertTrue("MIUIX 分支必须保留基础转场", miuix.contains("MiuixDefaultKeepCovered"))
+        assertFalse("MIUIX 分支不能混入 oneShotTransition", miuix.contains("oneShotTransition"))
+        assertTrue("AOSP 分支必须保留基础转场", aosp.contains("AospTransition"))
+        assertFalse("AOSP 分支不能混入 oneShotTransition", aosp.contains("oneShotTransition"))
+
+        assertTrue(
+            "ONE_SHOT 分支必须先处理自定义背景：退回 BackgroundNavTransition",
+            Regex("""if \(backgroundActive\)\s*\{\s*BackgroundNavTransition\s*\}""")
+                .containsMatchIn(oneShot),
+        )
+        assertTrue(
+            "ONE_SHOT 非自定义背景必须走 Expansion，并保留首帧兜底",
+            oneShot.contains("oneShotTransition ?: MiuixDefaultKeepCovered"),
+        )
+    }
+
+    @Test
+    fun staleSwitchReferencesAreGoneFromMainSourcesAndResources() {
+        val mainRoot = appMainRoot(sourceRoot())
+        assertTrue("app main root not found at $mainRoot", mainRoot.isDirectory)
+        val staleTokens = listOf(
+            "enableOneShotTransition",
+            "settings_one_shot_transition",
+            "onSetOneShotTransition",
+            "enable_one_shot_transition",
+        )
+        val legacyKeyOwner = "java/com/sukisu/ultra/data/repository/NavTransitionPrefs.kt"
+        val findings = mainRoot.walkTopDown()
+            .filter { it.isFile && it.extension in setOf("kt", "java", "xml") }
+            .filter { file ->
+                val text = file.readText()
+                val relative = file.relativeTo(mainRoot).invariantSeparatorsPath
+                staleTokens.any { token ->
+                    if (token == "enable_one_shot_transition" && relative == legacyKeyOwner) {
+                        false
+                    } else {
+                        text.contains(token)
+                    }
+                }
+            }
+            .map { it.relativeTo(mainRoot).invariantSeparatorsPath }
             .sorted()
             .toList()
         assertEquals(
-            "旧独立开关文案（含 _summary 变体）应从所有语言资源中移除：" + staleStringResources,
+            "旧独立开关的代码/资源引用必须在 src/main 全目录清干净（旧 prefs key 仅允许留在 NavTransitionPrefs.kt）：" +
+                findings,
             emptyList<String>(),
-            staleStringResources,
+            findings,
+        )
+    }
+
+    @Test
+    fun predictiveBackChangesGoThroughUnifiedEntryPoint() {
+        val root = sourceRoot()
+        val directAssignments = root.walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .filter { it.name != "PredictiveBackSettings.kt" && it.name != "SettingsRepositoryImpl.kt" }
+            .filter { file ->
+                Regex("""\.enablePredictiveBack\s*=(?!=)""")
+                    .containsMatchIn(file.readText())
+            }
+            .map { it.relativeTo(root).invariantSeparatorsPath }
+            .sorted()
+            .toList()
+        assertEquals(
+            "enablePredictiveBack 必须在 PredictiveBackSettings 里统一写 repo，不允许散落直接赋值：" + directAssignments,
+            emptyList<String>(),
+            directAssignments,
+        )
+        val directBackFlagCalls = root.walkTopDown()
+            .filter { it.isFile && it.extension == "kt" && it.name != "KernelSUApplication.kt" }
+            .filter { Regex("""setEnableOnBackInvokedCallback\s*\(""").containsMatchIn(it.readText()) }
+            .map { it.relativeTo(root).invariantSeparatorsPath }
+            .sorted()
+            .toList()
+        assertEquals(
+            "底层 setEnableOnBackInvokedCallback 只能由 KernelSUApplication 封装，其它入口必须走 PredictiveBackSettings：" +
+                directBackFlagCalls,
+            emptyList<String>(),
+            directBackFlagCalls,
+        )
+        val directRecreateCalls = root.walkTopDown()
+            .filter {
+                it.isFile && it.extension == "kt" &&
+                    it.name != "KernelSUApplication.kt" && it.name != "PredictiveBackSettings.kt"
+            }
+            .filter { Regex("""recreateCurrentActivity\s*\(""").containsMatchIn(it.readText()) }
+            .map { it.relativeTo(root).invariantSeparatorsPath }
+            .sorted()
+            .toList()
+        assertEquals(
+            "recreateCurrentActivity 只能由统一入口 PredictiveBackSettings 调用：" + directRecreateCalls,
+            emptyList<String>(),
+            directRecreateCalls,
+        )
+        val requiredCallers = listOf(
+            "ai/host/AiSettingsController.kt" to "PredictiveBackSettings.apply(repo, value)",
+            "ai/host/AiThemeController.kt" to "PredictiveBackSettings.apply(repo, enabled)",
+            "ui/util/AdaptiveTheme.kt" to "PredictiveBackSettings.apply(repo, it)",
+            "ui/viewmodel/SettingsViewModel.kt" to "PredictiveBackSettings.apply(repo, enabled)",
+        )
+        for ((path, needle) in requiredCallers) {
+            assertTrue(
+                "$path 必须通过 PredictiveBackSettings 统一入口修改预测性返回",
+                File(root, path).readText().contains(needle),
+            )
+        }
+        val colorPaletteScreen = File(root, "ui/screen/colorpalette/ColorPaletteScreen.kt").readText()
+        assertFalse(
+            "ColorPaletteScreen 不应再直接调用底层 setEnableOnBackInvokedCallback/recreate",
+            colorPaletteScreen.contains("setEnableOnBackInvokedCallback") ||
+                colorPaletteScreen.contains(".recreate()"),
+        )
+        val predictiveBackSettings = File(root, "ui/util/PredictiveBackSettings.kt").readText()
+        assertTrue(
+            "Android 14 以下不应因预测性返回开关重建 Activity",
+            predictiveBackSettings.contains("Build.VERSION_CODES.UPSIDE_DOWN_CAKE"),
+        )
+        val application = File(root, "KernelSUApplication.kt").readText()
+        assertTrue(
+            "后台改预测性返回开关后应等回到前台补一次 recreate",
+            application.contains("pendingRecreateOnResume") &&
+                application.contains("onActivityPaused"),
         )
     }
 
@@ -328,6 +458,22 @@ class OneShotRouteWiringTest {
         assertTrue(
             "oneShotDialogSource 必须读取 LocalOneShotTransitionEnabled 短路",
             Regex("""fun Modifier\.oneShotDialogSource\([\s\S]*?if \(!LocalOneShotTransitionEnabled\.current\) return this""")
+                .containsMatchIn(dialogSource),
+        )
+        val imageSource = File(root, "ai/AiImageOneShot.kt").readText()
+        assertTrue(
+            "RegisterAiImageOneShot 必须在禁用一镜到底时短路并清理锚点",
+            Regex("""fun RegisterAiImageOneShot\([\s\S]*?LocalOneShotTransitionEnabled\.current""")
+                .containsMatchIn(imageSource),
+        )
+        assertTrue(
+            "onAiImageBoundsChanged 必须在禁用一镜到底时不挂位置监听",
+            Regex("""fun Modifier\.onAiImageBoundsChanged\([\s\S]*?LocalOneShotTransitionEnabled\.current""")
+                .containsMatchIn(imageSource),
+        )
+        assertTrue(
+            "RegisterOneShotCardOrigin 也应自带禁用守卫并清理残留锚点",
+            Regex("""fun RegisterOneShotCardOrigin\([\s\S]*?LocalOneShotTransitionEnabled\.current""")
                 .containsMatchIn(dialogSource),
         )
         assertFalse(
