@@ -63,6 +63,16 @@ class OneShotRouteWiringTest {
 
     private fun resRoot(root: File): File = File(appMainRoot(root), "res")
 
+    /**
+     * CI 的打包脚本会把 `KernelSUApplication.kt` 改名为随机前缀的 `*Application.kt`，
+     * 所以不能按文件名找；用只属于它的 `applyPredictiveBackFlag` 入口定位。
+     */
+    private fun applicationSourceFile(root: File): File =
+        root.walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .firstOrNull { it.readText().contains("fun applyPredictiveBackFlag(") }
+            ?: error("Cannot locate Application source under $root")
+
     /** 找到 openParenIndex 之后配对右括号，返回括号内的参数文本。 */
     private fun balancedArgs(text: String, openParenIndex: Int): String {
         var depth = 0
@@ -368,6 +378,7 @@ class OneShotRouteWiringTest {
     @Test
     fun predictiveBackChangesGoThroughUnifiedEntryPoint() {
         val root = sourceRoot()
+        val applicationFile = applicationSourceFile(root)
         val directAssignments = root.walkTopDown()
             .filter { it.isFile && it.extension == "kt" }
             .filter { it.name != "PredictiveBackSettings.kt" && it.name != "SettingsRepositoryImpl.kt" }
@@ -384,13 +395,13 @@ class OneShotRouteWiringTest {
             directAssignments,
         )
         val directBackFlagCalls = root.walkTopDown()
-            .filter { it.isFile && it.extension == "kt" && it.name != "KernelSUApplication.kt" }
+            .filter { it.isFile && it.extension == "kt" && it != applicationFile }
             .filter { Regex("""setEnableOnBackInvokedCallback\s*\(""").containsMatchIn(it.readText()) }
             .map { it.relativeTo(root).invariantSeparatorsPath }
             .sorted()
             .toList()
         assertEquals(
-            "底层 setEnableOnBackInvokedCallback 只能由 KernelSUApplication 封装，其它入口必须走 PredictiveBackSettings：" +
+            "底层 setEnableOnBackInvokedCallback 只能由 Application 封装，其它入口必须走 PredictiveBackSettings：" +
                 directBackFlagCalls,
             emptyList<String>(),
             directBackFlagCalls,
@@ -398,7 +409,7 @@ class OneShotRouteWiringTest {
         val directRecreateCalls = root.walkTopDown()
             .filter {
                 it.isFile && it.extension == "kt" &&
-                    it.name != "KernelSUApplication.kt" && it.name != "PredictiveBackSettings.kt"
+                    it != applicationFile && it.name != "PredictiveBackSettings.kt"
             }
             .filter { Regex("""recreateCurrentActivity\s*\(""").containsMatchIn(it.readText()) }
             .map { it.relativeTo(root).invariantSeparatorsPath }
@@ -432,7 +443,7 @@ class OneShotRouteWiringTest {
             "Android 14 以下不应因预测性返回开关重建 Activity",
             predictiveBackSettings.contains("Build.VERSION_CODES.UPSIDE_DOWN_CAKE"),
         )
-        val application = File(root, "KernelSUApplication.kt").readText()
+        val application = applicationFile.readText()
         assertTrue(
             "后台改预测性返回开关后应等回到前台补一次 recreate",
             application.contains("pendingRecreateOnResume") &&
