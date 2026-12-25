@@ -36,7 +36,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material3.AlertDialog
@@ -95,6 +94,7 @@ fun AiHomeCardMaterial(onOpenChat: () -> Unit) {
     val state by model.uiState.collectAsStateWithLifecycle()
     val config = state.config
     val haptics = rememberAiHaptics()
+    val ambientActive = rememberAmbientResumedActive()
 
     val status = when {
         !config.enabled -> stringResource(R.string.ai_status_disabled)
@@ -131,7 +131,7 @@ fun AiHomeCardMaterial(onOpenChat: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                AiAvatarImage(size = 42.dp)
+                AiAvatarImage(size = 42.dp, ambient = true, ambientActive = ambientActive)
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = stringResource(R.string.ai_assistant_title),
@@ -153,20 +153,8 @@ fun AiHomeCardMaterial(onOpenChat: () -> Unit) {
                         strokeWidth = 2.dp,
                     )
                 } else {
-                    // 整行按钮太占地方，右侧小圆箭头表示「进入」，点击整卡即可。
-                    Surface(
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.ChevronRight,
-                            contentDescription = stringResource(R.string.ai_open_chat),
-                            modifier = Modifier
-                                .padding(5.dp)
-                                .size(28.dp),
-                        )
-                    }
+                    // 与设置页 ArrowPreference 行尾一致的箭头，点击整卡即可进入。
+                    AiPreferenceArrowMaterial()
                 }
             }
 
@@ -724,89 +712,7 @@ internal fun AiConfigEditorMaterial(
             }
         }
 
-        // ⑤ 访问范围
-        SettingsSection(
-            title = stringResource(R.string.ai_scope_section),
-            subtitle = stringResource(R.string.ai_scope_summary),
-            modifier = focusReadScope,
-            highlighted = highlight == AiSettingsTarget.ReadScope,
-        ) {
-            // 开关列表与顺序全部来自能力登记表，新增能力不用再改这里。
-            AiCapabilityRegistry.section(AiCapabilitySection.SCOPE).forEach { spec ->
-                AiCapabilityToggleRow(
-                    spec = spec,
-                    draft = draft,
-                    onDraftChange = onDraftChange,
-                    requestRisk = ::requestRisk,
-                )
-            }
-        }
-
-
-        // ⑥ 超级用户控制
-        SettingsSection(
-            title = stringResource(R.string.ai_superuser_section),
-            subtitle = stringResource(R.string.ai_superuser_section_summary),
-        ) {
-            AiCapabilityRegistry.section(AiCapabilitySection.SUPERUSER).forEach { spec ->
-                AiCapabilityToggleRow(
-                    spec = spec,
-                    draft = draft,
-                    onDraftChange = onDraftChange,
-                    requestRisk = ::requestRisk,
-                )
-            }
-        }
-
-
-        // ⑦ 写入权限
-        SettingsSection(
-            title = stringResource(R.string.ai_write_section),
-            modifier = focusWriteScope,
-            highlighted = highlight == AiSettingsTarget.WriteScope,
-        ) {
-            AiCapabilityRegistry.section(AiCapabilitySection.WRITE).forEach { spec ->
-                AiCapabilityToggleRow(
-                    spec = spec,
-                    draft = draft,
-                    onDraftChange = onDraftChange,
-                    requestRisk = ::requestRisk,
-                )
-                // 主题写入与扩展写入各有特性子集，开关打开后就地展开。
-                when (spec.capability) {
-                    AiCapability.THEME -> if (draft.allowThemeWrite) {
-                        AiThemeFeatureChips(
-                            selected = draft.themeWriteFeatures,
-                            onToggle = { feature, enabled ->
-                                val updated = draft.themeWriteFeatures.toMutableSet()
-                                if (enabled) updated += feature.id else updated -= feature.id
-                                onDraftChange(draft.copy(themeWriteFeatures = updated))
-                            },
-                        )
-                    }
-                    AiCapability.EXTENSIONS -> if (draft.allowExtensionWrite) {
-                        AiExtensionFeatureChips(
-                            selected = draft.extensionWriteFeatures,
-                            onToggle = { feature, enabled ->
-                                val updated = draft.extensionWriteFeatures.toMutableSet()
-                                if (enabled) updated += feature.id else updated -= feature.id
-                                onDraftChange(draft.copy(extensionWriteFeatures = updated))
-                            },
-                        )
-                    }
-                    else -> Unit
-                }
-            }
-            AiToggleRow(
-                title = stringResource(R.string.ai_confirm_actions),
-                summary = stringResource(R.string.ai_confirm_actions_summary),
-                checked = draft.requireConfirmation,
-                onCheckedChange = { onDraftChange(draft.copy(requireConfirmation = it)) },
-            )
-        }
-
-
-        // ⑧ 行为
+        // ⑤ 行为偏好：放在权限控制之前
         SettingsSection(
             title = stringResource(R.string.ai_behavior_section),
             modifier = focusBehavior,
@@ -887,22 +793,125 @@ internal fun AiConfigEditorMaterial(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
-                        selected = draft.chatScrollMode == AiChatScrollMode.PIN_MESSAGE,
-                        onClick = {
-                            onDraftChange(draft.copy(chatScrollMode = AiChatScrollMode.PIN_MESSAGE))
+                AiChoiceCapsule(
+                    options = listOf(
+                        AiCapsuleOption(AiChatScrollMode.PIN_MESSAGE, stringResource(R.string.ai_chat_scroll_mode_pin)),
+                        AiCapsuleOption(AiChatScrollMode.FOLLOW_REPLY, stringResource(R.string.ai_chat_scroll_mode_follow)),
+                    ),
+                    selected = draft.chatScrollMode,
+                    onSelect = { onDraftChange(draft.copy(chatScrollMode = it)) },
+                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    selectedIndicatorColor = MaterialTheme.colorScheme.primary,
+                ) { option, isSelected ->
+                    Text(
+                        text = option.label,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                        color = if (isSelected) {
+                            MaterialTheme.colorScheme.onPrimary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
                         },
-                        label = { Text(stringResource(R.string.ai_chat_scroll_mode_pin)) },
-                    )
-                    FilterChip(
-                        selected = draft.chatScrollMode == AiChatScrollMode.FOLLOW_REPLY,
-                        onClick = {
-                            onDraftChange(draft.copy(chatScrollMode = AiChatScrollMode.FOLLOW_REPLY))
-                        },
-                        label = { Text(stringResource(R.string.ai_chat_scroll_mode_follow)) },
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
+            }
+        }
+
+        // ⑥ 权限控制：把原来的访问范围、超级用户控制、写入权限合到一张卡里，
+        // 保留各自的小字说明，子分组之间用分隔线区分，不再各自占一张分组卡片。
+        SettingsSection(
+            title = stringResource(R.string.ai_permissions_section),
+            subtitle = stringResource(R.string.ai_permissions_section_summary),
+            modifier = focusReadScope,
+            highlighted = highlight == AiSettingsTarget.ReadScope ||
+                highlight == AiSettingsTarget.WriteScope,
+        ) {
+            PermissionSubsectionHeader(
+                title = stringResource(R.string.ai_scope_section),
+                subtitle = stringResource(R.string.ai_scope_summary),
+            )
+            // 开关列表与顺序全部来自能力登记表，新增能力不用再改这里。
+            AiCapabilityRegistry.section(AiCapabilitySection.SCOPE).forEach { spec ->
+                AiCapabilityToggleRow(
+                    spec = spec,
+                    draft = draft,
+                    onDraftChange = onDraftChange,
+                    requestRisk = ::requestRisk,
+                )
+            }
+
+            HorizontalDivider(
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                modifier = Modifier.padding(vertical = 2.dp),
+            )
+
+            PermissionSubsectionHeader(
+                title = stringResource(R.string.ai_superuser_section),
+                subtitle = stringResource(R.string.ai_superuser_section_summary),
+            )
+            AiCapabilityRegistry.section(AiCapabilitySection.SUPERUSER).forEach { spec ->
+                AiCapabilityToggleRow(
+                    spec = spec,
+                    draft = draft,
+                    onDraftChange = onDraftChange,
+                    requestRisk = ::requestRisk,
+                )
+            }
+
+            HorizontalDivider(
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                modifier = Modifier.padding(vertical = 2.dp),
+            )
+
+            Column(
+                modifier = focusWriteScope,
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                PermissionSubsectionHeader(
+                    title = stringResource(R.string.ai_write_section),
+                    subtitle = null,
+                )
+                AiCapabilityRegistry.section(AiCapabilitySection.WRITE).forEach { spec ->
+                    AiCapabilityToggleRow(
+                        spec = spec,
+                        draft = draft,
+                        onDraftChange = onDraftChange,
+                        requestRisk = ::requestRisk,
+                    )
+                    // 主题写入与扩展写入各有特性子集，开关打开后就地展开。
+                    when (spec.capability) {
+                        AiCapability.THEME -> if (draft.allowThemeWrite) {
+                            AiThemeFeatureChips(
+                                selected = draft.themeWriteFeatures,
+                                onToggle = { feature, enabled ->
+                                    val updated = draft.themeWriteFeatures.toMutableSet()
+                                    if (enabled) updated += feature.id else updated -= feature.id
+                                    onDraftChange(draft.copy(themeWriteFeatures = updated))
+                                },
+                            )
+                        }
+                        AiCapability.EXTENSIONS -> if (draft.allowExtensionWrite) {
+                            AiExtensionFeatureChips(
+                                selected = draft.extensionWriteFeatures,
+                                onToggle = { feature, enabled ->
+                                    val updated = draft.extensionWriteFeatures.toMutableSet()
+                                    if (enabled) updated += feature.id else updated -= feature.id
+                                    onDraftChange(draft.copy(extensionWriteFeatures = updated))
+                                },
+                            )
+                        }
+                        else -> Unit
+                    }
+                }
+                AiToggleRow(
+                    title = stringResource(R.string.ai_confirm_actions),
+                    summary = stringResource(R.string.ai_confirm_actions_summary),
+                    checked = draft.requireConfirmation,
+                    onCheckedChange = { onDraftChange(draft.copy(requireConfirmation = it)) },
+                )
             }
         }
 
@@ -984,6 +993,29 @@ internal fun AiConfigEditorMaterial(
                 pendingRiskAction = null
             },
         )
+    }
+}
+
+/** 权限控制大卡内部的小标题与说明，比分组标题低一级，避免看起来像又开了一张卡。 */
+@Composable
+private fun PermissionSubsectionHeader(
+    title: String,
+    subtitle: String?,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        if (subtitle != null) {
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 
@@ -1306,22 +1338,35 @@ private fun ReasoningEffortSection(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            AiThinkingMode.entries.forEach { mode ->
-                val enabled = mode in alwaysOn || mode in supported
-                FilterChip(
-                    enabled = enabled,
-                    selected = selected == mode,
-                    onClick = {
-                        haptics.tap()
-                        onSelect(mode)
-                    },
-                    label = { Text(stringResource(mode.labelRes())) },
+        AiChoiceCapsule(
+            options = AiThinkingMode.entries.map { mode ->
+                AiCapsuleOption(
+                    value = mode,
+                    label = stringResource(mode.labelRes()),
+                    enabled = mode in alwaysOn || mode in supported,
                 )
-            }
+            },
+            selected = selected,
+            onSelect = {
+                haptics.tap()
+                onSelect(it)
+            },
+            trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+            selectedIndicatorColor = MaterialTheme.colorScheme.primary,
+        ) { option, isSelected ->
+            Text(
+                text = option.label,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                color = when {
+                    !option.enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
+                    isSelected -> MaterialTheme.colorScheme.onPrimary
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
         Text(
             text = stringResource(R.string.ai_thinking_summary),

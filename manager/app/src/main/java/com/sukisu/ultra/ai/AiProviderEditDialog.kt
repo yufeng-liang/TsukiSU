@@ -25,9 +25,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 /**
@@ -116,20 +119,46 @@ internal fun AiProviderEditDialogMaterial(
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    // 名称留空会自动补「提供商 N」，但仍属于必填项的可视占位，标星号提示。
-                    label = { Text(stringResource(R.string.ai_provider_name) + stringResource(R.string.ai_field_required)) },
+                    // 名称可留空，保存时兜底 suggestedName；校验只强制 endpoint，因此不标必填。
+                    label = { Text(stringResource(R.string.ai_provider_name)) },
                     placeholder = { Text(suggestedName) },
                     singleLine = true,
                     shape = MaterialTheme.shapes.large,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                AiDropdownField(
-                    label = stringResource(R.string.ai_format),
-                    selectedLabel = stringResource(format.labelRes()),
-                    options = AiProviderFormat.entries.map { stringResource(it.labelRes()) },
-                    onSelect = { format = AiProviderFormat.entries[it] },
-                    modifier = Modifier.fillMaxWidth(),
+                Text(
+                    text = stringResource(R.string.ai_format),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                AiChoiceCapsule(
+                    options = AiProviderFormat.entries.map { item ->
+                        val label = stringResource(item.labelRes())
+                        AiCapsuleOption(
+                            value = item,
+                            label = label,
+                            weight = label.length.coerceAtLeast(4).toFloat(),
+                        )
+                    },
+                    selected = format,
+                    onSelect = { format = it },
+                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    selectedIndicatorColor = MaterialTheme.colorScheme.primary,
+                ) { option, isSelected ->
+                    Text(
+                        text = option.label,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                        color = if (isSelected) {
+                            MaterialTheme.colorScheme.onPrimary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 OutlinedTextField(
                     value = endpoint,
                     onValueChange = { endpoint = it },

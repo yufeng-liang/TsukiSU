@@ -198,7 +198,7 @@ private fun ProxySettingsContentMaterial(
             selected = proxyMode,
             onSelect = { actions.onSetProxyMode(it.value) },
             trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-            indicatorColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            selectedIndicatorColor = MaterialTheme.colorScheme.primary,
             modifier = Modifier.padding(horizontal = 16.dp),
         ) { text, isSelected ->
             Text(
@@ -206,7 +206,7 @@ private fun ProxySettingsContentMaterial(
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
                 color = if (isSelected) {
-                    MaterialTheme.colorScheme.onSurface
+                    MaterialTheme.colorScheme.onPrimary
                 } else {
                     MaterialTheme.colorScheme.onSurfaceVariant
                 },
@@ -375,13 +375,13 @@ private fun ProxySettingsContentMiuix(
             selected = proxyMode,
             onSelect = { actions.onSetProxyMode(it.value) },
             trackColor = MiuixTheme.colorScheme.surfaceContainerHighest,
-            indicatorColor = MiuixTheme.colorScheme.surfaceContainer,
+            selectedIndicatorColor = MiuixTheme.colorScheme.primary,
         ) { text, isSelected ->
             MiuixText(
                 text = text,
                 fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
                 color = if (isSelected) {
-                    MiuixTheme.colorScheme.onSurface
+                    MiuixTheme.colorScheme.onPrimary
                 } else {
                     MiuixTheme.colorScheme.onSurfaceVariantSummary
                 },
@@ -449,19 +449,24 @@ private fun ProxySettingsContentMiuix(
  *
  * 轨道是整条胶囊，选中项是一颗会滑过去的内胶囊；两侧文字颜色跟着选中状态走。
  * 两套 UI 只差一组颜色和文字组件，所以共用同一份布局，避免两边圆角/间距漂移。
+ *
+ * [selectedIndicatorColor] 是选中指示器的填充色，必须传主题色 primary；
+ * 选中项的文字颜色由调用方配合使用 onPrimary，保证对比可读。
+ * selected 不在选项集合中（脏数据 / 枚举被裁剪后残留旧值）时不绘制滑块指示器，
+ * 不回退首项高亮；正常命中路径行为不变。
  */
 @Composable
 private fun ProxyModeCapsule(
     selected: ProxyMode,
     onSelect: (ProxyMode) -> Unit,
     trackColor: Color,
-    indicatorColor: Color,
+    selectedIndicatorColor: Color,
     modifier: Modifier = Modifier,
     label: @Composable (text: String, selected: Boolean) -> Unit,
 ) {
     val haptic = LocalHapticFeedback.current
     val options = PROXY_MODE_OPTIONS
-    val selectedIndex = options.indexOfFirst { it.first == selected }.takeIf { it >= 0 } ?: 0
+    val selectedIndex = options.indexOfFirst { it.first == selected }.takeIf { it >= 0 }
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
@@ -472,18 +477,20 @@ private fun ProxyModeCapsule(
     ) {
         val segmentWidth = maxWidth / options.size
         val indicatorOffset by animateDpAsState(
-            targetValue = segmentWidth * selectedIndex,
+            targetValue = selectedIndex?.let { segmentWidth * it } ?: 0.dp,
             animationSpec = spring(dampingRatio = 0.85f, stiffness = 700f),
             label = "proxy-mode-indicator",
         )
-        Box(
-            modifier = Modifier
-                .offset(x = indicatorOffset)
-                .width(segmentWidth)
-                .fillMaxHeight()
-                .clip(CircleShape)
-                .background(indicatorColor),
-        )
+        if (selectedIndex != null) {
+            Box(
+                modifier = Modifier
+                    .offset(x = indicatorOffset)
+                    .width(segmentWidth)
+                    .fillMaxHeight()
+                    .clip(CircleShape)
+                    .background(selectedIndicatorColor),
+            )
+        }
         Row(modifier = Modifier.fillMaxSize()) {
             options.forEach { (mode, labelRes) ->
                 val isSelected = mode == selected
