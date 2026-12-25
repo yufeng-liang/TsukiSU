@@ -122,8 +122,9 @@ fun BackgroundCropScreen(sourcePath: String) {
     DisposableEffect(sourcePath) {
         onDispose {
             ImageStorage.discardStaged(sourcePath)
-            // 离开页面时回收当前源位图；输出位图此前已另存为文件，回收不影响保存结果。
-            bitmap?.takeIf { !it.isRecycled }?.recycle()
+            // 不在这里手动 recycle 源位图：退出组合的同一帧、或页面退场动画期间，Compose 仍可能
+            // 用旧位图重录绘制指令，手动回收会触发 “Canvas: trying to use a recycled bitmap” 崩溃；
+            // 失去引用后交给 GC 回收即可。
         }
     }
 
@@ -134,10 +135,8 @@ fun BackgroundCropScreen(sourcePath: String) {
             Toast.makeText(context, R.string.background_crop_failed, Toast.LENGTH_SHORT).show()
             navigator.pop()
         } else {
-            val previous = bitmap
+            // 直接替换即可：旧源位图在组合切换到新图前仍会被视口绘制，不能立即 recycle，交给 GC。
             bitmap = loaded
-            // 替换源位图前回收旧图；旧图此刻不再被视口组合引用。
-            previous?.takeIf { it !== loaded && !it.isRecycled }?.recycle()
         }
     }
 

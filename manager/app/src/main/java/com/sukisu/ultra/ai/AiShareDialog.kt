@@ -1185,12 +1185,14 @@ private fun AiSharePager(result: AiShareResult) {
 
 @Composable
 private fun AiSharePreviewPage(file: File) {
-    val bitmapState = produceState<Bitmap?>(initialValue = null, file) {
+    // 注意：不要在这里手动 recycle() 预览位图，交给 GC 回收。
+    // 切回已渲染过的设置（例如打开再关闭「包含思考 / 工具过程」）时会命中 renderCache，
+    // result 从旧结果直接换成缓存结果，file 变了但本节点会被复用：新图解码完成前
+    // produceState 仍持有旧位图并继续绘制，此时回收旧位图会让下一帧绘制抛出
+    // “Canvas: trying to use a recycled bitmap” 崩溃（退出/切页瞬间同理）。
+    // produceState 换 key 时会保留旧值直到新值写入，因此切换设置期间旧预览保持显示，不闪烁。
+    val bitmap by produceState<Bitmap?>(initialValue = null, file) {
         value = withContext(Dispatchers.IO) { decodeShareBitmap(file) }
-    }
-    val bitmap by bitmapState
-    DisposableEffect(file) {
-        onDispose { bitmapState.value?.recycle() }
     }
     val image = bitmap
     if (image == null) {
