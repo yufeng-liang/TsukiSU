@@ -24,6 +24,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -2237,8 +2238,6 @@ private fun AiComposerMiuix(
     val copy = rememberAiCopyText()
     var showFullScreen by remember { mutableStateOf(false) }
     var inputFocused by remember { mutableStateOf(false) }
-    // 记录正文实际行数：只有超过一行时才把全屏图标放右下角，单行仍在本行右对齐。
-    var inputLineCount by remember { mutableStateOf(1) }
     val haptics = rememberAiHaptics()
     val keyboardController = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
@@ -2369,19 +2368,30 @@ private fun AiComposerMiuix(
                             cornerRadius = 22.dp,
                         ),
                 ) {
-                    Box(
+                    BoxWithConstraints(
                         modifier = Modifier.fillMaxWidth().padding(end = 6.dp),
                     ) {
+                        val inputTextStyle = MiuixTheme.textStyles.body1.copy(
+                            color = colorScheme.onSurface,
+                        )
+                        // 单行形态右侧要给全屏图标让位（end 30dp），多行形态图标落在底部带（bottom 30dp）。
+                        // 是否单行按“单行可用宽度”独立测量，不再用排版回调的 lineCount 反推内边距：
+                        // 否则单词刚好卡在换行边界时，内边距与行数互相触发，整框逐帧闪烁。
+                        val singleLineTextWidthPx = with(LocalDensity.current) {
+                            (maxWidth - 12.dp - 30.dp).roundToPx().coerceAtLeast(0)
+                        }
+                        val fitsSingleLine = rememberAiInputFitsSingleLine(
+                            text = value,
+                            style = inputTextStyle,
+                            singleLineTextWidthPx = singleLineTextWidthPx,
+                        )
                         BasicTextField(
                             value = value,
                             onValueChange = onValueChange,
-                            onTextLayout = { inputLineCount = it.lineCount },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .onFocusChanged { inputFocused = it.isFocused },
-                            textStyle = MiuixTheme.textStyles.body1.copy(
-                                color = colorScheme.onSurface,
-                            ),
+                            textStyle = inputTextStyle,
                             cursorBrush = SolidColor(colorScheme.primary),
                             maxLines = 5,
                             decorationBox = { innerTextField ->
@@ -2391,10 +2401,10 @@ private fun AiComposerMiuix(
                                         .padding(
                                             start = 12.dp,
                                             // 单行时图标与正文同一行，右侧要给图标让位；多行时图标在底部带里，正文可用满宽。
-                                            end = if (inputFocused && inputLineCount <= 1) 30.dp else 4.dp,
+                                            end = if (inputFocused && fitsSingleLine) 30.dp else 4.dp,
                                             top = 10.dp,
                                             // 多行时才在底部留出图标带；单行不需要额外高度。
-                                            bottom = if (inputFocused && inputLineCount > 1) 30.dp else 10.dp,
+                                            bottom = if (inputFocused && !fitsSingleLine) 30.dp else 10.dp,
                                         ),
                                 ) {
                                     if (value.isEmpty()) {
@@ -2413,7 +2423,7 @@ private fun AiComposerMiuix(
                             Box(
                                 modifier = Modifier
                                     .align(
-                                        if (inputFocused && inputLineCount <= 1) {
+                                        if (fitsSingleLine) {
                                             Alignment.CenterEnd
                                         } else {
                                             Alignment.BottomEnd
@@ -2422,8 +2432,8 @@ private fun AiComposerMiuix(
                                     // 单行时上下都不留额外间距，保证图标上下距离相等；
                                     // 多行时保留 6dp 底部间距，贴住最后一行右下角。
                                     .padding(
-                                        end = if (inputFocused && inputLineCount <= 1) 0.dp else 4.dp,
-                                        bottom = if (inputFocused && inputLineCount <= 1) 0.dp else 6.dp,
+                                        end = if (fitsSingleLine) 0.dp else 4.dp,
+                                        bottom = if (fitsSingleLine) 0.dp else 6.dp,
                                     )
                                     .size(24.dp)
                                     .clip(CircleShape)

@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -1925,8 +1926,6 @@ private fun AiComposerMaterial(
     val copy = rememberAiCopyText()
     var showFullScreen by remember { mutableStateOf(false) }
     var inputFocused by remember { mutableStateOf(false) }
-    // 记录正文实际行数：只有超过一行时才把全屏图标放右下角，单行仍在本行右对齐。
-    var inputLineCount by remember { mutableStateOf(1) }
     val keyboardController = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
     // 生成中：停止键始终保留，不会被发送键顶替；输入框有内容时，停止（红）与发送（入队）并列。
@@ -2032,7 +2031,7 @@ private fun AiComposerMaterial(
                             },
                         )
                     }
-                    Box(
+                    BoxWithConstraints(
                         modifier = Modifier
                             .weight(1f)
                             .clip(RoundedCornerShape(22.dp))
@@ -2055,16 +2054,27 @@ private fun AiComposerMaterial(
                                 shape = RoundedCornerShape(22.dp),
                             ),
                     ) {
+                        val inputTextStyle = MaterialTheme.typography.bodyLarge.copy(
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        // 单行形态右侧要给全屏图标让位（end 42dp），多行形态图标落在底部带（bottom 32dp）。
+                        // 是否单行按“单行可用宽度”独立测量，不再用排版回调的 lineCount 反推内边距：
+                        // 否则单词刚好卡在换行边界时，内边距与行数互相触发，整框逐帧闪烁。
+                        val singleLineTextWidthPx = with(LocalDensity.current) {
+                            (maxWidth - 16.dp - 42.dp).roundToPx().coerceAtLeast(0)
+                        }
+                        val fitsSingleLine = rememberAiInputFitsSingleLine(
+                            text = value,
+                            style = inputTextStyle,
+                            singleLineTextWidthPx = singleLineTextWidthPx,
+                        )
                         BasicTextField(
                             value = value,
                             onValueChange = onValueChange,
-                            onTextLayout = { inputLineCount = it.lineCount },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .onFocusChanged { inputFocused = it.isFocused },
-                            textStyle = MaterialTheme.typography.bodyLarge.copy(
-                                color = MaterialTheme.colorScheme.onSurface,
-                            ),
+                            textStyle = inputTextStyle,
                             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                             maxLines = 5,
                             decorationBox = { innerTextField ->
@@ -2074,10 +2084,10 @@ private fun AiComposerMaterial(
                                         .padding(
                                             start = 16.dp,
                                             // 单行时图标与正文同一行，右侧要给图标让位；多行时图标在底部带里，正文可用满宽。
-                                            end = if (inputFocused && inputLineCount <= 1) 42.dp else 16.dp,
+                                            end = if (inputFocused && fitsSingleLine) 42.dp else 16.dp,
                                             top = 10.dp,
                                             // 多行时才在底部留出图标带；单行不需要额外高度。
-                                            bottom = if (inputFocused && inputLineCount > 1) 32.dp else 10.dp,
+                                            bottom = if (inputFocused && !fitsSingleLine) 32.dp else 10.dp,
                                         ),
                                 ) {
                                     if (value.isEmpty()) {
@@ -2098,14 +2108,14 @@ private fun AiComposerMaterial(
                                 onClick = { showFullScreen = true },
                                 modifier = Modifier
                                     .align(
-                                        if (inputLineCount <= 1) Alignment.CenterEnd else Alignment.BottomEnd,
+                                        if (fitsSingleLine) Alignment.CenterEnd else Alignment.BottomEnd,
                                     )
                                     // 单行时图标视觉右边距要等于正文左边距：按钮内 6dp、图标路径再内缩 2.25dp，
                                     // 所以按钮外留 8dp（8 + 6 + 2.25 ≈ 16dp）；单行上下也不留额外间距。
                                     // 多行仍贴右下角，保留 4dp 底部间距。
                                     .padding(
-                                        end = if (inputLineCount <= 1) 8.dp else 4.dp,
-                                        bottom = if (inputLineCount <= 1) 0.dp else 4.dp,
+                                        end = if (fitsSingleLine) 8.dp else 4.dp,
+                                        bottom = if (fitsSingleLine) 0.dp else 4.dp,
                                     )
                                     .size(30.dp),
                             ) {
