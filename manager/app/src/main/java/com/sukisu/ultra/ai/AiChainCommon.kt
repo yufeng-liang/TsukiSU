@@ -170,19 +170,45 @@ internal fun extractAiThinkingTitle(text: String): String? {
  *
  * 不能直接读 style.lineHeight：Miuix 的 body2 只设了 fontSize，没写 lineHeight，
  * 实际行高由字体度量决定；用 TextMeasurer 按真实排版量一遍，字体缩放变化时也会跟着更新。
+ *
+ * 结果按「样式 + 屏幕密度」缓存在全局小表里：同一个样式在列表里每个思考步骤、工具步骤都要量一次，
+ * 滑出屏幕再滑回来时不重复排版测量。
  */
 @Composable
 internal fun rememberChainFirstLineHeight(style: TextStyle): Dp {
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
     return remember(style, density, measurer) {
-        val measured = measurer.measure(
-            text = AnnotatedString("Mg"),
-            style = style,
-            maxLines = 1,
-            softWrap = false,
-        )
-        with(density) { measured.size.height.toDp() }
+        val key = AiChainLineHeightKey(style, density.density, density.fontScale)
+        AiChainLineHeightCache.get(key) ?: run {
+            val measured = measurer.measure(
+                text = AnnotatedString("Mg"),
+                style = style,
+                maxLines = 1,
+                softWrap = false,
+            )
+            with(density) { measured.size.height.toDp() }.also { AiChainLineHeightCache.put(key, it) }
+        }
+    }
+}
+
+private data class AiChainLineHeightKey(
+    val style: TextStyle,
+    val density: Float,
+    val fontScale: Float,
+)
+
+private object AiChainLineHeightCache {
+    private const val MAX_ENTRIES = 16
+    private val entries = HashMap<AiChainLineHeightKey, Dp>()
+
+    @Synchronized
+    fun get(key: AiChainLineHeightKey): Dp? = entries[key]
+
+    @Synchronized
+    fun put(key: AiChainLineHeightKey, value: Dp) {
+        if (entries.size >= MAX_ENTRIES && key !in entries) entries.clear()
+        entries[key] = value
     }
 }
 

@@ -91,6 +91,7 @@ import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -211,6 +212,24 @@ private fun AiChatFixedTitleRow(
         )
         actions()
     }
+}
+
+/**
+ * 「回到底部」按钮的显示闸门：把 canScrollForward / atBottom 的状态读取放在自己的组合作用域里。
+ *
+ * 用户开始上滑（离开末尾）和滑回底部都会翻转这两个状态；如果在页面顶层读，整页（包括 LazyColumn
+ * 和所有可见消息项）都会跟着重组一次，恰好落在滑动开始的那几帧上。放在这里则只重组按钮自己。
+ */
+@Composable
+private fun AiJumpDownGate(
+    enabled: Boolean,
+    canScrollForward: State<Boolean>,
+    scrollAnchor: AiChatScrollAnchorState,
+    content: @Composable () -> Unit,
+) {
+    // 只有用户主动离开末尾且确实还能往下滚时才显示。
+    // 键盘/输入区高度变化造成的瞬时 canScrollForward 不应让按钮冒出来。
+    if (enabled && canScrollForward.value && !scrollAnchor.atBottom) content()
 }
 
 @Composable
@@ -356,12 +375,11 @@ fun AiChatMiuix(
     // 旧判据「最后可见项 index < 总项数-1」会被列表末尾那个永远滚不进可视区的
     // bottom Spacer 骗到：欢迎页内容占满一屏时首屏就常驻一个点不动的下滑按钮。
     // canScrollForward 只在真实可滚动余量 > 0 时为 true，首屏放得下就为 false。
-    val canScrollForward by remember(listState) {
+    // 显示判断（canScrollForward + atBottom）放到 AiJumpDownGate 自己的组合作用域里读：
+    // 用户开始上滑、滑回底部都会翻转这两个状态，在页面顶层读会让整页（含 LazyColumn）跟着重组一次。
+    val canScrollForward = remember(listState) {
         derivedStateOf { listState.canScrollForward }
     }
-    // 只有用户主动离开末尾且确实还能往下滚时才显示。
-    // 键盘/输入区高度变化造成的瞬时 canScrollForward 不应让按钮冒出来。
-    val showJumpDown = canScrollForward && !scrollAnchor.atBottom
     val fallbackTitle = remember(state.messages) {
         state.messages.firstOrNull { it.role == AiMessageRole.USER }
             ?.content?.trim()?.replace('\n', ' ')?.take(18).orEmpty()
@@ -425,9 +443,9 @@ fun AiChatMiuix(
                 .background(colorScheme.surface),
         ) {
             Box(modifier = Modifier.weight(1f)) {
-            val lastAssistantId = state.messages.lastOrNull {
-                it.role == AiMessageRole.ASSISTANT
-            }?.id
+            val lastAssistantId = remember(state.messages) {
+                state.messages.lastOrNull { it.role == AiMessageRole.ASSISTANT }?.id
+            }
             // 这两个查询本身是内存计算，但流式期间整页每 50ms 重组一次，
             // 每次都会重新 buildList / firstOrNull；按配置缓存住，配置不变就不重算。
             val activeModel = remember(state.config) { AiSettings.activeModel(state.config) }
@@ -537,7 +555,7 @@ fun AiChatMiuix(
                             }
                         }
                         is AiTimelineEntry.Turn -> {
-                            val turn = remember(entry.messages) { buildAiTurnView(entry.messages) }
+                            val turn = rememberAiTurnView(entry.messages)
                             AiTurnBlockMiuix(
                                 turn = turn,
                                 config = state.config,
@@ -888,7 +906,11 @@ fun AiChatMiuix(
                 )
             }
         }
-        if (showJumpDown && state.messages.isNotEmpty()) {
+        AiJumpDownGate(
+            enabled = state.messages.isNotEmpty(),
+            canScrollForward = canScrollForward,
+            scrollAnchor = scrollAnchor,
+        ) {
             if (LocalAiTopBarMode.current == AiTopBarMode.FloatingGlass) {
                 // 悬浮玻璃档：回到底部按钮交给官方玻璃 FAB，和页面里其它玻璃控件同一套材质。
                 val glassDark = colorScheme.background.luminance() < 0.5f

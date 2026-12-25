@@ -176,7 +176,25 @@ internal data class MessageLayoutKey(
  * 分别由 Markdown 文档渲染更新时和展开的思考区调用 [LocalAiChatTailPinner] 负责同帧贴底；
  * 这里故意不包含这些高频文本字段，避免页面层跟着 50ms 状态刷新重复触发整表重测。
  */
-internal data class AiStreamingLayoutKey(val messages: List<MessageLayoutKey>)
+internal data class AiStreamingLayoutKey(val messages: List<MessageLayoutKey>) {
+    // 列表绝大多数元素还是同一个对象（流式只换最后一条消息），先用引用相等短路，
+    // 避免每次 50ms 的结构比较都逐字段走一遍整段历史。
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is AiStreamingLayoutKey) return false
+        val left = messages
+        val right = other.messages
+        if (left.size != right.size) return false
+        for (i in left.indices) {
+            val a = left[i]
+            val b = right[i]
+            if (a !== b && a != b) return false
+        }
+        return true
+    }
+
+    override fun hashCode(): Int = messages.hashCode()
+}
 
 private fun AiChatMessage.toLayoutKey(): MessageLayoutKey = MessageLayoutKey(
     id = id,
@@ -202,9 +220,28 @@ private fun AiChatMessage.toLayoutKey(): MessageLayoutKey = MessageLayoutKey(
     turnStreamMs = turnStreamMs,
 )
 
+/**
+ * 每条消息实例的结构化布局键只算一次。
+ *
+ * 流式期间页面每 50ms 调一次 [aiStreamingLayoutKey]，而历史消息对象全程没变；
+ * 按实例（identity）记住上次算出的键，每次刷新只给新消息建键，不再给整段历史重新分配对象。
+ * 消息不可变（变化时换新实例），所以按实例缓存不会拿到过期字段。
+ */
+private object AiMessageLayoutKeyMemo {
+    private const val MAX_ENTRIES = 512
+    private val entries = java.util.IdentityHashMap<AiChatMessage, MessageLayoutKey>()
+
+    @Synchronized
+    fun getOrCreate(message: AiChatMessage): MessageLayoutKey {
+        entries[message]?.let { return it }
+        if (entries.size >= MAX_ENTRIES) entries.clear()
+        return message.toLayoutKey().also { entries[message] = it }
+    }
+}
+
 /** 把整段消息列表折成结构化布局键；返回类型可直接作为 `remember` / `LaunchedEffect` 的 key 比较。 */
 internal fun List<AiChatMessage>.aiStreamingLayoutKey(): AiStreamingLayoutKey =
-    AiStreamingLayoutKey(messages = map { it.toLayoutKey() })
+    AiStreamingLayoutKey(messages = map { AiMessageLayoutKeyMemo.getOrCreate(it) })
 
 /**
  * 处理置顶滚动与底部跟随，返回最后一条消息应有的最小高度（px），用 [Modifier.aiChatAnchorMinHeight] 加到最后一条消息上。

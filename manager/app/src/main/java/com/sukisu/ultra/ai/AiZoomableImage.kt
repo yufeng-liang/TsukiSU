@@ -3,6 +3,7 @@ package com.sukisu.ultra.ai
 import android.content.Context
 import android.graphics.BitmapFactory
 import android.util.Base64
+import android.util.LruCache
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -918,21 +919,40 @@ internal fun extractBase64FromDataUri(raw: String): String? {
 internal fun decodeAiInlineImage(
     base64: String,
     maxSide: Int = DefaultDecodedImageSide,
-): ImageBitmap? = runCatching {
-    if (!base64WithinDecodeLimit(base64)) return@runCatching null
-    val bytes = Base64.decode(base64, Base64.DEFAULT)
-    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
-    var sample = 1
-    while (maxOf(bounds.outWidth, bounds.outHeight) / sample > maxSide) sample *= 2
-    BitmapFactory.decodeByteArray(
-        bytes,
-        0,
-        bytes.size,
-        BitmapFactory.Options().apply { inSampleSize = sample },
-    )?.asImageBitmap()
-}.getOrNull()
+): ImageBitmap? {
+    val cacheKey = AiInlineImageCacheKey(maxSide, base64)
+    aiInlineImageCache.get(cacheKey)?.let { return it }
+    val decoded = runCatching {
+        if (!base64WithinDecodeLimit(base64)) return@runCatching null
+        val bytes = Base64.decode(base64, Base64.DEFAULT)
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
+        var sample = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / sample > maxSide) sample *= 2
+        BitmapFactory.decodeByteArray(
+            bytes,
+            0,
+            bytes.size,
+            BitmapFactory.Options().apply { inSampleSize = sample },
+        )?.asImageBitmap()
+    }.getOrNull()
+    if (decoded != null) aiInlineImageCache.put(cacheKey, decoded)
+    return decoded
+}
+
+private data class AiInlineImageCacheKey(val maxSide: Int, val base64: String)
+
+/**
+ * 聊天正文里内联 base64 图的解码结果缓存（按位图占用内存限 12MB）。
+ *
+ * 消息滑出屏幕后图片节点会被 LazyColumn 销毁，再滑回来原本又要重新 Base64 解码 + 采样解码，
+ * 期间还要先放一遍流光占位，来回滑过带图消息时会闪。命中后直接返回同一张图，省掉重复解码与闪烁。
+ */
+private val aiInlineImageCache = object : LruCache<AiInlineImageCacheKey, ImageBitmap>(12 * 1024 * 1024) {
+    override fun sizeOf(key: AiInlineImageCacheKey, value: ImageBitmap): Int =
+        value.width * value.height * 4
+}
 
 internal suspend fun saveAiPreviewImageToGallery(
     context: android.content.Context,

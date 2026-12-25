@@ -215,9 +215,7 @@ internal fun AiTurnBlockMiuix(
                                             val isLastMarkdown = index == lastMarkdownIndex
                                             key(block.key + ":" + segment.key + ":md") {
                                                 AiMarkdownMiuix(
-                                                    content = remember(segment.text, turn.sources) {
-                                                        linkAiCitations(stripHelpCitationMarkup(segment.text), turn.sources)
-                                                    },
+                                                    content = rememberAiLinkedCitations(segment.text, turn.sources),
                                                     allowCodeExecution = config.allowCodeExecution,
                                                     onRunCode = onRunCode,
                                                     // 只有最后一段正文还在流式；前面已经闭合的段落按历史渲染。

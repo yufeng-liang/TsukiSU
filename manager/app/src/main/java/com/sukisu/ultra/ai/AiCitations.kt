@@ -43,6 +43,11 @@ private val helpRefLineRegex = Regex(
     """(?im)^\s*(?:[-*]\s*)?(?:\*\*)?(?:参考\s*[：:]\s*应用使用帮助|Source\s*:\s*App help)(?:\*\*)?\s*(?:[·:：\-]\s*)?(.*)$""",
 )
 
+// 逐行清理空白用的正则提到文件级复用：以前每行都要重新编译两条 Regex，
+// 带帮助引用的长回复在列表里每次进入组合都会跑一遍，白白拖慢滑动。
+private val multiBlankRegex = Regex("[ \\t]{2,}")
+private val blankBeforePunctuationRegex = Regex("\\s+([，。；：！？,.;:!?])")
+
 /** 从回复正文提取 `[help:<id>]` 与「参考：应用使用帮助 · 标题」两处帮助引用信息。 */
 internal fun parseHelpCitationRefs(markdown: String): AiHelpCitationRef {
     if (markdown.isBlank()) return AiHelpCitationRef()
@@ -76,8 +81,8 @@ internal fun stripHelpCitationMarkup(markdown: String): String {
     var cleaned = if (hasRefLine) helpRefLineRegex.replace(markdown, "") else markdown
     if (hasToken) cleaned = helpTokenRegex.replace(cleaned, "")
     val lines = cleaned.lines().map { line ->
-        line.replace(Regex("[ \\t]{2,}"), " ")
-            .replace(Regex("\\s+([，。；：！？,.;:!?])"), "$1")
+        line.replace(multiBlankRegex, " ")
+            .replace(blankBeforePunctuationRegex, "$1")
             .trimEnd()
     }.toMutableList()
     while (lines.isNotEmpty() && lines.last().isBlank()) lines.removeAt(lines.lastIndex)
