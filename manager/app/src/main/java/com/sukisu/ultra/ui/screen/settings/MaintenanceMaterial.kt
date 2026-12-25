@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.filled.DeveloperMode
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.HelpOutline
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LargeFlexibleTopAppBar
@@ -81,9 +82,12 @@ internal fun MaintenanceMaterial(
     onHighlightConsumed: () -> Unit,
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
+    val scrollState = rememberScrollState()
     // 锚点登记表 + 页面级兜底：锚点指向的行在当前状态下不存在时把高亮消费掉，别让它一直挂着
     val registeredAnchors = LocalSettingsAnchorRegistry.current
     SettingsAnchorFallback(registeredAnchors, highlightAnchor, onHighlightConsumed)
+    // bringIntoView 不经过嵌套滚动，顶栏不会自己收起/展开；跳完按真实偏移对齐一次
+    MaterialSettingsScrollSync(highlightAnchor, scrollBehavior, scrollState)
     val snackBarHost = remember { SnackbarHostState() }
     val showUninstallDialog = rememberSaveable { mutableStateOf(false) }
     var showSendLogSheet by remember { mutableStateOf(false) }
@@ -114,7 +118,7 @@ internal fun MaintenanceMaterial(
             modifier = Modifier
                 .padding(paddingValues)
                 .nestedScroll(scrollBehavior.nestedScrollConnection)
-                .verticalScroll(rememberScrollState()),
+                .verticalScroll(scrollState),
         ) {
             // GitHub 下载加速：只留一行入口，模式/代理列表/测速都在独立子页里。
             SegmentedColumn(
@@ -142,6 +146,36 @@ internal fun MaintenanceMaterial(
                                     Icons.Filled.Download,
                                     stringResource(R.string.settings_proxy_title),
                                 )
+                            },
+                            trailingContent = {
+                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
+                            },
+                        )
+                    }
+                },
+            )
+
+            // 应用使用帮助
+            SegmentedColumn(
+                modifier = CardPadding,
+                content = listOf {
+                    AnchorHighlight(
+                        anchor = SettingsSection.HELP,
+                        highlightAnchor = highlightAnchor,
+                        onHighlightConsumed = onHighlightConsumed,
+                    ) { highlighted ->
+                        SegmentedListItem(
+                            onClick = actions.onOpenAppHelp,
+                            colors = rowColors(highlighted),
+                            headlineContent = {
+                                Text(
+                                    text = stringResource(R.string.app_help_title),
+                                    style = MaterialTheme.typography.titleMedium,
+                                )
+                            },
+                            supportingContent = { Text(stringResource(R.string.app_help_summary)) },
+                            leadingContent = {
+                                IconTile(Icons.Filled.HelpOutline, stringResource(R.string.app_help_title))
                             },
                             trailingContent = {
                                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)

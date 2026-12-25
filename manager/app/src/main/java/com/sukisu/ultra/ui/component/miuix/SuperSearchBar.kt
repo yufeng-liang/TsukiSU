@@ -140,6 +140,8 @@ fun SearchStatus.SearchPager(
         SearchBar(searchStatus, onStatusChange, padding)
     },
     searchBarTopPadding: Dp = 12.dp,
+    // 帮助页等需要「搜索框自带叉号关闭」的页面可隐藏内置的「取消」文字按钮；返回键关闭仍保留。
+    showCancelButton: Boolean = true,
     result: @Composable () -> Unit
 ) {
     val searchStatus = this
@@ -210,45 +212,47 @@ fun SearchStatus.SearchPager(
                     expandBar(searchStatus, onSearchStatusChange, searchBarTopPadding)
                 }
             }
-            RevealAnimatedVisibility(
-                visible = searchStatus.isExpand() || searchStatus.isAnimatingExpand(),
-                enter = expandHorizontally() + slideInHorizontally(initialOffsetX = { it }),
-                exit = shrinkHorizontally() + slideOutHorizontally(targetOffsetX = { it })
-            ) {
-                Text(
-                    text = stringResource(android.R.string.cancel),
-                    fontWeight = FontWeight.Bold,
-                    color = colorScheme.primary,
-                    modifier = Modifier
-                        .padding(start = 4.dp, end = 16.dp, top = searchBarTopPadding, bottom = 6.dp)
-                        .clickable(
-                            interactionSource = null,
-                            enabled = searchStatus.isExpand(),
-                            indication = null
-                        ) {
-                            onSearchStatusChange(
-                                searchStatus.copy(
-                                    searchText = "",
-                                    current = SearchStatus.Status.COLLAPSING
+            if (showCancelButton) {
+                RevealAnimatedVisibility(
+                    visible = searchStatus.isExpand() || searchStatus.isAnimatingExpand(),
+                    enter = expandHorizontally() + slideInHorizontally(initialOffsetX = { it }),
+                    exit = shrinkHorizontally() + slideOutHorizontally(targetOffsetX = { it })
+                ) {
+                    Text(
+                        text = stringResource(android.R.string.cancel),
+                        fontWeight = FontWeight.Bold,
+                        color = colorScheme.primary,
+                        modifier = Modifier
+                            .padding(start = 4.dp, end = 16.dp, top = searchBarTopPadding, bottom = 6.dp)
+                            .clickable(
+                                interactionSource = null,
+                                enabled = searchStatus.isExpand(),
+                                indication = null
+                            ) {
+                                onSearchStatusChange(
+                                    searchStatus.copy(
+                                        searchText = "",
+                                        current = SearchStatus.Status.COLLAPSING
+                                    )
                                 )
-                            )
-                        }
-                )
-                run {
-                    val navEventState = rememberNavigationEventState(NavigationEventInfo.None)
-                    NavigationBackHandler(
-                        state = navEventState,
-                        isBackEnabled = true,
-                        onBackCompleted = {
-                            onSearchStatusChange(
-                                searchStatus.copy(
-                                    searchText = "",
-                                    current = SearchStatus.Status.COLLAPSING
-                                )
-                            )
-                        }
+                            }
                     )
                 }
+            }
+            if (searchStatus.isExpand() || searchStatus.isAnimatingExpand()) {
+                val navEventState = rememberNavigationEventState(NavigationEventInfo.None)
+                NavigationBackHandler(
+                    state = navEventState,
+                    isBackEnabled = true,
+                    onBackCompleted = {
+                        onSearchStatusChange(
+                            searchStatus.copy(
+                                searchText = "",
+                                current = SearchStatus.Status.COLLAPSING
+                            )
+                        )
+                    }
+                )
             }
         }
         RevealAnimatedVisibility(

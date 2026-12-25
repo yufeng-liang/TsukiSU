@@ -120,6 +120,8 @@ internal object AiToolGroups {
         ModuleFlashToolGroup,
         // 助手自身接入配置的只读元数据：不联网、不写、不弹确认卡。
         McpToolGroup,
+        // 应用使用帮助只读资产：全局可查，不需要能力开关。
+        HelpToolGroup,
     )
 
     val all: List<AiToolGroup> = groups

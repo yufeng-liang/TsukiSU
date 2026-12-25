@@ -18,6 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.DeveloperMode
+import androidx.compose.material.icons.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -103,6 +104,17 @@ internal fun MaintenanceMiuix(
                     summary = stringResource(R.string.settings_proxy_entry_summary),
                     startAction = { MiuixSettingsRowIcon(Icons.Rounded.Download, title) },
                     onClick = actions.onOpenProxySettings,
+                )
+            },
+        )
+        miuixSettingsGroup(
+            SettingsSection.HELP to {
+                val title = stringResource(R.string.app_help_title)
+                ArrowPreference(
+                    title = title,
+                    summary = stringResource(R.string.app_help_summary),
+                    startAction = { MiuixSettingsRowIcon(Icons.Rounded.HelpOutline, title) },
+                    onClick = actions.onOpenAppHelp,
                 )
             },
         )

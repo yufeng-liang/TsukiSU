@@ -1,0 +1,2576 @@
+{
+ "version": 1,
+ "entries": [
+  {
+   "id": "home_panel",
+   "category": "start",
+   "title": {
+    "zh": "首页与快捷入口",
+    "en": "Home and quick entries"
+   },
+   "aliases": {
+    "zh": [
+     "主页",
+     "状态",
+     "内核",
+     "工作模式",
+     "首页卡片",
+     "home"
+    ],
+    "en": [
+     "home",
+     "status",
+     "kernel",
+     "dashboard"
+    ]
+   },
+   "body": {
+    "zh": "首页顶部状态卡显示设备型号、内核版本和当前 Root 工作模式，先看这里确认管理器是否已识别到内核与 Root。页面上还汇集了安装入口、KPM、版本伪装、AI 助手、隐藏环境完成情况、专栏向导续跑和已装模块统计等快捷卡片，点击即可跳到对应页面。",
+    "en": "The top Home card shows the device model, kernel version and current Root working mode; check here first to confirm the manager recognizes the kernel and Root. The page also gathers quick cards for install, KPM, version spoofing, the AI assistant, hiding-environment status, column wizard resume and the installed-module count."
+   },
+   "path": {
+    "zh": "底部导航「主页」",
+    "en": "Home tab"
+   },
+   "target": "page:main",
+   "related": [
+    "install",
+    "app_help",
+    "ai_assistant"
+   ]
+  },
+  {
+   "id": "settings_overview",
+   "category": "start",
+   "title": {
+    "zh": "设置页怎么逛",
+    "en": "Getting around Settings"
+   },
+   "aliases": {
+    "zh": [
+     "设置",
+     "设置页",
+     "设置在哪",
+     "设置分组",
+     "settings",
+     "preferences"
+    ],
+    "en": [
+     "settings",
+     "preferences",
+     "configuration",
+     "where are settings"
+    ]
+   },
+   "body": {
+    "zh": "设置页分几块：最上面是外观与语言（界面风格、语言、主题与外观、备份与恢复）；下面有「模块与扩展」「Root 与安全」「诊断与帮助」三个入口，点进去是各自独立的设置页；最下方是「关于」入口，自动更新选项在关于页内。设置页顶栏的搜索按钮能跨页查找设置项，不必一格一格翻。",
+    "en": "Settings is split into blocks: the top holds appearance and language (UI style, language, theme and appearance, backup and restore); below are entry rows for Modules & extensions, Root & security and Diagnostics & help, each opening its own page; the About entry sits at the bottom, and update options live on the About page. The search button in the top bar finds settings across pages."
+   },
+   "path": {
+    "zh": "底部导航「设置」",
+    "en": "Settings tab"
+   },
+   "target": "settings:general",
+   "related": [
+    "faq_where_settings",
+    "module_settings_overview",
+    "root_security_overview",
+    "maintenance_overview"
+   ]
+  },
+  {
+   "id": "install",
+   "category": "start",
+   "title": {
+    "zh": "安装与更新管理器",
+    "en": "Install or update the manager"
+   },
+   "aliases": {
+    "zh": [
+     "安装",
+     "更新",
+     "刷入",
+     "boot 镜像",
+     "init_boot",
+     "lkm",
+     "install"
+    ],
+    "en": [
+     "install",
+     "update",
+     "boot image",
+     "patch boot",
+     "init_boot"
+    ]
+   },
+   "body": {
+    "zh": "安装页用于安装或更新 TsukiSU，可选 LKM 模式，或修补 boot / init_boot 镜像；还可选择是否应用可选的 KPM 补丁以及 shell 策略。刷写过程会先检查环境、电量和空间并备份 boot。安装或更新后通常需要重启生效；拿不准时先看首页状态和本页提示，不要在电量不足时操作。",
+    "en": "The install page installs or updates TsukiSU: choose LKM mode, or patch boot / init_boot images, and pick the optional KPM patch and shell policy. The flow checks environment, battery and free space and backs up boot first. A reboot is usually required after install or update; check Home status and on-screen prompts, and avoid flashing on low battery."
+   },
+   "path": {
+    "zh": "主页 → 安装 / 更新",
+    "en": "Home → Install / update"
+   },
+   "target": "route:Install",
+   "related": [
+    "home_panel",
+    "glossary_lkm_gki",
+    "faq_bootloop"
+   ]
+  },
+  {
+   "id": "app_help",
+   "category": "start",
+   "title": {
+    "zh": "应用使用帮助怎么找内容",
+    "en": "Finding answers in App help"
+   },
+   "aliases": {
+    "zh": [
+     "帮助",
+     "教程",
+     "帮助页",
+     "使用说明",
+     "help",
+     "guide"
+    ],
+    "en": [
+     "usage",
+     "manual",
+     "help"
+    ]
+   },
+   "body": {
+    "zh": "「应用使用帮助」汇总了上手指南、设置速查、术语表和常见问题。顶部搜索跨分类查找标题、说明、别名和路径；有对应入口的条目会带「去设置」按钮，可直接跳到对应设置项或页面，纯术语条目只做解释、没有跳转按钮。找不到功能入口时，也可以直接问 AI 助手。",
+    "en": "App help gathers getting-started guides, setting lookups, a glossary and FAQ. The top search covers titles, descriptions, aliases and paths across categories; entries with an entry point carry a Go to setting/page button, while glossary entries only explain a term with no jump button. If you cannot find an entry, ask the AI assistant."
+   },
+   "path": {
+    "zh": "设置 → 诊断与帮助 → 应用使用帮助",
+    "en": "Settings → Diagnostics & help → App help"
+   },
+   "target": "settings:help",
+   "related": [
+    "faq_where_settings",
+    "ai_assistant",
+    "home_panel"
+   ]
+  },
+  {
+   "id": "grant_root",
+   "category": "superuser",
+   "title": {
+    "zh": "授权 Root 权限",
+    "en": "Grant Root to an app"
+   },
+   "aliases": {
+    "zh": [
+     "授权",
+     "超级用户",
+     "root 权限",
+     "拒绝授权",
+     "筛选",
+     "搜索",
+     "多用户",
+     "grant root"
+    ],
+    "en": [
+     "su",
+     "allow",
+     "root access",
+     "superuser"
+    ]
+   },
+   "body": {
+    "zh": "超级用户页列出所有申请过 Root 的应用，可按全部 / Root / 自定义 / 系统应用筛选，也可搜索和排序，并支持多用户。点击应用进入它的配置页，在 Root 配置里允许或拒绝；应用首次申请时也会弹出授权框。列表标签只显示当前授权、卸载模块或自定义状态，不提供行内开关。拿不准的应用先拒绝，之后需要时再改。",
+    "en": "The Superuser list shows every app that asked for Root, filterable by all / Root / custom / system, with search, sorting and multi-user support. Tap an app to open its profile and allow or deny there; the first request also pops a permission dialog. List tags only show grant, unmount or custom state; there is no inline switch. Deny until you are sure."
+   },
+   "path": {
+    "zh": "底部导航「超级用户」",
+    "en": "Superuser tab"
+   },
+   "target": "page:superuser",
+   "related": [
+    "app_profile",
+    "temporary_root",
+    "glossary_root"
+   ]
+  },
+  {
+   "id": "app_profile",
+   "category": "superuser",
+   "title": {
+    "zh": "单个应用的 Profile",
+    "en": "Per-app Profile"
+   },
+   "aliases": {
+    "zh": [
+     "应用配置",
+     "单个应用",
+     "自定义配置",
+     "profile",
+     "per-app"
+    ],
+    "en": [
+     "app profile",
+     "per app",
+     "custom profile"
+    ]
+   },
+   "body": {
+    "zh": "应用 Profile 让某个应用使用和全局不同的规则，例如只放行部分权能、不挂载某些模块、隐藏环境。在超级用户页选中应用后，可把模式切到「自定义」逐项调整，也可套用已保存的模板；保持「默认」就跟随全局设置。Profile 页还包含卸载模块、权能、挂载命名空间等选项，详见对应条目。",
+    "en": "An app Profile gives one app rules that differ from the global ones, such as limited capabilities, skipping some modules or hiding environment. Select the app in Superuser, switch to Custom to tune items, or apply a saved template; Default follows the global settings. The profile page also holds unmount modules, capabilities and mount namespace options."
+   },
+   "path": {
+    "zh": "超级用户 → 选中应用",
+    "en": "Superuser → tap an app"
+   },
+   "target": "page:superuser",
+   "related": [
+    "unmount_modules",
+    "grant_root",
+    "profile_templates"
+   ]
+  },
+  {
+   "id": "unmount_modules",
+   "category": "superuser",
+   "title": {
+    "zh": "卸载模块与 Profile 其他选项",
+    "en": "Unmount modules and other Profile options"
+   },
+   "aliases": {
+    "zh": [
+     "应用卸载模块",
+     "按应用卸载模块",
+     "卸载模块（应用配置）",
+     "还原模块文件",
+     "权能",
+     "能力",
+     "挂载命名空间",
+     "capabilities",
+     "mount namespace",
+     "unmount modules"
+    ],
+    "en": [
+     "unmount modules",
+     "unmount",
+     "restore module files",
+     "capability",
+     "mount ns"
+    ]
+   },
+   "body": {
+    "zh": "「卸载模块」控制这个应用启动时是否不挂载模块，从而还原被模块修改过的系统文件；默认模式下开关灰色并跟随全局默认，单独控制要切到自定义。「权能（Capabilities）」是 Linux 拆细的小权限，例如改系统时间、跟踪进程，只放行需要的项即可。「挂载命名空间」把这个应用看到的文件视图隔离开，按应用卸载模块就是让它看不到这些挂载。",
+    "en": "Unmount modules keeps modules off this app at startup, restoring system files modified by modules; in Default the switch follows the global default and greys out, switch to Custom to override. Capabilities are fine-grained Linux permissions such as setting time or tracing processes, grant only what is needed. A mount namespace isolates the files this app sees; unmounting modules hides those mounts from it."
+   },
+   "path": {
+    "zh": "超级用户 → 应用配置 → 自定义",
+    "en": "Superuser → App profile → Custom"
+   },
+   "target": "page:superuser",
+   "related": [
+    "app_profile",
+    "default_umount_modules",
+    "glossary_capabilities"
+   ]
+  },
+  {
+   "id": "profile_templates",
+   "category": "superuser",
+   "title": {
+    "zh": "App Profile 模板",
+    "en": "Profile templates"
+   },
+   "aliases": {
+    "zh": [
+     "模板",
+     "配置模板",
+     "远程模板",
+     "导入导出",
+     "template"
+    ],
+    "en": [
+     "profile template",
+     "preset",
+     "import export"
+    ]
+   },
+   "body": {
+    "zh": "模板把一组 Profile 规则打包保存，方便复制到多个应用或备份。模板页可管理本地与远程模板，支持导入、导出、创建和删除；进入编辑表单可填写模板 ID、名字和描述后保存。需要把同一套配置批量用到多个应用时，先用模板保存再套用。",
+    "en": "Templates save a bundle of profile rules to reuse across apps or back up. The template page manages local and remote templates with import, export, create and delete; the editor form fills in ID, name and description before saving. Reuse one set of rules across apps by saving a template first."
+   },
+   "path": {
+    "zh": "设置 → 模块与扩展 → 配置模板",
+    "en": "Settings → Modules & extensions → Profile templates"
+   },
+   "target": "settings:profile_templates",
+   "related": [
+    "app_profile",
+    "grant_root"
+   ]
+  },
+  {
+   "id": "temporary_root",
+   "category": "superuser",
+   "title": {
+    "zh": "临时 Root 授权",
+    "en": "Temporary Root grant"
+   },
+   "aliases": {
+    "zh": [
+     "临时root",
+     "临时权限",
+     "默认时长",
+     "10 秒",
+     "10 分钟",
+     "temporary root"
+    ],
+    "en": [
+     "temp root",
+     "grant duration",
+     "time-limited"
+    ]
+   },
+   "body": {
+    "zh": "Root 授权档位可选永久允许、10 秒测试、10 分钟、自定义时长（1~10080 分钟）或允许到本次重启。临时档位到期后只取消后续提权资格，已经拿到 Root 的进程不会被强制收回；到期由 ksud 自动撤销，它不是严格的安全边界。临时 Root 与永久 Root 互斥。本设置页选择的是默认授权时长。",
+    "en": "Grant options include permanent, a 10-second test, 10 minutes, a custom duration (1-10080 minutes), or until this reboot. A temporary grant only removes future permission after expiry; an already running Root process is not forcibly killed. ksud revokes it automatically, and this is not a strict security boundary. Temporary and permanent Root are mutually exclusive. This setting picks the default grant duration."
+   },
+   "path": {
+    "zh": "设置 → Root 与安全 → 临时 Root",
+    "en": "Settings → Root & security → Temporary Root"
+   },
+   "target": "settings:temporary_root",
+   "related": [
+    "grant_root",
+    "root_security_overview"
+   ]
+  },
+  {
+   "id": "sulog",
+   "category": "superuser",
+   "title": {
+    "zh": "授权日志",
+    "en": "SU log"
+   },
+   "aliases": {
+    "zh": [
+     "日志",
+     "su 日志",
+     "授权记录",
+     "sulog",
+     "log viewer"
+    ],
+    "en": [
+     "su log",
+     "sulog",
+     "log viewer"
+    ]
+   },
+   "body": {
+    "zh": "Root 与安全页的日志开关会把 Root 相关的授权、拒绝事件记录到 TsukiSU sulog 文件；日志查看页可按条件筛选和搜索这些记录，便于排查谁在什么时候申请了提权。超级用户页也可直接打开日志查看。排查授权问题时先看这里。",
+    "en": "The log toggle in Root & security records Root grant and deny events into TsukiSU sulog files; the log viewer filters and searches those records to trace who escalated and when. The Superuser page can also open the viewer directly. Check here when troubleshooting grants."
+   },
+   "path": {
+    "zh": "设置 → Root 与安全 → 日志",
+    "en": "Settings → Root & security → SU log"
+   },
+   "target": "route:Sulog",
+   "related": [
+    "send_log",
+    "root_security_overview"
+   ]
+  },
+  {
+   "id": "modules",
+   "category": "module",
+   "title": {
+    "zh": "已安装模块管理",
+    "en": "Manage installed modules"
+   },
+   "aliases": {
+    "zh": [
+     "模块",
+     "安装模块",
+     "刷模块",
+     "启用禁用",
+     "卸载模块",
+     "删除模块",
+     "移除模块",
+     "卸载已安装模块",
+     "WebUI",
+     "action",
+     "modules"
+    ],
+    "en": [
+     "module",
+     "install module",
+     "uninstall module",
+     "remove module",
+     "zip",
+     "webui",
+     "action script"
+    ]
+   },
+   "body": {
+    "zh": "模块是启动时注入系统的功能包（通常是 zip）。模块页可选择本地 zip 安装，也可从商店搜索安装。每张已安装模块卡片上直接带操作按钮：执行 action 脚本、打开 WebUI、检查更新、启用或禁用开关，以及卸载 / 撤销卸载；点击卡片会展开或收起卡片自述（Material 主题下，带 WebUI 的模块点击卡片会直接打开 WebUI），长按卡片才弹出模块信息（名称、ID、作者、版本、状态，以及 WebUI/Action/元模块/Zygisk 等特性标记和目录）。自述、版本、信息、评论四个标签页是在线商店模块详情页的内容，不在已安装卡片上。模块改动通常需重启生效；怀疑某模块导致问题时先禁用再重启。",
+    "en": "Modules are functional packages injected at boot, usually zips. On the Modules page you can install a local zip or search the store. Each installed module card carries its own action buttons: run the action script, open the WebUI, check for updates, an enable/disable switch, and uninstall / undo uninstall. Tapping a card expands/collapses the description (in Material theme, tapping a card for a module with a WebUI opens the WebUI directly). Long-pressing a card opens the module info dialog (name, ID, author, version, status, WebUI/Action/metamodule/Zygisk flags and directory). The README / versions / info / comments tabs belong to the online store detail page, not the installed card. Changes usually need a reboot; if a module misbehaves, disable it first and reboot."
+   },
+   "path": {
+    "zh": "底部导航「模块」",
+    "en": "Modules tab"
+   },
+   "target": "page:module",
+   "related": [
+    "module_repo",
+    "glossary_module",
+    "faq_bootloop"
+   ]
+  },
+  {
+   "id": "module_settings_overview",
+   "category": "module",
+   "title": {
+    "zh": "模块与扩展设置",
+    "en": "Modules & extensions settings"
+   },
+   "aliases": {
+    "zh": [
+     "模块与扩展",
+     "模块行为",
+     "扩展设置",
+     "module settings"
+    ],
+    "en": [
+     "module settings",
+     "module behaviour"
+    ]
+   },
+   "body": {
+    "zh": "模块与扩展设置页集中管理模块相关的行为选项：默认卸载模块、安装后删除模块压缩包、安装后提示上传，以及配置模板、拓展功能、工具等入口。各开关的具体含义见对应条目；在这里可以统一调整模块的默认行为。",
+    "en": "The Modules & extensions settings page gathers module behaviour options: default unmount modules, auto-delete module zips, prompt to upload after install, plus entries for profile templates, extensions and tools. See the matching entries for each switch; adjust module defaults here."
+   },
+   "path": {
+    "zh": "设置 → 模块与扩展",
+    "en": "Settings → Modules & extensions"
+   },
+   "target": "route:ModuleSettings",
+   "related": [
+    "modules",
+    "extensions_overview",
+    "backup"
+   ]
+  },
+  {
+   "id": "module_repo",
+   "category": "module",
+   "title": {
+    "zh": "模块商店与源",
+    "en": "Module store and sources"
+   },
+   "aliases": {
+    "zh": [
+     "仓库",
+     "在线模块",
+     "模块源",
+     "商店",
+     "源管理",
+     "repo",
+     "module repo"
+    ],
+    "en": [
+     "repository",
+     "module source",
+     "store",
+     "registry"
+    ]
+   },
+   "body": {
+    "zh": "商店入口打开在线模块列表，可浏览、搜索、排序他人分享的模块，查看详情页的更新说明、截图和版本选择后直接安装，也可管理已添加的模块源。模块来自第三方商店，未经过安全审核，安装前留意说明与适用范围，只从信任的来源安装。",
+    "en": "The store entry opens the online list to browse, search and sort shared modules; the detail page shows release notes, screenshots and version selection before install. You can also manage added sources. Store modules come from third parties without security review; read descriptions and compatibility, and install only from sources you trust."
+   },
+   "path": {
+    "zh": "模块页 → 商店",
+    "en": "Modules page → Store"
+   },
+   "target": "route:ModuleRepo",
+   "related": [
+    "modules",
+    "column_wizard",
+    "module_upload"
+   ]
+  },
+  {
+   "id": "column_wizard",
+   "category": "module",
+   "title": {
+    "zh": "隐藏环境专栏与向导",
+    "en": "Hide-environment column and wizard"
+   },
+   "aliases": {
+    "zh": [
+     "专栏",
+     "专题",
+     "伪装向导",
+     "环境自检",
+     "Play 完整性",
+     "银行应用",
+     "column",
+     "wizard"
+    ],
+    "en": [
+     "column",
+     "topic",
+     "wizard",
+     "self-check",
+     "play integrity"
+    ]
+   },
+   "body": {
+    "zh": "专栏汇总隐藏 Root 环境的专题内容，例如日常银行应用、Play 完整性三连绿、环境自检等，每个主题都配分步向导。向导会先体检，再按必做和可选步骤准备模块、写入配置、自检，支持重启后续跑、回滚和验证证据。需要联网，且部分步骤依赖 Root 内核。",
+    "en": "The column gathers hiding-Root topics such as banking apps, Play Integrity triple green and environment self-check, each with a step-by-step wizard. The wizard runs a checkup, then prepares modules, writes configs and self-checks through required and optional steps, with reboot resume, rollback and verification evidence. It needs network, and some steps require a rooted kernel."
+   },
+   "path": {
+    "zh": "模块页 → 专栏",
+    "en": "Modules page → Column"
+   },
+   "target": "page:module",
+   "related": [
+    "module_repo",
+    "modules"
+   ]
+  },
+  {
+   "id": "module_upload",
+   "category": "module",
+   "title": {
+    "zh": "模块上传与投稿",
+    "en": "Upload and contribute a module"
+   },
+   "aliases": {
+    "zh": [
+     "上传模块",
+     "投稿",
+     "上传记录",
+     "身份核实",
+     "我的评论",
+     "评论核验",
+     "upload"
+    ],
+    "en": [
+     "share module",
+     "repository upload",
+     "history",
+     "verify identity"
+    ]
+   },
+   "body": {
+    "zh": "投稿页可从已装模块列表或存储中挑选作者发布的原始 zip 上传，只接受带安装脚本的原始包，已装目录重新打包的包无法安装。页面提供上传记录（按模块汇总你投过的版本，查看收录进度）、评论身份核实与我的评论等入口；核实酷安身份后才能查看记录和投稿。投稿暂停或身份未核实时入口可能隐藏。",
+    "en": "The contribution page picks the author's original zip from installed modules or storage; only original packages with installer scripts are accepted, repacked installs cannot be installed. It provides upload history (versions you submitted, with review progress), comment identity verification and My comments. Verifying your Coolapk identity is required to view history and contribute. The entry may be hidden when contribution is paused or identity unverified."
+   },
+   "path": {
+    "zh": "设置 → 模块上传",
+    "en": "Settings → Module upload"
+   },
+   "target": "route:ModuleUpload",
+   "related": [
+    "module_share",
+    "module_repo",
+    "backup"
+   ]
+  },
+  {
+   "id": "module_share",
+   "category": "module",
+   "title": {
+    "zh": "安装后提示上传模块",
+    "en": "Prompt to upload after install"
+   },
+   "aliases": {
+    "zh": [
+     "安装后上传",
+     "上传提示",
+     "共建",
+     "share module"
+    ],
+    "en": [
+     "install upload",
+     "share module"
+    ]
+   },
+   "body": {
+    "zh": "安装本地模块后，询问是否把尚未收录的模块上传到仓库共建。关闭后，安装本地模块时不再弹出该提示。",
+    "en": "After installing a local module, offer to upload modules that are not listed yet. Turn this off to skip the prompt."
+   },
+   "path": {
+    "zh": "设置 → 模块与扩展 → 安装后提示上传",
+    "en": "Settings → Modules & extensions → Prompt to upload"
+   },
+   "target": "settings:module_share",
+   "related": [
+    "module_upload"
+   ]
+  },
+  {
+   "id": "backup",
+   "category": "module",
+   "title": {
+    "zh": "备份与恢复",
+    "en": "Backup and restore"
+   },
+   "aliases": {
+    "zh": [
+     "备份",
+     "恢复",
+     "快照",
+     "WebDAV",
+     "自动备份",
+     "backup",
+     "restore"
+    ],
+    "en": [
+     "restore",
+     "export",
+     "snapshot",
+     "webdav"
+    ]
+   },
+   "body": {
+    "zh": "备份页覆盖六类内容：已装模块备份、分区快照、商店源配置、管理器自身设置、AI 助手设置和 AI 聊天记录（后两项仅在带助手的版本中）。本地备份恢复走 Root shell，需要 Root；云端 WebDAV 需先在设置里配置，未配置时云端项不可用。条目可列出、查看、恢复和删除，支持自动备份。建议改动前先备份一次。",
+    "en": "The backup page covers six kinds: installed module backups, partition snapshots, repository source configs, manager settings, AI assistant settings and AI chat history (last two in builds shipping the assistant). Local backups and restores run through the Root shell and need Root; the cloud WebDAV side must be configured first, and fails while unconfigured. Entries can be listed, inspected, restored and deleted, with auto backup. Back up before risky changes."
+   },
+   "path": {
+    "zh": "设置 → 备份与恢复",
+    "en": "Settings → Backup & restore"
+   },
+   "target": "route:Backup",
+   "related": [
+    "modules",
+    "module_upload",
+    "about"
+   ]
+  },
+  {
+   "id": "default_umount_modules",
+   "category": "module",
+   "title": {
+    "zh": "默认卸载模块",
+    "en": "Umount modules by default"
+   },
+   "aliases": {
+    "zh": [
+     "默认卸载模块",
+     "全局卸载模块",
+     "umount default"
+    ],
+    "en": [
+     "umount",
+     "mount detach",
+     "default unmount"
+    ]
+   },
+   "body": {
+    "zh": "这是全局默认值：没有单独自定义 Profile 的应用，默认是否对其卸载模块。开启后会把未自定义 Profile 的应用移除所有模块针对系统的修改；单个应用仍可在它的 Profile 里自定义覆盖。",
+    "en": "The global default for whether modules are unmounted for apps without an individual profile. When on, apps without a custom profile have all module system modifications removed; a single app can still override it in its profile."
+   },
+   "path": {
+    "zh": "设置 → 模块与扩展 → 默认卸载模块",
+    "en": "Settings → Modules & extensions → Umount modules by default"
+   },
+   "target": "settings:default_umount_modules",
+   "related": [
+    "unmount_modules",
+    "modules"
+   ]
+  },
+  {
+   "id": "auto_delete_module_zip",
+   "category": "module",
+   "title": {
+    "zh": "安装后删除模块压缩包",
+    "en": "Delete module zip after install"
+   },
+   "aliases": {
+    "zh": [
+     "删除模块压缩包",
+     "zip 清理",
+     "安装包清理",
+     "install cleanup"
+    ],
+    "en": [
+     "zip cleanup",
+     "install cleanup",
+     "delete installer"
+    ]
+   },
+   "body": {
+    "zh": "安装成功后自动删除模块 zip，包括手动选择的文件、模块更新和从商店下载的包。关闭后这些安装包会保留在本机。需要留存原始包以便投稿或重装时，先关闭此开关。",
+    "en": "Automatically delete module zips after a successful installation, including manually picked files, module updates and store downloads. Turn off to keep the zips. Keep the original zip for contribution or reinstall by turning this off first."
+   },
+   "path": {
+    "zh": "设置 → 模块与扩展 → 安装后删除压缩包",
+    "en": "Settings → Modules & extensions → Delete module zip"
+   },
+   "target": "settings:auto_delete_module_zip",
+   "related": [
+    "modules",
+    "auto_delete_update_apk"
+   ]
+  },
+  {
+   "id": "auto_delete_update_apk",
+   "category": "module",
+   "title": {
+    "zh": "更新后不保留安装包",
+    "en": "Don't keep the update installer"
+   },
+   "aliases": {
+    "zh": [
+     "保留安装包",
+     "apk 清理",
+     "更新包清理",
+     "apk cleanup"
+    ],
+    "en": [
+     "installer",
+     "apk cleanup",
+     "update package"
+    ]
+   },
+   "body": {
+    "zh": "更新管理器时不把 APK 保存到下载目录。关闭后会保留安装包，便于重装或回退。该项位于关于页，和模块压缩包清理是两个独立开关。",
+    "en": "Install manager updates without saving the APK to Downloads. Turn off to keep the installer for reinstalling or rolling back. This option lives on the About page and is separate from the module zip cleanup."
+   },
+   "path": {
+    "zh": "关于 → 更新后不保留安装包",
+    "en": "About → Don't keep the installer"
+   },
+   "target": "settings:auto_delete_update_apk",
+   "related": [
+    "about",
+    "auto_delete_module_zip"
+   ]
+  },
+  {
+   "id": "root_security_overview",
+   "category": "security",
+   "title": {
+    "zh": "Root 与安全设置总览",
+    "en": "Root & security overview"
+   },
+   "aliases": {
+    "zh": [
+     "Root 与安全",
+     "安全设置",
+     "Root 安全",
+     "security"
+    ],
+    "en": [
+     "root security",
+     "security settings"
+    ]
+   },
+   "body": {
+    "zh": "Root 与安全页集中管理提权与隐藏相关选项：SU 兼容、内核卸载模块、SELinux 隐藏、AVC 伪装、挂载隐藏、日志、ADB Root、shell 限制、软重启、Zygisk Next、包名伪装和自动越狱。部分选项在不支持或被内核接管时会显示对应状态，状态含义以页面说明为准；具体开关见对应条目。卸载入口在「诊断与帮助」页，详见卸载条目。",
+    "en": "The Root & security page gathers escalation and hiding options: SU compatibility, kernel umount, SELinux hide, AVC spoofing, mount hide, SU log, ADB Root, shell restriction, soft reboot, Zygisk Next, package rename and auto jailbreak. Some options show unsupported/taken-over/forced states as the page describes; see each entry for details. The uninstall entry lives on the Diagnostics & help page."
+   },
+   "path": {
+    "zh": "设置 → Root 与安全",
+    "en": "Settings → Root & security"
+   },
+   "target": "route:RootSecurity",
+   "related": [
+    "su_compat",
+    "zygisk_next",
+    "uninstall"
+   ]
+  },
+  {
+   "id": "su_compat",
+   "category": "security",
+   "title": {
+    "zh": "SU 兼容模式",
+    "en": "SU compatibility"
+   },
+   "aliases": {
+    "zh": [
+     "su 命令",
+     "root 命令",
+     "sucompat",
+     "经典 su",
+     "classic su"
+    ],
+    "en": [
+     "su command",
+     "classic su",
+     "compat"
+    ]
+   },
+   "body": {
+    "zh": "控制是否允许通过经典 su 命令在新进程中获得 Root，可选默认启用、重启前禁用或始终禁用。旧脚本或应用依赖经典 su 命令时再开启；不需要时保持关闭，以缩小暴露面。",
+    "en": "Controls whether Root can be obtained via the classic su command in new processes: enabled by default, disabled until reboot, or always disabled. Enable it only when old scripts or apps rely on classic su; keep it off otherwise to reduce exposure."
+   },
+   "path": {
+    "zh": "设置 → Root 与安全 → SU 兼容",
+    "en": "Settings → Root & security → SU compatibility"
+   },
+   "target": "settings:su_compat",
+   "related": [
+    "root_security_overview",
+    "glossary_root"
+   ]
+  },
+  {
+   "id": "kernel_umount",
+   "category": "security",
+   "title": {
+    "zh": "内核级卸载模块",
+    "en": "Kernel umount"
+   },
+   "aliases": {
+    "zh": [
+     "内核卸载",
+     "kernel umount",
+     "kernel detach"
+    ],
+    "en": [
+     "kernel umount",
+     "kernel detach"
+    ]
+   },
+   "body": {
+    "zh": "在内核侧给需要的应用卸载模块挂载，让特定应用看不到模块改动。它作用于内核挂载层，和按应用 Profile 里的卸载模块相互配合；开启后通常需要重启生效。",
+    "en": "Unmounts module mounts from the kernel side for chosen apps, so a specific app does not see module changes. It works at the kernel mount layer and complements per-profile unmount modules; a reboot is usually required after enabling."
+   },
+   "path": {
+    "zh": "设置 → Root 与安全 → 卸载模块（内核级）",
+    "en": "Settings → Root & security → Kernel umount"
+   },
+   "target": "settings:kernel_umount",
+   "related": [
+    "root_security_overview",
+    "unmount_modules"
+   ]
+  },
+  {
+   "id": "selinux_hide",
+   "category": "security",
+   "title": {
+    "zh": "SELinux 隐藏",
+    "en": "Hide SELinux modification"
+   },
+   "aliases": {
+    "zh": [
+     "selinux隐藏",
+     "隐藏selinux",
+     "selinux hide"
+    ],
+    "en": [
+     "spoof selinux",
+     "hide selinux"
+    ]
+   },
+   "body": {
+    "zh": "SELinux 是系统的安全标签机制，部分应用会检查它是否被放宽。这个选项隐藏管理器留下的 SELinux 修改痕迹。一般用户不建议改动，相关调整会降低安全性；若显示不支持、被接管或被强制开启，以页面状态为准。",
+    "en": "SELinux is the system security labeling mechanism, and some apps detect when it is loosened. This option hides traces of the manager's SELinux modifications. Most users should leave it alone; these changes weaken security. Unsupported/taken-over/forced states follow the on-screen status."
+   },
+   "path": {
+    "zh": "设置 → Root 与安全 → SELinux 隐藏",
+    "en": "Settings → Root & security → SELinux hide"
+   },
+   "target": "settings:selinux_hide",
+   "related": [
+    "glossary_selinux",
+    "root_security_overview"
+   ]
+  },
+  {
+   "id": "avc_spoof",
+   "category": "security",
+   "title": {
+    "zh": "AVC 日志伪装",
+    "en": "AVC log spoofing"
+   },
+   "aliases": {
+    "zh": [
+     "avc 欺骗",
+     "avc 日志",
+     "audit log",
+     "avc spoof"
+    ],
+    "en": [
+     "avc spoof",
+     "audit log"
+    ]
+   },
+   "body": {
+    "zh": "避免 AVC 拒绝日志里泄露 SELinux 上下文信息，减少被检测到 Root 或系统改动的线索。它和挂载隐藏、SELinux 隐藏配合使用，属于进阶隐藏项，拿不准时保持默认。",
+    "en": "Prevents SELinux context leaks in AVC denial logs, reducing traces that reveal Root or modifications. It works together with mount hide and SELinux hide; keep defaults if unsure."
+   },
+   "path": {
+    "zh": "设置 → Root 与安全 → AVC 日志伪装",
+    "en": "Settings → Root & security → AVC log spoofing"
+   },
+   "target": "settings:avc_spoof",
+   "related": [
+    "mount_hide",
+    "glossary_selinux"
+   ]
+  },
+  {
+   "id": "mount_hide",
+   "category": "security",
+   "title": {
+    "zh": "挂载隐藏",
+    "en": "Mount hide"
+   },
+   "aliases": {
+    "zh": [
+     "隐藏挂载",
+     "mount hide",
+     "hide mounts"
+    ],
+    "en": [
+     "mount hide",
+     "hide mounts"
+    ]
+   },
+   "body": {
+    "zh": "从隔离进程和应用进程的 /proc 挂载视图中过滤掉管理器与模块的挂载记录，避免应用通过挂载列表发现 Root。开启后通常需要重启生效。",
+    "en": "Filters manager and module mount records from the /proc mount views of isolated and app processes, so apps cannot discover Root through the mount list. A reboot is usually required after enabling."
+   },
+   "path": {
+    "zh": "设置 → Root 与安全 → 挂载隐藏",
+    "en": "Settings → Root & security → Mount hide"
+   },
+   "target": "settings:mount_hide",
+   "related": [
+    "avc_spoof",
+    "root_security_overview"
+   ]
+  },
+  {
+   "id": "adb_root",
+   "category": "security",
+   "title": {
+    "zh": "ADB Root",
+    "en": "ADB Root"
+   },
+   "aliases": {
+    "zh": [
+     "adb root",
+     "adb 调试",
+     "usb 调试 root"
+    ],
+    "en": [
+     "adb root",
+     "usb debugging root"
+    ]
+   },
+   "body": {
+    "zh": "允许通过电脑 ADB 命令行获得 Root 权限。开启后电脑上的调试脚本可以执行 su 命令；不连接电脑调试时建议关闭，避免留下提权入口。",
+    "en": "Allows the ADB shell from a PC to obtain Root. Enabled, debug scripts on the computer can run su; turn it off when not debugging over USB to remove an escalation entry point."
+   },
+   "path": {
+    "zh": "设置 → Root 与安全 → ADB Root",
+    "en": "Settings → Root & security → ADB Root"
+   },
+   "target": "settings:adb_root",
+   "related": [
+    "shell_su_adb_only",
+    "root_security_overview"
+   ]
+  },
+  {
+   "id": "shell_su_adb_only",
+   "category": "security",
+   "title": {
+    "zh": "shell su 仅限 ADB",
+    "en": "Restrict shell su to ADB"
+   },
+   "aliases": {
+    "zh": [
+     "shell 限制",
+     "adb 限制",
+     "shell root",
+     "adbd shell"
+    ],
+    "en": [
+     "shell restriction",
+     "adbd shell",
+     "shell su"
+    ]
+   },
+   "body": {
+    "zh": "Shell 被授予 Root 时额外校验：只有 adbd 或管理器 Root 进程派生的进程才能使用 Root，防止拿到 Shell 权限的应用进一步提权。它和 ADB Root 配合使用，限制普通 Shell 来源。",
+    "en": "Adds an extra check when Shell is granted Root: only processes spawned by adbd or a manager Root process can use it, preventing apps that obtain shell privileges from escalating further. It complements ADB Root and restricts ordinary shell sources."
+   },
+   "path": {
+    "zh": "设置 → Root 与安全 → shell su 仅限 ADB",
+    "en": "Settings → Root & security → Shell su ADB only"
+   },
+   "target": "settings:shell_su_adb_only",
+   "related": [
+    "adb_root"
+   ]
+  },
+  {
+   "id": "soft_reboot",
+   "category": "security",
+   "title": {
+    "zh": "优先软重启",
+    "en": "Soft restart"
+   },
+   "aliases": {
+    "zh": [
+     "软重启",
+     "重启",
+     "soft reboot",
+     "restart"
+    ],
+    "en": [
+     "soft reboot",
+     "restart"
+    ]
+   },
+   "body": {
+    "zh": "安装、更新或切换模块时，用软重启代替完整重启，速度更快；个别改动仍可能需要完整重启。在 late-load 模式下该选项会被锁定开启，以适配这种加载方式。",
+    "en": "Uses a soft restart instead of a full reboot when installing, updating or toggling modules, which is faster; some changes may still need a full reboot. In late-load mode this option is locked on to match that loading method."
+   },
+   "path": {
+    "zh": "设置 → Root 与安全 → 软重启",
+    "en": "Settings → Root & security → Soft reboot"
+   },
+   "target": "settings:soft_reboot",
+   "related": [
+    "root_security_overview",
+    "modules"
+   ]
+  },
+  {
+   "id": "zygisk_next",
+   "category": "security",
+   "title": {
+    "zh": "Zygisk Next 推荐下载",
+    "en": "Zygisk Next recommendation"
+   },
+   "aliases": {
+    "zh": [
+     "zygisk",
+     "zygisk next",
+     "zygisk next 下载",
+     "zygisk 在哪下载",
+     "zygisk 提供者",
+     "zygisk 模块"
+    ],
+    "en": [
+     "zygisk",
+     "zygisk next",
+     "zygisk provider",
+     "zygisk download"
+    ]
+   },
+   "body": {
+    "zh": "管理器已移除内置 Zygisk，推荐从「设置 → Root 与安全 → Zygisk Next」下载安装 Zygisk Next 作为提供者模块。状态随进度变化：推荐下载 → 下载中 → 已下载待安装 → 已刷入待重启 → 已生效；若已装 ReZygisk、NeoZygisk 等类似提供者，会显示已安装类似模块，无需重复安装。安装后需重启生效。",
+    "en": "The manager no longer ships built-in Zygisk; it recommends installing Zygisk Next from Settings → Root & security → Zygisk Next as the provider. The bar follows: recommended → downloading → downloaded, pending install → flashed, pending reboot → active. If ReZygisk, NeoZygisk or a similar provider is installed, it shows a similar module already installed; reboot after install."
+   },
+   "path": {
+    "zh": "设置 → Root 与安全 → Zygisk Next",
+    "en": "Settings → Root & security → Zygisk Next"
+   },
+   "target": "settings:zygisk_next",
+   "related": [
+    "glossary_zygisk",
+    "root_security_overview",
+    "modules"
+   ]
+  },
+  {
+   "id": "package_rename",
+   "category": "security",
+   "title": {
+    "zh": "包名伪装",
+    "en": "Package rename"
+   },
+   "aliases": {
+    "zh": [
+     "包名修改",
+     "改包名",
+     "rename package",
+     "package rename"
+    ],
+    "en": [
+     "package rename",
+     "disguise package"
+    ]
+   },
+   "body": {
+    "zh": "把管理器安装成随机包名，让只按包名匹配的检测不再命中。改名属于全新安装：新包不会继承旧包的数据与设置。请先在新包里确认内核功能可用，再卸载旧包，避免中途失去 Root 入口。",
+    "en": "Installs the manager under a random package name so detectors matching only the package name stop matching. A rename is a clean install: the new package inherits no old data or settings. Confirm the new package's kernel features work before uninstalling the old one, so you do not lose the Root entry midway."
+   },
+   "path": {
+    "zh": "设置 → Root 与安全 → 包名伪装",
+    "en": "Settings → Root & security → Package rename"
+   },
+   "target": "route:PackageRename",
+   "related": [
+    "auto_jailbreak",
+    "root_security_overview"
+   ]
+  },
+  {
+   "id": "auto_jailbreak",
+   "category": "security",
+   "title": {
+    "zh": "自动越狱",
+    "en": "Auto jailbreak"
+   },
+   "aliases": {
+    "zh": [
+     "越狱",
+     "jailbreak",
+     "root 隐藏",
+     "hide root"
+    ],
+    "en": [
+     "jailbreak",
+     "root hiding"
+    ]
+   },
+   "body": {
+    "zh": "开机检测到 SELinux 处于 Permissive 宽容状态时，自动用 Magica 提权。仅在 late-load 模式下可用；需要先给管理器授予自启动权限。不确定原理时不要随意开启。",
+    "en": "Automatically applies the late-load jailbreak with Magica when Permissive SELinux is detected at boot. Available only in late-load mode, and the app first needs autostart permission. Do not enable it unless you understand it."
+   },
+   "path": {
+    "zh": "设置 → Root 与安全 → 自动越狱",
+    "en": "Settings → Root & security → Auto jailbreak"
+   },
+   "target": "settings:auto_jailbreak",
+   "related": [
+    "package_rename"
+   ]
+  },
+  {
+   "id": "uninstall",
+   "category": "maintenance",
+   "title": {
+    "zh": "卸载 TsukiSU",
+    "en": "Uninstall TsukiSU"
+   },
+   "aliases": {
+    "zh": [
+     "卸载内核",
+     "卸载",
+     "移除 root",
+     "uninstall"
+    ],
+    "en": [
+     "remove root",
+     "uninstall app",
+     "uninstall kernel"
+    ]
+   },
+   "body": {
+    "zh": "用于把内核里的 Root 组件移除并恢复原状态。仅在 LKM 模式下显示，late-load 模式不可卸载，GKI 模式不显示此项。操作前确认还有官方启动镜像可用于恢复；卸载过程会弹出确认对话框，按提示完成。",
+    "en": "Removes Root components from the kernel and restores the original state. Shown only in LKM mode; unavailable in late-load and hidden in GKI mode. Make sure you have the stock boot image for recovery; a confirmation dialog guides the uninstall flow."
+   },
+   "path": {
+    "zh": "设置 → 诊断与帮助 → 卸载",
+    "en": "Settings → Diagnostics & help → Uninstall"
+   },
+   "target": "settings:uninstall",
+   "related": [
+    "glossary_lkm_gki",
+    "root_security_overview"
+   ]
+  },
+  {
+   "id": "extensions_overview",
+   "category": "extensions",
+   "title": {
+    "zh": "拓展功能总览",
+    "en": "Extensions overview"
+   },
+   "aliases": {
+    "zh": [
+     "扩展",
+     "插件",
+     "拓展功能",
+     "extension",
+     "plugin"
+    ],
+    "en": [
+     "extension",
+     "plugin",
+     "extra features"
+    ]
+   },
+   "body": {
+    "zh": "拓展功能页展示当前内核提供的拓展项：常见六张专用卡片是 KPM、CPU 身份伪装、Umount 路径管理、动态管理器、SuSFS 和 TsukiSU 版本信息自定义（版本伪装），内核还上报其他项时会显示通用卡片。卡片会标明状态（支持 / 不支持 / 已强制 / 模块托管 / 已生效 / 已禁用）和生效范围（需重启 / 重启保留 / 仅本次开机）；不支持的卡片不能进入，已支持的专用卡片点开进入对应设置页，通用卡片可切换时直接在卡片上开关。内核模块在模块页右上角进入，工具箱在设置 → 模块与扩展 → 工具。",
+    "en": "The Extensions page lists what the current kernel provides: the usual six dedicated cards are KPM, CPU identity spoof, Umount path manager, dynamic manager, SuSFS and TsukiSU version info customization (version spoof); any other kernel-reported items get generic cards. Cards show a status (Supported / Unsupported / Forced / Managed / Applied / Disabled) and lifetime (Needs reboot / Survives reboot / This boot only). Unsupported cards cannot be opened; supported dedicated cards open their settings page, and a generic card with a switch can be toggled inline. Kernel modules are opened from the top-right icon on the Modules page, and Tools is under Settings → Modules & extensions → Tools."
+   },
+   "path": {
+    "zh": "设置 → 模块与扩展 → 拓展功能",
+    "en": "Settings → Modules & extensions → Extensions"
+   },
+   "target": "route:Extensions",
+   "related": [
+    "kpm",
+    "cpu_spoof",
+    "susfs",
+    "kernel_modules",
+    "tools"
+   ]
+  },
+  {
+   "id": "kpm",
+   "category": "extensions",
+   "title": {
+    "zh": "KPM 管理",
+    "en": "KPM management"
+   },
+   "aliases": {
+    "zh": [
+     "kpm",
+     "内核补丁模块",
+     "内核模块加载"
+    ],
+    "en": [
+     "kpm",
+     "kernel patch module"
+    ]
+   },
+   "body": {
+    "zh": "KPM 页管理当前内核中的内核补丁模块：列表显示已加载数量，支持搜索、刷新，卡片展示名称、版本、作者、描述与参数，可点「配置」进详情、执行模块命令、卸载（仅本次加载的模块会取消加载）。右下角「KPM 安装」支持两种方式：加载（仅本次开机有效）和嵌入（立即加载并开机自启）。详情页可设开机自启、启动阶段、默认参数，并保存、保存并应用、捕获运行时配置、清除或重新加载模块配置；内核未提供配置存储时这些项不可用。结构化数据读取失败时会显示「兼容模式」，回退到旧版输出读取，配置编辑等功能可能不可用。",
+    "en": "The KPM page manages kernel patch modules loaded in the running kernel: the list shows the loaded count, supports search and refresh, and cards show name, version, author, description and arguments, with actions to open details (Configure), run module commands and uninstall (a session-only module is unloaded instead). The KPM Install button offers Load (this boot only) and Embed (load now and auto-load at boot). Details let you set auto-load on boot, boot stage and default arguments, and save, save and apply, capture runtime config, clear or reload module config; these are unavailable if the kernel exposes no config store. If structured data cannot be read, Compatibility mode falls back to legacy output, and some features such as config editing may not work."
+   },
+   "path": {
+    "zh": "拓展功能 → KPM",
+    "en": "Extensions → KPM"
+   },
+   "target": "route:Kpm",
+   "related": [
+    "glossary_kpm",
+    "extensions_overview"
+   ]
+  },
+  {
+   "id": "cpu_spoof",
+   "category": "extensions",
+   "title": {
+    "zh": "CPU 身份伪装",
+    "en": "CPU identity spoof"
+   },
+   "aliases": {
+    "zh": [
+     "cpu 伪装",
+     "cpu 身份",
+     "MIDR",
+     "hwcap",
+     "cpu spoof"
+    ],
+    "en": [
+     "cpu spoof",
+     "cpu identity",
+     "midr"
+    ]
+   },
+   "body": {
+    "zh": "CPU 身份伪装页按核心覆写 CPU 身份：可选择预设 SoC 或自定义 MIDR、目标 CPU 核心（小/中/大/超大核）以及高级参数 BogoMIPS、HWCAP、HWCAP2，点「应用」对所选核心生效。页面顶部显示当前 CPU 身份（MIDR、BogoMIPS、HWCAP、HWCAP2、核心数），并提示改动会影响所有后续进程的 CPU 识别；部分核心失败时会提示成功/失败数量。它与版本伪装分别作用于 CPU 和系统版本信息。",
+    "en": "The CPU identity spoof page overrides CPU identity per core: choose a preset SoC or a custom MIDR, target CPU cores (little/middle/big/prime) and advanced values BogoMIPS, HWCAP and HWCAP2, then tap Apply for the selected cores. The top shows the current CPU identity (MIDR, BogoMIPS, HWCAP, HWCAP2 and core count) and warns that changes affect CPU identification for all later processes; if some cores fail, it reports how many succeeded and failed. CPU spoof and version spoof affect CPU and system version info separately."
+   },
+   "path": {
+    "zh": "拓展功能 → CPU 伪装",
+    "en": "Extensions → CPU spoof"
+   },
+   "target": "route:CpuSpoof",
+   "related": [
+    "extensions_overview",
+    "version_spoof"
+   ]
+  },
+  {
+   "id": "umount_manager",
+   "category": "extensions",
+   "title": {
+    "zh": "Umount 路径管理",
+    "en": "Umount path manager"
+   },
+   "aliases": {
+    "zh": [
+     "卸载路径",
+     "隐藏路径",
+     "umount 路径",
+     "umount manager"
+    ],
+    "en": [
+     "umount paths",
+     "hide paths"
+    ]
+   },
+   "body": {
+    "zh": "Umount 路径管理页维护内核在应用启动时卸载的挂载点清单：点「添加 Umount 路径」填写挂载路径与卸载标志（0=正常卸载，2=MNT_DETACH），可逐条删除或「清除自定义」，改完点「应用配置」。页面提示添加或删除路径后需要重启设备才会生效，系统会在下次启动时应用新配置。它和按应用 Profile 里的卸载模块不同，这里维护的是全局路径清单本身。",
+    "en": "The Umount path manager maintains the list of mount points the kernel detaches when apps start. Tap Add Umount path to enter a mount path and umount flag (0 = normal umount, 2 = MNT_DETACH); remove entries individually or Clear custom, then tap Apply config. The page notes that added or removed paths take effect after a reboot, when the new config is applied. Unlike per-app profile module unmounting, this page maintains the global path list itself."
+   },
+   "path": {
+    "zh": "拓展功能 → Umount 路径管理",
+    "en": "Extensions → Umount paths"
+   },
+   "target": "route:UmountManager",
+   "related": [
+    "extensions_overview",
+    "unmount_modules"
+   ]
+  },
+  {
+   "id": "dynamic_managers",
+   "category": "extensions",
+   "title": {
+    "zh": "动态管理器",
+    "en": "Dynamic manager"
+   },
+   "aliases": {
+    "zh": [
+     "动态管理器",
+     "额外管理器",
+     "签名信任",
+     "dynamic manager"
+    ],
+    "en": [
+     "dynamic manager",
+     "extra manager",
+     "signature trust"
+    ]
+   },
+   "body": {
+    "zh": "动态管理器页用于管理额外受信任的 TsukiSU 管理器：顶部可开关「启用动态管理器」，显示当前管理器的签名信息；「已授权管理器」列表可查看和管理已授权的包名与签名。点「添加管理器」可从已装应用中选择并确认签名，确认后给该应用 Root 授权，此后管理器重装仍保有 Root 权限；移除后该应用立即失去 Root。请只授权你信任的管理器，误加等于把 Root 权限交给对应应用。",
+    "en": "The Dynamic manager page manages extra trusted TsukiSU managers: the top switch turns Dynamic manager on or off and shows the current manager's signature; the Authorized managers list shows and manages approved package names and signatures. Tap Add manager to pick an installed app and confirm its signature; the app is then granted root and keeps root even if the manager is reinstalled. Removing it makes the app lose root immediately. Only authorize managers you trust, because a wrong entry hands root to that app."
+   },
+   "path": {
+    "zh": "拓展功能 → 动态管理器",
+    "en": "Extensions → Dynamic manager"
+   },
+   "target": "route:DynamicManagers",
+   "related": [
+    "extensions_overview"
+   ]
+  },
+  {
+   "id": "susfs",
+   "category": "extensions",
+   "title": {
+    "zh": "SuSFS 配置",
+    "en": "SuSFS configuration"
+   },
+   "aliases": {
+    "zh": [
+     "susfs",
+     "隐藏root",
+     "隐藏痕迹",
+     "路径隐藏",
+     "映射隐藏",
+     "kstat"
+    ],
+    "en": [
+     "susfs",
+     "root hiding",
+     "path hide"
+    ]
+   },
+   "body": {
+    "zh": "SuSFS 配置页分九个标签：基本设置（Uname 值、构建时间伪装、执行位置 Service / Post-FS-Data、欺骗 Cmdline/Bootconfig、槽位信息）、功能开关（SuSFS 启用日志、开机自启动、上锁状态、清理工具残留、AVC 日志欺骗、对所有进程隐藏 SuS 挂载）、SuS 路径、SuS 循环路径、SUS 映射、Kstat 配置、优先级 UID 过滤、SuS 路径 UID 过滤和启用功能状态。仅支持 SuSFS 的内核可用；开关表示已保存配置，不代表内核实时状态，开启开机自启动后重启恢复。",
+    "en": "SuSFS config has nine tabs: Basic settings (uname value, build-time spoof, execution location Service / Post-FS-Data, spoof Cmdline/Bootconfig, slot info), Feature toggles (SuSFS log, auto-start on boot, bootloader lock state, cleanup residue, AVC log spoofing, hide SuS mounts from all processes), SuS paths, SuS loop paths, SUS maps, Kstat config, Priority UID filter, SuS path UID filter and Enabled features. It requires a SuSFS-capable kernel; switches reflect saved config rather than live kernel state, and auto-start restores it after reboot."
+   },
+   "path": {
+    "zh": "拓展功能 → SuSFS",
+    "en": "Extensions → SuSFS"
+   },
+   "target": "route:SuSFS",
+   "related": [
+    "glossary_susfs",
+    "extensions_overview"
+   ]
+  },
+  {
+   "id": "version_spoof",
+   "category": "extensions",
+   "title": {
+    "zh": "版本伪装",
+    "en": "Version spoof"
+   },
+   "aliases": {
+    "zh": [
+     "版本伪装",
+     "系统版本",
+     "UAPI",
+     "uname",
+     "version spoof"
+    ],
+    "en": [
+     "version spoof",
+     "system version",
+     "uapi"
+    ]
+   },
+   "body": {
+    "zh": "版本伪装页可自定义内核对外报告的 TsukiSU 数字版本号、完整版本字符串（最长 254 字节）和 UAPI 版本号，并显示内核编译原始值。注意它改变内核实际返回值，不只是界面显示；与 Manager 编译参考值或 UAPI 不一致可能影响兼容性判断、安装和更新。保存前需勾选「我已了解可能带来的兼容性影响」；修改后在启动时重新应用（安全模式除外），其他应用可能缓存旧值。页面还可隐藏主页版本警告（只藏提示，不跳过兼容性检查），或「恢复内核编译值」；若管理器无法打开，可用 Root 删除 /data/adb/ksu/.version_spoof_config 后重启恢复。",
+    "en": "Version spoof customizes the TsukiSU numeric version, full version string (up to 254 UTF-8 bytes) and UAPI version reported by the kernel, while showing the compiled original values. It changes what the kernel actually returns, not just UI text; a value or UAPI different from the Manager's compiled reference can break compatibility checks and affect install/update. You must tick “I understand the compatibility impact” before saving; changes are saved and reapplied at boot (except safe mode), and other apps may cache old values. The page can also hide the home version warning (hides the hint only, not the compatibility check) or Restore compiled kernel values; if the manager cannot open, delete /data/adb/ksu/.version_spoof_config with root and reboot."
+   },
+   "path": {
+    "zh": "拓展功能 → 版本伪装",
+    "en": "Extensions → Version spoof"
+   },
+   "target": "route:VersionSpoof",
+   "related": [
+    "extensions_overview",
+    "cpu_spoof"
+   ]
+  },
+  {
+   "id": "kernel_modules",
+   "category": "extensions",
+   "title": {
+    "zh": "内核模块管理",
+    "en": "Kernel modules"
+   },
+   "aliases": {
+    "zh": [
+     "内核模块",
+     "kmod",
+     "ko 模块",
+     ".ko",
+     "内核模块黑名单",
+     "黑名单",
+     "内核模块安装"
+    ],
+    "en": [
+     "kernel module",
+     "kernel modules",
+     "kmod",
+     "ko",
+     "kernel module installer"
+    ]
+   },
+   "body": {
+    "zh": "内核模块页（标题「内核模块」）用于安装和管理宽松 .ko 模块：顶部显示内核版本、KMI、ksud 与存储目录，列表分「本页安装」「TsukiSU 自身模块」「内核已屏蔽」「已加载，非本页管理（系统模块默认折叠）」等分组，可搜索、刷新，查看加载状态、引用计数及依赖链/开机日志。点「安装模块」选择 .ko 或模块压缩包，可设模块名、加载方式（ksud insmod / 系统 insmod / 自定义命令）、加载参数、开机自启动阶段（关闭 / post-fs-data / service）及是否立即加载，也可加载/卸载、编辑或移除。被内核屏蔽的模块会标出屏蔽来源；移除 TsukiSU 自身模块会影响 Root 或 KPM，请谨慎操作。",
+    "en": "The Kernel modules page (titled “Kernel modules”) installs and manages loose .ko modules: the header shows kernel release, KMI, ksud and the storage directory, while sections group modules installed here, TsukiSU's own modules, kernel-blocked modules, and loaded modules not managed here (system modules are hidden by default). You can search, refresh, see load status, reference counts, dependency chains and boot logs. Install module accepts a .ko or a module archive and lets you set the name, load method (ksud insmod / system insmod / custom command), parameters, auto-load boot stage (Off / post-fs-data / service) and whether to load immediately; entries can also be loaded, unloaded, edited or removed. Blocked modules show the blocking source; removing a TsukiSU-own module can stop root or KPM support, so be careful."
+   },
+   "path": {
+    "zh": "模块页 → 右上角内核模块图标",
+    "en": "Modules page → top-right kernel modules icon"
+   },
+   "target": "route:KernelModules",
+   "related": [
+    "extensions_overview",
+    "glossary_kpm",
+    "glossary_lkm_gki"
+   ]
+  },
+  {
+   "id": "tools",
+   "category": "extensions",
+   "title": {
+    "zh": "工具箱",
+    "en": "Tools"
+   },
+   "aliases": {
+    "zh": [
+     "工具箱",
+     "工具",
+     "SELinux 模式",
+     "允许列表备份",
+     "允许列表还原",
+     "tools",
+     "toolbox"
+    ],
+    "en": [
+     "tools",
+     "toolbox",
+     "selinux mode",
+     "allowlist backup",
+     "allowlist restore"
+    ]
+   },
+   "body": {
+    "zh": "工具页（需 Root 可用）提供两项高级维护：SELinux 模式开关（显示当前状态；切到 Permissive 前会二次确认并提示重启前放行所有强制访问检查，切回 Enforcing 直接生效）和授权允许列表的备份/还原（选择位置导出；还原会覆盖当前名单，先确认并在恢复前自动备份现有名单，恢复后重启生效）。页面不提供 CPU 信息、CPU 伪装预设或设备诊断项；CPU 伪装在拓展功能页。",
+    "en": "The Tools page (available when root is usable) offers two advanced maintenance actions: a SELinux mode switch, which shows the current status; switching to Permissive asks for confirmation and warns that all mandatory access checks are allowed until the next reboot, while switching back to Enforcing applies directly. It also backs up or restores the authorization allow-list: back up exports it to a chosen location; restore overwrites the current list after confirmation and first saves an automatic backup, taking effect after reboot. The page does not include CPU info, CPU spoof presets or device diagnostics; CPU spoof lives on the Extensions page."
+   },
+   "path": {
+    "zh": "设置 → 模块与扩展 → 工具",
+    "en": "Settings → Modules & extensions → Tools"
+   },
+   "target": "route:Tool",
+   "related": [
+    "extensions_overview",
+    "selinux_hide"
+   ]
+  },
+  {
+   "id": "ui_mode_language",
+   "category": "appearance",
+   "title": {
+    "zh": "界面风格与语言",
+    "en": "UI style and language"
+   },
+   "aliases": {
+    "zh": [
+     "界面风格",
+     "界面样式",
+     "语言",
+     "跟随系统",
+     "Miuix",
+     "Material",
+     "ui mode",
+     "language"
+    ],
+    "en": [
+     "ui mode",
+     "ui style",
+     "language",
+     "locale",
+     "miuix",
+     "material"
+    ]
+   },
+   "body": {
+    "zh": "设置一级页可切换「界面风格」和「语言」：界面风格可选 Miuix / Material，语言可选跟随系统或具体语言；点选后界面会按新风格或语言刷新。界面文案或样式不习惯时，先到这里调整。",
+    "en": "The Settings main page switches both UI style and language: UI style offers Miuix or Material, and language offers Follow system or a specific locale; picking one refreshes the interface with the new style or language. Adjust here when text or styling looks unfamiliar."
+   },
+   "path": {
+    "zh": "设置一级页 → 界面风格 / 语言",
+    "en": "Settings main page → UI style / language"
+   },
+   "target": "settings:ui_mode",
+   "related": [
+    "theme_overview"
+   ]
+  },
+  {
+   "id": "theme_overview",
+   "category": "appearance",
+   "title": {
+    "zh": "主题与外观总览",
+    "en": "Theme and appearance overview"
+   },
+   "aliases": {
+    "zh": [
+     "主题",
+     "主题设置",
+     "配色",
+     "外观",
+     "背景外观",
+     "主题包",
+     "theme",
+     "appearance"
+    ],
+    "en": [
+     "theme",
+     "theme settings",
+     "color scheme",
+     "appearance",
+     "theme package"
+    ]
+   },
+   "body": {
+    "zh": "「主题设置」页（设置一级页的「主题」）顶部有配色预览和九个分类：颜色（主题模式、强调色、色彩风格/标准、自定义配色与图像效果，Miuix 可开莫奈取色）、背景、图标文字（应用图标、界面文本、完整状态显示、主页警告、AI 首页卡片开关）、首页卡片（布局、卡片背景图/动态背景/贴纸等）、顶部栏、底栏导航、交互手势、界面细节（模块描述行数）和主题包（主题商店、导入导出、自适应主题、恢复默认（仅重置背景外观）、清除全部外观）。各分类用途见对应条目。",
+    "en": "The Theme settings page (Settings main page → Theme) has a color preview and nine categories: Colors (theme mode, accent color, color style/spec, custom color & image overlay, plus Monet on Miuix), Background, Icon & text (app icon, custom texts, full status bar, home warnings, AI home card), Home card (layout, card image/dynamic background/stickers), Top bar, Bottom bar, Interaction, UI details (module description line count) and Theme package (theme store, import/export, adaptive theme, reset appearance only, clear all appearance). See each entry for details."
+   },
+   "path": {
+    "zh": "设置一级页 → 主题（主题设置）",
+    "en": "Settings main page → Theme (Theme settings)"
+   },
+   "target": "settings:theme",
+   "related": [
+    "color_palette",
+    "background",
+    "custom_texts",
+    "app_icon",
+    "theme_store",
+    "ui_mode_language"
+   ]
+  },
+  {
+   "id": "color_palette",
+   "category": "appearance",
+   "title": {
+    "zh": "颜色与配色",
+    "en": "Colors and palette"
+   },
+   "aliases": {
+    "zh": [
+     "颜色",
+     "配色",
+     "强调色",
+     "关键色",
+     "配色风格",
+     "配色规格",
+     "色彩标准",
+     "Monet",
+     "AMOLED",
+     "palette"
+    ],
+    "en": [
+     "color",
+     "colors",
+     "accent color",
+     "palette style",
+     "color spec",
+     "monet",
+     "amoled"
+    ]
+   },
+   "body": {
+    "zh": "颜色分类在「主题设置 → 颜色」：可切换主题模式（跟随系统 / 浅色 / 深色 / AMOLED）、从预设强调色中点选一种、选择色彩风格与色彩标准、编辑「自定义配色与图像效果」（JSON，支持导入/导出/重置与预设）；Miuix 下还可开启「启用 Monet 颜色」用壁纸动态取色。顶部配色预览会即时反映当前选择。想还原配色可改回预设强调色，或到「主题包 → 清除全部外观」恢复默认配色与图标。",
+    "en": "In Theme settings → Colors you can switch theme mode (Follow system / Light / Dark / AMOLED), pick one of the preset accent colors, choose color style and color spec, and edit Custom colors & image effects (JSON with import/export/reset and presets); on Miuix you can also enable Monet colors to derive colors from the wallpaper. The top preview reflects the current palette immediately. To revert, pick a preset accent again or use Theme package → Clear all appearance to restore default colors and icons."
+   },
+   "path": {
+    "zh": "设置 → 主题 → 颜色",
+    "en": "Settings → Theme → Colors"
+   },
+   "target": "route:ColorPalette",
+   "related": [
+    "theme_overview",
+    "background"
+   ]
+  },
+  {
+   "id": "custom_texts",
+   "category": "appearance",
+   "title": {
+    "zh": "界面文本自定义",
+    "en": "Custom texts"
+   },
+   "aliases": {
+    "zh": [
+     "自定义文字",
+     "界面文案",
+     "界面文本",
+     "自定义标题",
+     "自定义文本",
+     "custom texts"
+    ],
+    "en": [
+     "custom texts",
+     "labels",
+     "messages",
+     "custom titles"
+    ]
+   },
+   "body": {
+    "zh": "界面文本自定义在「主题设置 → 图标文字」里，分为四组：主页内容、主要分页抬头、功能与设置页面抬头、设置项。点条目可编辑文案，留空则恢复该条默认文案；部分条目支持插入由应用自动填入的变量（如版本号）。页面提供单条「恢复默认」以及底部的「全部重置」，后者会清除所有自定义文本。",
+    "en": "Custom texts lives under Theme settings → Icon & text and is split into four groups: Home content, Main page titles, Feature & settings page titles, and Settings items. Tap an entry to edit it; leave it blank to restore that entry's default. Some entries support app-filled variables such as the version code. You can restore one entry or tap Reset all at the bottom to clear every custom text."
+   },
+   "path": {
+    "zh": "设置 → 主题 → 图标文字 → 界面文本自定义",
+    "en": "Settings → Theme → Icon & text → Custom texts"
+   },
+   "target": "route:CustomTexts",
+   "related": [
+    "theme_overview"
+   ]
+  },
+  {
+   "id": "app_icon",
+   "category": "appearance",
+   "title": {
+    "zh": "应用图标",
+    "en": "App icon"
+   },
+   "aliases": {
+    "zh": [
+     "图标",
+     "应用图标",
+     "图标包",
+     "内置图标",
+     "app icon"
+    ],
+    "en": [
+     "app icon",
+     "icon pack",
+     "builtin icon"
+    ]
+   },
+   "body": {
+    "zh": "应用图标页在「主题设置 → 图标文字」里：可从内置图标（TsukiSU 默认、KernelSU）中选择，点击即切换应用启动器图标，桌面可能需要片刻刷新；也可导入包含 PNG / WebP / JPG 图标的 ZIP 图标包，自定义图标受 Android 限制会以桌面快捷方式添加，删除图标包不会移除已固定到桌面的快捷方式。页面还提供「动态取色」开关（Android 13+，允许支持的桌面按壁纸调整图标）。",
+    "en": "App icon lives under Theme settings → Icon & text: pick a built-in icon (TsukiSU default, KernelSU) to switch the app's launcher icon right away—the home screen may take a moment to refresh. You can also import a ZIP icon pack containing PNG/WebP/JPG icons; due to Android limits, custom icons are added as home-screen shortcuts, and deleting a pack does not remove shortcuts already pinned. A Dynamic color switch (Android 13+) lets supported launchers tint the icon from the wallpaper."
+   },
+   "path": {
+    "zh": "设置 → 主题 → 图标文字 → 应用图标",
+    "en": "Settings → Theme → Icon & text → App icon"
+   },
+   "target": "route:AppIcon",
+   "related": [
+    "theme_overview"
+   ]
+  },
+  {
+   "id": "background",
+   "category": "appearance",
+   "title": {
+    "zh": "背景与动态壁纸",
+    "en": "Background and dynamic wallpaper"
+   },
+   "aliases": {
+    "zh": [
+     "背景",
+     "背景图",
+     "壁纸",
+     "动态壁纸",
+     "模糊背景",
+     "遮罩",
+     "wallpaper"
+    ],
+    "en": [
+     "background",
+     "wallpaper",
+     "dynamic wallpaper",
+     "blur",
+     "scrim"
+    ]
+   },
+   "body": {
+    "zh": "「主题设置 → 背景」分类管理应用背景：可开启「使用系统桌面壁纸」或选择自定义图片（支持清除、重新剪裁）；Android 13+ 可开「渐进式背景模糊」；使用系统壁纸或自定义背景时可开启「从背景图取色」（Miuix 下需先开启莫奈取色才生效）。使用背景后会出现「背景外观」，可调卡片不透明度、背景模糊与遮罩；未使用系统壁纸且有自定义背景/状态卡图片/贴纸时还可「导出主题图片」。「动态壁纸」页支持 MP4 / WebP（单个最大 308 MB），视频可切换静音，并可调缩放、帧率与播放速度，先预览再应用；缺少解码器或 WebGL 时会提示更换文件。",
+    "en": "Theme settings → Background manages the app background: turn on Use system home wallpaper or pick a custom image (with Clear and Re-crop); Android 13+ adds Progressive background blur. When a system or custom background is in use, Extract color from background appears (on Miuix it only takes effect with Monet colors enabled). With a background active, Background appearance lets you adjust card opacity, blur and scrim; when not using the system wallpaper and custom background/home-card images/stickers exist, Export theme images appears. The Dynamic wallpaper page supports MP4/WebP up to 308 MB with mute (video only), scale, frame rate and playback speed, previewing before Apply; if the decoder or WebGL is missing, it asks you to pick another file."
+   },
+   "path": {
+    "zh": "设置 → 主题 → 背景 → 动态壁纸",
+    "en": "Settings → Theme → Background → Dynamic wallpaper"
+   },
+   "target": "route:DynamicWallpaper",
+   "related": [
+    "color_palette",
+    "theme_overview"
+   ]
+  },
+  {
+   "id": "theme_store",
+   "category": "appearance",
+   "title": {
+    "zh": "主题商店",
+    "en": "Theme store"
+   },
+   "aliases": {
+    "zh": [
+     "主题商店",
+     "主题包",
+     "上传主题",
+     "投稿主题",
+     "主题源",
+     "镜像源",
+     "账号",
+     "自适应主题",
+     "theme store"
+    ],
+    "en": [
+     "theme store",
+     "theme package",
+     "upload theme",
+     "sources",
+     "mirror",
+     "account",
+     "adaptive theme"
+    ]
+   },
+   "body": {
+    "zh": "主题商店用于浏览和应用在线主题：首次进入需同意《免责声明与数据传输协议》（R18 内容默认隐藏，可另行开启），不同意则无法连接。主页面可搜索、排序、按标签筛选、切换双列/横幅列表，并支持试用（关闭应用后恢复原主题）和下载并应用（会校验 SHA-256）。顶栏可上传主题；「更多」里有账号、我的内容/投稿记录、最近查看与下载、我的下载、消息、内容与隐私、镜像源管理和从文件安装；详情页包含作者、关注、描述、更新说明、截图和留言。投稿可用「当前设备预设」（打包颜色、背景、图片、图标、自定义文本和布局）或「自适应主题」，需登录账号，首次投稿需填写作者申请说明并等待审核，作者许可有效后可自动发布。主题由用户上传，应用不审核或背书。",
+    "en": "The theme store browses and applies online themes. First entry requires agreeing to the Disclaimer & Data Transfer Agreement (R18 themes are hidden by default and can be enabled separately); declining disconnects the store. The main page supports search, sort, tag filter and grid/banner layout, plus Trial (original theme returns after closing the app) and Download & apply (verifies SHA-256). The top bar uploads themes; More offers Account, My content/submissions, Recent views & downloads, My downloads, Messages, Content & privacy, Mirror source management and Install from file; theme details include author/follow, description, changelog, screenshots and comments. Uploads can use Current device preset (colors, background, images, icon, custom texts and layout options) or Adaptive theme, require a signed-in account, and first submission needs an author application note for review; valid authors may auto-publish. Themes are user-uploaded and not vetted by the app."
+   },
+   "path": {
+    "zh": "设置 → 主题 → 主题包 → 主题商店",
+    "en": "Settings → Theme → Theme package → Theme store"
+   },
+   "target": "route:ThemeStore",
+   "related": [
+    "theme_overview"
+   ]
+  },
+  {
+   "id": "ai_assistant",
+   "category": "ai",
+   "title": {
+    "zh": "AI 助手概览",
+    "en": "AI assistant overview"
+   },
+   "aliases": {
+    "zh": [
+     "AI 助手",
+     "AI",
+     "助手",
+     "问AI",
+     "聊天",
+     "对话",
+     "MCP",
+     "权限控制",
+     "参考引用",
+     "ai assistant"
+    ],
+    "en": [
+     "ai assistant",
+     "assistant",
+     "chat",
+     "ask ai",
+     "mcp",
+     "citations"
+    ]
+   },
+   "body": {
+    "zh": "首页 AI 助手卡片进入聊天页：可对话、解释名词、查设置入口、查看管理器环境，并按「权限控制」里开启的访问范围、超级用户控制与写入权限调用主题、拓展、模块、超级用户等本机工具。支持聊天内刷写模块：从本地文件、系统文件选择器、直链或模块源（模块商店）发起，解析或预检后弹确认卡；进度卡显示阶段/进度、日志尾部与音量键提示，点开日志浮层能看完整输出并重启、软重启或卸载残留。写入、刷写等会改动设备的操作默认要先确认（模块刷写强制确认，不能关闭），只读查询直接返回。回答底部显示可折叠的参考引用区域，帮助引用可点开对应条目或跳转页面；会话可新建、切换、删除，回答可分享导出为图片或 Markdown。",
+    "en": "The Home AI card opens chat: talk, explain terms, find settings, inspect the manager environment, and use local tools for theme, extensions, modules and superuser only within the access scopes, superuser controls and write permissions enabled under Permission controls. It can also flash a module in chat from a local file, system picker, direct link or module source (store); it resolves or pre-checks the package and shows a confirmation card, the progress card shows stage/progress, a log tail and volume-key prompts, and the log sheet shows full output with reboot, soft reboot or cleanup of leftovers. Writes/flashes and other device-changing actions ask for confirmation by default (module flashing always requires it and cannot be turned off); read-only queries return directly. Replies show a collapsible citations area at the bottom: help citations open the entry or jump to its page. Sessions can be created, switched and deleted, and answers can be shared/exported as images or Markdown."
+   },
+   "path": {
+    "zh": "主页 → AI 助手卡片",
+    "en": "Home → AI assistant card"
+   },
+   "target": "page:ai",
+   "related": [
+    "ai_settings",
+    "app_help"
+   ]
+  },
+  {
+   "id": "ai_settings",
+   "category": "ai",
+   "title": {
+    "zh": "AI 设置",
+    "en": "AI settings"
+   },
+   "aliases": {
+    "zh": [
+     "AI 设置",
+     "模型",
+     "提供商",
+     "联网搜索",
+     "自定义指令",
+     "访问范围",
+     "超级用户控制",
+     "写入权限",
+     "权限控制",
+     "行为偏好",
+     "推理强度",
+     "ai settings"
+    ],
+    "en": [
+     "ai settings",
+     "model",
+     "provider",
+     "web search",
+     "custom instructions",
+     "access scope",
+     "superuser controls",
+     "write permissions",
+     "permission controls",
+     "behaviour preferences",
+     "reasoning effort"
+    ]
+   },
+   "body": {
+    "zh": "AI 设置页从上到下依次是：启用 AI 助手总开关；AI 提供商（切换/新增/编辑/删除提供商，主模型、测试连接、推理强度、快速模型、生图模型与高级选项）；联网搜索；MCP 服务器；自定义指令（可选，含预设）；行为偏好（包含上下文、流式输出、工具调用、代码执行、历史与思考、Token 用量、发送后滚动方式等）；权限控制（把访问范围、超级用户控制和写入权限合在一张卡里，用分隔线区分，写入权限含「每次修改前确认」）。不同会话可用不同模型；访问范围决定助手能读取哪些本机信息，超级用户控制与写入权限决定它能执行或修改什么。",
+    "en": "AI settings, top to bottom: the Enable AI assistant switch; AI providers (switch/add/edit/delete providers, main model, test connection, reasoning effort, fast model, image model and advanced options); Web search; MCP servers; Custom instructions (optional, with presets); Behaviour preferences (context, streaming, tool calling, code execution, history & thinking, token usage, scroll-after-send mode, etc.); and Permission controls, which merges access scopes, superuser controls and write permissions into one card separated by dividers, with “Confirm before each change” under writes. Sessions can use different models; access scopes decide what local info the assistant can read, while superuser controls and write permissions decide what it may run or change."
+   },
+   "path": {
+    "zh": "AI 助手 → 聊天页设置图标",
+    "en": "AI assistant → chat top-bar settings icon"
+   },
+   "target": "route:AiSettings",
+   "related": [
+    "ai_assistant",
+    "ai_mcp"
+   ]
+  },
+  {
+   "id": "ai_mcp",
+   "category": "ai",
+   "title": {
+    "zh": "MCP 服务器管理",
+    "en": "MCP servers"
+   },
+   "aliases": {
+    "zh": [
+     "MCP",
+     "MCP 服务器",
+     "工具服务器",
+     "mcp server",
+     "酷安 MCP"
+    ],
+    "en": [
+     "mcp",
+     "mcp server",
+     "tool server",
+     "coolapk mcp"
+    ]
+   },
+   "body": {
+    "zh": "MCP 服务器列表每行可开关某个服务器，点进详情可改名称/地址/认证头、测试连接、获取工具列表、逐个开关工具或删除服务器（只支持 HTTP；https 一律放行，回环地址 localhost、127.0.0.1、::1 可用 http，私网地址的 http 仅调试版可用，正式包必须用 https）。点「添加 MCP 服务器」可粘贴 JSON 导入（只导入带 url 的 HTTP 服务器，command 型会跳过）或手动填写；列表里还会看到内置的本机「酷安 MCP」服务器和酷安登录态。只读的 mcp_servers 工具只上报缓存列表（服务器 id、名称、开关、工具数、内置工具集等），不发网络请求；增减服务器属于手动操作，助手只负责指路。",
+    "en": "Each MCP server row has an enable switch; opening details lets you edit name/URL/auth headers, test the connection, fetch tools, toggle individual tools or delete the server (HTTP only: https is always allowed; loopback localhost, 127.0.0.1 and ::1 may use http, while http on private LAN addresses works only on debug builds—release builds require https). Add MCP server accepts a pasted JSON import (only HTTP servers with url; command-type entries are skipped) or manual fields; the list also shows the built-in local Coolapk MCP server and Coolapk sign-in state. The read-only mcp_servers tool reports only cached metadata (id, name, on/off, tool counts, built-in toolset) without network calls; adding or removing servers is manual and the assistant only points the way."
+   },
+   "path": {
+    "zh": "AI 助手 → 设置 → MCP 服务器",
+    "en": "AI assistant → Settings → MCP servers"
+   },
+   "target": "route:AiSettings",
+   "related": [
+    "ai_settings"
+   ]
+  },
+  {
+   "id": "maintenance_overview",
+   "category": "maintenance",
+   "title": {
+    "zh": "诊断与帮助总览",
+    "en": "Diagnostics & help overview"
+   },
+   "aliases": {
+    "zh": [
+     "诊断",
+     "维护",
+     "帮助",
+     "设置搜索",
+     "maintenance",
+     "diagnostics"
+    ],
+    "en": [
+     "maintenance",
+     "diagnostics",
+     "settings search"
+    ]
+   },
+   "body": {
+    "zh": "诊断与帮助页集中管理排查与自维护入口：应用使用帮助、GitHub 下载代理、发送诊断日志、Web 调试，以及卸载入口；关于与更新在设置一级页。设置页顶部的搜索可按关键词直接查找设置项；排查问题时先从这里进入对应诊断工具。",
+    "en": "The Diagnostics & help page gathers troubleshooting and self-maintenance: app help, GitHub proxy, send diagnostic logs, Web debugging, and uninstall; About and updates live on the main Settings page. Settings search at the top finds entries by keyword; start from here when troubleshooting."
+   },
+   "path": {
+    "zh": "设置 → 诊断与帮助",
+    "en": "Settings → Diagnostics & help"
+   },
+   "target": "route:Maintenance",
+   "related": [
+    "send_log",
+    "about",
+    "app_help"
+   ]
+  },
+  {
+   "id": "github_proxy",
+   "category": "maintenance",
+   "title": {
+    "zh": "GitHub 下载代理",
+    "en": "GitHub download proxy"
+   },
+   "aliases": {
+    "zh": [
+     "GitHub 慢",
+     "下载加速",
+     "代理",
+     "测速",
+     "proxy",
+     "github"
+    ],
+    "en": [
+     "speed up",
+     "download",
+     "proxy",
+     "github"
+    ]
+   },
+   "body": {
+    "zh": "代理设置页选择下载线路模式：官方直连（完全不用代理）、自动选优（默认，粘性上次成功的代理，失败按顺序降级，最后回退直连）、固定使用某一代理。列表显示各代理健康状态，可对直连和代理一起测速，按拿到数据的时间排序；换网络后建议重新测速。",
+    "en": "The proxy page picks a download mode: official direct (no proxy), automatic (default: stick to the last good proxy, degrade in order, fall back to direct) or a pinned proxy. The list shows health status; direct and proxies are speed-tested together and ranked by first readable data. Re-test after switching networks."
+   },
+   "path": {
+    "zh": "设置 → 诊断与帮助 → GitHub 下载代理",
+    "en": "Settings → Diagnostics & help → GitHub proxy"
+   },
+   "target": "route:ProxySettings",
+   "related": [
+    "faq_slow_github",
+    "maintenance_overview"
+   ]
+  },
+  {
+   "id": "send_log",
+   "category": "maintenance",
+   "title": {
+    "zh": "发送诊断日志",
+    "en": "Send diagnostic logs"
+   },
+   "aliases": {
+    "zh": [
+     "日志",
+     "反馈问题",
+     "导出日志",
+     "log",
+     "logs"
+    ],
+    "en": [
+     "feedback",
+     "bug report",
+     "export log"
+    ]
+   },
+   "body": {
+    "zh": "日志记录管理器和 Root 服务最近的运行信息。遇到崩溃或模块问题，先复现一次再从这里导出并发送给开发者；发送前可查看日志包含的内容，避免误带隐私。",
+    "en": "Logs record recent app and Root service activity. Reproduce the problem first, then export and send logs here. Review what the log includes before sending to avoid leaking privacy."
+   },
+   "path": {
+    "zh": "设置 → 诊断与帮助 → 发送日志",
+    "en": "Settings → Diagnostics & help → Send logs"
+   },
+   "target": "settings:send_log",
+   "related": [
+    "maintenance_overview",
+    "sulog"
+   ]
+  },
+  {
+   "id": "web_debugging",
+   "category": "maintenance",
+   "title": {
+    "zh": "WebView 调试",
+    "en": "WebView debugging"
+   },
+   "aliases": {
+    "zh": [
+     "WebView 调试",
+     "网页调试",
+     "webview",
+     "web 调试"
+    ],
+    "en": [
+     "debug web",
+     "inspect",
+     "webview"
+    ]
+   },
+   "body": {
+    "zh": "开启后允许电脑的 Chrome 调试器检查管理器内嵌的网页（包括模块 WebUI）。仅在排查网页显示或登录问题时临时打开，用完关闭；该开关仅在管理器身份可见。",
+    "en": "Allows desktop Chrome to inspect web views embedded in the manager, including module WebUI. Turn it on only while debugging a page or login, then off; this toggle is visible only to the manager identity."
+   },
+   "path": {
+    "zh": "设置 → 诊断与帮助 → Web 调试",
+    "en": "Settings → Diagnostics & help → Web debugging"
+   },
+   "target": "settings:web_debugging",
+   "related": [
+    "maintenance_overview"
+   ]
+  },
+  {
+   "id": "about",
+   "category": "maintenance",
+   "title": {
+    "zh": "关于与更新",
+    "en": "About and updates"
+   },
+   "aliases": {
+    "zh": [
+     "关于",
+     "版本",
+     "更新",
+     "源码",
+     "反馈",
+     "贡献者",
+     "检查更新",
+     "about",
+     "version"
+    ],
+    "en": [
+     "about",
+     "version",
+     "changelog",
+     "source",
+     "contributors"
+    ]
+   },
+   "body": {
+    "zh": "关于页显示版本号与构建时间，提供检查更新、检查模块更新开关，以及源码链接、问题反馈、模块投稿站链接和贡献者墙。更新后不保留安装包的开关也在本页。需要核对版本、反馈问题或查看项目来源时从这里进入。",
+    "en": "The About page shows version and build time, check-update and module-update toggles, source code and feedback links, the module upload site, and a contributor wall. The keep-update-installer toggle also lives here. Use it to verify version, report issues or see project sources."
+   },
+   "path": {
+    "zh": "设置一级页 → 关于",
+    "en": "Settings main page → About"
+   },
+   "target": "route:About",
+   "related": [
+    "auto_delete_update_apk",
+    "maintenance_overview"
+   ]
+  },
+  {
+   "id": "glossary_root",
+   "category": "glossary",
+   "title": {
+    "zh": "Root",
+    "en": "Root"
+   },
+   "aliases": {
+    "zh": [
+     "root",
+     "超级用户权限",
+     "最高权限"
+    ],
+    "en": [
+     "superuser",
+     "admin"
+    ]
+   },
+   "body": {
+    "zh": "Root 是安卓系统的最高权限，像电脑管理员。拿到它可以修改系统文件、安装模块，也意味着风险更高，所以只给信任的应用。",
+    "en": "Root is the highest permission in Android, like an administrator. It can modify system files and install modules, and carries more risk."
+   },
+   "example": {
+    "zh": "没 Root 的 App 只能管理自己；有 Root 后管理器才能挂载模块。",
+    "en": "Without Root an app manages only itself; with Root the manager can mount modules."
+   },
+   "path": {
+    "zh": "",
+    "en": ""
+   },
+   "target": null,
+   "related": [
+    "glossary_kernelsu",
+    "grant_root"
+   ]
+  },
+  {
+   "id": "glossary_kernelsu",
+   "category": "glossary",
+   "title": {
+    "zh": "KernelSU 与 TsukiSU",
+    "en": "KernelSU and TsukiSU"
+   },
+   "aliases": {
+    "zh": [
+     "KernelSU",
+     "TsukiSU",
+     "内核root"
+    ],
+    "en": [
+     "kernelsu",
+     "kernel root"
+    ]
+   },
+   "body": {
+    "zh": "KernelSU 是在手机内核里实现 Root 的方案；TsukiSU 是从 KernelSU → SukiSU 一路演进而来的内核级 Root 方案与增强分支，管理器 App 随附其中。内核是操作系统最底层，负责进程和硬件调度；把授权逻辑放进内核更隐蔽也更省电。",
+    "en": "KernelSU implements Root inside the Android kernel; TsukiSU is an enhanced kernel-based Root branch evolved from KernelSU → SukiSU, with its manager App bundled in. The kernel is the lowest OS layer managing processes and hardware, so kernel-based Root is more integrated."
+   },
+   "example": {
+    "zh": "管理器显示的内核版本，就是手机正在运行的这层系统。",
+    "en": "The kernel version shown on Home identifies this system layer."
+   },
+   "path": {
+    "zh": "",
+    "en": ""
+   },
+   "target": null,
+   "related": [
+    "glossary_lkm_gki",
+    "glossary_root"
+   ]
+  },
+  {
+   "id": "glossary_module",
+   "category": "glossary",
+   "title": {
+    "zh": "模块（Module）",
+    "en": "Module"
+   },
+   "aliases": {
+    "zh": [
+     "模块",
+     "module"
+    ],
+    "en": [
+     "magisk module",
+     "kernel module"
+    ]
+   },
+   "body": {
+    "zh": "模块是启动时注入到系统里的补丁包，比如改图标、加功能。它不是普通 App，修改位置更深，出问题往往要重启或进安全模式处理。",
+    "en": "A module is a patch injected at boot, such as theming or extra features. It is not a normal app and may require safe mode if it breaks boot."
+   },
+   "path": {
+    "zh": "",
+    "en": ""
+   },
+   "target": null,
+   "related": [
+    "modules",
+    "glossary_zygisk"
+   ]
+  },
+  {
+   "id": "glossary_zygisk",
+   "category": "glossary",
+   "title": {
+    "zh": "Zygisk",
+    "en": "Zygisk"
+   },
+   "aliases": {
+    "zh": [
+     "zygisk",
+     "zygote 框架",
+     "zygisk 提供者"
+    ],
+    "en": [
+     "zygisk",
+     "zygote framework",
+     "provider"
+    ]
+   },
+   "body": {
+    "zh": "Zygisk 是运行在 Android 应用运行环境（Zygote）里的模块框架，常在应用启动时挂载模块，一些模块和插件依赖它。管理器已移除内置 Zygisk，不再自带运行时；推荐从「设置 → Root 与安全 → Zygisk Next」下载安装 Zygisk Next 作为提供者，刷入并重启后生效。",
+    "en": "Zygisk is a module framework running inside Android's app runtime (Zygote), often injecting modules when apps start; some modules and plugins depend on it. The manager no longer ships built-in Zygisk or a runtime. Install Zygisk Next from Settings → Root & security → Zygisk Next as the provider, then flash and reboot to take effect."
+   },
+   "example": {
+    "zh": "装了需要 Zygisk 的模块却没运行时，先安装 Zygisk Next 并重启。",
+    "en": "If a Zygisk-dependent module finds no runtime, install Zygisk Next and reboot."
+   },
+   "path": {
+    "zh": "",
+    "en": ""
+   },
+   "target": null,
+   "related": [
+    "zygisk_next",
+    "glossary_module"
+   ]
+  },
+  {
+   "id": "glossary_lkm_gki",
+   "category": "glossary",
+   "title": {
+    "zh": "LKM 与 GKI",
+    "en": "LKM and GKI"
+   },
+   "aliases": {
+    "zh": [
+     "lkm",
+     "gki",
+     "内核模式",
+     "内核版本"
+    ],
+    "en": [
+     "kernel mode",
+     "generic kernel"
+    ]
+   },
+   "body": {
+    "zh": "GKI 是通用内核镜像规范，对应直接修补 / 使用通用内核的路径；LKM 是可加载内核模块模式，把 Root 放在外部模块里、对原内核改动更小。装模块前应确认管理器识别到的模式。",
+    "en": "GKI is the generic kernel image path; LKM loads Root as a kernel module with fewer changes to the original kernel. Check which mode the manager reports before flashing."
+   },
+   "example": {
+    "zh": "只有 LKM 模式才能在「诊断与帮助」里看到卸载内核选项。",
+    "en": "The uninstall option appears in LKM mode."
+   },
+   "path": {
+    "zh": "",
+    "en": ""
+   },
+   "target": null,
+   "related": [
+    "uninstall",
+    "glossary_kernelsu"
+   ]
+  },
+  {
+   "id": "glossary_selinux",
+   "category": "glossary",
+   "title": {
+    "zh": "SELinux",
+    "en": "SELinux"
+   },
+   "aliases": {
+    "zh": [
+     "selinux",
+     "安全标签"
+    ],
+    "en": [
+     "security enhanced linux"
+    ]
+   },
+   "body": {
+    "zh": "SELinux 是安卓的强制访问控制，不仅看「你是谁」，还看「这个进程能访问哪些文件」。Root 可以临时放宽它，但会降低安全性，所以正常使用建议保持开启。",
+    "en": "SELinux is Android's mandatory access control, checking both who you are and which files a process can access. Root can loosen it, but that reduces security."
+   },
+   "example": {
+    "zh": "脚本报 permission denied，不一定是没 Root，也可能是 SELinux 拦截。",
+    "en": "A permission denied may come from SELinux rather than missing Root."
+   },
+   "path": {
+    "zh": "",
+    "en": ""
+   },
+   "target": null,
+   "related": [
+    "selinux_hide",
+    "avc_spoof"
+   ]
+  },
+  {
+   "id": "glossary_capabilities",
+   "category": "glossary",
+   "title": {
+    "zh": "权能（Capabilities）",
+    "en": "Capabilities"
+   },
+   "aliases": {
+    "zh": [
+     "权能",
+     "capability"
+    ],
+    "en": [
+     "linux capabilities",
+     "cap"
+    ]
+   },
+   "body": {
+    "zh": "权能是把 Root 的大权限拆成许多小权限，例如只允许改系统时间。原理上类似「只给进入某个房间的钥匙，而不是整栋楼的总钥匙」。",
+    "en": "Capabilities split Root into small permissions, like giving a key to one room instead of the whole building."
+   },
+   "example": {
+    "zh": "应用只需要改时间，就只开对应权能，比给完整 Root 安全。",
+    "en": "A clock app needs only the time capability, not full Root."
+   },
+   "path": {
+    "zh": "",
+    "en": ""
+   },
+   "target": null,
+   "related": [
+    "unmount_modules"
+   ]
+  },
+  {
+   "id": "glossary_susfs",
+   "category": "glossary",
+   "title": {
+    "zh": "SuSFS",
+    "en": "SuSFS"
+   },
+   "aliases": {
+    "zh": [
+     "susfs",
+     "隐藏root",
+     "隐藏痕迹"
+    ],
+    "en": [
+     "root hiding",
+     "susfs patch"
+    ]
+   },
+   "body": {
+    "zh": "SuSFS 是一项内核级隐藏补丁，用来减少 Root 和模块留下的痕迹，常被用于通过某些检测。它依赖内核支持，不是所有设备都能开启。",
+    "en": "SuSFS is a kernel-level hiding patch that reduces traces of Root and modules, used to pass some checks. It requires kernel support."
+   },
+   "example": {
+    "zh": "设置里看到 SuSFS 说明内核带该补丁；看不到就是当前内核不支持。",
+    "en": "If the toggle is missing, the current kernel does not include it."
+   },
+   "path": {
+    "zh": "",
+    "en": ""
+   },
+   "target": null,
+   "related": [
+    "susfs"
+   ]
+  },
+  {
+   "id": "glossary_kpm",
+   "category": "glossary",
+   "title": {
+    "zh": "KPM",
+    "en": "KPM"
+   },
+   "aliases": {
+    "zh": [
+     "kpm",
+     "内核模块"
+    ],
+    "en": [
+     "kernel patch module"
+    ]
+   },
+   "body": {
+    "zh": "KPM 是内核补丁模块的缩写，用模块的方式给内核加功能，不必重刷整个内核。在管理器的 KPM 页可以加载或卸载这类模块。",
+    "en": "KPM stands for kernel patch module: adding kernel features as modules without reflashing the kernel. Manage them on the KPM page."
+   },
+   "example": {
+    "zh": "某个 KPM 模块加载后耗电增加，到 KPM 页卸载并重启观察。",
+    "en": "If battery drain starts after loading a KPM module, remove it and reboot."
+   },
+   "path": {
+    "zh": "",
+    "en": ""
+   },
+   "target": null,
+   "related": [
+    "kpm"
+   ]
+  },
+  {
+   "id": "faq_no_root",
+   "category": "faq",
+   "title": {
+    "zh": "管理器提示未获取 Root 怎么办",
+    "en": "Manager says Root is unavailable"
+   },
+   "aliases": {
+    "zh": [
+     "没有root",
+     "未授权",
+     "no root",
+     "检测不到root"
+    ],
+    "en": [
+     "root not detected",
+     "not rooted"
+    ]
+   },
+   "body": {
+    "zh": "先确认设备已通过 KernelSU/TsukiSU 安装并重启；再打开超级用户确认管理器自身被允许。若仍不行，查看主页显示的内核版本和模式，必要时到发送日志导出后求助。",
+    "en": "Confirm KernelSU/TsukiSU is installed and rebooted, then check that the manager itself is allowed in Superuser. If not, note the kernel mode on Home and export logs for help."
+   },
+   "path": {
+    "zh": "超级用户页",
+    "en": "Superuser page"
+   },
+   "target": "page:superuser",
+   "related": [
+    "grant_root",
+    "send_log"
+   ]
+  },
+  {
+   "id": "faq_bootloop",
+   "category": "faq",
+   "title": {
+    "zh": "刷模块后无法开机怎么办",
+    "en": "Boot loop after flashing a module"
+   },
+   "aliases": {
+    "zh": [
+     "无法开机",
+     "循环重启",
+     "卡开机",
+     "bootloop",
+     "safe mode"
+    ],
+    "en": [
+     "stuck at boot",
+     "disable modules"
+    ]
+   },
+   "body": {
+    "zh": "先尝试进入安全模式（按内核提示操作，通常为开机时长按音量减键），启动后模块会被禁用，再到模块页移除可疑模块。必要时配合备份恢复或重新刷入内核镜像。",
+    "en": "Boot into safe mode (usually hold Volume Down during boot as shown by the kernel); modules are disabled, then remove the suspect one on the Modules page. Use backup restore or reflash the kernel image if needed."
+   },
+   "path": {
+    "zh": "模块页",
+    "en": "Modules page"
+   },
+   "target": "page:module",
+   "related": [
+    "modules",
+    "backup"
+   ]
+  },
+  {
+   "id": "faq_slow_github",
+   "category": "faq",
+   "title": {
+    "zh": "下载模块或更新很慢",
+    "en": "Downloads are slow"
+   },
+   "aliases": {
+    "zh": [
+     "下载慢",
+     "github慢",
+     "更新慢",
+     "slow download"
+    ],
+    "en": [
+     "slow github",
+     "slow download"
+    ]
+   },
+   "body": {
+    "zh": "到 设置 → 诊断与帮助 → GitHub 下载代理 测速，让管理器选最快线路。如果全部超时，检查代理是否有效、网络是否允许访问 GitHub；换网络后重新测速。",
+    "en": "Open Settings → Diagnostics & help → GitHub proxy and run the speed test. If all time out, check the proxy and network access to GitHub; re-test after switching networks."
+   },
+   "path": {
+    "zh": "设置 → 诊断与帮助 → GitHub 下载代理",
+    "en": "Settings → Diagnostics & help → GitHub proxy"
+   },
+   "target": "settings:github_proxy",
+   "related": [
+    "github_proxy"
+   ]
+  },
+  {
+   "id": "faq_app_crash",
+   "category": "faq",
+   "title": {
+    "zh": "某个应用被模块影响闪退",
+    "en": "An app crashes due to modules"
+   },
+   "aliases": {
+    "zh": [
+     "闪退",
+     "应用崩溃",
+     "模块冲突",
+     "crash"
+    ],
+    "en": [
+     "forced close",
+     "module conflict"
+    ]
+   },
+   "body": {
+    "zh": "进入超级用户 → 应用配置选中该应用，切到自定义，开启卸载模块并重启应用；仍不行再逐个禁用模块排查，必要时在内核侧卸载模块或检查隐藏配置。",
+    "en": "Open Superuser → App profile, select the app, switch to Custom and enable Unmount modules, then restart it. If it persists, disable modules one by one; check kernel umount or hiding settings if needed."
+   },
+   "path": {
+    "zh": "超级用户 → 应用配置 → 卸载模块",
+    "en": "Superuser → App profile → Unmount modules"
+   },
+   "target": "page:superuser",
+   "related": [
+    "unmount_modules",
+    "modules"
+   ]
+  },
+  {
+   "id": "faq_where_settings",
+   "category": "faq",
+   "title": {
+    "zh": "找不到某个设置入口",
+    "en": "Cannot find a setting"
+   },
+   "aliases": {
+    "zh": [
+     "找不到设置",
+     "设置在哪",
+     "入口",
+     "设置搜索"
+    ],
+    "en": [
+     "where is setting",
+     "find setting"
+    ]
+   },
+   "body": {
+    "zh": "设置页顶部有搜索，直接搜关键词；也可以到应用使用帮助按分类查，每条都有路径和「去设置」。三个设置子页分别是模块与扩展、Root 与安全、诊断与帮助；AI 助手也能回答入口在哪。",
+    "en": "Use Settings search at the top, or browse App help by category with path and Go to setting. The three sub-pages are Modules & extensions, Root & security and Diagnostics & help; the AI assistant can also tell you where an entry is."
+   },
+   "path": {
+    "zh": "设置 → 诊断与帮助 → 应用使用帮助",
+    "en": "Settings → Diagnostics & help → App help"
+   },
+   "target": "settings:help",
+   "related": [
+    "app_help",
+    "maintenance_overview"
+   ]
+  }
+ ]
+}

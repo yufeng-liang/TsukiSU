@@ -261,10 +261,6 @@ sealed interface Route : NavKey, Parcelable {
     
     @Parcelize
     @Serializable
-    data object BuiltinZygisk : Route
-
-    @Parcelize
-    @Serializable
     data object Extensions : Route
 
     
@@ -303,6 +299,10 @@ sealed interface Route : NavKey, Parcelable {
     @Parcelize
     @Serializable
     data object Maintenance : Route
+
+    @Parcelize
+    @Serializable
+    data class AppHelp(val entryId: String? = null) : Route
 
     @Parcelize
     @Serializable

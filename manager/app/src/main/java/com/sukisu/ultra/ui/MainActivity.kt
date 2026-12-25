@@ -135,12 +135,14 @@ import com.sukisu.ultra.ai.LocalAiFloatingPill
 import com.sukisu.ultra.ai.LocalAiHostBackdrop
 import com.sukisu.ultra.ai.LocalAiEnableBlur
 import com.sukisu.ultra.ai.LocalAiTopBarPillFade
+import com.sukisu.ultra.ai.LocalAiAmbientVisible
 import com.sukisu.ultra.ai.LocalAiProgressiveBlur
 import com.sukisu.ultra.ui.component.miuix.GlassBackdropHolder
 import com.sukisu.ultra.ui.component.miuix.LocalGlassBackdropHolder
 import com.sukisu.ultra.ui.component.miuix.LocalNavBackdropGate
 import com.sukisu.ultra.ai.api.AiFeatureBridge
 import com.sukisu.ultra.ai.host.ManagerAiTarget
+import com.sukisu.ultra.ai.api.AiNavigationTarget
 import com.sukisu.ultra.ui.screen.appicon.AppIconScreen
 import com.sukisu.ultra.ui.screen.customtext.CustomTextScreen
 import com.sukisu.ultra.ui.screen.account.AccountScreen
@@ -156,7 +158,6 @@ import com.sukisu.ultra.ui.screen.dynamicmanagers.DynamicManagersScreen
 import com.sukisu.ultra.ui.screen.pkgrename.PackageRenameScreen
 import com.sukisu.ultra.ui.screen.extensions.ExtensionsScreen
 import com.sukisu.ultra.ui.screen.extensions.CpuSpoofScreen
-import com.sukisu.ultra.ui.screen.builtinzygisk.BuiltinZygiskScreen
 import com.sukisu.ultra.ui.screen.extensions.VersionSpoofScreen
 import com.sukisu.ultra.ui.screen.executemoduleaction.ExecuteModuleActionScreen
 import com.sukisu.ultra.ui.screen.flash.FlashScreen
@@ -178,8 +179,13 @@ import com.sukisu.ultra.ui.screen.settings.ProxySettingsScreen
 import com.sukisu.ultra.ui.screen.settings.MaintenanceScreen
 import com.sukisu.ultra.ui.screen.settings.ModuleSettingsScreen
 import com.sukisu.ultra.ui.screen.settings.RootSecurityScreen
+import com.sukisu.ultra.ui.screen.settings.SettingsHighlight
+import com.sukisu.ultra.ui.screen.settings.SettingsPage
 import com.sukisu.ultra.ui.screen.settings.SettingsSearchScreen
 import com.sukisu.ultra.ui.screen.settings.SettingsScreenActions
+import com.sukisu.ultra.ui.screen.settings.SettingsSection
+import com.sukisu.ultra.ui.screen.settings.settingsRouteFor
+import com.sukisu.ultra.ui.component.bottombar.BottomBarDestination
 import com.sukisu.ultra.ui.screen.settings.backup.BackupScreen
 import com.sukisu.ultra.ui.screen.settings.tools.ToolsScreen
 import com.sukisu.ultra.ui.screen.sulog.SulogScreen
@@ -644,7 +650,13 @@ class MainActivity : ComponentActivity() {
                             }) {
                             entry<Route.Main>(
                                 swipeDismiss = swipeDismiss,
-                            ) { mainScreenEntry() }
+                            ) {
+                                CompositionLocalProvider(
+                                    LocalAiAmbientVisible provides (navigator.current() is Route.Main),
+                                ) {
+                                    mainScreenEntry()
+                                }
+                            }
                             entry<Route.About>(swipeDismiss = swipeDismiss) { AboutScreen() }
                             entry<Route.Donate>(swipeDismiss = swipeDismiss) { DonateScreen() }
                             entry<Route.Sulog>(swipeDismiss = swipeDismiss) { SulogScreen() }
@@ -747,7 +759,9 @@ class MainActivity : ComponentActivity() {
                                             onToggleOptIn = { step -> wizardViewModel.toggleOptIn(step.id) },
                                             onMarkDone = { step -> wizardViewModel.markDone(step) },
                                             // 「进入 AI 助手」：向导里跑完检测拿到红项截图后直接跳过去排查。
-                                            onOpenAi = { navigator.push(Route.AiAssistant) },
+                                            // 向导可能是从 AI 助手打开的，栈里已有助手时 push 会被静默跳过，
+                                            // 必须用 navigateTo 回到已有助手或新开一页。
+                                            onOpenAi = { navigator.navigateTo(Route.AiAssistant) },
                                             // 庆祝 overlay 的「去自检」：进同一专栏的自检专题，
                                             // 那一屏本身带「进入 AI 助手」，红项可以就地发截图排查。
                                             onOpenSelfCheck = {
@@ -829,9 +843,15 @@ class MainActivity : ComponentActivity() {
                                 entry<Route.ModuleSettings>(swipeDismiss = swipeDismiss) { ModuleSettingsScreen(navigator) }
                                 entry<Route.RootSecurity>(swipeDismiss = swipeDismiss) { RootSecurityScreen(navigator) }
                                 entry<Route.Maintenance>(swipeDismiss = swipeDismiss) { MaintenanceScreen(navigator) }
+                                entry<Route.AppHelp>(swipeDismiss = swipeDismiss) { key ->
+                                    CompositionLocalProvider(
+                                        LocalAiAmbientVisible provides (navigator.current() == key),
+                                    ) {
+                                        com.sukisu.ultra.ui.screen.help.AppHelpScreen(navigator, key.entryId)
+                                    }
+                                }
                                 entry<Route.SettingsSearch>(swipeDismiss = swipeDismiss) { SettingsSearchScreen(navigator) }
-                                entry<Route.BuiltinZygisk>(swipeDismiss = swipeDismiss) { BuiltinZygiskScreen() }
-                                entry<Route.CpuSpoof>(swipeDismiss = swipeDismiss) { CpuSpoofScreen() }
+                                                                entry<Route.CpuSpoof>(swipeDismiss = swipeDismiss) { CpuSpoofScreen() }
                                 entry<Route.VersionSpoof>(swipeDismiss = swipeDismiss) { VersionSpoofScreen() }
                                 entry<Route.AiAssistant>(
                                     // 助手页和别的页面一样吃全局转场风格，不再单独挂容器变换。
@@ -840,6 +860,10 @@ class MainActivity : ComponentActivity() {
                                     if (!AiFeatureBridge.isAvailable) {
                                         LaunchedEffect(Unit) { navigator.pop() }
                                     } else {
+                                        // 助手页被设置页等覆盖时停掉欢迎页头像动画，返回时重新播 5 秒。
+                                        CompositionLocalProvider(
+                                            LocalAiAmbientVisible provides (navigator.current() is Route.AiAssistant),
+                                        ) {
                                         // 按 UI 模式分发：Miuix 外壳下用 Miuix 版助手（裸调，已在 MiuixTheme 内），
                                         // Material 外壳保持 MD3 包裹。
                                         when (LocalUiMode.current) {
@@ -850,14 +874,7 @@ class MainActivity : ComponentActivity() {
                                                 },
                                                 onOpenSettings = { navigator.push(Route.AiSettings) },
                                                 onNavigate = { target ->
-                                                    when (target) {
-                                                        is ManagerAiTarget.Tab -> {
-                                                            viewModel.openMainPage(target.pageIndex, target.section)
-                                                            navigator.popUntil { it is Route.Main }
-                                                        }
-
-                                                        is ManagerAiTarget.Push -> navigator.navigateTo(target.route)
-                                                    }
+                                                    openManagerAiTarget(navigator, viewModel, target)
                                                 },
                                             )
                                             UiMode.Material -> AiAssistantMaterialTheme {
@@ -867,17 +884,11 @@ class MainActivity : ComponentActivity() {
                                                 },
                                                 onOpenSettings = { navigator.push(Route.AiSettings) },
                                                 onNavigate = { target ->
-                                                    when (target) {
-                                                        is ManagerAiTarget.Tab -> {
-                                                            viewModel.openMainPage(target.pageIndex, target.section)
-                                                            navigator.popUntil { it is Route.Main }
-                                                        }
-
-                                                        is ManagerAiTarget.Push -> navigator.navigateTo(target.route)
-                                                    }
+                                                    openManagerAiTarget(navigator, viewModel, target)
                                                 },
                                             )
                                             }
+                                        }
                                         }
                                     }
                                 }
@@ -1446,6 +1457,47 @@ fun MainScreen(
                 }
             }
         }
+    }
+}
+
+/**
+ * 统一处理 AI 卡片/参考引用的宿主跳转。
+ *
+ * 设置锚点可能落在二级设置页：以前先切到设置标签并退回 [Route.Main]，再由 SettingPager 的
+ * LaunchedEffect 二次 push 到二级页，用户会看到“跳两次”。这里直接解析锚点所属页面并一次
+ * 跳到最终页面。
+ *
+ * 注意：跳到二级设置页时不要改动主页面当前选中的标签。二级页是压在 AI 助手之上的独立路由，
+ * 返回键会先回到 AI 助手，再回到 AI 助手原本所在的主页标签；提前切到设置标签会让第二次
+ * 返回错误地落到设置页。
+ */
+private fun openManagerAiTarget(
+    navigator: Navigator,
+    viewModel: MainActivityViewModel,
+    target: AiNavigationTarget,
+) {
+    when (target) {
+        is ManagerAiTarget.Tab -> {
+            if (target.destination == BottomBarDestination.Setting && !target.section.isNullOrBlank()) {
+                val anchor = SettingsSection.normalize(target.section)
+                val page = SettingsSection.pageFor(anchor)
+                if (page != SettingsPage.APPEARANCE) {
+                    if (page == SettingsPage.ABOUT) {
+                        navigator.navigateTo(Route.About)
+                    } else {
+                        SettingsHighlight.request(anchor)
+                        navigator.navigateTo(settingsRouteFor(page))
+                    }
+                    return
+                }
+            }
+            viewModel.openMainPage(target.pageIndex, target.section)
+            navigator.popUntil { it is Route.Main }
+        }
+
+        is ManagerAiTarget.Push -> navigator.navigateTo(target.route)
+
+        else -> Unit
     }
 }
 
