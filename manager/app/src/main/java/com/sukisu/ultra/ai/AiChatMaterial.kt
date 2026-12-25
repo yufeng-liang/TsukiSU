@@ -96,7 +96,6 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -137,6 +136,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.zIndex
 // 说明：本文件是 Material3 主题分支，但顶栏/弹层的毛玻璃模糊直接复用了 miuix-kmp 的 blur 图元
 // （rememberLayerBackdrop / layerBackdrop / progressiveTextureBlur / drawBackdrop 等）。
 //
@@ -163,21 +163,8 @@ import com.sukisu.ultra.ui.util.stableNavigationBarsPadding
 import com.sukisu.ultra.ui.util.stableSystemBarsForVisualComponents
 
 /**
- * 「回到底部」按钮的显示闸门：把 canScrollForward / atBottom 的状态读取放在自己的组合作用域里。
- * 用户开始上滑、滑回底部时只重组按钮自己，不带着整页（含 LazyColumn）一起重组。
+ * Material3 主题的 AI 聊天页。
  */
-@Composable
-private fun AiJumpDownGate(
-    enabled: Boolean,
-    canScrollForward: State<Boolean>,
-    scrollAnchor: AiChatScrollAnchorState,
-    content: @Composable () -> Unit,
-) {
-    // 只有用户主动离开末尾且确实还能往下滚时才显示。
-    // 键盘/输入区高度变化造成的瞬时 canScrollForward 不应让按钮冒出来。
-    if (enabled && canScrollForward.value && !scrollAnchor.atBottom) content()
-}
-
 @Composable
 fun AiChatMaterial(
     state: AiChatUiState,
@@ -445,7 +432,7 @@ fun AiChatMaterial(
                                 // 空白放在消息自己的测量里，回复变短时列表才不会来回抖。
                                 var itemModifier = Modifier.fillMaxWidth()
                                 if (index == timeline.lastIndex) {
-                                    itemModifier = itemModifier.aiChatAnchorMinHeight(anchorMinHeight)
+                                    itemModifier = itemModifier.aiChatAnchorMinHeight(anchorMinHeight, scrollAnchor)
                                 }
                                 if (entry.key == scrollAnchor.nodeKey) {
                                     itemModifier = itemModifier.aiChatAnchorMessage(scrollAnchor)
@@ -534,7 +521,9 @@ fun AiChatMaterial(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .imePadding(),
+                    .imePadding()
+                    // 输入区始终压在「回到底部」按钮之上；即使键盘动画中位置短暂重合，也不会盖住发送键。
+                    .zIndex(1f),
             ) {
                 // 背景只随输入区本身伸缩；imePadding 留在外层，避免键盘弹起时把渐隐层一起拉高、导致快捷栏透出消息文字。
                 Box(modifier = Modifier.fillMaxWidth()) {

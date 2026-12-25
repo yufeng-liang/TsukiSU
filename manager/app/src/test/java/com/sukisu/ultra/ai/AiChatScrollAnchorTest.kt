@@ -3,6 +3,7 @@ package com.sukisu.ultra.ai
 import com.sukisu.ultra.ai.api.AiNavigationTarget
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -181,6 +182,22 @@ class AiChatScrollAnchorTest {
             listOf(msg(files = emptyList())).aiStreamingLayoutKey(),
             listOf(msg(files = listOf(AiFileAttachment("a.zip", "application/zip", "aW1n")))).aiStreamingLayoutKey(),
         )
+    }
+
+    @Test
+    fun `send and reset to tail restore following state`() {
+        val pin = AiChatScrollAnchorState(followReply = false)
+        pin.updateAtBottom(false)
+        pin.onSendStarted("u1")
+        assertTrue("置顶发送后应重新跟随新锚点，不能沿用上滑状态", pin.atBottom)
+        pin.updateAtBottom(false)
+        pin.resetToTail(animate = true)
+        assertTrue("点回到底部后应立即隐藏按钮并恢复跟随", pin.atBottom)
+
+        val follow = AiChatScrollAnchorState(followReply = true)
+        follow.updateAtBottom(false)
+        follow.onSendStarted("u1")
+        assertTrue("跟随模式发送后应恢复跟随", follow.atBottom)
     }
 
     @Test

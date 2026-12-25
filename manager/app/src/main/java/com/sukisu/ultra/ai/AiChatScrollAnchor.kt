@@ -1,11 +1,16 @@
 package com.sukisu.ultra.ai
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.lazy.LazyListLayoutInfo
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.IntState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -57,11 +62,17 @@ internal class AiChatScrollAnchorState(val followReply: Boolean) {
     /** 正在由代码自己滚动，用来区分「用户拖动」和「我们按回去」 */
     internal var selfScrolling = false
 
-    /** 从要求置顶到滚到位之间 */
+    /** 从要求置顶/回到末尾到程序化滚动真正落位之间 */
     internal var scrollPending = false
 
     /** 置顶消息本身的高度（px），还没量到时是 0 */
     internal var anchorMessageHeight by mutableIntStateOf(0)
+
+    /** 最后一条时间线消息被置顶补齐撑出的空白高度（px），由 [aiChatAnchorMinHeight] 在测量时回写 */
+    internal var lastNodeFillerHeight by mutableIntStateOf(0)
+
+    /** 当前视口下方是否还有真实消息/建议内容（不把置顶补齐的空白算进去） */
+    internal var hasContentBelow by mutableStateOf(false)
 
     /**
      * 用户是否还想停在末尾。
@@ -77,7 +88,10 @@ internal class AiChatScrollAnchorState(val followReply: Boolean) {
     fun resetToTail(animate: Boolean = false) {
         nodeKey = null
         pinned = false
-        scrollPending = false
+        // 标记程序化滚动进行中：atBottom 提前置 true 用来立刻隐藏按钮，
+        // 但不能让下面的「跟随末尾」分支抢在动画前直接把列表瞬移到底部。
+        scrollPending = true
+        atBottom = true
         animateToTail = animate
         scrollRequest++
     }
@@ -88,8 +102,9 @@ internal class AiChatScrollAnchorState(val followReply: Boolean) {
      */
     internal fun onSendStarted(lastUserKey: String?) {
         animateToTail = false
+        // 无论跟随还是置顶，发送后都要由代码自己落到新位置，先恢复跟随态，避免旧的上滑状态让按钮残留。
+        atBottom = true
         if (followReply) {
-            atBottom = true
             scrollRequest++
             return
         }
@@ -317,7 +332,18 @@ internal fun AiChatScrollAnchorState.rememberAnchorMinHeight(
             withFrameNanos { }
             val lastIndex = (listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)
             if (followReply || nodeKey == null) {
-                if (animateToTail) listState.animateScrollToItem(lastIndex) else listState.requestScrollToItem(lastIndex + TailOvershoot)
+                // 回到底部的动画期间同样要拦住 snapshotFlow，不然刚隐藏的按钮会被动画中途的滚动信号重新点亮。
+                selfScrolling = true
+                try {
+                    if (animateToTail) listState.animateScrollToItem(lastIndex) else listState.requestScrollToItem(lastIndex + TailOvershoot)
+                } finally {
+                    selfScrolling = false
+                    // 动画被用户拖动打断时，滚动信号可能早就处于 scrolling=true 不会再发一次，这里主动恢复「已离开底部」。
+                    if (animateToTail && listState.isScrollInProgress) {
+                        updateAtBottom(false)
+                        pinned = false
+                    }
+                }
                 return@LaunchedEffect
             }
             val index = anchorIndex
@@ -333,6 +359,10 @@ internal fun AiChatScrollAnchorState.rememberAnchorMinHeight(
                 }
             } finally {
                 selfScrolling = false
+                if (listState.isScrollInProgress) {
+                    updateAtBottom(false)
+                    pinned = false
+                }
             }
             // 滚动途中空白还在变，落点差一点的话下面会校正
             pinned = true
@@ -351,12 +381,16 @@ internal fun AiChatScrollAnchorState.rememberAnchorMinHeight(
                 } else {
                     info.lastNodeMinHeight(index, lastIndex, bottomKey, offset)?.let { minHeight.intValue = it }
                 }
+                // 「回到底部」只在下方确实藏着消息/建议内容时才出现；置顶模式在短回复下方补的空白不算内容。
+                val contentBelow = currentKeys.isNotEmpty() && info.hasContentBelowViewport(lastIndex, lastNodeFillerHeight)
+                if (hasContentBelow != contentBelow) hasContentBelow = contentBelow
+                if (currentKeys.isEmpty() && lastNodeFillerHeight != 0) lastNodeFillerHeight = 0
                 // 跟随末尾：列表原本就停在底部，内容一变长就继续贴底（流式输出靠这一句）。
                 // 判据必须用「下面还有没滚到的内容」（canScrollForward），不能用「最后一项是否露头」：
                 // 列表末尾有一个 4dp 占位项，它一露头下标就等于最后一项，判据立刻失效；
                 // 而复制/分享操作行是流式结束后才出现的，这一项长高时下标不变，于是永远补不上最后那一段，
                 // 表现就是「跟随了一会儿，回复结束时停在离底差一个按钮行的地方」。
-                if (currentKeys.isNotEmpty() && atBottom && nodeKey == null && listState.canScrollForward) {
+                if (currentKeys.isNotEmpty() && atBottom && nodeKey == null && !scrollPending && listState.canScrollForward) {
                     val total = info.totalItemsCount
                     if (total > 0) listState.requestScrollToItem(total - 1 + TailOvershoot)
                 }
@@ -389,10 +423,72 @@ private data class AnchorLayout(
 )
 
 /** 最后一条消息至少有 [minHeight] 高，多出来的空白在消息下方 */
-internal fun Modifier.aiChatAnchorMinHeight(minHeight: IntState): Modifier = layout { measurable, constraints ->
+internal fun Modifier.aiChatAnchorMinHeight(
+    minHeight: IntState,
+    state: AiChatScrollAnchorState? = null,
+): Modifier = layout { measurable, constraints ->
     val placeable = measurable.measure(constraints)
     val height = maxOf(placeable.height, minHeight.intValue).coerceIn(constraints.minHeight, constraints.maxHeight)
+    if (state != null) {
+        val filler = (height - placeable.height).coerceAtLeast(0)
+        if (state.lastNodeFillerHeight != filler) state.lastNodeFillerHeight = filler
+    }
     layout(placeable.width, height) { placeable.place(0, 0) }
+}
+
+/**
+ * 视口下方是否还有真实内容（最后一条消息正文或追问建议），不把置顶补齐的空白算进去。
+ *
+ * 列表最后一项固定是 4dp 的 bottom 占位项，所以倒数第二项就是最后一项真实内容：
+ * - 这一项已经滚到视口底部之上：下方是真实内容，算有；
+ * - 这一项还没露头：只要当前可见项都排在它前面，就说明还在视口下方，算有；
+ * - 这一项可见：用它的真实内容底部比较视口内容区底部；若它是最后一条时间线消息，
+ *   还要减掉置顶补齐的空白高度，只看消息正文，避免滑到空白区也弹出「回到底部」。
+ */
+private fun LazyListLayoutInfo.hasContentBelowViewport(
+    lastNodeIndex: Int,
+    lastNodeFillerHeight: Int,
+): Boolean {
+    val lastContentIndex = totalItemsCount - 2
+    if (lastContentIndex < 0) return false
+    val lastContent = visibleItemsInfo.firstOrNull { it.index == lastContentIndex }
+    if (lastContent == null) {
+        val maxVisibleIndex = visibleItemsInfo.maxOfOrNull { it.index } ?: return false
+        return maxVisibleIndex < lastContentIndex
+    }
+    val contentHeight = if (lastContentIndex == lastNodeIndex) {
+        (lastContent.size - lastNodeFillerHeight).coerceAtLeast(0)
+    } else {
+        lastContent.size
+    }
+    val viewportContentBottom = viewportSize.height - afterContentPadding
+    return lastContent.offset + contentHeight > viewportContentBottom
+}
+
+/**
+ * 「回到底部」按钮的显示闸门：把 canScrollForward / atBottom / 下方是否还有内容的状态读取
+ * 放在自己的组合作用域里，用户滑动时只重组按钮自己，不带着整页（含 LazyColumn）一起重组。
+ *
+ * 按钮放进一个 `fillMaxSize().imePadding()` 的透明容器里：容器底边会跟着键盘抬到输入区上方，
+ * 按钮再相对容器底边留出输入区高度，于是键盘弹起时按钮仍停在输入区上方，不会掉进键盘区或压住发送键。
+ */
+@Composable
+internal fun BoxScope.AiJumpDownGate(
+    enabled: Boolean,
+    canScrollForward: State<Boolean>,
+    scrollAnchor: AiChatScrollAnchorState,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val visible by remember(enabled, canScrollForward, scrollAnchor) {
+        derivedStateOf {
+            enabled && canScrollForward.value && !scrollAnchor.atBottom && scrollAnchor.hasContentBelow
+        }
+    }
+    if (visible) {
+        Box(modifier = Modifier.fillMaxSize().imePadding()) {
+            content()
+        }
+    }
 }
 
 /**

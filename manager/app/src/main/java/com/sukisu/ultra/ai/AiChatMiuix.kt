@@ -91,7 +91,6 @@ import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -137,6 +136,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.zIndex
 import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.component.miuix.destructiveTextButtonColorsMiuix
 import com.sukisu.ultra.ui.theme.isInDarkTheme
@@ -215,23 +215,8 @@ private fun AiChatFixedTitleRow(
 }
 
 /**
- * 「回到底部」按钮的显示闸门：把 canScrollForward / atBottom 的状态读取放在自己的组合作用域里。
- *
- * 用户开始上滑（离开末尾）和滑回底部都会翻转这两个状态；如果在页面顶层读，整页（包括 LazyColumn
- * 和所有可见消息项）都会跟着重组一次，恰好落在滑动开始的那几帧上。放在这里则只重组按钮自己。
+ * Miuix 主题的 AI 聊天页。
  */
-@Composable
-private fun AiJumpDownGate(
-    enabled: Boolean,
-    canScrollForward: State<Boolean>,
-    scrollAnchor: AiChatScrollAnchorState,
-    content: @Composable () -> Unit,
-) {
-    // 只有用户主动离开末尾且确实还能往下滚时才显示。
-    // 键盘/输入区高度变化造成的瞬时 canScrollForward 不应让按钮冒出来。
-    if (enabled && canScrollForward.value && !scrollAnchor.atBottom) content()
-}
-
 @Composable
 fun AiChatMiuix(
     state: AiChatUiState,
@@ -529,7 +514,7 @@ fun AiChatMiuix(
                     // 空白放在消息自己的测量里，回复变短时列表才不会来回抖。
                     var itemModifier = Modifier.fillMaxWidth()
                     if (index == timeline.lastIndex) {
-                        itemModifier = itemModifier.aiChatAnchorMinHeight(anchorMinHeight)
+                        itemModifier = itemModifier.aiChatAnchorMinHeight(anchorMinHeight, scrollAnchor)
                     }
                     if (entry.key == scrollAnchor.nodeKey) {
                         itemModifier = itemModifier.aiChatAnchorMessage(scrollAnchor)
@@ -617,7 +602,9 @@ fun AiChatMiuix(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .imePadding(),
+                .imePadding()
+                // 输入区始终压在「回到底部」按钮之上；即使键盘动画中位置短暂重合，也不会盖住发送键。
+                .zIndex(1f),
         ) {
             // 背景只随输入区本身伸缩；imePadding 留在外层，避免键盘弹起时把渐隐层一起拉高、导致快捷栏透出消息文字。
             Box(modifier = Modifier.fillMaxWidth()) {
