@@ -25,6 +25,7 @@ internal fun Modifier.bgEffectDraw(
     effectBackground: Boolean,
     isFullSize: Boolean,
     playing: Boolean,
+    resetOnStop: Boolean,
     colorStage: () -> Float,
     alpha: () -> Float,
 ): Modifier = this then BgEffectElement(
@@ -36,6 +37,7 @@ internal fun Modifier.bgEffectDraw(
     effectBackground = effectBackground,
     isFullSize = isFullSize,
     playing = playing,
+    resetOnStop = resetOnStop,
     colorStage = colorStage,
     alpha = alpha,
 )
@@ -50,6 +52,7 @@ private data class BgEffectElement(
     val effectBackground: Boolean,
     val isFullSize: Boolean,
     val playing: Boolean,
+    val resetOnStop: Boolean,
     val colorStage: () -> Float,
     val alpha: () -> Float,
 ) : ModifierNodeElement<BgEffectNode>() {
@@ -63,6 +66,7 @@ private data class BgEffectElement(
         effectBackground = effectBackground,
         isFullSize = isFullSize,
         playing = playing,
+        resetOnStop = resetOnStop,
         colorStage = colorStage,
         alpha = alpha,
     )
@@ -77,6 +81,7 @@ private data class BgEffectElement(
             effectBackground = effectBackground,
             isFullSize = isFullSize,
             playing = playing,
+            resetOnStop = resetOnStop,
             colorStage = colorStage,
             alpha = alpha,
         )
@@ -92,6 +97,7 @@ private class BgEffectNode(
     private var effectBackground: Boolean,
     private var isFullSize: Boolean,
     private var playing: Boolean,
+    private var resetOnStop: Boolean,
     private var colorStage: () -> Float,
     private var alpha: () -> Float,
 ) : Modifier.Node(),
@@ -119,6 +125,7 @@ private class BgEffectNode(
         effectBackground: Boolean,
         isFullSize: Boolean,
         playing: Boolean,
+        resetOnStop: Boolean,
         colorStage: () -> Float,
         alpha: () -> Float,
     ) {
@@ -132,13 +139,20 @@ private class BgEffectNode(
         this.colorStage = colorStage
         this.alpha = alpha
 
-        if (this.playing != playing) {
+        val wasPlaying = this.playing
+        val neededReset = !playing && resetOnStop && (this.resetOnStop != resetOnStop || wasPlaying)
+        this.resetOnStop = resetOnStop
+        if (wasPlaying != playing || neededReset) {
             this.playing = playing
             if (playing) {
+                // 每次从停止进入播放都从首帧重新开始 5 秒，符合「离开回来重播」。
                 startAnimation()
             } else {
                 animationJob?.cancel()
                 animationJob = null
+                // 自动播完（resetOnStop=false）保留当前帧；离开视图/切后台/减少动画复位到首帧。
+                if (resetOnStop) animTime = 0f
+                invalidateDraw()
             }
         }
         invalidateDraw()
@@ -146,7 +160,9 @@ private class BgEffectNode(
 
     private fun startAnimation() {
         animationJob?.cancel()
-        startOffset = animTime
+        // 每次重播都从 0 开始计时，使动画时间与颜色阶段同时归零。
+        animTime = 0f
+        startOffset = 0f
         animationJob = coroutineScope.launch {
             val minDeltaNanos = 1_000_000_000L / 60L
             val origin = withFrameNanos { it }
@@ -155,7 +171,7 @@ private class BgEffectNode(
                 val now = withFrameNanos { it }
                 if (now - lastEmit < minDeltaNanos) continue
                 lastEmit = now
-                animTime = startOffset + (now - origin) / 1_000_000_000f
+                animTime = startOffset + (now - origin) / 1_000_000_000f * preset.animSpeed
                 invalidateDraw()
             }
         }

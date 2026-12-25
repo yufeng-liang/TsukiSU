@@ -4,6 +4,12 @@ package com.sukisu.ultra.ui.component.miuix.effect
 
 internal object BgEffectConfig {
 
+    /**
+     * 浅色模式统一放缓系数：着色器时间推进与颜色阶段停留都按它变慢，深色模式保持 1.0。
+     * 注意：0.6 是按用户要求刻意放慢的观感调校，并非 MIUIX 官方 demo 原值（demo 恒为 1.0）。
+     */
+    private const val LIGHT_ANIM_SPEED = 0.6f
+
     internal class Config(
         val points: FloatArray,
         val colors1: FloatArray,
@@ -13,6 +19,8 @@ internal object BgEffectConfig {
         val lightOffset: Float,
         val saturateOffset: Float,
         val pointOffset: Float,
+        /** 动画速度系数：1.0 为原始速度，值越小越慢（只作用于着色器动画与颜色推进）。 */
+        val animSpeed: Float = 1.0f,
     )
 
     private val PHONE_LIGHT = Config(
@@ -24,6 +32,7 @@ internal object BgEffectConfig {
         lightOffset = 0.1f,
         saturateOffset = 0.2f,
         pointOffset = 0.2f,
+        animSpeed = LIGHT_ANIM_SPEED,
     )
 
     private val PHONE_DARK = Config(
@@ -46,6 +55,7 @@ internal object BgEffectConfig {
         lightOffset = 0.1f,
         saturateOffset = 0.2f,
         pointOffset = 0.2f,
+        animSpeed = LIGHT_ANIM_SPEED,
     )
 
     private val PAD_DARK = Config(
