@@ -644,6 +644,7 @@ class AiChatViewModel : ViewModel() {
         } else {
             AiSessionStore.create()
         }
+        val restoring = config.keepHistory && session != null
         return AiChatUiState(
             config = config,
             searchConfig = searchConfig,
@@ -651,11 +652,13 @@ class AiChatViewModel : ViewModel() {
             sessions = emptyList(),
             activeSessionId = session?.id.orEmpty(),
             sessionTitle = "",
-            suggestions = defaultSuggestions(),
+            // 恢复已有会话时不要预置欢迎页的默认建议：它在空会话里才用得上，
+            // 若先随首帧渲染出「聊天建议」行、随后又被 refreshSuggestions 清掉，消息内容会瞬间跳一下。
+            suggestions = if (restoring) emptyList() else defaultSuggestions(),
             mcpServers = AiMcpSettings.list().filter { it.enabled },
             sessionMcpServerIds = null,
             // 有历史要回填时先进入加载态，IO 读完一次性换上并复位。
-            isRestoring = config.keepHistory && session != null,
+            isRestoring = restoring,
         )
     }
 
@@ -701,6 +704,8 @@ class AiChatViewModel : ViewModel() {
                             pendingFiles = fields.files,
                             editingMessageId = fields.editingMessageId,
                             editingText = fields.editingText,
+                            suggestions = emptyList(),
+                            suggestionsLoading = false,
                             isRestoring = false,
                         )
                     }
@@ -853,6 +858,9 @@ class AiChatViewModel : ViewModel() {
                 editingText = "",
                 error = null,
                 lastFailedRequest = null,
+                // 上一会话的建议（含欢迎页默认建议）不能带进空白会话，否则发送后会先显示旧建议。
+                suggestions = emptyList(),
+                suggestionsLoading = false,
                 // 刷入浮层属于上一个会话：不关掉就会在新会话里凭空弹出来。
                 flashDialogVisible = false,
                 flashCleanedIds = emptySet(),
@@ -931,6 +939,9 @@ class AiChatViewModel : ViewModel() {
                     editingText = fields.editingText,
                     error = null,
                     lastFailedRequest = null,
+                    // 建议按当前会话内容生成：切换会话后旧会话的 chip 不能留在新会话底部。
+                    suggestions = emptyList(),
+                    suggestionsLoading = false,
                     flashDialogVisible = false,
                     flashCleanedIds = cleanedIdsOf(target.turns),
                     flashOwnerSessionId = null,
@@ -1002,6 +1013,9 @@ class AiChatViewModel : ViewModel() {
                     flashDialogVisible = false,
                     flashCleanedIds = cleanedIdsOf(fallback.turns),
                     flashOwnerSessionId = null,
+                    // 回退到别的会话：建议跟着会话走，旧会话的 chip 一并清掉。
+                    suggestions = emptyList(),
+                    suggestionsLoading = false,
                 )
             }
         }
@@ -1179,6 +1193,9 @@ class AiChatViewModel : ViewModel() {
                     editingMessageId = if (userInteracted) state.editingMessageId else fields.editingMessageId,
                     editingText = if (userInteracted) state.editingText else fields.editingText,
                     lastFailedRequest = null,
+                    // 恢复会整体换掉会话内容，旧会话的建议不能留到恢复后的界面上。
+                    suggestions = emptyList(),
+                    suggestionsLoading = false,
                     isRestoring = false,
                 )
             }
@@ -1999,6 +2016,7 @@ class AiChatViewModel : ViewModel() {
         if (_uiState.value.messages.isEmpty()) {
             suggestionGeneration++
             suggestionRequestedGeneration = -1
+            _uiState.update { it.copy(suggestions = emptyList(), suggestionsLoading = false) }
         }
         persistHistory(historyGeneration)
     }

@@ -68,6 +68,39 @@ class AiChatViewModelTest {
         assertEquals("m1", state.config.model)
         assertEquals(listOf("你好", "你好呀"), state.messages.map { it.content })
         assertEquals(listOf(AiMessageRole.USER, AiMessageRole.ASSISTANT), state.messages.map { it.role })
+        // 恢复的历史会话首帧不能先亮出欢迎页默认建议再被清掉，否则底部「聊天建议」行
+        // 一闪一收会把消息内容顶得跳一下。
+        assertTrue(state.suggestions.isEmpty())
+        assertFalse(state.suggestionsLoading)
+    }
+
+    @Test
+    fun restoringSessionDoesNotExposeDefaultSuggestionsBeforeLoadCompletes() {
+        AiSettings.save(AiConfig(endpoint = "https://e.example.com", model = "m1", keepHistory = true))
+        AiSessionStore.save(
+            AiSession(
+                id = "s-suggest",
+                title = "既有会话",
+                updatedAt = 10L,
+                turns = listOf(AiTurn(role = "user", content = "你好"), AiTurn(role = "assistant", content = "你好呀")),
+            )
+        )
+        AiSessionStore.setActiveId("s-suggest")
+        runBlocking { AiSessionStore.awaitIdleForTest() }
+
+        val vm = AiChatViewModel()
+        // 进入加载态的第一帧（还没等到 IO 回填）就不该带默认建议。
+        assertTrue(vm.uiState.value.suggestions.isEmpty())
+        awaitInitialLoad(vm)
+        val state = vm.uiState.value
+        assertFalse(state.isRestoring)
+        assertEquals(2, state.messages.size)
+        assertTrue(state.suggestions.isEmpty())
+        assertFalse(state.suggestionsLoading)
+
+        // continueAsking 关闭时刷新建议也不该再回填默认 chip。
+        vm.refreshSuggestions(showSpinner = false)
+        assertTrue(vm.uiState.value.suggestions.isEmpty())
     }
 
     @Test
