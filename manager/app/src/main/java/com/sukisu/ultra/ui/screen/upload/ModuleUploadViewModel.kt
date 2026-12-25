@@ -1322,10 +1322,9 @@ class ModuleUploadViewModel(
             state.copy(
                 items = state.items.map {
                     if (it.path == path) {
-                        // 用户一改输入框就不再算「按更新地址自动填入」，
-                        // 即使之后又敲回同一个地址也不恢复提示与索引覆盖资格。
-                        val stillAuto = it.repoFromUpdate.takeIf { auto -> auto == trimmed }.orEmpty()
-                        it.copy(repoUrl = trimmed, repoFromUpdate = stillAuto)
+                        // 用户一改输入框就不再算「按更新地址自动填入」：来源标记当场清掉，
+                        // 即使之后又敲回同一个地址也不恢复提示与索引覆盖资格（与网页端同口径）。
+                        it.copy(repoUrl = trimmed, repoFromUpdate = "")
                     } else {
                         it
                     }
@@ -1342,9 +1341,8 @@ class ModuleUploadViewModel(
         _formState.update { state ->
             state.copy(
                 items = state.items.map {
-                    // 只有目标条目原本就是同一个自动推断值时保留来源标记；其余按手填处理。
-                    val stillAuto = it.repoFromUpdate.takeIf { auto -> auto == trimmed }.orEmpty()
-                    it.copy(repoUrl = trimmed, repoFromUpdate = stillAuto)
+                    // 「应用到全部」是用户主动动作：目标条目一律按手填处理，不保留自动来源标记。
+                    it.copy(repoUrl = trimmed, repoFromUpdate = "")
                 },
                 outcome = state.outcome.keepUnlessSuccess(),
             )

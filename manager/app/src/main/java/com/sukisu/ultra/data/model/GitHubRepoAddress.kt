@@ -79,7 +79,11 @@ object GitHubRepoAddress {
         "raw.kkgithub.com",
     )
 
-    private val GITHUB_UPDATE_HOSTS = setOf("github.com", "www.github.com", "github.kkgithub.com")
+    private val GITHUB_UPDATE_HOSTS = setOf(
+        "github.com", "www.github.com", "github.kkgithub.com",
+        // 直接镜像：把 github.com 整体换了域名，路径形状与主站一致
+        "kkgithub.com", "hub.fastgit.xyz", "github.com.cnpmjs.org", "bgithub.xyz",
+    )
 
     /** `github.com/<owner>/<repo>/<sub>/...` 里能对应仓库文件的子路径。 */
     private val GH_UPDATE_SUBPATHS = setOf(
@@ -124,6 +128,9 @@ object GitHubRepoAddress {
         if (text.isEmpty()) return null
         val url = text.toHttpUrlOrNull() ?: return null
         if (url.scheme != "https") return null
+        // 与 normalize 同一口径：userinfo 与非标端口不属于仓库地址，拒绝推断
+        if (url.username.isNotEmpty() || url.password.isNotEmpty()) return null
+        if (url.port != 443) return null
         val host = url.host.lowercase()
         val segments = url.pathSegments.filter { it.isNotEmpty() }
         val owner: String
@@ -199,6 +206,8 @@ object GitHubRepoAddress {
         runCatching { URLDecoder.decode(s, "UTF-8") }.getOrDefault(s)
 
     /** 取外层协议之后第一个 `http(s)://` 起头的内嵌地址。 */
+    // 这类「前缀代理」（如 gh.llkk.cc、ghproxy.net）自身路径不带 owner/repo，外层主机名
+    // 不在上面任何一张直连主机集合里，统一靠内嵌地址兜底认出后面的 GitHub 原地址。
     private fun embeddedUpdateUrl(url: HttpUrl): String? {
         val href = decodeUrlSafe(url.toString())
         val start = href.indexOf("://") + 3

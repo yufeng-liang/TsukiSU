@@ -104,10 +104,9 @@ class ModuleContributionDialogState internal constructor(
     }
 
     fun updateRepoUrl(value: String) {
-        // 用户一改输入框就不再算「按更新地址自动填入」，
-        // 之后即使又敲回同一个地址也不恢复自动提示。
-        val stillAuto = form.repoFromUpdate.takeIf { it == value }.orEmpty()
-        form = form.copy(repoUrl = value, repoFromUpdate = stillAuto)
+        // 用户一改输入框就不再算「按更新地址自动填入」：来源标记当场清掉，
+        // 之后即使又敲回同一个地址也不恢复自动提示（与网页端同口径）。
+        form = form.copy(repoUrl = value, repoFromUpdate = "")
     }
 
     fun updateAuthorCoolapkUrl(value: String) {
