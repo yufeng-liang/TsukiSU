@@ -102,6 +102,14 @@ data class UploadZip(
      * 会清掉它，之后即使又敲回同一个地址也不再算自动填充。
      */
     val repoFromUpdate: String = "",
+    /**
+     * 非空表示这一枚来自「从 GitHub 仓库获取」（repo-import），本机没有 zip 文件。
+     *
+     * 此时 [path] 只是一个**合成的稳定身份键**（`remote:<ticket>`，供墙 / 选中态 /
+     * 表单更新复用同一套按 path 索引的逻辑），不是文件系统路径：任何 `File(path)`
+     * 读删都必须先判 [remote] 为空。草稿不持久化远程项。null = 普通本地 zip。
+     */
+    val remote: RemoteZip? = null,
 ) {
     /** 当前源码仓库是不是仍停在「按更新地址自动填入」的那个值上。 */
     val repoAutoFilled: Boolean
@@ -375,6 +383,14 @@ data class ModuleUploadFormState(
     val totalBytes: Long = 0L,
     /** 已上传字节数：真实计数，配合 [totalBytes] 算百分比与「已传 / 总量」。 */
     val bytesSent: Long = 0L,
+    /**
+     * 远程仓库导入提交后，GitHub Actions 正在后台归档 / 开 PR（status=archiving）。
+     *
+     * 与本地 multipart 上传的字节进度互斥：为 true 时结果弹窗显示「后台归档中」加载态，
+     * 不画百分比（远程项没有本地上传字节）。[remoteTicket] 是这一趟轮询 status.json 用的票据。
+     */
+    val remoteArchiving: Boolean = false,
+    val remoteTicket: String? = null,
     val outcome: UploadOutcome? = null,
     /** 人机校验没完成 / 超时之类的一次性提示。 */
     val notice: String? = null,
@@ -423,6 +439,16 @@ data class ModuleUploadFormState(
     /** 令牌绑的 UID 与当前输入框里的 UID 是同一个 —— 换了号就不认这张令牌。 */
     val sessionMatchesUid: Boolean
         get() = sessionActive && session?.uid == uid.trim()
+
+    /**
+     * 当前批次里远程仓库导入项的镜像（[UploadZip.remote] 的便捷只读视图）。
+     *
+     * 首版规则远程项必须单独提交（见 ViewModel.submitRemoteFlow），因此至多一枚；
+     * 没有远程项（纯本地批次）时为 null。用计算属性而不是可空构造字段，避免与
+     * [items] 里的 remote 标记在增删 / 替换 / 开新批时不同步。
+     */
+    val remote: RemoteZip?
+        get() = items.firstOrNull { it.remote != null }?.remote
 
     /**
      * 身份页能不能点「验证身份」。

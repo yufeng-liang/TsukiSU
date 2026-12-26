@@ -33,6 +33,7 @@ import com.sukisu.ultra.ui.util.IssueOutcome
 import com.sukisu.ultra.ui.util.MineModule
 import com.sukisu.ultra.ui.util.MineResult
 import com.sukisu.ultra.ui.util.ModuleContribution
+import com.sukisu.ultra.ui.util.PLEDGE_VERSION
 import com.sukisu.ultra.ui.util.PROGRESS_SESSION_EXPIRED
 import com.sukisu.ultra.ui.util.ProgressOutcome
 import com.sukisu.ultra.ui.util.ProofItem
@@ -41,7 +42,7 @@ import com.sukisu.ultra.ui.util.SessionGrant
 import com.sukisu.ultra.ui.util.SubmittedModule
 import com.sukisu.ultra.ui.util.UpdateEligibility
 import com.sukisu.ultra.ui.util.UploadSession
-import com.sukisu.ultra.ui.util.fetchProgress
+import com.sukisu.ultra.ui.util.fetchProgressStaticFirst
 import com.sukisu.ultra.ui.util.formatFileSize
 import com.sukisu.ultra.ui.util.isTerminalProgress
 import com.sukisu.ultra.ui.util.makeNonce
@@ -51,6 +52,7 @@ import com.sukisu.ultra.ui.util.text
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -147,6 +149,13 @@ class ModuleUploadViewModel(
     private var mineJob: Job? = null
     /** 对进程级上传任务状态流的订阅（见 [attachUploadTask]）；离开上传流程时要收掉，免得重进时叠出两条。 */
     private var uploadTaskJob: Job? = null
+
+    /**
+     * 仓库导入（repo-import）提交后的归档轮询协程（见 [submitRemote]）。
+     * 与进程级 [ModuleUploadTaskManager] 不同：远程包没有本地上传字节，提交后只轮询
+     * status.json，协程绑本 ViewModel；取消 / 离开流程时一并取消。
+     */
+    private var remoteSubmitJob: Job? = null
     /** /mine 上次成功（且非 degraded）的时间；0 表示没有可信缓存。 */
     private var mineFetchedAt = 0L
     /** 上面那份 /mine 名单属于哪个酷安 UID；换账号后旧缓存失效。 */
@@ -272,6 +281,8 @@ class ModuleUploadViewModel(
 
     /** 表单条目 / 出处链接变化后回写草稿；凭据、承诺不经过这里。 */
     private fun persistDraft() {
+        // 远程仓库导入项（remote != null）没有本机文件、票据也短期有效，
+        // ModuleUploadDraft.save 内部会显式 filterNot 掉，绝不写进草稿。
         ModuleUploadDraft.save(_formState.value.items)
     }
 
@@ -606,9 +617,10 @@ class ModuleUploadViewModel(
             emptyMap()
         } else {
             try {
-                // 带上 uid：服务端拿它算 `update_eligible`（这一版更新权归不归我）。
-                // 不带的话服务端照常回收录状态，但归属恒为 null —— 「一键更新」
+                // 带上 uid：本地静态判定与 Worker 都用它算 `update_eligible`（这一版更新权归不归我）。
+                // 不带的话只回收录状态，归属恒为 UNKNOWN —— 「一键更新」
                 // 这条路正是靠归属拦「不是你的模块」，不传等于闸门是空的。
+                // Task H 起 checkBatch 静态快照优先，仅归属无法本地判定时才回落 POST /check。
                 ModuleContribution.checkBatch(query, uid)
             } catch (e: CancellationException) {
                 throw e
@@ -617,8 +629,8 @@ class ModuleUploadViewModel(
                 emptyMap()
             }
         }
-        // checkBatch 内部把网络/HTTP 失败收成空 Map 不抛（见 checkBatchChunk）：
-        // 请求非空而 result 全空，同样是「没问出来」。
+        // checkBatch 内部把静态/网络失败收成空 Map 不抛（静态索引不可用时整批回落
+        // checkBatchRemote/checkBatchChunk）：请求非空而 result 全空，同样是「没问出来」。
         if (query.isNotEmpty() && result.isEmpty()) chunkFailed = true
         // 缓存只记服务端**真的回了**的那几格：整批失败 / 漏回的那一格是「没问出来」，
         // 把它当结论存下去，接下来半小时都会拿着一个「查不了」不再去问。
@@ -926,8 +938,12 @@ class ModuleUploadViewModel(
         sessionJob?.cancel(); sessionJob = null
         tickerJob?.cancel(); tickerJob = null
         uploadTaskJob?.cancel(); uploadTaskJob = null
+        remoteSubmitJob?.cancel(); remoteSubmitJob = null
         if (!_formState.value.submitting) {
-            _formState.value.items.forEach { item -> File(item.path).delete() }
+            // 远程项没有本机文件：只删本地 staging 副本，跳过 remote != null。
+            _formState.value.items.forEach { item ->
+                if (item.remote == null) File(item.path).delete()
+            }
             ModuleUploadDraft.clear()
         }
         checkedIds.clear()
@@ -1120,13 +1136,15 @@ class ModuleUploadViewModel(
             // 上一批已经提交成功：再挑 zip 就是开一批新的，旧副本删掉、旧条目清空，
             // 免得新提交把上一次投过的模块又带进去一遍。
             val startingNewBatch = state.outcome is UploadOutcome.Success
-            if (startingNewBatch) state.items.forEach { old -> File(old.path).delete() }
+            // 远程仓库导入项没有本机文件，开新批清旧条目时跳过删除。
+            if (startingNewBatch) state.items.forEach { old -> if (old.remote == null) File(old.path).delete() }
             val merged = (if (startingNewBatch) emptyList() else state.items).toMutableList()
             unique.values.forEach { zip ->
                 val index = merged.indexOfFirst { it.id == zip.id }
                 if (index >= 0) {
                     val old = merged[index]
-                    if (old.path != zip.path) File(old.path).delete()
+                    // 旧条目若是远程项，path 是合成键而非文件，不能 File(path).delete()。
+                    if (old.remote == null && old.path != zip.path) File(old.path).delete()
                     merged[index] = zip
                 } else {
                     merged += zip
@@ -1152,32 +1170,126 @@ class ModuleUploadViewModel(
         }
         // 第一次进表单时把上次核实通过的 UID 填回来并重新核实：
         // 记的是"上次用过的那串数字"，不是"上次核实通过的结论"——昵称仍以这次反查为准。
-        //
-        // 有长期令牌且令牌绑的就是这个 UID 时**跳过反查**：那一次问服务端已经拿回了
-        // 昵称与头像（见 refreshSession），再打一次 `/user` 只是白耗一次配额；
-        // 而且 `/user` 走酷安反查、可能因风控失败，那会把「已验证」降级成「没核实成」，
-        // 让用户明明有令牌却提交不了。令牌失效时 refreshSession 会把它清掉，这里自然回到反查。
-        if (before.items.isEmpty() && before.uid.isBlank()) {
-            val remembered = ModuleUploadPrefs.lastUid()
-            val session = before.session?.takeIf { it.validAt(System.currentTimeMillis()) }
-            when {
-                session != null && session.uid == remembered && remembered.isNotBlank() -> {
-                    _formState.update {
-                        it.copy(
-                            uid = remembered,
-                            uidState = CoolapkUidState.Verified(session.nickname, session.avatar),
-                        )
-                    }
-                }
-
-                remembered.isNotBlank() -> updateUid(remembered)
-            }
-        }
+        prefillRememberedUid(before)
         _step.value = UploadStep.FORM
         persistDraft()
         // 先查收录、再预填：预填只动空字段，两件事互不依赖，顺序只影响用户眼睛看到的先后。
         prefillFromIndex()
         checkManual(unique.values.toList())
+    }
+
+    /**
+     * 把上次核实通过的 UID 填回表单（本地挑包与仓库导入两条入口共用）。
+     *
+     * 有长期令牌且令牌绑的就是这个 UID 时跳过反查（理由同 [addToForm] 原注释）；
+     * 否则用记住的 UID 走一次 [updateUid] 反查。仅在表单还没有任何包、UID 也为空时执行。
+     */
+    private fun prefillRememberedUid(before: ModuleUploadFormState) {
+        if (before.items.isNotEmpty() || before.uid.isNotBlank()) return
+        val remembered = ModuleUploadPrefs.lastUid()
+        val session = before.session?.takeIf { it.validAt(System.currentTimeMillis()) }
+        when {
+            session != null && session.uid == remembered && remembered.isNotBlank() -> {
+                _formState.update {
+                    it.copy(
+                        uid = remembered,
+                        uidState = CoolapkUidState.Verified(session.nickname, session.avatar),
+                    )
+                }
+            }
+
+            remembered.isNotBlank() -> updateUid(remembered)
+        }
+    }
+
+    /**
+     * 只切到「核实身份」步骤，**不**吊销 / 清除现有会话。
+     *
+     * 仓库导入弹窗在缺少有效会话（或 uid 不一致）时引导用户去核实身份：这种情况下可能还留着
+     * 一张有效的 90 天令牌，不能走 [signOut]（那会清会话并向服务端吊销）。身份页核验通过后
+     * 步骤机自己回到 LIST。
+     */
+    fun openIdentity() {
+        _step.value = UploadStep.IDENTITY
+    }
+
+    /**
+     * 「从 GitHub 仓库获取」ready 后把远程包放进表单，走与本地 zip 完全相同的表单 / 查重 /
+     * 提交闸门，只是这一枚没有本机文件（[UploadZip.remote] 非空）。
+     *
+     * 字段按 [ModuleContribution.RepoImportModule]（Actions 解析 module.prop 的结果）填充，
+     * 源码仓库固定回填用户输入并经 Worker 归一化的 [RemoteZip.repoUrl]；sha256 / size 用
+     * status.json 里 Actions 实算的值。合并、同 id 替换、开新批、选中态、UID 预填、索引预填、
+     * 手动查重都照 [addToForm] 的顺序来；唯一区别是**绝不删除任何文件**（远程项无文件，
+     * 被顶掉的旧本地副本仍按本地规则删）。
+     */
+    fun addRemoteZip(
+        remote: RemoteZip,
+        module: ModuleContribution.RepoImportModule,
+    ) {
+        if (_formState.value.submitting) return
+        val before = _formState.value
+        val normalizedRepo = GitHubRepoAddress.normalize(remote.repoUrl).orEmpty()
+            .ifBlank { remote.repoUrl.trim() }
+        val zip = UploadZip(
+            // 合成稳定身份键（remote:<ticket>），供墙 / 选中态 / 表单更新按 path 索引；
+            // 它不是文件路径，所有 File(path) 读删都已对 remote != null 分支。
+            path = RemoteZip.pathKey(remote.ticket),
+            fileName = "${module.id.ifBlank { "module" }}-${module.versionCode}.zip",
+            id = module.id.trim(),
+            name = module.name.trim(),
+            version = module.version.trim(),
+            versionCode = module.versionCode,
+            author = module.author.trim(),
+            description = module.description.trim(),
+            sha256 = remote.sha256.trim().lowercase(),
+            sizeBytes = remote.size,
+            // 仓库导入没有酷安帖子来源：来源就是源码仓库本身，repoUrl 满足「来源或仓库」闸门。
+            source = "",
+            authorCoolapkUrl = "",
+            authorGithubUrl = "",
+            repoUrl = normalizedRepo,
+            updateJson = module.updateJson.trim(),
+            remote = remote,
+        )
+        _formState.update { state ->
+            // 与 addToForm 同一套「上一批成功后开新批」语义：旧条目清空，旧本地副本删除。
+            val startingNewBatch = state.outcome is UploadOutcome.Success
+            if (startingNewBatch) {
+                state.items.forEach { old -> if (old.remote == null) File(old.path).delete() }
+            }
+            val merged = (if (startingNewBatch) emptyList() else state.items).toMutableList()
+            val index = merged.indexOfFirst { it.id == zip.id }
+            if (index >= 0) {
+                val old = merged[index]
+                // 同 id 被新远程包顶掉：旧的若是本地副本，删掉；远程旧项无文件可删。
+                if (old.remote == null && old.path != zip.path) File(old.path).delete()
+                merged[index] = zip
+            } else {
+                merged += zip
+            }
+            state.copy(
+                items = merged,
+                totalBytes = merged.sumOf { it.sizeBytes },
+                nonce = if (startingNewBatch) makeNonce() else state.nonce,
+                selectedPath = if (startingNewBatch) {
+                    merged.firstOrNull()?.path
+                } else {
+                    state.selectedPath?.takeIf { path -> merged.any { it.path == path } }
+                        ?: merged.firstOrNull()?.path
+                },
+                outcome = null,
+                notice = null,
+                // 新的一轮远程提交：清掉上一轮归档态。
+                remoteArchiving = false,
+                remoteTicket = null,
+            )
+        }
+        prefillRememberedUid(before)
+        _step.value = UploadStep.FORM
+        persistDraft()
+        prefillFromIndex()
+        checkManual(listOf(zip))
     }
 
     /**
@@ -1281,8 +1393,10 @@ class ModuleUploadViewModel(
     fun removeItem(path: String) {
         // 上传在飞时不许删：这个文件正是请求体，删掉会让上传半路失败。
         if (_formState.value.submitting) return
+        val removed = _formState.value.items.firstOrNull { it.path == path }
         // 移除即删副本：staging 里的文件只为这一批活着，留着就是一份没人认领的 cache。
-        File(path).delete()
+        // 远程仓库导入项没有本机文件（path 是 remote:<ticket> 合成键），绝不能 File(path).delete()。
+        if (removed?.remote == null) File(path).delete()
         _formState.update { state ->
             val remaining = state.items.filterNot { it.path == path }
             state.copy(
@@ -1733,9 +1847,10 @@ class ModuleUploadViewModel(
         sessionJob = null
         // 这一趟的身份：退出/重开之后回来的旧结果一律不许落地（见 [signOut]）。
         val epoch = ++sessionEpoch
-        // 十分钟内刚向服务端核验过同一张令牌：直接按本地这份恢复「已验证」，
+        // 30 分钟内刚向服务端核验过同一张令牌：直接按本地这份恢复「已验证」，
         // 不再每次进上传链路都打 `/session/check`（它只回答「令牌还活着吗」，
-        // 短时间内重复问答案不会变）。失效/退出会清掉 checkedAt，手动换令牌也会刷新它。
+        // 短时间内重复问答案不会变；吊销由写操作 401 兜底）。失效/退出会清掉 checkedAt，
+        // 手动换令牌也会刷新它。
         val checkedAt = ModuleUploadPrefs.sessionCheckedAt(stored.token)
         val now = System.currentTimeMillis()
         if (checkedAt > 0L && now - checkedAt < SESSION_CHECK_TTL_MS) {
@@ -2280,8 +2395,9 @@ class ModuleUploadViewModel(
             it.copy(loading = true, needVerify = false, failed = false, message = null)
         }
         mineJob = viewModelScope.launch {
+            // Task H：静态快照（index + ownership/mine）本地拼装优先，失败再回落 Worker /mine。
             val result = try {
-                ModuleContribution.fetchMine(token)
+                ModuleContribution.fetchMineStaticFirst(token, uid)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
@@ -2385,12 +2501,19 @@ class ModuleUploadViewModel(
         }
         _listState.update { it.copy(progressLoading = true, progressError = null) }
         progressJob = viewModelScope.launch {
+            // Task H：progress.json 静态快照 + mine/subs 台账本地过滤优先（不耗 Worker 额度，
+            // 60s 轮询也走静态）；快照不可用时 fetchProgressStaticFirst 内部回落 Worker /progress。
+            val pendingKeys = if (sessionUid.isNotEmpty()) {
+                ModuleUploadPrefs.readPendingSubmissions(sessionUid).map { it.id to it.versionCode }
+            } else {
+                emptyList()
+            }
             val outcome = try {
-                fetchProgress(token)
+                fetchProgressStaticFirst(token, sessionUid, pendingKeys)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
-                // fetchProgress 自己承诺不抛；留这一层只是不想让将来某次改动把
+                // fetchProgressStaticFirst 自己承诺不抛；留这一层只是不想让将来某次改动把
                 // 一个「查不到」变成一次崩溃。
                 ProgressOutcome.Failed("unexpected")
             }
@@ -2546,9 +2669,13 @@ class ModuleUploadViewModel(
      */
     private fun loadSubmittedProgress(submitted: List<SubmittedModule>) {
         if (submitted.isEmpty()) return
-        val token = ModuleUploadPrefs.readSession()?.token?.takeIf { it.isNotBlank() } ?: return
+        val session = ModuleUploadPrefs.readSession()
+        val token = session?.token?.takeIf { it.isNotBlank() } ?: return
+        val uid = session.uid.orEmpty()
         viewModelScope.launch {
-            val items = when (val outcome = fetchProgress(token)) {
+            // 刚提交的这几枚同时作为本机 pending 键喂给静态过滤，台账尚未导出时也能拿到兜底进度。
+            val pendingKeys = submitted.map { it.id to it.versionCode }
+            val items = when (val outcome = fetchProgressStaticFirst(token, uid, pendingKeys)) {
                 is ProgressOutcome.Ok -> outcome.items.filter { item ->
                     submitted.any { it.id == item.id && it.versionCode == item.versionCode }
                 }
@@ -2710,6 +2837,12 @@ class ModuleUploadViewModel(
     fun submit(turnstile: TurnstileTokenProvider) {
         val snapshot = _formState.value
         val limits = _listState.value.limits
+        // 仓库导入（remote != null）走独立的 /repo-import/submit + status.json 轮询，
+        // 不读文件、不走进程级 multipart 任务；首版规则是远程卡片必须单独提交。
+        if (snapshot.items.any { it.remote != null }) {
+            submitRemoteFlow(snapshot, limits, turnstile)
+            return
+        }
         // 两条路都不通时才拦：令牌那条（有效且绑的就是这个 UID）或签名那条（勾选后集合没变）。
         // 只看令牌的话，令牌过期/换了号而用户已经老老实实写好签名时，按钮亮着、
         // 点下去却只弹一句「请重新改一次签名」——正是他刚做完的事。
@@ -2794,6 +2927,244 @@ class ModuleUploadViewModel(
     }
 
     /**
+     * 仓库导入（remote != null）的提交分支。
+     *
+     * 与本地 [submit] 的区别：
+     * - 首版规则：远程卡片必须**单独提交**（队列里只有它一枚），与本地包混排时先引导移除；
+     * - 只支持长期会话令牌（repo-import 系列接口不接受酷安签名口令路径），会话缺失直接引导核实身份；
+     * - 不读文件、不走 [ModuleUploadTaskManager]，而是 POST /repo-import/submit 后在本协程里
+     *   轮询 status.json，直到 done / failed / 超时；归档期间表单显示「后台归档中」加载态；
+     * - 成功后复用本地投稿的结果弹窗、本机 pending 记录与 /progress 进度查询，
+     *   失败走同一个 [UploadOutcome.Failure] 展示。
+     */
+    private fun submitRemoteFlow(
+        snapshot: ModuleUploadFormState,
+        limits: BatchLimits?,
+        turnstile: TurnstileTokenProvider,
+    ) {
+        val remoteCount = snapshot.items.count { it.remote != null }
+        // 远程项与本地包混排（或意外出现多枚远程项）：首版不支持混合批次，明确提示单独提交。
+        if (snapshot.items.size != 1 || remoteCount != 1) {
+            _formState.update {
+                it.copy(notice = res.getString(R.string.module_upload_repo_import_alone))
+            }
+            return
+        }
+        val item = snapshot.items.first()
+        val remote = item.remote ?: return
+        // 仓库导入只认会话令牌：签名口令那条路不适用于服务端取包归档。
+        if (!snapshot.sessionMatchesUid || snapshot.session == null) {
+            _formState.update {
+                it.copy(notice = res.getString(R.string.module_upload_repo_import_need_session))
+            }
+            return
+        }
+        if (!snapshot.canSubmit(limits) || snapshot.submitting || snapshot.preparingSubmit) return
+        if (ModuleUploadTaskManager.current().inFlight) return
+
+        val generation = ++submitGeneration
+        pendingGeneration = generation
+        _formState.update {
+            it.copy(
+                preparingSubmit = true,
+                submitting = false,
+                remoteArchiving = false,
+                remoteTicket = null,
+                outcome = null,
+                notice = null,
+                totalBytes = item.sizeBytes,
+                bytesSent = 0L,
+            )
+        }
+        remoteSubmitJob?.cancel()
+        remoteSubmitJob = viewModelScope.launch {
+            val token = try {
+                turnstile.getToken()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                null
+            }
+            if (generation != submitGeneration) return@launch
+            if (token.isNullOrBlank()) {
+                _formState.update {
+                    it.copy(
+                        preparingSubmit = false,
+                        notice = res.getString(R.string.module_upload_turnstile_failed),
+                    )
+                }
+                return@launch
+            }
+
+            val payload = ModuleContribution.RepoImportSubmitModule(
+                id = item.id.trim(),
+                versionCode = item.versionCode,
+                name = item.name.trim(),
+                version = item.version.trim(),
+                author = item.author.trim(),
+                description = item.description.trim(),
+                source = item.source.trim(),
+                repoUrl = item.repoUrl.trim(),
+                authorCoolapkUrl = item.authorCoolapkUrl.trim(),
+                authorGithubUrl = item.authorGithubUrl.trim(),
+            )
+            val accepted = ModuleContribution.repoImportSubmit(
+                ticket = remote.ticket,
+                session = snapshot.session.token,
+                coolapkUid = snapshot.uid,
+                uploader = snapshot.nickname.ifBlank { snapshot.session.nickname },
+                pledge = PLEDGE_VERSION,
+                turnstileToken = token,
+                module = payload,
+            )
+            // 取消 / 新提交已经领了新号：这一趟结果作废。
+            if (generation != submitGeneration) return@launch
+            if (!accepted.ok) {
+                _formState.update {
+                    it.copy(
+                        preparingSubmit = false,
+                        submitting = false,
+                        remoteArchiving = false,
+                        outcome = UploadOutcome.Failure(accepted.message, proofUsed = false),
+                    )
+                }
+                return@launch
+            }
+
+            val ticket = accepted.ticket?.takeIf { it.isNotBlank() } ?: remote.ticket
+            _formState.update {
+                it.copy(
+                    preparingSubmit = false,
+                    submitting = true,
+                    remoteArchiving = true,
+                    remoteTicket = ticket,
+                )
+            }
+            pollRemoteArchive(generation, ticket, item, accepted.pr)
+        }
+    }
+
+    /**
+     * 提交受理后轮询 status.json，等待 GitHub Actions 归档并开 PR（done/failed）。
+     *
+     * 轮询间隔与总预算是客户端体验值：服务端归档通常在数十秒内完成；超时不代表失败——
+     * PR 仍可能在后台开出，因此按「已受理、后台进行中」的成功态落定，并保留 pending 记录，
+     * 用户可在上传记录 / 进度里继续看。
+     */
+    private suspend fun pollRemoteArchive(
+        generation: Int,
+        ticket: String,
+        item: UploadZip,
+        acceptedPr: String?,
+    ) {
+        val submitted = listOf(
+            SubmittedModule(
+                id = item.id,
+                versionCode = item.versionCode,
+                sha256 = item.sha256,
+                assetName = item.fileName.ifBlank { "${item.id}-${item.versionCode}.zip" },
+            ),
+        )
+        val deadline = System.currentTimeMillis() + REMOTE_ARCHIVE_TIMEOUT_MS
+        var terminal: ModuleContribution.RepoImportStatus? = null
+        var timedOut = false
+        while (currentCoroutineContext().isActive && generation == submitGeneration) {
+            delay(REMOTE_STATUS_INTERVAL_MS)
+            if (generation != submitGeneration) return
+            val status = ModuleContribution.repoImportStatus(ticket)
+            when {
+                status == null -> Unit // 404 / 网络抖动 / 脏 JSON：下一轮再试
+                status.isDone -> {
+                    terminal = status
+                    break
+                }
+
+                status.isError -> {
+                    terminal = status
+                    break
+                }
+
+                // archiving / resolving / queued / choose / ready：提交后理论上只该 archiving，
+                // 其余中间态继续等，不提前落定。
+                else -> Unit
+            }
+            if (System.currentTimeMillis() >= deadline) {
+                timedOut = true
+                break
+            }
+        }
+        if (generation != submitGeneration) return
+
+        val prUrl = terminal?.pr?.takeIf { it.isNotBlank() } ?: acceptedPr
+        val uid = _formState.value.uid
+        when {
+            terminal?.isDone == true -> {
+                rememberPendingSubmissions(uid, submitted)
+                loadSubmittedProgress(submitted)
+                mineFetchedAt = 0L
+                mineFetchedUid = null
+                ModuleUploadDraft.clear()
+                _formState.update {
+                    it.copy(
+                        submitting = false,
+                        remoteArchiving = false,
+                        remoteTicket = null,
+                        confirmedSetKey = null,
+                        outcome = UploadOutcome.Success(
+                            message = text(R.string.module_upload_repo_import_done),
+                            prUrl = prUrl,
+                            items = emptyList(),
+                        ),
+                    )
+                }
+            }
+
+            terminal?.isError == true -> {
+                val status = terminal
+                // status.json 的 message 是 Worker/Actions 写下的可读原因（通常是中文），
+                // 作为 serverError 传入统一映射：已知码给本地化文案，未知码原样展示服务端原话。
+                val message = ModuleContribution.repoImportErrorCopy(
+                    status = 200,
+                    code = status.code.ifBlank { null },
+                    serverError = status.message.ifBlank { null },
+                ).ifBlank { text(R.string.module_upload_repo_import_archive_failed) }
+                _formState.update {
+                    it.copy(
+                        submitting = false,
+                        remoteArchiving = false,
+                        remoteTicket = null,
+                        outcome = UploadOutcome.Failure(message, proofUsed = false),
+                    )
+                }
+            }
+
+            else -> {
+                // 轮询超时或协程被取消前的兜底：提交已被 Worker 受理，按后台归档中处理，
+                // 记一笔 pending 让上传记录页能查到 /progress。
+                if (timedOut) {
+                    rememberPendingSubmissions(uid, submitted)
+                    loadSubmittedProgress(submitted)
+                    mineFetchedAt = 0L
+                    mineFetchedUid = null
+                    ModuleUploadDraft.clear()
+                }
+                _formState.update {
+                    it.copy(
+                        submitting = false,
+                        remoteArchiving = false,
+                        remoteTicket = null,
+                        outcome = UploadOutcome.Success(
+                            message = text(R.string.module_upload_repo_import_archive_timeout),
+                            prUrl = prUrl,
+                            items = emptyList(),
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    /**
      * 取消这一次提交（表单上的「取消本次上传」）。
      *
      * 取消落到进程级管理器那里：在飞的上传协程被掐断，状态放平；提示语由这里落下，
@@ -2810,10 +3181,15 @@ class ModuleUploadViewModel(
         if (!ModuleUploadTaskManager.current().inFlight && !current.preparingSubmit && !current.submitting) return
         ++submitGeneration
         ModuleUploadTaskManager.cancel()
+        // 远程归档轮询绑本 VM 协程，取消时一并收掉；旧轮询靠 generation 护栏不会再写状态。
+        remoteSubmitJob?.cancel()
+        remoteSubmitJob = null
         _formState.update {
             it.copy(
                 preparingSubmit = false,
                 submitting = false,
+                remoteArchiving = false,
+                remoteTicket = null,
                 notice = res.getString(R.string.module_upload_submit_cancelled),
             )
         }
@@ -2956,6 +3332,7 @@ class ModuleUploadViewModel(
         sessionJob?.cancel()
         tickerJob?.cancel()
         uploadTaskJob?.cancel()
+        remoteSubmitJob?.cancel()
         // 进度轮询与一次性请求也挂在这里：它们只在页面活着时有意义，
         // 留着它们会在下一个页面里继续每 30 秒打一次 `GET /progress`。
         progressPollJob?.cancel()
@@ -2964,7 +3341,10 @@ class ModuleUploadViewModel(
         // 抢在它前面删会让上传线程读到半截文件。残留副本由下一次进页面的
         // ModuleUploadStaging.purgeStale 回收（陈旧阈值 6 小时）。
         if (!_formState.value.submitting) {
-            _formState.value.items.forEach { item -> File(item.path).delete() }
+            // 远程项没有本机文件：只删本地 staging 副本，跳过 remote != null。
+            _formState.value.items.forEach { item ->
+                if (item.remote == null) File(item.path).delete()
+            }
             // 文件既然删了，草稿里的路径也跟着清；上传在飞时反过来保留草稿，
             // 进程被杀后还能接着这一批重试。
             ModuleUploadDraft.clear()
@@ -3013,6 +3393,15 @@ class ModuleUploadViewModel(
         /** 与旧投稿对话框一致：输入停止 500ms 后再核实 UID。 */
         const val UID_DEBOUNCE_MS = 500L
 
+        /** 仓库导入提交后轮询 status.json 的间隔：3 秒（Actions 归档通常数十秒）。 */
+        const val REMOTE_STATUS_INTERVAL_MS = 3_000L
+
+        /**
+         * 仓库导入归档轮询的客户端总预算：180 秒。
+         * 超时按「已受理、后台仍在归档」落成功态并保留 pending 记录，不谎报失败。
+         */
+        const val REMOTE_ARCHIVE_TIMEOUT_MS = 180_000L
+
         /**
          * 会话心跳间隔：30 秒。
          *
@@ -3058,13 +3447,16 @@ class ModuleUploadViewModel(
         const val LIMITS_TTL_MS = 24 * 60 * 60 * 1000L
 
         /**
-         * 同一张令牌最近一次向服务端 `/session/check` 通过核验后的免重验窗口：10 分钟。
+         * 同一张令牌最近一次向服务端 `/session/check` 通过核验后的免重验窗口：30 分钟。
          *
          * 进上传链路（列表、评论验证）都会走 [refreshSession]，以前每进一次都打一次
-         * `/session/check`；十分钟内令牌状态不会变，直接复用本地已核验的会话即可。
-         * 客户端被服务端吊销的最坏感知延迟就是这十分钟；换令牌/退出/失效会立刻清掉标记。
+         * `/session/check`；窗口内令牌状态不会变，直接复用本地已核验的会话即可。
+         * Task H 全站额度优化把窗口从 10 分钟提到 30 分钟（计划区间 30~60 分钟的保守下界）：
+         * 会话令牌本身有 90 天有效期，吊销由服务端在写操作（提交/评论/点赞）的 401 上即时兜底，
+         * 不依赖这趟定时核验；客户端被服务端吊销的最坏感知延迟就是这 30 分钟。
+         * 换令牌/退出/失效会立刻清掉标记。
          */
-        const val SESSION_CHECK_TTL_MS = 10 * 60_000L
+        const val SESSION_CHECK_TTL_MS = 30 * 60_000L
 
         /**
          * 上一次取到的限制。放在 companion 里是为了跨 ViewModel 复用：这一页的

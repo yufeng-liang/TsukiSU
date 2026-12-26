@@ -521,6 +521,45 @@ suspend fun fetchProgress(token: String): ProgressOutcome = withContext(Dispatch
     }
 }
 
+/**
+ * 查「我投过的这些现在到哪一步了」（静态优先版，Task H，计划 §14.2/§14.6）。
+ *
+ * 先用 `data/pub/progress.json`（全局快照）+ `ownership.json` 的 mine/subs 台账 +
+ * 社区索引最新版本 + 本机 pending 记录，在本地过滤出**属于当前 uid** 的 `id:vc` 条目
+ * （全局快照是公开投影，绝不能不加过滤直接展示）。任一静态快照不可用、uid 为空或过滤
+ * 过程异常时，整体回落旧的 [fetchProgress]（带令牌打 Worker /progress，含完整 timeline）。
+ *
+ * [localPendingKeys] 是本机记下的待收录投稿 `id to versionCode`（ModuleUploadPrefs
+ * readPendingSubmissions）：它们可能还没进台账/索引，需要补进过滤集合。
+ *
+ * 静态拼装的条目没有 timeline/reason/updatedAt（分别为 null/null/0）；终态磁盘缓存由
+ * 调用方的 [mergeProgressWithCache] 保留，时间线在缓存命中时不丢。
+ */
+suspend fun fetchProgressStaticFirst(
+    token: String,
+    uid: String,
+    localPendingKeys: List<Pair<String, Long>> = emptyList(),
+): ProgressOutcome = withContext(Dispatchers.IO) {
+    val tok = token.trim()
+    val who = uid.trim()
+    if (tok.isEmpty() || who.isEmpty()) return@withContext fetchProgress(tok)
+    val static = try {
+        val ledger = ModulePubData.loadUserLedger(who)
+        val global = if (ledger != null) ModulePubData.loadProgress() else null
+        val index = if (ledger != null && global != null) ModulePubData.loadIndex() else null
+        if (ledger != null && global != null && index != null) {
+            ModulePubData.selectMyProgress(global, ledger, localPendingKeys, index)
+        } else {
+            null
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Throwable) {
+        null
+    }
+    if (static != null) ProgressOutcome.Ok(static) else fetchProgress(tok)
+}
+
 /** 客户端可以被换掉（与 [ModuleContribution] 同一个来源），生产路径用应用里那一份。 */
 private fun client(): OkHttpClient =
     runCatching { ksuApp.okhttpClient }.getOrElse { OkHttpClient() }

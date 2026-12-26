@@ -554,18 +554,22 @@
      "身份核实",
      "我的评论",
      "评论核验",
+     "GitHub 仓库导入",
+     "仓库取包",
      "upload"
     ],
     "en": [
      "share module",
      "repository upload",
+     "github repo import",
+     "fetch from github",
      "history",
      "verify identity"
     ]
    },
    "body": {
-    "zh": "投稿页可从已装模块列表或存储中挑选作者发布的原始 zip 上传，只接受带安装脚本的原始包，已装目录重新打包的包无法安装。页面提供上传记录（按模块汇总你投过的版本，查看收录进度）、评论身份核实与我的评论等入口；核实酷安身份后才能查看记录和投稿。投稿暂停或身份未核实时入口可能隐藏。",
-    "en": "The contribution page picks the author's original zip from installed modules or storage; only original packages with installer scripts are accepted, repacked installs cannot be installed. It provides upload history (versions you submitted, with review progress), comment identity verification and My comments. Verifying your Coolapk identity is required to view history and contribute. The entry may be hidden when contribution is paused or identity unverified."
+    "zh": "投稿页可从已装模块列表或存储中挑选作者发布的原始 zip 上传，只接受带安装脚本的原始包，已装目录重新打包的包无法安装。也可以点「从 GitHub 仓库获取」，粘贴公开仓库地址，由 GitHub Actions 自动从对应 Release 取包、解析 module.prop 并回填表单，无需从本机选文件；该方式需要先核实身份（90 天内免重复核实），且仓库导入需单独提交。页面提供上传记录（按模块汇总你投过的版本，查看收录进度）、评论身份核实与我的评论等入口；核实酷安身份后才能查看记录和投稿。投稿暂停或身份未核实时入口可能隐藏。",
+    "en": "The contribution page picks the author's original zip from installed modules or storage; only original packages with installer scripts are accepted, repacked installs cannot be installed. You can also choose Get from GitHub repo, paste a public repository URL, and let GitHub Actions fetch the matching Release asset, parse module.prop and fill the form for you, with no local file picker; this requires identity verification (valid for 90 days) and a repository import must be submitted on its own. It provides upload history (versions you submitted, with review progress), comment identity verification and My comments. Verifying your Coolapk identity is required to view history and contribute. The entry may be hidden when contribution is paused or identity unverified."
    },
    "path": {
     "zh": "设置 → 模块上传",

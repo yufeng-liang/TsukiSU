@@ -91,6 +91,8 @@ class AppHelpCoverageTest {
         "AdaptiveThemeBuilder" to "theme_store",
         "BackgroundCrop" to "background",
         "ModuleUploadHistory" to "module_upload",
+        // 选完 zip 或「从 GitHub 仓库获取」ready 后进入的表单页，与列表页同属投稿流程，由 module_upload 条目覆盖。
+        "ModuleUploadForm" to "module_upload",
         "CommentVerify" to "module_upload",
         "MyComments" to "module_upload",
         "McpServerDetail" to "ai_mcp",

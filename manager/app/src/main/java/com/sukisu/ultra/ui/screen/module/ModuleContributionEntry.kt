@@ -96,11 +96,15 @@ object ModuleContributionEntry {
     suspend fun check(module: Module): CheckStatus? = checkBatch(listOf(module))[statusKey(module)]
 
     /**
-     * 批量查多个已安装模块的收录状态（`POST /check`，每批最多 8 枚，Worker 一个请求答整批）。
+     * 批量查多个已安装模块的收录状态。
      *
-     * 为什么不再逐枚问 `GET /check`：模块页每渲染一行就查一次，装了二三十个模块的用户
-     * 一进页面就是二三十个请求（每个还要经过 Pages 网关 + Worker），既耗 Worker 额度又慢。
-     * 改用现有的 `/check` 批量端点后，同样一批模块只需要 ⌈N/8⌉ 个请求。
+     * Task H 起 [ModuleContribution.checkBatch] 优先用 data/pub 静态索引在本地判定（本路径
+     * 不带 uid，只问收录状态，索引可用时**零网络请求**）；静态索引不可用时才整批回落
+     * `POST /check`（每批最多 8 枚，Worker 一个请求答整批），静态答不了的归属枚不在本路径
+     * 出现（没有 uid，归属闸本来就是空的）。
+     *
+     * 为什么保留批量入口：模块页每渲染一行就查一次，攒批后同一屏只做一次快照加载；回落
+     * Worker 时同样一批模块只需要 ⌈N/8⌉ 个请求，避免二三十个模块一进页面就是二三十个请求。
      *
      * 缓存仍复用 `ModuleUploadCheckCache` 的 `installed:` 前缀（只存收录状态、不存归属），
      * 30 分钟内同一模块同一版本直接命中；版本号超出契约范围、网络失败或 UNKNOWN 都不落缓存。

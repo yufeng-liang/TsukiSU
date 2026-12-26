@@ -6,6 +6,8 @@ import com.sukisu.ultra.R
 import com.sukisu.ultra.data.backup.sha256Hex
 import com.sukisu.ultra.data.model.AuthorLinks
 import com.sukisu.ultra.data.model.GitHubRepoAddress
+import com.sukisu.ultra.data.proxy.GithubProxyRouter
+import com.sukisu.ultra.data.proxy.ProxyRuntime
 import com.sukisu.ultra.ksuApp
 import com.sukisu.ultra.ui.screen.upload.ModuleUploadPrefs
 import kotlinx.coroutines.CancellationException
@@ -347,6 +349,13 @@ object ModuleContribution {
     const val BASE_URL: String = "https://sukisu-module-api.pages.dev"
 
     /**
+     * 上限静态文件：与网页端读的是同一份 `data/limits.json`（随站点部署在 Pages 静态资源里）。
+     * 为什么不请求 `GET /`：那个请求会消耗一次 Worker 额度，而上限几乎不变；
+     * 改上限时改站点仓库的 `public/data/limits.json`（并同步 Worker 常量）再部署，客户端读到的就是新值。
+     */
+    const val LIMITS_URL: String = "https://cool-module.pages.dev/data/limits.json"
+
+    /**
      * 查询类请求（`/check`、`/user`）的超时。8 秒：安装成功之后的额外一步，等太久会让用户以为卡住了。
      * 这两个端点 Worker 侧自身很快返回（最坏是酷安一次往返），不需要投稿那种大预算。
      */
@@ -469,9 +478,24 @@ object ModuleContribution {
      *
      * id 先过白名单 [isValidId] 再转义进查询串：形状不合规的 id 直接算"查不出来"，
      * 不会被拿去和索引比对，也不会让调用方把它当成新模块去提示分享。
+     *
+     * Task H：优先用静态快照（[ModulePubData.evaluateChecks]，索引 + ownership 同 Worker
+     * 口径本地判定）；索引不可用、或这一枚需要 Worker 归属对账（owner 缺失/台账陈旧自愈）
+     * 时，才回落旧的 GET /check。
      */
     suspend fun checkRecorded(id: String, versionCode: Long, uid: String = ""): CheckAnswer {
         if (!isValidId(id)) return CheckAnswer.UNKNOWN
+        val local = runCatching { ModulePubData.evaluateChecks(listOf(id to versionCode), uid) }.getOrNull()
+        if (local != null) {
+            val answer = local.answers[id]
+            val needsRemote = local.needsWorker.any { it.first == id }
+            if (answer != null && !needsRemote) return answer
+            // 静态索引可用但归属这一格答不了：status 已在 answer 里，Remote 结果权威覆盖。
+        }
+        return checkRecordedRemote(id, versionCode, uid)
+    }
+
+    private suspend fun checkRecordedRemote(id: String, versionCode: Long, uid: String = ""): CheckAnswer {
         val url = checkUrl(id, versionCode, uid)
         return withContext(Dispatchers.IO) {
             val call = runCatching { client().newCall(Request.Builder().url(url).get().build()) }
@@ -551,13 +575,34 @@ object ModuleContribution {
     }
 
     /**
-     * 读服务端自报的上限（`GET /`）。
+     * 「我的模块」静态优先版（Task H，计划 §14.2/§14.6）。
+     *
+     * 用 `data/pub/index.json` + `ownership.json`（mine 台账，分片时按 uid 首字符拉，
+     * 再不行用 `mine.json` 便利投影）在本地按 Worker `handleMine` 同口径拼装；
+     * 任一份快照不可用、uid 为空或拼装失败时，整体回落旧的 [fetchMine]（带令牌打 Worker）。
+     *
+     * 静态快照是公开投影，令牌只用于向 Worker 证明身份；静态路径不需要令牌，uid 由调用方
+     * 从已核验会话里取。返回类型与 [fetchMine] 完全一致，调用方的缓存/合并逻辑不用改。
+     */
+    suspend fun fetchMineStaticFirst(token: String, uid: String): MineResult = withContext(Dispatchers.IO) {
+        val who = uid.trim()
+        if (who.isEmpty()) return@withContext fetchMine(token)
+        val static = runCatching { ModulePubData.assembleMineForUid(who) }.getOrNull()
+        if (static != null) {
+            MineResult.Ok(static, degraded = false)
+        } else {
+            fetchMine(token)
+        }
+    }
+
+    /**
+     * 读上限（本站静态 `data/limits.json`，与网页端同一份，不再请求 Worker `GET /`）。
      *
      * 这是上限的**唯一来源**：App 里不许再抄一本 8 / 8 MiB / 64 MiB 的账。
      * 任何失败都返回 null，调用方必须按「拿不到上限」处理，不能退回猜的值。
      */
     suspend fun fetchLimits(): BatchLimits? = withContext(Dispatchers.IO) {
-        val url = BASE_URL.trimEnd('/') + "/"
+        val url = LIMITS_URL
         val call = runCatching { client().newCall(Request.Builder().url(url).get().build()) }.getOrNull()
             ?: return@withContext null
         try {
@@ -581,6 +626,410 @@ object ModuleContribution {
         }
     }
 
+    // ─────────────────────────────────────────────────────────────────────────
+    // 仓库导入（repo-import，计划 §4 / §8.3）
+    //
+    // 与本地 multipart 投稿不同：zip 由 modules-repo 的 GitHub Actions 下载、校验、归档，
+    // App 只做四件事：prepare 建票 →（多资产时）choose 选资产 → submit 建 PR，
+    // 中间状态从 raw.githubusercontent.com 上 `import-<ticket>` 分支的 status.json 轮询。
+    // 写请求与 /submit 同一条错误映射（ContributionBatch.errorCopy），不另造一套。
+    // ─────────────────────────────────────────────────────────────────────────
+
+    /** status.json 所在的模块仓库（与 ModuleRepoApi 的仓库坐标一致，不复制第二份坐标定义）。 */
+    private const val REPO_IMPORT_STATUS_HOST = "raw.githubusercontent.com"
+    internal const val REPO_IMPORT_STATUS_OWNER = "SukiSU-Community"
+    internal const val REPO_IMPORT_STATUS_REPO = "modules-repo"
+
+    /**
+     * modules-repo 的 PR 页面地址（与 Worker `prUrlOf`、wrangler.toml 的 GITHUB_OWNER/REPO 同源）。
+     * 静态 progress.json 只给 PR 号，由这里统一拼链接；pr 非正数返回 null（不造链接）。
+     */
+    internal fun repoPullRequestUrl(pr: Int?): String? =
+        pr?.takeIf { it > 0 }?.let {
+            "https://github.com/$REPO_IMPORT_STATUS_OWNER/$REPO_IMPORT_STATUS_REPO/pull/$it"
+        }
+
+    /** 票据形状：Worker 签发的 32 位小写 hex；形状不对直接不发请求，杜绝路径注入。 */
+    private val REPO_IMPORT_TICKET_RE = Regex("^[0-9a-f]{32}$")
+
+    /** status.json 单次读取预算：轮询很频繁，8 秒够了，失败就下一轮再试。 */
+    private const val REPO_IMPORT_STATUS_TIMEOUT_MS = 8_000L
+
+    /** prepare / choose / submit 写请求预算：Worker 要派发 Actions 并做门禁，沿用投稿档 20 秒。 */
+    private const val REPO_IMPORT_WRITE_TIMEOUT_MS = SUBMIT_TIMEOUT_MS
+
+    /** 候选 Release 资产（status.json 的 candidates[]，契约 §4.1）。 */
+    data class RepoImportCandidate(
+        val releaseId: Long,
+        val assetId: Long,
+        val tag: String,
+        val assetName: String,
+        val size: Long,
+        val prerelease: Boolean,
+        val publishedAt: String,
+        val digest: String,
+    )
+
+    /** ready 时 Actions 从所选资产里解析出的 module.prop 字段（契约 §4.2）。 */
+    data class RepoImportModule(
+        val id: String,
+        val name: String,
+        val version: String,
+        val versionCode: Long,
+        val author: String,
+        val description: String,
+        val updateJson: String,
+    )
+
+    /**
+     * status.json 的只读投影。[state] 取值见契约 §4.1 状态机：
+     * queued → resolving → choose（多资产）→ ready → archiving（submit 后）→ done/failed，
+     * 以及任意阶段的 error。
+     */
+    data class RepoImportStatus(
+        val state: String,
+        val ticket: String = "",
+        val repo: String = "",
+        val candidates: List<RepoImportCandidate> = emptyList(),
+        val module: RepoImportModule? = null,
+        val sha256: String = "",
+        val size: Long = 0L,
+        val message: String = "",
+        val code: String = "",
+        val pr: String? = null,
+    ) {
+        val isChoose: Boolean get() = state == "choose"
+        val isReady: Boolean get() = state == "ready"
+        val isError: Boolean get() = state == "error" || state == "failed"
+        val isDone: Boolean get() = state == "done"
+        val isArchiving: Boolean get() = state == "archiving"
+        /** 还在排队 / 取包解析 / 归档：界面继续转圈轮询。 */
+        val isBusy: Boolean
+            get() = state == "queued" || state == "resolving" || state == "archiving"
+    }
+
+    /** prepare / choose / submit 三个写请求的统一结果；失败时 [message] 是可直接渲染的文案。 */
+    data class RepoImportActionResult(
+        val ok: Boolean,
+        val ticket: String? = null,
+        val state: String? = null,
+        val pr: String? = null,
+        val message: ContributionText = ContributionText.empty,
+        val code: String? = null,
+    )
+
+    /** submit 请求体里的模块字段（由表单当前值构造，与 multipart 的 module 字段同源）。 */
+    data class RepoImportSubmitModule(
+        val id: String,
+        val versionCode: Long,
+        val name: String,
+        val version: String,
+        val author: String,
+        val description: String,
+        val source: String,
+        val repoUrl: String,
+        val authorCoolapkUrl: String,
+        val authorGithubUrl: String,
+    )
+
+    /**
+     * 第一步：提交公开 GitHub 仓库地址，Worker 建票并异步派发 Actions 取包。
+     * 成功后调用方拿 [RepoImportActionResult.ticket] 开始轮询 [repoImportStatus]。
+     */
+    suspend fun repoImportPrepare(
+        repoUrl: String,
+        session: String,
+        coolapkUid: String,
+    ): RepoImportActionResult = repoImportPost(
+        path = "/repo-import/prepare",
+        payload = JSONObject()
+            .put("repoUrl", repoUrl.trim())
+            .put("session", session)
+            .put("coolapkUid", coolapkUid),
+    )
+
+    /**
+     * 第二步（仅多资产时）：用户在候选列表里选定一个 Release 资产。
+     * 服务端记录选择后继续 resolve，调用方重新轮询状态。
+     */
+    suspend fun repoImportChoose(
+        ticket: String,
+        session: String,
+        coolapkUid: String,
+        candidate: RepoImportCandidate,
+    ): RepoImportActionResult = repoImportPost(
+        path = "/repo-import/choose",
+        payload = JSONObject()
+            .put("ticket", ticket)
+            .put("session", session)
+            .put("coolapkUid", coolapkUid)
+            .put("releaseId", candidate.releaseId)
+            .put("assetId", candidate.assetId)
+            .put("tag", candidate.tag)
+            .put("assetName", candidate.assetName),
+    )
+
+    /**
+     * 第三步：ready 后提交，Worker 复核 status.json 并以当前用户身份开 PR；
+     * 应答 `state=archiving`，最终结果继续轮询 [repoImportStatus]（done/failed）。
+     *
+     * [turnstileToken] 与 /submit 一样同时放 header 与 body：Worker 优先读 header。
+     */
+    suspend fun repoImportSubmit(
+        ticket: String,
+        session: String,
+        coolapkUid: String,
+        uploader: String,
+        pledge: String,
+        turnstileToken: String,
+        module: RepoImportSubmitModule,
+    ): RepoImportActionResult = repoImportPost(
+        path = "/repo-import/submit",
+        payload = JSONObject()
+            .put("ticket", ticket)
+            .put("session", session)
+            .put("coolapkUid", coolapkUid)
+            .put("uploader", uploader)
+            .put("pledge", pledge)
+            .put("turnstile", turnstileToken)
+            .put(
+                "module",
+                JSONObject()
+                    .put("id", module.id)
+                    .put("versionCode", module.versionCode)
+                    .put("name", module.name)
+                    .put("version", module.version)
+                    .put("author", module.author)
+                    .put("description", module.description)
+                    .put("source", module.source)
+                    .put("repoUrl", module.repoUrl)
+                    .put("authorCoolapkUrl", module.authorCoolapkUrl)
+                    .put("authorGithubUrl", module.authorGithubUrl),
+            ),
+        turnstileToken = turnstileToken,
+    )
+
+    /**
+     * 轮询 status.json（契约 §4.1 / §8.3）。
+     *
+     * 地址是 raw.githubusercontent.com 上 `import-<ticket>` 分支的固定文件；国内直连不稳，
+     * 候选 URL **复用 App 现有的 GitHub 下载加速/镜像前缀列表与用户代理设置**
+     * （[com.sukisu.ultra.data.proxy.ProxyRuntime] + GithubProxyRouter），不复制第二份列表。
+     *
+     * 返回 null 表示「这一轮没读到状态」：404（分支/文件还没推出来，即 queued）、
+     * 镜像 404、网络失败、脏 JSON 都归这一类，调用方按间隔继续轮询即可；
+     * 只有读到合法 JSON 才返回 [RepoImportStatus]（含 error/failed 终态）。
+     */
+    suspend fun repoImportStatus(ticket: String): RepoImportStatus? {
+        val safeTicket = ticket.trim()
+        if (!REPO_IMPORT_TICKET_RE.matches(safeTicket)) return null
+        val rawUrl = buildString {
+            append("https://").append(REPO_IMPORT_STATUS_HOST)
+            append('/').append(REPO_IMPORT_STATUS_OWNER)
+            append('/').append(REPO_IMPORT_STATUS_REPO)
+            append("/import-").append(safeTicket)
+            append("/status.json?t=").append(System.currentTimeMillis())
+        }
+        // 每次轮询现取候选：代理设置 / 竞速排序可能在轮询期间被用户改动，且 list.load()
+        // 命中内存缓存时不会发网络请求（见 ProxyListRepositoryImpl）。
+        val candidates = runCatching {
+            val entries = ProxyRuntime.list.load()
+            val prefs = ProxyRuntime.prefs
+            GithubProxyRouter.candidates(
+                originalUrl = rawUrl,
+                mode = prefs.mode(),
+                entries = entries,
+                pinnedId = prefs.pinnedId(),
+                lastGoodId = prefs.lastGoodId(),
+                ranking = prefs.ranking(),
+            )
+        }.getOrNull()?.takeIf { it.isNotEmpty() } ?: listOf(rawUrl)
+
+        return withContext(Dispatchers.IO) {
+            for (url in candidates) {
+                val parsed = runCatching { fetchRepoImportStatusOnce(url) }.getOrNull()
+                if (parsed != null) return@withContext parsed
+                // 404 / IO / 脏 JSON 都继续试下一个候选（镜像可能尚未缓存该分支文件）。
+            }
+            null
+        }
+    }
+
+    /** 单次 GET 一个候选地址；200 且 JSON 合法时返回状态，其余情况返回 null（含 404）。 */
+    private fun fetchRepoImportStatusOnce(url: String): RepoImportStatus? {
+        val request = Request.Builder()
+            .url(url)
+            .get()
+            .header("Accept", "application/json")
+            .build()
+        val call = client().newCall(request)
+        val response = try {
+            execute(call, REPO_IMPORT_STATUS_TIMEOUT_MS)
+        } catch (e: Throwable) {
+            runCatching { call.cancel() }
+            return null
+        }
+        response.use { resp ->
+            if (!resp.isSuccessful) return null
+            val body = resp.body.string()
+            val json = runCatching { JSONObject(body) }.getOrNull() ?: return null
+            val state = json.optString("state").trim()
+            // 没有 state 的 JSON 不是契约里的 status.json（可能是镜像错误页），按没读到处理。
+            if (state.isEmpty()) return null
+            return RepoImportStatus(
+                state = state,
+                ticket = json.optString("ticket"),
+                repo = json.optString("repo"),
+                candidates = parseRepoImportCandidates(json.optJSONArray("candidates")),
+                module = json.optJSONObject("module")?.let { m ->
+                    RepoImportModule(
+                        id = m.optString("id"),
+                        name = m.optString("name"),
+                        version = m.optString("version"),
+                        versionCode = m.optLong("versionCode"),
+                        author = m.optString("author"),
+                        description = m.optString("description"),
+                        updateJson = m.optString("updateJson"),
+                    )
+                },
+                sha256 = json.optString("sha256").trim().lowercase(Locale.ROOT),
+                size = json.optLong("size", 0L),
+                message = json.optString("message"),
+                code = json.optString("code").trim(),
+                pr = json.optString("pr").takeIf { it.isNotBlank() },
+            )
+        }
+    }
+
+    private fun parseRepoImportCandidates(arr: JSONArray?): List<RepoImportCandidate> {
+        if (arr == null || arr.length() == 0) return emptyList()
+        return buildList {
+            for (i in 0 until arr.length()) {
+                val row = arr.optJSONObject(i) ?: continue
+                add(
+                    RepoImportCandidate(
+                        releaseId = row.optLong("releaseId"),
+                        assetId = row.optLong("assetId"),
+                        tag = row.optString("tag"),
+                        assetName = row.optString("assetName"),
+                        size = row.optLong("size", 0L),
+                        prerelease = row.optBoolean("prerelease", false),
+                        publishedAt = row.optString("publishedAt"),
+                        digest = row.optString("digest"),
+                    ),
+                )
+            }
+        }
+    }
+
+    /** prepare/choose/submit 共用的 JSON POST：统一超时、取消与错误映射。 */
+    private suspend fun repoImportPost(
+        path: String,
+        payload: JSONObject,
+        turnstileToken: String = "",
+    ): RepoImportActionResult = withContext(Dispatchers.IO) {
+        val url = BASE_URL.trimEnd('/') + path
+        val builder = Request.Builder()
+            .url(url)
+            .post(payload.toString().toRequestBody(JSON_MEDIA_TYPE))
+        val token = turnstileToken.trim()
+        if (token.isNotEmpty()) builder.header(TURNSTILE_HEADER, token)
+        val call = runCatching {
+            nonRetryClient(REPO_IMPORT_WRITE_TIMEOUT_MS).newCall(builder.build())
+        }.getOrNull() ?: return@withContext RepoImportActionResult(
+            ok = false,
+            message = text(R.string.module_upload_repo_import_network),
+        )
+        try {
+            withTimeout(REPO_IMPORT_WRITE_TIMEOUT_MS) {
+                awaitResponse(call, REPO_IMPORT_WRITE_TIMEOUT_MS)
+            }.use { response -> readRepoImportActionResult(response) }
+        } catch (e: TimeoutCancellationException) {
+            RepoImportActionResult(
+                ok = false,
+                message = text(R.string.module_upload_repo_import_timeout),
+                code = CLIENT_TIMEOUT_CODE,
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            if (e is InterruptedIOException || e is SocketTimeoutException) {
+                RepoImportActionResult(
+                    ok = false,
+                    message = text(R.string.module_upload_repo_import_timeout),
+                    code = CLIENT_TIMEOUT_CODE,
+                )
+            } else {
+                RepoImportActionResult(
+                    ok = false,
+                    message = text(R.string.module_upload_repo_import_network),
+                )
+            }
+        }
+    }
+
+    private fun readRepoImportActionResult(response: Response): RepoImportActionResult {
+        val body = runCatching { response.body.string() }.getOrNull().orEmpty()
+        val json = runCatching { JSONObject(body) }.getOrNull()
+        if (!response.isSuccessful || json == null || !json.optBoolean("ok", false)) {
+            val serverError = json?.optString("error")?.takeIf { it.isNotBlank() }
+                ?.take(MAX_ERROR_REASON_CHARS)
+            val code = json?.optString("code")?.trim()?.takeIf { it.isNotEmpty() }
+            return RepoImportActionResult(
+                ok = false,
+                code = code,
+                message = repoImportErrorCopy(response.code, code, serverError),
+            )
+        }
+        return RepoImportActionResult(
+            ok = true,
+            ticket = json.optString("ticket").takeIf { it.isNotBlank() },
+            state = json.optString("state").takeIf { it.isNotBlank() },
+            pr = json.optString("pr").takeIf { it.isNotBlank() },
+        )
+    }
+
+    /**
+     * 仓库导入失败码 → 本地化文案。先认本功能专属码（语义与本地投稿不同，例如会话失效
+     * 要引导「核实身份（90 天）」而不是「重改酷安签名」），其余全部复用
+     * [ContributionBatch.errorCopy] 的投稿错误映射（429 / 5xx / 403 / 413 / 400 / 网络）。
+     *
+     * internal：提交写请求的响应与提交后轮询到的 failed/error 终态共用同一套映射，
+     * 避免 ViewModel 再抄一份码表。
+     */
+    internal fun repoImportErrorCopy(status: Int, code: String?, serverError: String?): ContributionText {
+        val server = serverError?.takeIf { it.isNotBlank() }?.let { rawText(it) }
+        val specific = when (code) {
+            "session_required", "session_expired", "invalid_session", "session_invalid" ->
+                text(R.string.module_upload_repo_import_need_session)
+            "bad_repo_url", "invalid_repo_url" ->
+                text(R.string.module_upload_repo_import_bad_url)
+            "too_many_tickets", "ticket_rate_limited" ->
+                text(R.string.module_upload_repo_import_too_many)
+            "ticket_not_found", "ticket_expired" ->
+                text(R.string.module_upload_repo_import_ticket_missing)
+            "ticket_mismatch" ->
+                text(R.string.module_upload_repo_import_ticket_mismatch)
+            "ticket_submitted", "already_submitted", "ticket_consumed" ->
+                text(R.string.module_upload_repo_import_ticket_submitted)
+            "repo_import_disabled", "feature_disabled" ->
+                text(R.string.module_upload_repo_import_disabled)
+            "turnstile_required", "turnstile_failed" ->
+                text(R.string.module_upload_turnstile_failed)
+            "asset_required", "candidate_required", "choose_required" ->
+                text(R.string.module_upload_repo_import_choose_required)
+            "module_not_ready", "not_ready", "status_not_ready" ->
+                text(R.string.module_upload_repo_import_not_ready)
+            "rate_limited" -> text(R.string.module_upload_rate_limited)
+            else -> null
+        }
+        if (specific != null) return specific
+        // 与 /submit 同一套 HTTP/通用码映射；它在拿不到任何结论时会给兜底句。
+        return ContributionBatch.errorCopy(status, code, serverError, null)
+            ?: server
+            ?: text(R.string.module_upload_repo_import_failed_generic)
+    }
+
     /**
      * 批量查收录状态（`POST /check`）。
      *
@@ -602,13 +1051,36 @@ object ModuleContribution {
     ): Map<String, CheckAnswer> =
         withContext(Dispatchers.IO) {
             if (modules.isEmpty()) return@withContext emptyMap()
-            val batch = maxPerChunk.coerceIn(1, CHECK_BATCH_MAX)
-            val out = LinkedHashMap<String, CheckAnswer>()
-            for (chunk in modules.chunked(batch)) {
-                out.putAll(checkBatchChunk(chunk, uid))
+
+            // Task H：优先用 data/pub 静态快照在本地判定（索引 + ownership，与 Worker
+            // classifyStatus/归属闸同口径）。静态索引不可用（evaluateChecks 返回 null）时
+            // 整批回落旧的 POST /check；索引可用时，只有静态答不了归属的枚（owner 缺失、
+            // 他人模块自带 updateJson 可能触发 git 自愈、ownership 快照不可用）才补 Worker，
+            // 且远端答案权威覆盖本地暂定态。不带 uid 时零 ownership 请求、零 Worker。
+            val local = runCatching { ModulePubData.evaluateChecks(modules, uid) }.getOrNull()
+            if (local == null) {
+                return@withContext checkBatchRemote(modules, uid, maxPerChunk)
             }
-            out
+            val merged = LinkedHashMap<String, CheckAnswer>(local.answers)
+            if (local.needsWorker.isNotEmpty()) {
+                merged.putAll(checkBatchRemote(local.needsWorker, uid, maxPerChunk))
+            }
+            merged
         }
+
+    private suspend fun checkBatchRemote(
+        modules: List<Pair<String, Long>>,
+        uid: String,
+        maxPerChunk: Int = CHECK_BATCH_MAX,
+    ): Map<String, CheckAnswer> {
+        if (modules.isEmpty()) return emptyMap()
+        val batch = maxPerChunk.coerceIn(1, CHECK_BATCH_MAX)
+        val out = LinkedHashMap<String, CheckAnswer>()
+        for (chunk in modules.chunked(batch)) {
+            out.putAll(checkBatchChunk(chunk, uid))
+        }
+        return out
+    }
 
     private suspend fun checkBatchChunk(
         modules: List<Pair<String, Long>>,
@@ -635,41 +1107,61 @@ object ModuleContribution {
                 if (!response.isSuccessful) return emptyMap()
                 val text = runCatching { response.body.string() }.getOrNull() ?: return emptyMap()
                 val json = runCatching { JSONObject(text) }.getOrNull() ?: return emptyMap()
-                val results = json.optJSONArray("results") ?: return emptyMap()
-                val out = LinkedHashMap<String, CheckAnswer>()
                 // 防御：应答按 id 建 Map，同一 id 出现多条时「后写」会静默覆盖「前写」。
-                // 当前调用方保证同一 chunk 内 id 唯一（startCheck 的 chunked），不会触发；
-                // 仍按「与本次请求该 id 的 versionCode 匹配者优先」收口：请求侧记下
-                // (id → versionCode)，应答行带 versionCode 且与请求一致的那条最后落位，
-                // 一条都匹配不上才维持旧行为（保留最后一条）。将来请求侧若放宽 id 约束，
-                // 也不会把两个版本的答案搅在一起。
+                // 同一 chunk 内 id 当前保证唯一；仍按「与本次请求该 id 的 versionCode 匹配者
+                // 优先」收口，见 parseCheckResults。
                 val requested = LinkedHashMap<String, Long>()
                 for ((id, versionCode) in modules) requested.putIfAbsent(id, versionCode)
-                val matched = LinkedHashMap<String, CheckAnswer>()
-                for (i in 0 until results.length()) {
-                    val row = results.optJSONObject(i) ?: continue
-                    val id = row.optString("id").trim()
-                    if (id.isEmpty()) continue
-                    val name = row.optString("status").trim().lowercase(Locale.ROOT)
-                    val answer = CheckAnswer(
-                        status = STATUS_BY_NAME[name] ?: CheckStatus.UNKNOWN,
-                        eligibility = CheckAnswer.parseEligibility(row),
-                        reason = row.optString("reason").trim(),
-                    )
-                    out[id] = answer
-                    // 应答行没带 versionCode 时无法匹配，保持旧行为（保留最后一条）。
-                    if (requested[id] != null && row.optString("versionCode").trim().toLongOrNull() == requested[id]) {
-                        matched[id] = answer
-                    }
-                }
-                matched.forEach { (id, answer) -> out[id] = answer }
-                out
+                parseCheckResults(json, requested)
             }
         } catch (e: CancellationException) {
             if (e is TimeoutCancellationException) emptyMap() else throw e
         } catch (e: Throwable) {
             emptyMap()
         }
+    }
+
+    /**
+     * 解析 `POST /check` 应答里的 `results[]`（纯函数，便于 JVM 单测）。
+     *
+     * 应答按 id 建 Map；同一 id 出现多条时「后写」会静默覆盖「前写」。当前调用方保证同一
+     * chunk 内 id 唯一，这里仍按「应答行 versionCode 与请求该 id 的 versionCode 匹配者优先」
+     * 收口：匹配上的那条最后落位；一条都匹配不上才维持旧行为（保留最后一条）。
+     *
+     * 注意 Worker POST /check 回的是 snake_case `version_code`（见 worker index.ts 的 results
+     * 组装）；旧实现只读驼峰 `versionCode`，这个防御性匹配曾恒不命中，所以先读权威字段再回退
+     * 驼峰；数字与数字字符串都接受。
+     */
+    internal fun parseCheckResults(
+        json: JSONObject,
+        requested: Map<String, Long>,
+    ): Map<String, CheckAnswer> {
+        val results = json.optJSONArray("results") ?: return emptyMap()
+        val out = LinkedHashMap<String, CheckAnswer>()
+        val matched = LinkedHashMap<String, CheckAnswer>()
+        for (i in 0 until results.length()) {
+            val row = results.optJSONObject(i) ?: continue
+            val id = row.optString("id").trim()
+            if (id.isEmpty()) continue
+            val name = row.optString("status").trim().lowercase(Locale.ROOT)
+            val answer = CheckAnswer(
+                status = STATUS_BY_NAME[name] ?: CheckStatus.UNKNOWN,
+                eligibility = CheckAnswer.parseEligibility(row),
+                reason = row.optString("reason").trim(),
+            )
+            out[id] = answer
+            val rowVc = row.opt("version_code") ?: row.opt("versionCode")
+            val rowVersionCode = when (rowVc) {
+                is Number -> rowVc.toLong()
+                is String -> rowVc.trim().toLongOrNull()
+                else -> null
+            }
+            if (requested[id] != null && rowVersionCode == requested[id]) {
+                matched[id] = answer
+            }
+        }
+        matched.forEach { (id, answer) -> out[id] = answer }
+        return out
     }
 
     /**

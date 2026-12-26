@@ -191,6 +191,10 @@ fun ModuleUploadScreen(
     // 只是这一段界面的开关，页面被回收后自己关掉也不可惜。
     var showUploadInfo by rememberSaveable { mutableStateOf(false) }
 
+    // 「从 GitHub 仓库获取」弹窗（计划 §8.1）。只在列表路由挂载：ready 后 VM 切到表单步骤，
+    // 弹窗关闭；会话缺失时关弹窗并切到身份步骤。
+    var showRepoImport by rememberSaveable { mutableStateOf(false) }
+
     // 清理留存包是删数据，走一次确认；数字与容量在弹窗里说清楚，
     // 免得用户点完才发现「下次上传要手动挑包了」。
     val confirmDialog = rememberConfirmDialog()
@@ -363,6 +367,7 @@ fun ModuleUploadScreen(
                     onUseArchived = useArchived,
                     onOpenInfo = { showUploadInfo = true },
                     onPickZip = pickMany,
+                    onOpenRepoImport = { showRepoImport = true },
                     onOpenArchiveSettings = { showArchiveSettings = true },
                     mine = mineState,
                     avatarUrl = avatarUrl,
@@ -387,6 +392,7 @@ fun ModuleUploadScreen(
                     onUseArchived = useArchived,
                     onOpenInfo = { showUploadInfo = true },
                     onPickZip = pickMany,
+                    onOpenRepoImport = { showRepoImport = true },
                     onOpenArchiveSettings = { showArchiveSettings = true },
                     mine = mineState,
                     avatarUrl = avatarUrl,
@@ -437,6 +443,25 @@ fun ModuleUploadScreen(
                 clearOrphans { showArchiveSettings = true }
             },
             onDismissRequest = { showArchiveSettings = false },
+        )
+    }
+
+    // 「从 GitHub 仓库获取」弹窗：只挂在列表路由。ready 后把远程包交给 VM 进表单；
+    // 缺会话时关弹窗并切到身份步骤（不吊销已有令牌）。
+    if (showRepoImport && !isFormRoute) {
+        ModuleUploadRepoImportDialog(
+            session = formState.session,
+            uid = formState.uid,
+            sessionMatchesUid = formState.sessionMatchesUid,
+            onDismiss = { showRepoImport = false },
+            onNeedVerify = {
+                showRepoImport = false
+                viewModel.openIdentity()
+            },
+            onReady = { remote, module ->
+                showRepoImport = false
+                viewModel.addRemoteZip(remote, module)
+            },
         )
     }
 

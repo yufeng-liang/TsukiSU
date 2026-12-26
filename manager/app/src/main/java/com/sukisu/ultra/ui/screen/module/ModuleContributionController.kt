@@ -49,9 +49,11 @@ class ModuleContributionController internal constructor(
     private val inFlight = mutableSetOf<String>()
 
     /**
-     * 待批量查询的模块：同一帧里列表可见行会连续调用 [ensureChecked]，
-     * 先在 [CHECK_BATCH_WINDOW_MS] 窗口内攒起来，再合并成 `POST /check` 批量请求
-     * （每批最多 8 枚），避免一行一个 `GET /check` 把 Worker 额度打爆。
+     * 待查询的模块：同一帧里列表可见行会连续调用 [ensureChecked]，
+     * 先在 [CHECK_BATCH_WINDOW_MS] 窗口内攒起来，再合并成一次
+     * [ModuleContributionEntry.checkBatch] 调用（Task H 起本地静态快照判定优先，
+     * 合并主要为了共用一次索引/ownership 快照加载；只有静态答不了的枚才回落 POST /check，
+     * 每批最多 8 枚），避免一行一个请求把网络与 Worker 额度打爆。
      */
     private val pendingChecks = LinkedHashMap<String, Module>()
     private var checkFlushJob: Job? = null
@@ -106,8 +108,11 @@ class ModuleContributionController internal constructor(
      * 也不受 composition 生命周期约束。
      *
      * 只在 [enabled] 为真时发起；结果只落在内存里，状态刷新就重来——
-     * 底层网络查询本身走 [com.sukisu.ultra.ui.screen.upload.ModuleUploadCheckCache] 的 30 分钟
-     * 磁盘缓存，所以进程重启或从上传页回来时同一模块+版本不会重复再问一次。
+     * 底层判定优先读 data/pub 静态快照在本地完成（Task H，见
+     * [com.sukisu.ultra.ui.util.ModulePubData]），静态索引不可用或归属需要 Worker 对账时
+     * 才回落 POST /check；同时复用 [com.sukisu.ultra.ui.screen.upload.ModuleUploadCheckCache]
+     * 的 30 分钟磁盘缓存，所以进程重启或从上传页回来时同一模块+版本不会重复再问一次。
+     * 这里的 120ms 攒批窗口保留：把同一屏的多个模块合并成一次本地快照读取/一批回落请求。
      */
     internal fun ensureChecked(module: Module) {
         if (!gateOpen) return

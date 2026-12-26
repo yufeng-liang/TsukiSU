@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material.icons.rounded.Extension
@@ -108,6 +109,8 @@ fun ModuleUploadListMaterial(
     /** 打开「为什么只能传原始 zip」的说明。 */
     onOpenInfo: () -> Unit,
     onPickZip: () -> Unit,
+    /** 打开「从 GitHub 仓库获取」弹窗（计划 §8.1）。 */
+    onOpenRepoImport: () -> Unit,
     onOpenArchiveSettings: () -> Unit,
     /** 上传记录（`GET /mine`）：只用来算每行的「上传更新」标签，列表本身不再展开它。 */
     mine: MineState,
@@ -448,6 +451,33 @@ fun ModuleUploadListMaterial(
                                     IconTile(
                                         Icons.Outlined.CloudUpload,
                                         stringResource(R.string.module_upload_pick_zip),
+                                    )
+                                },
+                                trailingContent = {
+                                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
+                                },
+                            )
+                        },
+                    )
+                }
+
+                // 仓库导入：不经过本机选文件，由 GitHub Actions 取 Release 资产并解析
+                // module.prop；与上面的本地 ZIP 入口并列，语义上是第二种来源。
+                item(key = "repo_import") {
+                    SegmentedColumn(
+                        modifier = Modifier.padding(top = 12.dp),
+                        content = listOf {
+                            SegmentedListItem(
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                    onOpenRepoImport()
+                                },
+                                headlineContent = { Text(stringResource(R.string.module_upload_repo_import)) },
+                                supportingContent = { Text(stringResource(R.string.module_upload_repo_import_summary)) },
+                                leadingContent = {
+                                    IconTile(
+                                        Icons.Outlined.Link,
+                                        stringResource(R.string.module_upload_repo_import),
                                     )
                                 },
                                 trailingContent = {

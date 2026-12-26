@@ -109,13 +109,14 @@ object ModuleComments {
     fun cachedLikeState(moduleId: String): LikeState? = likeStateCache[moduleId.trim()]
 
     /**
-     * 清空点赞缓存。
+     * 清空点赞缓存（逐枚状态 + 整份 /my-likes 集合）。
      *
      * 缓存是进程级的，键里没有身份维度：换账号/退出登录时必须抹掉，否则下一个用户会顶着
      * 上一个人的红心与计数（A3）。调用点见两个 ViewModel 的 sessionVersion 收集分支。
      */
     fun clearLikeStateCache() {
         likeStateCache.clear()
+        clearMyLikes()
     }
 
     /** 写入点赞缓存；仅供 ViewModel 在通过代际校验后调用。 */
@@ -126,6 +127,108 @@ object ModuleComments {
         likeStateCache[id] = state
         _likeStateVersion.update { it + 1 }
     }
+
+    // ── 整份已赞集合 GET /my-likes（Task H：登录用户一次拉全，替代逐枚 /likes）────
+
+    /** /my-likes 整份集合的进程内缓存寿命：10 分钟（计划给定 5~30 分钟区间）。 */
+    const val MY_LIKES_CACHE_TTL_MS = 10 * 60 * 1000L
+
+    private data class MyLikesCache(val uid: String, val ids: Set<String>, val at: Long)
+
+    @Volatile
+    private var myLikesCache: MyLikesCache? = null
+
+    /** 整份已赞集合的版本号：写入/清空时 +1，列表页据此把红心集合应用到卡片。 */
+    private val _myLikesVersion = MutableStateFlow(0)
+    val myLikesVersion: StateFlow<Int> = _myLikesVersion.asStateFlow()
+
+    /** 读某 uid 未过期的整份已赞集合；未拉过 / 换号 / 过期返回 null（调用方决定是否联网）。 */
+    fun cachedMyLikedIds(uid: String, now: Long = System.currentTimeMillis()): Set<String>? {
+        val u = uid.trim()
+        if (u.isEmpty()) return null
+        val hit = myLikesCache ?: return null
+        if (hit.uid != u || now - hit.at >= MY_LIKES_CACHE_TTL_MS) return null
+        return hit.ids
+    }
+
+    /** 写入整份已赞集合（仅在通过身份/代际校验后由 ViewModel 调用）。 */
+    fun cacheMyLikes(uid: String, ids: Set<String>, now: Long = System.currentTimeMillis()) {
+        val u = uid.trim()
+        if (u.isEmpty()) return
+        val clean = ids.map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+        // 整份集合是登录用户红心归属的权威来源：落地前清掉此前 /my-likes 失败时逐枚
+        // GET /likes 回落写入的旧结论，避免列表的 likeStateVersion collector 之后用旧的
+        // 单模块缓存把整份集合里的红心改回去。计数不丢：列表 VM 的 likeOverrides 已持有
+        // 写接口回包计数，而集合接口本身不带计数。
+        if (likeStateCache.isNotEmpty()) {
+            likeStateCache.clear()
+            _likeStateVersion.update { it + 1 }
+        }
+        myLikesCache = MyLikesCache(u, clean, now)
+        _myLikesVersion.update { it + 1 }
+    }
+
+    /** 清空整份已赞集合（换号/登出时与 [clearLikeStateCache] 一起调用）。 */
+    fun clearMyLikes() {
+        if (myLikesCache != null) {
+            myLikesCache = null
+            _myLikesVersion.update { it + 1 }
+        }
+    }
+
+    /**
+     * 写操作（点赞/取消）成功后乐观更新整份集合；当前没有已加载集合（游客或尚未拉取）时
+     * 什么都不做，避免为了同步一个集合额外发请求。
+     */
+    fun applyMyLikeWrite(moduleId: String, liked: Boolean) {
+        val id = moduleId.trim()
+        if (id.isEmpty()) return
+        val hit = myLikesCache ?: return
+        val next = if (liked) hit.ids + id else hit.ids - id
+        if (next == hit.ids) return
+        myLikesCache = hit.copy(ids = next)
+        _myLikesVersion.update { it + 1 }
+    }
+
+    /**
+     * 拉当前会话的整份已赞集合：GET /my-likes（Bearer 令牌）。
+     *
+     * 与逐枚 GET /likes 的区别：列表/详情只需知道「我点过哪些」，一个集合请求替代一屏十几次
+     * 单模块请求（计划 §14.1 B9）。401 → [CommentsResult.NeedVerify]；其余失败由调用方回落
+     * 逐枚 [fetchLikeState]。
+     */
+    suspend fun fetchMyLikes(sessionToken: String, uid: String): CommentsResult = withContext(Dispatchers.IO) {
+        val session = requireSession(sessionToken) ?: return@withContext CommentsResult.NeedVerify
+        val url = ModuleContribution.BASE_URL.trimEnd('/').toHttpUrlOrNull()
+            ?.newBuilder()
+            ?.addPathSegments("my-likes")
+            ?.build()
+            ?.toString() ?: return@withContext CommentsResult.Failed("")
+        val request = Request.Builder().url(url).get()
+            .header("Authorization", "Bearer " + session.token)
+            .build()
+        executeRequest(request, QUERY_TIMEOUT_MS)
+    }
+
+    /** 解析 `{"ok":true,"ids":[...]}` 为去重后的模块 id 集合；结构异常返回空集（不抛）。 */
+    fun parseMyLikes(json: JSONObject): Set<String> {
+        val arr = json.optJSONArray("ids") ?: return emptySet()
+        val out = LinkedHashSet<String>(arr.length())
+        for (i in 0 until arr.length()) {
+            // 只收字符串：optString 会把数字 7 转成 "7"，而 id 契约里是字符串，
+            // 异常类型直接忽略，避免把脏数据当成一个模块 id。
+            val raw = arr.opt(i) as? String ?: continue
+            raw.trim().takeIf { it.isNotEmpty() }?.let { out.add(it) }
+        }
+        return out
+    }
+
+    /**
+     * 游客（未登录）的点赞态：**不发任何 /likes 请求**（Task H 额度优化）。
+     * 计数直接用索引快照里的 like_count（[indexLikeCount]），liked 恒为 false。
+     */
+    fun guestLikeState(indexLikeCount: Int): LikeState =
+        LikeState(liked = false, likeCount = indexLikeCount.coerceAtLeast(0))
 
     /**
      * 首屏评论的进程内短缓存：key = moduleId，value = 最近一次拉到的第一页（或翻过几页的合并结果）。
@@ -213,12 +316,20 @@ object ModuleComments {
         val deleted: Boolean = false,
     )
 
-    /** 一页评论：列表 + 翻页游标（空串表示没有下一页）。 */
+    /**
+     * 一页评论：列表 + 翻页游标（空串表示没有下一页）。
+     *
+     * [truncated] 只在静态快照 `comments/<id>.json` 上有意义：静态文件因条数/字节上限或
+     * 上游还有分页而被截断时为 true。此时若 [nextCursor] 非空，可直接用游标回落 Worker
+     * 翻页；若游标为空（字节截断且上游无 cursor），静态页不完整，调用方应整体回落 Worker 首屏。
+     * Worker 实时接口不返回该字段，解析时缺省 false。
+     */
     data class CommentPage(
         val comments: List<CommentItem>,
         val nextCursor: String,
         /** 该模块的评论总数（不含已删除）；旧服务端缺 `total` 时退化为本页条数。 */
         val total: Int,
+        val truncated: Boolean = false,
     )
 
     /** 「我的评论」里的一行。 */
@@ -258,6 +369,43 @@ object ModuleComments {
         val request = Request.Builder().url(url).get().build()
         executeRequest(request, QUERY_TIMEOUT_MS)
     }
+
+    /**
+     * 评论首屏的静态优先入口（Task H，计划 §14.1 B5）。
+     *
+     * 先读 `data/pub/comments/<id>.json`（GitHub Actions 定时导出，与匿名 GET /comments
+     * 同形，带 10 分钟进程内 LRU，见 [ModulePubData]）：
+     *  - 静态快照可用且未截断：直接用（即使带 next_cursor 也保留，后续「加载更多」走 Worker）；
+     *  - 静态快照 truncated 但 next_cursor 非空：首屏仍可用，翻页由 Worker 游标接续；
+     *  - 静态快照 truncated 且 next_cursor 为空（字节截断、无法翻页）：整体回落 Worker 首屏；
+     *  - 静态快照缺失/404/解析失败：回落 Worker GET /comments（404 语义由调用方按原逻辑处理）。
+     *
+     * 注意：静态快照是公开投影，不带本人视角；首屏评论本来就是游客可见内容，无需令牌。
+     * [sessionToken] 仅在回落 Worker 时透传（与旧 [fetchComments] 行为一致）。
+     */
+    suspend fun fetchInitialComments(
+        moduleId: String,
+        sessionToken: String? = null,
+    ): CommentsResult = withContext(Dispatchers.IO) {
+        val id = moduleId.trim()
+        if (id.isEmpty()) return@withContext CommentsResult.Failed("")
+        val static = runCatching { ModulePubData.loadCommentsSnapshot(id) }.getOrNull()
+        if (static != null && static.optBoolean("ok", false)) {
+            val page = parseCommentPage(static)
+            if (staticPageUsable(page)) {
+                return@withContext CommentsResult.Ok(static)
+            }
+        }
+        fetchComments(id, cursor = "", sessionToken = sessionToken)
+    }
+
+    /**
+     * 静态首屏是否可直接使用（纯判定，便于单测钉住回落条件）：
+     * 未截断 → 可用；截断但带 next_cursor → 首屏可用，翻页走 Worker；
+     * 截断且无游标（字节截断、无法续翻）→ 不可用，整体回落 Worker 首屏。
+     */
+    fun staticPageUsable(page: CommentPage): Boolean =
+        !page.truncated || page.nextCursor.isNotEmpty()
 
     /** 发一条评论（顶级或楼中楼回复）。 */
     suspend fun postComment(
@@ -322,7 +470,11 @@ object ModuleComments {
                 result.value.has("liked") &&
                 result.value.has("like_count")
             ) {
-                cacheLikeState(moduleId, parseLikeState(result.value))
+                val state = parseLikeState(result.value)
+                cacheLikeState(moduleId, state)
+                // 同步整份 /my-likes 集合（若已加载），避免集合缓存与单模块缓存分叉；
+                // 用服务端回包的权威 liked，而不是请求里的意图值（幂等/并发下两者可能不同）。
+                applyMyLikeWrite(moduleId, state.liked)
             }
             result
         }
@@ -330,10 +482,12 @@ object ModuleComments {
     /**
      * 查「这个模块我点过没 + 现在的点赞数」：GET /likes?module_id=...
      *
-     * 令牌可选——没令牌也照常发请求，服务端会回 liked=false 但 like_count 是真的。
-     * 这正是冷启动时唯一的信息来源：索引里带的只是个快照计数，且完全不知道本人点过没，
-     * 所以不能因为「没登录」就不发，否则界面永远显示未点。
+     * Task H 之后这是**回落路径**：登录用户首屏优先用一次 GET /my-likes 拿整份已赞集合
+     * （[fetchMyLikes]），只有集合请求失败时才逐枚调本方法；游客**不发任何 /likes**，
+     * 直接用索引快照计数 + liked=false（见 [guestLikeState]）。保留本方法是为了在
+     * /my-likes 不可用（旧 Worker/网络失败）时仍能按模块补齐，以及详情页单模块刷新。
      *
+     * 令牌可选——没令牌也照常发请求，服务端会回 liked=false 但 like_count 是真的。
      * 令牌形状不合格时按「未登录」发，而不是回 [CommentsResult.NeedVerify]：这是只读查询，
      * 一张过期/畸形的旧令牌不该把整页打成「去重新验证」——把计数读出来、红心按未点亮即可。
      */
@@ -402,6 +556,7 @@ object ModuleComments {
             comments = list,
             nextCursor = nextCursor,
             total = if (total >= 0) total else list.size,
+            truncated = json.optBoolean("truncated", false),
         )
     }
 

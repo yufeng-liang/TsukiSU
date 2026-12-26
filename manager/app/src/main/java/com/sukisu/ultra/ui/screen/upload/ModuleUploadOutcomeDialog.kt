@@ -216,6 +216,28 @@ private fun MiuixDialogHeader(
 
 @Composable
 private fun UploadingBodyMiuix(state: ModuleUploadFormState) {
+    // 远程仓库导入提交后：没有本机字节可传，等的是 GitHub Actions 归档 + 开 PR，
+    // 所以不走百分比 / 字节进度，只给不确定进度条与「后台归档中」文案。
+    if (state.remoteArchiving) {
+        MiuixDialogHeader(
+            accent = colorScheme.primary,
+            icon = {
+                MiuixCircularProgressIndicator(
+                    progress = null,
+                    size = 22.dp,
+                    strokeWidth = 2.5.dp,
+                )
+            },
+            title = stringResource(R.string.module_upload_repo_import_archiving_title),
+            subtitle = stringResource(R.string.module_upload_repo_import_archiving),
+        )
+        MiuixLinearProgressIndicator(
+            modifier = Modifier.fillMaxWidth(),
+            progress = null,
+        )
+        UploadingItemsMiuix(state)
+        return
+    }
     val total = if (state.totalBytes > 0L) state.totalBytes else state.items.sumOf { it.sizeBytes }
     val title = stringResource(
         if (state.preparingSubmit) R.string.module_upload_preparing_submit else R.string.module_upload_submitting,
@@ -563,6 +585,24 @@ private fun MaterialDialogHeader(
 
 @Composable
 private fun UploadingBodyMaterial(state: ModuleUploadFormState) {
+    // 远程仓库导入提交后：等 GitHub Actions 归档 + 开 PR，没有本机上传字节进度，
+    // 用不确定进度条 + 归档文案，与 Miuix 分支保持同一套状态语义。
+    if (state.remoteArchiving) {
+        MaterialDialogHeader(
+            accent = MaterialTheme.colorScheme.primary,
+            title = stringResource(R.string.module_upload_repo_import_archiving_title),
+            subtitle = stringResource(R.string.module_upload_repo_import_archiving),
+            icon = {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(22.dp),
+                    strokeWidth = 2.5.dp,
+                )
+            },
+        )
+        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+        UploadingItemsMaterial(state)
+        return
+    }
     val total = if (state.totalBytes > 0L) state.totalBytes else state.items.sumOf { it.sizeBytes }
     val title = stringResource(
         if (state.preparingSubmit) R.string.module_upload_preparing_submit else R.string.module_upload_submitting,
@@ -626,35 +666,40 @@ private fun UploadingBodyMaterial(state: ModuleUploadFormState) {
         }
     }
 
-    if (state.items.isNotEmpty()) {
-        Surface(
-            color = MaterialTheme.colorScheme.surfaceContainerHighest,
-            shape = RoundedCornerShape(12.dp),
-            modifier = Modifier.fillMaxWidth(),
+    UploadingItemsMaterial(state)
+}
+
+/** 弹窗里列出这一批要传的模块：名字 + 版本，让用户知道「传的是哪些」。 */
+@Composable
+private fun UploadingItemsMaterial(state: ModuleUploadFormState) {
+    if (state.items.isEmpty()) return
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Column(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                state.items.forEach { item ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Text(
-                            modifier = Modifier.weight(1f),
-                            text = item.name.ifBlank { item.id },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                        )
-                        Text(
-                            text = "v${item.versionCode}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+            state.items.forEach { item ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        modifier = Modifier.weight(1f),
+                        text = item.name.ifBlank { item.id },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                    )
+                    Text(
+                        text = "v${item.versionCode}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
         }

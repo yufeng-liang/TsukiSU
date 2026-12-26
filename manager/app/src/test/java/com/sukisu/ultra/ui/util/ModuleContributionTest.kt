@@ -4,6 +4,7 @@ import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.component.ModuleContributionRules
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.ResponseBody.Companion.toResponseBody
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -92,6 +93,56 @@ class ModuleContributionTest {
         assertEquals(CheckStatus.UNKNOWN, statusOf(500, """{"status":"new"}"""))
         assertEquals(CheckStatus.UNKNOWN, statusOf(404, """{"status":"new"}"""))
         assertEquals(CheckStatus.UNKNOWN, statusOf(302, """{"status":"new"}"""))
+    }
+
+    // ── checkBatch（POST /check）results 解析与回落匹配 ─────────────────────
+
+    private fun batchResults(body: String, requested: Map<String, Long>) =
+        ModuleContribution.parseCheckResults(JSONObject(body), requested)
+
+    @Test
+    fun `batch results read snake_case version_code and matching row wins over last write`() {
+        // Worker POST /check 回 snake_case `version_code`；同一 id 出现两条（请求版本在前、
+        // 旧版本在后）时，与请求 vc 匹配的那条必须落位，不能被后写的旧版本答案静默覆盖。
+        val parsed = batchResults(
+            """{"results":[
+              {"id":"alpha","version_code":120,"status":"version_update",
+               "update_eligible":false,"reason":"not owner"},
+              {"id":"alpha","version_code":110,"status":"recorded",
+               "update_eligible":true}
+            ]}""",
+            mapOf("alpha" to 120L),
+        )
+        val answer = parsed.getValue("alpha")
+        assertEquals(CheckStatus.VERSION_UPDATE, answer.status)
+        assertEquals(UpdateEligibility.NOT_MINE, answer.eligibility)
+        assertEquals("not owner", answer.reason)
+    }
+
+    @Test
+    fun `batch results fall back to camelCase versionCode and string numbers`() {
+        val parsed = batchResults(
+            """{"results":[
+              {"id":"beta","versionCode":"77","status":"new","update_eligible":null},
+              {"id":"gamma","version_code":88,"status":"recorded"}
+            ]}""",
+            mapOf("beta" to 77L, "gamma" to 88L),
+        )
+        assertEquals(CheckStatus.NEW, parsed.getValue("beta").status)
+        // 显式 null 与缺键都算「没答案」，不能被 optBoolean 误判成 NOT_MINE。
+        assertEquals(UpdateEligibility.UNKNOWN, parsed.getValue("beta").eligibility)
+        assertEquals(CheckStatus.RECORDED, parsed.getValue("gamma").status)
+    }
+
+    @Test
+    fun `batch results missing array is empty and blank id skipped unknown status degrades`() {
+        assertTrue(batchResults("""{}""", mapOf("alpha" to 1L)).isEmpty())
+        val parsed = batchResults(
+            """{"results":[{"id":"  ","status":"new"},{"id":"alpha","status":"weird"}]}""",
+            mapOf("alpha" to 1L),
+        )
+        assertEquals(1, parsed.size)
+        assertEquals(CheckStatus.UNKNOWN, parsed.getValue("alpha").status)
     }
 
     // ── submitModule 的解析 ─────────────────────────────────────────────────

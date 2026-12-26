@@ -31,12 +31,15 @@ object ModuleUploadDraft {
         val prefs = runCatching {
             ksuApp.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         }.getOrNull() ?: return
-        if (items.isEmpty()) {
+        // 远程仓库导入项（remote != null）本机没有文件、票据也只在服务端短期有效，
+        // 不进草稿：进程重建后直接丢弃，用户重新获取即可。只持久化本地 zip。
+        val localItems = items.filterNot { it.remote != null }
+        if (localItems.isEmpty()) {
             runCatching { prefs.edit().remove(KEY_ITEMS).apply() }
             return
         }
         val arr = JSONArray()
-        items.forEach { item ->
+        localItems.forEach { item ->
             arr.put(
                 JSONObject().apply {
                     put("path", item.path)
@@ -78,7 +81,14 @@ object ModuleUploadDraft {
             for (i in 0 until arr.length()) {
                 val obj = runCatching { arr.getJSONObject(i) }.getOrNull() ?: continue
                 val path = obj.string("path")
-                if (path.isEmpty() || !File(path).isFile) continue
+                // 显式跳过远程项的合成键与任何带 remote 标记的脏数据：草稿从不写它们，
+                // 这里再挡一道，避免把 `remote:<ticket>` 当成文件路径去 File(...).isFile。
+                if (obj.optBoolean("remote", false) ||
+                    path.startsWith(RemoteZip.PATH_PREFIX) ||
+                    path.isEmpty() || !File(path).isFile
+                ) {
+                    continue
+                }
                 add(
                     UploadZip(
                         path = path,

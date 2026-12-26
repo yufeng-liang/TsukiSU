@@ -87,7 +87,7 @@ private const val MAX_CHANGELOG_FETCHES = 30
  * 只对 `COOLAPK_COMMUNITY_SOURCE_ID` 生效：其它索引源（MMRL 等）也可能有同名模块，
  * 按 id 套用社区站点的快照会串到别人的 README / Release。
  */
-private const val COMMUNITY_STATIC_BASE_URL = "https://cool-module.pages.dev"
+internal const val COMMUNITY_STATIC_BASE_URL = "https://cool-module.pages.dev"
 private const val COMMUNITY_STATIC_README_MAX_BYTES = 2L * 1024 * 1024
 private const val COMMUNITY_STATIC_RELEASES_MAX_BYTES = 4L * 1024 * 1024
 private const val COMMUNITY_STATIC_TIMEOUT_MS = 4_000L

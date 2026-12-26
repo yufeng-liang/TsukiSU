@@ -3,6 +3,7 @@ package com.sukisu.ultra.ui.util
 
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -174,5 +175,119 @@ class ModuleCommentsTest {
         ModuleComments.cacheCommentPage("mod_a", page, at)
         ModuleComments.invalidateCommentPage("mod_a")
         assertNull(ModuleComments.cachedCommentPage("mod_a", at + 1L))
+    }
+
+    // ── 静态评论快照：truncated 与回落决策 ─────────────────────────────────
+
+    @Test
+    fun `parseCommentPage reads truncated flag and defaults false`() {
+        val truncated = ModuleComments.parseCommentPage(
+            JSONObject(
+                """
+                {"ok":true,"comments":[{"id":"c1","uid":"u","nickname":"n","content":"x"}],
+                 "next_cursor":"CUR-9","truncated":true}
+                """.trimIndent(),
+            ),
+        )
+        assertTrue(truncated.truncated)
+        assertEquals("CUR-9", truncated.nextCursor)
+
+        val normal = ModuleComments.parseCommentPage(
+            JSONObject("""{"ok":true,"comments":[],"next_cursor":null}"""),
+        )
+        assertFalse(normal.truncated)
+    }
+
+    @Test
+    fun `staticPageUsable decides worker fallback by truncation and cursor`() {
+        // 未截断：直接用
+        assertTrue(
+            ModuleComments.staticPageUsable(
+                ModuleComments.CommentPage(emptyList(), "", 0, truncated = false),
+            ),
+        )
+        // 截断但有游标：首屏可用，翻页走 Worker
+        assertTrue(
+            ModuleComments.staticPageUsable(
+                ModuleComments.CommentPage(emptyList(), "CUR-2", 0, truncated = true),
+            ),
+        )
+        // 截断且无游标（字节截断、无法续翻）：整体回落 Worker 首屏
+        assertFalse(
+            ModuleComments.staticPageUsable(
+                ModuleComments.CommentPage(emptyList(), "", 0, truncated = true),
+            ),
+        )
+    }
+
+    // ── /my-likes 整份集合解析与缓存 ────────────────────────────────────────
+
+    @Test
+    fun `parseMyLikes dedupes and tolerates missing or wrong typed ids`() {
+        val ids = ModuleComments.parseMyLikes(
+            JSONObject("""{"ok":true,"ids":["a","b","a"," c ","", 7, null]}"""),
+        )
+        // 非字符串元素（7/null）忽略；trim 后去重
+        assertEquals(setOf("a", "b", "c"), ids)
+        assertEquals(emptySet<String>(), ModuleComments.parseMyLikes(JSONObject("""{"ok":true}""")))
+        assertEquals(emptySet<String>(), ModuleComments.parseMyLikes(JSONObject("""{"ids":"nope"}""")))
+    }
+
+    @Test
+    fun `my likes cache is scoped by uid and ttl and cleared with like cache`() {
+        ModuleComments.clearLikeStateCache()
+        assertNull(ModuleComments.cachedMyLikedIds("u1"))
+
+        val at = 5_000L
+        ModuleComments.cacheMyLikes("u1", setOf("a", "b"), at)
+        assertEquals(setOf("a", "b"), ModuleComments.cachedMyLikedIds("u1", at + 1L))
+        // 换号读不到上一个人的集合
+        assertNull(ModuleComments.cachedMyLikedIds("u2", at + 1L))
+        // 过期失效
+        assertNull(
+            ModuleComments.cachedMyLikedIds("u1", at + ModuleComments.MY_LIKES_CACHE_TTL_MS),
+        )
+
+        ModuleComments.cacheMyLikes("u1", setOf("a"), at)
+        // 写操作乐观更新：点赞加入、取消移除
+        ModuleComments.applyMyLikeWrite("b", true)
+        assertEquals(setOf("a", "b"), ModuleComments.cachedMyLikedIds("u1", at + 1L))
+        ModuleComments.applyMyLikeWrite("a", false)
+        assertEquals(setOf("b"), ModuleComments.cachedMyLikedIds("u1", at + 1L))
+
+        // 没有已加载集合时写操作不误建缓存
+        ModuleComments.clearMyLikes()
+        ModuleComments.applyMyLikeWrite("z", true)
+        assertNull(ModuleComments.cachedMyLikedIds("u1", at + 1L))
+
+        // clearLikeStateCache 同时清整份集合（换号/登出）
+        ModuleComments.cacheMyLikes("u1", setOf("a"), at)
+        ModuleComments.clearLikeStateCache()
+        assertNull(ModuleComments.cachedMyLikedIds("u1", at + 1L))
+    }
+
+    @Test
+    fun `cacheMyLikes drops stale per-module fallback like cache`() {
+        ModuleComments.clearLikeStateCache()
+        // 模拟 /my-likes 失败时逐枚 GET /likes 回落写入的旧结论（m1 当时未赞）
+        ModuleComments.cacheLikeState("m1", ModuleComments.LikeState(liked = false, likeCount = 7))
+        assertEquals(7, ModuleComments.cachedLikeState("m1")?.likeCount)
+
+        // 整份集合成功落地（m1 实际已赞）：旧的逐枚结论必须作废，
+        // 否则列表 collector 可能用旧缓存把整份集合里的红心改回去
+        ModuleComments.cacheMyLikes("u1", setOf("m1"), 1_000L)
+        assertNull(ModuleComments.cachedLikeState("m1"))
+        assertEquals(setOf("m1"), ModuleComments.cachedMyLikedIds("u1", 1_001L))
+
+        ModuleComments.clearLikeStateCache()
+    }
+
+    @Test
+    fun `guest like state never marks liked and keeps index count`() {
+        val guest = ModuleComments.guestLikeState(128)
+        assertFalse(guest.liked)
+        assertEquals(128, guest.likeCount)
+        // 负数计数兜底为 0，不把 -1（未知）写进 UI
+        assertEquals(0, ModuleComments.guestLikeState(-1).likeCount)
     }
 }

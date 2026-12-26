@@ -142,6 +142,8 @@ fun ModuleUploadListMiuix(
     /** 打开「为什么只能传原始 zip」的说明。 */
     onOpenInfo: () -> Unit,
     onPickZip: () -> Unit,
+    /** 打开「从 GitHub 仓库获取」弹窗（计划 §8.1）。 */
+    onOpenRepoImport: () -> Unit,
     onOpenArchiveSettings: () -> Unit,
     /** 上传记录（`GET /mine`）：只用来算每行的「上传更新」标签，列表本身不再展开它。 */
     mine: MineState,
@@ -590,6 +592,34 @@ fun ModuleUploadListMiuix(
                                     onClick = {
                                         haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                         onPickZip()
+                                    },
+                                )
+                            }
+                        }
+
+                        // 仓库导入：由 GitHub Actions 取 Release 资产并解析 module.prop，
+                        // 不读本机文件；与本地 ZIP 入口并列成第二种来源。
+                        item {
+                            Card(
+                                modifier = Modifier
+                                    .padding(top = 12.dp)
+                                    .fillMaxWidth()
+                                    .appCardGlassRim(),
+                            ) {
+                                ArrowPreference(
+                                    title = stringResource(R.string.module_upload_repo_import),
+                                    summary = stringResource(R.string.module_upload_repo_import_summary),
+                                    startAction = {
+                                        Icon(
+                                            rememberSymbolPainter(MiuixIcons.Symbol.Link),
+                                            modifier = Modifier.padding(end = 6.dp),
+                                            contentDescription = null,
+                                            tint = colorScheme.onBackground,
+                                        )
+                                    },
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                        onOpenRepoImport()
                                     },
                                 )
                             }

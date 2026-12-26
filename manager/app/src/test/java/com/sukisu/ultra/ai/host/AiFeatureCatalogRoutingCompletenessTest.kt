@@ -41,6 +41,9 @@ class AiFeatureCatalogRoutingCompletenessTest {
         "ScriptRun" to "脚本执行瞬时页，需要 ScriptRunArg",
         "ExecuteModuleAction" to "模块动作页，需要 moduleId，入口由 modules 条目说明",
         "ModuleUpload" to "模块投稿上传，需要先选 zip 并离开 App",
+        // 表单路由由列表页选完 zip（或「从 GitHub 仓库获取」ready）后推入，与列表页共用
+        // activity 作用域 ViewModel，表单项只在内存里；助手无法构造这份状态，目录的投稿条目已覆盖入口。
+        "ModuleUploadForm" to "模块投稿表单页，需要先选 zip 或完成仓库导入并携带表单状态，助手无法直接构造目标",
         "ModuleUploadHistory" to "模块投稿记录，属于投稿流程的子页，入口在投稿列表顶栏头像且需要账号上下文",
         "BackgroundCrop" to "背景裁剪浮层，需要源图路径，入口在 appearance 分节内",
         "DynamicWallpaper" to "动态壁纸编辑浮层，入口在 appearance 分节内",
