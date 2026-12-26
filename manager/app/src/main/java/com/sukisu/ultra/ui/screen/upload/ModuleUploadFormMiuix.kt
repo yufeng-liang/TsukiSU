@@ -14,9 +14,11 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -33,14 +35,20 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -48,11 +56,14 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -62,6 +73,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.component.miuix.GlassBarSurface
 import com.sukisu.ultra.ui.component.rendered
@@ -88,6 +100,7 @@ import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
+import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Surface
@@ -160,6 +173,9 @@ fun ModuleUploadFormMiuix(
     val canSubmit = state.canSubmit(limits)
     val blockers = state.blockers(limits)
     val ownershipBlock = ModuleUploadRules.ownershipBlockReason(state.items)
+    val currentItem = state.items.firstOrNull { it.path == state.selectedPath }
+        ?: state.items.firstOrNull()
+    val completeness = currentItem?.let { ModuleUploadRules.completenessOf(it) }
 
     Scaffold(
         topBar = {
@@ -201,6 +217,7 @@ fun ModuleUploadFormMiuix(
                 preparing = state.preparingSubmit,
                 blockers = blockers,
                 ownershipBlock = ownershipBlock,
+                suggestedMissing = completeness?.missingSuggested?.size ?: 0,
                 onSubmit = onSubmit,
                 showResultAction = outcomeDismissed && state.outcome is UploadOutcome.Success,
                 onOpenOutcome = onOpenOutcome,
@@ -266,8 +283,7 @@ fun ModuleUploadFormMiuix(
                 }
 
                 // 舞台上只有当前这一枚：改出处只可能改它，所以不给「应用到全部」以外的批处理动作。
-                val current = state.items.firstOrNull { it.path == state.selectedPath }
-                    ?: state.items.firstOrNull()
+                val current = currentItem
                 if (current != null) {
                     item(key = "detail-" + current.path) {
                         UploadZipCardMiuix(
@@ -366,7 +382,12 @@ private fun BatchSummaryMiuix(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                // 数量与总量是同一条带格式的文案（不许新造字符串），整行按 16sp SemiBold 立起来。
+                Text(
+                    text = stringResource(R.string.module_upload_summary_title),
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = colorScheme.onSurfaceVariantSummary,
+                )
+                // 数量与总量是同一条带格式的文案（不许新造字符串），整行按 body1 SemiBold 立起来。
                 Text(
                     text = stringResource(
                         R.string.module_upload_summary_count,
@@ -376,8 +397,6 @@ private fun BatchSummaryMiuix(
                     style = MiuixTheme.textStyles.body1,
                     fontWeight = FontWeight.SemiBold,
                 )
-                // 这里原有一行 submitHint(...)，和底部常驻提交栏那行是同一句。提交栏钉在屏底、
-                // 从不离开视野，顶部再复读一遍只是噪音 —— 「为什么还不能传」只在按钮旁边说一次。
             }
         }
     }
@@ -391,12 +410,20 @@ private fun SubmitBarMiuix(
     preparing: Boolean,
     blockers: List<ModuleUploadRules.SubmitBlocker>,
     ownershipBlock: String,
+    suggestedMissing: Int,
     onSubmit: () -> Unit,
     showResultAction: Boolean,
     onOpenOutcome: () -> Unit,
     backdrop: Backdrop? = null,
 ) {
     val haptic = LocalHapticFeedback.current
+    val hintText = when {
+        // 资料完整度只做提醒：必填项都齐了仍然可以上传，只是顺带告诉用户还有哪些建议补充。
+        canSubmit && !submitting && !preparing && !showResultAction && suggestedMissing > 0 ->
+            stringResource(R.string.module_upload_ready_with_suggestions, suggestedMissing)
+
+        else -> submitHint(canSubmit, blockers, ownershipBlock, preparing = preparing)
+    }
     GlassBarSurface(backdrop = backdrop) {
         Row(
             modifier = Modifier
@@ -418,7 +445,7 @@ private fun SubmitBarMiuix(
         ) {
             Text(
                 modifier = Modifier.weight(1f),
-                text = submitHint(canSubmit, blockers, ownershipBlock, preparing = preparing),
+                text = hintText,
                 style = MiuixTheme.textStyles.footnote1,
                 // 两道闸都算「现在不能传」，都用 error 色把原因顶出来：差 N 项与归属判决
                 // 对用户是同一件事——按钮是灰的。但不给底色，这两句本来就够长。
@@ -550,343 +577,700 @@ private fun UploadZipCardMiuix(
     onAuthorGithubChange: (String) -> Unit,
 ) {
     val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
     val problem = ModuleUploadRules.sourceProblem(item.source)
     val repoProblem = ModuleUploadRules.repoProblem(item.repoUrl)
     val authorCoolapkProblem = ModuleUploadRules.authorCoolapkProblem(item.authorCoolapkUrl)
     val authorGithubProblem = ModuleUploadRules.authorGithubProblem(item.authorGithubUrl)
+    val completeness = ModuleUploadRules.completenessOf(item)
+
+    val nameFocus = remember(item.path) { FocusRequester() }
+    val authorFocus = remember(item.path) { FocusRequester() }
+    val descriptionFocus = remember(item.path) { FocusRequester() }
+    val sourceFocus = remember(item.path) { FocusRequester() }
+    val repoFocus = remember(item.path) { FocusRequester() }
+    val coolapkFocus = remember(item.path) { FocusRequester() }
+    val githubFocus = remember(item.path) { FocusRequester() }
+
+    val nameBring = remember(item.path) { BringIntoViewRequester() }
+    val authorBring = remember(item.path) { BringIntoViewRequester() }
+    val descriptionBring = remember(item.path) { BringIntoViewRequester() }
+    val sourceBring = remember(item.path) { BringIntoViewRequester() }
+    val repoBring = remember(item.path) { BringIntoViewRequester() }
+    val coolapkBring = remember(item.path) { BringIntoViewRequester() }
+    val githubBring = remember(item.path) { BringIntoViewRequester() }
+
+    // 把目标上方多要出一截折叠顶栏的高度，bringIntoView 才会把输入框停在顶栏下方。
+    val topBarInsetPx = with(LocalDensity.current) { 96.dp.toPx() }
+    val jumpTo: (ModuleUploadRules.CompletenessField) -> Unit = { field ->
+        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+        val focus = when (field) {
+            ModuleUploadRules.CompletenessField.NAME -> nameFocus
+            ModuleUploadRules.CompletenessField.AUTHOR -> authorFocus
+            ModuleUploadRules.CompletenessField.AUTHOR_COOLAPK -> coolapkFocus
+            ModuleUploadRules.CompletenessField.AUTHOR_GITHUB -> githubFocus
+            ModuleUploadRules.CompletenessField.DESCRIPTION -> descriptionFocus
+            ModuleUploadRules.CompletenessField.SOURCE -> sourceFocus
+            ModuleUploadRules.CompletenessField.REPO -> repoFocus
+        }
+        val anchor = when (field) {
+            ModuleUploadRules.CompletenessField.NAME -> nameBring
+            ModuleUploadRules.CompletenessField.AUTHOR -> authorBring
+            ModuleUploadRules.CompletenessField.AUTHOR_COOLAPK -> coolapkBring
+            ModuleUploadRules.CompletenessField.AUTHOR_GITHUB -> githubBring
+            ModuleUploadRules.CompletenessField.DESCRIPTION -> descriptionBring
+            ModuleUploadRules.CompletenessField.SOURCE -> sourceBring
+            ModuleUploadRules.CompletenessField.REPO -> repoBring
+        }
+        scope.launch {
+            // 先聚焦让输入法弹出来；等视口被键盘压缩稳定后再滚动，
+            // 否则会按键盘弹出前的高度计算位置，输入框刚滚到就被键盘顶出屏幕外。
+            runCatching { focus.requestFocus() }
+            delay(350)
+            runCatching { anchor.bringIntoView(Rect(0f, -topBarInsetPx, 1f, 1f)) }
+        }
+    }
+
+    Column(
+        modifier = Modifier.padding(top = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        // ① 当前安装包与可覆盖文案：只读的包身份和可改的展示文案分开摆在两张卡里，
+        //    不用在一张超长卡片里从「包指纹」一路翻到「作者主页」。
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .appCardGlassRim(),
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(colorScheme.secondaryContainer),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            modifier = Modifier.size(19.dp),
+                            painter = rememberSymbolPainter(MiuixIcons.Symbol.File),
+                            contentDescription = null,
+                            tint = colorScheme.onSecondaryContainer,
+                        )
+                    }
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            text = item.name.ifBlank { item.id },
+                            style = MiuixTheme.textStyles.body1,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = stringResource(
+                                R.string.module_upload_version_line,
+                                item.version,
+                                item.versionCode,
+                                ModuleUploadRules.formatBytes(item.sizeBytes),
+                            ),
+                            style = MiuixTheme.textStyles.footnote2,
+                            color = colorScheme.onSurfaceVariantSummary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    TextButton(
+                        text = stringResource(R.string.module_upload_remove),
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                            onRemove()
+                        },
+                        enabled = enabled,
+                        colors = ButtonDefaults.textButtonColors(
+                            color = Color.Transparent,
+                            textColor = colorScheme.error,
+                        ),
+                    )
+                }
+
+                SectionLabelMiuix(
+                    symbol = MiuixIcons.Symbol.Document,
+                    text = stringResource(R.string.mo_up_section_readonly),
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(colorScheme.surfaceContainer)
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    // 标签列固定 76dp：几个字段的取值从同一条竖线起，不再参差。
+                    InfoLineMiuix(stringResource(R.string.module_contribution_id), item.id)
+                    InfoLineMiuix(
+                        stringResource(R.string.mo_up_field_version_code),
+                        item.versionCode.toString(),
+                        mono = true,
+                    )
+                    InfoLineMiuix(stringResource(R.string.module_upload_sha), item.sha256, mono = true)
+                    if (item.checking) {
+                        Text(
+                            modifier = Modifier.padding(top = 4.dp),
+                            text = stringResource(R.string.module_upload_checking),
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = colorScheme.onSurfaceVariantSummary,
+                        )
+                    } else if (item.status != null) {
+                        val copy = ModuleUploadRules.statusCopy(item.status)
+                        // 状态是叙述不是报错：真正拦住提交的原因由提交栏那行错误色去说。
+                        val title = stringResource(copy.title)
+                        val summary = stringResource(copy.summary)
+                        // 所有收录状态（已收录 / 未收录 / 有新版本 / 未知…）都让状态名与解释从同一行开始：
+                        // 短解释直接一行放下，长解释在右侧自然换行，不再多占一行高度。
+                        Row(
+                            modifier = Modifier.padding(top = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = title,
+                                style = MiuixTheme.textStyles.footnote1,
+                                fontWeight = FontWeight.Medium,
+                            )
+                            Text(
+                                modifier = Modifier.weight(1f),
+                                text = summary,
+                                style = MiuixTheme.textStyles.footnote2,
+                                color = colorScheme.onSurfaceVariantSummary,
+                            )
+                        }
+                    }
+                }
+
+                SectionLabelMiuix(
+                    symbol = MiuixIcons.Symbol.File,
+                    text = stringResource(R.string.mo_up_section_meta),
+                )
+                TextField(
+                    value = item.name,
+                    onValueChange = onNameChange,
+                    enabled = enabled,
+                    label = stringResource(R.string.mo_up_field_name),
+                    useLabelAsPlaceholder = true,
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(nameFocus)
+                        .bringIntoViewRequester(nameBring),
+                )
+                TextField(
+                    value = item.version,
+                    onValueChange = onVersionChange,
+                    enabled = enabled,
+                    label = stringResource(R.string.mo_up_field_version),
+                    useLabelAsPlaceholder = true,
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                TextField(
+                    value = item.author,
+                    onValueChange = onAuthorChange,
+                    enabled = enabled,
+                    label = stringResource(R.string.mo_up_field_author),
+                    useLabelAsPlaceholder = true,
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(authorFocus)
+                        .bringIntoViewRequester(authorBring),
+                )
+                Text(
+                    modifier = Modifier.padding(start = 4.dp),
+                    text = stringResource(R.string.module_upload_author_hint),
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = colorScheme.onSurfaceVariantSummary,
+                )
+                TextField(
+                    value = item.description,
+                    onValueChange = onDescriptionChange,
+                    enabled = enabled,
+                    label = stringResource(R.string.mo_up_field_description),
+                    useLabelAsPlaceholder = true,
+                    singleLine = false,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(descriptionFocus)
+                        .bringIntoViewRequester(descriptionBring),
+                )
+                Text(
+                    modifier = Modifier.padding(start = 4.dp),
+                    text = stringResource(R.string.module_upload_description_hint),
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = colorScheme.onSurfaceVariantSummary,
+                )
+                Text(
+                    text = stringResource(R.string.mo_up_meta_hint),
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = colorScheme.onSurfaceVariantSummary,
+                )
+            }
+        }
+
+        // ② 来源与作者主页：来源二选一，作者主页是建议补充；「应用到全部」紧跟其作用的字段。
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .appCardGlassRim(),
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                SectionLabelMiuix(
+                    symbol = MiuixIcons.Symbol.Link,
+                    // 与 Material 侧一致：出处与源码仓库二选一，分组标题不再单独标必填。
+                    text = stringResource(R.string.module_upload_section_source_repo),
+                )
+                TextField(
+                    value = item.source,
+                    onValueChange = onSourceChange,
+                    enabled = enabled,
+                    label = stringResource(R.string.module_upload_source),
+                    useLabelAsPlaceholder = true,
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Uri,
+                        imeAction = ImeAction.Done,
+                        autoCorrectEnabled = false,
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(sourceFocus)
+                        .bringIntoViewRequester(sourceBring),
+                )
+                Text(
+                    modifier = Modifier.padding(start = 4.dp),
+                    text = stringResource(
+                        if (problem == ModuleUploadRules.SourceProblem.NOT_COOLAPK) {
+                            R.string.module_upload_source_invalid
+                        } else {
+                            R.string.module_upload_source_hint
+                        }
+                    ),
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = if (problem == ModuleUploadRules.SourceProblem.NOT_COOLAPK) {
+                        colorScheme.error
+                    } else {
+                        colorScheme.onSurfaceVariantSummary
+                    },
+                )
+                TextField(
+                    value = item.repoUrl,
+                    onValueChange = onRepoChange,
+                    enabled = enabled,
+                    label = stringResource(R.string.module_upload_repo),
+                    useLabelAsPlaceholder = true,
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Uri,
+                        imeAction = ImeAction.Done,
+                        autoCorrectEnabled = false,
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(repoFocus)
+                        .bringIntoViewRequester(repoBring),
+                )
+                Text(
+                    modifier = Modifier.padding(start = 4.dp),
+                    text = stringResource(
+                        when {
+                            repoProblem == ModuleUploadRules.RepoProblem.INVALID ->
+                                R.string.module_upload_repo_invalid
+                            item.repoAutoFilled -> R.string.module_repo_from_update_hint
+                            item.indexRepoUrl.isNotBlank() && item.repoUrl.isBlank() ->
+                                R.string.module_upload_repo_inherit_hint
+                            else -> R.string.module_upload_repo_hint
+                        }
+                    ),
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = if (repoProblem == ModuleUploadRules.RepoProblem.INVALID) {
+                        colorScheme.error
+                    } else {
+                        colorScheme.onSurfaceVariantSummary
+                    },
+                )
+                if (itemCount > 1) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 2.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.module_upload_apply_all_hint, itemCount - 1),
+                            style = MiuixTheme.textStyles.footnote2,
+                            color = colorScheme.onSurfaceVariantSummary,
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            TextButton(
+                                modifier = Modifier.weight(1f),
+                                text = stringResource(R.string.module_upload_apply_all),
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                    onApplyToAll()
+                                },
+                                enabled = enabled &&
+                                    ModuleUploadRules.sourceProblem(item.source) == ModuleUploadRules.SourceProblem.OK,
+                                colors = ButtonDefaults.textButtonColorsPrimary(),
+                            )
+                            TextButton(
+                                modifier = Modifier.weight(1f),
+                                text = stringResource(R.string.module_upload_apply_repo_all),
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                    onApplyRepoToAll()
+                                },
+                                enabled = enabled &&
+                                    ModuleUploadRules.repoProblem(item.repoUrl) == ModuleUploadRules.RepoProblem.OK,
+                                colors = ButtonDefaults.textButtonColorsPrimary(),
+                            )
+                        }
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp)
+                        .height(1.dp)
+                        .background(colorScheme.onSurfaceVariantSummary.copy(alpha = 0.16f)),
+                )
+                SectionLabelMiuix(
+                    symbol = MiuixIcons.Symbol.Contacts,
+                    text = stringResource(R.string.module_upload_section_author_links),
+                )
+                TextField(
+                    value = item.authorCoolapkUrl,
+                    onValueChange = onAuthorCoolapkChange,
+                    enabled = enabled,
+                    label = stringResource(R.string.module_upload_author_coolapk),
+                    useLabelAsPlaceholder = true,
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Uri,
+                        imeAction = ImeAction.Done,
+                        autoCorrectEnabled = false,
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(coolapkFocus)
+                        .bringIntoViewRequester(coolapkBring),
+                )
+                Text(
+                    modifier = Modifier.padding(start = 4.dp),
+                    text = stringResource(
+                        when {
+                            authorCoolapkProblem == ModuleUploadRules.AuthorProblem.INVALID ->
+                                R.string.module_upload_author_coolapk_invalid
+                            item.indexAuthorCoolapkUrl.isNotBlank() &&
+                                item.authorCoolapkUrl.isBlank() ->
+                                R.string.module_upload_author_inherit_hint
+                            else -> R.string.module_upload_author_coolapk_hint
+                        }
+                    ),
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = if (authorCoolapkProblem == ModuleUploadRules.AuthorProblem.INVALID) {
+                        colorScheme.error
+                    } else {
+                        colorScheme.onSurfaceVariantSummary
+                    },
+                )
+                TextField(
+                    value = item.authorGithubUrl,
+                    onValueChange = onAuthorGithubChange,
+                    enabled = enabled,
+                    label = stringResource(R.string.module_upload_author_github),
+                    useLabelAsPlaceholder = true,
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Uri,
+                        imeAction = ImeAction.Done,
+                        autoCorrectEnabled = false,
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(githubFocus)
+                        .bringIntoViewRequester(githubBring),
+                )
+                Text(
+                    modifier = Modifier.padding(start = 4.dp),
+                    text = stringResource(
+                        when {
+                            authorGithubProblem == ModuleUploadRules.AuthorProblem.INVALID ->
+                                R.string.module_upload_author_github_invalid
+                            item.indexAuthorGithubUrl.isNotBlank() &&
+                                item.authorGithubUrl.isBlank() ->
+                                R.string.module_upload_author_inherit_hint
+                            else -> R.string.module_upload_author_github_hint
+                        }
+                    ),
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = if (authorGithubProblem == ModuleUploadRules.AuthorProblem.INVALID) {
+                        colorScheme.error
+                    } else {
+                        colorScheme.onSurfaceVariantSummary
+                    },
+                )
+            }
+        }
+
+        // ③ 资料完整度卡片：只鼓励、不拦提交；放在承诺卡片上方，提交前能一眼看到还差什么。
+        CompletenessCardMiuix(completeness = completeness, onJump = jumpTo)
+
+        // ④ 上传前确认（承诺区）：账号验证时已接受三项承诺，这里在提交前再简短重申一次。
+        PledgeCardMiuix()
+    }
+}
+
+@Composable
+private fun CompletenessCardMiuix(
+    completeness: ModuleUploadRules.Completeness,
+    onJump: (ModuleUploadRules.CompletenessField) -> Unit,
+) {
+    val success = miuixSuccessColor()
+    val progressColor = if (completeness.allOk) success else colorScheme.primary
     Card(
         modifier = Modifier
-            .padding(top = 20.dp)
             .fillMaxWidth()
             .appCardGlassRim(),
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            // 包名一行作主（titleSmall），版本与大小降成它下面那行弱信息：
-            // 这三件事原来各占一行、字重相同，读起来像三件并列的事，其实只有一件。
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(
+                            if (completeness.allOk) success.copy(alpha = 0.14f) else colorScheme.secondaryContainer
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        modifier = Modifier.size(18.dp),
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Notes),
+                        contentDescription = null,
+                        tint = if (completeness.allOk) success else colorScheme.onSecondaryContainer,
+                    )
+                }
                 Column(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     Text(
-                        text = item.name,
-                        style = MiuixTheme.textStyles.body2,
+                        text = stringResource(R.string.module_upload_completeness_title),
+                        style = MiuixTheme.textStyles.body1,
                         fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = stringResource(
-                            R.string.module_upload_version_line,
-                            item.version,
-                            item.versionCode,
-                            ModuleUploadRules.formatBytes(item.sizeBytes),
-                        ),
-                        style = MiuixTheme.textStyles.footnote2,
-                        color = colorScheme.onSurfaceVariantSummary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                TextButton(
-                    text = stringResource(R.string.module_upload_remove),
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
-                        onRemove()
-                    },
-                    enabled = enabled,
-                    // 移除是破坏性动作：与 Material 侧同一个色（colorScheme.error），
-                    // 两套主题在这里不该各红各的。
-                    colors = ButtonDefaults.textButtonColors(
-                        color = Color.Transparent,
-                        textColor = colorScheme.error,
-                    ),
-                )
-            }
-
-            // 真正必须与包内逐字一致的只有 id 与 versionCode（服务端会比对），再加一个包指纹；
-            // 这三项永远只读。名称 / 版本名 / 作者 / 描述是**展示文案**，下面单独给输入框：
-            // 与网页端同一套字段边界 —— 以前这四项在这里也锁死，包里写错一个名字就只能
-            // 换电脑改，同一个包在两端得到不同结论。
-            SectionLabelMiuix(
-                symbol = MiuixIcons.Symbol.Document,
-                text = stringResource(R.string.mo_up_section_readonly),
-            )
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(colorScheme.surfaceContainer)
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                // 标签列固定 76dp：几个字段的取值从同一条竖线起，不再参差。
-                InfoLineMiuix(stringResource(R.string.module_contribution_id), item.id)
-                InfoLineMiuix(
-                    stringResource(R.string.mo_up_field_version_code),
-                    item.versionCode.toString(),
-                    mono = true,
-                )
-                InfoLineMiuix(stringResource(R.string.module_upload_sha), item.sha256, mono = true)
-                if (item.checking) {
-                    Text(
-                        modifier = Modifier.padding(top = 4.dp),
-                        text = stringResource(R.string.module_upload_checking),
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = colorScheme.onSurfaceVariantSummary,
-                    )
-                } else if (item.status != null) {
-                    val copy = ModuleUploadRules.statusCopy(item.status)
-                    // 状态是叙述不是报错：「已收录」只说这一版仓库里已经有了，列表屏同一个
-                    // 状态也是中立色。真正拦住提交的原因由提交栏那行错误色去说，这里再红
-                    // 一次就成了「两处都在喊」，反而分不出哪句才是不能提交的理由。
-                    Text(
-                        modifier = Modifier.padding(top = 4.dp),
-                        text = stringResource(copy.title),
-                        style = MiuixTheme.textStyles.footnote1,
-                        fontWeight = FontWeight.Medium,
-                    )
-                    Text(
-                        text = stringResource(copy.summary),
+                        text = stringResource(R.string.module_upload_completeness_subtitle),
                         style = MiuixTheme.textStyles.footnote2,
                         color = colorScheme.onSurfaceVariantSummary,
                     )
                 }
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = if (completeness.allOk) success.copy(alpha = 0.15f) else colorScheme.secondaryContainer,
+                ) {
+                    Text(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        text = "${completeness.filled} / ${completeness.total}",
+                        style = MiuixTheme.textStyles.footnote1,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (completeness.allOk) success else colorScheme.onSecondaryContainer,
+                    )
+                }
             }
-
-            // 可覆盖的文案：从包内读出来做初值，改完只影响本次投稿，ZIP 一个字节都不动。
-            SectionLabelMiuix(
-                symbol = MiuixIcons.Symbol.File,
-                text = stringResource(R.string.mo_up_section_meta),
-            )
-            TextField(
-                value = item.name,
-                onValueChange = onNameChange,
-                enabled = enabled,
-                label = stringResource(R.string.mo_up_field_name),
-                useLabelAsPlaceholder = true,
-                singleLine = true,
+            LinearProgressIndicator(
+                progress = { completeness.fraction },
                 modifier = Modifier.fillMaxWidth(),
-            )
-            TextField(
-                value = item.version,
-                onValueChange = onVersionChange,
-                enabled = enabled,
-                label = stringResource(R.string.mo_up_field_version),
-                useLabelAsPlaceholder = true,
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            TextField(
-                value = item.author,
-                onValueChange = onAuthorChange,
-                enabled = enabled,
-                label = stringResource(R.string.mo_up_field_author),
-                useLabelAsPlaceholder = true,
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            TextField(
-                value = item.description,
-                onValueChange = onDescriptionChange,
-                enabled = enabled,
-                label = stringResource(R.string.mo_up_field_description),
-                useLabelAsPlaceholder = true,
-                singleLine = false,
-                modifier = Modifier.fillMaxWidth(),
+                colors = ProgressIndicatorDefaults.progressIndicatorColors(
+                    foregroundColor = progressColor,
+                    backgroundColor = colorScheme.secondaryContainer,
+                ),
+                height = 7.dp,
             )
             Text(
-                text = stringResource(R.string.mo_up_meta_hint),
+                modifier = Modifier.padding(start = 2.dp),
+                text = when {
+                    completeness.allOk -> stringResource(R.string.module_upload_completeness_done)
+                    completeness.badCount > 0 -> stringResource(
+                        R.string.module_upload_completeness_bad,
+                        completeness.badCount,
+                    )
+
+                    else -> stringResource(
+                        R.string.module_upload_completeness_todo,
+                        completeness.pendingCount,
+                    )
+                },
+                style = MiuixTheme.textStyles.footnote2,
+                fontWeight = FontWeight.Medium,
+                color = when {
+                    completeness.allOk -> success
+                    completeness.badCount > 0 -> colorScheme.error
+                    else -> colorScheme.onSurfaceVariantSummary
+                },
+            )
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                completeness.items.forEach { item ->
+                    CompletenessChipMiuix(item = item, onClick = { onJump(item.field) })
+                }
+            }
+            Text(
+                modifier = Modifier.padding(start = 2.dp),
+                text = stringResource(R.string.module_upload_completeness_tip),
+                style = MiuixTheme.textStyles.footnote2,
+                color = colorScheme.onSurfaceVariantSummary,
+            )
+        }
+    }
+}
+
+@Composable
+private fun CompletenessChipMiuix(
+    item: ModuleUploadRules.CompletenessItem,
+    onClick: () -> Unit,
+) {
+    val success = miuixSuccessColor()
+    val label = stringResource(item.field.labelRes)
+    val why = stringResource(item.field.whyRes)
+    val badgeSuffix = if (item.bad) {
+        stringResource(R.string.module_upload_completeness_bad_suffix)
+    } else {
+        ""
+    }
+    val background = when {
+        item.ok -> success.copy(alpha = 0.12f)
+        item.bad || item.field.required -> colorScheme.error.copy(alpha = 0.10f)
+        else -> colorScheme.surfaceContainer
+    }
+    val foreground = when {
+        item.ok -> success
+        item.bad || item.field.required -> colorScheme.error
+        else -> colorScheme.onSurfaceVariantSummary
+    }
+    val borderColor = foreground.copy(alpha = 0.26f)
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(999.dp))
+            .background(background)
+            .border(1.dp, borderColor, RoundedCornerShape(999.dp))
+            .clickable(role = Role.Button) { onClick() }
+            .semantics { contentDescription = "$label$badgeSuffix：$why" }
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        when {
+            item.ok -> Icon(
+                modifier = Modifier.size(12.dp),
+                painter = rememberSymbolPainter(MiuixIcons.Symbol.Ok),
+                contentDescription = null,
+                tint = foreground,
+            )
+
+            item.bad -> Icon(
+                modifier = Modifier.size(12.dp),
+                painter = rememberSymbolPainter(MiuixIcons.Symbol.Error1),
+                contentDescription = null,
+                tint = foreground,
+            )
+
+            else -> Box(
+                modifier = Modifier
+                    .size(5.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(foreground.copy(alpha = 0.55f)),
+            )
+        }
+        Text(
+            text = label + badgeSuffix,
+            style = MiuixTheme.textStyles.footnote2,
+            fontWeight = if (item.ok) FontWeight.Medium else FontWeight.Normal,
+            color = foreground,
+        )
+    }
+}
+
+@Composable
+private fun PledgeCardMiuix() {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .appCardGlassRim(),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(colorScheme.secondaryContainer),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        modifier = Modifier.size(17.dp),
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Key),
+                        contentDescription = null,
+                        tint = colorScheme.onSecondaryContainer,
+                    )
+                }
+                Text(
+                    text = stringResource(R.string.module_upload_pledge_title),
+                    style = MiuixTheme.textStyles.body1,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+            Text(
+                text = stringResource(R.string.module_upload_pledge_body),
                 style = MiuixTheme.textStyles.footnote1,
                 color = colorScheme.onSurfaceVariantSummary,
             )
-
-            SectionLabelMiuix(
-                symbol = MiuixIcons.Symbol.Link,
-                // 与 Material 侧一致：出处与源码仓库二选一，分组标题不再单独标必填。
-                text = stringResource(R.string.module_upload_section_source),
-            )
-            TextField(
-                value = item.source,
-                onValueChange = onSourceChange,
-                enabled = enabled,
-                label = stringResource(R.string.module_upload_source),
-                useLabelAsPlaceholder = true,
-                singleLine = true,
-                // 与 Material 侧一致：URL 键盘 + 关掉自动纠错，别让输入法改坏链接。
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Uri,
-                    imeAction = ImeAction.Done,
-                    autoCorrectEnabled = false,
-                ),
-                modifier = Modifier.fillMaxWidth(),
-            )
             Text(
-                // 「必填」已上移到分组标题右边；这一行只留填在哪、填成什么样，
-                // 只有真正填错（不是 coolapk 链接）才转成错误色。
-                text = stringResource(
-                    if (problem == ModuleUploadRules.SourceProblem.NOT_COOLAPK) {
-                        R.string.module_upload_source_invalid
-                    } else {
-                        R.string.module_upload_source_hint
-                    }
-                ),
-                style = MiuixTheme.textStyles.footnote1,
-                color = if (problem == ModuleUploadRules.SourceProblem.NOT_COOLAPK) {
-                    colorScheme.error
-                } else {
-                    colorScheme.onSurfaceVariantSummary
-                },
+                text = stringResource(R.string.module_upload_pledge_note),
+                style = MiuixTheme.textStyles.footnote2,
+                color = colorScheme.onSurfaceVariantSummary,
             )
-            TextField(
-                value = item.repoUrl,
-                onValueChange = onRepoChange,
-                enabled = enabled,
-                label = stringResource(R.string.module_upload_repo),
-                useLabelAsPlaceholder = true,
-                singleLine = true,
-                // 仓库也是 URL：与出处同一个键盘策略。
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Uri,
-                    imeAction = ImeAction.Done,
-                    autoCorrectEnabled = false,
-                ),
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Text(
-                text = stringResource(
-                    when {
-                        repoProblem == ModuleUploadRules.RepoProblem.INVALID ->
-                            R.string.module_upload_repo_invalid
-                        // 按模块更新地址自动填入的值：提示来源并提醒核对。
-                        item.repoAutoFilled -> R.string.module_repo_from_update_hint
-                        item.indexRepoUrl.isNotBlank() && item.repoUrl.isBlank() ->
-                            R.string.module_upload_repo_inherit_hint
-                        else -> R.string.module_upload_repo_hint
-                    }
-                ),
-                style = MiuixTheme.textStyles.footnote1,
-                color = if (repoProblem == ModuleUploadRules.RepoProblem.INVALID) {
-                    colorScheme.error
-                } else {
-                    colorScheme.onSurfaceVariantSummary
-                },
-            )
-            // 作者主页是选填的附加信息：不影响来源二选一，空着就沿用索引里的旧值。
-            // 与上面的仓库分开，是因为「谁写的包」和「包的源码在哪」在详情页也是两块。
-            TextField(
-                value = item.authorCoolapkUrl,
-                onValueChange = onAuthorCoolapkChange,
-                enabled = enabled,
-                label = stringResource(R.string.module_upload_author_coolapk),
-                useLabelAsPlaceholder = true,
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Uri,
-                    imeAction = ImeAction.Done,
-                    autoCorrectEnabled = false,
-                ),
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Text(
-                text = stringResource(
-                    when {
-                        authorCoolapkProblem == ModuleUploadRules.AuthorProblem.INVALID ->
-                            R.string.module_upload_author_coolapk_invalid
-                        item.indexAuthorCoolapkUrl.isNotBlank() &&
-                            item.authorCoolapkUrl.isBlank() ->
-                            R.string.module_upload_author_inherit_hint
-                        else -> R.string.module_upload_author_coolapk_hint
-                    }
-                ),
-                style = MiuixTheme.textStyles.footnote1,
-                color = if (authorCoolapkProblem == ModuleUploadRules.AuthorProblem.INVALID) {
-                    colorScheme.error
-                } else {
-                    colorScheme.onSurfaceVariantSummary
-                },
-            )
-            TextField(
-                value = item.authorGithubUrl,
-                onValueChange = onAuthorGithubChange,
-                enabled = enabled,
-                label = stringResource(R.string.module_upload_author_github),
-                useLabelAsPlaceholder = true,
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Uri,
-                    imeAction = ImeAction.Done,
-                    autoCorrectEnabled = false,
-                ),
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Text(
-                text = stringResource(
-                    when {
-                        authorGithubProblem == ModuleUploadRules.AuthorProblem.INVALID ->
-                            R.string.module_upload_author_github_invalid
-                        item.indexAuthorGithubUrl.isNotBlank() &&
-                            item.authorGithubUrl.isBlank() ->
-                            R.string.module_upload_author_inherit_hint
-                        else -> R.string.module_upload_author_github_hint
-                    }
-                ),
-                style = MiuixTheme.textStyles.footnote1,
-                color = if (authorGithubProblem == ModuleUploadRules.AuthorProblem.INVALID) {
-                    colorScheme.error
-                } else {
-                    colorScheme.onSurfaceVariantSummary
-                },
-            )
-            // 只有一枚时没有「别的枚」可同步：不摆这两个按钮，免得用户以为是必点步骤。
-            // 多枚时才出现，上面的小字说清是「把当前这枚填的哪一栏」复制给其余枚——两栏各管各的。
-            if (itemCount > 1) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 4.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.module_upload_apply_all_hint, itemCount - 1),
-                        style = MiuixTheme.textStyles.footnote2,
-                        color = colorScheme.onSurfaceVariantSummary,
-                    )
-                    // 两个按钮各按各的合法状态放行：半截链接/半截仓库灌进全部条目
-                    // 只会让红字留在当前这一枚上。
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        TextButton(
-                            modifier = Modifier.weight(1f),
-                            text = stringResource(R.string.module_upload_apply_all),
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
-                                onApplyToAll()
-                            },
-                            enabled = enabled &&
-                                ModuleUploadRules.sourceProblem(item.source) == ModuleUploadRules.SourceProblem.OK,
-                            colors = ButtonDefaults.textButtonColorsPrimary(),
-                        )
-                        TextButton(
-                            modifier = Modifier.weight(1f),
-                            text = stringResource(R.string.module_upload_apply_repo_all),
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
-                                onApplyRepoToAll()
-                            },
-                            enabled = enabled &&
-                                ModuleUploadRules.repoProblem(item.repoUrl) == ModuleUploadRules.RepoProblem.OK,
-                            colors = ButtonDefaults.textButtonColorsPrimary(),
-                        )
-                    }
-                }
-            }
         }
     }
 }

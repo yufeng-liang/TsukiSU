@@ -4,10 +4,13 @@ package com.sukisu.ultra.ui.screen.upload
 
 import android.content.ClipData
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -23,6 +26,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -34,6 +39,7 @@ import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.FolderZip
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.animation.AnimatedVisibility
@@ -57,11 +63,16 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -71,6 +82,8 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -88,6 +101,7 @@ import com.sukisu.ultra.ui.component.material.TopBarBackButton
 import com.sukisu.ultra.ui.component.material.expressiveTopAppBarColors
 import com.sukisu.ultra.ui.util.BatchItemResult
 import com.sukisu.ultra.ui.util.BatchLimits
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.sukisu.ultra.ui.util.stableNavigationBars
 import com.sukisu.ultra.ui.util.stableSystemBarsForVisualComponents
@@ -141,6 +155,9 @@ fun ModuleUploadFormMaterial(
     val canSubmit = state.canSubmit(limits)
     val blockers = state.blockers(limits)
     val ownershipBlock = ModuleUploadRules.ownershipBlockReason(state.items)
+    val currentItem = state.items.firstOrNull { it.path == state.selectedPath }
+        ?: state.items.firstOrNull()
+    val completeness = currentItem?.let { ModuleUploadRules.completenessOf(it) }
 
     ExpressiveScaffold(
         topBar = {
@@ -167,6 +184,7 @@ fun ModuleUploadFormMaterial(
                 preparing = state.preparingSubmit,
                 blockers = blockers,
                 ownershipBlock = ownershipBlock,
+                suggestedMissing = completeness?.missingSuggested?.size ?: 0,
                 onSubmit = onSubmit,
                 showResultAction = outcomeDismissed && state.outcome is UploadOutcome.Success,
                 onOpenOutcome = onOpenOutcome,
@@ -239,14 +257,14 @@ fun ModuleUploadFormMaterial(
                 }
             }
 
-            val current = state.items.firstOrNull { it.path == state.selectedPath }
-                ?: state.items.firstOrNull()
+            val current = currentItem
             if (current != null) {
                 item(key = "detail-" + current.path) {
                     UploadZipCardMaterial(
                         item = current,
                         itemCount = state.items.size,
                         enabled = !state.submitting,
+                        completeness = completeness ?: ModuleUploadRules.completenessOf(current),
                         onRemove = { onRemove(current.path) },
                         onNameChange = { onNameChange(current.path, it) },
                         onVersionChange = { onVersionChange(current.path, it) },
@@ -338,6 +356,11 @@ private fun BatchSummaryMaterial(
                     state.items.size,
                     ModuleUploadRules.formatBytes(state.totalBytes),
                 )
+                Text(
+                    text = stringResource(R.string.module_upload_summary_title),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 val parts = summary.split(" · ", limit = 2)
                 Row(verticalAlignment = Alignment.Bottom) {
                     Text(
@@ -369,11 +392,19 @@ private fun SubmitBarMaterial(
     preparing: Boolean,
     blockers: List<ModuleUploadRules.SubmitBlocker>,
     ownershipBlock: String,
+    suggestedMissing: Int,
     onSubmit: () -> Unit,
     showResultAction: Boolean,
     onOpenOutcome: () -> Unit,
 ) {
     val haptic = LocalHapticFeedback.current
+    val hintText = when {
+        // 资料完整度只做提醒：必填项都齐了仍然可以上传，只是顺带告诉用户还有哪些建议补充。
+        canSubmit && !submitting && !preparing && !showResultAction && suggestedMissing > 0 ->
+            stringResource(R.string.module_upload_ready_with_suggestions, suggestedMissing)
+
+        else -> submitHint(canSubmit, blockers, ownershipBlock, preparing = preparing)
+    }
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainer,
         tonalElevation = 3.dp,
@@ -398,7 +429,7 @@ private fun SubmitBarMaterial(
         ) {
             Text(
                 modifier = Modifier.weight(1f),
-                text = submitHint(canSubmit, blockers, ownershipBlock, preparing = preparing),
+                text = hintText,
                 style = MaterialTheme.typography.bodySmall,
                 color = when {
                     ownershipBlock.isNotEmpty() -> MaterialTheme.colorScheme.error
@@ -517,6 +548,7 @@ private fun UploadZipCardMaterial(
     item: UploadZip,
     itemCount: Int,
     enabled: Boolean,
+    completeness: ModuleUploadRules.Completeness,
     onRemove: () -> Unit,
     onNameChange: (String) -> Unit,
     onVersionChange: (String) -> Unit,
@@ -534,28 +566,99 @@ private fun UploadZipCardMaterial(
     val repoProblem = ModuleUploadRules.repoProblem(item.repoUrl)
     val authorCoolapkProblem = ModuleUploadRules.authorCoolapkProblem(item.authorCoolapkUrl)
     val authorGithubProblem = ModuleUploadRules.authorGithubProblem(item.authorGithubUrl)
+
+    // 完整度标签点一下要能跳到对应输入框：每个字段各自持有一个“滚到这里”和“聚焦到这里”的把手。
+    val scope = rememberCoroutineScope()
+    val nameAnchor = remember { BringIntoViewRequester() }
+    val authorAnchor = remember { BringIntoViewRequester() }
+    val descriptionAnchor = remember { BringIntoViewRequester() }
+    val sourceAnchor = remember { BringIntoViewRequester() }
+    val repoAnchor = remember { BringIntoViewRequester() }
+    val authorCoolapkAnchor = remember { BringIntoViewRequester() }
+    val authorGithubAnchor = remember { BringIntoViewRequester() }
+    val nameFocus = remember { FocusRequester() }
+    val authorFocus = remember { FocusRequester() }
+    val descriptionFocus = remember { FocusRequester() }
+    val sourceFocus = remember { FocusRequester() }
+    val repoFocus = remember { FocusRequester() }
+    val authorCoolapkFocus = remember { FocusRequester() }
+    val authorGithubFocus = remember { FocusRequester() }
+    // 滚动区画在折叠后的顶栏下面：把目标上方多要出一截顶栏高度，
+    // bringIntoView 才会把输入框停在顶栏下方，而不是正好藏到顶栏后面。
+    val topBarInsetPx = with(LocalDensity.current) { 96.dp.toPx() }
+    val jumpTo: (ModuleUploadRules.CompletenessField) -> Unit = { field ->
+        val (anchor, focus) = when (field) {
+            ModuleUploadRules.CompletenessField.NAME -> nameAnchor to nameFocus
+            ModuleUploadRules.CompletenessField.AUTHOR -> authorAnchor to authorFocus
+            ModuleUploadRules.CompletenessField.DESCRIPTION -> descriptionAnchor to descriptionFocus
+            ModuleUploadRules.CompletenessField.SOURCE -> sourceAnchor to sourceFocus
+            ModuleUploadRules.CompletenessField.REPO -> repoAnchor to repoFocus
+            ModuleUploadRules.CompletenessField.AUTHOR_COOLAPK -> authorCoolapkAnchor to authorCoolapkFocus
+            ModuleUploadRules.CompletenessField.AUTHOR_GITHUB -> authorGithubAnchor to authorGithubFocus
+        }
+        scope.launch {
+            // 先聚焦让输入法弹出来；等视口被键盘压缩稳定后再滚动，
+            // 否则会按键盘弹出前的高度计算位置，输入框刚滚到就被键盘顶出屏幕外。
+            runCatching { focus.requestFocus() }
+            delay(350)
+            runCatching { anchor.bringIntoView(Rect(0f, -topBarInsetPx, 1f, 1f)) }
+        }
+    }
+
+    // ① 模块信息卡：包图标 + 名称/版本/大小 + 只读校验信息 + 展示文案。
     TonalCard(
         modifier = Modifier
-            .padding(top = 20.dp)
+            .padding(top = 12.dp)
             .fillMaxWidth(),
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(MaterialTheme.colorScheme.secondaryContainer),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        modifier = Modifier.size(20.dp),
+                        imageVector = Icons.Outlined.FolderZip,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    )
+                }
+                Column(
                     modifier = Modifier.weight(1f),
-                    // 包名压回 titleSmall：这一屏的主标题是顶栏与上面那句「几枚」，
-                    // 单个包名不该与它们同重；删除按钮跟在它同一行右侧。
-                    text = item.name,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                // 「移除」是破坏性动作，用 error 色，别跟主题主色混在一起——
-                // 与模块页的「卸载」同一个写法（ModuleMaterial）。
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = item.name,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = stringResource(
+                            R.string.module_upload_version_line,
+                            item.version,
+                            item.versionCode,
+                            ModuleUploadRules.formatBytes(item.sizeBytes),
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                // 「移除」是破坏性动作，用 error 色，别跟主题主色混在一起。
                 TextButton(
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
@@ -570,14 +673,6 @@ private fun UploadZipCardMaterial(
                 }
             }
 
-            // 真正必须与包内逐字一致的只有 id 与 versionCode（服务端会比对），再加一个包指纹；
-            // 这三项永远只读。名称 / 版本名 / 作者 / 描述是**展示文案**，下面单独给输入框：
-            // 与网页端同一套字段边界 —— 以前这四项在这里也锁死，包里写错一个名字就只能
-            // 换电脑改，同一个包在两端得到不同结论。
-            SectionLabelMaterial(
-                icon = Icons.Outlined.Info,
-                text = stringResource(R.string.mo_up_section_readonly),
-            )
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -586,16 +681,12 @@ private fun UploadZipCardMaterial(
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                // 标签列固定 76dp：几个字段的取值从同一条竖线起，不再参差。
+                // 真正必须与包内逐字一致的只有 id、versionCode 与包指纹，永远只读；
+                // 名称 / 版本名 / 作者 / 描述是展示文案，下面单独给输入框。
                 InfoLineMaterial(stringResource(R.string.module_contribution_id), item.id)
                 InfoLineMaterial(
                     stringResource(R.string.mo_up_field_version_code),
                     item.versionCode.toString(),
-                    compact = true,
-                )
-                InfoLineMaterial(
-                    stringResource(R.string.module_upload_size),
-                    ModuleUploadRules.formatBytes(item.sizeBytes),
                     compact = true,
                 )
                 InfoLineMaterial(
@@ -613,24 +704,30 @@ private fun UploadZipCardMaterial(
                     )
                 } else if (item.status != null) {
                     val copy = ModuleUploadRules.statusCopy(item.status)
-                    // 状态是叙述不是报错：「已收录」只说这一版仓库里已经有了，列表屏同一个
-                    // 状态也是中立色。真正拦住提交的原因由提交栏那行错误色去说，这里再红
-                    // 一次就成了「两处都在喊」，反而分不出哪句才是不能提交的理由。
-                    Text(
+                    val title = stringResource(copy.title)
+                    val summary = stringResource(copy.summary)
+                    // 所有收录状态（已收录 / 未收录 / 有新版本 / 未知…）都让状态名与解释从同一行开始：
+                    // 短解释直接一行放下，长解释在右侧自然换行，不再多占一行高度。
+                    Row(
                         modifier = Modifier.padding(top = 4.dp),
-                        text = stringResource(copy.title),
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.Medium,
-                    )
-                    Text(
-                        text = stringResource(copy.summary),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Medium,
+                        )
+                        Text(
+                            modifier = Modifier.weight(1f),
+                            text = summary,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
 
-            // 可覆盖的文案：从包内读出来做初值，改完只影响本次投稿，ZIP 一个字节都不动。
             SectionLabelMaterial(
                 icon = Icons.Outlined.Description,
                 text = stringResource(R.string.mo_up_section_meta),
@@ -641,7 +738,10 @@ private fun UploadZipCardMaterial(
                 enabled = enabled,
                 label = { Text(stringResource(R.string.mo_up_field_name)) },
                 singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .bringIntoViewRequester(nameAnchor)
+                    .focusRequester(nameFocus),
             )
             OutlinedTextField(
                 value = item.version,
@@ -657,7 +757,10 @@ private fun UploadZipCardMaterial(
                 enabled = enabled,
                 label = { Text(stringResource(R.string.mo_up_field_author)) },
                 singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .bringIntoViewRequester(authorAnchor)
+                    .focusRequester(authorFocus),
             )
             OutlinedTextField(
                 value = item.description,
@@ -665,18 +768,31 @@ private fun UploadZipCardMaterial(
                 enabled = enabled,
                 label = { Text(stringResource(R.string.mo_up_field_description)) },
                 minLines = 2,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .bringIntoViewRequester(descriptionAnchor)
+                    .focusRequester(descriptionFocus),
             )
             Text(
-                text = stringResource(R.string.mo_up_meta_hint),
+                text = stringResource(R.string.module_upload_description_hint),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
+    }
 
+    // ② 来源与作者卡：模块出处/源码仓库，以及写包人的主页。两项出处二选一，作者主页选填。
+    TonalCard(
+        modifier = Modifier
+            .padding(top = 12.dp)
+            .fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
             SectionLabelMaterial(
                 icon = Icons.Outlined.Link,
-                // 「出处」与「源码仓库」二选一：分组标题不再挂「必填」，由提交时的
-                // ORIGIN blocker 统一说明；单独标必填会让人以为仓库可以空着。
                 text = stringResource(R.string.module_upload_section_source),
             )
             OutlinedTextField(
@@ -685,19 +801,17 @@ private fun UploadZipCardMaterial(
                 enabled = enabled,
                 label = { Text(stringResource(R.string.module_upload_source)) },
                 singleLine = true,
-                // 这是一个 URL 输入框：给 URI 键盘（带 / 与 .com），并关掉自动纠错/首字母大写，
-                // 否则手打链接会被输入法改写。
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Uri,
                     imeAction = ImeAction.Done,
                     autoCorrectEnabled = false,
                 ),
                 isError = problem == ModuleUploadRules.SourceProblem.NOT_COOLAPK,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .bringIntoViewRequester(sourceAnchor)
+                    .focusRequester(sourceFocus),
                 supportingText = {
-                    // 「必填」已上移到分组标题右边（见 SectionLabelMaterial），这里只留
-                    // 填在哪、填成什么样；填错时换成 error 文案，错误观感由上面的
-                    // isError 承担。「应用到全部」按钮留在原位。
                     Text(
                         stringResource(
                             if (problem == ModuleUploadRules.SourceProblem.NOT_COOLAPK) {
@@ -715,99 +829,36 @@ private fun UploadZipCardMaterial(
                 enabled = enabled,
                 label = { Text(stringResource(R.string.module_upload_repo)) },
                 singleLine = true,
-                // 与出处同一个键盘策略：仓库也是 URL，别让输入法改写。
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Uri,
                     imeAction = ImeAction.Done,
                     autoCorrectEnabled = false,
                 ),
                 isError = repoProblem == ModuleUploadRules.RepoProblem.INVALID,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .bringIntoViewRequester(repoAnchor)
+                    .focusRequester(repoFocus),
                 supportingText = {
                     Text(
                         stringResource(
                             when {
                                 repoProblem == ModuleUploadRules.RepoProblem.INVALID ->
                                     R.string.module_upload_repo_invalid
-                                // 按模块更新地址自动填入的值：明确告诉用户来源，并提醒核对。
+
                                 item.repoAutoFilled -> R.string.module_repo_from_update_hint
-                                // 索引里已经绑了仓库：告诉用户留空会沿用，而不是
-                                // 让空框看起来像「没来源」。
                                 item.indexRepoUrl.isNotBlank() && item.repoUrl.isBlank() ->
                                     R.string.module_upload_repo_inherit_hint
+
                                 else -> R.string.module_upload_repo_hint
                             }
                         )
                     )
                 },
             )
-            // 作者主页是选填的附加信息：不影响来源二选一，空着就沿用索引里的旧值。
-            // 两个字段连着放，与上面「来源」里的仓库分开——仓库是模块的出处，
-            // 这里是写包的人，详情页也分两块显示，表单跟着分开才不至于被当成同一件事。
-            OutlinedTextField(
-                value = item.authorCoolapkUrl,
-                onValueChange = onAuthorCoolapkChange,
-                enabled = enabled,
-                label = { Text(stringResource(R.string.module_upload_author_coolapk)) },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Uri,
-                    imeAction = ImeAction.Done,
-                    autoCorrectEnabled = false,
-                ),
-                isError = authorCoolapkProblem == ModuleUploadRules.AuthorProblem.INVALID,
-                modifier = Modifier.fillMaxWidth(),
-                supportingText = {
-                    Text(
-                        stringResource(
-                            when {
-                                authorCoolapkProblem == ModuleUploadRules.AuthorProblem.INVALID ->
-                                    R.string.module_upload_author_coolapk_invalid
-                                // 索引里已经有作者主页：说清楚留空是「沿用」而不是「没有」。
-                                item.indexAuthorCoolapkUrl.isNotBlank() &&
-                                    item.authorCoolapkUrl.isBlank() ->
-                                    R.string.module_upload_author_inherit_hint
-                                else -> R.string.module_upload_author_coolapk_hint
-                            }
-                        )
-                    )
-                },
-            )
-            OutlinedTextField(
-                value = item.authorGithubUrl,
-                onValueChange = onAuthorGithubChange,
-                enabled = enabled,
-                label = { Text(stringResource(R.string.module_upload_author_github)) },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Uri,
-                    imeAction = ImeAction.Done,
-                    autoCorrectEnabled = false,
-                ),
-                isError = authorGithubProblem == ModuleUploadRules.AuthorProblem.INVALID,
-                modifier = Modifier.fillMaxWidth(),
-                supportingText = {
-                    Text(
-                        stringResource(
-                            when {
-                                authorGithubProblem == ModuleUploadRules.AuthorProblem.INVALID ->
-                                    R.string.module_upload_author_github_invalid
-                                item.indexAuthorGithubUrl.isNotBlank() &&
-                                    item.authorGithubUrl.isBlank() ->
-                                    R.string.module_upload_author_inherit_hint
-                                else -> R.string.module_upload_author_github_hint
-                            }
-                        )
-                    )
-                },
-            )
-            // 只有一枚时没有「别的枚」可同步：不摆这两个按钮，免得用户以为是必点步骤。
-            // 多枚时才出现，上面的小字说清是「把当前这枚填的哪一栏」复制给其余枚——两栏各管各的。
             if (itemCount > 1) {
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 4.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Text(
@@ -826,8 +877,6 @@ private fun UploadZipCardMaterial(
                                 haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                 onApplyToAll()
                             },
-                            // 只判非空会把半截链接（`www.cool`）灌进全部条目，之后每一枚都成 blocker，
-                            // 而红字只在当前这一枚上显示。
                             enabled = enabled &&
                                 ModuleUploadRules.sourceProblem(item.source) == ModuleUploadRules.SourceProblem.OK,
                         ) {
@@ -847,6 +896,338 @@ private fun UploadZipCardMaterial(
                     }
                 }
             }
+
+            // 分隔线：上面是「模块出处」，下面是「写包的人」，两块信息别糊成同一组。
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+            )
+
+            SectionLabelMaterial(
+                icon = Icons.Outlined.Person,
+                text = stringResource(R.string.module_upload_section_author_links),
+            )
+            OutlinedTextField(
+                value = item.authorCoolapkUrl,
+                onValueChange = onAuthorCoolapkChange,
+                enabled = enabled,
+                label = { Text(stringResource(R.string.module_upload_author_coolapk)) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Uri,
+                    imeAction = ImeAction.Done,
+                    autoCorrectEnabled = false,
+                ),
+                isError = authorCoolapkProblem == ModuleUploadRules.AuthorProblem.INVALID,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .bringIntoViewRequester(authorCoolapkAnchor)
+                    .focusRequester(authorCoolapkFocus),
+                supportingText = {
+                    Text(
+                        stringResource(
+                            when {
+                                authorCoolapkProblem == ModuleUploadRules.AuthorProblem.INVALID ->
+                                    R.string.module_upload_author_coolapk_invalid
+
+                                item.indexAuthorCoolapkUrl.isNotBlank() &&
+                                    item.authorCoolapkUrl.isBlank() ->
+                                    R.string.module_upload_author_inherit_hint
+
+                                else -> R.string.module_upload_author_coolapk_hint
+                            }
+                        )
+                    )
+                },
+            )
+            OutlinedTextField(
+                value = item.authorGithubUrl,
+                onValueChange = onAuthorGithubChange,
+                enabled = enabled,
+                label = { Text(stringResource(R.string.module_upload_author_github)) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Uri,
+                    imeAction = ImeAction.Done,
+                    autoCorrectEnabled = false,
+                ),
+                isError = authorGithubProblem == ModuleUploadRules.AuthorProblem.INVALID,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .bringIntoViewRequester(authorGithubAnchor)
+                    .focusRequester(authorGithubFocus),
+                supportingText = {
+                    Text(
+                        stringResource(
+                            when {
+                                authorGithubProblem == ModuleUploadRules.AuthorProblem.INVALID ->
+                                    R.string.module_upload_author_github_invalid
+
+                                item.indexAuthorGithubUrl.isNotBlank() &&
+                                    item.authorGithubUrl.isBlank() ->
+                                    R.string.module_upload_author_inherit_hint
+
+                                else -> R.string.module_upload_author_github_hint
+                            }
+                        )
+                    )
+                },
+            )
+        }
+    }
+
+    // ③ 资料完整度卡片：只鼓励、不拦提交；放在承诺卡片上方，提交前能一眼看到还差什么。
+    CompletenessCardMaterial(completeness = completeness, onJump = jumpTo)
+
+    // ④ 上传前确认（承诺区）：账号验证时已接受三项承诺，这里在提交前再简短重申一次。
+    PledgeCardMaterial()
+}
+
+@Composable
+private fun CompletenessCardMaterial(
+    completeness: ModuleUploadRules.Completeness,
+    onJump: (ModuleUploadRules.CompletenessField) -> Unit,
+) {
+    val doneColor = MaterialTheme.colorScheme.primary
+    val progressColor = if (completeness.allOk) doneColor else MaterialTheme.colorScheme.primary
+    TonalCard(
+        modifier = Modifier
+            .padding(top = 12.dp)
+            .fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(
+                            if (completeness.allOk) {
+                                doneColor.copy(alpha = 0.14f)
+                            } else {
+                                MaterialTheme.colorScheme.secondaryContainer
+                            }
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        modifier = Modifier.size(18.dp),
+                        imageVector = Icons.Outlined.Description,
+                        contentDescription = null,
+                        tint = if (completeness.allOk) {
+                            doneColor
+                        } else {
+                            MaterialTheme.colorScheme.onSecondaryContainer
+                        },
+                    )
+                }
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.module_upload_completeness_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = stringResource(R.string.module_upload_completeness_subtitle),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = if (completeness.allOk) {
+                        doneColor.copy(alpha = 0.15f)
+                    } else {
+                        MaterialTheme.colorScheme.secondaryContainer
+                    },
+                ) {
+                    Text(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        text = "${completeness.filled} / ${completeness.total}",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (completeness.allOk) {
+                            doneColor
+                        } else {
+                            MaterialTheme.colorScheme.onSecondaryContainer
+                        },
+                    )
+                }
+            }
+            LinearProgressIndicator(
+                progress = { completeness.fraction },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(7.dp)
+                    .clip(RoundedCornerShape(4.dp)),
+                color = progressColor,
+                trackColor = MaterialTheme.colorScheme.secondaryContainer,
+            )
+            Text(
+                modifier = Modifier.padding(start = 2.dp),
+                text = when {
+                    completeness.allOk -> stringResource(R.string.module_upload_completeness_done)
+                    completeness.badCount > 0 -> stringResource(
+                        R.string.module_upload_completeness_bad,
+                        completeness.badCount,
+                    )
+
+                    else -> stringResource(
+                        R.string.module_upload_completeness_todo,
+                        completeness.pendingCount,
+                    )
+                },
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Medium,
+                color = when {
+                    completeness.allOk -> doneColor
+                    completeness.badCount > 0 -> MaterialTheme.colorScheme.error
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            )
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                completeness.items.forEach { item ->
+                    CompletenessChipMaterial(item = item, onClick = { onJump(item.field) })
+                }
+            }
+            Text(
+                modifier = Modifier.padding(start = 2.dp),
+                text = stringResource(R.string.module_upload_completeness_tip),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun CompletenessChipMaterial(
+    item: ModuleUploadRules.CompletenessItem,
+    onClick: () -> Unit,
+) {
+    val doneColor = MaterialTheme.colorScheme.primary
+    val label = stringResource(item.field.labelRes)
+    val why = stringResource(item.field.whyRes)
+    val badgeSuffix = if (item.bad) {
+        stringResource(R.string.module_upload_completeness_bad_suffix)
+    } else {
+        ""
+    }
+    val background = when {
+        item.ok -> doneColor.copy(alpha = 0.12f)
+        item.bad || item.field.required -> MaterialTheme.colorScheme.error.copy(alpha = 0.10f)
+        else -> MaterialTheme.colorScheme.surfaceContainerHighest
+    }
+    val foreground = when {
+        item.ok -> doneColor
+        item.bad || item.field.required -> MaterialTheme.colorScheme.error
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val shape = RoundedCornerShape(50)
+    Row(
+        modifier = Modifier
+            .clip(shape)
+            .background(background)
+            .border(1.dp, foreground.copy(alpha = 0.26f), shape)
+            .clickable(role = Role.Button) { onClick() }
+            .semantics { contentDescription = "$label$badgeSuffix：$why" }
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        when {
+            item.ok -> Icon(
+                modifier = Modifier.size(12.dp),
+                imageVector = Icons.Rounded.CheckCircle,
+                contentDescription = null,
+                tint = foreground,
+            )
+
+            item.bad -> Icon(
+                modifier = Modifier.size(12.dp),
+                imageVector = Icons.Rounded.Warning,
+                contentDescription = null,
+                tint = foreground,
+            )
+
+            else -> Box(
+                modifier = Modifier
+                    .size(5.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(foreground.copy(alpha = 0.55f)),
+            )
+        }
+        Text(
+            text = label + badgeSuffix,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = if (item.ok) FontWeight.Medium else FontWeight.Normal,
+            color = foreground,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun PledgeCardMaterial() {
+    TonalCard(
+        modifier = Modifier
+            .padding(top = 12.dp)
+            .fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(MaterialTheme.colorScheme.secondaryContainer),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        modifier = Modifier.size(17.dp),
+                        imageVector = Icons.Filled.VerifiedUser,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    )
+                }
+                Text(
+                    text = stringResource(R.string.module_upload_pledge_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+            Text(
+                text = stringResource(R.string.module_upload_pledge_body),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = stringResource(R.string.module_upload_pledge_note),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

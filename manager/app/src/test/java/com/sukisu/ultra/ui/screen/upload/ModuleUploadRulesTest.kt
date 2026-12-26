@@ -32,6 +32,8 @@ class ModuleUploadRulesTest {
         source: String = "https://www.coolapk.com/feed/1",
         repoUrl: String = "",
         indexRepoUrl: String = "",
+        indexAuthorCoolapkUrl: String = "",
+        indexAuthorGithubUrl: String = "",
         authorCoolapkUrl: String = "",
         authorGithubUrl: String = "",
         eligibility: UpdateEligibility = UpdateEligibility.UNKNOWN,
@@ -50,6 +52,8 @@ class ModuleUploadRulesTest {
         source = source,
         repoUrl = repoUrl,
         indexRepoUrl = indexRepoUrl,
+        indexAuthorCoolapkUrl = indexAuthorCoolapkUrl,
+        indexAuthorGithubUrl = indexAuthorGithubUrl,
         authorCoolapkUrl = authorCoolapkUrl,
         authorGithubUrl = authorGithubUrl,
         eligibility = eligibility,
@@ -1003,6 +1007,19 @@ class ModuleUploadRulesTest {
     }
 
     @Test
+    fun `unknown rows are retried as candidates but only once per run`() {
+        // UNKNOWN 是「没问出来」不是结论：下一趟还要捞回来重查，否则会一直卡在「未知」。
+        val rows = listOf(uploadRow("a", CheckStatus.UNKNOWN), uploadRow("b", CheckStatus.RECORDED))
+
+        assertEquals(
+            listOf("a"),
+            ModuleUploadRules.nextBatch(rows, emptySet(), emptySet(), force = false).map { it.id },
+        )
+        // 同一趟里已经问过的不再回来（保证失败重试时循环能收敛）。
+        assertTrue(ModuleUploadRules.nextBatch(rows, setOf("a"), emptySet(), force = false).isEmpty())
+    }
+
+    @Test
     fun `force ignores conclusions and checked ids but not this run asked set`() {
         val rows = listOf(uploadRow("a", CheckStatus.RECORDED), uploadRow("b", CheckStatus.NEW), uploadRow("c"))
         val checked = setOf("a", "b", "c")
@@ -1012,6 +1029,71 @@ class ModuleUploadRulesTest {
             listOf("a", "b", "c"),
             ModuleUploadRules.nextBatch(rows, emptySet(), checked, force = true).map { it.id },
         )
+    }
+
+    // ── 资料完整度 ──────────────────────────────────────────────────────────
+
+    @Test
+    fun `completeness counts seven fields and missing suggestions do not block`() {
+        // zip() 默认已填名称/作者/描述/出处；仓库与两个作者主页空着，正好 4 / 7。
+        val result = ModuleUploadRules.completenessOf(zip())
+
+        assertEquals(7, result.total)
+        assertEquals(4, result.filled)
+        assertFalse(result.allOk)
+        assertEquals(0, result.badCount)
+        assertEquals(3, result.pendingCount)
+        assertEquals(3, result.missingSuggested.size)
+        assertEquals(4f / 7f, result.fraction, 0.0001f)
+    }
+
+    @Test
+    fun `completeness reaches seven of seven when every field is valid`() {
+        val item = zip(
+            repoUrl = "https://github.com/LSPosed/LSPosed",
+            authorCoolapkUrl = "https://www.coolapk.com/u/123456",
+            authorGithubUrl = "https://github.com/torvalds",
+        )
+        val result = ModuleUploadRules.completenessOf(item)
+
+        assertTrue(result.allOk)
+        assertEquals(7, result.filled)
+        assertEquals(1f, result.fraction, 0.0001f)
+        assertTrue(result.missingSuggested.isEmpty())
+    }
+
+    @Test
+    fun `invalid url fields are flagged bad and blank name is not a suggestion`() {
+        val item = zip(
+            source = "not-a-coolapk-link",
+            repoUrl = "not-a-github-repo",
+            authorCoolapkUrl = "https://example.com/u/123456",
+            authorGithubUrl = "https://example.com/torvalds",
+        ).copy(name = "", author = "", description = "")
+        val result = ModuleUploadRules.completenessOf(item)
+
+        assertEquals(0, result.filled)
+        assertEquals(4, result.badCount)
+        // 名称为空属于必填缺失，不应被当成「建议补充」去计数；作者和描述才是建议项。
+        assertEquals(2, result.missingSuggested.size)
+        assertEquals(7, result.pendingCount)
+        assertTrue(
+            result.items.first { it.field == ModuleUploadRules.CompletenessField.NAME }.state ==
+                ModuleUploadRules.CompletenessState.MISSING
+        )
+    }
+
+    @Test
+    fun `index values count as filled when the input is left blank to inherit`() {
+        val item = zip(
+            indexRepoUrl = "https://github.com/LSPosed/LSPosed",
+            indexAuthorCoolapkUrl = "https://www.coolapk.com/u/123456",
+            indexAuthorGithubUrl = "https://github.com/torvalds",
+        )
+        val result = ModuleUploadRules.completenessOf(item)
+
+        assertTrue(result.allOk)
+        assertEquals(7, result.filled)
     }
 
     private fun uploadRow(id: String, status: CheckStatus? = null) = UploadRow(

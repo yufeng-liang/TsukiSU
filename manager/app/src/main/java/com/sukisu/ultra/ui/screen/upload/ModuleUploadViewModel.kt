@@ -140,7 +140,7 @@ class ModuleUploadViewModel(
     val notice: StateFlow<UploadNotice?> = _notice.asStateFlow()
 
     private var checkJob: Job? = null
-    /** 串行化批量上限的读取：同时有待恢复草稿与挑包时，只让一个协程真正去打 `GET /`。 */
+    /** 串行化批量上限的读取：同时有待恢复草稿与挑包时，只让一个协程真正去读一次静态 limits.json。 */
     private val limitsLock = Mutex()
     private var loadJob: Job? = null
     private var lookupJob: Job? = null
@@ -165,7 +165,7 @@ class ModuleUploadViewModel(
      */
     private var indexModules: Map<String, RepoModule>? = null
 
-    /** 已经问过服务端的 id。与「查了但没问出来」（UNKNOWN）区分开，避免刷新时重复查。 */
+    /** 已经问过服务端的 id；和 status 分开记，查成 UNKNOWN 的行本趟也不重复发请求，等刷新或下一趟再问。 */
     private val checkedIds = mutableSetOf<String>()
 
     /**
@@ -214,7 +214,7 @@ class ModuleUploadViewModel(
         // 退出验证（[signOut]）**不**换它，否则用户每次都要回去改一遍酷安签名。
         _formState.update { it.copy(identitySecret = ModuleUploadPrefs.ensureIdentitySecret()) }
         // 批量上限先读盘（24 小时内有效）：表单预检与分批大小都靠它，命中时连进页面
-        // 第一趟 `/check` 都不必为了拿上限额外发一次 `GET /`。读盘失败再按需现取。
+        // 第一趟 `/check` 都不必为了拿上限额外发一次请求。读盘失败再按需现取。
         ModuleUploadPrefs.readLimits()?.let { cached ->
             limitsMemo = cached.limits
             limitsMemoAt = cached.at
@@ -224,7 +224,7 @@ class ModuleUploadViewModel(
         }
         // 进程重建后先把草稿里还在的包与填好的出处链接接回来（凭据 / 承诺不进草稿，
         // 见 ModuleUploadDraft 的边界说明）；接不回来的文件已被丢弃，再同步一次草稿。
-        restoreDraft()
+        val restored = restoreDraft()
         // 草稿里已经有待投稿的包、但盘上也没有上限缓存：按需补取一次（不阻塞首帧）。
         if (_formState.value.items.isNotEmpty() && _listState.value.limits?.usable != true) {
             viewModelScope.launch { ensureLimits() }
@@ -233,6 +233,10 @@ class ModuleUploadViewModel(
         attachUploadTask()
         // 令牌先读出来：用户一进表单就该看到「已验证」，不该等网络。
         refreshSession()
+        // 草稿不带收录状态（见 ModuleUploadDraft 边界）：接回来后必须照常重新问一遍，
+        // 否则恢复出来的条目状态是 null，表单里既没有状态行、底部栏还可能拿另一枚的
+        // 结论当提示。放在 refreshSession 之后，才能带上刚恢复的已验证 UID 问归属。
+        if (restored.isNotEmpty()) checkManual(restored)
         // 已收录 / 未通过收录的进度时间不会再变：先把本机缓存读回来直接展示（离线也能看）。
         restoreProgressCache()
         startSessionTicker()
@@ -246,13 +250,15 @@ class ModuleUploadViewModel(
         loadModules(thenCheck = true)
     }
 
-    /** 进页面时把草稿接回表单；只接暂存文件仍在的那几枚，结论与承诺不恢复。 */
-    private fun restoreDraft() {
+    /** 进页面时把草稿接回表单；只接暂存文件仍在的那几枚，结论与承诺不恢复。返回本次接回的条目，供调用方重查收录状态。 */
+    private fun restoreDraft(): List<UploadZip> {
         val saved = ModuleUploadDraft.restore()
-        if (saved.isEmpty()) return
+        if (saved.isEmpty()) return emptyList()
+        var restored: List<UploadZip> = emptyList()
         _formState.update { state ->
             val kept = saved.filter { draft -> state.items.none { it.path == draft.path } }
             if (kept.isEmpty()) return@update state
+            restored = kept
             state.copy(
                 items = state.items + kept,
                 totalBytes = (state.items + kept).sumOf { it.sizeBytes },
@@ -261,6 +267,7 @@ class ModuleUploadViewModel(
         }
         // 读回时已经丢过不存在的文件：把落盘草稿收敛成当前这一份。
         ModuleUploadDraft.save(_formState.value.items)
+        return restored
     }
 
     /** 表单条目 / 出处链接变化后回写草稿；凭据、承诺不经过这里。 */
@@ -508,8 +515,10 @@ class ModuleUploadViewModel(
     /**
      * 拿缓存里没过期的结论把还空着的行填上，返回填了几条。
      *
-     * 只填 `status == null` 的行：已经有值的那一行，值要么来自这一趟更晚的一次查询、
-     * 要么就是上一趟写进缓存的那一份——两种都不比缓存旧，覆盖没有意义。
+     * 填 `status == null` 或 `UNKNOWN` 的行：前者还没查过，后者上一次没问出来；
+     * 已有「已收录 / 未收录」等确定结论的行不覆盖——那要么来自这一趟更晚的查询，
+     * 要么就是缓存里那份更新的数据。缓存里的 `UNKNOWN` 本身也不往下填，否则等于把
+     * 「没问出来」固化成结论。
      *
      * 归属单独判：条目里记着「当时是照哪个 UID 问的」，换了号就只留 [UploadRow.status]，
      * 归属退回 UNKNOWN。否则前一个号的「是你的」会顺着缓存漏给下一个人。
@@ -519,8 +528,11 @@ class ModuleUploadViewModel(
         if (cached.isEmpty()) return 0
         var filled = 0
         val rows = _listState.value.rows.map { row ->
-            if (row.status != null) return@map row
+            // UNKNOWN 不是「已经查过并有结论」，只是上一次没问出来：缓存里如果有这一版的
+            // 确定结论（已收录 / 未收录），照常拿来垫上，避免离开表单回来后整排退化成「未知」。
+            if (row.status != null && row.status != CheckStatus.UNKNOWN) return@map row
             val entry = cached[row.id] ?: return@map row
+            if (entry.status == CheckStatus.UNKNOWN) return@map row
             // 键是 (id, versionCode)：模块升级之后，上一版的结论不再适用于这一版。
             if (entry.versionCode != row.versionCode) return@map row
             filled++
@@ -544,7 +556,7 @@ class ModuleUploadViewModel(
             _listState.update { it.copy(limits = memo) }
             return memo
         }
-        // 内存没有（进程刚起来）再读盘：与内存同一份 24 小时缓存，命中就不打 `GET /`。
+        // 内存没有（进程刚起来）再读盘：与内存同一份 24 小时缓存，命中就不去读静态 limits.json。
         ModuleUploadPrefs.readLimits(now)?.let { cached ->
             limitsMemo = cached.limits
             limitsMemoAt = cached.at
@@ -645,8 +657,15 @@ class ModuleUploadViewModel(
                         // 超时污染。归属同理：缺失不等于「不是你的」——UNKNOWN 不会让
                         // 归属闸拦任何东西。
                         val answer = result[row.id]
+                        // 服务端这一次回 UNKNOWN 只是「这一趟没问出来」，不能把之前已经确认的
+                        // 收录结论抹掉（否则进一趟表单回来，整排标签就从「已收录/未收录」变成未知）。
+                        val resolvedStatus = when {
+                            answer == null -> row.status
+                            answer.status == CheckStatus.UNKNOWN && row.status != null -> row.status
+                            else -> answer.status
+                        }
                         row.copy(
-                            status = answer?.status ?: row.status,
+                            status = resolvedStatus,
                             eligibility = answer?.eligibility ?: row.eligibility,
                             eligibilityReason = answer?.reason ?: row.eligibilityReason,
                             checking = false,
@@ -3031,10 +3050,10 @@ class ModuleUploadViewModel(
         /**
          * 服务端限制（单批条数、单包与整批字节上限）的缓存寿命：24 小时。
          *
-         * 它是**配置**，不是状态：上限由服务端部署决定，一天问一次足够（与网页端对齐）。
-         * 以前每建一个 ViewModel 都问一次，甚至 `/check` 全部命中磁盘缓存时还要为它
-         * 单独打一次 `GET /`。现在内存 + [ModuleUploadPrefs.readLimits] 磁盘双缓存，
-         * 只有真正需要上限且缓存过期时才发请求。
+         * 上限现在读的是站点静态文件 `data/limits.json`（[ModuleContribution.LIMITS_URL]），
+         * 不再请求会消耗 Worker 额度的 `GET /`；保留 24 小时双缓存只是省一次静态请求，
+         * 改完静态文件后最迟一天（或清缓存 / 重装）App 读到的就是新值。
+         * 只有真正需要上限且缓存过期时才去读这个静态文件。
          */
         const val LIMITS_TTL_MS = 24 * 60 * 60 * 1000L
 

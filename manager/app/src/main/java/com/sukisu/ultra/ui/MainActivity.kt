@@ -828,6 +828,12 @@ class MainActivity : ComponentActivity() {
                                 entry<Route.ModuleUpload>(swipeDismiss = swipeDismiss) {
                                     ModuleUploadScreen(sharedUploadViewModel ?: viewModel())
                                 }
+                                entry<Route.ModuleUploadForm>(swipeDismiss = swipeDismiss) {
+                                    ModuleUploadScreen(
+                                        viewModel = sharedUploadViewModel ?: viewModel(),
+                                        isFormRoute = true,
+                                    )
+                                }
                                 entry<Route.ModuleUploadHistory>(swipeDismiss = swipeDismiss) {
                                     ModuleUploadHistoryScreen(sharedUploadViewModel ?: viewModel())
                                 }

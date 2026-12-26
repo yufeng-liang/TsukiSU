@@ -155,8 +155,9 @@ object ModuleUploadRules {
      * 这一趟该送去服务端的行（[CHECK_CAP] 之前的那批候选）。
      *
      * 判据只有两句：**本趟已经碰过的行不再入候选**（[askedThisRun]），以及没有 [force] 时
-     * 「还没有结论（[UploadRow.status] == null）且没被问过（不在 [checkedIds]）」。失败的行会从
-     * [checkedIds] 撤下来，所以下一趟还会被捞回去重问。
+     * 「还没有确定结论（[UploadRow.status] 为 null 或 UNKNOWN）且没被问过（不在 [checkedIds]）」。
+     * 失败的行会从 [checkedIds] 撤下来，所以下一趟还会被捞回去重问；[checkedIds] 里已有的
+     * 行本趟不重复问，保证同一趟对每一行最多发一次请求。
      *
      * 这两句合起来就是终止性的来源：行数有限、[askedThisRun] 只增不减，所以 ViewModel 那个
      * 「一直续查到没有候选」的循环必然停下来；`force`（手动刷新）无视已有结论，但同样绕不过
@@ -174,7 +175,7 @@ object ModuleUploadRules {
     ): List<UploadRow> = rows.asSequence()
         .filter { row ->
             row.id !in askedThisRun &&
-                (force || (row.status == null && row.id !in checkedIds))
+                (force || (row.status.let { it == null || it == CheckStatus.UNKNOWN } && row.id !in checkedIds))
         }
         .take(cap)
         .toList()
@@ -349,6 +350,123 @@ object ModuleUploadRules {
         sourceProblem(item.source) == SourceProblem.OK ||
             repoProblem(item.repoUrl) == RepoProblem.OK ||
             item.indexRepoUrl.isNotBlank()
+
+    /**
+     * 「资料完整度」的 7 个评估项，顺序与网页端保持一致。
+     *
+     * 它只做鼓励与定位，**不参与提交闸门**：缺了只会少一颗星，不会拦住上传。
+     * 模块名称是必填项（缺了本来就过不了 [blockers]），其余六项都是建议填写。
+     */
+    enum class CompletenessField(val required: Boolean) {
+        NAME(true),
+        AUTHOR(false),
+        AUTHOR_COOLAPK(false),
+        AUTHOR_GITHUB(false),
+        DESCRIPTION(false),
+        SOURCE(false),
+        REPO(false),
+    }
+
+    enum class CompletenessState {
+        /** 已填写且格式正确。 */
+        OK,
+
+        /** 还没填。 */
+        MISSING,
+
+        /** 填了但格式不对，需要修正。 */
+        BAD,
+    }
+
+    data class CompletenessItem(
+        val field: CompletenessField,
+        val state: CompletenessState,
+    ) {
+        val ok: Boolean get() = state == CompletenessState.OK
+        val bad: Boolean get() = state == CompletenessState.BAD
+    }
+
+    data class Completeness(val items: List<CompletenessItem>) {
+        val filled: Int = items.count { it.ok }
+        val total: Int = items.size
+        val allOk: Boolean get() = filled == total
+
+        /** 还空着的建议项（不含必填的名称）。 */
+        val missingSuggested: List<CompletenessItem>
+            get() = items.filter { !it.field.required && it.state == CompletenessState.MISSING }
+
+        val badCount: Int get() = items.count { it.bad }
+        val pendingCount: Int get() = items.count { !it.ok }
+        val fraction: Float get() = if (total == 0) 0f else filled.toFloat() / total
+    }
+
+    /**
+     * 按网页端同一套口径评估当前这一枚模块的资料完整度。
+     *
+     * 作者主页与源码仓库在 App 里会从索引预填进输入框；用户清空后服务端仍会沿用旧值，
+     * 所以这里把 [UploadZip.indexAuthorCoolapkUrl] / [UploadZip.indexAuthorGithubUrl] /
+     * [UploadZip.indexRepoUrl] 也算作已有，避免出现「明明会沿用却提示待完善」。
+     */
+    fun completenessOf(item: UploadZip): Completeness {
+        val authorCoolapk = when {
+            item.authorCoolapkUrl.isNotBlank() ->
+                if (authorCoolapkProblem(item.authorCoolapkUrl) == AuthorProblem.OK) {
+                    CompletenessState.OK
+                } else {
+                    CompletenessState.BAD
+                }
+
+            item.indexAuthorCoolapkUrl.isNotBlank() -> CompletenessState.OK
+            else -> CompletenessState.MISSING
+        }
+        val authorGithub = when {
+            item.authorGithubUrl.isNotBlank() ->
+                if (authorGithubProblem(item.authorGithubUrl) == AuthorProblem.OK) {
+                    CompletenessState.OK
+                } else {
+                    CompletenessState.BAD
+                }
+
+            item.indexAuthorGithubUrl.isNotBlank() -> CompletenessState.OK
+            else -> CompletenessState.MISSING
+        }
+        val repo = when {
+            item.repoUrl.isNotBlank() ->
+                if (repoProblem(item.repoUrl) == RepoProblem.OK) {
+                    CompletenessState.OK
+                } else {
+                    CompletenessState.BAD
+                }
+
+            item.indexRepoUrl.isNotBlank() -> CompletenessState.OK
+            else -> CompletenessState.MISSING
+        }
+        val source = when (sourceProblem(item.source)) {
+            SourceProblem.OK -> CompletenessState.OK
+            SourceProblem.EMPTY -> CompletenessState.MISSING
+            SourceProblem.NOT_COOLAPK -> CompletenessState.BAD
+        }
+        return Completeness(
+            listOf(
+                CompletenessItem(
+                    CompletenessField.NAME,
+                    if (item.name.isBlank()) CompletenessState.MISSING else CompletenessState.OK,
+                ),
+                CompletenessItem(
+                    CompletenessField.AUTHOR,
+                    if (item.author.isBlank()) CompletenessState.MISSING else CompletenessState.OK,
+                ),
+                CompletenessItem(CompletenessField.AUTHOR_COOLAPK, authorCoolapk),
+                CompletenessItem(CompletenessField.AUTHOR_GITHUB, authorGithub),
+                CompletenessItem(
+                    CompletenessField.DESCRIPTION,
+                    if (item.description.isBlank()) CompletenessState.MISSING else CompletenessState.OK,
+                ),
+                CompletenessItem(CompletenessField.SOURCE, source),
+                CompletenessItem(CompletenessField.REPO, repo),
+            )
+        )
+    }
 
     /** 出处校验结论。 */
     enum class SourceProblem {
