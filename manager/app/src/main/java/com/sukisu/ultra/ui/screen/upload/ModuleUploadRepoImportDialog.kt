@@ -212,7 +212,7 @@ private class RepoImportController(
                 return@launch
             }
             state.ticket = ticket
-            poll(ticket)
+            poll(ticket, allowChoose = true)
         }
     }
 
@@ -238,7 +238,7 @@ private class RepoImportController(
                 state.phase = RepoImportPhase.ERROR
                 return@launch
             }
-            poll(ticket)
+            poll(ticket, allowChoose = false)
         }
     }
 
@@ -256,59 +256,49 @@ private class RepoImportController(
      * null（404 分支未推、镜像未缓存、网络抖动、脏 JSON）一律继续等；
      * 客户端总预算 [PREPARE_POLL_TIMEOUT_MS] 到点后给可重试的超时错误。
      */
-    private suspend fun poll(ticket: String) {
+    private suspend fun poll(ticket: String, allowChoose: Boolean) {
         val deadline = System.currentTimeMillis() + PREPARE_POLL_TIMEOUT_MS
         while (scope.isActive) {
             delay(POLL_INTERVAL_MS)
             val status = ModuleContribution.repoImportStatus(ticket)
-            when {
-                status == null -> Unit
+            // 状态判定全部在纯函数 decideRepoImportPoll（有 JVM 单测钉着）；这里只把结果
+            // 写回弹窗状态 / 触发 onReady。超时是时间策略，留在协程编排层。
+            when (val step = decideRepoImportPoll(
+                status = status,
+                allowChoose = allowChoose,
+                ticket = ticket,
+                fallbackRepoUrl = state.repoUrl.trim(),
+            )) {
+                RepoImportPollStep.Wait -> Unit
 
-                status.isChoose -> {
-                    if (status.candidates.isEmpty()) {
-                        state.error = text(R.string.module_upload_repo_import_choose_required)
-                        state.phase = RepoImportPhase.ERROR
-                        return
-                    }
-                    state.candidates = status.candidates
+                is RepoImportPollStep.ShowCandidates -> {
+                    state.candidates = step.candidates
                     state.phase = RepoImportPhase.CHOOSE
                     return
                 }
 
-                status.isReady -> {
-                    val module = status.module
-                    val sha = status.sha256.trim().lowercase()
-                    if (module == null || module.id.isBlank() ||
-                        !SHA256_RE.matches(sha) || status.size <= 0L
-                    ) {
-                        state.error = text(R.string.module_upload_repo_import_not_ready)
-                        state.phase = RepoImportPhase.ERROR
-                        return
-                    }
-                    val remote = RemoteZip(
-                        ticket = ticket,
-                        // status.repo 是 Worker 归一化后的 owner/repo；缺失时回退用户输入。
-                        repoUrl = status.repo.takeIf { it.isNotBlank() }
-                            ?: state.repoUrl.trim(),
-                        sha256 = sha,
-                        size = status.size,
-                    )
-                    onReadyProvider()(remote, module)
-                    return
-                }
-
-                status.isError -> {
-                    state.error = ModuleContribution.repoImportErrorCopy(
-                        status = 200,
-                        code = status.code.ifBlank { null },
-                        serverError = status.message.ifBlank { null },
-                    )
+                is RepoImportPollStep.ChooseRequired -> {
+                    state.error = step.error
                     state.phase = RepoImportPhase.ERROR
                     return
                 }
 
-                // queued / resolving / archiving：继续等。
-                else -> Unit
+                is RepoImportPollStep.Ready -> {
+                    onReadyProvider()(step.remoteZip, step.module)
+                    return
+                }
+
+                is RepoImportPollStep.NotReady -> {
+                    state.error = step.error
+                    state.phase = RepoImportPhase.ERROR
+                    return
+                }
+
+                is RepoImportPollStep.Failed -> {
+                    state.error = step.error
+                    state.phase = RepoImportPhase.ERROR
+                    return
+                }
             }
             if (System.currentTimeMillis() >= deadline) {
                 state.error = text(R.string.module_upload_repo_import_timeout)
@@ -321,7 +311,6 @@ private class RepoImportController(
     private companion object {
         const val POLL_INTERVAL_MS = 3_000L
         const val PREPARE_POLL_TIMEOUT_MS = 240_000L
-        val SHA256_RE = Regex("^[0-9a-f]{64}$")
     }
 }
 

@@ -535,6 +535,28 @@ class ModuleContributionTest {
         override fun resumeWith(result: Result<Any?>) = Unit
     }
 
+    // ── repo-import status.json 解析 ───────────────────────────────────────
+
+    @Test
+    fun `repo import done status reads pr from nested result`() {
+        val status = ModuleContribution.parseRepoImportStatusBody(
+            """{"state":"done","ticket":"0123456789abcdef0123456789abcdef","result":{"pr":"https://github.com/SukiSU-Community/modules-repo/pull/42"}}"""
+        )
+        assertEquals("done", status?.state)
+        assertEquals("https://github.com/SukiSU-Community/modules-repo/pull/42", status?.pr)
+    }
+
+    @Test
+    fun `repo import status keeps top level pr fallback and rejects missing state`() {
+        assertEquals(
+            "https://github.com/o/r/pull/7",
+            ModuleContribution.parseRepoImportStatusBody(
+                """{"state":"done","pr":"https://github.com/o/r/pull/7"}"""
+            )?.pr,
+        )
+        assertNull(ModuleContribution.parseRepoImportStatusBody("""{"result":{"pr":"x"}}"""))
+    }
+
     // ── submitModule 的本地「文件变了」对比 ─────────────────────────────────
 
     @Test

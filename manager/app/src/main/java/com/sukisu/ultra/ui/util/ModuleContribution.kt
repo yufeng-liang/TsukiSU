@@ -871,34 +871,41 @@ object ModuleContribution {
         }
         response.use { resp ->
             if (!resp.isSuccessful) return null
-            val body = resp.body.string()
-            val json = runCatching { JSONObject(body) }.getOrNull() ?: return null
-            val state = json.optString("state").trim()
-            // 没有 state 的 JSON 不是契约里的 status.json（可能是镜像错误页），按没读到处理。
-            if (state.isEmpty()) return null
-            return RepoImportStatus(
-                state = state,
-                ticket = json.optString("ticket"),
-                repo = json.optString("repo"),
-                candidates = parseRepoImportCandidates(json.optJSONArray("candidates")),
-                module = json.optJSONObject("module")?.let { m ->
-                    RepoImportModule(
-                        id = m.optString("id"),
-                        name = m.optString("name"),
-                        version = m.optString("version"),
-                        versionCode = m.optLong("versionCode"),
-                        author = m.optString("author"),
-                        description = m.optString("description"),
-                        updateJson = m.optString("updateJson"),
-                    )
-                },
-                sha256 = json.optString("sha256").trim().lowercase(Locale.ROOT),
-                size = json.optLong("size", 0L),
-                message = json.optString("message"),
-                code = json.optString("code").trim(),
-                pr = json.optString("pr").takeIf { it.isNotBlank() },
-            )
+            return parseRepoImportStatusBody(resp.body.string())
         }
+    }
+
+    /** 纯 JSON → [RepoImportStatus]：单独暴露给单测，避免状态字段口径只在真机网络路径里验证。 */
+    internal fun parseRepoImportStatusBody(body: String): RepoImportStatus? {
+        val json = runCatching { JSONObject(body) }.getOrNull() ?: return null
+        val state = json.optString("state").trim()
+        // 没有 state 的 JSON 不是契约里的 status.json（可能是镜像错误页），按没读到处理。
+        if (state.isEmpty()) return null
+        // done 状态的 PR 地址在 result.pr（Action 写出的嵌套对象）；兼容顶层 pr。
+        val pr = json.optString("pr").takeIf { it.isNotBlank() }
+            ?: json.optJSONObject("result")?.optString("pr")?.takeIf { it.isNotBlank() }
+        return RepoImportStatus(
+            state = state,
+            ticket = json.optString("ticket"),
+            repo = json.optString("repo"),
+            candidates = parseRepoImportCandidates(json.optJSONArray("candidates")),
+            module = json.optJSONObject("module")?.let { m ->
+                RepoImportModule(
+                    id = m.optString("id"),
+                    name = m.optString("name"),
+                    version = m.optString("version"),
+                    versionCode = m.optLong("versionCode"),
+                    author = m.optString("author"),
+                    description = m.optString("description"),
+                    updateJson = m.optString("updateJson"),
+                )
+            },
+            sha256 = json.optString("sha256").trim().lowercase(Locale.ROOT),
+            size = json.optLong("size", 0L),
+            message = json.optString("message"),
+            code = json.optString("code").trim(),
+            pr = pr,
+        )
     }
 
     private fun parseRepoImportCandidates(arr: JSONArray?): List<RepoImportCandidate> {

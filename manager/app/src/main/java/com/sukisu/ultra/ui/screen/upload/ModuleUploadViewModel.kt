@@ -1834,7 +1834,21 @@ class ModuleUploadViewModel(
         // 而用户明明已经填好了一切、也早就验证过身份 —— 所以令牌在，承诺就视为已同意。
         val uploadLevel = stored.level !in 0..1
         _formState.update {
-            it.copy(session = stored, sessionChecking = true, consent = it.consent || uploadLevel)
+            it.copy(
+                session = stored,
+                sessionChecking = true,
+                consent = it.consent || uploadLevel,
+                // 上传令牌在本地恢复时就把 uid/uidState 对齐：否则在首次 /session/check
+                // 返回前的窗口里（或它 Unavailable 时）uid 为空，sessionMatchesUid 为 false，
+                // 仓库导入弹窗会误判成「需要核实身份」并把用户踢去身份页。
+                // 令牌真失效时由服务端 401 兜底，安全边界不变。
+                uid = if (uploadLevel) stored.uid else it.uid,
+                uidState = if (uploadLevel) {
+                    CoolapkUidState.Verified(stored.nickname, stored.avatar)
+                } else {
+                    it.uidState
+                },
+            )
         }
         // 磁盘上有令牌就先把人放进列表：核实要出网，慢网下（超时八秒）把人钉在身份页
         // 盯着「为什么要验证」没有道理 —— 他本来就已经验过。核实回 Invalid 会把他退回
