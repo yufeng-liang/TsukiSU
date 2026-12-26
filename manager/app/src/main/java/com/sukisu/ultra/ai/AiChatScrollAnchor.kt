@@ -1,8 +1,11 @@
 package com.sukisu.ultra.ai
 
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.lazy.LazyListLayoutInfo
 import androidx.compose.foundation.lazy.LazyListState
@@ -84,6 +87,22 @@ internal class AiChatScrollAnchorState(val followReply: Boolean) {
     /** 下一次滚到底部是否用动画（点「回到底部」按钮时为 true，发送时直接到位） */
     internal var animateToTail = false
 
+    /**
+     * 键盘高度变化 [delta] 时列表能不能跟着滚，对齐 RikkaHub 的 `allowsImeScroll`。
+     *
+     * - 发送/回到底部正在程序化滚动（[scrollPending]）时不跟随：发送时键盘正在收起，
+     *   跟着往回滚会打断滚到锚点的动画，甚至让消息停在半路；
+     * - 已置顶时收起键盘（delta < 0）也不回滚，避免把锚点挤下去；弹出键盘照常上滚，
+     *   让末尾露在键盘上面；
+     * - 跟随模式下用户已经往上滑看历史（[atBottom] 为 false）时不跟着键盘滚动，
+     *   否则每次弹出/收起键盘阅读位置都会跳一个键盘高度。
+     */
+    internal fun allowsImeScroll(delta: Int): Boolean = when {
+        scrollPending -> false
+        pinned -> delta > 0
+        else -> atBottom
+    }
+
     /** 回到末尾并恢复跟随：点「回到底部」按钮、弹出需要确认的卡片时调用 */
     fun resetToTail(animate: Boolean = false) {
         nodeKey = null
@@ -105,6 +124,10 @@ internal class AiChatScrollAnchorState(val followReply: Boolean) {
         // 无论跟随还是置顶，发送后都要由代码自己落到新位置，先恢复跟随态，避免旧的上滑状态让按钮残留。
         atBottom = true
         if (followReply) {
+            // 和置顶模式一样在落位前标记 scrollPending：发送会收起键盘，
+            // 期间不能让键盘高度变化带着列表滚动，否则会抢在「回到底部」之前把列表拉走。
+            pinned = false
+            scrollPending = true
             scrollRequest++
             return
         }
@@ -278,6 +301,9 @@ internal fun AiChatScrollAnchorState.rememberAnchorMinHeight(
     isSending: Boolean,
 ): IntState {
     val minHeight = remember { mutableIntStateOf(0) }
+    // 键盘高度变化时按差值滚动列表（与 RikkaHub 的 ImeLazyListAutoScroller 对齐），
+    // 列表自身同时挂 imePadding 让出键盘区域，这样末尾才能停在输入区上方而不是被键盘盖住。
+    ImeLazyListAutoScroller(lazyListState = listState, canScroll = { delta -> allowsImeScroll(delta) })
     val currentKeys by rememberUpdatedState(entryKeys)
     val currentOffset by rememberUpdatedState(listOffset)
     val anchorIndex by remember {
@@ -326,6 +352,7 @@ internal fun AiChatScrollAnchorState.rememberAnchorMinHeight(
 
     LaunchedEffect(scrollRequest) {
         if (scrollRequest == 0) return@LaunchedEffect
+        val request = scrollRequest
         try {
             // 等新消息排进列表、空白按新锚点算好，不然内容不够长滚不到顶
             withFrameNanos { }
@@ -367,8 +394,12 @@ internal fun AiChatScrollAnchorState.rememberAnchorMinHeight(
             // 滚动途中空白还在变，落点差一点的话下面会校正
             pinned = true
         } finally {
-            scrollPending = false
-            animateToTail = false
+            // 连续触发滚动（例如刚点回到底部又立刻发送）时，旧协程被取消后的 finally
+            // 不能把新一次请求的 pending / 动画标记清掉。
+            if (scrollRequest == request) {
+                scrollPending = false
+                animateToTail = false
+            }
         }
     }
 
@@ -407,6 +438,34 @@ internal fun AiChatScrollAnchorState.rememberAnchorMinHeight(
     }
 
     return minHeight
+}
+
+/**
+ * 键盘高度变化时按差值滚动列表，对齐 RikkaHub `ImeAutoScroller.ImeLazyListAutoScroller`。
+ *
+ * 列表挂了 `imePadding()` 让出键盘后，视口底部被键盘顶上去，若当前停在末尾，
+ * 需要把滚动位置补上这块差值，末尾内容才会露在输入框上方而不是被键盘盖住。
+ * 和 RikkaHub 相比这里每次高度变化都更新基准值（包括归零），避免收起键盘后
+ * 基准停在旧高度、下次弹出同样高度的键盘时差值算成 0 而不滚动。
+ */
+@Composable
+internal fun ImeLazyListAutoScroller(
+    lazyListState: LazyListState,
+    canScroll: (delta: Int) -> Boolean = { true },
+) {
+    val ime = WindowInsets.ime
+    val density = LocalDensity.current
+    var imeHeight by remember { mutableIntStateOf(0) }
+    val currentCanScroll by rememberUpdatedState(canScroll)
+    LaunchedEffect(lazyListState, density) {
+        snapshotFlow { ime.getBottom(density) }.collect { keyboardHeight ->
+            val delta = keyboardHeight - imeHeight
+            imeHeight = keyboardHeight
+            if (delta != 0 && currentCanScroll(delta)) {
+                lazyListState.scrollBy(delta.toFloat())
+            }
+        }
+    }
 }
 
 private data class ScrollSignal(

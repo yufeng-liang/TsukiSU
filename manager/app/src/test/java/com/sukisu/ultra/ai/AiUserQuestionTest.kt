@@ -43,6 +43,15 @@ class AiUserQuestionTest {
     }
 
     @Test
+    fun legacyJsonMultipleFlagParsed() {
+        val args = json("""{"question":"主食?","options":["米饭","面条"],"multiple":true}""")
+        val parsed = parseAiUserQuestionsOrNull(args)
+
+        assertNotNull(parsed)
+        assertTrue(parsed!!.prompts.first().multiple)
+    }
+
+    @Test
     fun newJsonSupportsMultipleQuestionsAndFlags() {
         val args = json(
             """

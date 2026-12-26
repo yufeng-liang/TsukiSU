@@ -19,10 +19,15 @@ import javax.net.ssl.SSLContext
 import javax.net.ssl.TrustManager
 import javax.net.ssl.TrustManagerFactory
 import javax.net.ssl.X509TrustManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -41,6 +46,7 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
+import okhttp3.Call
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -1388,16 +1394,16 @@ object AiApiClient {
         val options = config.advancedOptions()
         // 非高级模式也保留默认重试预算（默认 1 次），覆盖偶发网络抖动；高级模式用用户配置值。
         val retries = if (config.advancedMode) options.retryCount else AiAdvancedOptions.DEFAULT.retryCount
-        val job = currentCoroutineContext()[Job]
         var attempt = 0
         while (true) {
             val call = clientFor(config).newCall(request)
-            var handle: kotlinx.coroutines.DisposableHandle? = null
-            handle = job?.invokeOnCompletion { cause ->
-                if (cause is kotlinx.coroutines.CancellationException) call.cancel()
-            }
+            // 协程取消必须立即映射到 call.cancel()。不能用 Job.invokeOnCompletion：它要等协程体
+            // 真正结束才回调，而协程体此刻正阻塞在 execute()/readUtf8Line() 里，要等这次 cancel
+            // 才能结束——结果就是点了停止，请求没断，模型继续输出并写进已经停止的消息。
+            val cancelWatcher = cancelCallOnCancel(call)
             try {
                 val candidate = call.execute()
+                currentCoroutineContext().ensureActive()
                 if (!candidate.isSuccessful && candidate.code in RETRYABLE_STATUS && attempt < retries) {
                     // 429/503 优先遵循响应头 Retry-After（秒数或 HTTP 日期），缺省再用固定退避。
                     val backoff = retryAfterMillis(candidate.header("Retry-After")) ?: (400L * (attempt + 1))
@@ -1413,7 +1419,8 @@ object AiApiClient {
                     return@withContext block(result)
                 }
             } catch (error: IOException) {
-                handle?.dispose()
+                // call.cancel() 触发的 SocketException 属于取消，不能当网络抖动重试。
+                currentCoroutineContext().ensureActive()
                 // 流/body 读取阶段出错：只有尚未产出任何增量时才在预算内重试，避免重复拼接。
                 if (attempt < retries && !progress.emittedAny) {
                     attempt++
@@ -1422,7 +1429,7 @@ object AiApiClient {
                 }
                 throw error
             } finally {
-                handle?.dispose()
+                cancelWatcher.cancel()
             }
         }
         @Suppress("UNREACHABLE_CODE")
@@ -1854,3 +1861,19 @@ private fun parsePemCertificates(pem: String): List<X509Certificate> {
     }
     return certificates
 }
+
+/**
+ * 给阻塞中的 OkHttp 调用挂一个「协程取消就 call.cancel()」的观察者。
+ *
+ * 用 Unconfined + UNDISPATCHED 是为了让取消时的 finally 在当前取消线程上立刻执行，
+ * 不等下一次调度；call.cancel() 会关闭底层 socket，把卡在 execute()/readUtf8Line()
+ * 的 IO 线程踢出来。
+ */
+internal fun CoroutineScope.cancelCallOnCancel(call: Call): Job =
+    launch(Dispatchers.Unconfined, start = CoroutineStart.UNDISPATCHED) {
+        try {
+            awaitCancellation()
+        } finally {
+            call.cancel()
+        }
+    }

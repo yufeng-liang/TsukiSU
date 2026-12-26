@@ -733,14 +733,12 @@ object AiSettings {
             showThinkingContent = p.getBoolean(KEY_SHOW_THINKING_CONTENT, true),
             autoCloseThinking = p.getBoolean(KEY_AUTO_CLOSE_THINKING, true),
             showTokenUsage = p.getBoolean(KEY_SHOW_TOKEN_USAGE, true),
+            // 与 RikkaHub 对齐：旧 enableAutoScroll 无法区分「默认开启」和「用户特意开启」，
+            // 因此不做迁移；没有保存过发送后滚动方式时统一按「跟随回复」处理。
             chatScrollMode = p.getString(KEY_CHAT_SCROLL_MODE, null)?.let { stored ->
                 runCatching { AiChatScrollMode.valueOf(stored) }.getOrNull()
-            } ?: if (p.getBoolean(KEY_ENABLE_AUTO_SCROLL, true)) {
-                AiChatScrollMode.FOLLOW_REPLY
-            } else {
-                AiChatScrollMode.PIN_MESSAGE
-            },
-            // 旧开关只作为迁移来源读入，不再作为 UI 真值。
+            } ?: AiChatScrollMode.FOLLOW_REPLY,
+            // 旧开关只保留字段兼容，不再参与发送后滚动方式的迁移或判断。
             enableAutoScroll = p.getBoolean(KEY_ENABLE_AUTO_SCROLL, true),
             temperature = p.getFloat(KEY_TEMPERATURE, 0.7f).coerceIn(0f, 2f),
             systemPrompt = p.getString(KEY_SYSTEM_PROMPT, "").orEmpty(),

@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ai
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -22,7 +24,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.runtime.Composable
@@ -32,6 +33,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
@@ -56,7 +58,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 
 /**
  * ask_user 问答面板（MIUIX 主题）。交互与 Material 版一致：
- * 左上角关闭（允许关闭时），右上角打勾提交（答案完整且未锁定时可点）；
+ * 顶部左侧是标题，右侧是「跳过」纯文字按钮（允许跳过时）和圆形主色提交按钮（打勾，答案完整且未锁定时可点）；
  * 点选项不会自动提交或关闭面板，单选 / 多选 / 多题 / 自定义输入都统一由打勾按钮提交。
  * 短选项多列排布；长选项独占一行带展开 / 收起；自定义输入独占一行并支持展开多行。
  */
@@ -100,31 +102,8 @@ fun AiQuestionPanelMiuix(
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (question.allowDismiss) {
-                IconButton(
-                    onClick = {
-                        if (locked) return@IconButton
-                        haptics.tap()
-                        onSubmit(null)
-                    },
-                    enabled = !locked,
-                    modifier = Modifier
-                        .size(36.dp)
-                        .semantics {
-                            role = Role.Button
-                            if (locked) disabled()
-                        },
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Close,
-                        contentDescription = stringResource(R.string.ai_question_dismiss),
-                        modifier = Modifier.size(18.dp),
-                        tint = colorScheme.onSurfaceVariantSummary,
-                    )
-                }
-            }
             Row(
-                modifier = Modifier.weight(1f).padding(start = 4.dp),
+                modifier = Modifier.weight(1f),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
@@ -148,25 +127,55 @@ fun AiQuestionPanelMiuix(
                     )
                 }
             }
-            IconButton(
-                onClick = {
-                    haptics.tap()
-                    submitIfComplete()
-                },
-                enabled = canSubmit,
+            if (question.allowDismiss) {
+                Text(
+                    text = stringResource(R.string.ai_question_skip),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(enabled = !locked, role = Role.Button) {
+                            haptics.tap()
+                            onSubmit(null)
+                        }
+                        .semantics {
+                            role = Role.Button
+                            if (locked) disabled()
+                        }
+                        .padding(horizontal = 8.dp, vertical = 8.dp),
+                    style = MiuixTheme.textStyles.body2,
+                    color = if (locked) {
+                        colorScheme.onSurfaceVariantSummary.copy(alpha = 0.38f)
+                    } else {
+                        colorScheme.onSurfaceVariantSummary
+                    },
+                )
+            }
+            Box(
                 modifier = Modifier
                     .size(36.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (canSubmit) {
+                            colorScheme.primary
+                        } else {
+                            colorScheme.surfaceContainerHighest
+                        },
+                    )
+                    .clickable(enabled = canSubmit, role = Role.Button) {
+                        haptics.tap()
+                        submitIfComplete()
+                    }
                     .semantics {
                         role = Role.Button
                         if (!canSubmit) disabled()
                     },
+                contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Check,
                     contentDescription = stringResource(R.string.ai_question_submit),
                     modifier = Modifier.size(20.dp),
                     tint = if (canSubmit) {
-                        colorScheme.primary
+                        colorScheme.onPrimary
                     } else {
                         colorScheme.onSurfaceVariantSummary.copy(alpha = 0.38f)
                     },
@@ -190,6 +199,7 @@ fun AiQuestionPanelMiuix(
                     AiQuestionOptionChipMiuix(
                         option = option,
                         selected = option in draft.selected[prompt.id].orEmpty(),
+                        multiple = prompt.multiple,
                         long = AiQuestionAnswering.isLongOption(option),
                         expanded = key in expandedOptions,
                         enabled = !locked,
@@ -236,6 +246,7 @@ fun AiQuestionPanelMiuix(
 private fun AiQuestionOptionChipMiuix(
     option: String,
     selected: Boolean,
+    multiple: Boolean,
     long: Boolean,
     expanded: Boolean,
     enabled: Boolean,
@@ -245,6 +256,7 @@ private fun AiQuestionOptionChipMiuix(
     val textColor = if (selected) colorScheme.onPrimaryContainer else colorScheme.onSurface
     val background = if (selected) colorScheme.primaryContainer else colorScheme.surfaceContainerHighest
     val borderColor = if (selected) colorScheme.primary else colorScheme.outline.copy(alpha = 0.45f)
+    val selectionRole = if (multiple) Role.Checkbox else Role.RadioButton
 
     if (!long) {
         val interaction = remember(option) { MutableInteractionSource() }
@@ -268,7 +280,7 @@ private fun AiQuestionOptionChipMiuix(
                     onClick = onToggle,
                 )
                 .semantics {
-                    role = Role.Checkbox
+                    role = selectionRole
                     this.selected = selected
                 }
                 .padding(horizontal = 14.dp, vertical = 6.dp),
@@ -297,11 +309,11 @@ private fun AiQuestionOptionChipMiuix(
                     .weight(1f)
                     .clickable(
                         enabled = enabled,
-                        role = Role.Checkbox,
+                        role = selectionRole,
                         onClick = onToggle,
                     )
                     .semantics {
-                        role = Role.Checkbox
+                        role = selectionRole
                         this.selected = selected
                     }
                     .padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),

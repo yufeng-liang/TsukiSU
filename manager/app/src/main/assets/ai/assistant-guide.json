@@ -1177,8 +1177,8 @@
     ]
    },
    "body": {
-    "en": "ask_user is how the assistant asks you a question; it is not an approval. It submits one question with 2 to 6 options, the app shows them above the input box, and unless allow_custom is false you can type your own answer. It has no side effects and does not mean you approved anything. The guide tells the assistant to use it whenever a route must be chosen (back up first, or edit first) instead of listing A/B/C in prose. After you answer, the same task continues; if you dismiss it, the turn stops until you send another message.",
-    "zh": "ask_user 是助手向你提问的工具，不是审批。它提交一个问题和 2 到 6 个选项，App 把选项显示在输入框上方，除非把 allow_custom 设为 false，否则你还能自己输入答案。它没有副作用，也不代表你同意了任何操作。指南要求助手在需要你选路线时用它，例如「先备份还是先改」，而不是在正文里列 A、B、C。你回答之后助手会继续同一轮任务；如果点掉不答，这一轮就停在那里，需要重新发一条消息推动它。"
+    "en": "ask_user is how the assistant asks you a question; it is not an approval. It submits one question with 2 to 6 options, single-select by default; set multiple to true when you may choose more than one. The app shows the options above the input box, and unless allow_custom is false you can type your own answer. It has no side effects and does not mean you approved anything. The guide tells the assistant to use it whenever a route must be chosen (back up first, or edit first) instead of listing A/B/C in prose. After you answer, the same task continues; if you press Skip, the turn stops until you send another message.",
+    "zh": "ask_user 是助手向你提问的工具，不是审批。它提交一个问题和 2 到 6 个选项，默认单选；把 multiple 设为 true 时可以选择多项。App 把选项显示在输入框上方，除非把 allow_custom 设为 false，否则你还能自己输入答案。它没有副作用，也不代表你同意了任何操作。指南要求助手在需要你选路线时用它，例如「先备份还是先改」，而不是在正文里列 A、B、C。你回答之后助手会继续同一轮任务；如果点「跳过」，这一轮就停在那里，需要重新发一条消息推动它。"
    },
    "related": [
     "tools-visibility",

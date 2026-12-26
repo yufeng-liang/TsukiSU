@@ -20,6 +20,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import android.os.SystemClock
 import androidx.compose.runtime.Immutable
@@ -580,6 +581,9 @@ class AiChatViewModel : ViewModel() {
     private val reasoningBufferLock = Any()
     private var reasoningBufferId: String? = null
     private var reasoningLastFlushAt = 0L
+    // 兜底补刷：没有新 chunk 到达时，按间隔把缓冲里的尾巴刷到 UI。
+    private val bufferedFlushLock = Any()
+    private var bufferedFlushJob: Job? = null
     private var approvalDeferred: CompletableDeferred<Boolean>? = null
     private var questionDeferred: CompletableDeferred<String?>? = null
     private var historyGeneration = 0
@@ -1137,6 +1141,10 @@ class AiChatViewModel : ViewModel() {
     private fun reloadAfterRestore(config: AiConfig, search: AiSearchConfig) {
         val oldState = _uiState.value
         persistDraftSnapshot(oldState.activeSessionId, oldState)
+        // 恢复会整体替换会话：先停掉仍在后台跑的旧流并丢弃未刷完的缓冲，
+        // 否则旧补刷定时器醒来后会把旧增量写到恢复出来的会话上（甚至追加一条永远生成中的消息）。
+        stop()
+        clearBufferedStreamData()
         historyGeneration++
         suggestionGeneration++
         suggestionRequestedGeneration = -1
@@ -2641,6 +2649,7 @@ class AiChatViewModel : ViewModel() {
         // 纯提问（ask_user）轮次单独计数：它不消耗动作工具预算，但也要有兜底，
         // 防止模型反复追问让外层 while(true) 一直挂住（见审查 P2-8）。
         var questionRounds = 0
+        val runJob = currentCoroutineContext()[Job]
         val turnId = newId()
         var turnUsage: AiUsage? = null
         // 整轮口径的计时：首轮起点、各轮吐字时长之和、首轮的 TTFT。
@@ -2665,7 +2674,9 @@ class AiChatViewModel : ViewModel() {
                 if (firstTokenAt == 0L) firstTokenAt = SystemClock.uptimeMillis()
             }
             val reasoningSink: (String) -> Unit = reasoningSink@{ chunk ->
-                if (generation != historyGeneration) return@reasoningSink
+                // runJob 被 stop() 取消后立刻停止接收：即使底层连接有残包晚到，也不能再往
+                // 已经被标成「已停止生成」的消息里追加内容。
+                if (generation != historyGeneration || runJob?.isActive != true) return@reasoningSink
                 markFirstToken()
                 // 思考耗时从第一段推理算到正文开始，排队/建环境的时间不计进来；
                 // 这段等待由用量卡里的「首字延迟」单独展示。
@@ -2680,7 +2691,7 @@ class AiChatViewModel : ViewModel() {
             }
             val tools = if (config.toolCalling) AiTools.specsFor(config) else emptyList()
             val deltaSink: (String) -> Unit = deltaSink@{ chunk ->
-                if (generation != historyGeneration) return@deltaSink
+                if (generation != historyGeneration || runJob?.isActive != true) return@deltaSink
                 markFirstToken()
                 if (firstContentAt == 0L) firstContentAt = SystemClock.uptimeMillis()
                 started = true
@@ -2700,7 +2711,9 @@ class AiChatViewModel : ViewModel() {
                     onReasoning = reasoningSink,
                     // 只回工具调用、没有正文/思考的轮次：第一帧 tool_calls 也要记成首 token，
                     // 否则这一轮的首字时刻为空，TTFT 和生成耗时会失真。
-                    onToolCallDelta = { if (generation == historyGeneration) markFirstToken() },
+                    onToolCallDelta = {
+                        if (generation == historyGeneration && runJob?.isActive == true) markFirstToken()
+                    },
                 )
             } catch (error: AiApiException) {
                 val rejectedTools = !started && requestTools.isNotEmpty() &&
@@ -2715,7 +2728,9 @@ class AiChatViewModel : ViewModel() {
                     maxTokens = config.advancedOptions().maxOutputTokens,
                     onDelta = deltaSink,
                     onReasoning = reasoningSink,
-                    onToolCallDelta = { if (generation == historyGeneration) markFirstToken() },
+                    onToolCallDelta = {
+                        if (generation == historyGeneration && runJob?.isActive == true) markFirstToken()
+                    },
                 )
             }
 
@@ -3381,7 +3396,13 @@ class AiChatViewModel : ViewModel() {
                 streamBuffer.toString().also { streamBuffer.setLength(0) }
             }
         }
-        if (pending != null) writeAssistantDelta(id, pending)
+        if (pending != null) {
+            writeAssistantDelta(id, pending)
+        } else {
+            // 没到合并间隔先压在缓冲里；万一之后没有新 chunk（网关攒包/模型停顿），
+            // 靠这个定时补刷把最后一批字显示出来，不能让尾巴一直藏着。
+            scheduleBufferedFlush(STREAM_FLUSH_INTERVAL_MS)
+        }
     }
 
     /** 把缓冲里没写完的尾巴立刻补上：流结束、切工具轮次前都要调，否则会丢最后几个字。 */
@@ -3415,7 +3436,11 @@ class AiChatViewModel : ViewModel() {
                 reasoningBuffer.toString().also { reasoningBuffer.setLength(0) }
             }
         }
-        if (pending != null) writeAssistantReasoning(id, pending)
+        if (pending != null) {
+            writeAssistantReasoning(id, pending)
+        } else {
+            scheduleBufferedFlush(REASONING_FLUSH_INTERVAL_MS)
+        }
     }
 
     private fun flushAssistantReasoning() {
@@ -3432,6 +3457,55 @@ class AiChatViewModel : ViewModel() {
         }
         if (pending != null) writeAssistantReasoning(pending.first, pending.second)
     }
+
+    /**
+     * 缓冲刷新兜底定时器：到点主动把思考和正文缓冲各刷一次。
+     *
+     * 已经有一个待执行的补刷任务就复用，避免高频 chunk 逐个排队协程；
+     * 最坏情况是思考缓冲安排了 100ms 的任务后马上切到正文，正文尾巴最多晚 50ms 左右出现。
+     */
+    private fun scheduleBufferedFlush(delayMs: Long, generation: Int = historyGeneration) {
+        synchronized(bufferedFlushLock) {
+            if (bufferedFlushJob?.isActive == true) return
+            bufferedFlushJob = viewModelScope.launch {
+                delay(delayMs)
+                if (generation != historyGeneration) {
+                    synchronized(bufferedFlushLock) { bufferedFlushJob = null }
+                    // 旧代际的尾巴不能刷进新会话；若新会话已有自己的缓冲，交给下一个定时器。
+                    if (hasBufferedStreamData()) scheduleBufferedFlush(delayMs)
+                    return@launch
+                }
+                flushAssistantReasoning()
+                flushAssistantDelta()
+                synchronized(bufferedFlushLock) { bufferedFlushJob = null }
+                // 刚好在 flush 之后又进来一批新缓冲：它当时看到旧任务还在执行就没排新任务，
+                // 这里补排一次，避免尾巴失去定时兜底。
+                if (hasBufferedStreamData()) scheduleBufferedFlush(delayMs)
+            }
+        }
+    }
+
+    /** 取消待执行的补刷定时器并清空思考/正文缓冲（会话整体替换时用）。 */
+    private fun clearBufferedStreamData() {
+        synchronized(bufferedFlushLock) {
+            bufferedFlushJob?.cancel()
+            bufferedFlushJob = null
+        }
+        synchronized(streamBufferLock) {
+            streamBuffer.setLength(0)
+            streamBufferId = null
+            streamLastFlushAt = 0L
+        }
+        synchronized(reasoningBufferLock) {
+            reasoningBuffer.setLength(0)
+            reasoningBufferId = null
+            reasoningLastFlushAt = 0L
+        }
+    }
+
+    private fun hasBufferedStreamData(): Boolean =
+        synchronized(streamBufferLock) { streamBuffer.isNotEmpty() } ||
+            synchronized(reasoningBufferLock) { reasoningBuffer.isNotEmpty() }
 
     private fun writeAssistantReasoning(id: String, chunk: String) {
         val now = SystemClock.uptimeMillis()

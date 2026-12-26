@@ -431,6 +431,17 @@ fun AiChatMiuix(
             val lastAssistantId = remember(state.messages) {
                 state.messages.lastOrNull { it.role == AiMessageRole.ASSISTANT }?.id
             }
+            // 重启后错误卡片不落盘，最后只剩一条没有回复的用户消息；
+            // 仅当真正空闲时给这一条加轻量提示，发送中/等待回复中不显示。
+            val lastUnansweredUserMessageId = remember(state.messages, state.isSending) {
+                if (state.isSending) {
+                    null
+                } else {
+                    state.messages.lastOrNull()
+                        ?.takeIf { it.role == AiMessageRole.USER }
+                        ?.id
+                }
+            }
             // 这两个查询本身是内存计算，但流式期间整页每 50ms 重组一次，
             // 每次都会重新 buildList / firstOrNull；按配置缓存住，配置不变就不重算。
             val activeModel = remember(state.config) { AiSettings.activeModel(state.config) }
@@ -460,6 +471,9 @@ fun AiChatMiuix(
                 userScrollEnabled = state.messages.isNotEmpty(),
                 modifier = Modifier
                     .fillMaxSize()
+                    // 与 Material 侧对齐：列表视口避开键盘，配合 ImeLazyListAutoScroller 按键盘差值补滚，
+                    // 末尾内容和置顶回复不会被键盘盖住。
+                    .imePadding()
                     .overScrollVertical()
                     .scrollEndHaptic()
                     .clearFocusOnPress(pageFocusManager)
@@ -526,6 +540,7 @@ fun AiChatMiuix(
                             SelectionContainer(modifier = Modifier.fillMaxWidth()) {
                                 AiMessageBubbleMiuix(
                                     message = entry.message,
+                                    showNoReplyHint = entry.message.id == lastUnansweredUserMessageId,
                                     onEditResend = actions.onEditResend,
                                     editingMessageId = state.editingMessageId,
                                     editingText = state.editingText,
@@ -1562,9 +1577,41 @@ private fun AiSetupCardMiuix(
     }
 }
 
+/**
+ * 用户消息旁的轻量状态标记：上次请求失败/中断后重启，错误卡片不会落盘，
+ * 用这枚不抢眼的小胶囊告诉用户「这条消息没有收到回复」。
+ */
+@Composable
+private fun AiNoReplyHintMiuix(modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(50)
+    Row(
+        modifier = modifier
+            .clip(shape)
+            .background(colorScheme.surfaceContainerHigh.copy(alpha = 0.82f))
+            .border(0.5.dp, colorScheme.outline.copy(alpha = 0.18f), shape)
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.History,
+            contentDescription = null,
+            modifier = Modifier.size(12.dp),
+            tint = colorScheme.onSurfaceVariantSummary.copy(alpha = 0.78f),
+        )
+        Text(
+            text = stringResource(R.string.ai_no_reply_hint),
+            style = MiuixTheme.textStyles.footnote2.copy(fontWeight = FontWeight.Medium),
+            color = colorScheme.onSurfaceVariantSummary,
+            maxLines = 1,
+        )
+    }
+}
+
 @Composable
 private fun AiMessageBubbleMiuix(
     message: AiChatMessage,
+    showNoReplyHint: Boolean = false,
     onEditResend: (String, String) -> Unit = { _, _ -> },
     editingMessageId: String? = null,
     editingText: String = "",
@@ -1621,6 +1668,9 @@ private fun AiMessageBubbleMiuix(
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    if (showNoReplyHint) {
+                        AiNoReplyHintMiuix(modifier = Modifier.padding(end = 6.dp))
+                    }
                     IconButton(
                         onClick = {
                             haptics.tap()

@@ -208,7 +208,7 @@
   <string name="ai_question_custom_hint">Or type a custom answer</string>
   <string name="ai_question_expand">Expand</string>
   <string name="ai_question_collapse">Collapse</string>
-  <string name="ai_question_dismiss">Dismiss question</string>
+  <string name="ai_question_skip">Skip</string>
   <string name="ai_question_submit">Submit answers</string>
   <string name="ai_status_waiting_choice">Waiting for your choice</string>
   <string name="ai_local_network_permission_denied">Local network access is required for this AI server. Allow Nearby devices for TsukiSU in system settings, then try again.</string>
@@ -892,6 +892,7 @@
   <string name="ai_error_retry">Retry</string>
   <string name="ai_error_copy">Copy error details</string>
   <string name="ai_error_dismiss">Dismiss error</string>
+  <string name="ai_no_reply_hint">No reply last time</string>
   <string name="ai_error_action_retry">Retry</string>
   <string name="ai_error_action_open_ai_settings">Check AI settings</string>
   <string name="ai_error_action_open_write_permissions">Review write permissions</string>

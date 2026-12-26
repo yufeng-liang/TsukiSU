@@ -1592,7 +1592,7 @@ object AiTools {
             - Do not repeat a call with the same arguments. If a call fails, read the error: fix the arguments and retry once, use another source, or report the limitation. Permission-required results are not failures to retry: explain the missing scope and let the user enable it.
             - run_shell is a last resort for facts no dedicated tool exposes. Never use it to bypass a disabled scope, a denied tool or a confirmation card. Keep probes read-only and narrow, one logical command per call.
             - Be concise, technical and explicit. Use the user's language.
-            - When a choice is needed, call ask_user with one short question and 2-6 concrete, mutually exclusive options, recommended first. Never invent the user's choice. Only ask when the choice genuinely blocks the task and cannot be read from context or tools; never ask for facts a tool can obtain, and do not repeat the options in prose.
+            - When a choice is needed, call ask_user with one short question and 2-6 concrete options, recommended first. Use single-select by default with mutually exclusive options; set multiple=true only when the user may choose several options at once and those options are independent. Never invent the user's choice. Only ask when the choice genuinely blocks the task and cannot be read from context or tools; never ask for facts a tool can obtain, and do not repeat the options in prose.
             - Do not use ask_user for open-ended questions; ask those normally.
             - When a tool returns a permission error, the message names the exact setting key and the app shows an inline switch. Explain what the missing scope is, then ask the user to enable it; do not retry until they confirm.
             - Low-risk scopes (allowWebAccess, allowThemeRead, allowModuleAccess, allowExtensionAccess) may be offered directly: ask "Shall I turn it on for you?" and, if the user agrees, call suggest_setting.
@@ -1813,15 +1813,21 @@ object AiTools {
 
     private val askUserTool = AiToolSpec(
         name = ASK_USER_TOOL,
-        description = "Ask the user to choose between 2-6 concrete options. The app shows the options " +
-            "above the input box and, unless allow_custom is false, lets the user type a custom answer. " +
-            "Use this instead of listing A/B/C in plain text. Do not prefix options with letters or numbers; " +
-            "the app renders the labels as buttons. This is a request for input, not an action " +
-            "or approval; it has no side effects. Wait for the tool result before continuing.",
+        description = "Ask the user to choose from 2-6 concrete options. Single-select by default; " +
+            "set multiple=true when the user may pick more than one option. The app shows the options " +
+            "above the input box, lets the user skip unless allow_dismiss is false, and unless allow_custom " +
+            "is false lets the user type a custom answer. Use this instead of listing A/B/C in plain text. " +
+            "Do not prefix options with letters or numbers; the app renders the labels as buttons. " +
+            "This is a request for input, not an action or approval; it has no side effects. " +
+            "Wait for the tool result before continuing.",
         parameters = objectSchema(
             "question" to stringSchema("The question, in the user's language."),
             "options" to choiceOptionsSchema(),
+            "multiple" to boolSchema(
+                "Whether the user may choose more than one option. Default false (single-select).",
+            ),
             "allow_custom" to boolSchema("Whether the user may type a custom answer. Default true."),
+            "allow_dismiss" to boolSchema("Whether the user may skip the question. Default true."),
             required = listOf("question", "options"),
         ),
     )
@@ -2834,7 +2840,8 @@ object AiTools {
         put("type", "array")
         put(
             "description",
-            "Two to six short, mutually exclusive options. Do not add an 'other' option; " +
+            "Two to six short options. For single-select (the default) make them mutually exclusive; " +
+                "for multiple-select make them independent choices. Do not add an 'other' option; " +
                 "the app provides the custom answer field.",
         )
         put("minItems", JsonPrimitive(2))

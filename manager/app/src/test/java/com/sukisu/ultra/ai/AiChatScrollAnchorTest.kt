@@ -2,6 +2,7 @@ package com.sukisu.ultra.ai
 
 import com.sukisu.ultra.ai.api.AiNavigationTarget
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -198,6 +199,32 @@ class AiChatScrollAnchorTest {
         follow.updateAtBottom(false)
         follow.onSendStarted("u1")
         assertTrue("跟随模式发送后应恢复跟随", follow.atBottom)
+        assertTrue("跟随模式发送落位前也要挡住键盘滚动，避免收起键盘打断落位", follow.scrollPending)
+        assertFalse(follow.allowsImeScroll(-100))
+    }
+
+    @Test
+    fun `ime scroll is blocked while pending and when pinned on keyboard hide`() {
+        val anchor = AiChatScrollAnchorState(followReply = false)
+        assertTrue("未在落位时允许键盘弹出补滚", anchor.allowsImeScroll(200))
+        anchor.onSendStarted("u1")
+        assertFalse("置顶落位过程中不跟随键盘滚动", anchor.allowsImeScroll(200))
+        assertFalse("置顶落位过程中不跟随键盘收起滚动", anchor.allowsImeScroll(-200))
+        anchor.scrollPending = false
+        anchor.pinned = true
+        assertTrue("置顶后弹出键盘照常上滚让末尾露出", anchor.allowsImeScroll(200))
+        assertFalse("置顶后收起键盘不回滚，避免把锚点挤下去", anchor.allowsImeScroll(-200))
+    }
+
+    @Test
+    fun `ime scroll does not run while reading history in follow mode`() {
+        val follow = AiChatScrollAnchorState(followReply = true)
+        follow.updateAtBottom(false)
+        assertFalse("跟随模式上滑看历史时弹出键盘不应把阅读位置顶走", follow.allowsImeScroll(200))
+        assertFalse("跟随模式上滑看历史时收起键盘不应把阅读位置拉走", follow.allowsImeScroll(-200))
+        follow.updateAtBottom(true)
+        assertTrue("回到末尾后弹出键盘应继续补滚", follow.allowsImeScroll(200))
+        assertTrue("回到末尾后收起键盘应继续补滚", follow.allowsImeScroll(-200))
     }
 
     @Test

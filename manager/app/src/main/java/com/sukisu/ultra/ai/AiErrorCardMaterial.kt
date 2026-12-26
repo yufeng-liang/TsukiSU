@@ -1,6 +1,9 @@
 package com.sukisu.ultra.ai
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -9,14 +12,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -24,7 +28,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.component.material.destructiveTextButtonColors
@@ -57,6 +64,51 @@ internal fun aiErrorActionLabel(action: AiErrorAction): String = if (action.url.
  * 当存在多条错误时通过 [onClearAll] 暴露「全部清除」入口。
  */
 @Composable
+private fun AiErrorBadgeMaterial() {
+    Box(
+        modifier = Modifier
+            .size(28.dp)
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.error.copy(alpha = 0.14f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.ErrorOutline,
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+            tint = MaterialTheme.colorScheme.error,
+        )
+    }
+}
+
+@Composable
+private fun AiErrorIconButtonMaterial(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+) {
+    val haptics = rememberAiHaptics()
+    // 图标视觉保持 32dp，但可点击热区按 Android 规范扩到 48dp，避免边缘点不中。
+    Box(
+        modifier = Modifier
+            .size(48.dp)
+            .clip(CircleShape)
+            .clickable(role = Role.Button) {
+                haptics.tap()
+                onClick()
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            modifier = Modifier.size(17.dp),
+            tint = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.72f),
+        )
+    }
+}
+
+@Composable
 internal fun AiErrorBannerMaterial(
     message: String,
     onCopy: () -> Unit,
@@ -73,42 +125,39 @@ internal fun AiErrorBannerMaterial(
         modifier = modifier.fillMaxWidth(),
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(start = 14.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = presentation.title,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                    if (presentation.message.isNotBlank()) {
-                        Text(
-                            text = presentation.message,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    }
-                }
+                AiErrorBadgeMaterial()
+                Text(
+                    text = presentation.title,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(start = 10.dp, end = 4.dp),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.error,
+                )
                 if (presentation.canCopy) {
-                    IconButton(onClick = { haptics.tap(); onCopy() }) {
-                        Icon(
-                            imageVector = Icons.Rounded.ContentCopy,
-                            contentDescription = stringResource(R.string.ai_error_copy),
-                            modifier = Modifier.size(18.dp),
-                            tint = MaterialTheme.colorScheme.error,
-                        )
-                    }
-                }
-                IconButton(onClick = { haptics.tap(); onDismiss() }) {
-                    Icon(
-                        imageVector = Icons.Rounded.Close,
-                        contentDescription = stringResource(R.string.ai_error_dismiss),
-                        modifier = Modifier.size(18.dp),
-                        tint = MaterialTheme.colorScheme.error,
+                    AiErrorIconButtonMaterial(
+                        icon = Icons.Rounded.ContentCopy,
+                        contentDescription = stringResource(R.string.ai_error_copy),
+                        onClick = onCopy,
                     )
                 }
+                AiErrorIconButtonMaterial(
+                    icon = Icons.Rounded.Close,
+                    contentDescription = stringResource(R.string.ai_error_dismiss),
+                    onClick = onDismiss,
+                )
+            }
+            if (presentation.message.isNotBlank()) {
+                Text(
+                    text = presentation.message,
+                    modifier = Modifier.padding(start = 38.dp, end = 4.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                )
             }
             if (presentation.actions.isNotEmpty() || onClearAll != null) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -153,49 +202,49 @@ internal fun AiInlineErrorCardMaterial(
         modifier = modifier.fillMaxWidth(),
     ) {
         Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(start = 14.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(modifier = Modifier.weight(1f)) {
+                AiErrorBadgeMaterial()
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(start = 10.dp, end = 4.dp),
+                ) {
                     Text(
                         text = presentation.title,
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.error,
                     )
-                    if (presentation.message.isNotBlank()) {
-                        Text(
-                            text = presentation.message,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    }
                     if (!timestamp.isNullOrBlank()) {
                         Text(
                             text = timestamp,
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.65f),
                         )
                     }
                 }
                 if (presentation.canCopy) {
-                    IconButton(onClick = { haptics.tap(); onCopy() }) {
-                        Icon(
-                            imageVector = Icons.Rounded.ContentCopy,
-                            contentDescription = stringResource(R.string.ai_error_copy),
-                            modifier = Modifier.size(18.dp),
-                            tint = MaterialTheme.colorScheme.error,
-                        )
-                    }
-                }
-                IconButton(onClick = { haptics.tap(); onDismiss() }) {
-                    Icon(
-                        imageVector = Icons.Rounded.Close,
-                        contentDescription = stringResource(R.string.ai_error_dismiss),
-                        modifier = Modifier.size(18.dp),
-                        tint = MaterialTheme.colorScheme.error,
+                    AiErrorIconButtonMaterial(
+                        icon = Icons.Rounded.ContentCopy,
+                        contentDescription = stringResource(R.string.ai_error_copy),
+                        onClick = onCopy,
                     )
                 }
+                AiErrorIconButtonMaterial(
+                    icon = Icons.Rounded.Close,
+                    contentDescription = stringResource(R.string.ai_error_dismiss),
+                    onClick = onDismiss,
+                )
+            }
+            if (presentation.message.isNotBlank()) {
+                Text(
+                    text = presentation.message,
+                    modifier = Modifier.padding(start = 38.dp, end = 4.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                )
             }
             if (presentation.retryable || presentation.actions.isNotEmpty()) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -24,7 +25,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material3.Icon
@@ -54,7 +54,7 @@ import com.sukisu.ultra.R
 /**
  * ask_user 问答面板（Material 主题）。
  *
- * 左上角是关闭（[AiUserQuestion.allowDismiss] 为 true 时），右上角是提交（打勾）：
+ * 顶部左侧是标题，右侧是「跳过」纯文字按钮（[AiUserQuestion.allowDismiss] 为 true 时）和圆形主色提交按钮（打勾）：
  * 只有全部题目都答完且未在提交 / 已提交时才可点击；点选项不会自动提交或关闭面板，
  * 单选 / 多选 / 多题 / 自定义输入都统一由右上角打勾提交。
  * 短选项自适应多列；长选项独占一行，右侧展开 / 收起图标与选择区分开，展开后不会误触选择。
@@ -98,26 +98,8 @@ fun AiQuestionPanelMaterial(
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (question.allowDismiss) {
-                    IconButton(
-                        onClick = {
-                            if (locked) return@IconButton
-                            haptics.tap()
-                            onSubmit(null)
-                        },
-                        enabled = !locked,
-                        modifier = Modifier.size(36.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = stringResource(R.string.ai_question_dismiss),
-                            modifier = Modifier.size(18.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
                 Row(
-                    modifier = Modifier.weight(1f).padding(start = 4.dp),
+                    modifier = Modifier.weight(1f),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(
@@ -141,20 +123,47 @@ fun AiQuestionPanelMaterial(
                         )
                     }
                 }
-                IconButton(
-                    onClick = {
-                        haptics.tap()
-                        submitIfComplete()
-                    },
-                    enabled = canSubmit,
-                    modifier = Modifier.size(36.dp),
+                if (question.allowDismiss) {
+                    Text(
+                        text = stringResource(R.string.ai_question_skip),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(enabled = !locked, role = Role.Button) {
+                                haptics.tap()
+                                onSubmit(null)
+                            }
+                            .padding(horizontal = 8.dp, vertical = 8.dp),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (locked) {
+                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (canSubmit) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
+                            },
+                        )
+                        .clickable(enabled = canSubmit, role = Role.Button) {
+                            haptics.tap()
+                            submitIfComplete()
+                        },
+                    contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Check,
                         contentDescription = stringResource(R.string.ai_question_submit),
                         modifier = Modifier.size(20.dp),
                         tint = if (canSubmit) {
-                            MaterialTheme.colorScheme.primary
+                            MaterialTheme.colorScheme.onPrimary
                         } else {
                             MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
                         },
@@ -180,6 +189,7 @@ fun AiQuestionPanelMaterial(
                         AiQuestionOptionChipMaterial(
                             option = option,
                             selected = selected,
+                            multiple = prompt.multiple,
                             long = long,
                             expanded = key in expandedOptions,
                             enabled = !locked,
@@ -227,6 +237,7 @@ fun AiQuestionPanelMaterial(
 private fun AiQuestionOptionChipMaterial(
     option: String,
     selected: Boolean,
+    multiple: Boolean,
     long: Boolean,
     expanded: Boolean,
     enabled: Boolean,
@@ -255,10 +266,12 @@ private fun AiQuestionOptionChipMaterial(
         .background(background)
         .border(1.dp, border, shape)
 
+    val role = if (multiple) Role.Checkbox else Role.RadioButton
+
     if (!long) {
         Box(
             modifier = container
-                .clickable(enabled = enabled, role = Role.Checkbox, onClick = onToggle)
+                .clickable(enabled = enabled, role = role, onClick = onToggle)
                 .semantics { this.selected = selected }
                 .padding(horizontal = 14.dp, vertical = 6.dp),
             contentAlignment = Alignment.Center,
@@ -279,7 +292,7 @@ private fun AiQuestionOptionChipMaterial(
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .clickable(enabled = enabled, role = Role.Checkbox, onClick = onToggle)
+                    .clickable(enabled = enabled, role = role, onClick = onToggle)
                     .semantics { this.selected = selected }
                     .padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
             ) {
