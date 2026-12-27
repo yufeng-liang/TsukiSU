@@ -9,17 +9,18 @@ class AppFloatingTextFieldTest {
 
     @Test
     fun labelFloatsWhenFieldHasContent() {
-        assertTrue(floatingLabelShouldFloat("https://github.com/a/b", focused = false))
+        assertTrue(floatingLabelShouldFloat("https://github.com/a/b"))
     }
 
     @Test
-    fun labelFloatsWhenFieldIsFocused() {
-        assertTrue(floatingLabelShouldFloat("", focused = true))
+    fun labelStaysInsideWhenEmpty() {
+        // 与 Miuix 官方 TextField 的 labelState 一致：空态即使聚焦也不上浮。
+        assertFalse(floatingLabelShouldFloat(""))
     }
 
     @Test
-    fun labelStaysInsideWhenEmptyAndBlurred() {
-        assertFalse(floatingLabelShouldFloat("", focused = false))
+    fun whitespaceContentCountsAsNonEmptyLikeOfficialMiuix() {
+        assertTrue(floatingLabelShouldFloat(" "))
     }
 
     @Test
