@@ -49,6 +49,14 @@ class HelpToolGroupTest {
         error("Cannot find src/main/assets from user.dir=${System.getProperty("user.dir")}")
     }
 
+    // 按文件名在 src/main 下递归定位，不依赖 com/sukisu/ultra 目录层级：
+    // main 分支的 spoofed 变体会在测试前把源码包目录名随机化（Run randomizer 步骤）。
+    private fun mainSourceFile(fileName: String): File {
+        val mainDir = assetRoot.parentFile
+        return mainDir.walkTopDown().firstOrNull { it.isFile && it.name == fileName }
+            ?: error("Cannot find $fileName under ${mainDir.absolutePath}")
+    }
+
     
     private val zhCategoryLabels = mapOf(
         "start" to "新手上路",
@@ -252,7 +260,7 @@ class HelpToolGroupTest {
             "助手指南中文条目数应与资产一致（实际 $count 条）",
             body["zh"]!!.jsonPrimitive.content.contains("$count 条、10 类"),
         )
-        val promptSource = File(assetRoot.parentFile, "java/com/sukisu/ultra/ai/AiTools.kt").readText()
+        val promptSource = mainSourceFile("AiTools.kt").readText()
         assertTrue(
             "AiTools 系统提示词的条目数应与资产一致（实际 $count 条）",
             promptSource.contains("The corpus has $count entries in 10 categories"),

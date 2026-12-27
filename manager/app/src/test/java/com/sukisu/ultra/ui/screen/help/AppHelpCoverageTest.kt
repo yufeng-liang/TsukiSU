@@ -218,16 +218,22 @@ class AppHelpCoverageTest {
         error("Cannot find src/main/assets/ai/assistant-guide.json from user.dir=${System.getProperty("user.dir")}")
     }
 
-    private fun mainSourceFile(relativePath: String): File {
+    // 按文件名在 src/main 下递归定位，不依赖 com/sukisu/ultra 目录层级：
+    // main 分支的 spoofed 变体会在测试前把源码包目录名随机化（Run randomizer 步骤），
+    // 写死包路径会让这一类源码对账单测在 CI 上必挂。
+    private fun mainSourceFile(fileName: String): File {
         var dir: File? = File(System.getProperty("user.dir") ?: ".").absoluteFile
         var depth = 0
         while (dir != null && depth <= 4) {
-            val candidate = File(dir, "src/main/$relativePath")
-            if (candidate.isFile) return candidate
+            val mainDir = File(dir, "src/main")
+            if (mainDir.isDirectory) {
+                mainDir.walkTopDown().firstOrNull { it.isFile && it.name == fileName }
+                    ?.let { return it }
+            }
             dir = dir.parentFile
             depth++
         }
-        error("Cannot find src/main/$relativePath from user.dir=${System.getProperty("user.dir")}")
+        error("Cannot find src/main/**/$fileName from user.dir=${System.getProperty("user.dir")}")
     }
 
     private fun allRouteNames(): Set<String> =
@@ -481,7 +487,7 @@ class AppHelpCoverageTest {
 
         // --- P1: 内置图标清单必须与 BuiltinAppIcons.all 一致 ---
         val iconEntry = help.first { it.id == "app_icon" }
-        val iconSource = mainSourceFile("java/com/sukisu/ultra/ui/util/BuiltinAppIcons.kt").readText()
+        val iconSource = mainSourceFile("BuiltinAppIcons.kt").readText()
         // all 清单里的构造调用（data class 声明行顶格缩进，不会被计入）
         val builtinConstructorCount = Regex("^\\s+BuiltinAppIcon\\(", RegexOption.MULTILINE)
             .findAll(iconSource).count()
