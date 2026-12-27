@@ -56,6 +56,11 @@ data class AiTestState(
  * 分类：网络超时 / 网络不可达 / 密钥无效或未配置 / 限流 / 按状态码细分的请求或服务端错误 / 未知。
  */
 internal fun mapAiErrorMessage(error: Throwable): String = when (error) {
+    // MCP 客户端抛出的异常文案本来就是「错误码 + 本地化文案」（McpException）或工具自己给的可读文案
+    // （McpToolException），没有内部路径或堆栈；原样透给模型和用户，归进 else 只剩「未知错误」，
+    // 读图失败（如响应体超限）时完全看不出原因。
+    is AiMcpClient.McpException, is AiMcpClient.McpToolException ->
+        error.message ?: aiContext.getString(R.string.horizon_unknown_error)
     is AiApiException -> when (error.statusCode) {
         401, 403 -> aiContext.getString(R.string.ai_error_unauthorized)
         429 -> aiContext.getString(R.string.ai_error_rate_limited)
